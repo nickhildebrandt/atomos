@@ -42,8 +42,6 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
             "atomos.project.yaml",
             "keeper.atomos.yaml",
             "files.atomos.yaml",
-            "zfs-answers",
-            "zfs-answers.txt",
         ],
         &at.join("backed-up"),
     );
@@ -65,9 +63,6 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
         ("backup:bounded/files", 1),
         ("backup:current/files", 1),
         ("backup:thinned/backups", 1),
-        // The calls the programs make of `zfs`, made of the hub's OpenZFS
-        // and answered as recorded -- the model held to the same.
-        ("tests:zfs-answers", 1),
         // The machine's, on `files`.
         ("backup:snapshotted/data", 1),
         ("backup:raw_only/data", 1),

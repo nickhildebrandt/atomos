@@ -20,7 +20,7 @@ use super::building::{
     built_answering, created_on_its_member, enrolled_firmware, output, signing_keys, started_from,
 };
 use super::kept::{vault_secret, with_ssh_forwarded};
-use super::login::logged_in_as;
+use super::login::{handed_as, logged_in_as};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, common_name, every_pool_claim_holds, root_logs_in};
 
@@ -196,6 +196,110 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
         "not mounted:\n{answered}"
     );
     every_pool_claim_holds(&said);
+    drop(machine);
+}
+
+/// The test program of the testkit's `zfs_answers` target, built for the
+/// host by cargo beneath `at` and not run: its bytes, to be handed to a
+/// machine.
+fn the_zfs_answers_tests(at: &Path) -> Vec<u8> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let out = atomos_testkit::run::command(cargo)
+        .args([
+            "test",
+            "--locked",
+            "--offline",
+            "--package",
+            "atomos-testkit",
+            "--test",
+            "zfs_answers",
+            "--no-run",
+            "--message-format=json",
+        ])
+        .env("CARGO_TARGET_DIR", at.join("zfs-answers-tests"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("cargo runs");
+    assert!(
+        out.status.success(),
+        "the zfs_answers tests were not built:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let built = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find(|message| {
+            message["reason"] == "compiler-artifact"
+                && message["target"]["name"] == "zfs_answers"
+                && message["profile"]["test"] == true
+        })
+        .and_then(|message| message["executable"].as_str().map(PathBuf::from))
+        .expect("cargo names the tests' executable");
+    std::fs::read(&built).expect("the tests' executable")
+}
+
+/// The one test of the `zfs_answers` target that asks a machine's OpenZFS.
+const OPENZFS_ASKED: &str = "openzfs_answers_as_recorded_where_a_dataset_is_handed";
+
+/// Q-454's differential oracle on OpenZFS: each kind of call the backup's
+/// programs make of `zfs` (`atomos_testkit::zfs_answers`), made by root of
+/// the pooled machine's OpenZFS -- the package and the module a backup
+/// hub's is, its pool made by the same unit with the same properties -- in
+/// one sequence below a dataset of their own beneath the pool's root, as
+/// on the hub the answers were recorded on, `data/atomos-zfs-answers`,
+/// made there and destroyed again, and answered as OpenZFS answered when
+/// they were recorded: the testkit's test program built for the host and
+/// handed to the machine on standard input, its one test that asks OpenZFS
+/// run there with the dataset handed in `ATOMOS_ZFS_ANSWERS_BELOW`. And
+/// broken once by ZFS itself: below a parent encrypted by a key of its own,
+/// the root the calls are made below is encrypted too, which the test names
+/// at the line the recording says `off` at, and fails.
+pub(crate) fn answers_the_backup_s_calls_as_openzfs_was_recorded(at: &Path) {
+    let tests = the_zfs_answers_tests(at);
+    // The calls ended by coreutils' `timeout` on the machine, a scenario's
+    // bound: a call that hangs fails the test there, never the tier's.
+    let limit = Timeout::Scenario.duration().as_secs();
+    let (machine, port, root, _) = booted_on_its_pool(at);
+    let (ran, said) = handed_as(
+        "root",
+        port,
+        &root,
+        &format!(
+            "test -c /dev/zfs && echo 'ZFS DEVICE' && cat > /root/zfs-answers && \
+             chmod 0700 /root/zfs-answers && ATOMOS_ZFS_ANSWERS_BELOW=data/atomos-zfs-answers \
+             timeout {limit} /root/zfs-answers --exact {OPENZFS_ASKED} --test-threads=1"
+        ),
+        &tests,
+    );
+    assert!(
+        ran && said.contains("ZFS DEVICE")
+            && said.contains(&format!("test {OPENZFS_ASKED} ... ok"))
+            && said.contains("test result: ok. 1 passed"),
+        "the zfs_answers test did not pass on the machine with a pool:\n{said}"
+    );
+    // The breaker: the parent encrypted, the rest as before.
+    let (ran, said) = logged_in_as(
+        "root",
+        port,
+        &root,
+        &format!(
+            "head -c 32 /dev/urandom > /root/encrypted.key && \
+             zfs create -u -o encryption=on -o keyformat=raw \
+             -o keylocation=file:///root/encrypted.key data/encrypted && \
+             ATOMOS_ZFS_ANSWERS_BELOW=data/encrypted/atomos-zfs-answers \
+             timeout {limit} /root/zfs-answers --exact {OPENZFS_ASKED} --test-threads=1; ended=$?; \
+             zfs destroy -r data/encrypted; rm -f /root/zfs-answers /root/encrypted.key; \
+             exit $ended"
+        ),
+    );
+    assert!(
+        !ran && said.contains(&format!("test {OPENZFS_ASKED} ... FAILED"))
+            && said.contains(
+                "zfs answered otherwise at line 28:\n  > aes-256-gcm\nwhere the answers \
+                 recorded say:\n  > off\n"
+            ),
+        "below an encrypted parent, the root's encryption was not named:\n{said}"
+    );
     drop(machine);
 }
 

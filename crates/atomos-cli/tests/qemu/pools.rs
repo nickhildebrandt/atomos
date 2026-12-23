@@ -6,7 +6,9 @@
 //! asked while the pool is created; a mirror started without a member,
 //! imported degraded and healed once it is back (Q-296); the journal kept
 //! on the pool across a restart of journald (Q-136); and a router's kept
-//! places, its leases and its threat zones, through a reboot.
+//! places, its leases and its threat zones, through a reboot; and each
+//! kind of call the backup's programs make of `zfs` answered by its OpenZFS
+//! as recorded (Q-454).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
@@ -23,6 +25,7 @@ use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, wi
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::pooled::{
+    answers_the_backup_s_calls_as_openzfs_was_recorded,
     keeps_its_journal_on_the_pool_across_a_restart,
     kept_as_its_own_after_a_reboot_asked_while_it_is_created, loads_the_openzfs_its_build_signed,
 };
@@ -137,6 +140,16 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // A machine of a project whose vault its hypervisor opens: its build
     // makes the machine's own passphrase, which the hypervisor is handed.
     loads_the_openzfs_its_build_signed(&workspace());
+}
+
+#[test]
+fn a_machine_with_a_pool_answers_the_backup_s_calls_as_openzfs_was_recorded() {
+    // Q-454, decision 0058: the differential oracle of the model of `zfs`
+    // the backup's programs' tests run against, on OpenZFS -- each kind of
+    // call the programs make, made by root of the machine's own OpenZFS
+    // below a dataset of their own, answered as recorded; and once below
+    // an encrypted parent, which answers otherwise, named by its line.
+    answers_the_backup_s_calls_as_openzfs_was_recorded(&workspace());
 }
 
 #[test]

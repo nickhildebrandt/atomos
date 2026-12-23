@@ -47,6 +47,8 @@
 //! world's resolvers stood in for on it: [`network_namespace`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
 //! [`kernel_module`].
+//! And each kind of call the backup's programs make of `zfs`, and what
+//! OpenZFS answered to them, which a `zfs` is held to: [`zfs_answers`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -89,3 +91,4 @@ pub mod timeout;
 pub mod transcript;
 pub mod variants;
 pub mod wire;
+pub mod zfs_answers;

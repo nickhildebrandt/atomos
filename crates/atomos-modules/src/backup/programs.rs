@@ -909,10 +909,16 @@ mod tests {
 
     use super::{PROGRAMS, program};
 
-    /// The stand-ins every machine of a test runs its programs against: a
-    /// model of `zfs`, and `ssh`, `ssh-keygen`, `date`, `mount` and
-    /// `umount`.
+    /// The stand-ins every machine of a test runs its programs against:
+    /// `ssh`, `ssh-keygen`, `date`, `mount` and `umount`.
     const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/backup");
+
+    /// The model of `zfs` they run against, which the testkit holds to what
+    /// OpenZFS answered (`atomos_testkit::zfs_answers`).
+    const ZFS: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../atomos-testkit/data/zfs-answers/model/zfs"
+    );
 
     /// A key as the build reads one from beside the project, the model's
     /// signing key's first line.
@@ -952,8 +958,15 @@ mod tests {
             ] {
                 std::fs::create_dir_all(at.join(each)).expect("made");
             }
-            for name in ["zfs", "ssh", "ssh-keygen", "date", "mount", "umount"] {
-                let text = std::fs::read(Path::new(FIXTURES).join(name)).expect("a stand-in");
+            for (name, from) in [
+                ("zfs", Path::new(ZFS).to_owned()),
+                ("ssh", Path::new(FIXTURES).join("ssh")),
+                ("ssh-keygen", Path::new(FIXTURES).join("ssh-keygen")),
+                ("date", Path::new(FIXTURES).join("date")),
+                ("mount", Path::new(FIXTURES).join("mount")),
+                ("umount", Path::new(FIXTURES).join("umount")),
+            ] {
+                let text = std::fs::read(from).expect("a stand-in");
                 atomos_testkit::executable::write(at.join("bin").join(name), text, 0o755);
             }
             for (path, text) in PROGRAMS {

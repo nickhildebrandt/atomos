@@ -368,12 +368,17 @@ removes nothing (what is past keeping is left) and the newest backups made
 stale; on `files`, a byte of the stream turned, which `zfs receive` refuses,
 the oldest snapshot handed to `keeper` under the newest's name, which the
 check refuses by its marker, and a plain send granted to the endpoint's
-account, which the claim then finds sent in the clear. `keeper` makes each
-kind of call the programs make of `zfs` of its own OpenZFS
-(`tests:zfs-answers`, the script `zfs-answers` beside the project) and holds
-the answers to the recording beside it, `zfs-answers.txt`, to which
-`tests/backup.rs` holds the model of `zfs` the programs' own tests run
-against: a model that drifts from OpenZFS fails there. Both machines say what
+account, which the claim then finds sent in the clear. Each kind of call
+the programs make of `zfs` is made in one sequence below a dataset of its own
+and held to what OpenZFS answered when it was recorded
+(`atomos_testkit::zfs_answers`, the calls as data and the recording; the
+testkit's test target `zfs_answers` makes them): of the model of `zfs` the
+programs' own tests run against, on every host, and of the pooled machine's
+OpenZFS -- the same package and module as `keeper`'s, its pool made the same
+way -- to which the QEMU test
+`a_machine_with_a_pool_answers_the_backup_s_calls_as_openzfs_was_recorded`
+hands the test program to run as root: a model that drifts from OpenZFS, or an
+OpenZFS that answers otherwise, fails there. Both machines say what
 their pools hold after each summary ([what its pools
 hold](../boot/testd.md#what-its-pools-hold)), which a failed run keeps.
 `files` holds a fixed address on `lab`, which nobody runs and which is no way

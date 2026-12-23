@@ -731,6 +731,10 @@ name = "read_toolchain_file"
 path = "targets/read_toolchain_file.rs"
 
 [[bin]]
+name = "hold_zfs_answers"
+path = "targets/hold_zfs_answers.rs"
+
+[[bin]]
 name = "read_administrator_key"
 path = "targets/read_administrator_key.rs"
 

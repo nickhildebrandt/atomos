@@ -23,23 +23,6 @@ pools:
 vault:
   unlock: passphrase
 
-# The calls the backup's programs make of `zfs`, made of this hub's
-# OpenZFS below a dataset of the test's own, and held to what OpenZFS
-# answered when they were recorded -- which the model the programs' own
-# tests run against is held to as well (crates/atomos-modules,
-# tests/backup.rs).
-files:
-  - from: ./zfs-answers
-    to: /usr/local/libexec/zfs-answers
-    mode: "0755"
-  - from: ./zfs-answers.txt
-    to: /usr/local/share/zfs-answers.txt
-
-tests:
-  - name: zfs-answers
-    command: [/bin/sh, /usr/local/libexec/zfs-answers, backups/atomos-zfs-answers, /usr/local/share/zfs-answers.txt, journal]
-    timeout: 2min
-
 # Versions an administrator pushes reach it from the network it is
 # administered on: nobody's network here is the project's own, so none
 # is derived (decision 0098).

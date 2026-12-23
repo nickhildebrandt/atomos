@@ -48,6 +48,37 @@ pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (
     )
 }
 
+/// [`logged_in_as`], `input` handed to the script on its standard input.
+pub(crate) fn handed_as(
+    user: &str,
+    port: u16,
+    key: &Path,
+    script: &str,
+    input: &[u8],
+) -> (bool, String) {
+    use std::io::Write as _;
+    let mut ssh = ssh_as(user, port, key, script)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("ssh runs; the effect stage checks that it is installed");
+    let handed = ssh
+        .stdin
+        .take()
+        .map(|mut stdin| stdin.write_all(input))
+        .transpose();
+    let out = ssh.wait_with_output().expect("ssh ends");
+    (
+        out.status.success() && handed.is_ok(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
 /// SSH, to run `script` in a login of `user`'s through `port` with `key`.
 fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command {
     let mut ssh = atomos_testkit::run::command("ssh");
