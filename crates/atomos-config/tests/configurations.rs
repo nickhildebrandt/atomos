@@ -181,32 +181,13 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
 
 /// What an example raises once its project admits an administrator and
 /// the choices that apply from then on are written: each by the example,
-/// its machine's file and the finding. An acknowledgement of the journal
-/// kept unsealed, which answers nothing once an administrator is there to
-/// escrow its key to and the machine's vault seals it (Q-439): refused, and
-/// taken out as `atomos validate` says. The receiver of pushed versions,
-/// not built for a machine with no vault of its own or for a class
-/// (decision 0098): held, and acknowledged by the test.
+/// its machine's file and the finding. The receiver of pushed versions, not
+/// built for a machine with no vault of its own or for a class (decision
+/// 0098): held, and acknowledged by the test.
 const ADMITTED: &[(&str, &str, &str)] = &[
     ("office", "files.atomos.yaml", "unbuilt-receiver"),
-    ("office", "gw01.atomos.yaml", "acknowledged-but-not-raised"),
     ("studio", "desk.atomos.yaml", "unbuilt-receiver"),
-    ("studio", "files.atomos.yaml", "acknowledged-but-not-raised"),
-    (
-        "studio",
-        "intranet.atomos.yaml",
-        "acknowledged-but-not-raised",
-    ),
-    (
-        "studio",
-        "router.atomos.yaml",
-        "acknowledged-but-not-raised",
-    ),
 ];
-
-/// The finding a sealed journal leaves stale: the acknowledgement of
-/// `unbuilt-journal-sealing`, as the refusal names it.
-const UNSEALED: &str = "unbuilt-journal-sealing";
 
 /// Every example as a person takes it up. As shipped it holds (above). Once
 /// its project admits an administrator -- `atomos init` admits the person,
@@ -216,7 +197,7 @@ const UNSEALED: &str = "unbuilt-journal-sealing";
 /// nothing is recommended -- no network the project runs inside reaches the
 /// machine -- the test answers as a person may: versions by stick alone,
 /// acknowledged. With those lines written, what is left is [`ADMITTED`],
-/// each answered as its refusal says; then the project holds.
+/// each acknowledged as the test answers it; then the project holds.
 #[test]
 fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -282,23 +263,11 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
         };
         as_admitted(&name, &shown, &left);
         for finding in &left {
-            if finding.warning.id() == "acknowledged-but-not-raised" {
-                assert!(
-                    finding
-                        .warning
-                        .text
-                        .starts_with(&format!("\"{UNSEALED}\" is acknowledged")),
-                    "{shown}: {}",
-                    finding.warning.text
-                );
-                unacknowledged(&machine(&finding.path), UNSEALED);
-            } else {
-                acknowledged(
-                    &machine(&finding.path),
-                    finding.warning.id(),
-                    "the test's own answer to what is not built yet",
-                );
-            }
+            acknowledged(
+                &machine(&finding.path),
+                finding.warning.id(),
+                "the test's own answer to what is not built yet",
+            );
         }
         project(&file, &shown).unwrap_or_else(|error| {
             panic!(
@@ -362,28 +331,6 @@ fn acknowledged(machine: &Path, warning: &str, because: &str) {
         None => format!("{text}acknowledge:\n{entry}"),
     };
     std::fs::write(machine, written).expect("acknowledged");
-}
-
-/// The machine's file `machine` no longer acknowledging `warning`: its
-/// entry's line taken out of its `acknowledge:` list, and the lines indented
-/// under it.
-fn unacknowledged(machine: &Path, warning: &str) {
-    let text = std::fs::read_to_string(machine).expect("the machine's file");
-    let entry = format!("  - warning: {warning}");
-    let mut kept = Vec::new();
-    let mut under = false;
-    for line in text.lines() {
-        under = line == entry || (under && line.starts_with("    "));
-        if !under {
-            kept.push(line);
-        }
-    }
-    assert!(
-        text.lines().any(|line| line == entry),
-        "{} acknowledges {warning}",
-        machine.display()
-    );
-    std::fs::write(machine, kept.join("\n") + "\n").expect("taken out");
 }
 
 /// Every Rust file of a test target that boots machines -- one built only

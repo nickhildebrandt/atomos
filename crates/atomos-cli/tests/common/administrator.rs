@@ -170,29 +170,6 @@ pub(crate) fn acknowledged(file: &Path, (warning, subject): (&str, Option<&str>)
     std::fs::write(file, text).expect("the file acknowledges");
 }
 
-/// The file `file` no longer acknowledging `warning`: its entry's line
-/// taken out of its `acknowledge:` list, and the lines indented under it --
-/// an acknowledgement that answers nothing any more, which a build refuses
-/// (decision 0154).
-pub(crate) fn unacknowledged(file: &Path, warning: &str) {
-    let text = std::fs::read_to_string(file).expect("the file to take it out of");
-    let entry = format!("  - warning: {warning}");
-    assert!(
-        text.lines().any(|line| line == entry),
-        "{} acknowledges {warning}",
-        file.display()
-    );
-    let mut kept = Vec::new();
-    let mut under = false;
-    for line in text.lines() {
-        under = line == entry || (under && line.starts_with("    "));
-        if !under {
-            kept.push(line);
-        }
-    }
-    std::fs::write(file, kept.join("\n") + "\n").expect("taken out");
-}
-
 /// `atomos <arguments>` as the administrator whose key is at `key`, with
 /// these lines on standard input, done within [`Timeout::Start`] of its own
 /// time ([`atomos_testkit::run`]): what it said.

@@ -134,11 +134,6 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
             .file_name()
             .expect("the machine's file's name"),
     );
-    // The gateway's journal sealed once an administrator is there to escrow
-    // its key to and its vault seals it (Q-439): the example's
-    // acknowledgement of it kept unsealed answers nothing now, and is taken
-    // out, as `atomos validate` says.
-    crate::common::administrator::unacknowledged(&gateway, "unbuilt-journal-sealing");
     // Its file server, which `atomos test` checks and starts beside it, takes
     // no pushed version once an administrator is there: its receiver's key
     // comes from a vault at boot, and it has none (decision 0098) --
