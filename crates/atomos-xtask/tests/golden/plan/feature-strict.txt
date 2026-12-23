@@ -68,5 +68,3 @@ left out, not in the feature tier:
   outstanding            run in: release
   measurements           run in: release
   mutation               in no tier: the router's VM runs it, by its name
-==GOLDEN-END==
-vm-run: atomos-foldg-trial5b on atomos-build14: bash -c cargo clippy --locked --keep-going --workspace --all-targets --all-features -- -D warnings 2>&1 | grep -aE "^(error|warning)" -A7 | head -200; echo clippy=${PIPESTATUS[0]}; ATOMOS_BLESS=1 cargo test --locked -p atomos-xtask --test ci the_plan_is_said_and_nothing_started 2>&1 | grep -aE "^test result"; echo "==GOLDEN-BEGIN=="; cat crates/atomos-xtask/tests/golden/plan/feature-strict.txt; echo "
