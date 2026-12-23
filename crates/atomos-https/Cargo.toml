@@ -21,6 +21,9 @@ atomos-secret = { workspace = true }
 thiserror = { workspace = true }
 # HTTP, with no TLS of its own: the TLS step is this crate's.
 ureq = { workspace = true }
+# Where a response over a link ends -- IPP over USB's interfaces never
+# close -- its head read by ureq's own reader (crate::framing).
+ureq-proto = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
@@ -29,6 +32,9 @@ atomos-error = { workspace = true }
 # a root, a server certificate and `openssl s_server`, the server the agent
 # is asked against.
 atomos-testkit = { workspace = true }
+# An interface of IPP over USB as a channel of whole packets: the link the
+# tests of the transport over links ask the simulated scanner through.
+atomos-usb = { workspace = true }
 # Property tests of the readers of a proxy's address, of its answers and of
 # a `Retry-After` (§7: every parser boundary).
 proptest = { workspace = true }
