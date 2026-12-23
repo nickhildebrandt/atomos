@@ -14,7 +14,7 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, reported, tail};
-use super::building::{built, built_answering, started_from, wire};
+use super::building::{built, built_answering, on_its_floor, started_from, wire};
 use super::kept::vault_secret;
 use super::prober::{PROBER_CONFIGURATION, handed, the_world_handed};
 use super::projects::with_its_vault;
@@ -157,27 +157,32 @@ pub(crate) fn router_client_and_world_built(
 /// The router of `at`, opened by `own`, its way out on `way_out` and its
 /// two private cards each on a wire it makes, for the client to connect to
 /// -- and told that the claims `failing_where_it_boots` fail where it boots
-/// (docs/boot/testd.md): started in its own directory.
+/// (docs/boot/testd.md): started in its own directory, on the floor its
+/// image carries, as it runs the project's Management Plane
+/// ([`on_its_floor`]).
 pub(crate) fn the_router(
     at: &Path,
     own: &str,
     way_out: Network,
     failing_where_it_boots: &[&str],
 ) -> machine::Machine {
-    machine::Machine {
-        memory: atomos_qemu::machine::mebibytes(2048),
-        disks: vec![booted_from(&started_from(at))],
-        cards: vec![
-            card(UPLINK_CARD, None, way_out),
-            card(PRIVATE_CARDS[0], None, wire(at, 0, true)),
-            card(PRIVATE_CARDS[1], None, wire(at, 1, true)),
-        ],
-        credentials: std::iter::once(credential("atomos.vault", own))
-            .chain(failing(failing_where_it_boots))
-            .collect(),
-        ports: vec![asked(at)],
-        ..described(at)
-    }
+    on_its_floor(
+        at,
+        machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(at))],
+            cards: vec![
+                card(UPLINK_CARD, None, way_out),
+                card(PRIVATE_CARDS[0], None, wire(at, 0, true)),
+                card(PRIVATE_CARDS[1], None, wire(at, 1, true)),
+            ],
+            credentials: std::iter::once(credential("atomos.vault", own))
+                .chain(failing(failing_where_it_boots))
+                .collect(),
+            ports: vec![asked(at)],
+            ..described(at)
+        },
+    )
 }
 
 /// The router's way out where the prober of `world_at` stands as the world:
