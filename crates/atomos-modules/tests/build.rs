@@ -172,10 +172,13 @@ fn the_standard_library_has_an_order_that_can_be_satisfied() {
     // time a module is added and says nothing more.
     let registry = atomos_modules::registry().expect("registers");
     let modules: Vec<&dyn atomos_modulekit::module::Module> = registry.ordered().collect();
-    let order: Vec<&str> = modules.iter().map(|module| module.id()).collect();
+    let order: Vec<atomos_modulekit::module::ModuleId> =
+        modules.iter().map(|module| module.id()).collect();
 
+    // What it needs on its machine comes before it, as what it names in its
+    // `after` list does.
     for module in &modules {
-        for predecessor in module.after() {
+        for predecessor in module.after().iter().chain(module.same_machine()) {
             let (Some(theirs), Some(ours)) = (
                 order.iter().position(|id| id == predecessor),
                 order.iter().position(|id| *id == module.id()),
@@ -192,7 +195,7 @@ fn the_standard_library_has_an_order_that_can_be_satisfied() {
             );
         }
     }
-    assert!(order.contains(&"system-file"), "{order:?}");
+    assert!(order.contains(&atomos_modules::systemfile::ID), "{order:?}");
 }
 
 #[test]
@@ -221,7 +224,7 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
         .iter()
         .map(|planned| {
             (
-                planned.module,
+                planned.module.word(),
                 planned.step.summary.as_str(),
                 planned.step.write_set() == &atomos_modulekit::effects::Places::Everything,
             )
@@ -267,11 +270,11 @@ fn the_base_module_contributes_nothing_on_its_own() {
     let registry = atomos_modules::registry().expect("registers");
     let plan = plan::derive(&common::alone(""), &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(
-        plan::steps_of(&plan, "system-file"),
+        plan::steps_of(&plan, atomos_modules::systemfile::ID),
         Vec::<&atomos_engine::plan::Planned>::new()
     );
     assert_eq!(
-        plan::steps_of(&plan, "account"),
+        plan::steps_of(&plan, atomos_modules::account::ID),
         Vec::<&atomos_engine::plan::Planned>::new()
     );
     // What a configuration with nothing in it still asks for: the four
@@ -301,7 +304,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     let module = atomos_modules::systemfile::SystemFileModule;
     let Err(error) = module.run(
         &Step::new(
-            "system-file",
+            atomos_modules::systemfile::ID,
             "write something",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
@@ -446,7 +449,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     let module = atomos_modules::hostname::Hostname;
     let Err(error) = module.run(
         &Step::new(
-            "hostname",
+            atomos_modules::hostname::ID,
             "call the machine something",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
@@ -501,7 +504,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     let mut workspace = Tree::new();
     for (id, module) in &modules {
         let step = Step::new(
-            id,
+            atomos_modulekit::module::ModuleId::new(id),
             "do the thing",
             atomos_modulekit::limit::Limit::minutes(1),
         );
@@ -531,7 +534,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     // journal's days as a number.
     let partly = |id: &'static str| {
         Step::new(
-            id,
+            atomos_modulekit::module::ModuleId::new(id),
             "do the thing",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -590,7 +593,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
 /// planner writes one but for its pools.
 fn backup_step(key: &str) -> atomos_modulekit::step::Step {
     atomos_modulekit::step::Step::new(
-        "backup",
+        atomos_modules::backup::ID,
         "snapshot the pools",
         atomos_modulekit::limit::Limit::minutes(1),
     )
@@ -617,7 +620,7 @@ fn a_step_installs_what_it_declared_and_nothing_where_it_declared_nothing() {
 
     let keyring = || {
         Step::new(
-            "keyring",
+            atomos_modules::keyring::ID,
             "do the thing",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -760,7 +763,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
     };
     let first = plan.steps.first().expect("a step").module;
     let rendered = error.to_string();
-    assert!(rendered.contains(first), "{rendered}");
+    assert!(rendered.contains(first.word()), "{rendered}");
     assert!(rendered.contains("do not match"), "{rendered}");
 }
 
@@ -781,12 +784,9 @@ fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
             derived.epoch > 0,
             "{id} has no cache epoch; zero reads as one that was never set"
         );
-        assert!(
-            id.chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
-            "{id} is not a name a YAML key could be"
-        );
-        epochs.push((derived.epoch, id));
+        // A name a YAML key could be: kebab-case, by the type itself
+        // (`ModuleId::new`).
+        epochs.push((derived.epoch, id.word()));
     }
 
     let mut seen = epochs.clone();
@@ -811,7 +811,7 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
     let installing: Vec<&str> = registry
         .derived()
         .filter(|(_, derived)| derived.installs)
-        .map(|(module, _)| module.id())
+        .map(|(module, _)| module.id().word())
         .collect();
     for installs in ["apt", "packages", "kernel"] {
         assert!(installing.contains(&installs), "{installs}: {installing:?}");
@@ -951,7 +951,7 @@ fn a_user_step_without_what_it_needs_is_refused() {
         ("keys", None),
     ] {
         let mut step = Step::new(
-            "users",
+            atomos_modules::users::ID,
             "create the account ada",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -996,7 +996,7 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
     let asked = |plan: &plan::Plan| {
         plan.steps
             .iter()
-            .find(|planned| planned.module == "sleep")
+            .find(|planned| planned.module == atomos_modules::sleep::ID)
             .expect("never sleeping is a step")
             .clone()
     };
@@ -1018,7 +1018,7 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
     let firewall = at_line(0)
         .steps
         .into_iter()
-        .find(|planned| planned.module == "firewall")
+        .find(|planned| planned.module == atomos_modules::firewall::ID)
         .expect("every image has a firewall");
     assert_eq!(firewall.step.declared, None);
 }

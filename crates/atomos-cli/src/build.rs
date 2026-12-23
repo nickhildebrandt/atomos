@@ -389,6 +389,9 @@ fn ready(
     let (recorded, taking) = taken_before(place, inputs)?;
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
+    // What the project's machines need of each other (Q-464), before
+    // anything is built: a need no machine meets is never built past.
+    crate::module::needs_met(std::slice::from_ref(place))??;
     let registry = atomos_modules::registry().context("building the module registry")?;
     // The programs of atomos's own the configuration's modules run, read
     // before anybody is asked for a passphrase: one that is not there is
@@ -992,7 +995,7 @@ fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
                 name.as_str(),
                 Timed {
                     phase: kind.phase(),
-                    module: kind.module(),
+                    module: kind.module().map(atomos_modulekit::module::ModuleId::word),
                 },
             )
         })

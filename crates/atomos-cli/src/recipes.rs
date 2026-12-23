@@ -173,7 +173,7 @@ mod tests {
     use atomos_engine::facility::Asked;
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::Made;
-    use atomos_modulekit::module::{Error as ModuleError, Module};
+    use atomos_modulekit::module::{Error as ModuleError, Module, ModuleId};
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::Refusal;
     use atomos_modulekit::step::Step;
@@ -185,8 +185,8 @@ mod tests {
     struct Marking;
 
     impl Module for Marking {
-        fn id(&self) -> &'static str {
-            "marking"
+        fn id(&self) -> ModuleId {
+            ModuleId::new("marking")
         }
         fn steps(
             &self,
@@ -195,7 +195,7 @@ mod tests {
         ) -> Result<Vec<Step>, ModuleError> {
             Ok(vec![
                 Step::new(
-                    "marking",
+                    ModuleId::new("marking"),
                     "Mark the image",
                     atomos_modulekit::limit::Limit::minutes(1),
                 )
@@ -205,7 +205,7 @@ mod tests {
         }
         fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
             (build.image.write("/etc/marked", b"yes", 0o644))
-                .map_err(|source| ModuleError::tree("marking", "marking", source))
+                .map_err(|source| ModuleError::tree(ModuleId::new("marking"), "marking", source))
         }
     }
 
@@ -223,8 +223,8 @@ mod tests {
     }
 
     impl Module for Compiling {
-        fn id(&self) -> &'static str {
-            "recipe"
+        fn id(&self) -> ModuleId {
+            ModuleId::new("recipe")
         }
         fn signs_kernel_modules(&self) -> bool {
             true
@@ -236,7 +236,7 @@ mod tests {
         ) -> Result<Vec<Step>, ModuleError> {
             Ok(vec![
                 Step::new(
-                    "recipe",
+                    ModuleId::new("recipe"),
                     "Build from source",
                     atomos_modulekit::limit::Limit::minutes(1),
                 )
@@ -247,7 +247,7 @@ mod tests {
         }
         fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
             let refused = |doing: &str, why: &str| {
-                ModuleError::sandboxed("recipe", doing, Refusal(why.to_owned()))
+                ModuleError::sandboxed(ModuleId::new("recipe"), doing, Refusal(why.to_owned()))
             };
             let facility = (build.sandbox.facility()).ok_or_else(|| refused("building", "none"))?;
             let (result, _) =
@@ -263,7 +263,7 @@ mod tests {
                 })?;
             let laid = result.read("/usr/lib/built").unwrap_or_default().to_vec();
             (build.image.write("/usr/lib/built", &laid, 0o644))
-                .map_err(|source| ModuleError::tree("recipe", "laying", source))
+                .map_err(|source| ModuleError::tree(ModuleId::new("recipe"), "laying", source))
         }
     }
 
@@ -277,8 +277,8 @@ mod tests {
     struct Unplanned;
 
     impl Module for Unplanned {
-        fn id(&self) -> &'static str {
-            "unplanned"
+        fn id(&self) -> ModuleId {
+            ModuleId::new("unplanned")
         }
         fn steps(
             &self,
@@ -286,7 +286,7 @@ mod tests {
             _: &atomos_modulekit::material::Generated,
         ) -> Result<Vec<Step>, ModuleError> {
             Err(ModuleError::sandboxed(
-                "unplanned",
+                ModuleId::new("unplanned"),
                 "planning",
                 Refusal("no plan".to_owned()),
             ))
@@ -377,7 +377,7 @@ mod tests {
                 asked("OpenZFS 2.4.5 for 6.12.57+deb13-amd64", Made::Built),
                 asked("the XDP ingress program", Made::Kept),
             ],
-            kept: vec![("zfs".to_owned(), "Build OpenZFS".to_owned())],
+            kept: vec![(ModuleId::new("zfs"), "Build OpenZFS".to_owned())],
         };
         let rows = said("gw.atomos.yaml", &prebuilt);
         assert_eq!(

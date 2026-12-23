@@ -107,15 +107,15 @@ fn main() {
          /// this crate it reaches, the crates underneath and the package version.\n\
          /// A module that is not in the table gets the root's own number,\n\
          /// which is still a number that changes when anything under it does.\n\
-         pub(crate) fn of(module: &str) -> u64 {{\n\
-         \x20   match module {{\n{arms}        _ => {},\n    }}\n}}\n\
+         pub(crate) fn of(module: atomos_modulekit::module::ModuleId) -> u64 {{\n\
+         \x20   match module.word() {{\n{arms}        _ => {},\n    }}\n}}\n\
          \n\
          /// Whether a module's steps can install packages (Q-082): whether it\n\
          /// reaches the package module, worked out here from the same graph as\n\
          /// the epochs. A module that is not in the table is taken to install:\n\
          /// not knowing is not a reason to skip the question.\n\
-         pub(crate) fn installs(module: &str) -> bool {{\n\
-         \x20   !matches!(module, {not_installing})\n}}\n",
+         pub(crate) fn installs(module: atomos_modulekit::module::ModuleId) -> bool {{\n\
+         \x20   !matches!(module.word(), {not_installing})\n}}\n",
         atomos_epoch::literal(fallback.epoch),
         not_installing = not_installing(&identifiers, &installing),
     );
@@ -150,8 +150,9 @@ fn not_installing(identifiers: &BTreeMap<String, String>, installing: &[String])
 
 /// The `ID` a module declares, which is the name the cache key uses.
 fn declared_id(text: &str) -> Option<String> {
-    let at = text.find("pub const ID: &str = \"")?;
-    let rest = &text[at + 22..];
+    const DECLARATION: &str = "pub const ID: ModuleId = ModuleId::new(\"";
+    let at = text.find(DECLARATION)?;
+    let rest = &text[at + DECLARATION.len()..];
     let end = rest.find('"')?;
     Some(rest[..end].to_owned())
 }

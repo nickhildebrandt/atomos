@@ -88,7 +88,7 @@ use atomos_config::schema::time::{
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, Runs};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::{Owner, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_time::configuration::{Configuration, Hypervisor, Server};
@@ -103,7 +103,7 @@ use crate::systemd::{
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "time";
+pub const ID: ModuleId = ModuleId::new("time");
 
 /// The authorities a server's certificate is checked against, which NTS's
 /// handshake needs.
@@ -185,11 +185,11 @@ const NTS_KEY: &str = "nts.key";
 pub struct Time;
 
 impl Module for Time {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).

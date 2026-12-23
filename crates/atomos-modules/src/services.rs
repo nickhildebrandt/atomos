@@ -44,7 +44,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
@@ -55,7 +55,7 @@ use crate::systemd::{
 use crate::systemfile;
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "services";
+pub const ID: ModuleId = ModuleId::new("services");
 
 /// What a step that installs a package is told to install.
 const INSTALLS: &str = "installs";
@@ -72,11 +72,11 @@ const TARGET: &str = "multi-user.target";
 pub struct Services;
 
 impl Module for Services {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 

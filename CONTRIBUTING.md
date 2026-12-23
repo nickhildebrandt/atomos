@@ -8566,12 +8566,23 @@ phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-ou
   reads it, and the writer of a directory before what writes inside it; a step
   that runs a program — which can write anywhere — comes before every step that
   writes files, so the configuration's word is the last. A module's `after`
-  list is the fallback for what no read or write can say, and says why. The
-  modules' own order -- each one level after the last of those it names,
-  a level in the order of the names -- is the one dependency model's
-  (`atomos-graph`, decision 0159): a registry whose lists name a module
-  that is not there, or go round, is never made, and the circle is named
-  by its shortest way round.
+  list is the fallback for what no read or write can say, and says why. A
+  module that cannot work without another on its machine says so once, as a
+  need (`Module::same_machine`, Q-464), never in its `after` list as well: a
+  need orders as an `after` does, and puts the other among the modules of
+  every machine the module is on, which `validate` says under **Pulled
+  in**; one it needs
+  somewhere in its project is `Module::in_project`, never placed. A need is
+  declared only where it holds for every configuration. Each names a module
+  by its one identity, `ModuleId`, never a string. The modules' own order
+  -- each one level after the last of those it needs on its machine or
+  names, a level in the order of the names -- and a machine's modules, the
+  closure of what its file asks for under those needs, are the one
+  dependency model's (`atomos-graph`, decision 0159), read from the graph
+  the registry keeps: a registry whose declarations name a module that is
+  not there, name one module twice where one declaration already says the
+  other, or go round, is never made, and the
+  circle is named by its shortest way round.
 - **Real dependencies are never overridden.** Two declarations that cannot both
   hold stop the plan, naming the steps and why each waits; nothing is guessed.
 - **Where the edges leave a choice, the expensive goes first**: a step is as
