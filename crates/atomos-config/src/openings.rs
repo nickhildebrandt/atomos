@@ -832,13 +832,17 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     // network it names (M3.22) -- the one the internet reaches into among
     // them, where the configuration names it (Q-336).
     for service in &config.services {
-        for (port, _) in service.ports() {
+        for (port, spoken) in service.ports() {
             for network in &service.reachable_from {
                 out.push(Opening::new(
                     network.value.clone(),
                     port.protocol,
                     port.number,
-                    format!("service {}, which this file asked for", service.name.value),
+                    format!(
+                        "service {} ({}), which this file asked for",
+                        service.name.value,
+                        spoken.value.protocol_name()
+                    ),
                     Of::Service(service.name.value.clone()),
                 ));
             }

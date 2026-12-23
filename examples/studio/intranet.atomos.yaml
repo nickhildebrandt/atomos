@@ -31,7 +31,7 @@ services:
   - name: intranet
     package: nginx
     command: [/usr/sbin/nginx, -e, stderr, -c, /etc/intranet/nginx.conf, -g, "daemon off;"]
-    ports: [tcp/80]
+    speaks: [http]
     reachable_from: [servers]
     reads: [/srv/intranet]
 
