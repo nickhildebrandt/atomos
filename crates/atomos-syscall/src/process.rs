@@ -64,6 +64,10 @@ bitflags! {
     pub struct PidfdFlags: u32 {
         /// `PIDFD_NONBLOCK`: a wait on it does not block.
         const NONBLOCK = libc::PIDFD_NONBLOCK;
+        /// `PIDFD_THREAD` (Linux 6.9): a descriptor of one thread -- any
+        /// thread, not only a thread group's leader -- which is ready to
+        /// read once that thread has ended.
+        const THREAD = libc::PIDFD_THREAD;
     }
 }
 
@@ -93,6 +97,10 @@ pub enum Resource {
     /// `RLIMIT_CPU`: the seconds of processor time it may use; the soft
     /// limit reached sends `SIGXCPU`, the hard one [`Signal::KILL`].
     ProcessorTime,
+    /// `RLIMIT_RTTIME`: the microseconds of processor time a thread under a
+    /// realtime policy may use without a call that blocks; past the soft
+    /// limit the kernel sends `SIGXCPU`, past the hard one [`Signal::KILL`].
+    RealtimeTime,
 }
 
 impl Resource {
@@ -104,6 +112,7 @@ impl Resource {
             Self::FileSize => libc::RLIMIT_FSIZE,
             Self::Core => libc::RLIMIT_CORE,
             Self::ProcessorTime => libc::RLIMIT_CPU,
+            Self::RealtimeTime => libc::RLIMIT_RTTIME,
         }
     }
 }
@@ -338,6 +347,165 @@ pub fn prlimit(pid: Option<Pid>, resource: Resource, limit: Rlimit) -> Result<Rl
     raw::process::prlimit(pid, resource.raw(), Some(&limit.raw())).map(Rlimit::of)
 }
 
+/// A thread's scheduling policy, as sched(7) names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SchedulingPolicy {
+    /// `SCHED_OTHER`: time shared, by the thread's nice value.
+    Other,
+    /// `SCHED_BATCH`: time shared, as a thread that is never interactive.
+    Batch,
+    /// `SCHED_IDLE`: only where nothing else wants the processor.
+    Idle,
+    /// `SCHED_FIFO`: realtime, run until it blocks or yields.
+    Fifo,
+    /// `SCHED_RR`: realtime, in turns of a time slice with the threads of
+    /// its priority.
+    RoundRobin,
+}
+
+impl SchedulingPolicy {
+    /// Every policy.
+    pub const ALL: [Self; 5] = [
+        Self::Other,
+        Self::Batch,
+        Self::Idle,
+        Self::Fifo,
+        Self::RoundRobin,
+    ];
+
+    /// The kernel's number of the policy.
+    const fn raw(self) -> libc::c_int {
+        match self {
+            Self::Other => libc::SCHED_OTHER,
+            Self::Batch => libc::SCHED_BATCH,
+            Self::Idle => libc::SCHED_IDLE,
+            Self::Fifo => libc::SCHED_FIFO,
+            Self::RoundRobin => libc::SCHED_RR,
+        }
+    }
+
+    /// The policy of the kernel's number; none for a number of no policy
+    /// here (`SCHED_DEADLINE`, 6, among them).
+    fn of(raw: libc::c_int) -> Option<Self> {
+        Self::ALL.into_iter().find(|policy| policy.raw() == raw)
+    }
+}
+
+/// How a thread is scheduled: its policy, its static priority -- 1 to 99
+/// under [`SchedulingPolicy::Fifo`] and [`SchedulingPolicy::RoundRobin`], 0
+/// under every other -- and whether a child it makes starts without them
+/// (`SCHED_RESET_ON_FORK`): under `SCHED_OTHER` at nice 0, its realtime
+/// policy not inherited.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Scheduling {
+    /// The policy.
+    pub policy: SchedulingPolicy,
+    /// The static priority.
+    pub priority: u32,
+    /// Whether a child starts without the policy and priority.
+    pub reset_on_fork: bool,
+}
+
+/// `sched_setscheduler(2)`: the thread `thread` scheduled as `scheduling`
+/// says, `SCHED_RESET_ON_FORK` with the policy where it asks for it. On
+/// Linux the call takes a thread's ID, and acts on that thread alone.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a priority no `int` holds, before the call; what the
+/// kernel answered: [`Errno::INVAL`] for a priority the policy does not
+/// take, [`Errno::PERM`] for a realtime policy asked without
+/// `CAP_SYS_NICE` or a `RLIMIT_RTPRIO` that allows it, or for another
+/// user's thread, [`Errno::SRCH`] for no such thread.
+pub fn sched_setscheduler(thread: Pid, scheduling: Scheduling) -> Result<(), Errno> {
+    let priority = libc::c_int::try_from(scheduling.priority).map_err(|_| Errno::INVAL)?;
+    let reset = if scheduling.reset_on_fork {
+        libc::SCHED_RESET_ON_FORK
+    } else {
+        0
+    };
+    raw::process::sched_setscheduler(
+        thread.as_raw_nonzero().get(),
+        scheduling.policy.raw() | reset,
+        priority,
+    )
+}
+
+/// `sched_getscheduler(2)` and `sched_getparam(2)`: how the thread `thread`
+/// is scheduled.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::SRCH`] for no such thread.
+/// [`Errno::INVAL`] for a policy of none of [`SchedulingPolicy::ALL`],
+/// `SCHED_DEADLINE` among them, or a priority below nought, which the
+/// kernel never says.
+pub fn sched_getscheduler(thread: Pid) -> Result<Scheduling, Errno> {
+    let thread = thread.as_raw_nonzero().get();
+    let said = raw::process::sched_getscheduler(thread)?;
+    let priority = raw::process::sched_getparam(thread)?;
+    let policy = SchedulingPolicy::of(said & !libc::SCHED_RESET_ON_FORK).ok_or(Errno::INVAL)?;
+    Ok(Scheduling {
+        policy,
+        priority: u32::try_from(priority).map_err(|_| Errno::INVAL)?,
+        reset_on_fork: said & libc::SCHED_RESET_ON_FORK != 0,
+    })
+}
+
+/// `setpriority(2)` of `PRIO_PROCESS`: the nice value of the thread
+/// `thread`, -20 to 19. On Linux a nice value is a thread's own, and the
+/// call takes a thread's ID and acts on that thread alone.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::ACCESS`] for a value below the
+/// thread's own without `CAP_SYS_NICE` or a `RLIMIT_NICE` that allows it,
+/// [`Errno::SRCH`] for no such thread.
+pub fn set_nice(thread: Pid, nice: i32) -> Result<(), Errno> {
+    raw::process::setpriority(thread.as_raw_nonzero().get().cast_unsigned(), nice)
+}
+
+/// The processors a mask of `sched_setaffinity(2)` holds: 1024, as the C
+/// library's `cpu_set_t` does.
+const PROCESSORS: usize = 1024;
+
+/// The bits of one word of a mask.
+const WORD: usize = libc::c_ulong::BITS as usize;
+
+/// `sched_setaffinity(2)`: the thread `thread` run only on the processors
+/// numbered `processors`.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a processor number of 1024 or above, before the
+/// call; what the kernel answered: [`Errno::INVAL`] for no processor the
+/// thread may have, [`Errno::PERM`] for another user's thread,
+/// [`Errno::SRCH`] for no such thread.
+pub fn sched_setaffinity(thread: Pid, processors: &[usize]) -> Result<(), Errno> {
+    let mut mask = [0; PROCESSORS / WORD];
+    for processor in processors {
+        *mask.get_mut(processor / WORD).ok_or(Errno::INVAL)? |= 1 << (processor % WORD);
+    }
+    raw::process::sched_setaffinity(thread.as_raw_nonzero().get(), &mask)
+}
+
+/// `sched_getaffinity(2)`: the processors the thread `thread` may run on,
+/// by number, in order.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::SRCH`] for no such thread.
+pub fn sched_getaffinity(thread: Pid) -> Result<Vec<usize>, Errno> {
+    let mut mask = [0; PROCESSORS / WORD];
+    let written = raw::process::sched_getaffinity(thread.as_raw_nonzero().get(), &mut mask)?;
+    Ok((0..written.saturating_mul(8))
+        .filter(|processor| {
+            mask.get(processor / WORD)
+                .is_some_and(|word| word & (1 << (processor % WORD)) != 0)
+        })
+        .collect())
+}
+
 /// `chdir(2)`: the working directory changed.
 ///
 /// # Errors
@@ -419,8 +587,9 @@ mod tests {
     use atomos_syscall_process::process::{WaitId, WaitIdOptions, waitid};
 
     use super::{
-        ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Signal, SignalSet, pidfd_ended,
-        waitid_pidfd,
+        ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Scheduling, SchedulingPolicy, Signal,
+        SignalSet, pidfd_ended, sched_getaffinity, sched_getscheduler, sched_setaffinity,
+        sched_setscheduler, set_nice, waitid_pidfd,
     };
     use crate::fs::Mode;
     use crate::raw::process::forked;
@@ -772,5 +941,217 @@ mod tests {
             "SignalSet { .. }"
         );
         assert_eq!(Signal::INT.as_raw(), libc::SIGINT);
+    }
+    /// What `asked` answers on a thread of its own, handed that thread's
+    /// ID: the test harness's thread is left as it was scheduled.
+    fn on_a_thread<T: Send + 'static>(asked: impl FnOnce(Pid) -> T + Send + 'static) -> T {
+        std::thread::spawn(move || asked(crate::thread::gettid().expect("our own")))
+            .join()
+            .expect("the thread ended well")
+    }
+
+    /// A thread's ID that no thread has: one above the highest the kernel
+    /// hands out.
+    fn nobody() -> Pid {
+        let highest: i32 = std::fs::read_to_string("/proc/sys/kernel/pid_max")
+            .expect("the highest ID")
+            .trim()
+            .parse()
+            .expect("a number");
+        Pid::from_raw(highest + 1).expect("an ID")
+    }
+
+    #[test]
+    fn a_thread_is_scheduled_as_asked_and_read_back_so() {
+        // Each on a thread of its own: an unprivileged thread neither
+        // leaves `SCHED_IDLE` nor drops `SCHED_RESET_ON_FORK` once set.
+        for asked in [
+            Scheduling {
+                policy: SchedulingPolicy::Batch,
+                priority: 0,
+                reset_on_fork: false,
+            },
+            Scheduling {
+                policy: SchedulingPolicy::Idle,
+                priority: 0,
+                reset_on_fork: false,
+            },
+            Scheduling {
+                policy: SchedulingPolicy::Other,
+                priority: 0,
+                reset_on_fork: true,
+            },
+        ] {
+            let said = on_a_thread(move |thread| {
+                sched_setscheduler(thread, asked).map(|()| sched_getscheduler(thread))
+            });
+            assert_eq!(said, Ok(Ok(asked)));
+        }
+    }
+
+    #[test]
+    fn a_realtime_policy_is_given_to_whom_may_have_it_and_refused_to_others() {
+        // CAP_SYS_NICE, or a realtime priority limit of 1 or more.
+        let nice = crate::thread::capabilities().is_ok_and(|sets| {
+            sets.effective
+                .contains(crate::thread::CapabilitySet::from_bits_retain(1 << 23))
+        });
+        let limits = std::fs::read_to_string("/proc/self/limits").expect("our limits");
+        let allowed = limits
+            .lines()
+            .find_map(|line| line.strip_prefix("Max realtime priority"))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|soft| soft.parse::<u64>().ok())
+            .is_some_and(|soft| soft >= 1);
+        let asked = Scheduling {
+            policy: SchedulingPolicy::RoundRobin,
+            priority: 1,
+            reset_on_fork: true,
+        };
+        let (set, read) = on_a_thread(move |thread| {
+            let set = sched_setscheduler(thread, asked);
+            (set, sched_getscheduler(thread).expect("read"))
+        });
+        if nice || allowed {
+            assert_eq!(set, Ok(()));
+            assert_eq!(read, asked);
+        } else {
+            assert_eq!(set, Err(Errno::PERM));
+            assert_eq!(read.policy, SchedulingPolicy::Other);
+        }
+    }
+
+    #[test]
+    fn a_priority_no_int_holds_and_a_thread_nobody_is_are_refused() {
+        let own = crate::thread::gettid().expect("our own");
+        let unheld = Scheduling {
+            policy: SchedulingPolicy::Other,
+            priority: u32::MAX,
+            reset_on_fork: false,
+        };
+        assert_eq!(sched_setscheduler(own, unheld), Err(Errno::INVAL));
+        let usual = Scheduling {
+            priority: 0,
+            ..unheld
+        };
+        assert_eq!(sched_setscheduler(nobody(), usual), Err(Errno::SRCH));
+        assert_eq!(sched_getscheduler(nobody()), Err(Errno::SRCH));
+        // A policy of no number here, SCHED_DEADLINE's, is none.
+        assert_eq!(SchedulingPolicy::of(6), None);
+        for policy in SchedulingPolicy::ALL {
+            assert_eq!(SchedulingPolicy::of(policy.raw()), Some(policy));
+        }
+    }
+
+    /// The nice value of this process's thread `thread`, as `/proc` says
+    /// it: the 19th field of its `stat`, counted past the name's closing
+    /// bracket.
+    fn nice_of(thread: Pid) -> i32 {
+        let stat =
+            std::fs::read_to_string(format!("/proc/self/task/{}/stat", thread.as_raw_nonzero()))
+                .expect("its stat");
+        let (_, after) = stat.rsplit_once(')').expect("its name closed");
+        after
+            .split_whitespace()
+            .nth(16)
+            .and_then(|nice| nice.parse().ok())
+            .expect("its nice value")
+    }
+
+    #[test]
+    fn a_thread_s_nice_value_is_raised_as_asked_and_lowered_only_by_whom_may() {
+        // One above its own -- the test may run niced already, at most to
+        // 19, the highest -- and back below it.
+        let (asked, raised, lowered) = on_a_thread(|thread| {
+            let asked = (nice_of(thread) + 1).min(19);
+            let raised = set_nice(thread, asked).map(|()| nice_of(thread));
+            (asked, raised, set_nice(thread, asked - 1))
+        });
+        assert_eq!(raised, Ok(asked));
+        // Below its own, an unprivileged thread is refused, and a thread
+        // with CAP_SYS_NICE or a RLIMIT_NICE that allows it is not.
+        assert!(
+            matches!(lowered, Ok(()) | Err(Errno::ACCESS)),
+            "{lowered:?}"
+        );
+        assert_eq!(set_nice(nobody(), 0), Err(Errno::SRCH));
+    }
+
+    #[test]
+    fn a_thread_runs_on_the_processors_asked_and_is_read_back_so() {
+        let own = crate::thread::gettid().expect("our own");
+        let allowed = sched_getaffinity(own).expect("ours");
+        let last = *allowed.last().expect("one");
+        let (set, read) = on_a_thread(move |thread| {
+            let set = sched_setaffinity(thread, &[last]);
+            (set, sched_getaffinity(thread))
+        });
+        assert_eq!(set, Ok(()));
+        assert_eq!(read, Ok(vec![last]));
+        // A number no mask holds, before the call; no processor at all,
+        // and nobody, the kernel's refusals.
+        assert_eq!(sched_setaffinity(own, &[1024]), Err(Errno::INVAL));
+        assert_eq!(sched_setaffinity(own, &[]), Err(Errno::INVAL));
+        assert_eq!(sched_setaffinity(nobody(), &[last]), Err(Errno::SRCH));
+        assert_eq!(sched_getaffinity(nobody()), Err(Errno::SRCH));
+        assert_eq!(sched_getaffinity(own), Ok(allowed));
+    }
+
+    #[test]
+    fn a_thread_s_descriptor_names_one_thread_and_says_its_end() {
+        let (told, heard) = std::sync::mpsc::channel();
+        let (end, ending) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::spawn(move || {
+            told.send(crate::thread::gettid().expect("its own"))
+                .expect("told");
+            let _ = ending.recv();
+        });
+        let tid = heard.recv().expect("its ID");
+        // Not a thread group's leader: no descriptor of a process.
+        assert_eq!(
+            super::pidfd_open(tid, PidfdFlags::empty()).map(drop),
+            Err(Errno::INVAL)
+        );
+        let descriptor = super::pidfd_open(tid, PidfdFlags::THREAD).expect("opened");
+        assert_eq!(pidfd_ended(&descriptor), Ok(false), "a running thread");
+        end.send(()).expect("ended");
+        thread.join().expect("joined");
+        // Joined once it left its code; the kernel says it ended a moment
+        // later: a minute at most.
+        let ended = (0..6000).any(|_| {
+            let ended = pidfd_ended(&descriptor) == Ok(true);
+            if !ended {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            ended
+        });
+        assert!(ended, "the end is said");
+    }
+
+    #[test]
+    fn a_realtime_time_limit_is_set_and_read_back() {
+        let status = forked(|| {
+            let limit = super::getrlimit(Resource::RealtimeTime).expect("read");
+            let lowered = Rlimit {
+                current: Some(200_000),
+                maximum: Some(200_000),
+            };
+            super::setrlimit(Resource::RealtimeTime, lowered).is_ok()
+                && super::getrlimit(Resource::RealtimeTime) == Ok(lowered)
+                && std::fs::read_to_string("/proc/self/limits").is_ok_and(|limits| {
+                    limits.lines().any(|line| {
+                        line.starts_with("Max realtime timeout")
+                            && line.split_whitespace().nth(3) == Some("200000")
+                            && line.split_whitespace().nth(4) == Some("200000")
+                    })
+                })
+                // The hard limit raised again is refused to a process
+                // without CAP_SYS_RESOURCE, and taken by one with it.
+                && matches!(
+                    super::setrlimit(Resource::RealtimeTime, limit),
+                    Ok(()) | Err(Errno::PERM)
+                )
+        });
+        assert_eq!(status, 0);
     }
 }

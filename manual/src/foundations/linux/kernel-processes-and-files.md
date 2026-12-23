@@ -107,6 +107,19 @@ weighs how soon a task should run. A process can be held to a share of the
 processors and of memory by a *control group*, which the service manager
 creates for every service.
 
+Beside that fair share, a thread may run under a *realtime policy*,
+`SCHED_FIFO` or `SCHED_RR`, at a priority from 1 to 99: a runnable realtime
+thread runs before every ordinary one, whatever their share. That is what a
+thread with a deadline needs -- the one that fills a sound card's buffer
+before it runs dry, the one that hands the screen its next frame -- and
+what a runaway thread must not have, since it would keep a processor from
+everything else. Three things keep it in bounds: the kernel leaves ordinary
+threads 5 % of each second whatever runs realtime; a process's limit of
+realtime time, `RLIMIT_RTTIME`, ends a thread that runs longer than that
+without waiting for anything; and `SCHED_RESET_ON_FORK` keeps the policy
+from passing to the thread's children. Setting a realtime policy is a
+privilege (`CAP_SYS_NICE`, or a raised `RLIMIT_RTPRIO`).
+
 ## Files and the tree
 
 On Unix, "everything is a file" is a slight exaggeration with a useful core:
@@ -192,6 +205,23 @@ detail.
 - atomos's own programs make every system call beyond what Rust's standard
   library makes through one crate, `atomos-syscall`, so that the code that
   talks to the kernel directly is in one place and reviewed there.
+- On a machine with a desktop session, no program of a person's may set a
+  realtime policy for itself. One service, `atomos-realtime`, holds
+  `CAP_SYS_NICE` and grants it on request over the system bus, through the
+  interface PipeWire already asks: `SCHED_RR` with `SCHED_RESET_ON_FORK`
+  at a priority of at most 20, to a thread of the sound server or the
+  compositor of the person at the screen, whose process limited its own
+  realtime time to at most 200 ms first, and at most two such threads of
+  the sound server's and one of the compositor's a person at once. Who
+  asks is told by the bus's pidfd of the caller, never by a number the
+  caller names. Realtime threads run ahead of every ordinary one, so the
+  service keeps a canary, on RealtimeKit's model: a thread of its own at
+  the top of ordinary scheduling that cheeps every quarter of a second.
+  When it goes unheard for three quarters of a second, realtime threads
+  have kept the processors from everything else, and every thread granted
+  is put back to ordinary scheduling at once. The kernel's own throttle,
+  which keeps a twentieth of every second for ordinary threads, is why
+  the threshold is under a second.
 
 ## Specifications
 
@@ -204,6 +234,8 @@ detail.
   *The Linux Foundation*
 - [proc(5)](https://man7.org/linux/man-pages/man5/proc.5.html), the process
   information pseudo file system
+- [sched(7)](https://man7.org/linux/man-pages/man7/sched.7.html), the
+  scheduling policies and their limits
 - D. M. Ritchie and K. Thompson,
   [*The UNIX Time-Sharing System*](https://dl.acm.org/doi/10.1145/361011.361061),
   Communications of the ACM 17(7), 1974

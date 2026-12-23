@@ -120,6 +120,9 @@ mod resolving;
 // (Q-454).
 #[path = "qemu/backed_up.rs"]
 mod backed_up;
+// Realtime scheduling, the sound server's alone (decision 0253).
+#[path = "qemu/realtime.rs"]
+mod realtime;
 
 use std::path::Path;
 use std::time::Duration;

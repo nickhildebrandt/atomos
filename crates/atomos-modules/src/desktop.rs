@@ -70,6 +70,16 @@
 //! - **The person's account's memory** (Q-229, measurement 0193): their
 //!   account's slice held to what every login together may, where every
 //!   other account holds a quarter ([`atomos_config::memory`]).
+//! - **Realtime scheduling** (decision 0253): the service that grants it,
+//!   `atomos-realtime`, a system service of its own account whose one
+//!   capability is `CAP_SYS_NICE`, started by the system bus through systemd
+//!   for its name's first call -- RealtimeKit's,
+//!   `org.freedesktop.RealtimeKit1`, which PipeWire asks for its data
+//!   threads and the compositor's KMS thread is to ask -- with the bus's
+//!   policy that lets its account alone own the name and everybody call it.
+//!   It grants a bounded `SCHED_RR` to a thread of the compositor of the
+//!   session at the screen and of that person's sound server, and to nobody
+//!   else.
 //!
 //! ## What stands in for what is not built yet
 //!
@@ -113,7 +123,7 @@ use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
     ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, CONSOLES_PROGRAM,
-    CONSOLES_UNIT, CONSOLES_WORD, RESCUE_UNITS, SCHEMAS, SECRETS, WAKE,
+    CONSOLES_UNIT, CONSOLES_WORD, REALTIME, RESCUE_UNITS, SCHEMAS, SECRETS, WAKE,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -122,6 +132,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
@@ -279,8 +290,22 @@ pub const SECRETS_BUS_NAME: &str = "org.freedesktop.secrets";
 /// through systemd.
 pub const SECRETS_BUS_FILE: &str = "/usr/share/dbus-1/services/org.freedesktop.secrets.service";
 
-/// What marks the step of the alarms, the step of the session's unit and
-/// the step of the Secret Service, among the module's.
+/// The grant of realtime scheduling's service, without `.service`, and its
+/// account.
+pub const REALTIME_SERVICE: &str = "atomos-realtime";
+
+/// The system bus's policy of the grant's name: its account owns it, and
+/// everybody may call it.
+pub const REALTIME_POLICY: &str = "/usr/share/dbus-1/system.d/atomos-realtime.conf";
+
+/// The system bus's file that starts the grant for its name, through
+/// systemd: named for the name, as the system bus asks.
+pub const REALTIME_BUS_FILE: &str =
+    "/usr/share/dbus-1/system-services/org.freedesktop.RealtimeKit1.service";
+
+/// What marks the step of the alarms, the step of the session's unit, the
+/// step of the Secret Service, the step of the grant and the account's
+/// step, among the module's.
 const PART: &str = "part";
 
 /// The step of the alarms.
@@ -294,6 +319,9 @@ const SESSION_PART: &str = "session";
 
 /// The step of the Secret Service.
 const SECRETS_PART: &str = "secrets";
+
+/// The step of the grant of realtime scheduling.
+const REALTIME_PART: &str = "realtime";
 
 /// The step that holds the person's account to what every login together
 /// may hold (Q-229, measurement 0193): one of its own for the same reason,
@@ -324,11 +352,18 @@ impl Module for Desktop {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        // After the memory module, whose package opens the session. The
+        // After the memory module, whose package opens the session, and the
+        // account module, whose databases the grant's account joins. The
         // session's unit, which binds the person's bus by the account's id,
         // is a step that reads the account database: the plan puts it after
         // the account is made.
-        &[systemfile::ID, systemd::ID, apt::ID, crate::memory::ID]
+        &[
+            systemfile::ID,
+            systemd::ID,
+            apt::ID,
+            account::ID,
+            crate::memory::ID,
+        ]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -353,6 +388,7 @@ impl Module for Desktop {
                     session_step(&person.value, declared),
                     alarms_step(&person.value, declared),
                     secrets_step(&person.value, declared),
+                    realtime_step(&person.value, declared),
                     opened_step(&person.value, declared),
                 ]
                 .into_iter()
@@ -380,6 +416,7 @@ impl Module for Desktop {
             Some(SESSION_PART) => return opened(build, person),
             Some(SECRETS_PART) => return secrets_laid(build, person),
             Some(ACCOUNT_PART) => return held(build, person, step),
+            Some(REALTIME_PART) => return realtime_laid(build),
             _ => {}
         }
         for file in files() {
@@ -582,6 +619,29 @@ fn secrets_step(person: &str, declared: Location) -> Step {
         .with("packages", SECRETS_PACKAGES.join(" "))
 }
 
+/// The step that installs the grant of realtime scheduling, declared by
+/// the block at `declared`: its account, its unit, and the system bus's
+/// policy and activation file of its name. `person` names the step as the
+/// session's does; the grant is the machine's, whoever is at its screen.
+fn realtime_step(person: &str, declared: Location) -> Step {
+    let step = Step::new(
+        ID,
+        "Install the grant of realtime scheduling to the compositor and the sound server",
+        crate::limits::INSTALLS,
+    );
+    let step = account::DATABASES.iter().fold(step, |step, file| {
+        step.reads(Place::path(file)).writes(Place::path(file))
+    });
+    systemd::written_by(&realtime())
+        .into_iter()
+        .fold(step, Step::writes)
+        .writes(Place::path(REALTIME_POLICY))
+        .writes(Place::path(REALTIME_BUS_FILE))
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        .with(PART, REALTIME_PART)
+}
+
 /// What the desktop installs: the browser, the compositor's packages, and
 /// the desktop's.
 fn installed() -> Vec<&'static str> {
@@ -751,6 +811,107 @@ pub fn broker() -> Service {
         .running(&[WAKE])
         .reaching(Network::Unix)
     }
+}
+
+/// The grant of realtime scheduling (decision 0253): a service of its own
+/// account, which the bus policy names as the one that may own its name,
+/// whose one capability is `CAP_SYS_NICE` -- under the baseline but for
+/// what setting another user's thread's realtime policy and reading the
+/// caller's `/proc/<pid>` cannot live with ([`systemd::Exception::RealtimeGrant`]),
+/// reaching local sockets alone, the system bus's among them. Started by
+/// the bus through systemd for its name's first call, and ready once the
+/// name is its own. One process, three threads -- the one that answers,
+/// the starvation canary and its watchdog ([`atomos_realtime::canary`]) --
+/// and one task spare, as the broker has.
+///
+/// Its memory holds a call of the system bus's largest size, 32 MiB, the
+/// calls its connection keeps while it waits on the bus (16 MiB), and the
+/// program: any person may call it, and a call that cannot be held must
+/// not end it. Should it end all the same, it is started again after a
+/// wait that grows, never given up on ([`Restart::Recovering`]): the sound
+/// server asks each time it starts, and a grant stopped for good would
+/// leave every later one unanswered.
+#[must_use]
+pub fn realtime() -> Service {
+    let mut service = Service {
+        capabilities: vec![Capability::RaisePriority],
+        limits: systemd::Limits {
+            memory: Some("96M".to_owned()),
+            tasks: Some(4),
+            ..systemd::Limits::default()
+        },
+        ..Service::new(
+            REALTIME_SERVICE,
+            "Grant realtime scheduling to the compositor and the sound server of the person at \
+             the screen",
+        )
+        .running(&[REALTIME])
+        .reaching(Network::Unix)
+        .excepted(systemd::Exception::RealtimeGrant)
+    };
+    service.kind = Kind::Notify;
+    service.user = User::Fixed(REALTIME_SERVICE.to_owned());
+    service.restart = Restart::Recovering(REALTIME_RECOVERY);
+    service
+}
+
+/// The waits before the grant is started again after a failure: from a
+/// second to a minute.
+const REALTIME_RECOVERY: systemd::Recovery = systemd::Recovery {
+    first: "1s",
+    steps: 6,
+    last: "1min",
+};
+
+/// The system bus's policy of the grant's name: its account alone may own
+/// it, and every account may call it -- who is granted anything is the
+/// service's to judge, by the caller's pidfd.
+#[must_use]
+pub fn realtime_policy() -> String {
+    atomos_realtime::service::policy(REALTIME_SERVICE)
+}
+
+/// The system bus's file that starts the grant for its name: by systemd,
+/// never by the bus itself, as its account.
+#[must_use]
+pub fn realtime_bus_file() -> String {
+    format!(
+        "[D-BUS Service]\n\
+         Name={}\n\
+         Exec=/bin/false\n\
+         User={REALTIME_SERVICE}\n\
+         SystemdService={REALTIME_SERVICE}.service\n",
+        atomos_realtime::service::NAME
+    )
+}
+
+/// The grant laid into the image: its account, its unit, and the bus's
+/// policy and activation file of its name.
+fn realtime_laid(build: &mut Build<'_>) -> Result<(), Error> {
+    account::install(build.image, &Account::service(REALTIME_SERVICE))?;
+    systemd::install(build.image, &realtime())?;
+    // XML, which a line of `#` would make no configuration at all: the
+    // policy says its origin in a comment of its own.
+    systemfile::install_value(
+        build.image,
+        &SystemFile {
+            path: REALTIME_POLICY.to_owned(),
+            contents: realtime_policy(),
+            because: "who may own and call the grant of realtime scheduling's name on the \
+                      system bus (desktop)"
+                .to_owned(),
+        },
+    )?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: REALTIME_BUS_FILE.to_owned(),
+            contents: realtime_bus_file(),
+            because: "the grant of realtime scheduling started for its name on the system bus \
+                      (desktop)"
+                .to_owned(),
+        },
+    )
 }
 
 /// The alarm service's unit, of the person's service manager: a D-Bus

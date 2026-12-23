@@ -1,0 +1,1111 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The service on a bus of the test's own (`atomos_realtime::service`):
+//! RealtimeKit's interface answered, its properties said, a thread of this
+//! test process -- standing as a person's sound server, by the files that
+//! say who it is, written under the test's own directory -- granted, every
+//! other call refused, each said in the journal, and every user held to the
+//! limit of calls. The scheduling is set by a scheduler of the test's own
+//! that keeps what it was asked: no test holds `CAP_SYS_NICE`.
+
+mod common;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use atomos_dbus::connection::Connection;
+use atomos_dbus::message::{Flags, Message};
+use atomos_dbus::value::Value;
+use atomos_peer::{Roots, group_of};
+use atomos_realtime::caller::SOUND_SERVER;
+use atomos_realtime::canary::Watch;
+use atomos_realtime::grant::{ORDINARY, granted};
+use atomos_realtime::held::Threads;
+use atomos_realtime::service::{self, Bounds, INTERFACE, NAME, PATH, Settings};
+use atomos_syscall::process::{PidfdFlags, sched_getaffinity, sched_setaffinity};
+use atomos_syscall_process::process::Pid;
+use atomos_testkit::peers::{own_uid, written};
+use atomos_testkit::timeout::Timeout;
+
+use common::{Bus, Kept, PATIENCE, a_thread, answered, call};
+
+/// The person at seat0's screen.
+const SEATED: &str = "STATE=active\nSEATS=seat0\nACTIVE_SEATS=seat0\n";
+
+/// What a test stands the machine in by: the files that say this process
+/// is the sound server of the person at the screen, and the kernel's files
+/// that say `thread` is its own and its realtime time bounded.
+struct Machine {
+    _directory: tempfile::TempDir,
+    roots: Roots,
+    proc: PathBuf,
+}
+
+impl Machine {
+    fn new(thread: i32) -> Self {
+        let directory = tempfile::tempdir().expect("a directory");
+        let uid = own_uid();
+        let pid = std::process::id();
+        let written = written(
+            directory.path(),
+            (uid, pid),
+            &[&group_of(uid, &SOUND_SERVER)],
+            Some("active"),
+        );
+        std::fs::write(written.users.join(uid.to_string()), SEATED).expect("the person");
+        let proc = directory.path().join("proc");
+        let process = proc.join(pid.to_string());
+        std::fs::create_dir_all(process.join("task").join(thread.to_string())).expect("the thread");
+        std::fs::write(
+            process.join("limits"),
+            "Max realtime timeout      200000               200000               us\n",
+        )
+        .expect("its limits");
+        Self {
+            _directory: directory,
+            roots: Roots {
+                groups: written.groups,
+                users: written.users,
+                sessions: written.sessions,
+            },
+            proc,
+        }
+    }
+
+    /// The person's record, as logind keeps it.
+    fn person(&self) -> PathBuf {
+        self.roots.users.join(own_uid().to_string())
+    }
+
+    /// `thread` this process's as well, as its task list says.
+    fn owns(&self, thread: i32) {
+        std::fs::create_dir_all(
+            self.proc
+                .join(std::process::id().to_string())
+                .join("task")
+                .join(thread.to_string()),
+        )
+        .expect("the thread");
+    }
+
+    /// This process the leader of the desktop session `c1` in the
+    /// foreground of seat0, as logind's record and its scope say: the
+    /// compositor.
+    fn lead_the_session(&self) {
+        let uid = own_uid();
+        let pid = std::process::id();
+        std::fs::write(
+            self.roots.sessions.join("c1"),
+            format!(
+                "UID={uid}\nACTIVE=1\nSTATE=active\nCLASS=user\nSCOPE=session-c1.scope\n\
+                 SEAT=seat0\nSERVICE=atomos-desktop\nLEADER={pid}\n"
+            ),
+        )
+        .expect("a record");
+        let scope = self
+            .roots
+            .groups
+            .join(format!("user.slice/user-{uid}.slice/session-c1.scope"));
+        std::fs::create_dir_all(&scope).expect("a scope");
+        std::fs::write(scope.join("cgroup.procs"), format!("{pid}\n")).expect("its processes");
+    }
+}
+
+/// A thread of this process that runs until its sender is dropped, by
+/// its number as a call names it.
+fn a_running_thread() -> (i32, std::thread::JoinHandle<()>, mpsc::Sender<()>) {
+    let (thread, handle, sender) = a_thread();
+    (thread.as_raw_nonzero().get(), handle, sender)
+}
+
+/// The canary as the tests that are not about it watch it: never found
+/// starved, so that a test thread slowed by a loaded machine demotes
+/// nothing another test granted.
+fn unwatched() -> Watch {
+    Watch {
+        starved: std::time::Duration::from_secs(3600),
+        ..Watch::default()
+    }
+}
+
+/// How the service is served: the bounds callers are held to, the
+/// canary's watch and the clock.
+#[derive(Clone, Copy)]
+struct Served {
+    bounds: Bounds,
+    watch: Watch,
+    clock: fn() -> Instant,
+}
+
+impl Default for Served {
+    /// The service's bounds, the canary [`unwatched`], the machine's clock.
+    fn default() -> Self {
+        Self {
+            bounds: Bounds::default(),
+            watch: unwatched(),
+            clock: Instant::now,
+        }
+    }
+}
+
+/// The service served on `bus` over `connection` for as long as `driven`
+/// drives it -- the bus stopped afterwards -- with `roots` and `proc` the
+/// machine and `kept` the scheduler: what it said, and how it ended.
+fn served(
+    bus: &mut Bus,
+    connection: Connection,
+    machine: &Machine,
+    kept: &Kept,
+    driven: impl FnOnce(&mut Bus),
+) -> (Result<(), service::Error>, String) {
+    served_within(bus, connection, machine, kept, Served::default(), driven)
+}
+
+/// [`served`] as `served` says. Should `driven` fail, the bus is stopped
+/// all the same, so that the service ends and the failure is told.
+fn served_within(
+    bus: &mut Bus,
+    connection: Connection,
+    machine: &Machine,
+    kept: &Kept,
+    served: Served,
+    driven: impl FnOnce(&mut Bus),
+) -> (Result<(), service::Error>, String) {
+    std::thread::scope(|scope| {
+        let (ready, readied) = mpsc::channel();
+        let serving = scope.spawn(move || {
+            let mut connection = connection;
+            let settings = Settings {
+                roots: machine.roots.clone(),
+                proc: machine.proc.clone(),
+                scheduler: kept,
+                patience: PATIENCE,
+                bounds: served.bounds,
+                watch: served.watch,
+                clock: served.clock,
+            };
+            let mut journal = Vec::new();
+            let ended = service::serve(&mut connection, &settings, &mut journal, || {
+                let _ = ready.send(());
+            });
+            (ended, String::from_utf8(journal).expect("text"))
+        });
+        // Its name is its own before it is asked anything.
+        let _ = readied.recv_timeout(Timeout::Start.duration());
+        let drove = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driven(bus)));
+        bus.stop();
+        let ended = serving.join().expect("the service's thread");
+        if let Err(failure) = drove {
+            std::panic::resume_unwind(failure);
+        }
+        ended
+    })
+}
+
+/// A call of the service's interface.
+fn of_the_service(member: &str, body: Vec<Value>) -> Message {
+    call(NAME, PATH, INTERFACE, member, body)
+}
+
+/// A call of `Properties`'.
+fn of_the_properties(member: &str, body: Vec<Value>) -> Message {
+    call(NAME, PATH, "org.freedesktop.DBus.Properties", member, body)
+}
+
+/// The error the service refuses with, and its text.
+fn denied(text: &str) -> Result<Vec<Value>, (String, String)> {
+    Err((
+        "org.freedesktop.DBus.Error.AccessDenied".to_owned(),
+        text.to_owned(),
+    ))
+}
+
+#[test]
+fn the_service_says_its_bounds_and_no_other_property() {
+    let mut bus = Bus::start();
+    let machine = Machine::new(1);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        for (name, value) in [
+            ("MaxRealtimePriority", Value::Int32(20)),
+            ("MinNiceLevel", Value::Int32(0)),
+            ("RTTimeUSecMax", Value::Int64(200_000)),
+        ] {
+            assert_eq!(
+                answered(
+                    &mut client,
+                    &of_the_properties("Get", vec![INTERFACE.into(), name.into()])
+                ),
+                Ok(vec![Value::Variant(Box::new(value))]),
+                "{name}"
+            );
+        }
+        let all = answered(
+            &mut client,
+            &of_the_properties("GetAll", vec![INTERFACE.into()]),
+        )
+        .expect("every property");
+        let all = all.first().and_then(Value::array).expect("a dictionary");
+        assert_eq!(all.items().len(), 3);
+        assert_eq!(
+            all.entry("RTTimeUSecMax").and_then(Value::variant),
+            Some(&Value::Int64(200_000))
+        );
+        // Another interface's: none.
+        let none = answered(
+            &mut client,
+            &of_the_properties("GetAll", vec!["org.example.Other".into()]),
+        )
+        .expect("none");
+        assert_eq!(
+            none.first()
+                .and_then(Value::array)
+                .map(|all| all.items().len()),
+            Some(0)
+        );
+        let unknown = |name: &str, text: &str| {
+            Err((
+                format!("org.freedesktop.DBus.Error.{name}"),
+                text.to_owned(),
+            ))
+        };
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_properties("Get", vec![INTERFACE.into(), "Users".into()])
+            ),
+            unknown(
+                "UnknownProperty",
+                "there is no property \"Users\" of \"org.freedesktop.RealtimeKit1\" here"
+            )
+        );
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_properties("Get", vec![INTERFACE.into()])
+            ),
+            unknown("InvalidArgs", "the call's arguments are \"(s)\", not (ss)")
+        );
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_properties(
+                    "Set",
+                    vec![
+                        INTERFACE.into(),
+                        "MinNiceLevel".into(),
+                        Value::Variant(Box::new(Value::Int32(-15)))
+                    ]
+                )
+            ),
+            unknown(
+                "PropertyReadOnly",
+                "the service's properties are read alone"
+            )
+        );
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(journal, "");
+    assert_eq!(kept.asked(), Vec::new());
+}
+
+#[test]
+fn the_service_says_itself_and_answers_nothing_but_its_methods() {
+    let mut bus = Bus::start();
+    let machine = Machine::new(1);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        let unknown = |name: &str, text: &str| {
+            Err((
+                format!("org.freedesktop.DBus.Error.{name}"),
+                text.to_owned(),
+            ))
+        };
+        let described = answered(
+            &mut client,
+            &call(
+                NAME,
+                PATH,
+                "org.freedesktop.DBus.Introspectable",
+                "Introspect",
+                Vec::new(),
+            ),
+        )
+        .expect("described");
+        let described = described.first().and_then(Value::string).expect("a text");
+        assert!(described.starts_with("<node>"), "{described}");
+        assert!(
+            described.contains("<method name=\"MakeThreadRealtimeWithPID\">"),
+            "{described}"
+        );
+        assert_eq!(
+            answered(
+                &mut client,
+                &call(NAME, "/", "org.freedesktop.DBus.Peer", "Ping", Vec::new())
+            ),
+            Ok(Vec::new())
+        );
+        assert_eq!(
+            answered(&mut client, &of_the_service("ResetAll", Vec::new())),
+            unknown("UnknownMethod", "there is no method \"ResetAll\" here")
+        );
+        // A raised nice level is not granted.
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_service(
+                    "MakeThreadHighPriority",
+                    vec![1_u64.into(), (-11_i32).into()]
+                )
+            ),
+            denied("a raised nice level is not granted: realtime scheduling alone is")
+        );
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(
+        journal,
+        format!(
+            "<5>atomos-realtime: refused user {}: a raised nice level is not granted: realtime \
+             scheduling alone is\n",
+            own_uid()
+        )
+    );
+    assert_eq!(kept.asked(), Vec::new());
+}
+
+#[test]
+fn the_sound_server_s_thread_is_granted_and_said() {
+    let mut bus = Bus::start();
+    let (thread, handle, sender) = a_running_thread();
+    let machine = Machine::new(thread);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let pid = std::process::id();
+    let uid = own_uid();
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        // As PipeWire asks: its own process named.
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_service(
+                    "MakeThreadRealtimeWithPID",
+                    vec![
+                        u64::from(pid).into(),
+                        u64::from(thread.cast_unsigned()).into(),
+                        20_u32.into()
+                    ]
+                )
+            ),
+            Ok(Vec::new())
+        );
+        // As a caller in the same namespace may: the thread alone.
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_service(
+                    "MakeThreadRealtime",
+                    vec![u64::from(thread.cast_unsigned()).into(), 1_u32.into()]
+                )
+            ),
+            Ok(Vec::new())
+        );
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(kept.asked(), [(thread, granted(20)), (thread, granted(1))]);
+    assert_eq!(
+        journal,
+        format!(
+            "<6>atomos-realtime: granted SCHED_RR at priority 20 to thread {thread} of process \
+             {pid}, the sound server of user {uid}\n\
+             <6>atomos-realtime: granted SCHED_RR at priority 1 to thread {thread} of process \
+             {pid}, the sound server of user {uid}\n"
+        )
+    );
+    drop(sender);
+    handle.join().expect("ended");
+}
+
+#[test]
+fn a_call_not_granted_is_refused_and_said() {
+    let mut bus = Bus::start();
+    let (thread, handle, sender) = a_running_thread();
+    let machine = Machine::new(thread);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let pid = std::process::id();
+    let uid = own_uid();
+    let numbered = u64::from(thread.cast_unsigned());
+    let person = machine.person();
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        let mut asked = |body: Vec<Value>| {
+            let member = if body.len() == 3 {
+                "MakeThreadRealtimeWithPID"
+            } else {
+                "MakeThreadRealtime"
+            };
+            answered(&mut client, &of_the_service(member, body))
+        };
+        assert_eq!(
+            asked(vec![numbered.into(), 21_u32.into()]),
+            denied("priority 21 is outside 1 to 20")
+        );
+        assert_eq!(
+            asked(vec![0_u64.into(), 5_u32.into()]),
+            denied("0 is no thread's number")
+        );
+        assert_eq!(
+            asked(vec![1_u64.into(), numbered.into(), 5_u32.into()]),
+            denied(&format!(
+                "the call names process 1, not the caller's own, {pid}"
+            ))
+        );
+        assert_eq!(
+            asked(vec![numbered.into(), 5_i32.into()]),
+            Err((
+                "org.freedesktop.DBus.Error.InvalidArgs".to_owned(),
+                "the call's arguments are \"(ti)\", not (tu) or (ttu)".to_owned()
+            ))
+        );
+        // The person no longer at the screen.
+        std::fs::write(&person, "STATE=active\nACTIVE_SEATS=\n").expect("written");
+        assert_eq!(
+            asked(vec![numbered.into(), 5_u32.into()]),
+            denied(&format!("user {uid} is at no seat's screen"))
+        );
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(kept.asked(), Vec::new());
+    let refused = |thread: u64, why: &str| {
+        format!(
+            "<5>atomos-realtime: refused realtime scheduling to thread {thread} of user {uid}: \
+             {why}\n"
+        )
+    };
+    let expected = [
+        refused(numbered, "priority 21 is outside 1 to 20"),
+        refused(0, "0 is no thread's number"),
+        refused(
+            numbered,
+            &format!("the call names process 1, not the caller's own, {pid}"),
+        ),
+        format!(
+            "<5>atomos-realtime: refused realtime scheduling to user {uid}: the call's arguments \
+             are \"(ti)\", not (tu) or (ttu)\n"
+        ),
+        refused(numbered, &format!("user {uid} is at no seat's screen")),
+    ]
+    .concat();
+    assert_eq!(journal, expected);
+    drop(sender);
+    handle.join().expect("ended");
+}
+
+#[test]
+fn a_user_asking_past_the_limit_is_refused_and_said_once() {
+    let mut bus = Bus::start();
+    let (thread, handle, sender) = a_running_thread();
+    let machine = Machine::new(thread);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let uid = own_uid();
+    let numbered = u64::from(thread.cast_unsigned());
+    let past = format!("user {uid} asked more than 25 times within 20 s");
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        let ask = of_the_service("MakeThreadRealtime", vec![numbered.into(), 3_u32.into()]);
+        for _ in 0..25 {
+            assert_eq!(answered(&mut client, &ask), Ok(Vec::new()));
+        }
+        for _ in 0..3 {
+            assert_eq!(answered(&mut client, &ask), denied(&past));
+        }
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(kept.asked().len(), 25);
+    let said: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.contains("until the window ends"))
+        .collect();
+    assert_eq!(
+        said,
+        [format!(
+            "<5>atomos-realtime: refused realtime scheduling until the window ends: {past}"
+        )]
+    );
+    drop(sender);
+    handle.join().expect("ended");
+}
+
+#[test]
+fn callers_gone_before_they_are_asked_about_are_refused_and_said_within_the_bound() {
+    // The calls wait on the service's connection before the service runs:
+    // their callers have left the bus by then, and the bus can say nothing
+    // of them. One is said; past the bound of one call, that they are no
+    // longer said; and nothing more.
+    let mut bus = Bus::start();
+    let machine = Machine::new(1);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let service = connection.unique_name().to_string();
+    for _ in 0..3 {
+        let mut leaving = bus.connect();
+        let left = leaving.unique_name().to_string();
+        let ask = call(
+            &service,
+            PATH,
+            INTERFACE,
+            "MakeThreadRealtime",
+            vec![42_u64.into(), 3_u32.into()],
+        )
+        .with_flags(Flags::NO_REPLY_EXPECTED);
+        leaving.send(&ask, PATIENCE).expect("sent");
+        drop(leaving);
+        // Gone, as the bus says, before the service reads the call.
+        let mut asking = bus.connect();
+        let until = std::time::Instant::now() + Timeout::Answer.duration();
+        while asking.name_owner(&left, PATIENCE).expect("asked").is_some() {
+            assert!(std::time::Instant::now() < until, "{left} never left");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+    let bounds = Bounds {
+        calls: 1,
+        ..Bounds::default()
+    };
+    let (ended, journal) = served_within(
+        &mut bus,
+        connection,
+        &machine,
+        &kept,
+        Served {
+            bounds,
+            ..Served::default()
+        },
+        |bus| {
+            // A call after them is answered: the service ran on.
+            let mut client = bus.connect();
+            assert_eq!(
+                answered(
+                    &mut client,
+                    &call(NAME, PATH, "org.freedesktop.DBus.Peer", "Ping", Vec::new())
+                ),
+                Ok(Vec::new())
+            );
+        },
+    );
+    assert!(ended.is_ok(), "{ended:?}");
+    let said: Vec<&str> = journal.lines().collect();
+    assert_eq!(said.len(), 2, "{journal}");
+    assert!(
+        said[0].starts_with("<5>atomos-realtime: refused a caller the bus could not tell: "),
+        "{journal}"
+    );
+    assert_eq!(
+        said[1],
+        "<5>atomos-realtime: refused callers the bus could not tell more than 1 times within 20 \
+         s: not said again until the window ends"
+    );
+    assert_eq!(kept.asked(), Vec::new());
+}
+
+#[test]
+fn a_second_service_finds_the_name_taken_and_a_signal_is_passed_over() {
+    let mut bus = Bus::start();
+    let machine = Machine::new(1);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let service = connection.unique_name().to_string();
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let settings = Settings {
+            roots: machine.roots.clone(),
+            proc: machine.proc.clone(),
+            scheduler: &kept,
+            patience: PATIENCE,
+            bounds: Bounds::default(),
+            watch: unwatched(),
+            clock: Instant::now,
+        };
+        let mut second = bus.connect();
+        let mut journal = Vec::new();
+        let taken = service::serve(&mut second, &settings, &mut journal, || {
+            panic!("a second service is never ready")
+        });
+        assert_eq!(
+            taken.map_err(|error| atomos_error::said(&error)),
+            Err("org.freedesktop.RealtimeKit1 is owned by another process".to_owned())
+        );
+        // A signal sent to the service, and a call after it answered.
+        let mut client = bus.connect();
+        let signal = Message::signal("/org/example", "org.example.Said", "Said")
+            .and_then(|signal| signal.with_destination(&service))
+            .expect("a signal");
+        client.send(&signal, PATIENCE).expect("sent");
+        assert_eq!(
+            answered(
+                &mut client,
+                &call(NAME, PATH, "org.freedesktop.DBus.Peer", "Ping", Vec::new())
+            ),
+            Ok(Vec::new())
+        );
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(journal, "");
+}
+
+#[test]
+fn the_system_bus_lets_the_policy_s_account_own_the_name_and_anybody_call_it() {
+    let machine = Machine::new(1);
+    let kept = Kept::default();
+    // As the system bus has it, without the policy: the name is nobody's
+    // to own, and the service ends refused.
+    let mut refusing = Bus::as_the_system(None);
+    let connection = refusing.connect();
+    let (ended, journal) = served(&mut refusing, connection, &machine, &kept, |_| {});
+    assert!(
+        matches!(
+            &ended,
+            Err(service::Error::Bus(atomos_dbus::connection::Error::Refused { name, .. }))
+                if name == "org.freedesktop.DBus.Error.AccessDenied"
+        ),
+        "{ended:?}"
+    );
+    assert_eq!(journal, "");
+    // With the policy the image carries, its account the test's own: the
+    // name is the service's, and a caller is answered.
+    let mut bus = Bus::as_the_system(Some(&service::policy(&own_uid().to_string())));
+    let connection = bus.connect();
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_properties("Get", vec![INTERFACE.into(), "MaxRealtimePriority".into()])
+            ),
+            Ok(vec![Value::Variant(Box::new(Value::Int32(20)))])
+        );
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(journal, "");
+    assert_eq!(kept.asked(), Vec::new());
+}
+
+#[test]
+fn the_compositor_is_granted_its_kms_thread_s_priority_and_no_more() {
+    let mut bus = Bus::start();
+    let (thread, handle, sender) = a_running_thread();
+    let machine = Machine::new(thread);
+    machine.lead_the_session();
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let pid = std::process::id();
+    let uid = own_uid();
+    let numbered = u64::from(thread.cast_unsigned());
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        let mut asked = |priority: u32| {
+            answered(
+                &mut client,
+                &of_the_service("MakeThreadRealtime", vec![numbered.into(), priority.into()]),
+            )
+        };
+        assert_eq!(
+            asked(2),
+            denied("the compositor of session c1 is granted priority 1 at most, not 2")
+        );
+        assert_eq!(asked(1), Ok(Vec::new()));
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(kept.asked(), [(thread, granted(1))]);
+    assert_eq!(
+        journal,
+        format!(
+            "<5>atomos-realtime: refused realtime scheduling to thread {thread} of user {uid}: \
+             the compositor of session c1 is granted priority 1 at most, not 2\n\
+             <6>atomos-realtime: granted SCHED_RR at priority 1 to thread {thread} of process \
+             {pid}, the compositor of session c1 of user {uid}\n"
+        )
+    );
+    drop(sender);
+    handle.join().expect("ended");
+}
+
+#[test]
+fn a_user_holding_the_most_threads_is_refused_another_until_one_ends() {
+    let mut bus = Bus::start();
+    let (first, first_handle, first_sender) = a_running_thread();
+    let (second, second_handle, second_sender) = a_running_thread();
+    let machine = Machine::new(first);
+    machine.owns(second);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let uid = own_uid();
+    let bounds = Bounds {
+        threads: Threads {
+            sound_server: 1,
+            compositor: 1,
+        },
+        ..Bounds::default()
+    };
+    let full = format!("the sound server of user {uid} holds 1 threads at realtime already");
+    let (ended, journal) = served_within(
+        &mut bus,
+        connection,
+        &machine,
+        &kept,
+        Served {
+            bounds,
+            ..Served::default()
+        },
+        |bus| {
+            let mut client = bus.connect();
+            let mut asked = |thread: i32| {
+                answered(
+                    &mut client,
+                    &of_the_service(
+                        "MakeThreadRealtime",
+                        vec![u64::from(thread.cast_unsigned()).into(), 4_u32.into()],
+                    ),
+                )
+            };
+            assert_eq!(asked(first), Ok(Vec::new()));
+            // The thread held asks again, and is granted again.
+            assert_eq!(asked(first), Ok(Vec::new()));
+            assert_eq!(asked(second), denied(&full));
+            // Once the first has ended -- as the kernel says, a moment after
+            // it left its code -- the second takes its place.
+            let named = atomos_syscall::process::pidfd_open(
+                Pid::from_raw(first).expect("a thread"),
+                PidfdFlags::THREAD,
+            )
+            .expect("a pidfd");
+            drop(first_sender);
+            first_handle.join().expect("ended");
+            let until = std::time::Instant::now() + Timeout::Answer.duration();
+            while atomos_syscall::process::pidfd_ended(&named) != Ok(true) {
+                assert!(std::time::Instant::now() < until, "the thread never ended");
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            assert_eq!(asked(second), Ok(Vec::new()));
+        },
+    );
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(
+        kept.asked(),
+        [
+            (first, granted(4)),
+            (first, granted(4)),
+            (second, granted(4))
+        ]
+    );
+    assert!(
+        journal.contains(&format!(
+            "<5>atomos-realtime: refused realtime scheduling to thread {second} of user {uid}: \
+             {full}\n"
+        )),
+        "{journal}"
+    );
+    drop(second_sender);
+    second_handle.join().expect("ended");
+}
+
+#[test]
+fn what_an_error_repeats_of_a_call_is_cut_to_its_first_characters() {
+    // The longest member the bus passes, 255 characters, and arguments
+    // whose signature is 200 long: an error repeats 64 characters of
+    // either, quoted, and no more.
+    let mut bus = Bus::start();
+    let machine = Machine::new(1);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let uid = own_uid();
+    let member = format!("M{}", "a".repeat(254));
+    let cut = format!("\"({}\"", "u".repeat(63));
+    let invalid = |text: String| Err(("org.freedesktop.DBus.Error.InvalidArgs".to_owned(), text));
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        assert_eq!(
+            answered(&mut client, &of_the_service(&member, Vec::new())),
+            Err((
+                "org.freedesktop.DBus.Error.UnknownMethod".to_owned(),
+                format!("there is no method \"M{}\" here", "a".repeat(63))
+            ))
+        );
+        let many: Vec<Value> = (0..200_u32).map(Value::Uint32).collect();
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_service("MakeThreadRealtime", many.clone())
+            ),
+            invalid(format!("the call's arguments are {cut}, not (tu) or (ttu)"))
+        );
+        assert_eq!(
+            answered(&mut client, &of_the_properties("Get", many)),
+            invalid(format!("the call's arguments are {cut}, not (ss)"))
+        );
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(
+        journal,
+        format!(
+            "<5>atomos-realtime: refused realtime scheduling to user {uid}: the call's arguments \
+             are {cut}, not (tu) or (ttu)\n"
+        )
+    );
+    assert_eq!(kept.asked(), Vec::new());
+}
+
+#[test]
+fn nothing_is_granted_while_the_canary_cannot_be_scheduled_as_it_must_be() {
+    let mut bus = Bus::start();
+    let (thread, handle, sender) = a_running_thread();
+    let machine = Machine::new(thread);
+    let kept = Kept {
+        unguarded: true,
+        ..Kept::default()
+    };
+    let connection = bus.connect();
+    let uid = own_uid();
+    // Both refused: the canary's is said, whichever came first.
+    let unguarded = format!(
+        "no thread is granted while nothing guards against starvation: the canary could not be \
+         set to nice -20: {}",
+        std::io::Error::from_raw_os_error(atomos_syscall_process::Errno::ACCESS.raw_os_error())
+    );
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_service(
+                    "MakeThreadRealtime",
+                    vec![u64::from(thread.cast_unsigned()).into(), 20_u32.into()]
+                )
+            ),
+            denied(&unguarded)
+        );
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(
+        journal,
+        format!(
+            "<3>atomos-realtime: {unguarded}\n<5>atomos-realtime: refused realtime scheduling to \
+             thread {thread} of user {uid}: {unguarded}\n"
+        )
+    );
+    assert_eq!(kept.asked(), Vec::new());
+    drop(sender);
+    handle.join().expect("ended");
+}
+
+/// How long each thread of the starving scenario runs before it blocks a
+/// moment: never long enough without blocking for `RLIMIT_RTTIME`.
+const RUNS: Duration = Duration::from_millis(150);
+
+/// Sets its flag as it is dropped, and lets the canary be heard again:
+/// the threads it stops end, however the test ends.
+struct Stopping<'a>(&'a AtomicBool);
+
+impl Drop for Stopping<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+        *SILENCED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    }
+}
+
+/// `count` threads of this process, started in `scope`, that wait for
+/// `go`, then keep the processor `busy` as the scenario's do -- each held
+/// to it, running [`RUNS`] and blocking a moment -- until `stop`: their
+/// numbers.
+fn starving<'scope>(
+    scope: &'scope std::thread::Scope<'scope, '_>,
+    count: usize,
+    busy: usize,
+    (go, stop): (&'scope AtomicBool, &'scope AtomicBool),
+) -> Vec<i32> {
+    let (told, numbers) = mpsc::channel();
+    for _ in 0..count {
+        let told = told.clone();
+        scope.spawn(move || {
+            let thread = atomos_syscall::thread::gettid().expect("its number");
+            told.send(thread.as_raw_nonzero().get()).expect("told");
+            while !go.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            sched_setaffinity(thread, &[busy]).expect("held to one processor");
+            while !stop.load(Ordering::Acquire) {
+                let ran = Instant::now();
+                while ran.elapsed() < RUNS {
+                    std::hint::spin_loop();
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        });
+    }
+    // Each thread keeps its sender while it runs: its number, then nothing.
+    numbers.iter().take(count).collect()
+}
+
+/// The canary silenced: its thread, and the moment its clock stands
+/// still at.
+static SILENCED: Mutex<Option<(Pid, Instant)>> = Mutex::new(None);
+
+/// The machine's clock, but for the silenced canary's thread, whose clock
+/// stands still: a canary that cheeps and is heard as of that moment, as
+/// the watchdog hears one that cannot run.
+fn silenceable() -> Instant {
+    let silenced = *SILENCED.lock().expect("the clock");
+    match silenced {
+        Some((canary, at)) if atomos_syscall::thread::gettid().ok() == Some(canary) => at,
+        _ => Instant::now(),
+    }
+}
+
+/// Waits, within [`Timeout::Answer`], for `kept` to be asked to demote
+/// `count` threads.
+fn demoted_within(kept: &Kept, count: usize) {
+    let until = Instant::now() + Timeout::Answer.duration();
+    let demoted = || {
+        kept.asked()
+            .iter()
+            .filter(|(_, scheduling)| *scheduling == ORDINARY)
+            .count()
+    };
+    while demoted() < count {
+        assert!(Instant::now() < until, "never demoted: {:?}", kept.asked());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// That `journal` says the demotion once, each of `threads` of `uid`
+/// named, and last the refusal that followed it.
+fn said_once(journal: &str, threads: &[i32], uid: u32) {
+    let said: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.starts_with("<4>"))
+        .collect();
+    assert_eq!(said.len(), 1, "{journal}");
+    assert!(
+        said[0].starts_with("<4>atomos-realtime: the canary went unheard for ")
+            && said[0].ends_with("; realtime scheduling is refused for 300 s"),
+        "{journal}"
+    );
+    for thread in threads {
+        assert!(
+            said[0].contains(&format!("thread {thread} of user {uid}")),
+            "{thread}: {journal}"
+        );
+    }
+    let last = journal.lines().last().unwrap_or_default();
+    assert!(
+        last.starts_with(&format!(
+            "<5>atomos-realtime: refused realtime scheduling to thread {} of user {uid}: realtime \
+             scheduling is refused for ",
+            threads[0]
+        )),
+        "{journal}"
+    );
+}
+
+#[test]
+fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after() {
+    // The review's scenario (2026-12-22): a person's process granted 25
+    // threads at priority 20, each running 150 ms and blocking a moment,
+    // so that ordinary threads get only what the kernel's throttle leaves.
+    // On a machine they run above the canary, which then cannot run. A
+    // test holds no CAP_SYS_NICE, and ordinary threads cannot keep a
+    // sleeping thread from running -- the kernel places it first as it
+    // wakes (EEVDF's lag; measured: a canary under SCHED_IDLE on the one
+    // processor of the 25 waited 2.5 ms a wake on average) -- so the
+    // canary's silence is stood in for at the clock it reads, from the
+    // moment the 25 run. The 25 run on one processor, as they would keep
+    // it; the watch is the service's own.
+    let own = atomos_syscall::thread::gettid().expect("this thread");
+    let allowed = sched_getaffinity(own).expect("its processors");
+    let busy = *allowed.last().expect("a processor");
+    let count = 25;
+    let (go, stop) = (AtomicBool::new(false), AtomicBool::new(false));
+    let mut bus = Bus::start();
+    let kept = Kept::default();
+    let (threads, (ended, journal)) = std::thread::scope(|scope| {
+        let _stopping = Stopping(&stop);
+        let threads = starving(scope, count, busy, (&go, &stop));
+        let machine = Machine::new(threads[0]);
+        for thread in &threads {
+            machine.owns(*thread);
+        }
+        let bounds = Bounds {
+            calls: 100,
+            threads: Threads {
+                sound_server: count,
+                compositor: 1,
+            },
+            ..Bounds::default()
+        };
+        let connection = bus.connect();
+        let watched = Served {
+            bounds,
+            watch: Watch::default(),
+            clock: silenceable,
+        };
+        let served = served_within(&mut bus, connection, &machine, &kept, watched, |bus| {
+            let mut client = bus.connect();
+            let mut asked = |thread: i32| {
+                answered(
+                    &mut client,
+                    &of_the_service(
+                        "MakeThreadRealtime",
+                        vec![u64::from(thread.cast_unsigned()).into(), 20_u32.into()],
+                    ),
+                )
+            };
+            for thread in &threads {
+                assert_eq!(asked(*thread), Ok(Vec::new()), "{thread}");
+            }
+            go.store(true, Ordering::Release);
+            *SILENCED.lock().expect("the clock") = Some((kept.own("canary"), Instant::now()));
+            demoted_within(&kept, count);
+            // Refused for a while after.
+            let refused = asked(threads[0]).expect_err("refused");
+            assert_eq!(refused.0, "org.freedesktop.DBus.Error.AccessDenied");
+            assert!(
+                refused.1.starts_with("realtime scheduling is refused for ")
+                    && refused.1.ends_with(
+                        " s more: the canary went unheard, and every thread granted was demoted"
+                    ),
+                "{refused:?}"
+            );
+            stop.store(true, Ordering::Release);
+        });
+        (threads, served)
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    // Each granted, then each demoted, and nothing more.
+    let asked = kept.asked();
+    let granted_each: Vec<_> = threads
+        .iter()
+        .map(|thread| (*thread, granted(20)))
+        .collect();
+    assert_eq!(asked[..count], granted_each[..]);
+    let mut demoted: Vec<i32> = asked[count..]
+        .iter()
+        .map(|(thread, scheduling)| {
+            assert_eq!(*scheduling, ORDINARY);
+            *thread
+        })
+        .collect();
+    demoted.sort_unstable();
+    let mut each = threads.clone();
+    each.sort_unstable();
+    assert_eq!(demoted, each);
+    said_once(&journal, &threads, own_uid());
+}

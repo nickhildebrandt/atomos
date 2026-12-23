@@ -133,6 +133,74 @@ pub(crate) fn prlimit(
     Ok(old)
 }
 
+/// `sched_setscheduler(2)`: a thread's policy, its flags or-ed in, and its
+/// static priority.
+pub(crate) fn sched_setscheduler(
+    thread: i32,
+    policy: libc::c_int,
+    priority: libc::c_int,
+) -> Result<(), Errno> {
+    let parameter = libc::sched_param {
+        sched_priority: priority,
+    };
+    // SAFETY: SC-4 -- a `sched_param` of this function's own, borrowed for
+    // the call, which reads it.
+    checked(unsafe { libc::sched_setscheduler(thread, policy, &raw const parameter) }).map(drop)
+}
+
+/// `sched_getscheduler(2)`: a thread's policy, its flags or-ed in.
+pub(crate) fn sched_getscheduler(thread: i32) -> Result<libc::c_int, Errno> {
+    // SAFETY: a number alone; the kernel looks the thread up.
+    checked(unsafe { libc::sched_getscheduler(thread) })
+}
+
+/// `sched_getparam(2)`: a thread's static priority.
+pub(crate) fn sched_getparam(thread: i32) -> Result<libc::c_int, Errno> {
+    let mut parameter = libc::sched_param { sched_priority: 0 };
+    // SAFETY: SC-4 -- a `sched_param` the call writes, its one field
+    // starting at nought, read only after it succeeded.
+    checked(unsafe { libc::sched_getparam(thread, &raw mut parameter) })?;
+    Ok(parameter.sched_priority)
+}
+
+/// `setpriority(2)` of `PRIO_PROCESS`: a thread's nice value.
+pub(crate) fn setpriority(thread: u32, nice: libc::c_int) -> Result<(), Errno> {
+    // SAFETY: numbers alone; the kernel looks the thread up.
+    checked(unsafe { libc::setpriority(libc::PRIO_PROCESS, thread, nice) }).map(drop)
+}
+
+/// `sched_setaffinity(2)`, through `syscall(2)`: the processors a thread
+/// may run on, a bit each in `mask`.
+pub(crate) fn sched_setaffinity(thread: i32, mask: &[libc::c_ulong]) -> Result<(), Errno> {
+    // SAFETY: SC-4 -- the mask is a borrowed slice, its length in bytes
+    // passed with it, which the call reads.
+    checked_long(unsafe {
+        libc::syscall(
+            libc::SYS_sched_setaffinity,
+            thread,
+            std::mem::size_of_val(mask),
+            mask.as_ptr(),
+        )
+    })
+    .map(drop)
+}
+
+/// `sched_getaffinity(2)`, through `syscall(2)`: the processors a thread
+/// may run on, written into `mask`; the bytes written.
+pub(crate) fn sched_getaffinity(thread: i32, mask: &mut [libc::c_ulong]) -> Result<usize, Errno> {
+    // SAFETY: SC-4 -- the mask is a borrowed slice of this caller's own,
+    // its length in bytes passed with it, which the call writes within.
+    let written = checked_long(unsafe {
+        libc::syscall(
+            libc::SYS_sched_getaffinity,
+            thread,
+            std::mem::size_of_val(mask),
+            mask.as_mut_ptr(),
+        )
+    })?;
+    usize::try_from(written).map_err(|_| Errno::INVAL)
+}
+
 /// `execv(3)`: this process becomes the program at `path`, its arguments
 /// `arguments`; returns only on failure.
 pub(crate) fn execv(path: &CStr, arguments: &[&CStr]) -> Errno {

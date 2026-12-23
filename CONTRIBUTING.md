@@ -786,7 +786,11 @@ which made the judgment of a caller by its pidfd a crate of its own,
 the fluidity harness of the atomos Desktop -- the kernel's trace of the
 display recorded, read and judged, every dropped frame counted by the
 kernel alone -- a harness of its own, never shipped, which the desktop's
-QEMU suites and a person run alike through `cargo xtask frametrace`; and [decision 0228](docs/decisions/0228-the-d-bus-broker-s-core.md), which
+QEMU suites and a person run alike through `cargo xtask frametrace`; and
+[decision 0253](docs/decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md),
+which made the grant of realtime scheduling a program of its own,
+`atomos-realtime`, the one process that holds `CAP_SYS_NICE`, apart from
+the login daemon, which runs PAM and holds no capability; and [decision 0228](docs/decisions/0228-the-d-bus-broker-s-core.md), which
 made the D-Bus broker's core a crate of its own beside the codec: the
 bus's names, match rules and routing are one program's, and the codec is
 every client's; and [decision
@@ -1046,6 +1050,7 @@ can test.
 | `atomos-greeter-model` | The greeter's model, without a screen: GNOME's login screen as one state machine, the login daemon's replies read and bounded for the call they answer, the people's order and the messages |
 | `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus |
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
+| `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one

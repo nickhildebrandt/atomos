@@ -209,7 +209,8 @@ for every image with a desktop session, whose apps' Help opens it
 the directory it goes in -- its internal programs
 (`atomos_config::schema::desktop::INTERNAL_PROGRAMS`): those a unit starts
 (the compositor, the wake broker `atomos-wake`, the Clocks' alarm service
-`atomos-clocks-alarms` and the Secret Service `atomos-secret-service`) in
+`atomos-clocks-alarms`, the Secret Service `atomos-secret-service` and the
+grant of realtime scheduling `atomos-realtime`) in
 `usr/lib/atomos`, the helpers apps start (Files's `atomos-files-thumbnailer`
 and the Archive Manager's `atomos-archive-reader`) in `usr/libexec/atomos`,
 and every app of the kit in `usr/bin` -- and the cargo profile it is built with: `release`, built the

@@ -1452,7 +1452,9 @@ check_dependency_direction() {
         # reflector reads it, and where it lies (roadmap M5.68).
         # And an image's /etc/passwd and /etc/group, read and written by the
         # one reader of the account databases (decision 0290).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian"
+        # And the bus name the realtime grant owns, which its policy and
+        # activation file name (decision 0253).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1572,6 +1574,11 @@ check_dependency_direction() {
         # version, the judgment of a caller by its pidfd, and the timers and
         # poll(2) it holds a wake by; nothing from the build side.
         "atomos-wake: atomos-journal atomos-peer atomos-syscall atomos-version atomos-error atomos-syscall-process"
+        # The grant of realtime scheduling (decision 0253): the system bus
+        # through atomos's own client, the judgment of a caller by its
+        # pidfd, a thread's scheduling through the kernel's interface, what
+        # it says and its version; nothing from the build side.
+        "atomos-realtime: atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-version"
         # A peer's identity by its pidfd (rulebook R22.35, decision 0216):
         # the kernel's interface alone, and the files it reads.
         "atomos-peer: atomos-syscall atomos-syscall-process"
@@ -6721,7 +6728,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service|reflect)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|realtime|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service|reflect)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

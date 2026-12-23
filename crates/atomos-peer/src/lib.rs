@@ -126,6 +126,10 @@ pub struct InSession {
     /// Whether the process is the session's leader: the one that opened it
     /// -- a system unit's main process -- rather than one it started.
     pub leader: bool,
+    /// Whether the session is the one in the foreground of its seat
+    /// ([`session::Record::in_foreground`]): the person at the machine's
+    /// screen is at it.
+    pub foreground: bool,
 }
 
 /// Why a connection is not answered.
@@ -453,6 +457,43 @@ pub fn judged_pidfd(
     alive(pidfd, |pid| listed(uid, pid, roots, allowed)).map(|(_, unit)| unit)
 }
 
+/// Whether the process `pidfd` names, running as `uid`, is one of a logind
+/// session of a kind `allowed`, and of which: [`Caller::judged_session`]
+/// for a pidfd had otherwise than from a socket -- one a bus hands over
+/// as a message's sender's (`GetConnectionCredentials`' `ProcessFD`).
+/// Judged under `roots` ([`judged_session_process`]), and still there.
+///
+/// # Errors
+///
+/// As [`judged_session_process`]'s; [`Refusal::Unnamed`] for a descriptor
+/// that is no pidfd, [`Refusal::Gone`] where its process ended while it
+/// was judged.
+pub fn judged_session_pidfd(
+    pidfd: &impl AsFd,
+    uid: u32,
+    roots: &Roots,
+    allowed: &[SessionKind<'_>],
+) -> Result<InSession, Refusal> {
+    alive(pidfd, |pid| {
+        judged_session_process(uid, pid, roots, allowed)
+    })
+    .map(|(_, session)| session)
+}
+
+/// Whether the person `uid` has a session in the foreground of a seat, as
+/// logind's record of the person under `roots` says (`ACTIVE_SEATS=`, what
+/// `sd_uid_get_seats(3)` reads when it is asked for the active ones): the
+/// person is at the machine's screen and keyboard. A login over SSH alone
+/// is at no seat; neither is a person with no record.
+///
+/// # Errors
+///
+/// [`Refusal::Unreadable`] for a record that cannot be read.
+pub fn seated(uid: u32, roots: &Roots) -> Result<bool, Refusal> {
+    let record = present(read(&roots.users.join(uid.to_string())))?;
+    Ok(record.is_some_and(|record| !logind::active_seats(&record).is_empty()))
+}
+
 /// What `judged` says of the process `pidfd` names, and that process's
 /// number, where that process is still there once it is said: the pidfd is
 /// readable once its process ended, and what was judged was the process
@@ -548,6 +589,7 @@ pub fn judged_session_process(
                 kind,
                 id,
                 leader: record.leader == pid,
+                foreground: record.in_foreground(),
             });
         }
     }
@@ -1062,18 +1104,31 @@ mod tests {
         )
         .expect("a record");
         let found = |pid| judged_session_process(1000, pid, &roots, &[GREETER, DESKTOP]).ok();
-        let expected = |leader| {
+        let expected = |leader, foreground| {
             Some(InSession {
                 kind: 1,
                 id: "c1".to_owned(),
                 leader,
+                foreground,
             })
         };
-        assert_eq!(found(42), expected(true));
-        assert_eq!(found(43), expected(false));
+        assert_eq!(found(42), expected(true, false));
+        assert_eq!(found(43), expected(false, false));
         // An online session, not in the foreground, is one too.
         session(&roots, "c1", 1000, &desktop("online"), "42\n");
-        assert_eq!(found(42), expected(true));
+        assert_eq!(found(42), expected(true, false));
+        // On its seat, in the foreground and behind.
+        let seated = format!("{}SEAT=seat0\nACTIVE=1\n", desktop("active"));
+        session(&roots, "c1", 1000, &seated, "42\n");
+        assert_eq!(found(42), expected(true, true));
+        session(
+            &roots,
+            "c1",
+            1000,
+            &seated.replace("ACTIVE=1", "ACTIVE=0"),
+            "42\n",
+        );
+        assert_eq!(found(42), expected(true, false));
     }
 
     #[test]
@@ -1148,6 +1203,7 @@ mod tests {
             kind: 0,
             id: "c3".to_owned(),
             leader: true,
+            foreground: false,
         });
         assert_eq!(found(42), c3);
         // The malformed session's own process is in no session that may ask.
