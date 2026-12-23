@@ -124,7 +124,6 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             expectations,
             plan,
         } => validate::every(config.as_deref(), *expectations, *plan, output),
-        Command::Render { config } => render(&reading::found(config.as_deref())?),
         Command::Installer { what } => installer::command(what, (yes, cli.yes_to()), output),
         asked @ Command::Install { .. } => install::command(asked, yes, output),
         asked @ Command::Build { .. } => built(asked, yes, output),
@@ -543,15 +542,6 @@ fn tested(
         };
         testing::test(place, &testing::Asked { found, ..asked }, output)?;
     }
-    Ok(())
-}
-
-/// Print the rendered configuration, and nothing else, so it can be piped.
-fn render(path: &Path) -> Result<()> {
-    let display = path.display().to_string();
-    let source = reading::hand_written(path)?;
-    let (_, rendered) = reading::resolved(path, &display, &source)?;
-    atomos_output::answer(&rendered);
     Ok(())
 }
 

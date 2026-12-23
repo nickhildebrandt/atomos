@@ -65,9 +65,17 @@ every rule below serves:
   aliases, tags, document markers or folded text (`>`); text over several
   lines is a literal block (`|`). A refusal names its line and column and
   what to write instead.
-- A file is rendered before it is read ([the template language](README.md#the-whole-template-language)):
-  its `variables` are looked up and printed into it. What the rest of atomos
-  reads is the rendered text, so nothing below meets a template.
+- A file's variables are substituted, never templated (T1-T3,
+  [substitution](README.md#substitution-never-templating)): the file is read
+  as YAML first, and a value that is exactly `${name}` takes the variable's
+  value with its type, while a `${name}` inside a longer text is spliced in
+  as text; a key is never substituted, and `$${` writes a literal `${`.
+  Inside `[ ]` or `{ }` a reference is quoted (`["${name}"]`), since there
+  `{` and `}` end a plain value; quoted, a whole value keeps its type. What
+  a variable's `file` or `command` gives is data and is never substituted
+  again, and the `variables` list refers to no variable. What the rest of
+  atomos reads is the file as read with the values in it, so nothing below
+  meets a template.
 
 ## Words
 
@@ -108,7 +116,7 @@ every rule below serves:
 ## Names
 
 What the operator names — a machine, a network, a pool, a peer, a
-vault entry, a test — is one grammar:
+vault entry, a test, a variable — is one grammar:
 
 - **lowercase letters `a`–`z`, digits and hyphens**, beginning with a letter
   and not ending with a hyphen;
@@ -637,7 +645,7 @@ And the values, which are words of the language as much as the keys are:
 
 | Rule | Held by |
 | --- | --- |
-| Values' forms | The schema's types: one type and one reader for each kind of value; a yes or no by YAML 1.2's rules, `true` or `false` alone, as the project's reader reads every file and everything read with it -- the variables block, a command's structured output, the editor's check (`atomos-yaml`'s resolution, decision 0126, Q-521); where a value of any kind goes, a plain word YAML 1.1 or 1.2 reads as another kind -- `yes`, `NULL`, `0644`, `1:30`, `.inf`, `2026-12-20` -- refused, to be written in quotes (Q-525) |
+| Values' forms | The schema's types: one type and one reader for each kind of value; a yes or no by YAML 1.2's rules, `true` or `false` alone, as the project's reader reads every file and everything read with it -- a variable's `value`, a command's structured output, the editor's check (`atomos-yaml`'s resolution, decision 0126, Q-521); where a value of any kind goes, a plain word YAML 1.1 or 1.2 reads as another kind -- `yes`, `NULL`, `0644`, `1:30`, `.inf`, `2026-12-20` -- refused, to be written in quotes (Q-525) |
 | Names' grammar | One reader for every name |
 | Keys in `snake_case`, the glossary's words | The contract stage, walking every field of the schema (`check_schema_words`) |
 | No former spelling read | The schema's types: every block refuses a key it does not take, naming the keys it does (`tests/spellings.rs` refuses each spelling withdrawn) |

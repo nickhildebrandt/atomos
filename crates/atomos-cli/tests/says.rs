@@ -99,7 +99,7 @@ fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
     let every = every_command();
     assert!(
         every.len() >= 10,
-        "validate, installer write, render, build, four vault commands, completions, settings \
+        "validate, installer write, build, four vault commands, completions, settings \
          check: {every:?}"
     );
     for words in &every {
@@ -164,7 +164,6 @@ fn every_shell_it_writes_for_gets_a_script_with_every_command_for_people() {
         let script = String::from_utf8_lossy(&out.stdout);
         for command in [
             "validate",
-            "render",
             "build",
             "vault",
             "settings",
@@ -544,7 +543,6 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
 /// person anything.
 const UNATTENDED: &[&[&str]] = &[
     &["validate", "gw.atomos.yaml"],
-    &["render", "gw.atomos.yaml"],
     // Ends at the configuration, a machine of no project, before a build
     // is read or a byte written.
     &["installer", "write", "medium.img", "gw.atomos.yaml"],

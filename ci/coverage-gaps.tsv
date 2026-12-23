@@ -3,16 +3,16 @@
 # column, `varies: <why>`, for a file a test reaches by its timing, or
 # `open: <row>`, for lines a later row of the roadmap is to cover.
 # Written by ATOMOS_COVERAGE_GAPS=write cargo xtask ci coverage.
-crates/atomos-cli/src/build.rs	112
+crates/atomos-cli/src/build.rs	111
 crates/atomos-cli/src/device.rs	80
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	82
 crates/atomos-cli/src/machine.rs	15
-crates/atomos-cli/src/main.rs	61
+crates/atomos-cli/src/main.rs	54
 crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
-crates/atomos-cli/src/reading.rs	9
+crates/atomos-cli/src/reading.rs	8
 crates/atomos-cli/src/testing/booting.rs	420
 crates/atomos-cli/src/testing/breaking.rs	220
 crates/atomos-cli/src/testing/building.rs	54
@@ -26,7 +26,7 @@ crates/atomos-cli/src/testing/running.rs	184
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/traffic.rs	19
-crates/atomos-cli/src/validate.rs	8
+crates/atomos-cli/src/validate.rs	6
 crates/atomos-cli/src/vault.rs	22
 crates/atomos-config/src/expectations/wire.rs	4
 crates/atomos-config/src/project/links.rs	4
