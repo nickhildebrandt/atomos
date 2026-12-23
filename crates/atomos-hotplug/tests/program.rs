@@ -596,6 +596,41 @@ fn a_run_without_its_runtime_directory_ends_and_says_why() {
     );
 }
 
+/// Verifies: REQ-PERIPHERAL-3, REQ-PERIPHERAL-11. Technique: fault-injection. Oracle: specification.
+/// Fault injection -- a kernel table of another form; the run says so as a warning and goes on
+/// with tables that match nothing, so that no driver counts as one of a family (decision 0310).
+#[test]
+fn kernel_tables_of_another_form_are_said_and_match_nothing() {
+    let machine = Machine::new();
+    std::fs::create_dir_all(machine.modules()).expect("the modules' directory");
+    std::fs::write(machine.modules().join("modules.alias"), "usbhid\n").expect("a table");
+    std::fs::write(machine.runtime(), "").expect("a file in its place");
+    let (_wake, told) = UnixStream::pair().expect("a pair");
+    let mut journal = Vec::new();
+    program::serve(
+        &places(&machine),
+        None,
+        &Told(told),
+        &mut || {},
+        &mut journal,
+    );
+    let journal = String::from_utf8(journal).expect("text");
+    let mut lines = journal.lines();
+    let first = lines.next().unwrap_or_default();
+    assert!(
+        first.starts_with("<4>atomos-hotplug: the kernel's tables of its modules in ")
+            && first.contains("are not of their form")
+            && first.contains("modules.alias"),
+        "{journal}"
+    );
+    assert!(
+        lines
+            .next()
+            .is_some_and(|line| line.starts_with("<3>atomos-hotplug: its runtime directory ")),
+        "{journal}"
+    );
+}
+
 /// A journal a test reads from another thread.
 struct Journal(mpsc::Sender<Vec<u8>>);
 
