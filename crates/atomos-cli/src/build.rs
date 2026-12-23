@@ -50,6 +50,34 @@ fn update_program(
         .transpose()
 }
 
+/// `atomos-trial-generator`, for a machine of a project that admits an
+/// administrator, whose versions it puts on trial (decision 0067): the
+/// generator that lays a version on trial's drop-ins. Nothing for one that
+/// takes none.
+fn trial_generator_program(
+    config: &atomos_config::schema::Config,
+    named: Option<&PathBuf>,
+) -> Result<Option<Vec<u8>>, Error> {
+    config
+        .published
+        .is_some()
+        .then(|| crate::program::shipped_program(named, crate::program::TRIAL_GENERATOR))
+        .transpose()
+}
+
+/// `atomos-connection-table`, for a machine that carries other machines'
+/// connections, whose table it sizes by the machine's memory at every
+/// start (measurement 0097): nothing for one whose table has a fixed size.
+fn connection_table_program(
+    config: &atomos_config::schema::Config,
+    named: Option<&PathBuf>,
+) -> Result<Option<Vec<u8>>, Error> {
+    atomos_config::filtering::connection_share(config)
+        .is_some()
+        .then(|| crate::program::shipped_program(named, crate::program::CONNECTION_TABLE))
+        .transpose()
+}
+
 /// `atomos-feeds`, for a machine that fetches feeds: the DNS threat feeds
 /// its resolver refuses names by (decision 0089), or the lists its firewall
 /// drops and narrows by (decision 0092). Nothing for one that fetches none.
@@ -126,6 +154,16 @@ fn built_from(
     let taken = [
         (crate::program::INIT, asked.init, true),
         (crate::program::POOLS, asked.pools, pools),
+        (
+            crate::program::TRIAL_GENERATOR,
+            asked.trial_generator,
+            booted.trial_generator.is_some(),
+        ),
+        (
+            crate::program::CONNECTION_TABLE,
+            asked.connection_table,
+            booted.connection_table.is_some(),
+        ),
         (
             crate::program::UPDATE,
             asked.update,
@@ -225,16 +263,24 @@ struct Signing {
 /// The programs a build puts into the image beside the system: the init
 /// that becomes PID 1, `atomos-update`, for a machine that takes the
 /// versions its administrators push (decision 0098), `atomos-feeds`, for one
-/// that fetches feeds (decisions 0089 and 0092), `atomos-ingress`, for one
-/// with an interface to attach the XDP program to (decision 0086), and
-/// `atomos-reflect`, for one that reflects mDNS and SSDP between the
-/// networks it provides (roadmap M5.68).
+/// that fetches feeds (decisions 0089 and 0092), `atomos-trial-generator`,
+/// for one that takes updates (decision 0067), `atomos-connection-table`,
+/// for one that sizes its connection table by its memory (measurement
+/// 0097), `atomos-ingress`, for one with an interface to attach the XDP
+/// program to (decision 0086), and `atomos-reflect`, for one that reflects
+/// mDNS and SSDP between the networks it provides (roadmap M5.68).
 struct Booted {
     init: Vec<u8>,
     update: Option<Vec<u8>>,
     threats: Option<Vec<u8>>,
     ingress: Option<Vec<u8>>,
     reflect: Option<Vec<u8>>,
+
+    /// `atomos-trial-generator`, for a machine that takes updates.
+    trial_generator: Option<Vec<u8>>,
+    /// `atomos-connection-table`, for a machine that sizes its connection
+    /// table by its memory.
+    connection_table: Option<Vec<u8>>,
     /// The atomos Manual, for a machine with a desktop session (M12.16).
     manual: Option<atomos_engine::manual::Manual>,
     /// The atomos Desktop, for a machine with a desktop session (M12.1).
@@ -564,6 +610,8 @@ fn ready(
                 threats: threats_program(config, asked.threats)?,
                 ingress: ingress_program(config, asked.ingress)?,
                 reflect: reflect_program(config, asked.reflect)?,
+                trial_generator: trial_generator_program(config, asked.trial_generator)?,
+                connection_table: connection_table_program(config, asked.connection_table)?,
                 manual: manual_tree(config, asked.manual)?,
                 desktop: desktop_tree(config, asked.desktop)?,
             };
@@ -825,6 +873,8 @@ fn delivery<'a>(
         prover: crate::proof::handed(proving),
         ingress: booted.ingress.as_deref(),
         reflect: booted.reflect.as_deref(),
+        trial_generator: booted.trial_generator.as_deref(),
+        connection_table: booted.connection_table.as_deref(),
         manual: booted.manual.as_ref(),
         desktop: booted.desktop.as_ref(),
         crates,
@@ -1606,6 +1656,8 @@ mod tests {
             (crate::program::THREATS, "--threats"),
             (crate::program::INGRESS, "--ingress"),
             (crate::program::REFLECT, "--reflect"),
+            (crate::program::TRIAL_GENERATOR, "--trial-generator"),
+            (crate::program::CONNECTION_TABLE, "--connection-table"),
             (crate::program::NODE, "--node"),
         ] {
             let error =
@@ -1654,6 +1706,65 @@ mod tests {
         );
         assert_eq!(
             super::update_program(&bare, Some(&missing)).expect("none"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_machine_that_takes_updates_is_built_with_its_trial_generator_and_one_without_is_not() {
+        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        let mut published =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        published.published = Some(atomos_config::schema::update::Published {
+            project: "office".to_owned(),
+            at: atomos_config::error::Location { line: 1, column: 1 },
+            administrators: Vec::new(),
+            recovery: None,
+            brake: atomos_brake::limits::Limits::default(),
+        });
+        let program = std::path::PathBuf::from("/bin/true");
+        assert_eq!(
+            super::trial_generator_program(&published, Some(&program)).expect("read"),
+            Some(std::fs::read(&program).expect("a program"))
+        );
+        // Not there: said, naming it.
+        let missing = std::path::PathBuf::from("/nonexistent/atomos-trial-generator");
+        let said = super::trial_generator_program(&published, Some(&missing)).expect_err("missing");
+        assert!(
+            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-trial-generator"),
+            "{}",
+            atomos_error::said(said.as_ref())
+        );
+        assert_eq!(
+            super::trial_generator_program(&bare, Some(&missing)).expect("none"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_machine_that_serves_a_network_is_built_with_its_connection_table_sizer_and_one_alone_is_not()
+     {
+        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let serving = atomos_config::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
+        )
+        .expect("the machine assembles");
+        let program = std::path::PathBuf::from("/bin/true");
+        assert_eq!(
+            super::connection_table_program(&serving, Some(&program)).expect("read"),
+            Some(std::fs::read(&program).expect("a program"))
+        );
+        // Not there: said, naming it.
+        let missing = std::path::PathBuf::from("/nonexistent/atomos-connection-table");
+        let said = super::connection_table_program(&serving, Some(&missing)).expect_err("missing");
+        assert!(
+            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-connection-table"),
+            "{}",
+            atomos_error::said(said.as_ref())
+        );
+        assert_eq!(
+            super::connection_table_program(&bare, Some(&missing)).expect("none"),
             None
         );
     }
@@ -2429,6 +2540,8 @@ mod tests {
             threats: Some(Vec::new()),
             ingress: Some(Vec::new()),
             reflect: None,
+            trial_generator: Some(Vec::new()),
+            connection_table: Some(Vec::new()),
             manual: None,
             desktop: None,
         };

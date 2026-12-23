@@ -242,14 +242,14 @@ fn a_vault_not_opened_halts_the_machine_and_starts_it_again_on_trial_alone() {
         panic!("{:?}", claim.check);
     };
     assert_eq!(argv[..2], ["sh", "-c"]);
-    // Decided with systemd's answer stood in for, and the runtime units
-    // under a directory of the test's own.
+    // Decided with systemd's answer stood in for, and the generator's
+    // output under a directory of the test's own.
     let directory = tempfile::tempdir().expect("a directory");
     let at = directory.path();
     let bin = at.join("bin");
     std::fs::create_dir_all(&bin).expect("made");
     let units = at.join("units");
-    let script = argv[2].replace("/run/systemd/system", &units.display().to_string());
+    let script = argv[2].replace("/run/systemd/generator", &units.display().to_string());
     let decided = |action: &str, on_trial: bool| {
         atomos_testkit::executable::write(
             bin.join("systemctl"),

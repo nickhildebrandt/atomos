@@ -158,22 +158,6 @@ pub enum Error {
     },
 }
 
-/// What a start again does where the boot that runs is counted
-/// ([`Esp::trial`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Trial {
-    /// The boot counts no try: marked good, or never on trial.
-    Uncounted,
-    /// It was counted, and `systemd-bless-boot` has marked it since.
-    Marked,
-    /// On trial, and a version's UKI keeps a try: a start again starts
-    /// this version's next try, or the version before.
-    Restarted,
-    /// On trial, and no version's UKI keeps a try: a start again starts
-    /// the newest version out of tries -- this one, or one no better.
-    Exhausted,
-}
-
 /// What tells systemd-boot to start an entry by its name rather than the
 /// newest version by itself ([`Esp::pinned`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -609,29 +593,23 @@ impl Esp {
     /// What a start again would do, where the boot that runs is counted in
     /// the file `counted` names ([`atomos_init::slot::counted_file`]) --
     /// systemd-boot's `LoaderBootCountPath`: what `atomos-update trial`
-    /// asks for the unit that starts the machine again (decision 0067).
+    /// asks for the unit that starts the machine again (decision 0067), the
+    /// one answer PID 1 and the trial's generator act on too
+    /// ([`atomos_init::esp::trial`]). An uncounted boot lists nothing.
     ///
     /// # Errors
     ///
     /// As [`Self::images_of_versions`].
-    pub fn trial(&self, counted: Option<&str>) -> Result<Trial, Error> {
-        let Some(counted) = counted else {
-            return Ok(Trial::Uncounted);
+    pub fn trial(&self, counted: Option<&str>) -> Result<atomos_init::esp::Trial, Error> {
+        let names: Vec<String> = match counted {
+            None => Vec::new(),
+            Some(_) => std::fs::read_dir(self.images())
+                .map_err(io("listing", &self.images()))?
+                .filter_map(Result::ok)
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect(),
         };
-        // Renamed since: `systemd-bless-boot` marked it, good or bad.
-        if !self.images().join(counted).is_file() {
-            return Ok(Trial::Marked);
-        }
-        let names: Vec<String> = std::fs::read_dir(self.images())
-            .map_err(io("listing", &self.images()))?
-            .filter_map(Result::ok)
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .collect();
-        Ok(if atomos_init::esp::a_try_left(&names) {
-            Trial::Restarted
-        } else {
-            Trial::Exhausted
-        })
+        Ok(atomos_init::esp::trial(counted, &names))
     }
 
     /// The versions whose writing failed for what was no fault of theirs --
@@ -1542,7 +1520,7 @@ mod tests {
 
     #[test]
     fn a_counted_boot_restarts_only_where_a_version_keeps_a_try() {
-        use super::Trial;
+        use atomos_init::esp::Trial;
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
         let linux = directory.path().join("EFI/Linux");
@@ -1560,7 +1538,7 @@ mod tests {
         }
         assert_eq!(
             esp.trial(Some("atomos_2+0-3.efi")).expect("asked"),
-            Trial::Restarted
+            Trial::TryLeft
         );
         // Its fallback boot, its one try counted: none left anywhere.
         std::fs::rename(linux.join("atomos_1+1.efi"), linux.join("atomos_1+0-1.efi"))

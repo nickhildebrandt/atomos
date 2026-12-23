@@ -283,10 +283,15 @@ mod tests {
             "sched_getscheduler",
             "sched_getparam",
             // a thread's nice value and processors, the starvation
-            // canary's (decision 0253).
+            // canary's (decision 0253);
             "setpriority",
             "sched_setaffinity",
             "sched_getaffinity",
+            // the memory the kernel counts, `sysinfo(2)`, and the structure
+            // it fills: a unit under `ProcSubset=pid` reads no
+            // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
+            "sysinfo",
+            "Zeroable for sysinfo",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).
