@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the service's end-to-end tests share: a service with its keys in a
+//! directory of the test's and its journal kept, a connection to it, and
+//! the calls asked over it.
+
+#![allow(dead_code, reason = "each test file uses a part of what is shared")]
+
+use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Mutex};
+
+use atomos_scand::keys;
+use atomos_scand::service::{Discovery, Service};
+use atomos_scand::serving;
+use atomos_testkit::timeout::Timeout;
+use atomos_varlink::client::{Answer, Client};
+use atomos_varlink::message::Call;
+use serde_json::Value;
+
+/// A service, its keys in a directory of the test's, finding scanners by
+/// its discovery, its journal kept; and the directory.
+pub(crate) struct Served<D> {
+    pub(crate) service: Arc<Service<D>>,
+    pub(crate) journal: Arc<Mutex<Vec<u8>>>,
+    pub(crate) directory: tempfile::TempDir,
+}
+
+/// What a test's journal is written to.
+pub(crate) struct Journal(pub(crate) Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Journal {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("the journal").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A service finding scanners by `discovery`, its keys at `keys` in a
+/// directory of the test's, made so by `made`.
+pub(crate) fn service_with<D: Discovery>(
+    discovery: D,
+    keys: &str,
+    made: impl FnOnce(Service<D>) -> Service<D>,
+) -> Served<D> {
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let journal = Arc::new(Mutex::new(Vec::new()));
+    let service = Arc::new(made(Service::new(
+        discovery,
+        keys::Store::at(&directory.path().join(keys)),
+        Box::new(Journal(Arc::clone(&journal))),
+    )));
+    Served {
+        service,
+        journal,
+        directory,
+    }
+}
+
+impl<D: Discovery + 'static> Served<D> {
+    /// A connection to the service, answered on a thread of its own.
+    pub(crate) fn connect(&self) -> Client {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let service = Arc::clone(&self.service);
+        let user = atomos_peer::User::of(&theirs).expect("named");
+        std::thread::spawn(move || {
+            let _ = serving::converse(&service, theirs, user);
+        });
+        Client::over(ours, 1024 * 1024)
+    }
+
+    /// What the service said.
+    pub(crate) fn said(&self) -> String {
+        String::from_utf8_lossy(&self.journal.lock().expect("the journal")).into_owned()
+    }
+}
+
+/// The reply to `method` with `parameters`, asking for more where `more`.
+pub(crate) fn ask(client: &mut Client, method: &str, parameters: &Value, more: bool) -> Answer {
+    let mut call = Call::new(
+        &format!("org.atomos.Scanner.{method}"),
+        parameters.as_object().expect("an object").clone(),
+    );
+    call.more = more;
+    client
+        .send(&call, Vec::new(), Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    next(client)
+}
+
+/// The next reply.
+pub(crate) fn next(client: &mut Client) -> Answer {
+    client
+        .receive(Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The error a reply names, and its parameters.
+pub(crate) fn failed(answer: &Answer) -> (Option<&str>, Value) {
+    (
+        answer.reply.error.as_deref(),
+        Value::Object(answer.reply.parameters.clone()),
+    )
+}

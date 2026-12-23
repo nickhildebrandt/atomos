@@ -53,6 +53,13 @@
 //! The agents themselves wait for nothing: a request is made when it is
 //! asked for.
 //!
+//! A device that carries HTTP over links of its own, one exchange at a
+//! time -- a scanner's interfaces of IPP over USB (decision 0305) -- is
+//! asked by an agent over them ([`agent_over`], [`Links`]): one more
+//! connector of the one client, each request over a free link, and a
+//! response abandoned half-read read to its end ([`framing`]) or its link
+//! reset before the link carries another.
+//!
 //! A service that admits its clients by a certificate -- mutual TLS -- is
 //! asked by an agent presenting one ([`agent_presenting`]): a
 //! [`tls::Certified`] certificate and key an authority of the operator's
@@ -61,6 +68,8 @@
 #![forbid(unsafe_code)]
 
 mod failure;
+pub mod framing;
+mod link;
 mod proxy;
 mod retry;
 mod tcp;
@@ -79,6 +88,7 @@ use ureq::unversioned::transport::{
 use tcp::{TcpConnector, Through, deadline};
 
 pub use failure::Failure;
+pub use link::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN, agent_over, device_gone};
 pub use proxy::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
 pub use retry::{days_since_1970, http_date, retry_after};
 

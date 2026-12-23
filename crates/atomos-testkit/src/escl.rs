@@ -233,11 +233,12 @@ pub struct Scanner {
     changed: Arc<Condvar>,
     stop: Arc<AtomicBool>,
     serving: Option<JoinHandle<()>>,
+    usb: Option<(Arc<crate::ippusb::Bus>, Vec<JoinHandle<()>>)>,
 }
 
 /// What the scanner's thread and the test share.
 #[derive(Debug)]
-struct Shared {
+pub(crate) struct Shared {
     device: Device,
     faults: Faults,
     tls: Option<Arc<Server>>,
@@ -247,9 +248,32 @@ struct Shared {
     posted: Vec<Vec<u8>>,
     deleted: usize,
     status_read: bool,
-    open: Vec<(u64, TcpStream)>,
+    open: Vec<(u64, Ending)>,
     connections: u64,
+    connection_fields: Vec<String>,
     waiting: bool,
+}
+
+/// What carries an exchange, as the scanner ends it: a connection shut
+/// down, or an interface of IPP over USB whose exchange the device ends.
+#[derive(Debug)]
+pub(crate) enum Ending {
+    /// A TCP connection.
+    Socket(TcpStream),
+    /// The interface of that number on a simulated bus.
+    Interface(Arc<crate::ippusb::Bus>, usize),
+}
+
+impl Ending {
+    /// The exchange ended: its read ends.
+    fn end(&self) {
+        match self {
+            Self::Socket(stream) => {
+                let _ = stream.shutdown(Shutdown::Both);
+            }
+            Self::Interface(bus, index) => bus.end_exchange(*index),
+        }
+    }
 }
 
 /// A job the scanner took.
@@ -295,20 +319,7 @@ impl Scanner {
             .map_or_else(String::new, |server| server.certificate().to_owned());
         let fingerprint = server.as_ref().map(Server::fingerprint);
         let scheme = if server.is_some() { "https" } else { "http" };
-        let shared = Arc::new(Mutex::new(Shared {
-            device,
-            faults,
-            tls: server.map(Arc::new),
-            jobs: Vec::new(),
-            requests: Vec::new(),
-            hosts: Vec::new(),
-            posted: Vec::new(),
-            deleted: 0,
-            status_read: false,
-            open: Vec::new(),
-            connections: 0,
-            waiting: false,
-        }));
+        let shared = Shared::new(device, faults, server.map(Arc::new));
         let stop = Arc::new(AtomicBool::new(false));
         let changed = Arc::new(Condvar::new());
         let serving = std::thread::spawn({
@@ -349,13 +360,52 @@ impl Scanner {
             changed,
             stop,
             serving: Some(serving),
+            usb: None,
         }
     }
 
-    /// Where its eSCL is: `<scheme>://localhost:<port>/eSCL`.
+    /// `device` served over IPP over USB: `faults` switched on, its
+    /// interfaces on `bus`, each by a thread of its own, but those `bus`
+    /// says never answer.
+    pub(crate) fn over_usb(device: Device, faults: Faults, bus: &Arc<crate::ippusb::Bus>) -> Self {
+        let shared = Shared::new(device, faults, None);
+        let changed = Arc::new(Condvar::new());
+        let threads = (0..bus.answering())
+            .map(|index| {
+                let (shared, changed, bus) =
+                    (Arc::clone(&shared), Arc::clone(&changed), Arc::clone(bus));
+                std::thread::spawn(move || crate::ippusb::served(&bus, index, &shared, &changed))
+            })
+            .collect();
+        Self {
+            port: 0,
+            scheme: "http",
+            name: String::new(),
+            pem: String::new(),
+            fingerprint: None,
+            shared,
+            changed,
+            stop: Arc::new(AtomicBool::new(false)),
+            serving: None,
+            usb: Some((Arc::clone(bus), threads)),
+        }
+    }
+
+    /// Where its eSCL is: `<scheme>://localhost:<port>/eSCL`, and over IPP
+    /// over USB `http://localhost/eSCL`.
     #[must_use]
     pub fn base(&self) -> String {
+        if self.usb.is_some() {
+            return "http://localhost/eSCL".to_owned();
+        }
         format!("{}://localhost:{}/eSCL", self.scheme, self.port)
+    }
+
+    /// The `Connection` field each request heard so far named, in the
+    /// order of [`Scanner::requests`]; empty where it named none.
+    #[must_use]
+    pub fn connection_fields(&self) -> Vec<String> {
+        locked(&self.shared).connection_fields.clone()
     }
 
     /// The certificate it presents, as PEM -- the one root a client of it
@@ -431,11 +481,18 @@ impl Scanner {
 impl Drop for Scanner {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        if let Some((bus, threads)) = self.usb.take() {
+            bus.stop();
+            for thread in threads {
+                let _ = thread.join();
+            }
+            return;
+        }
         // A connection the client keeps open, or a page held in flight,
         // would hold its thread until its read's bound: ended here, its
         // read ends.
         for (_, open) in std::mem::take(&mut locked(&self.shared).open) {
-            let _ = open.shutdown(Shutdown::Both);
+            open.end();
         }
         // The listener is waiting for a connection; this is the one it gets.
         let _ = TcpStream::connect(("127.0.0.1", self.port));
@@ -444,11 +501,45 @@ impl Drop for Scanner {
     }
 }
 
+impl Shared {
+    /// The state of a scanner of `device`, `faults` switched on, over TLS
+    /// where `tls` is given, before its first request.
+    fn new(device: Device, faults: Faults, tls: Option<Arc<Server>>) -> Arc<Mutex<Self>> {
+        Arc::new(Mutex::new(Self {
+            device,
+            faults,
+            tls,
+            jobs: Vec::new(),
+            requests: Vec::new(),
+            hosts: Vec::new(),
+            posted: Vec::new(),
+            deleted: 0,
+            status_read: false,
+            open: Vec::new(),
+            connections: 0,
+            connection_fields: Vec::new(),
+            waiting: false,
+        }))
+    }
+
+    /// A new exchange's carrier registered as `ending`: its number.
+    pub(crate) fn opened(&mut self, ending: Ending) -> u64 {
+        self.connections += 1;
+        self.open.push((self.connections, ending));
+        self.connections
+    }
+
+    /// The exchange numbered `number` gone.
+    pub(crate) fn closed(&mut self, number: u64) {
+        self.open.retain(|(open, _)| *open != number);
+    }
+}
+
 /// The shared state, and how its change is told to whoever waits for one.
-type Served<'a> = (&'a Mutex<Shared>, &'a Condvar);
+pub(crate) type Served<'a> = (&'a Mutex<Shared>, &'a Condvar);
 
 /// The shared state, whoever held it last and panicked.
-fn locked(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
+pub(crate) fn locked(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -458,12 +549,10 @@ fn locked(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
 fn connected(stream: TcpStream, (shared, changed): Served<'_>, stop: &AtomicBool) {
     let (tls, number, silent) = {
         let mut held = locked(shared);
-        held.connections += 1;
-        let number = held.connections;
         let clone = stream
             .try_clone()
             .expect("a second descriptor of the connection");
-        held.open.push((number, clone));
+        let number = held.opened(Ending::Socket(clone));
         (held.tls.clone(), number, held.faults.silent)
     };
     // Registered before the stop is looked at, so that a scanner dropped
@@ -475,17 +564,27 @@ fn connected(stream: TcpStream, (shared, changed): Served<'_>, stop: &AtomicBool
         _ if silent => while matches!(socket.read(&mut [0; 64]), Ok(1..)) {},
         Some(server) => {
             if let Ok(stream) = server.accept(socket) {
-                exchanged(stream, (shared, changed), number);
+                exchanged(stream, (shared, changed), number, false);
             }
         }
-        None => exchanged(socket, (shared, changed), number),
+        None => exchanged(socket, (shared, changed), number, false),
     }
-    locked(shared).open.retain(|(open, _)| *open != number);
+    locked(shared).closed(number);
 }
 
 /// Each request `stream` brings answered, until one asks the connection
 /// closed, an answer is cut off or held in flight, or there are no more.
-fn exchanged(stream: impl Read + Write, (shared, changed): Served<'_>, number: u64) {
+///
+/// A page held in flight and let go is ended by sending its rest where
+/// `ends_held` -- an interface of IPP over USB, which nobody closes and a
+/// device ends an answer on, as ipp-usb, which drains an interface and
+/// never resets it, needs -- and by the connection's end where not.
+pub(crate) fn exchanged(
+    stream: impl Read + Write,
+    (shared, changed): Served<'_>,
+    number: u64,
+    ends_held: bool,
+) {
     let mut reader = BufReader::new(stream);
     while let Some(request) = request(&mut reader) {
         let (answer, chunked) = {
@@ -493,6 +592,8 @@ fn exchanged(stream: impl Read + Write, (shared, changed): Served<'_>, number: u
             held.requests
                 .push(format!("{} {}", request.method, request.path));
             held.hosts.push(request.hosts.join(", "));
+            held.connection_fields
+                .push(request.connection.clone().unwrap_or_default());
             (answered(&mut held, &request, number), held.device.chunked)
         };
         changed.notify_all();
@@ -506,6 +607,9 @@ fn exchanged(stream: impl Read + Write, (shared, changed): Served<'_>, number: u
             // Held until its job is cancelled, the client goes, or the
             // scanner is dropped: each ends the connection, or its read.
             while matches!(reader.read(&mut [0; 64]), Ok(1..)) {}
+            if ends_held {
+                let _ = reader.get_mut().write_all(&rest(&answer, chunked));
+            }
         }
         if !written || request.close || answer.cut.is_some() {
             return;
@@ -519,6 +623,7 @@ struct Request {
     method: String,
     path: String,
     hosts: Vec<String>,
+    connection: Option<String>,
     body: Vec<u8>,
     close: bool,
 }
@@ -533,6 +638,7 @@ fn request(stream: &mut impl BufRead) -> Option<Request> {
     let mut close = words.next() == Some("HTTP/1.0");
     let mut length = 0;
     let mut hosts = Vec::new();
+    let mut connection = None;
     loop {
         let mut header = String::new();
         if stream.read_line(&mut header).ok()? == 0 || header.trim().is_empty() {
@@ -544,7 +650,10 @@ fn request(stream: &mut impl BufRead) -> Option<Request> {
         let value = value.trim();
         match name.trim().to_ascii_lowercase().as_str() {
             "content-length" => length = value.parse().ok()?,
-            "connection" => close = value.eq_ignore_ascii_case("close"),
+            "connection" => {
+                close = value.eq_ignore_ascii_case("close");
+                connection = Some(value.to_owned());
+            }
             "host" => hosts.push(value.to_owned()),
             _ => {}
         }
@@ -555,6 +664,7 @@ fn request(stream: &mut impl BufRead) -> Option<Request> {
         method,
         path,
         hosts,
+        connection,
         body,
         close,
     })
@@ -672,7 +782,7 @@ fn answered(held: &mut Shared, request: &Request, connection: u64) -> Answer {
             // The page held in flight is let go, its connection ended.
             if let Some(paused) = held.jobs[number].held.take() {
                 for (_, open) in held.open.iter().filter(|(open, _)| *open == paused) {
-                    let _ = open.shutdown(Shutdown::Both);
+                    open.end();
                 }
             }
             Answer::bare(200)
@@ -797,6 +907,23 @@ fn wire(answer: &Answer, chunked: bool, close: bool) -> Vec<u8> {
     if answer.cut.is_none() {
         out.extend_from_slice(b"0\r\n\r\n");
     }
+    out
+}
+
+/// What `answer`, cut off, did not send of its body: the rest of its bytes,
+/// in chunks and ended where it is `chunked`.
+fn rest(answer: &Answer, chunked: bool) -> Vec<u8> {
+    let left = &answer.body[answer.cut.unwrap_or(usize::MAX).min(answer.body.len())..];
+    if !chunked {
+        return left.to_vec();
+    }
+    let mut out = Vec::new();
+    for chunk in left.chunks(CHUNK) {
+        out.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
+        out.extend_from_slice(chunk);
+        out.extend_from_slice(b"\r\n");
+    }
+    out.extend_from_slice(b"0\r\n\r\n");
     out
 }
 

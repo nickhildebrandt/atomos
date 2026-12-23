@@ -1480,7 +1480,7 @@ check_dependency_direction() {
         # resolvers of a network of a test's own, which read and answer DNS
         # by the one crate of its wire format (decision 0271; 2026-12-23,
         # M0.262).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-dns"
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-dns atomos-usb"
         # And the kernel's error numbers by name, as atomos-syscall answers
         # them, which it links already: ENODEV, a module written for
         # hardware the machine does not have (roadmap M15.87).
@@ -1793,14 +1793,18 @@ check_dependency_direction() {
         # scan service over both, its key judged, its interface Varlink, its
         # caller named by atomos-peer (decision 0216), its waits the
         # kernel's. Both name and read through DNS's one
-        # codec (decision 0271).
+        # codec (decision 0271). And USB (roadmap M22.95): the devices
+        # attached and their descriptors read, and IPP over USB's interfaces
+        # claimed through the kernel's usbfs -- a leaf over the kernel's
+        # interface, the scan service its one user in the product.
         "atomos-mdns: atomos-cryptography atomos-dns atomos-syscall atomos-syscall-process"
         "atomos-escl: atomos-xml"
         # The reflector of multicast DNS and SSDP (decision 0284): its
         # messages read by multicast DNS's reader over DNS's one codec, its
         # sockets bound to their cards, one loop, its table the build's.
         "atomos-reflect: atomos-dns atomos-error atomos-event-loop atomos-journal atomos-mdns atomos-syscall atomos-syscall-process atomos-version"
-        "atomos-scand: atomos-cryptography atomos-dns atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
+        "atomos-usb: atomos-syscall atomos-syscall-process"
+        "atomos-scand: atomos-cryptography atomos-dns atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-usb atomos-varlink atomos-version"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): an error said as one line (§5d rule 39), in a leaf every
         # crate may reach and the CI's driver reaches without the product
