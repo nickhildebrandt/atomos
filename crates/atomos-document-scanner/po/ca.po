@@ -117,8 +117,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "_Reordena les pàgines…"
+msgid "_Reorder Pages"
+msgstr "_Reordena les pàgines"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -453,8 +453,8 @@ msgstr "Escaneja una sola pàgina"
 msgid "Scan Multiple Pages"
 msgstr "Escaneja diverses pàgines"
 
-msgid "Save As…"
-msgstr "Anomena i desa…"
+msgid "Save As"
+msgstr "Anomena i desa"
 
 msgid "_Save"
 msgstr "De_sa"

@@ -144,24 +144,24 @@ msgstr "メモリマップ(_M)"
 msgid "_Open Files"
 msgstr "開いているファイル(_O)"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr "再開(_R)"
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "終了(_E)"
 
-msgid "_Force Stop…"
-msgstr "強制停止(_F)…"
+msgid "_Force Stop"
+msgstr "強制停止(_F)"
 
 msgid "Search processes and users"
 msgstr "プロセスとユーザーを検索"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "プロセスを終了(_E)…"
+msgid "_End Process"
+msgstr "プロセスを終了(_E)"
 
 msgid "More Actions"
 msgstr "その他のアクション"
@@ -280,22 +280,13 @@ msgstr[0] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "プロセスの強制停止により、データの損失、クラッシュ、システム障害が発生する可能性があります"
 
-msgid "_Force Stop"
-msgstr "強制停止(_F)"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "プロセスの終了により、データの損失、クラッシュ、システム障害が発生する可能性があります"
 
-msgid "_End"
-msgstr "終了(_E)"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"

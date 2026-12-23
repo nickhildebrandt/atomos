@@ -82,17 +82,17 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Datņu skaits"
 
-msgid "_New Archive…"
-msgstr "Jau_ns arhīvs…"
+msgid "_New Archive"
+msgstr "Jau_ns arhīvs"
 
-msgid "_Open…"
-msgstr "_Atvērt…"
+msgid "_Open"
+msgstr "_Atvērt"
 
-msgid "_Save As…"
-msgstr "_Saglabāt kā..."
+msgid "_Save As"
+msgstr "_Saglabāt kā"
 
 msgid "_Test Integrity"
-msgstr "Pārbaudī_t integritāti..."
+msgstr "Pārbaudī_t integritāti"
 
 msgid "_Properties"
 msgstr "Ī_pašības"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Atvērt"
 
-msgid "_Open With…"
-msgstr "_Atvērt ar..."
+msgid "_Open With"
+msgstr "_Atvērt ar"
 
 msgid "Open _Item Location"
 msgstr "Atvērt v_ienuma vietu"
 
-msgid "_Extract…"
-msgstr "_Atspiest..."
-
-msgid "_Rename…"
-msgstr "Pā_rsaukt…"
+msgid "_Rename"
+msgstr "Pā_rsaukt"
 
 msgid "Main Menu"
 msgstr "Galvenā izvēlne"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Atspiest datnes"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Atspiest..."
+msgid "_Extract"
+msgstr "_Atspiest"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -585,9 +582,6 @@ msgstr "Jau_nais datnes nosaukums:"
 
 msgid "_New folder name:"
 msgstr "Jau_nais mapes nosaukums:"
-
-msgid "_Rename"
-msgstr "Pā_rsaukt"
 
 msgid "Save"
 msgstr "Saglabāt"

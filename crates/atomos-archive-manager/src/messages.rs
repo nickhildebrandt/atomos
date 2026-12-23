@@ -16,6 +16,7 @@
 
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::path::Refusal;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 
@@ -31,7 +32,7 @@ pub const ARCHIVE_MANAGER: Message = Message::new("Archive Manager");
 pub const SUMMARY: Message = Message::new("Create and modify an archive");
 /// The primary menu's item that shows the about dialog: upstream's
 /// "_About File Roller" with the program's generic name.
-pub const ABOUT: Message = Message::new("_About Archive Manager");
+pub const ABOUT: Label = Label::new("_About Archive Manager");
 
 /// The option `--add-to`.
 pub const OPTION_ADD_TO: Message =
@@ -85,13 +86,13 @@ pub const GETTING_FILE_LIST: Message = Message::new("Getting the file list");
 /// The extraction's end.
 pub const EXTRACTED: Message = Message::new("Extraction completed successfully");
 /// Showing the extracted files.
-pub const SHOW_FILES: Message = Message::new("_Show the Files");
+pub const SHOW_FILES: Label = Label::new("_Show the Files");
 /// A new archive's end, `%s` its name.
 pub const CREATED: Message = Message::new("\u{201c}%s\u{201d} created successfully");
 /// Closing an alert.
-pub const CLOSE: Message = Message::new("_Close");
+pub const CLOSE: Label = Label::new("_Close");
 /// Cancelling a dialog.
-pub const CANCEL: Message = Message::new("_Cancel");
+pub const CANCEL: Label = Label::new("_Cancel");
 
 /// The heading of a failed opening, `%s` the archive's name.
 pub const COULD_NOT_OPEN: Message = Message::new("Could not open \u{201c}%s\u{201d}");
@@ -156,24 +157,24 @@ pub const REPLACE_ARCHIVE_DETAIL: Message = Message::new(
     "The file already exists in \u{201c}%s\u{201d}.  Replacing it will overwrite its contents.",
 );
 /// Replacing.
-pub const REPLACE: Message = Message::new("_Replace");
+pub const REPLACE: Label = Label::new("_Replace");
 /// An extraction's question of a file there, `%s` the file's name.
 pub const REPLACE_FILE: Message = Message::new("Replace file \u{201c}%s\u{201d}?");
 /// Its detail, `%s` the folder.
 pub const REPLACE_FILE_DETAIL: Message =
     Message::new("Another file with the same name already exists in \u{201c}%s\u{201d}.");
 /// Replacing every file there.
-pub const REPLACE_ALL: Message = Message::new("Replace _All");
+pub const REPLACE_ALL: Label = Label::new("Replace _All");
 /// Replacing none.
-pub const REPLACE_NOTHING: Message = Message::new("Replace _Nothing");
+pub const REPLACE_NOTHING: Label = Label::new("Replace _Nothing");
 /// Skipping this one.
-pub const SKIP: Message = Message::new("_Skip");
+pub const SKIP: Label = Label::new("_Skip");
 /// A destination folder that is not there, `%s` the folder.
 pub const CREATE_DESTINATION: Message = Message::new(
     "Destination folder \u{201c}%s\u{201d} does not exist.\n\nDo you want to create it?",
 );
 /// Making it.
-pub const CREATE_FOLDER: Message = Message::new("Create _Folder");
+pub const CREATE_FOLDER: Label = Label::new("Create _Folder");
 /// A destination folder that could not be made, `%s` the reason.
 pub const DESTINATION_UNMADE: Message =
     Message::new("Could not create the destination folder: %s.");
@@ -189,7 +190,7 @@ pub const NEW_FILE_NAME: Message = Message::new("_New file name:");
 /// The new name of a folder.
 pub const NEW_FOLDER_NAME: Message = Message::new("_New folder name:");
 /// Renaming.
-pub const RENAME_RESPONSE: Message = Message::new("_Rename");
+pub const RENAME_RESPONSE: Label = Label::new("_Rename");
 /// The title of the save dialog.
 pub const SAVE: Message = Message::new("Save");
 /// The title of the open dialog.
@@ -215,7 +216,7 @@ pub const NEW_ARCHIVE_NAME: Message = Message::new("New Archive");
 /// The title of the new archive's folder chooser.
 pub const NEW_ARCHIVE_TITLE: Message = Message::in_context("Window title", "New Archive");
 /// Opening a new archive.
-pub const OPEN_ARCHIVE: Message = Message::new("_Open the Archive");
+pub const OPEN_ARCHIVE: Label = Label::new("_Open the Archive");
 /// An archive that is not there.
 pub const ARCHIVE_NOT_FOUND: Message = Message::new("Archive not found");
 /// The banner of entries whose names were refused (new in the port:
@@ -279,63 +280,81 @@ pub const MEMBER_NOT_FILE: Message =
 /// after the kit's common rows: the archive's section.
 pub const SECTION_ARCHIVE: Message = Message::in_context(SHORTCUTS, "Archive");
 /// A new archive.
-pub const SHORTCUT_NEW: Message = Message::in_context(SHORTCUTS, "Create new archive");
+pub const SHORTCUT_NEW: Label = Label::in_context(SHORTCUTS, "Create new archive");
 /// Opening an archive.
-pub const SHORTCUT_OPEN: Message = Message::in_context(SHORTCUTS, "Open an archive");
+pub const SHORTCUT_OPEN: Label = Label::in_context(SHORTCUTS, "Open an archive");
 /// Extracting.
-pub const SHORTCUT_EXTRACT: Message =
-    Message::in_context(SHORTCUTS, "Extract files from the archive");
+pub const SHORTCUT_EXTRACT: Label = Label::in_context(SHORTCUTS, "Extract files from the archive");
 /// Adding.
-pub const SHORTCUT_ADD: Message = Message::in_context(SHORTCUTS, "Add files to the archive");
+pub const SHORTCUT_ADD: Label = Label::in_context(SHORTCUTS, "Add files to the archive");
 /// Saving as.
-pub const SHORTCUT_SAVE_AS: Message = Message::in_context(SHORTCUTS, "Save with another name");
+pub const SHORTCUT_SAVE_AS: Label = Label::in_context(SHORTCUTS, "Save with another name");
 /// Properties.
-pub const SHORTCUT_PROPERTIES: Message = Message::in_context(SHORTCUTS, "View archive properties");
+pub const SHORTCUT_PROPERTIES: Label = Label::in_context(SHORTCUTS, "View archive properties");
 /// Renaming.
-pub const SHORTCUT_RENAME: Message =
-    Message::in_context(SHORTCUTS, "Rename file or folder in an archive");
+pub const SHORTCUT_RENAME: Label =
+    Label::in_context(SHORTCUTS, "Rename file or folder in an archive");
 /// The view's section.
 pub const SECTION_VIEW: Message = Message::in_context(SHORTCUTS, "View");
 /// The sidebar.
-pub const SHORTCUT_SIDEBAR: Message = Message::in_context(
+pub const SHORTCUT_SIDEBAR: Label = Label::in_context(
     SHORTCUTS,
     "Display the tree view of the folders in the side pane",
 );
 /// Every file.
-pub const SHORTCUT_FLAT: Message = Message::in_context(
+pub const SHORTCUT_FLAT: Label = Label::in_context(
     SHORTCUTS,
     "View the content of an archive as a list of files",
 );
 /// The folders.
-pub const SHORTCUT_AS_FOLDER: Message = Message::in_context(
+pub const SHORTCUT_AS_FOLDER: Label = Label::in_context(
     SHORTCUTS,
     "View the content of an archive as a folder structure",
 );
 /// Reloading.
-pub const SHORTCUT_RELOAD: Message = Message::in_context(SHORTCUTS, "Refresh");
+pub const SHORTCUT_RELOAD: Label = Label::in_context(SHORTCUTS, "Refresh");
 /// The location.
-pub const SHORTCUT_LOCATION: Message = Message::in_context(SHORTCUTS, "Focus the location");
+pub const SHORTCUT_LOCATION: Label = Label::in_context(SHORTCUTS, "Focus the location");
 /// Going back, as the location bar's button says it.
-pub const SHORTCUT_BACK: Message = Message::new("Back");
+pub const SHORTCUT_BACK: Label = Label::new("Back");
 /// Going forward.
-pub const SHORTCUT_FORWARD: Message = Message::new("Forward");
+pub const SHORTCUT_FORWARD: Label = Label::new("Forward");
 /// Going up.
-pub const SHORTCUT_UP: Message = Message::new("Up");
+pub const SHORTCUT_UP: Label = Label::new("Up");
 /// Going to the archive's top.
-pub const SHORTCUT_HOME: Message = Message::new("Home");
+pub const SHORTCUT_HOME: Label = Label::new("Home");
 /// The common section.
 pub const SECTION_COMMON: Message = Message::in_context(SHORTCUTS, "Common");
 /// Finding.
-pub const SHORTCUT_FIND: Message = Message::in_context(SHORTCUTS, "Find");
+pub const SHORTCUT_FIND: Label = Label::in_context(SHORTCUTS, "Find");
 /// Selecting all.
-pub const SHORTCUT_SELECT_ALL: Message = Message::in_context(SHORTCUTS, "Select all");
+pub const SHORTCUT_SELECT_ALL: Label = Label::in_context(SHORTCUTS, "Select all");
 /// Selecting none.
-pub const SHORTCUT_DESELECT_ALL: Message = Message::in_context(SHORTCUTS, "Deselect all");
+pub const SHORTCUT_DESELECT_ALL: Label = Label::in_context(SHORTCUTS, "Deselect all");
 /// Deleting.
-pub const SHORTCUT_DELETE: Message =
-    Message::in_context(SHORTCUTS, "Delete files or folders from an archive");
+pub const SHORTCUT_DELETE: Label =
+    Label::in_context(SHORTCUTS, "Delete files or folders from an archive");
 /// Hidden files, as GNOME Files's shortcuts dialog says it.
-pub const SHORTCUT_HIDDEN: Message = Message::in_context(SHORTCUTS, "Show or hide hidden files");
+pub const SHORTCUT_HIDDEN: Label = Label::in_context(SHORTCUTS, "Show or hide hidden files");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 11] = [
+    ABOUT,
+    CANCEL,
+    REPLACE,
+    CLOSE,
+    CREATE_FOLDER,
+    RENAME_RESPONSE,
+    REPLACE_ALL,
+    REPLACE_NOTHING,
+    SKIP,
+    SHOW_FILES,
+    OPEN_ARCHIVE,
+];
 
 /// Every message of this module, for the translation template.
 #[must_use]
@@ -348,7 +367,7 @@ fn operations() -> Vec<Message> {
     vec![
         ARCHIVE_MANAGER,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         OPTION_ADD_TO,
         OPTION_ARCHIVE,
         OPTION_ADD,
@@ -369,10 +388,10 @@ fn operations() -> Vec<Message> {
         CREATING,
         GETTING_FILE_LIST,
         EXTRACTED,
-        SHOW_FILES,
+        SHOW_FILES.message(),
         CREATED,
-        CLOSE,
-        CANCEL,
+        CLOSE.message(),
+        CANCEL.message(),
     ]
 }
 
@@ -404,21 +423,21 @@ fn outcomes() -> Vec<Message> {
         USE_DIFFERENT_NAME,
         REPLACE_ARCHIVE,
         REPLACE_ARCHIVE_DETAIL,
-        REPLACE,
+        REPLACE.message(),
         REPLACE_FILE,
         REPLACE_FILE_DETAIL,
-        REPLACE_ALL,
-        REPLACE_NOTHING,
-        SKIP,
+        REPLACE_ALL.message(),
+        REPLACE_NOTHING.message(),
+        SKIP.message(),
         CREATE_DESTINATION,
-        CREATE_FOLDER,
+        CREATE_FOLDER.message(),
         DESTINATION_UNMADE,
         TEST_RESULT,
         TEST_PASSED,
         RENAME,
         NEW_FILE_NAME,
         NEW_FOLDER_NAME,
-        RENAME_RESPONSE,
+        RENAME_RESPONSE.message(),
         SAVE,
         OPEN,
         ALL_ARCHIVES,
@@ -448,7 +467,7 @@ fn outcomes() -> Vec<Message> {
         ADD_FILES_TITLE,
         NEW_ARCHIVE_NAME,
         NEW_ARCHIVE_TITLE,
-        OPEN_ARCHIVE,
+        OPEN_ARCHIVE.message(),
         ARCHIVE_NOT_FOUND,
     ]
 }
@@ -457,29 +476,29 @@ fn outcomes() -> Vec<Message> {
 fn shortcuts() -> Vec<Message> {
     vec![
         SECTION_ARCHIVE,
-        SHORTCUT_NEW,
-        SHORTCUT_OPEN,
-        SHORTCUT_EXTRACT,
-        SHORTCUT_ADD,
-        SHORTCUT_SAVE_AS,
-        SHORTCUT_PROPERTIES,
-        SHORTCUT_RENAME,
+        SHORTCUT_NEW.message(),
+        SHORTCUT_OPEN.message(),
+        SHORTCUT_EXTRACT.message(),
+        SHORTCUT_ADD.message(),
+        SHORTCUT_SAVE_AS.message(),
+        SHORTCUT_PROPERTIES.message(),
+        SHORTCUT_RENAME.message(),
         SECTION_VIEW,
-        SHORTCUT_SIDEBAR,
-        SHORTCUT_FLAT,
-        SHORTCUT_AS_FOLDER,
-        SHORTCUT_HIDDEN,
-        SHORTCUT_RELOAD,
-        SHORTCUT_LOCATION,
-        SHORTCUT_BACK,
-        SHORTCUT_FORWARD,
-        SHORTCUT_UP,
-        SHORTCUT_HOME,
+        SHORTCUT_SIDEBAR.message(),
+        SHORTCUT_FLAT.message(),
+        SHORTCUT_AS_FOLDER.message(),
+        SHORTCUT_HIDDEN.message(),
+        SHORTCUT_RELOAD.message(),
+        SHORTCUT_LOCATION.message(),
+        SHORTCUT_BACK.message(),
+        SHORTCUT_FORWARD.message(),
+        SHORTCUT_UP.message(),
+        SHORTCUT_HOME.message(),
         SECTION_COMMON,
-        SHORTCUT_FIND,
-        SHORTCUT_SELECT_ALL,
-        SHORTCUT_DESELECT_ALL,
-        SHORTCUT_DELETE,
+        SHORTCUT_FIND.message(),
+        SHORTCUT_SELECT_ALL.message(),
+        SHORTCUT_DESELECT_ALL.message(),
+        SHORTCUT_DELETE.message(),
     ]
 }
 

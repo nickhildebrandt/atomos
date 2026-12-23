@@ -23,6 +23,7 @@ use std::path::PathBuf;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_console_model::status::{Indicator, Status};
+use atomos_desktop_kit::label;
 
 use crate::messages::{self, counted, translated};
 use crate::tab::Tab;
@@ -304,6 +305,10 @@ impl Window {
         let scale = atomos_console_model::zoom::Scale::of(
             self.settings().double(crate::settings::keys::FONT_SCALE),
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the zoom level's button shows the scale, a value and no command (ci/owners.tsv)"
+        )]
         self.imp().zoom_level.set_label(&translated(
             messages::PERCENT,
             &[scale.percent().to_string()],
@@ -555,10 +560,11 @@ async fn ask(
         Some(&translated(heading, &[] as &[&str])),
         Some(&counted(body, count, &[] as &[&str])),
     );
-    dialog.add_responses(&[
-        ("cancel", &translated(messages::CANCEL, &[] as &[&str])),
-        ("close", &translated(messages::CLOSE, &[] as &[&str])),
-    ]);
+    label::add_responses(
+        &dialog,
+        &[("cancel", messages::CANCEL), ("close", messages::CLOSE)],
+        |message| translated(message, &[] as &[&str]),
+    );
     dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
     dialog.set_close_response("cancel");
     dialog.set_default_response(Some("cancel"));

@@ -12,6 +12,7 @@
 //! messages of the interface definitions are in `data/ui/`, and the model's
 //! in its own listing ([`atomos_document_scanner_model::text::messages`]).
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_document_scanner_model::text::Text;
 use atomos_gettext::Message;
@@ -27,7 +28,7 @@ pub const DOCUMENT_SCANNER: Message = Message::new("Document Scanner");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message = Message::new("Make a digital copy of your photos and documents");
 /// The primary menu's item that shows the about dialog.
-pub const ABOUT: Message = Message::new("_About Document Scanner");
+pub const ABOUT: Label = Label::new("_About Document Scanner");
 
 /// The status while the scanners are looked for.
 pub const SEARCHING: Message = Message::new("Searching for Scanners…");
@@ -44,9 +45,9 @@ pub const SCAN_SINGLE: Message = Message::new("Scan a Single Page");
 pub const SCAN_MULTIPLE: Message = Message::new("Scan Multiple Pages");
 
 /// The save dialog's title.
-pub const SAVE_AS: Message = Message::new("Save As…");
+pub const SAVE_AS: Message = Message::new("Save As");
 /// Its button.
-pub const SAVE: Message = Message::new("_Save");
+pub const SAVE: Label = Label::new("_Save");
 /// A document's first name.
 pub const SCANNED_DOCUMENT: Message = Message::new("Scanned Document");
 /// The PDF filter.
@@ -65,19 +66,19 @@ pub const CHANGES_LOST: Message =
 /// The question before the window with changes closes.
 pub const SAVE_BEFORE_QUITTING: Message = Message::new("Save document before quitting?");
 /// The button that drops the changes.
-pub const DISCARD: Message = Message::new("_Discard Changes");
+pub const DISCARD: Label = Label::new("_Discard Changes");
 /// The heading of the question before a file is replaced: `%s` the file's
 /// name (upstream's, with its two spaces).
 pub const REPLACE_HEADING: Message =
     Message::new("A file named “%s” already exists.  Do you want to replace it?");
 /// Its button.
-pub const REPLACE: Message = Message::new("_Replace");
+pub const REPLACE: Label = Label::new("_Replace");
 /// The button that closes without saving.
-pub const QUIT_WITHOUT_SAVING: Message = Message::new("_Quit without Saving");
+pub const QUIT_WITHOUT_SAVING: Label = Label::new("_Quit without Saving");
 /// A dialog's Cancel.
-pub const CANCEL: Message = Message::new("_Cancel");
+pub const CANCEL: Label = Label::new("_Cancel");
 /// An alert's Close.
-pub const CLOSE: Message = Message::new("_Close");
+pub const CLOSE: Label = Label::new("_Close");
 /// Why the session's end is held off (new in the port).
 pub const UNSAVED: Message = Message::new("The scanned document has not been saved");
 
@@ -97,15 +98,15 @@ pub const FULL_DETAIL: Message = Message::new("Full detail");
 /// The reordering dialog's title (upstream's, in its context).
 pub const REORDER_TITLE: Message = Message::in_context("dialog title", "Reorder Pages");
 /// The fronts, then the backs, put together.
-pub const COMBINE_SIDES: Message = Message::new("Combine sides");
+pub const COMBINE_SIDES: Label = Label::new("Combine sides");
 /// The fronts, then the backs reversed, put together.
-pub const COMBINE_SIDES_REVERSE: Message = Message::new("Combine sides (reverse)");
+pub const COMBINE_SIDES_REVERSE: Label = Label::new("Combine sides (reverse)");
 /// The odd pages turned.
-pub const FLIP_ODD: Message = Message::new("Flip odd pages upside-down");
+pub const FLIP_ODD: Label = Label::new("Flip odd pages upside-down");
 /// The even pages turned.
-pub const FLIP_EVEN: Message = Message::new("Flip even pages upside-down");
+pub const FLIP_EVEN: Label = Label::new("Flip even pages upside-down");
 /// The order reversed.
-pub const REVERSE: Message = Message::new("Reverse");
+pub const REVERSE: Label = Label::new("Reverse");
 
 /// The banner of a scanner that compresses every page with loss (new in
 /// the port, SC-11).
@@ -119,7 +120,7 @@ pub const CONFIRM_BODY: Message = Message::new(
     "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n\nCertificate (SHA-256): %2$s\n\nPublic key (SHA-256): %3$s",
 );
 /// Its button.
-pub const CONFIRM: Message = Message::new("C_onfirm");
+pub const CONFIRM: Label = Label::new("C_onfirm");
 
 /// The shortcuts dialog's section of scanning, after the kit's common rows.
 pub const SECTION_SCANNING: Message = Message::in_context(SHORTCUTS, "Scanning");
@@ -128,31 +129,52 @@ pub const SECTION_MODIFICATION: Message = Message::in_context(SHORTCUTS, "Docume
 /// Its section of the document.
 pub const SECTION_MANAGEMENT: Message = Message::in_context(SHORTCUTS, "Document Management");
 /// `win.scan::single`.
-pub const SHORTCUT_SCAN: Message = Message::in_context(SHORTCUTS, "Scan a Single Page");
+pub const SHORTCUT_SCAN: Label = Label::in_context(SHORTCUTS, "Scan a Single Page");
 /// `win.scan::adf`.
-pub const SHORTCUT_SCAN_ALL: Message =
-    Message::in_context(SHORTCUTS, "Scan all Pages From Document Feeder");
+pub const SHORTCUT_SCAN_ALL: Label =
+    Label::in_context(SHORTCUTS, "Scan all Pages From Document Feeder");
 /// `win.scan::batch`.
-pub const SHORTCUT_SCAN_BATCH: Message =
-    Message::in_context(SHORTCUTS, "Scan Continuously From Flatbed Scanner");
+pub const SHORTCUT_SCAN_BATCH: Label =
+    Label::in_context(SHORTCUTS, "Scan Continuously From Flatbed Scanner");
 /// `win.stop`.
-pub const SHORTCUT_STOP: Message = Message::in_context(SHORTCUTS, "Stop Scan in Progress");
+pub const SHORTCUT_STOP: Label = Label::in_context(SHORTCUTS, "Stop Scan in Progress");
 /// `win.move-left`.
-pub const SHORTCUT_MOVE_LEFT: Message = Message::in_context(SHORTCUTS, "Move Page Left");
+pub const SHORTCUT_MOVE_LEFT: Label = Label::in_context(SHORTCUTS, "Move Page Left");
 /// `win.move-right`.
-pub const SHORTCUT_MOVE_RIGHT: Message = Message::in_context(SHORTCUTS, "Move Page Right");
+pub const SHORTCUT_MOVE_RIGHT: Label = Label::in_context(SHORTCUTS, "Move Page Right");
 /// `win.rotate-left`.
-pub const SHORTCUT_ROTATE_LEFT: Message =
-    Message::in_context(SHORTCUTS, "Rotate Page to the Left (Anti-Clockwise)");
+pub const SHORTCUT_ROTATE_LEFT: Label =
+    Label::in_context(SHORTCUTS, "Rotate Page to the Left (Anti-Clockwise)");
 /// `win.rotate-right`.
-pub const SHORTCUT_ROTATE_RIGHT: Message =
-    Message::in_context(SHORTCUTS, "Rotate Page to the Right (Clockwise)");
+pub const SHORTCUT_ROTATE_RIGHT: Label =
+    Label::in_context(SHORTCUTS, "Rotate Page to the Right (Clockwise)");
 /// `win.delete-page`.
-pub const SHORTCUT_DELETE: Message = Message::in_context(SHORTCUTS, "Delete Page");
+pub const SHORTCUT_DELETE: Label = Label::in_context(SHORTCUTS, "Delete Page");
 /// `win.new-document`.
-pub const SHORTCUT_NEW: Message = Message::in_context(SHORTCUTS, "Start new Document");
+pub const SHORTCUT_NEW: Label = Label::in_context(SHORTCUTS, "Start new Document");
 /// `win.save`.
-pub const SHORTCUT_SAVE: Message = Message::in_context(SHORTCUTS, "Save Scanned Document");
+pub const SHORTCUT_SAVE: Label = Label::in_context(SHORTCUTS, "Save Scanned Document");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 13] = [
+    ABOUT,
+    CANCEL,
+    COMBINE_SIDES,
+    COMBINE_SIDES_REVERSE,
+    CONFIRM,
+    DISCARD,
+    FLIP_EVEN,
+    FLIP_ODD,
+    QUIT_WITHOUT_SAVING,
+    REPLACE,
+    REVERSE,
+    SAVE,
+    CLOSE,
+];
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -161,7 +183,7 @@ pub fn all() -> Vec<Message> {
     vec![
         DOCUMENT_SCANNER,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         SEARCHING,
         READY,
         NO_SCANNERS,
@@ -169,7 +191,7 @@ pub fn all() -> Vec<Message> {
         SCAN_SINGLE,
         SCAN_MULTIPLE,
         SAVE_AS,
-        SAVE,
+        SAVE.message(),
         SCANNED_DOCUMENT,
         PDF_FILTER,
         JPEG_FILTER,
@@ -178,12 +200,12 @@ pub fn all() -> Vec<Message> {
         SAVE_CURRENT,
         CHANGES_LOST,
         SAVE_BEFORE_QUITTING,
-        DISCARD,
+        DISCARD.message(),
         REPLACE_HEADING,
-        REPLACE,
-        QUIT_WITHOUT_SAVING,
-        CANCEL,
-        CLOSE,
+        REPLACE.message(),
+        QUIT_WITHOUT_SAVING.message(),
+        CANCEL.message(),
+        CLOSE.message(),
         UNSAVED,
         DPI_DEFAULT,
         DPI_DRAFT,
@@ -192,29 +214,29 @@ pub fn all() -> Vec<Message> {
         MINIMUM_SIZE,
         FULL_DETAIL,
         REORDER_TITLE,
-        COMBINE_SIDES,
-        COMBINE_SIDES_REVERSE,
-        FLIP_ODD,
-        FLIP_EVEN,
-        REVERSE,
+        COMBINE_SIDES.message(),
+        COMBINE_SIDES_REVERSE.message(),
+        FLIP_ODD.message(),
+        FLIP_EVEN.message(),
+        REVERSE.message(),
         LOSSY_ONLY,
         CONFIRM_HEADING,
         CONFIRM_BODY,
-        CONFIRM,
+        CONFIRM.message(),
         SECTION_SCANNING,
         SECTION_MODIFICATION,
         SECTION_MANAGEMENT,
-        SHORTCUT_SCAN,
-        SHORTCUT_SCAN_ALL,
-        SHORTCUT_SCAN_BATCH,
-        SHORTCUT_STOP,
-        SHORTCUT_MOVE_LEFT,
-        SHORTCUT_MOVE_RIGHT,
-        SHORTCUT_ROTATE_LEFT,
-        SHORTCUT_ROTATE_RIGHT,
-        SHORTCUT_DELETE,
-        SHORTCUT_NEW,
-        SHORTCUT_SAVE,
+        SHORTCUT_SCAN.message(),
+        SHORTCUT_SCAN_ALL.message(),
+        SHORTCUT_SCAN_BATCH.message(),
+        SHORTCUT_STOP.message(),
+        SHORTCUT_MOVE_LEFT.message(),
+        SHORTCUT_MOVE_RIGHT.message(),
+        SHORTCUT_ROTATE_LEFT.message(),
+        SHORTCUT_ROTATE_RIGHT.message(),
+        SHORTCUT_DELETE.message(),
+        SHORTCUT_NEW.message(),
+        SHORTCUT_SAVE.message(),
     ]
 }
 

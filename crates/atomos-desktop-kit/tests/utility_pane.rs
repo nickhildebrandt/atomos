@@ -18,6 +18,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::layout::{
     COMPACT, CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH, NARROW, TWO_COLUMN,
 };
@@ -38,7 +39,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.UtilityPaneTest",
     name: "Utility Pane Test",
     summary: "Tests the utility pane",
-    about: "_About Utility Pane Test",
+    about: Label::new("_About Utility Pane Test"),
     domain: "atomos-utility-pane-test",
     stylesheet: "",
     licence: Licence::Apache20,
@@ -177,7 +178,7 @@ fn with_pane(position: gtk::PackType, width: i32) -> Shown {
     entry.set_hexpand(true);
     entry.set_vexpand(true);
     entry.update_property(&[gtk::accessible::Property::Label("Equation")]);
-    let button = gtk::Button::with_label("Clear History");
+    let button = labelled(Label::new("Clear History"));
     button.set_margin_top(12);
     button.set_margin_bottom(12);
     button.set_margin_start(12);
@@ -393,13 +394,13 @@ fn nested_room() {
         "Properties",
         gtk::PackType::End,
         &gtk::Label::new(Some("Text")),
-        &gtk::Button::with_label("Properties"),
+        &labelled(Label::new("Properties")),
     );
     let outer = UtilityPane::new(
         "Folder",
         gtk::PackType::Start,
         &inner,
-        &gtk::Button::with_label("Folder"),
+        &labelled(Label::new("Folder")),
     );
     let window = with_widths(&outer, 900);
     assert_eq!(layout::fits(&window, 900, HEIGHT), Vec::<String>::new());
@@ -762,13 +763,13 @@ fn one_at_a_time() {
         "Properties",
         gtk::PackType::End,
         &inner_content,
-        &gtk::Button::with_label("Properties"),
+        &labelled(Label::new("Properties")),
     );
     let outer = UtilityPane::new(
         "Folder",
         gtk::PackType::Start,
         &inner,
-        &gtk::Button::with_label("Folder"),
+        &labelled(Label::new("Folder")),
     );
     let window = with_widths(&outer, WIDE);
     outer.set_open(true);
@@ -1028,4 +1029,12 @@ fn pictures_high_contrast() {
     settings.reset("high-contrast");
     drained();
     unwarned();
+}
+
+/// A button labelled `label` as the kit labels a command's (R23.6), in the
+/// label's own words.
+fn labelled(label: Label) -> gtk::Button {
+    let button = gtk::Button::new();
+    label::set_button(&button, label, |message| message.identifier.to_owned());
+    button
 }

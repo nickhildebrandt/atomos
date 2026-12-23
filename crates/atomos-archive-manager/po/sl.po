@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Število datotek"
 
-msgid "_New Archive…"
-msgstr "_Nov arhiv ..."
+msgid "_New Archive"
+msgstr "_Nov arhiv"
 
-msgid "_Open…"
-msgstr "_Odpri ..."
+msgid "_Open"
+msgstr "_Odpri"
 
-msgid "_Save As…"
-msgstr "_Shrani kot …"
+msgid "_Save As"
+msgstr "_Shrani kot"
 
 msgid "_Test Integrity"
 msgstr "Preveri celovi_tost"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Odpri"
 
-msgid "_Open With…"
-msgstr "_Odpri z ..."
+msgid "_Open With"
+msgstr "_Odpri z"
 
 msgid "Open _Item Location"
 msgstr "Odpri _mesto predmeta"
 
-msgid "_Extract…"
-msgstr "_Odpakiraj ..."
-
-msgid "_Rename…"
-msgstr "P_reimenuj ..."
+msgid "_Rename"
+msgstr "P_reimenuj"
 
 msgid "Main Menu"
 msgstr "Glavni meni"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Odpakiraj datoteke"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Odpakiraj ..."
+msgid "_Extract"
+msgstr "_Odpakiraj"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -589,9 +586,6 @@ msgstr "_Novo ime datoteke:"
 
 msgid "_New folder name:"
 msgstr "_Novo ime mape:"
-
-msgid "_Rename"
-msgstr "P_reimenuj"
 
 msgid "Save"
 msgstr "Shrani"

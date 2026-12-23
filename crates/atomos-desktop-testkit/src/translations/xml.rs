@@ -26,7 +26,7 @@ use super::{Error, note_lines, unreadable};
 /// The namespaces the template tells apart: none, which GtkBuilder's,
 /// AppStream's and GSettings' formats are in, and any other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Space {
+pub(crate) enum Space {
     /// No namespace.
     None,
     /// Any namespace.
@@ -54,33 +54,38 @@ const BOUNDS: Bounds = Bounds {
 
 /// An element of an XML file.
 #[derive(Debug, Clone)]
-pub(super) struct Element {
+pub(crate) struct Element {
     /// Its namespace.
     space: Space,
     /// Its local name.
-    pub(super) name: String,
+    pub(crate) name: String,
     /// Its attributes, their values normalised.
     attributes: Vec<Attribute<Space>>,
     /// Its character data, references and CDATA sections resolved.
-    pub(super) text: String,
+    pub(crate) text: String,
     /// Whether it holds another element.
-    pub(super) nested: bool,
+    pub(crate) nested: bool,
     /// The elements around it, the outermost first.
     ancestors: Vec<(Space, String)>,
+    /// The class of the object it is in, in an interface definition: the
+    /// `class` of the `object` directly around it, or the `parent` of the
+    /// `template` directly around it, which is the class the template
+    /// derives from.
+    pub(crate) object_class: Option<String>,
     /// Whether it or an element around it is marked `translate="no"`.
-    pub(super) untranslatable: bool,
+    pub(crate) untranslatable: bool,
     /// The lines of the comment just before it.
-    pub(super) notes: Vec<String>,
+    pub(crate) notes: Vec<String>,
 }
 
 impl Element {
     /// Whether it is named `name` in no namespace.
-    pub(super) fn is(&self, name: &str) -> bool {
+    pub(crate) fn is(&self, name: &str) -> bool {
         self.space == Space::None && self.name == name
     }
 
     /// Whether an element around it is named `name` in no namespace.
-    pub(super) fn within(&self, name: &str) -> bool {
+    pub(crate) fn within(&self, name: &str) -> bool {
         self.ancestors
             .iter()
             .any(|ancestor| *ancestor == (Space::None, name.to_owned()))
@@ -88,14 +93,14 @@ impl Element {
 
     /// Whether the element directly around it is named `name` in no
     /// namespace.
-    pub(super) fn in_parent(&self, name: &str) -> bool {
+    pub(crate) fn in_parent(&self, name: &str) -> bool {
         self.ancestors
             .last()
             .is_some_and(|parent| *parent == (Space::None, name.to_owned()))
     }
 
     /// The value of its attribute `name` in no namespace.
-    pub(super) fn attribute(&self, name: &str) -> Option<&str> {
+    pub(crate) fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()
             .find(|attribute| attribute.space == Space::None && attribute.name == name)
@@ -108,7 +113,7 @@ impl Element {
 /// # Errors
 ///
 /// When the file cannot be read, or `atomos-xml` refuses it.
-pub(super) fn elements(path: &Path) -> Result<Vec<Element>, Error> {
+pub(crate) fn elements(path: &Path) -> Result<Vec<Element>, Error> {
     let text = std::fs::read(path).map_err(unreadable(path))?;
     read(&text).map_err(|source| Error::Markup {
         path: path.to_owned(),
@@ -120,16 +125,18 @@ pub(super) fn elements(path: &Path) -> Result<Vec<Element>, Error> {
 fn read(text: &[u8]) -> Result<Vec<Element>, atomos_xml::Error> {
     let root = atomos_xml::read::<Space>(text, &BOUNDS)?;
     let mut found = Vec::new();
-    walked(&root, &mut Vec::new(), false, &mut found);
+    walked(&root, &mut Vec::new(), None, false, &mut found);
     Ok(found)
 }
 
 /// `element` and every element inside it added to `found` in the order
-/// they begin, inside the elements `ancestors`, marked `translate="no"`
-/// where one around it is (`untranslatable`).
+/// they begin, inside the elements `ancestors` and the object of the class
+/// `object_class`, marked `translate="no"` where one around it is
+/// (`untranslatable`).
 fn walked(
     element: &atomos_xml::Element<Space>,
     ancestors: &mut Vec<(Space, String)>,
+    object_class: Option<&str>,
     untranslatable: bool,
     found: &mut Vec<Element>,
 ) {
@@ -140,17 +147,27 @@ fn walked(
         text: element.text.clone(),
         nested: !element.children.is_empty(),
         ancestors: ancestors.clone(),
+        object_class: object_class.map(str::to_owned),
         untranslatable: false,
         notes: element.comment.as_deref().map_or_default(note_lines),
     };
     let untranslatable = untranslatable || read.attribute("translate") == Some("no");
+    // The class its children are in: an object's own, or the one a
+    // template derives from.
+    let class = if read.is("object") {
+        read.attribute("class").map(str::to_owned)
+    } else if read.is("template") {
+        read.attribute("parent").map(str::to_owned)
+    } else {
+        None
+    };
     found.push(Element {
         untranslatable,
         ..read
     });
     ancestors.push((element.space, element.name.clone()));
     for child in &element.children {
-        walked(child, ancestors, untranslatable, found);
+        walked(child, ancestors, class.as_deref(), untranslatable, found);
     }
     ancestors.pop();
 }
@@ -201,9 +218,39 @@ mod tests {
         assert_eq!(found[1].attribute("class"), Some("A"));
         assert_eq!(found[1].attribute("id"), Some("a"));
         assert_eq!(found[2].attribute("name"), Some("label"));
+        assert_eq!(found[2].object_class.as_deref(), Some("A"));
+        assert_eq!(found[1].object_class, None);
         assert!(found[2].in_parent("object"));
         assert!(found[2].within("interface"));
         assert!(!found[2].within("property"));
+    }
+
+    #[test]
+    fn a_property_is_in_its_object_s_class_or_the_class_its_template_derives_from() {
+        let found = elements(
+            b"<interface><template class=\"T\" parent=\"GtkButton\">\
+             <property name=\"label\"/><child><object class=\"AdwBin\">\
+             <property name=\"child\"/></object></child></template>\
+             <menu><item><attribute name=\"label\"/></item></menu></interface>",
+        );
+        let classes: Vec<(&str, Option<&str>)> = found
+            .iter()
+            .map(|element| (element.name.as_str(), element.object_class.as_deref()))
+            .collect();
+        assert_eq!(
+            classes,
+            [
+                ("interface", None),
+                ("template", None),
+                ("property", Some("GtkButton")),
+                ("child", Some("GtkButton")),
+                ("object", None),
+                ("property", Some("AdwBin")),
+                ("menu", None),
+                ("item", None),
+                ("attribute", None),
+            ]
+        );
     }
 
     #[test]

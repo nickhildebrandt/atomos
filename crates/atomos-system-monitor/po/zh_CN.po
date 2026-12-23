@@ -144,24 +144,24 @@ msgstr "内存映射(_M)"
 msgid "_Open Files"
 msgstr "打开的文件(_O)"
 
-msgid "_Pause…"
-msgstr "暂停(_P)…"
+msgid "_Pause"
+msgstr "暂停(_P)"
 
 msgid "_Resume"
 msgstr "恢复(_R)"
 
-msgid "_End…"
-msgstr "结束(_E)…"
+msgid "_End"
+msgstr "结束(_E)"
 
-msgid "_Force Stop…"
-msgstr "强制停止(_F)…"
+msgid "_Force Stop"
+msgstr "强制停止(_F)"
 
 msgid "Search processes and users"
 msgstr "搜索进程和用户"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "结束进程(_E)…"
+msgid "_End Process"
+msgstr "结束进程(_E)"
 
 msgid "More Actions"
 msgstr "更多操作"
@@ -280,23 +280,14 @@ msgstr[0] "暂时停止 %d 个选定的进程？"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "强制停止进程可能会导致数据丢失、崩溃或系统故障"
 
-msgid "_Force Stop"
-msgstr "强制停止(_F)"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "结束进程可能会导致数据丢失、崩溃或系统故障"
-
-msgid "_End"
-msgstr "结束(_E)"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "停止（暂停）进程可能会导致数据丢失、崩溃或系统故障"
-
-msgid "_Pause"
-msgstr "暂停(_P)"
 
 msgid "Name"
 msgstr "名称"

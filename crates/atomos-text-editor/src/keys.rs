@@ -27,9 +27,9 @@
 //! - `Scope::Built`: a key GtkSourceView or GTK binds itself, which the
 //!   dialog shows as it is written.
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::shortcuts::{Scope, Shortcut};
 use atomos_desktop_kit::translation;
-use atomos_gettext::Message;
 
 use crate::messages::shortcuts as title;
 
@@ -327,7 +327,7 @@ pub fn shortcuts(
 /// the editing view takes before its own bindings is read from the table,
 /// not written again.
 #[must_use]
-pub fn is_key_of(title: Message, key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType) -> bool {
+pub fn is_key_of(title: Label, key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType) -> bool {
     TABLE
         .iter()
         .filter(|row| row.title == title)

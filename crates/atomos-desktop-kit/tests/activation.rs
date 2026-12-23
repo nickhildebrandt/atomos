@@ -14,6 +14,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::until_undrained;
@@ -23,7 +24,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Activation",
     name: "Activation Test",
     summary: "Tests the activation",
-    about: "_About Activation Test",
+    about: Label::new("_About Activation Test"),
     domain: "atomos-kit-activation-test",
     stylesheet: "",
     licence: Licence::Apache20,

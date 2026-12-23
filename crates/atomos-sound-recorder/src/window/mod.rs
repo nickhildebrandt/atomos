@@ -47,6 +47,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::label;
 use atomos_desktop_kit::search::Search;
 use atomos_gettext::Message;
 use atomos_journal::Priority;
@@ -668,10 +669,10 @@ impl Window {
                 &[&recording.name()],
             )))
             .use_markup(false)
-            .button_label(translated(messages::UNDO))
             .action_name("win.undo")
             .action_target(&number.to_variant())
             .build();
+        label::set_toast_button(&toast, messages::UNDO, translated);
         toast.connect_dismissed(glib::clone!(
             #[weak(rename_to = window)]
             self,

@@ -257,7 +257,7 @@ fn boundaries_hold(port: u16, (key, root): (&Path, &Path)) {
 }
 
 /// In Files, by the keys a person presses: the folder `~/Kept` shown, its
-/// one file chosen, its context menu's "Earlier Versions…" by its access
+/// one file chosen, its context menu's "Earlier Versions" by its access
 /// key; in the dialog the newest version has the focus, Tab moves into its
 /// buttons -- "Restore" first, without an access key, which each row would
 /// repeat -- and Return presses it; the version copied beside the file
