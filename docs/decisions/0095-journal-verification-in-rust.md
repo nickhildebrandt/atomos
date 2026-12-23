@@ -12,6 +12,13 @@ the FSPRG port, the verifier and its exception EX-5's port are removed
 with it -- see the amendment at the end
 **Paragraphs:** §3, §4 (its one exception for an audited port), §7, §15.14
 
+> **Reopened 2026-12-23** (Nick, voice, 07:20, D-20261223-0720-4): whether
+> the newest systemd's own sealing seals the journal well enough is tested
+> first (the block systemd263); atomos's own sealer is built only if it
+> does not, and then in the most elegant form. Where this record says that
+> atomos seals the journal itself (roadmap M4.123), that holds only on
+> that condition.
+
 ## Context
 
 `atomos journal verify` (M4.46, decision 0093) proved a machine's sealed

@@ -7,6 +7,15 @@ source of an application's position -- see the amendment below) ·
 **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 `research/location-and-power.md` sections 1 to 3 and 8
 
+> **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
+> D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
+> each person had (`user@.service`), and every unit it ran, go completely;
+> a person's session, apps, sound and helpers live in the person's user
+> slice, and the system's own service manager starts them. What this
+> record builds or plans as a unit under `/usr/lib/systemd/user`, or as a
+> unit of a person's own manager, is interim until the blocks systemd263
+> and appunits move it.
+
 ## Context
 
 A desktop's applications ask where the machine is: a map, the weather, a

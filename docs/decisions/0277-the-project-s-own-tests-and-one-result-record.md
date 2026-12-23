@@ -13,6 +13,11 @@ projecttests1 block · **Rows:** M3.149 -- M3.162 (each
 enters the roadmap with its block), M3.175 · **Paragraphs:**
 §4, §5, §6, §7, §10, §13a, §15.9
 
+> **Amended 2026-12-23** (Nick, voice, 01:40, D-20261223-0140): the
+> database client is Diesel on Debian's libpq, no client of atomos's own;
+> what this record plans on `atomos-pgwire`'s codec is replaced by it (the
+> block atomosdb).
+
 ## Context
 
 The owner, 2026-12-22 ~07:40 ("very important, a core topic"): people must

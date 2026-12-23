@@ -142,11 +142,15 @@ Recorded here as well, because the same morning's answers carry it (see
 - Planned uses of WebAssembly elsewhere go with it: Graphviz through wasmi
   on the Management Plane (M7.25) and Graphviz as WebAssembly inside the
   Typst documents (Q-502, M14.23, M14.38) draw by other means, settled
-  when their rows are briefed. Typst itself, to be embedded by M14.1,
-  links wasmi unconditionally in its library for its `plugin` function:
-  how M14.1 embeds Typst without a WebAssembly runtime -- its plugin
-  function and wasmi taken out of an adopted Typst (0149), or otherwise
-  -- is settled when M14.1 is briefed, and is the owner's to confirm.
+  when their rows are briefed. **Struck 2026-12-23** (Nick, voice, 07:42,
+  D-20261223-0742-9): the sentence here left to M14.1, and to the owner to
+  confirm, how Typst would be embedded without its WebAssembly runtime.
+  Typst goes completely; every release's project document is JSON and
+  HTML, signed and interactive. Nothing of Typst is embedded, so there is
+  no WebAssembly runtime of Typst's to take out, no Typst document left
+  for the diagrams above to be drawn in, and nothing about it left for the
+  owner to confirm; the document and how its diagrams are drawn are
+  redesigned by the block releasedocument (M14.1).
 - The CONTRIBUTING rule that `atomos-modulekit` knows no concrete module
   stays, for the inside's sake: it is what lets a module be added beside
   the others without changing the kit.

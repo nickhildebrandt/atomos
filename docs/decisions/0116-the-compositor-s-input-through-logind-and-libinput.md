@@ -130,9 +130,10 @@ Three questions had to be answered by atomos's rules, not by habit:
    every profile of the compositor: the desktop's Control+Alt+F1 to F12,
    the kiosk's administrator's chord and the greeter's alike. logind's
    `SwitchTo` asks polkit (`org.freedesktop.login1.chvt`) of every caller
-   but root, and no image ships polkitd until polkit 128 ships (decision
-   0244), so it was refused (`AccessDenied`, found by the kiosk's QEMU
-   test; the desktop had the same defect); the kernel lets the process
+   but root, and no image ships a polkit until atomos's own, in Rust,
+   ships (D-20261222-2233; decision 0244), so it was refused
+   (`AccessDenied`, found by the kiosk's QEMU test; the desktop had the
+   same defect); the kernel lets the process
    whose controlling terminal the console is switch it, which a session on
    a console is, with no polkit dependency and no daemon between. The
    greeter's hand-over to the person's session (roadmap M22.17) is no such

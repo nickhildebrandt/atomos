@@ -11,6 +11,13 @@ roadmap M7.5 · **Amended 2026-12-22**: journald seals nothing, and the
 verifier this record names is gone; the shipper is the format's one reader
 (see the amendment at the end)
 
+> **Reopened 2026-12-23** (Nick, voice, 07:20, D-20261223-0720-4): whether
+> the newest systemd's own sealing seals the journal well enough is tested
+> first (the block systemd263); atomos's own sealer is built only if it
+> does not, and then in the most elegant form. Where this record says that
+> atomos seals the journal itself (roadmap M4.123), that holds only on
+> that condition.
+
 ## Context
 
 Every machine keeps its journal, sealed where it has a pool (Q-439,

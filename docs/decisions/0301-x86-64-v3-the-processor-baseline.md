@@ -4,7 +4,9 @@
 (Nick, 2026-12-23 04:39, D-20261223-0439), recorded as
 [Q-647](../QUESTIONS.md#settled); it confirms Q-600's x86-64-v3 and makes
 it global, and voids E2's x86-64-v2 (2026-12-20 ~23:12, confirmed
-2026-12-22 20:40) · **Paragraphs:** §3, §5 · roadmap M0.77 ·
+2026-12-22 20:40); **amended 2026-12-23** by the owner's decision on what an
+older processor shows (Nick, 2026-12-23 08:09, D-20261223-0809-7), see the
+note of 2026-12-23 · **Paragraphs:** §3, §5 · roadmap M0.77 ·
 [measurement 0215](../measurements/0215-x86-64-v2-against-v3.md)
 
 ## Context
@@ -48,7 +50,9 @@ for v3, globally, with older hardware not supported.
      emitting no v3 instruction on the way, so the sentence is a best
      effort; the guarantees are the installer's comparison and the
      requirements. (Measured since: on a processor that itself lacks the
-     level the sentence is never said -- see the note of 2026-12-23.)
+     level the sentence is never said, and decided since: there the
+     program ends as the processor makes it end, and the manual says which
+     processors are needed -- see the note of 2026-12-23.)
    - The installer holds the machine to every image's minimum, whose
      capabilities include `x86-64-v3` (decision 0099), and the updater
      holds an update to it.
@@ -142,8 +146,8 @@ the level, no program of atomos says anything:
   as a migration baseline below Haswell does.
 
 The requirement -- a processor below the level refused in one sentence
-that says why, before anything happens -- stands, and is not met there.
-What would meet it by construction, measured too: GNU ld's
+that says why, before anything happens -- was not met there.
+What would have met it by construction, measured too: GNU ld's
 `-z x86-64-v3` writes the note "x86 ISA needed: x86-64-v3" into a program
 (binutils 2.44), and Debian's loader (glibc 2.41) then refuses the program
 on an older processor before any of its code runs -- `atomos: CPU ISA level
@@ -151,7 +155,20 @@ is lower than required`, glibc's words rather than atomos's. rust-lld,
 rustc's own linker, ignores the option and writes no note, so every
 program would be linked by GNU ld; for `atomos` that cost no measurable
 time beyond the VM's noise (compile and link 105-122 s against 89-116 s).
-It changes `.cargo/config.toml` and is the owner's to decide.
+It would change `.cargo/config.toml`.
+
+**Decided 2026-12-23** (Nick, 2026-12-23 08:09, D-20261223-0809-7): a
+message that an older processor is not supported if that is easy, else the
+crash, written in the manual. The message is not easy -- the only way
+measured says it in glibc's words, not atomos's, and only by linking every
+program of atomos with GNU ld instead of rustc's own linker -- so the
+coordinator ruled the same morning:
+**on a processor that itself lacks the level, the program ends as the
+processor makes it end, and the manual says which processors are needed**
+(manual, "Requirements"). No linker note is written, and
+`.cargo/config.toml` keeps rustc's own linker. Point 3's sentence stays
+where it is said: a processor a hypervisor presents below the level on
+hardware that has it.
 
 ## Alternatives
 

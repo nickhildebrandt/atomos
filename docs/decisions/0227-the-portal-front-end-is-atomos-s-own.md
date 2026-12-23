@@ -4,6 +4,15 @@
 slice; the rest in M22.98, M22.99 and M22.107) · **Paragraphs:** §3, §4,
 §5, §7 · Q-592 · builds on [decision 0150](0150-atomos-dbus.md)
 
+> **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
+> D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
+> each person had (`user@.service`), and every unit it ran, go completely;
+> a person's session, apps, sound and helpers live in the person's user
+> slice, and the system's own service manager starts them. What this
+> record builds or plans as a unit under `/usr/lib/systemd/user`, or as a
+> unit of a person's own manager, is interim until the blocks systemd263
+> and appunits move it.
+
 ## Context
 
 The owner decided on 2026-12-20 (Q-592, P4) that atomos has its own portal

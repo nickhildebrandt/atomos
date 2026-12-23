@@ -14,6 +14,24 @@ R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 [0227](0227-the-portal-front-end-is-atomos-s-own.md),
 [0244](0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md)
 
+> **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
+> D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
+> each person had (`user@.service`), and every unit it ran, go completely;
+> a person's session, apps, sound and helpers live in the person's user
+> slice, and the system's own service manager starts them. What this
+> record builds or plans as a unit under `/usr/lib/systemd/user`, or as a
+> unit of a person's own manager, is interim until the blocks systemd263
+> and appunits move it.
+>
+> With that, its question 3 (N2) is answered by D-20261223-0720-3 and
+> D-20261223-0822: a person's mediators are units of the system's manager
+> in the person's slice, which the person's processes cannot join.
+>
+> **Amended 2026-12-23** (Nick, voice, 06:40, D-20261223-0640-3): the
+> local network is a permission of each app, which the person grants and
+> takes back -- amending Q-595's fixed declaration in the app's profile,
+> as section 1 below still says (the block appnetgrant).
+
 ## Context
 
 The owner decided one permission model for every sensitive resource, apps

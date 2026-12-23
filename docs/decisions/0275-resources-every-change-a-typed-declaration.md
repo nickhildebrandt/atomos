@@ -317,8 +317,10 @@ decided.
   own files, commands and tests at build time, confined as point 8 says,
   are unchanged.
 - **No `network` grant for a command** (the coordinator, 2026-12-23, on
-  the above; it withdraws the network from F2's rights granted one by one,
-  for the owner's written report to confirm): a build has no network (W-1: each build in a VM without a
+  the above; it withdraws the network from F2's rights granted one by one;
+  confirmed by the owner, voice, 2026-12-23 08:03, D-20261223-0803-4, on
+  his condition that it causes no problems and a user can realise
+  everything that way): a build has no network (W-1: each build in a VM without a
   network card), and the way a command's fetches were to be recorded at
   lock time went with the foreign installers it served. Everything a
   command needs arrives as a pinned download through the lock and the one

@@ -21,8 +21,8 @@ before their first line, and a machine stops at its start, without a word
 of atomos's: the check that would say why is compiled for x86-64-v3
 itself. Only a virtual machine whose hypervisor presents an older
 processor than its host's is told why, in one sentence, before anything
-changes; that every older processor is told so is a requirement atomos
-does not meet yet.
+changes. So check a machine's processor against this page before you
+install atomos on it.
 
 ## What one image needs
 

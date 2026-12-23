@@ -15,6 +15,13 @@ its journal cannot be verified, and exits with 3 (see the amendment at the
 end).
 **Paragraphs:** §3, §4, §13, §14, §15.14
 
+> **Reopened 2026-12-23** (Nick, voice, 07:20, D-20261223-0720-4): whether
+> the newest systemd's own sealing seals the journal well enough is tested
+> first (the block systemd263); atomos's own sealer is built only if it
+> does not, and then in the most elegant form. Where this record says that
+> atomos seals the journal itself (roadmap M4.123), that holds only on
+> that condition.
+
 ## Context
 
 A machine seals its journal with Forward Secure Sealing (decision 0083), and

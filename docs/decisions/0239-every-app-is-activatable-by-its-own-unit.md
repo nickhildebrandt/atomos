@@ -12,6 +12,15 @@ transient, its fragment under `/usr`),
 [0138](0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md)
 (the Clocks started for their name by their unit)
 
+> **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
+> D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
+> each person had (`user@.service`), and every unit it ran, go completely;
+> a person's session, apps, sound and helpers live in the person's user
+> slice, and the system's own service manager starts them. What this
+> record builds or plans as a unit under `/usr/lib/systemd/user`, or as a
+> unit of a person's own manager, is interim until the blocks systemd263
+> and appunits move it.
+
 ## Context
 
 Decision 0238 made D-Bus activation the one way the desktop launches an
