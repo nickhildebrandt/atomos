@@ -71,6 +71,7 @@ fn later(after: u64) -> Clocks {
     Clocks {
         wall: now.wall + i64::try_from(after).expect("small"),
         boottime: now.boottime + after,
+        ..now
     }
 }
 
@@ -848,6 +849,7 @@ fn a_wall_clock_set_forward_does_not_shorten_a_window() {
     let jumped = Clocks {
         wall: common::now().wall + i64::try_from(DAY).expect("small"),
         boottime: common::now().boottime + MINUTE,
+        ..common::now()
     };
     let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
     blocked(newest(&machine, &files, jumped));
@@ -865,6 +867,7 @@ fn a_restart_does_not_reset_the_count() {
     let restarted = Clocks {
         wall: common::now().wall + i64::try_from(MINUTE).expect("small"),
         boottime: 10_000,
+        ..common::now()
     };
     let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
     blocked(newest(&machine, &files, restarted));
@@ -873,8 +876,12 @@ fn a_restart_does_not_reset_the_count() {
 #[test]
 fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
     for synchronised in [false, true] {
+        // The kernel's word on the wall clock, the same at every pass.
+        let later = |after| Clocks {
+            synchronised,
+            ..later(after)
+        };
         let machine = Machine::new(None);
-        machine.clock_set(synchronised);
         machine.sensed(BOOT, None);
         for n in 0..5 {
             let (files, _) = handed_over(&Update::of(&version(n), &machine.key), &machine.key);
@@ -883,8 +890,8 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
         machine.sensed(NEXT_BOOT, None);
         let (files, _) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
         let after = Clocks {
-            wall: later(2 * DAY).wall,
             boottime: 10_000,
+            ..later(2 * DAY)
         };
         match newest(&machine, &files, after) {
             Newest::Newer { .. } => assert!(synchronised),
@@ -896,8 +903,8 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
         if !synchronised {
             let (files, _) = handed_over(&Update::of(&version(6), &machine.key), &machine.key);
             let a_day_on = Clocks {
-                wall: later(DAY).wall,
                 boottime: DAY + 10_000,
+                ..later(DAY)
             };
             assert!(
                 matches!(newest(&machine, &files, a_day_on), Newest::Newer { .. }),
@@ -1321,7 +1328,7 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
     let (files, statement) = handed_over(&Update::of(&version(5), &machine.key), &machine.key);
     let _ = newest(&machine, &files, later(MINUTE));
     let at = later(2 * MINUTE);
-    let now = machine.updater().reading(at.wall, at.boottime).now;
+    let now = machine.updater().reading(at).now;
     let shown = braked::overview(&ledger(&machine), &Limits::default(), &now);
     let alert = format!(
         "ALERT: 1 publications by nick blocked until approved -- `atomos approve {}`",
