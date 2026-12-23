@@ -135,13 +135,21 @@ pub enum Error {
     /// The sizes take no proof.
     #[error("no proof of those sizes")]
     Proof(#[source] proof::Error),
+    /// More entries than one append takes.
+    #[error("an append of {entries} entries is more than the {MOST} one append takes")]
+    Batch {
+        /// How many were handed.
+        entries: usize,
+    },
     /// The log is behind its anchor's counter, and the append does not
     /// begin it anew.
     #[error("the log's entries were not appended")]
     Behind(#[from] anchor::Behind),
     /// The entries were appended and the head moved, and the partial tiles
     /// they made needless were not taken away: tlog-tiles lets them lie
-    /// beside the full tile. Appending them again would append them twice.
+    /// beside the full tile, and the writer takes them away before its
+    /// next append or prune, or at its next opening. Appending them again
+    /// would append them twice.
     #[error("the log's entries were appended, and the partial tiles they made needless were left")]
     Untidied(#[source] io::Error),
 }
@@ -381,11 +389,19 @@ impl<S: Store> Reader<S> {
     }
 }
 
+/// The most entries one append takes: a thousand tiles, one group of
+/// tlog-tiles' paths, so that the partial tiles a tidy cut off left lie in
+/// the two groups [`Log::open`] lists.
+pub const MOST: usize = 256_000;
+
 /// A log, opened by its writer.
 #[derive(Debug)]
 pub struct Log<S: Store, G: Signer> {
     reader: Reader<S>,
     signer: G,
+    /// The full tiles whose partial forms the last append has not yet
+    /// taken away.
+    untidied: Vec<Tile>,
 }
 
 impl<S: Store, G: Signer> Log<S, G> {
@@ -401,12 +417,28 @@ impl<S: Store, G: Signer> Log<S, G> {
     /// `origin`, [`Error::Signed`] where the signer does not sign the first,
     /// [`Error::Moved`] where another writer began it meanwhile, and
     /// [`Error::Store`].
+    ///
+    /// **What a cut left is taken away first**: the partial forms of tiles
+    /// full under the head, which a writer cut off between its swap and its
+    /// tidy left. They lie where its last append -- at most [`MOST`]
+    /// entries -- began, so the opening lists, at each level the head has a
+    /// full tile at, the group directory of its last full tile and of the
+    /// tile a thousand before: at most two listings a level, of at most
+    /// three thousand names each (a group's thousand tiles, their partial
+    /// directories and the groups below it), and a removal for each partial
+    /// form found -- whatever the log's size.
     pub fn open(store: S, mut signer: G, origin: &str) -> Result<Self, Error> {
         named(origin)?;
         let verifier = Verifier::of(&signer).map_err(Error::Key)?;
         if let Some(bytes) = store.head()? {
             let reader = Reader::held(store, origin, &[verifier], bytes)?;
-            return Ok(Self { reader, signer });
+            let mut log = Self {
+                untidied: left(&reader)?,
+                reader,
+                signer,
+            };
+            log.tidied()?;
+            return Ok(log);
         }
         let head = Checkpoint {
             origin: origin.to_owned(),
@@ -420,6 +452,7 @@ impl<S: Store, G: Signer> Log<S, G> {
             Swapped::Moved => Ok(Self {
                 reader: Reader { store, head, note },
                 signer,
+                untidied: Vec::new(),
             }),
             Swapped::Stale(_) => Err(Error::Moved),
         }
@@ -488,6 +521,12 @@ impl<S: Store, G: Signer> Log<S, G> {
         reading: Option<Reading>,
         anew: bool,
     ) -> Result<&Checkpoint, Error> {
+        if entries.len() > MOST {
+            return Err(Error::Batch {
+                entries: entries.len(),
+            });
+        }
+        self.tidied()?;
         let reader = &self.reader;
         if reader.store.head()?.as_deref() != Some(reader.note.as_bytes()) {
             return Err(Error::Moved);
@@ -539,7 +578,8 @@ impl<S: Store, G: Signer> Log<S, G> {
             self.put(*tile, bytes)?;
         }
         self.moved(head)?;
-        self.tidied(&pending).map_err(Error::Untidied)?;
+        self.untidied = pending.keys().copied().filter(|tile| tile.full()).collect();
+        self.tidied().map_err(Error::Untidied)?;
         Ok(&self.reader.head)
     }
 
@@ -559,15 +599,12 @@ impl<S: Store, G: Signer> Log<S, G> {
         Ok(())
     }
 
-    /// The partial forms of the tiles an append filled taken away: needed
-    /// no more, as the full tile holds what each held.
-    fn tidied(&self, pending: &BTreeMap<Tile, Vec<u8>>) -> io::Result<()> {
-        for tile in pending.keys().filter(|tile| tile.full()) {
-            let partials = tile.partials();
-            for name in self.reader.store.list(&partials)? {
-                self.reader.store.remove(&format!("{partials}/{name}"))?;
-            }
-            self.reader.store.remove(&partials)?;
+    /// The partial forms of the tiles the last append filled taken away:
+    /// needed no more, as the full tile holds what each held.
+    fn tidied(&mut self) -> io::Result<()> {
+        while let Some(&tile) = self.untidied.last() {
+            removed(&self.reader.store, tile, false)?;
+            self.untidied.pop();
         }
         Ok(())
     }
@@ -643,6 +680,7 @@ impl<S: Store, G: Signer> Log<S, G> {
     /// [`Error::Store`].
     pub fn prune(&mut self, minimum: u64) -> Result<&Checkpoint, Error> {
         self.reader.within(minimum)?;
+        self.tidied()?;
         let signed = self.reader.head.pruned;
         let minimum = signed.map_or(minimum, |signed| signed.max(minimum));
         if signed != Some(minimum) {
@@ -651,6 +689,8 @@ impl<S: Store, G: Signer> Log<S, G> {
                 ..self.reader.head.clone()
             })?;
         }
+        // Every time, whether the minimum was signed now or before: a prune
+        // cut off ends here.
         for index in 0..minimum / WIDTH {
             for level in [Level::Entries, Level::Hashes(0)] {
                 let tile = Tile {
@@ -658,7 +698,7 @@ impl<S: Store, G: Signer> Log<S, G> {
                     index,
                     width: 256,
                 };
-                self.reader.store.remove(&tile.path())?;
+                removed(&self.reader.store, tile, true)?;
             }
         }
         Ok(&self.reader.head)
@@ -674,6 +714,59 @@ fn named(origin: &str) -> Result<(), Error> {
             origin: origin.to_owned(),
         })
     }
+}
+
+/// Everything of `tile` in `store` taken away: its partial forms and their
+/// directory, and -- `whole` -- the tile itself, last, as a reader of an
+/// older head reads a partial form from it.
+fn removed<S: Store>(store: &S, tile: Tile, whole: bool) -> io::Result<()> {
+    let partials = tile.partials();
+    for name in store.list(&partials)? {
+        store.remove(&format!("{partials}/{name}"))?;
+    }
+    store.remove(&partials)?;
+    if whole {
+        store.remove(&tile.path())?;
+    }
+    Ok(())
+}
+
+/// The full tiles under `reader`'s head whose partial forms are still in
+/// its store, as [`Log::open`] looks for them.
+fn left<S: Store>(reader: &Reader<S>) -> Result<Vec<Tile>, Error> {
+    let size = reader.head.size;
+    let mut left = Vec::new();
+    for level in [Level::Entries]
+        .into_iter()
+        .chain((0..LEVELS).map(Level::Hashes))
+    {
+        let full = level.positions(size) / WIDTH;
+        let groups: BTreeSet<String> = [full.saturating_sub(1001), full.saturating_sub(1)]
+            .into_iter()
+            .filter(|_| full > 0)
+            .map(|index| {
+                let path = Tile {
+                    level,
+                    index,
+                    width: 256,
+                }
+                .path();
+                path[..path.rfind('/').unwrap_or(0)].to_owned()
+            })
+            .collect();
+        for group in groups {
+            left.extend(
+                reader
+                    .store
+                    .list(&group)?
+                    .iter()
+                    .filter_map(|name| name.strip_suffix(".p"))
+                    .filter_map(|stem| format!("{group}/{stem}").parse::<Tile>().ok())
+                    .filter(|tile| tile.index < full),
+            );
+        }
+    }
+    Ok(left)
 }
 
 /// No tile pending.
