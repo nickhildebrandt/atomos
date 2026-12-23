@@ -1,0 +1,43 @@
+[package]
+name = "atomos-session-manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Desktop's session manager (decision 0209): the subset of GNOME's `org.gnome.SessionManager` GTK and the shell ask -- the apps' inhibitions held and forwarded to logind as `block` inhibitors with decision 0209's mapping, and the session's end asked of the person with the busy apps listed and made by logind -- one process without GLib"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+role = "service"
+session = true
+
+[dependencies]
+# D-Bus without GLib: the person's session bus it serves on, logind on the
+# system bus (decision 0150).
+atomos-dbus = { workspace = true }
+# A failure said whole (§5d rule 39).
+atomos-error = { workspace = true }
+# The journal's priorities, and systemd told the service is ready and alive.
+atomos-journal = { workspace = true }
+# The process's user, and the poll of its loop.
+atomos-syscall = { workspace = true }
+# The error number a call fails with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The test's two buses, atomos's own broker, and every wait of a test
+# bounded by its category (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# The held inhibitions held to any sequence of asks (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

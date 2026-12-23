@@ -14,7 +14,8 @@ app's Help opens, and **the browser** it opens in, offline.
   runs (`atomos-compositor`, the broker that wakes the machine,
   `atomos-wake`, the Clocks' alarm service, `atomos-clocks-alarms`, the
   Secret Service, `atomos-secret-service`, the grant of realtime
-  scheduling, `atomos-realtime`, and the scan service, `atomos-scand`, once
+  scheduling, `atomos-realtime`, the session manager,
+  `atomos-session-manager`, and the scan service, `atomos-scand`, once
   the Desktop root takes it, roadmap M22.130),
   under `/usr/libexec/atomos`
   the helpers apps start (Files's thumbnailer, `atomos-files-thumbnailer`,
@@ -312,6 +313,34 @@ app's Help opens, and **the browser** it opens in, offline.
     ordinary scheduling, cheeps every 250 ms; unheard for 750 ms, every
     thread granted is demoted to `SCHED_OTHER` and grants are refused for
     5 minutes, said as a warning in its journal.
+- **The apps' inhibitions and the session's end** ([decision 0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md),
+  roadmap M22.94): atomos's own session manager, `atomos-session-manager`,
+  serves on the person's session bus the part of GNOME's
+  `org.gnome.SessionManager` that GTK and the shell ask -- `Inhibit` and
+  its kin, `Logout`, `Shutdown`, `Reboot`, `CanShutdown`, `CanReboot` --
+  and no more of gnome-session. Every inhibition an app asks through GTK
+  (the kit's `inhibit::Inhibitor`) is held for the session for as long as
+  the app holds it, and asked of logind as a `block` inhibitor in the
+  app's name, with atomos's own mapping (decision 0209's table) -- the
+  session's end to `shutdown`, suspend to `sleep`, idle to `idle` --, so
+  that
+  `systemd-inhibit --list` names the app and the machine's sleep and idle
+  honour it. A logout, power-off or restart is asked of the person in the
+  shell's end-session dialog, as gnome-session asks it: always, where the
+  shell's menu asks in gnome-session's `normal` mode, and where an app
+  holds the session's end off, the busy apps listed; a question not
+  answered within a minute and a half is closed and the session goes on,
+  and a dialog listing busy apps is told to stay open a minute longer
+  than that, so that no countdown of its own ends the session.
+  A logout ends the person's graphical session alone, by logind, and what
+  they left running from an SSH login runs on; the session manager's end
+  lets go of every inhibition it held, and the apps' later ones are held
+  by the one started anew. Its unit,
+  `atomos-session-manager.service`, is one of the system manager's, run as
+  the person in their account's slice (`user-<uid>.slice`), bound to their
+  runtime directory and shown their session bus alone of it; it is ready
+  once it holds its name, and the session's unit starts after it: GTK
+  looks for the session manager once, as each app starts up.
 - **The scanners** ([decision 0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md),
   roadmap M22.96): atomos's scan service, `atomos-scand`, the one owner of
   every scanner of the local networks, serving `de.ts13.atomos.Scanner` to the
@@ -396,6 +425,21 @@ the browse's window, and nothing else of multicast DNS.
   person and opens nothing. The stand-in goes when M22.12 lands. Whether
   the bell is heard -- GStreamer's `autoaudiosink` reaching a sound card --
   is not yet measured in QEMU.
+- **The end-session dialog** (the shell's, M22.12): no shell asks the
+  person yet, so a logout, power-off or restart asked while an app holds
+  the session's end off -- a page not saved, a copy running -- is refused,
+  said in the journal, and the session goes on; one asked with nothing
+  held comes at once, and a logout in gnome-session's `force` mode ends
+  the session whatever is held.
+- **logind's half of the inhibitions** (decision 0209; 01-authority): on
+  today's image an app's inhibition holds nothing at logind until atomos's
+  authority answers for polkit. logind asks polkit before it hands a
+  `block` inhibitor -- or a power-off, a restart or a suspend -- to a
+  process other than root, and no image has polkit's daemon, so logind
+  refuses each inhibition the session manager asks, which it says in the
+  journal ("logind holds no ... for ..."): the machine's sleep is not held
+  off by the apps, and an idle suspend needs the same authority. The
+  session's end is held off still: the session asks it.
 - **The apps' own confinement** (M22.3, the sandbox helper): an app runs as
   the person in the person's service manager, under no more than an
   unprivileged process lays on itself -- no new privileges, no other
@@ -446,14 +490,15 @@ bus and the Secret Service's and the scan service's among them;
 [`system-file`](system-file.md) writes `mimeapps.list`, the PAM service,
 the environment, the person's units and the alarm service's and the Secret
 Service's units and files; [`systemd-unit`](systemd-unit.md) writes the
-session's unit under the baseline, and the broker's and the scan service's
-services and sockets; the module makes the scan service's account as
-[`account`](account.md) makes one, after its accounts; [`memory`](memory.md),
-which the desktop needs on its machine and which comes first ([`atomos
-module show desktop`](../cli.md#atomos-module-verb)), installs what opens a
-login session in logind; the [firewall](firewall.md) lets the scan service's
-browse's answers in. The desktop's programs -- the alarms' two, the Secret
-Service and the scan service among them -- and the manual are laid
+session's unit and the session manager's under the baseline, and the
+broker's and the scan service's services and sockets; the module makes the
+scan service's account as [`account`](account.md) makes one, after its
+accounts; [`memory`](memory.md), which the desktop needs on its machine and
+which comes first ([`atomos module show desktop`](../cli.md#atomos-module-verb)),
+installs what opens a login session in logind; the [firewall](firewall.md)
+lets the scan service's browse's answers in. The desktop's programs -- the
+alarms' two, the Secret Service and the scan service among them -- and the
+manual are laid
 by the build itself as it lays atomos's programs, after every module, and
 need no module.
 

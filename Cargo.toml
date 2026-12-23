@@ -165,6 +165,7 @@ members = [
     "crates/atomos-notifications",
     "crates/atomos-secret-service",
     "crates/atomos-settingsd",
+    "crates/atomos-session-manager",
     "crates/atomos-document-scanner-model",
     "crates/atomos-scanner-interface",
     "crates/atomos-document-scanner",

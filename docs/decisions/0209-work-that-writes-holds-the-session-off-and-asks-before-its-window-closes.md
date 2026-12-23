@@ -190,12 +190,31 @@ cookie is given back, and can refuse. The window tests read what it holds.
   variant and a row of the table above.
 - An app says the scope of each operation it starts, and its byte sizes
   where it knows them, or the dock's progress counts it as an average.
+- **Amended 2026-12-23** (roadmap M22.94, block endsession): the session's
+  part is built and holds them -- `atomos-session-manager`, laid in the
+  desktop image, serves `org.gnome.SessionManager`'s inhibit subset as GTK
+  asks it and asks logind for each inhibition as one `block` inhibitor in
+  the app's name with the mapping below, so the sentence that follows
+  describes the image before it. The mapping is atomos's own, this
+  record's table, not gnome-session's, which takes one `sleep:shutdown`
+  block for suspend alone; whether the session's end maps to nothing at
+  logind -- the session asks before it ends -- is before the owner (the
+  coordinator, 2026-12-23). Two things still wait. The shell's
+  end-session dialog: until it is laid, an end held off by an app is
+  refused rather than asked; a dialog that lists busy apps is told to
+  stay open a minute beyond the question's own time, so the session
+  closes it unanswered before a countdown could end the session. And
+  polkit: on today's image an app's inhibition holds nothing at logind
+  until atomos's authority answers for polkit (01-authority) -- logind
+  refuses a `block` inhibitor to a process other than root without
+  polkit's daemon, which no image has -- and an idle suspend needs the
+  same; the session manager says each refusal in the journal.
 - **Until the session holds them, the apps' inhibitions reach nothing** but
   the compositor's idle inhibitor of a window that plays. The session's
   part -- the atomos Desktop's session (M22.16, in place of gnome-session)
   or the Inhibit portal (M22.44) serving GTK's request, its end-session
   question listing the busy apps, and the forwarding to logind in `block`
-  mode with gnome-session's mapping (LOGOUT to `shutdown`, SUSPEND to
+  mode with this record's own mapping (LOGOUT to `shutdown`, SUSPEND to
   `sleep`, IDLE to `idle`) -- is row M22.94, a blocker of the laptop
   desktop image: the image does not count as usable until the apps'
   inhibitions hold, so nothing ships in the gap (the coordinator,
