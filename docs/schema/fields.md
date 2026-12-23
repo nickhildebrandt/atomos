@@ -40,14 +40,13 @@ broken each way, each of its rules shown to fail:
   (`machines.site`, refused where there are several sites); an opening's
   absence is that nothing is reached, and where that leaves its block doing
   nothing, the block is refused (§11b), as its row says;
-- one leaf name of two kinds, across both files (N1): a leaf that holds
-  others in one place and a value in another, or two kinds of value -- an
-  opening and its narrowing one kind, the two sides of who reaches what.
-  Apart are a record, as no person writes one; a test's kind key, which
-  names the property the test asks of (`tests.dhcp`) rather than setting it
-  (`networks.dhcp`); and a reference named, by P3, for the list it refers
-  to in a block that encloses it (an allowance's `networks`, the names of
-  the file's `networks`).
+- one leaf name of two kinds, across both files
+  ([S-CLASS-13](rules.md#the-kinds)): a leaf that holds others in one place
+  and a value in another, or two kinds of value -- an opening and its
+  narrowing one kind, the two sides of who reaches what. Apart are the
+  words S-CLASS-13 sets apart: a record, a removed key, and the words of
+  two of [S-WORD-4](rules.md#words)'s stated variations, a test's kind and
+  a reference named for its list.
 
 The kinds, in short:
 

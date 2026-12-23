@@ -131,6 +131,28 @@ is `generate`), and its glossary row says so. `tls_name: none` fails that
 test -- a name field whose sentinel switches encryption off -- and becomes
 the yes/no `tls: false` beside it (section 3).
 
+**Amended 2026-12-23** (roadmap M3.176; archreview-r19 R19-3): the labels
+of this section are not unique across the one registry of decision 0279 --
+decision 0264's check `C1` and the ports' records' `D1` meet them -- so
+every rule of the rulebook has an identifier of 0279 §1's form,
+`S-<TOPIC>-<n>`, written before it in `docs/schema/rules.md`, its label
+beside it; the rulebook's table of identifiers maps one to the other (N3 is
+`S-WORD-3`, D7 `S-CLASS-7`, D9 `S-DOC-1`, C1 `S-FORM-1`, E1 `S-ERROR-1`, G1
+`S-EXTEND-1`, T1 to T5 `S-SUBST-1` to `S-SUBST-5`). A test or a check
+names a rule by its identifier, and, from roadmap M3.179, a refusal.
+
+**Amended 2026-12-23** (the coordinator's ruling on the review of M3.176):
+N4 states a fourth variation -- a *reference named for its list*, a list
+of references named, by P3, for the list whose entries it names, declared
+in a block that encloses it or at the file's top (an allowance's
+`networks`, a right's `machines` and `sites`), the shape the kinds check
+of `docs/schema/fields.md` already read as one word; the rulebook's
+"One word, one kind" (`S-CLASS-13`) and the table of fields refer to it
+and state nothing of their own. Y6 states one exception: a test's
+`holds`, the owner's word (Q-337 d), which outranks this decision. Y1 is
+withdrawn into Y6, which says it sharpened, so that one rule has one
+identifier (`S-BOOLEAN-1` withdrawn into `S-BOOLEAN-6`).
+
 ### 3. The words
 
 Decided here (the coordinator's, by the owner's word of 2026-12-06):

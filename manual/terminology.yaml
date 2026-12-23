@@ -1,10 +1,11 @@
 # The manual's one terminology (CONTRIBUTING §8a). Each term with its
 # definition, one sentence; `not`, the words the manual does not use for it,
 # which Vale replaces with the term; `also`, the words a reader may search
-# for it by; `code`, how the configuration or the command line writes it,
-# where that is not the term; `exact`, a term written only as it is;
-# `explained`, the page beneath src/ that explains it from the ground up,
-# which the glossary links the term to.
+# for it by; `code`, the key word the configuration writes it with, where
+# that is not the term, a word of docs/schema/glossary.yaml (the
+# configuration's one vocabulary, rules.md S-DOC-3); `exact`, a term
+# written only as it is; `explained`, the page beneath src/ that explains
+# it from the ground up, which the glossary links the term to.
 #
 # From this file `cargo xtask generate vocabulary` writes what Vale reads, and
 # the build writes the glossary's entries. The words are the schema's and the

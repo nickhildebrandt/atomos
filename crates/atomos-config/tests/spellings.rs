@@ -606,7 +606,7 @@ fn project_with(tests: &str) -> String {
 #[test]
 fn a_project_s_network_clients_is_no_key_and_isolation_is_said() {
     // `clients` is a list wherever it is written: what a network keeps
-    // apart is its `isolation` (N1).
+    // apart is its `isolation` (S-CLASS-13).
     no_project_key(
         &project_with("").replace("    vlan: 10\n", "    vlan: 10\n    clients: isolated\n"),
         "clients",
