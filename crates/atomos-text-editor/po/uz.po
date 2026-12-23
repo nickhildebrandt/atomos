@@ -79,7 +79,7 @@ msgstr "Yaroqsiz belgilar aniqlandi"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Kodlashda konvertatsiya qilishda xatolik yuz berdi, shuning uchun zaxira belgidan foydalanildi."
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr "Kodlashni o’zgartirish"
 
 msgid "File Has Changed on Disk"
@@ -97,8 +97,8 @@ msgstr "Hujjat tiklandi"
 msgid "Unsaved document has been restored."
 msgstr "Saqlanmagan hujjat tiklandi."
 
-msgid "Save _As…"
-msgstr "Boshqacha saqlash…"
+msgid "Save _As"
+msgstr "Boshqacha saqlash"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Qoralama oʻzgarishlar tiklandi"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Hujjatga saqlanmagan o'zgartirishlar tiklandi."
 
-msgid "_Discard…"
-msgstr "_Bekor qilish…"
+msgid "_Discard"
+msgstr "_O'chirish"
 
-msgid "_Save…"
-msgstr "_Saqlash…"
+msgid "_Save"
+msgstr "_Saqlash"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Yangi oyna"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Saqlash"
+msgid "_Discard Changes"
+msgstr "_Oʻzgarishlarni bekor qilish"
 
-msgid "_Discard Changes…"
-msgstr "_Oʻzgarishlarni bekor qilish…"
+msgid "_Find/Replace"
+msgstr "_Topish/Almashtirish"
 
-msgid "_Find/Replace…"
-msgstr "_Topish/Almashtirish…"
-
-msgid "_Print…"
-msgstr "_Chop etish…"
+msgid "_Print"
+msgstr "_Chop etish"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -697,9 +694,6 @@ msgstr "_Bekor qilish"
 
 msgid "_Clear All"
 msgstr "_Hammasini tozalash"
-
-msgid "_Discard"
-msgstr "_O'chirish"
 
 msgid "_Discard All"
 msgstr "_Hammasini bekor qilish"

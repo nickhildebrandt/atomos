@@ -79,8 +79,8 @@ msgstr "Nevalidaj signoj detektitaj"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Okazis eraro dum kodkonverto, do anstataŭa signo estis uzata."
 
-msgid "Change _Encoding…"
-msgstr "Ŝanĝi _kodigon…"
+msgid "Change _Encoding"
+msgstr "Ŝanĝi _kodigon"
 
 msgid "File Has Changed on Disk"
 msgstr "Dosiero ŝanĝiĝis sur disko"
@@ -97,8 +97,8 @@ msgstr "Dokumento restaŭrata"
 msgid "Unsaved document has been restored."
 msgstr "Nekonservita dokumento estis restaŭrata."
 
-msgid "Save _As…"
-msgstr "Konservi _kiel…"
+msgid "Save _As"
+msgstr "Konservi _kiel"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Malnetaj ŝanĝoj reestigitaj"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Nekonservitaj ŝanĝoj al la dokumento estis restaŭritaj."
 
-msgid "_Discard…"
-msgstr "_Forĵeti…"
+msgid "_Discard"
+msgstr "_Ignori"
 
-msgid "_Save…"
-msgstr "_Konservi…"
+msgid "_Save"
+msgstr "_Konservi"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "Nova fenestro"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Konservi"
+msgid "_Discard Changes"
+msgstr "_Forĵeti ŝanĝojn"
 
-msgid "_Discard Changes…"
-msgstr "_Forĵeti ŝanĝojn…"
+msgid "_Find/Replace"
+msgstr "_Serĉi/Anstataŭigi"
 
-msgid "_Find/Replace…"
-msgstr "_Serĉi/Anstataŭigi…"
-
-msgid "_Print…"
-msgstr "_Presi…"
+msgid "_Print"
+msgstr "_Presi"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -696,9 +693,6 @@ msgstr "_Nuligi"
 
 msgid "_Clear All"
 msgstr "_Forigi ĉion"
-
-msgid "_Discard"
-msgstr "_Ignori"
 
 msgid "_Discard All"
 msgstr "_Ignori ĉiujn"

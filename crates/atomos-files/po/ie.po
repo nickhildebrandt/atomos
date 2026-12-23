@@ -64,8 +64,8 @@ msgstr "Exci_ser"
 msgid "_Copy"
 msgstr "_Copiar"
 
-msgid "Rena_me…"
-msgstr "Reno_minar..."
+msgid "Rena_me"
+msgstr "Reno_minar"
 
 msgid "Mo_ve to Trash"
 msgstr "Mo_ver in li Paper-corb"
@@ -73,8 +73,8 @@ msgstr "Mo_ver in li Paper-corb"
 msgid "_Restore From Trash"
 msgstr "_Restituer ex li Paper-corb"
 
-msgid "_Delete Permanently…"
-msgstr "_Deleter permanentmen…"
+msgid "_Delete Permanently"
+msgstr "_Deleter permanentmen"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Crear un _fólder…"
+msgid "New _Folder"
+msgstr "Crear un _fólder"
 
 msgid "_Paste"
 msgstr "Co_llar"
@@ -97,8 +97,8 @@ msgstr "Co_llar"
 msgid "Select _All"
 msgstr "Selecter _omnicos"
 
-msgid "Empty _Trash…"
-msgstr ""
+msgid "Empty _Trash"
+msgstr "Vacuar li _Paper-corb"
 
 msgid "Files"
 msgstr "Files"
@@ -124,7 +124,7 @@ msgstr "Vise de liste"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr ""
 
 msgid "_Show Current Folder"
@@ -472,9 +472,6 @@ msgstr ""
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr ""
-
-msgid "Empty _Trash"
-msgstr "Vacuar li _Paper-corb"
 
 msgid "Emptying Trash"
 msgstr "Vacuante li Paper-corb"

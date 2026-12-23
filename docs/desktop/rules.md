@@ -1757,7 +1757,8 @@ own test.
     before the window is first drawn (`atomos_desktop_kit::menu`), from the
     `Program`: its wording and order cannot drift. A template holds groups
     1 to 4.
-  - Every item has an access key; Preferences has no ellipsis.
+  - Every item has an access key, and its label is a command's label as
+    R23.6 writes every one: no ellipsis, Preferences' and Export's alike.
   - Never in it: Quit and Close, which keys and the window's controls
     carry; a submenu; a setting -- a radio item or an action with a state
     -- which belongs in Preferences (R23.10) or beside the content
@@ -1930,9 +1931,42 @@ own test.
   there ("No Alarms"), and under it the one button that adds the first of
   it ("Add Alarm"), which opens the same add dialog as the header's "+" at
   its start. The app gives the words; the kit carries no text of its own.
-  A button's label is written in title case with its mnemonic and never
-  ends in an ellipsis ("Add Alarm", not "Add Alarm…"), the label style of
-  every app, stated here once. Another empty-looking view is an
+  **A command's label** -- a button's, a menu's entry's (the primary
+  menu's, a secondary menu's, a context menu's), a dialog's response's and
+  a shortcut's name in the shortcuts dialog -- is written in title case
+  with its mnemonic and never ends in an ellipsis, also where the command
+  opens a dialog first ("Add Alarm", "Export Laps", "Save As", not "Add
+  Alarm…"): one rule for every app, the shell and every language (the
+  owner, 2026-12-22, 13:55 for buttons and 21:50 for menus; [decision
+  0267](../decisions/0267-one-overview-shape.md)), stated here once. A
+  command that does something that cannot be undone asks first, in an
+  `AdwAlertDialog` (R23.8), whatever its label says; the label promises
+  no question. Asking is the default; where an app offers the question
+  as a preference -- the System Monitor's "Alert Before Ending or Force
+  Stopping Processes" (upstream's `kill-dialog`), on unless turned off
+  --, turning it off is the person's own explicit choice, and the
+  command then acts at once (the coordinator, 2026-12-23). An ellipsis stays where text is cut off because it does
+  not fit -- what GTK ellipsizes, and a list's mark that more follows (the
+  operations indicator's) -- and in running text: a status ("Loading…",
+  "Searching for Scanners…"), a hint, a sentence. The kit's
+  `label::Label` holds the rule by construction: a label constant that
+  ends in an ellipsis does not compile, and code sets a command's label
+  only through the kit's `label` module, which takes a `Label` -- a
+  dialog's responses, a button's label, a file dialog's accepting
+  button, a toast's and a banner's button, a menu's entry and a
+  submenu's, a shortcut's name, the About entry --, GTK's, libadwaita's
+  and GIO's own ways to set one from a string refused everywhere else by
+  Clippy (`ci/owners.tsv`). A button or an entry that shows a value or
+  names a thing rather than a command -- the Calculator's decimal point,
+  the Console's zoom level, the Clocks' weekday toggles, a camera by its
+  name, a column, a button another app hands the panel in its own words
+  -- is granted its place there, with the reason. The test kit's `label`
+  check holds every app's declared menus, buttons and responses and
+  every label its window holds to the rule, and no catalogue's
+  translation of a command's label ends in an ellipsis: each app lists
+  its labels (`messages::LABELS`) for its translations, whose check
+  finds one and whose blessing drops one a catalogue adds. A status or
+  a sentence keeps the translator's own punctuation. Another empty-looking view is an
   `AdwStatusPage` with a symbolic icon, a heading in title case and a hint
   that names the first action; a search without results says "No Results"
   in the list's place; a view that cannot be shown says what failed and

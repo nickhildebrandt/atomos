@@ -79,8 +79,8 @@ msgstr "Phát hiện Kí tự không Hợp lệ"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Gặp lỗi khi chuyển mã hoá nên một kí tự dự phòng đã được sử dụng."
 
-msgid "Change _Encoding…"
-msgstr "Thay đổi Mã hoá…"
+msgid "Change _Encoding"
+msgstr "Thay đổi Mã hoá"
 
 msgid "File Has Changed on Disk"
 msgstr "Tập tin trên đĩa đã bị thay đổi"
@@ -97,8 +97,8 @@ msgstr "Tài liệu đã được phục hồi"
 msgid "Unsaved document has been restored."
 msgstr "Tài liệu chưa được lưu đã được phục hồi."
 
-msgid "Save _As…"
-msgstr "Lư_u thành…"
+msgid "Save _As"
+msgstr "Lư_u thành"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Các thay đổi nháp đã được phục hồi"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Các thay đổi đối với tài liệu chưa được lưu đã được phục hồi."
 
-msgid "_Discard…"
-msgstr "_Bãi bỏ…"
+msgid "_Discard"
+msgstr "_Bãi bỏ"
 
-msgid "_Save…"
-msgstr "_Lưu…"
+msgid "_Save"
+msgstr "_Lưu"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Cửa sổ mới"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Lưu"
+msgid "_Discard Changes"
+msgstr "Hủ_y thay đổi"
 
-msgid "_Discard Changes…"
-msgstr "Hủ_y thay đổi…"
+msgid "_Find/Replace"
+msgstr "Tì_m/Thay thế"
 
-msgid "_Find/Replace…"
-msgstr "Tì_m/Thay thế…"
-
-msgid "_Print…"
-msgstr "_In…"
+msgid "_Print"
+msgstr "_In"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -691,9 +688,6 @@ msgstr "_Hủy"
 
 msgid "_Clear All"
 msgstr "Xoá Tất cả"
-
-msgid "_Discard"
-msgstr "_Bãi bỏ"
 
 msgid "_Discard All"
 msgstr "Hủy _tất cả"

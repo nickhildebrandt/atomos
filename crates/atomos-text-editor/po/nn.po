@@ -79,8 +79,8 @@ msgstr "Ugyldige teikn oppdaga"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Det oppstod ein feil ved konvertering av teiknkoding, så ein reservebokstav vart brukt."
 
-msgid "Change _Encoding…"
-msgstr "Byt _teiknkoding …"
+msgid "Change _Encoding"
+msgstr "Byt _teiknkoding"
 
 msgid "File Has Changed on Disk"
 msgstr "Fila er endra på disken"
@@ -97,8 +97,8 @@ msgstr "Dokument gjenoppretta"
 msgid "Unsaved document has been restored."
 msgstr "Ulagra dokument er blitt gjenoppretta."
 
-msgid "Save _As…"
-msgstr "Lagre _som …"
+msgid "Save _As"
+msgstr "Lagre _som"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Kladdendringar gjenoppretta"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Ulagra endringar i dokumentet er blitt gjenoppretta."
 
-msgid "_Discard…"
-msgstr "_Forkast …"
+msgid "_Discard"
+msgstr "_Forkast"
 
-msgid "_Save…"
-msgstr "_Lagre …"
+msgid "_Save"
+msgstr "_Lagre"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Nytt vindauge"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Lagre"
+msgid "_Discard Changes"
+msgstr "_Forkast endringar"
 
-msgid "_Discard Changes…"
-msgstr "_Forkast endringar …"
+msgid "_Find/Replace"
+msgstr "_Finn/Erstatt"
 
-msgid "_Find/Replace…"
-msgstr "_Finn/Erstatt …"
-
-msgid "_Print…"
-msgstr "_Skriv ut …"
+msgid "_Print"
+msgstr "_Skriv ut"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -696,9 +693,6 @@ msgstr "_Avbryt"
 
 msgid "_Clear All"
 msgstr "_Tøm alt"
-
-msgid "_Discard"
-msgstr "_Forkast"
 
 msgid "_Discard All"
 msgstr "_Forkast alle"

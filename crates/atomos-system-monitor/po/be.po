@@ -144,24 +144,24 @@ msgstr "_Карты памяці"
 msgid "_Open Files"
 msgstr "_Адкрытыя файлы"
 
-msgid "_Pause…"
-msgstr "П_рыпыніць…"
+msgid "_Pause"
+msgstr "_Прыпыніць"
 
 msgid "_Resume"
 msgstr "_Узнавіць"
 
-msgid "_End…"
-msgstr "_Закончыць…"
+msgid "_End"
+msgstr "_Закончыць"
 
-msgid "_Force Stop…"
-msgstr "_Прымусова спыніць…"
+msgid "_Force Stop"
+msgstr "Прымусова _спыніць"
 
 msgid "Search processes and users"
 msgstr "Пошук працэсаў і карыстальнікаў"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Закончыць працу працэсу…"
+msgid "_End Process"
+msgstr "_Закончыць працу працэсу"
 
 msgid "More Actions"
 msgstr "Дадатковыя дзеянні"
@@ -286,23 +286,14 @@ msgstr[2] "Часова спыніць працу %d выбраных працэ
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Прымусовае спыненне працэсаў можа прывесці да страты даных, памылак і збояў сістэмы"
 
-msgid "_Force Stop"
-msgstr "Прымусова _спыніць"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Заканчэнне працы працэсаў можа прывесці да страты даных, памылак і збояў сістэмы"
-
-msgid "_End"
-msgstr "_Закончыць"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Спыненне (прыпыненне) працы працэсаў можа прывесці да страты даных, памылак і збояў сістэмы"
-
-msgid "_Pause"
-msgstr "_Прыпыніць"
 
 msgid "Name"
 msgstr "Назва"

@@ -79,8 +79,8 @@ msgstr "نویسهٔ نامعتبر تشخیص داده شد"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "خطای تبدیل کدگذاری رخ داد و نویسه‌ای جایگزین استفاده شد."
 
-msgid "Change _Encoding…"
-msgstr "تغییر _کدگذاری…"
+msgid "Change _Encoding"
+msgstr "تغییر _کدگذاری"
 
 msgid "File Has Changed on Disk"
 msgstr "پرونده روی دیسک تغییر کرده"
@@ -97,8 +97,8 @@ msgstr "سند بازیابی شد"
 msgid "Unsaved document has been restored."
 msgstr "سند ذخیره نشده بازیابی شد."
 
-msgid "Save _As…"
-msgstr "ذخیره به _شکل…"
+msgid "Save _As"
+msgstr "ذخیره به _شکل"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "تغییرات پیش‌نویس بازیابی شد"
 msgid "Unsaved changes to the document have been restored."
 msgstr "تغییرات ذخیره نشده روی سند بازیابی شد."
 
-msgid "_Discard…"
-msgstr "_دور انداختن…"
+msgid "_Discard"
+msgstr "_دور انداختن"
 
-msgid "_Save…"
-msgstr "_ذخیره…"
+msgid "_Save"
+msgstr "_ذخیره"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "پنجرهٔ _جدید"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_ذخیره"
+msgid "_Discard Changes"
+msgstr "_دور انداختن تغییرات"
 
-msgid "_Discard Changes…"
-msgstr "_دور انداختن تغییرات…"
+msgid "_Find/Replace"
+msgstr "_جست‌وجو و جایگزینی"
 
-msgid "_Find/Replace…"
-msgstr "_جست‌وجو و جایگزینی…"
-
-msgid "_Print…"
-msgstr "_چاپ…"
+msgid "_Print"
+msgstr "_چاپ"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -696,9 +693,6 @@ msgstr "_لغو"
 
 msgid "_Clear All"
 msgstr "_‌پاک کردن همه"
-
-msgid "_Discard"
-msgstr "_دور انداختن"
 
 msgid "_Discard All"
 msgstr "_دور انداختن همه"

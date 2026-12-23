@@ -79,8 +79,8 @@ msgstr "Karaktere baliogabeak detektatu dira"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Errore bat gertatu da kodeketa bihurtzean, eta ordezko karaktere bat erabili behar izan da."
 
-msgid "Change _Encoding…"
-msgstr "Aldatu _kodeketa…"
+msgid "Change _Encoding"
+msgstr "Aldatu _kodeketa"
 
 msgid "File Has Changed on Disk"
 msgstr "Fitxategia diskoan aldatu da"
@@ -97,8 +97,8 @@ msgstr "Dokumentua berrezarri da"
 msgid "Unsaved document has been restored."
 msgstr "Gorde gabeko dokumentua leheneratu da."
 
-msgid "Save _As…"
-msgstr "Gorde _honela..."
+msgid "Save _As"
+msgstr "Gorde _honela"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Zirriborro-aldaketak leheneratu dira"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Dokumentuan gode gabe zeuden aldaketak berrezarri egin dira."
 
-msgid "_Discard…"
-msgstr "_Baztertu…"
+msgid "_Discard"
+msgstr "_Baztertu"
 
-msgid "_Save…"
-msgstr "_Gorde…"
+msgid "_Save"
+msgstr "_Gorde"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Leiho berria"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Gorde"
+msgid "_Discard Changes"
+msgstr "Ba_ztertu aldaketak"
 
-msgid "_Discard Changes…"
-msgstr "Ba_ztertu aldaketak…"
+msgid "_Find/Replace"
+msgstr "_Bilatu/ordeztu"
 
-msgid "_Find/Replace…"
-msgstr "_Bilatu/ordeztu…"
-
-msgid "_Print…"
-msgstr "_Inprimatu…"
+msgid "_Print"
+msgstr "_Inprimatu"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -696,9 +693,6 @@ msgstr "_Utzi"
 
 msgid "_Clear All"
 msgstr "Garbitu _denak"
-
-msgid "_Discard"
-msgstr "_Baztertu"
 
 msgid "_Discard All"
 msgstr "Baztertu _dena"

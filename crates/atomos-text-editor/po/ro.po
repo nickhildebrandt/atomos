@@ -79,8 +79,8 @@ msgstr "Caractere neacceptate detectate"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "A apărut o eroare la conversia codării, prin urmare s-a utilizat un caracter de rezervă."
 
-msgid "Change _Encoding…"
-msgstr "Schimbă codar_ea…"
+msgid "Change _Encoding"
+msgstr "Schimbă codar_ea"
 
 msgid "File Has Changed on Disk"
 msgstr "Fișierul a fost modificat pe disc"
@@ -97,8 +97,8 @@ msgstr "Document recuperat"
 msgid "Unsaved document has been restored."
 msgstr "Documentul nesalvat a fost recuperat."
 
-msgid "Save _As…"
-msgstr "S_alvează cu nume…"
+msgid "Save _As"
+msgstr "S_alvează cu nume"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Modificări recuperate ale ciornei"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Modificările nesalvate ale documentului au fost recuperate."
 
-msgid "_Discard…"
-msgstr "_Nu salva…"
+msgid "_Discard"
+msgstr "_Nu salva"
 
-msgid "_Save…"
-msgstr "_Salvează…"
+msgid "_Save"
+msgstr "_Salvează"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Fereastră nouă"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Salvează"
+msgid "_Discard Changes"
+msgstr "_Nu salva modificările"
 
-msgid "_Discard Changes…"
-msgstr "_Nu salva modificările…"
+msgid "_Find/Replace"
+msgstr "_Caută/Înlocuiește"
 
-msgid "_Find/Replace…"
-msgstr "_Caută/Înlocuiește…"
-
-msgid "_Print…"
-msgstr "_Tipărește…"
+msgid "_Print"
+msgstr "_Tipărește"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -703,9 +700,6 @@ msgstr "_Anulează"
 
 msgid "_Clear All"
 msgstr "Ște_rge tot"
-
-msgid "_Discard"
-msgstr "_Nu salva"
 
 msgid "_Discard All"
 msgstr "_Nu salva nimic"

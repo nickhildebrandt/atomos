@@ -79,8 +79,8 @@ msgstr "Ugyldige tegn fundet"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Der opstod en fejl i kodningskonverteringen, så der blev brugt et erstatningstegn."
 
-msgid "Change _Encoding…"
-msgstr "Skift _kodning …"
+msgid "Change _Encoding"
+msgstr "Skift _kodning"
 
 msgid "File Has Changed on Disk"
 msgstr "Filen er ændret på disken"
@@ -97,8 +97,8 @@ msgstr "Dokument gendannet"
 msgid "Unsaved document has been restored."
 msgstr "Dokumentet, som ikke blev gemt, er blevet gendannet."
 
-msgid "Save _As…"
-msgstr "Gem _som …"
+msgid "Save _As"
+msgstr "Gem _som"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Kladdeændringer gendannet"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Ændringer til dokumentet, som ikke blev gemt, er blevet gendannet."
 
-msgid "_Discard…"
-msgstr "_Kassér …"
+msgid "_Discard"
+msgstr "_Kassér"
 
-msgid "_Save…"
-msgstr "_Gem …"
+msgid "_Save"
+msgstr "_Gem"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Nyt vindue"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Gem"
+msgid "_Discard Changes"
+msgstr "_Kassér ændringer"
 
-msgid "_Discard Changes…"
-msgstr "_Kassér ændringer …"
+msgid "_Find/Replace"
+msgstr "_Find/erstat"
 
-msgid "_Find/Replace…"
-msgstr "_Find/erstat …"
-
-msgid "_Print…"
-msgstr "_Udskriv …"
+msgid "_Print"
+msgstr "_Udskriv"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -701,9 +698,6 @@ msgstr "_Annullér"
 
 msgid "_Clear All"
 msgstr "_Ryd alt"
-
-msgid "_Discard"
-msgstr "_Kassér"
 
 msgid "_Discard All"
 msgstr "_Kassér alt"

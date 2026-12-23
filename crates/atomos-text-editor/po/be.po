@@ -79,8 +79,8 @@ msgstr "Выяўлены недапушчальны сімвал"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Адбылася памылка пераўтварэння кадавання, таму быў выкарыстаны рэзервовы сімвал."
 
-msgid "Change _Encoding…"
-msgstr "Змяніць _кадаванне…"
+msgid "Change _Encoding"
+msgstr "Змяніць _кадаванне"
 
 msgid "File Has Changed on Disk"
 msgstr "Файл на дыску быў зменены"
@@ -97,8 +97,8 @@ msgstr "Дакумент адноўлены"
 msgid "Unsaved document has been restored."
 msgstr "Незахаваны дакумент быў адноўлены."
 
-msgid "Save _As…"
-msgstr "Захаваць _як…"
+msgid "Save _As"
+msgstr "Захаваць _як"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Змены чарнавіка адноўлены"
 msgid "Unsaved changes to the document have been restored."
 msgstr "У дакуменце былі адноўлены незахаваныя змены."
 
-msgid "_Discard…"
-msgstr "_Скасаваць…"
+msgid "_Discard"
+msgstr "_Скасаваць"
 
-msgid "_Save…"
-msgstr "_Захаваць…"
+msgid "_Save"
+msgstr "_Захаваць"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "Новае _акно"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Захаваць"
+msgid "_Discard Changes"
+msgstr "_Скасаваць змены"
 
-msgid "_Discard Changes…"
-msgstr "_Скасаваць змены…"
+msgid "_Find/Replace"
+msgstr "_Пошук і замена"
 
-msgid "_Find/Replace…"
-msgstr "_Пошук і замена…"
-
-msgid "_Print…"
-msgstr "_Друк…"
+msgid "_Print"
+msgstr "_Друк"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -701,9 +698,6 @@ msgstr "_Адмена"
 
 msgid "_Clear All"
 msgstr "Ачысціць _усе"
-
-msgid "_Discard"
-msgstr "_Скасаваць"
 
 msgid "_Discard All"
 msgstr "_Скасаваць усе"

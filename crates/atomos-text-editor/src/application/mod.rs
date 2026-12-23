@@ -20,6 +20,7 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
+use atomos_desktop_kit::label;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_shell_interface::declaration;
 use atomos_text_editor_model::arguments::Arguments;
@@ -37,7 +38,7 @@ pub static PROGRAM: Program = Program {
     identifier: SCHEMA,
     name: messages::TEXT_EDITOR.identifier,
     summary: messages::SUMMARY.identifier,
-    about: messages::ABOUT.identifier,
+    about: messages::ABOUT,
     domain: DOMAIN,
     stylesheet: include_str!("../../data/style.css"),
     licence: Licence::Gpl3OrLater,
@@ -304,10 +305,14 @@ fn confirm_clear_history(application: &adw::Application, session: &Session) {
         Some(&translated(messages::CLEAR_HISTORY)),
         Some(&translated(messages::CLEAR_HISTORY_FINAL)),
     );
-    dialog.add_responses(&[
-        ("cancel", &translated(messages::CANCEL)),
-        ("clear-all", &translated(messages::CLEAR_ALL)),
-    ]);
+    label::add_responses(
+        &dialog,
+        &[
+            ("cancel", messages::CANCEL),
+            ("clear-all", messages::CLEAR_ALL),
+        ],
+        translated,
+    );
     dialog.set_response_appearance("clear-all", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");

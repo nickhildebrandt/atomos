@@ -79,8 +79,8 @@ msgstr "זוהו תווים לא תקינים"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "התרחשה שגיאה בהמרת הקידוד, לכן נעשה שימוש בתו חלופי."
 
-msgid "Change _Encoding…"
-msgstr "שינוי _קידוד…"
+msgid "Change _Encoding"
+msgstr "שינוי _קידוד"
 
 msgid "File Has Changed on Disk"
 msgstr "הקובץ שונה בכונן"
@@ -97,8 +97,8 @@ msgstr "שוחזר מסמך"
 msgid "Unsaved document has been restored."
 msgstr "שוחזר מסמך שטרם נשמר."
 
-msgid "Save _As…"
-msgstr "שמירה _בשם…"
+msgid "Save _As"
+msgstr "שמירה _בשם"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "שוחזרו שינויים בטיוטה"
 msgid "Unsaved changes to the document have been restored."
 msgstr "שוחזרו שינויים שטרם נשמרו במסמך."
 
-msgid "_Discard…"
-msgstr "_השלכה…"
+msgid "_Discard"
+msgstr "השל_כה"
 
-msgid "_Save…"
-msgstr "_שמירה…"
+msgid "_Save"
+msgstr "_שמירה"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_חלון חדש"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_שמירה"
+msgid "_Discard Changes"
+msgstr "הת_עלמות מהשינויים"
 
-msgid "_Discard Changes…"
-msgstr "הת_עלמות מהשינויים…"
+msgid "_Find/Replace"
+msgstr "_חיפוש והחלפה"
 
-msgid "_Find/Replace…"
-msgstr "_חיפוש והחלפה…"
-
-msgid "_Print…"
-msgstr "_הדפסה…"
+msgid "_Print"
+msgstr "_הדפסה"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -708,9 +705,6 @@ msgstr "_ביטול"
 
 msgid "_Clear All"
 msgstr "_ניקוי הכל"
-
-msgid "_Discard"
-msgstr "השל_כה"
 
 msgid "_Discard All"
 msgstr "השלכה של ה_כול"

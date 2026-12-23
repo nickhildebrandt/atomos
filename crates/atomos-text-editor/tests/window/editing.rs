@@ -274,7 +274,7 @@ fn trimmed_by_command() {
         .and_then(|value| value.get::<String>());
     assert_eq!(
         label.as_deref(),
-        Some(messages::translated(messages::TRIM_TRAILING_WHITESPACE).as_str())
+        Some(messages::translated(messages::TRIM_TRAILING_WHITESPACE.message()).as_str())
     );
     let before = "keep  \nfirst\t \n\n  inner  space\n\u{a0}\nlast  ";
     document.set_text(before);

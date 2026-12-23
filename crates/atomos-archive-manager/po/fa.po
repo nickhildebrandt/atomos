@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "تعداد پرونده‌ها"
 
-msgid "_New Archive…"
-msgstr "بایگانی _جدید…"
+msgid "_New Archive"
+msgstr "بایگانی _جدید"
 
-msgid "_Open…"
-msgstr "گشودن…"
+msgid "_Open"
+msgstr "گشودن"
 
-msgid "_Save As…"
-msgstr "_ذخیره به عنوان…"
+msgid "_Save As"
+msgstr "_ذخیره به عنوان"
 
 msgid "_Test Integrity"
 msgstr "_آزمون یکپارچگی"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "گشودن"
 
-msgid "_Open With…"
-msgstr "گشودن _با…"
+msgid "_Open With"
+msgstr "گشودن _با"
 
 msgid "Open _Item Location"
 msgstr "گشودن _مکان مورد"
 
-msgid "_Extract…"
-msgstr "ا_ستخراج…"
-
-msgid "_Rename…"
-msgstr "_تغییر نام…"
+msgid "_Rename"
+msgstr "_تغییر نام"
 
 msgid "Main Menu"
 msgstr "فهرست اصلی"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "استخراج پرونده‌ها"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_استخراج…"
+msgid "_Extract"
+msgstr "_استخراج"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -584,9 +581,6 @@ msgstr "نام پروندهٔ _جدید:"
 
 msgid "_New folder name:"
 msgstr "نام شاخهٔ _جدید:"
-
-msgid "_Rename"
-msgstr "_تغییر نام"
 
 msgid "Save"
 msgstr "ذخیره"

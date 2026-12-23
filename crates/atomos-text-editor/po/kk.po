@@ -79,8 +79,8 @@ msgstr "Жарамсыз таңбалар анықталды"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Кодтауды түрлендіру қатесі орын алды, сондықтан резервтік таңба қолданылды."
 
-msgid "Change _Encoding…"
-msgstr "К_одтауды өзгерту…"
+msgid "Change _Encoding"
+msgstr "К_одтауды өзгерту"
 
 msgid "File Has Changed on Disk"
 msgstr "Дискідегі файл өзгерді"
@@ -97,8 +97,8 @@ msgstr "Құжат қалпына келтірілді"
 msgid "Unsaved document has been restored."
 msgstr "Сақталмаған құжат қалпына келтірілді."
 
-msgid "Save _As…"
-msgstr "Қала_йша сақтау…"
+msgid "Save _As"
+msgstr "Қала_йша сақтау"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Жобалық өзгерістер қалпына келтірілді"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Құжатқа сақталмаған өзгерістер қалпына келтірілді."
 
-msgid "_Discard…"
-msgstr "_Елемеу…"
+msgid "_Discard"
+msgstr "_Елемеу"
 
-msgid "_Save…"
-msgstr "_Сақтау…"
+msgid "_Save"
+msgstr "_сақтау"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "Жаңа тере_зе"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_сақтау"
+msgid "_Discard Changes"
+msgstr "Өзгерістерден еле_меу"
 
-msgid "_Discard Changes…"
-msgstr "Өзгерістерден еле_меу…"
+msgid "_Find/Replace"
+msgstr "_Табу/алмастыру"
 
-msgid "_Find/Replace…"
-msgstr "_Табу/алмастыру…"
-
-msgid "_Print…"
-msgstr "Бас_паға шығару…"
+msgid "_Print"
+msgstr "Бас_паға шығару"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -691,9 +688,6 @@ msgstr "Ба_с тарту"
 
 msgid "_Clear All"
 msgstr "Барлығын та_зарту"
-
-msgid "_Discard"
-msgstr "_Елемеу"
 
 msgid "_Discard All"
 msgstr "Барлығын ел_емеу"

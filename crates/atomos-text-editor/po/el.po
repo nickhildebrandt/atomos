@@ -79,8 +79,8 @@ msgstr "Εντοπίστηκαν μη έγκυροι χαρακτήρες"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Παρουσιάστηκε σφάλμα μετατροπής κωδικοποίησης, οπότε χρησιμοποιήθηκε ένας εφεδρικός χαρακτήρας."
 
-msgid "Change _Encoding…"
-msgstr "Αλλαγή _κωδικοποίησης…"
+msgid "Change _Encoding"
+msgstr "Αλλαγή _κωδικοποίησης"
 
 msgid "File Has Changed on Disk"
 msgstr "Το αρχείο άλλαξε στον δίσκο"
@@ -97,8 +97,8 @@ msgstr "Επαναφέρθηκε το έγγραφο"
 msgid "Unsaved document has been restored."
 msgstr "Έγινε επαναφορά του μη αποθηκευμένου εγγράφου."
 
-msgid "Save _As…"
-msgstr "Αποθή_κευση ως…"
+msgid "Save _As"
+msgstr "Αποθή_κευση ως"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Επαναφορά αλλαγών προχείρου"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Οι μη αποθηκευμένες αλλαγές στο έγγραφο έχουν αποκατασταθεί."
 
-msgid "_Discard…"
-msgstr "Απόρρι_ψη…"
+msgid "_Discard"
+msgstr "_Απόρριψη"
 
-msgid "_Save…"
-msgstr "_Αποθήκευση…"
+msgid "_Save"
+msgstr "_Αποθήκευση"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Νέο παράθυρο"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Αποθήκευση"
+msgid "_Discard Changes"
+msgstr "_Απόρριψη αλλαγών"
 
-msgid "_Discard Changes…"
-msgstr "_Απόρριψη αλλαγών…"
+msgid "_Find/Replace"
+msgstr "_Εύρεση/Αντικατάσταση"
 
-msgid "_Find/Replace…"
-msgstr "_Εύρεση/Αντικατάσταση…"
-
-msgid "_Print…"
-msgstr "_Εκτύπωση…"
+msgid "_Print"
+msgstr "_Εκτύπωση"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -701,9 +698,6 @@ msgstr "_Ακύρωση"
 
 msgid "_Clear All"
 msgstr "_Εκκαθάριση όλων"
-
-msgid "_Discard"
-msgstr "_Απόρριψη"
 
 msgid "_Discard All"
 msgstr "_Απόρριψη όλων"

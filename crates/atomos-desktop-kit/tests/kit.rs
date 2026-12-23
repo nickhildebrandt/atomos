@@ -21,6 +21,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source, WindowState};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::{
@@ -44,9 +45,9 @@ const NOTHING: Message = Message::new("Nothing");
 /// The test app's own keys, after the kit's common rows: keys written
 /// out, an action without keys and keys nobody can read.
 static KEYS: [Shortcut; 3] = [
-    Shortcut::focused(GENERAL, Message::new("Undo"), &["<Control>z"]),
-    Shortcut::action(NOTHING, Message::new("No keys"), "app.nothing", &[]),
-    Shortcut::focused(NOTHING, Message::new("Unreadable keys"), &["<Bogus"]),
+    Shortcut::focused(GENERAL, Label::new("Undo"), &["<Control>z"]),
+    Shortcut::action(NOTHING, Label::new("No keys"), "app.nothing", &[]),
+    Shortcut::focused(NOTHING, Label::new("Unreadable keys"), &["<Bogus"]),
 ];
 
 /// The program the tests make an app of.
@@ -54,7 +55,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.KitTest",
     name: "Kit Test",
     summary: "Tests the kit",
-    about: "_About Kit Test",
+    about: Label::new("_About Kit Test"),
     domain: "atomos-kit-test",
     stylesheet: ".kit-test { color: rgb(255, 0, 0); }",
     licence: Licence::Apache20,
@@ -164,6 +165,10 @@ fn main() -> ExitCode {
             settings_opened,
         ),
         Test::new("messages_are_translated_in_the_domain", messages),
+        Test::new(
+            "every_command_s_label_is_set_from_a_label_as_translated",
+            labels_set,
+        ),
         Test::new(
             "every_window_s_primary_menu_ends_with_the_standard_group_and_each_toggle_is_named",
             menu_completed,
@@ -654,6 +659,50 @@ fn settings_opened() {
     );
 }
 
+/// Every way the kit sets a command's label takes a [`Label`] and shows
+/// it as the translation it is handed words it (R23.6): a dialog's
+/// responses, a button, a file dialog's accepting button, a toast's and a
+/// banner's button, a menu's entry and a submenu's.
+fn labels_set() {
+    let worded = |message: Message| format!("<{}>", message.identifier);
+    let dialog = adw::AlertDialog::new(None, None);
+    label::add_responses(
+        &dialog,
+        &[("keep", Label::new("_Keep")), ("drop", Label::new("_Drop"))],
+        worded,
+    );
+    label::set_response_label(&dialog, "drop", Label::new("_Discard"), worded);
+    assert_eq!(dialog.response_label("keep"), "<_Keep>");
+    assert_eq!(dialog.response_label("drop"), "<_Discard>");
+    let button = gtk::Button::new();
+    label::set_button(&button, Label::new("_Open"), worded);
+    assert_eq!(button.label().as_deref(), Some("<_Open>"));
+    let chooser = gtk::FileDialog::new();
+    label::set_accept_label(&chooser, Label::new("_Select"), worded);
+    assert_eq!(chooser.accept_label().as_deref(), Some("<_Select>"));
+    let toast = adw::Toast::new("Done");
+    label::set_toast_button(&toast, Label::new("_Undo"), worded);
+    assert_eq!(toast.button_label().as_deref(), Some("<_Undo>"));
+    let banner = adw::Banner::new("Large");
+    label::set_banner_button(&banner, Label::new("_Show"), worded);
+    assert_eq!(banner.button_label().as_deref(), Some("<_Show>"));
+    let menu = gio::Menu::new();
+    label::append_entry(&menu, Label::new("_New"), "app.new", worded);
+    let submenu = gio::Menu::new();
+    label::append_submenu(&menu, Label::new("_Sort"), &submenu, worded);
+    let attribute = |index: i32, name: &str| {
+        menu.item_attribute_value(index, name, None)
+            .and_then(|value| value.get::<String>())
+    };
+    assert_eq!(attribute(0, "label").as_deref(), Some("<_New>"));
+    assert_eq!(attribute(0, "action").as_deref(), Some("app.new"));
+    assert_eq!(attribute(1, "label").as_deref(), Some("<_Sort>"));
+    assert_eq!(
+        menu.item_link(1, "submenu").as_ref(),
+        Some(submenu.upcast_ref::<gio::MenuModel>())
+    );
+}
+
 fn messages() {
     let german = translations::compiled(
         &fixture("translation").join("de.po"),
@@ -679,7 +728,7 @@ fn messages() {
         translation::text(PROGRAM.domain, "Not in the catalogue"),
         translation::plural(PROGRAM.domain, "%d result", "%d results", 1),
         translation::plural(PROGRAM.domain, "%d result", "%d results", 2),
-        translation::message(PROGRAM.domain, &translation::MENU_HELP),
+        translation::message(PROGRAM.domain, &translation::MENU_HELP.message()),
         translation::message(PROGRAM.domain, &Message::in_context("menu", "Open")),
         translation::message(PROGRAM.domain, &Message::counted("%d result", "%d results")),
         translation::counted(PROGRAM.domain, &matches, 1),
@@ -815,7 +864,12 @@ fn menu_completed() {
     let application = registered();
     let menu = gio::Menu::new();
     let first = gio::Menu::new();
-    first.append(Some("_New Window"), Some("app.new-window"));
+    label::append_entry(
+        &first,
+        Label::new("_New Window"),
+        "app.new-window",
+        |message| message.identifier.to_owned(),
+    );
     menu.append_section(None, &first);
     // A window of the application has its menu completed before it is
     // first drawn.
@@ -858,6 +912,18 @@ fn menu_completed() {
         atomos_desktop_testkit::menu::violations(&window),
         Vec::<String>::new()
     );
+    // The kit's own commands are labelled as every app's (R23.6): the
+    // standard group's entries here, and what its templates declare.
+    assert_eq!(
+        atomos_desktop_testkit::label::violations(&window),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        atomos_desktop_testkit::label::declared(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("data/ui")
+        ),
+        Vec::<String>::new()
+    );
     let standard = menu::standard(&PLAIN);
     let labelled: Vec<String> = (0..standard.n_items())
         .map(|index| {
@@ -878,7 +944,12 @@ fn menu_under_overview() {
     let application = registered();
     let menu = gio::Menu::new();
     let first = gio::Menu::new();
-    first.append(Some("_New Window"), Some("app.new-window"));
+    label::append_entry(
+        &first,
+        Label::new("_New Window"),
+        "app.new-window",
+        |message| message.identifier.to_owned(),
+    );
     menu.append_section(None, &first);
     let window = menu_window(&application, &menu);
     let content = window
@@ -975,7 +1046,9 @@ fn menu_edges() {
     for last in ["item", "empty group"] {
         let other = gio::Menu::new();
         if last == "item" {
-            other.append(Some("_Loose"), Some("app.loose"));
+            label::append_entry(&other, Label::new("_Loose"), "app.loose", |message| {
+                message.identifier.to_owned()
+            });
         } else {
             other.append_section(None, &gio::Menu::new());
         }
@@ -1582,7 +1655,7 @@ fn rows_of(
         .map(|row| {
             (
                 row.section.identifier,
-                row.title.identifier,
+                row.title.message().identifier,
                 row.action,
                 row.keys.to_vec(),
             )
@@ -1675,7 +1748,7 @@ fn common_rows() {
     // Every common message is the kit's, which every app's template lists.
     for row in shortcuts::common(&PROGRAM) {
         assert!(
-            translation::MESSAGES.contains(&row.title),
+            translation::MESSAGES.contains(&row.title.message()),
             "{:?}",
             row.title
         );
@@ -1692,21 +1765,21 @@ fn widget_rows() {
     // holds no accelerator for it; an application's row says its action.
     let bound = Shortcut::bound(
         NOTHING,
-        Message::new("Duplicate the line"),
+        Label::new("Duplicate the line"),
         "view",
         "view.duplicate-line",
         &["<Control>d"],
     );
     assert_eq!(bound.section, NOTHING);
-    assert_eq!(bound.title, Message::new("Duplicate the line"));
+    assert_eq!(bound.title, Label::new("Duplicate the line"));
     assert_eq!(bound.scope, shortcuts::Scope::Widget("view"));
     assert_eq!(bound.action, Some("view.duplicate-line"));
     assert_eq!(bound.keys, &["<Control>d"]);
     assert_eq!(bound.accelerated(), None);
-    let undo = Shortcut::action(NOTHING, Message::new("Undo"), "win.undo", &["<Control>z"]);
+    let undo = Shortcut::action(NOTHING, Label::new("Undo"), "win.undo", &["<Control>z"]);
     assert_eq!(undo.scope, shortcuts::Scope::Application);
     assert_eq!(undo.accelerated(), Some("win.undo"));
-    let escape = Shortcut::focused(NOTHING, Message::new("Leave"), &["Escape"]);
+    let escape = Shortcut::focused(NOTHING, Label::new("Leave"), &["Escape"]);
     assert_eq!(escape.scope, shortcuts::Scope::Built);
     assert_eq!(escape.accelerated(), None);
     // The kit sets the application's row as accelerators, and the widget's

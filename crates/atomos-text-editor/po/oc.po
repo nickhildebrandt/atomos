@@ -79,8 +79,8 @@ msgstr "Caractèr invalid detectat"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "I aguèt una error de conversion de l'encodatge, doncas un caractèr de remplaçament es estat utilizat."
 
-msgid "Change _Encoding…"
-msgstr "Cambiar l’encodatge…"
+msgid "Change _Encoding"
+msgstr "Cambiar l’encodatge"
 
 msgid "File Has Changed on Disk"
 msgstr "Lo fichièr a cambiat sul disc"
@@ -97,8 +97,8 @@ msgstr "Document restaurat"
 msgid "Unsaved document has been restored."
 msgstr "Lo ducument non enregistrat es estat restablit."
 
-msgid "Save _As…"
-msgstr "Enregistrar _jos…"
+msgid "Save _As"
+msgstr "Enregistrar _jos"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Modificacions del borrolhon restauradas"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Las modificacions del document non enregistradas son estadas restauradas."
 
-msgid "_Discard…"
-msgstr "_Ignorar…"
+msgid "_Discard"
+msgstr "_Ignorar"
 
-msgid "_Save…"
-msgstr "_Enregistrar…"
+msgid "_Save"
+msgstr "_Enregistrar"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "Fenèstra _novèla"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Enregistrar"
+msgid "_Discard Changes"
+msgstr "_Abandonar las modificacions"
 
-msgid "_Discard Changes…"
-msgstr "_Abandonar las modificacions…"
+msgid "_Find/Replace"
+msgstr "_Cercar/Remplaçar"
 
-msgid "_Find/Replace…"
-msgstr "_Cercar/Remplaçar…"
-
-msgid "_Print…"
-msgstr "_Imprimir…"
+msgid "_Print"
+msgstr "_Imprimir"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -696,9 +693,6 @@ msgstr "_Anullar"
 
 msgid "_Clear All"
 msgstr "_Tot escafar"
-
-msgid "_Discard"
-msgstr "_Ignorar"
 
 msgid "_Discard All"
 msgstr "_Tot ignorar"

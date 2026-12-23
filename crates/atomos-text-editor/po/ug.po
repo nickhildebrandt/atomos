@@ -79,8 +79,8 @@ msgstr "ئىناۋەتسىز ھەرپ بايقالدى"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "كود ئايلاندۇرۇش خاتالىقى كۆرۈلگەن شۇڭا زاپاس ھەرپ ئىشلىتىلگەن."
 
-msgid "Change _Encoding…"
-msgstr "كودلاشنى ئۆزگەرت(_E)…"
+msgid "Change _Encoding"
+msgstr "كودلاشنى ئۆزگەرت(_E)"
 
 msgid "File Has Changed on Disk"
 msgstr "ھۆججەت دىسكىدا ئۆزگەرتىلدى"
@@ -97,8 +97,8 @@ msgstr "پۈتۈك ئەسلىگە قايتۇرۇلدى"
 msgid "Unsaved document has been restored."
 msgstr "ساقلانمىغان پۈتۈك ئەسلىگە قايتۇرۇلغان."
 
-msgid "Save _As…"
-msgstr "باشقا ئاتتا ساقلا(_A)…"
+msgid "Save _As"
+msgstr "باشقا ئاتتا ساقلا(_A)"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "دەسلەپكى نۇسخا ئۆزگەرتىشى ئەسلىگە قايت
 msgid "Unsaved changes to the document have been restored."
 msgstr "پۈتۈكنىڭ ساقلانمىغان ئۆزگەرتىشلىرى ئەسلىگە قايتۇرۇلغان."
 
-msgid "_Discard…"
-msgstr "تاشلىۋەت(_D)…"
+msgid "_Discard"
+msgstr "تاشلىۋەت(_D)"
 
-msgid "_Save…"
-msgstr "ساقلا(_S)…"
+msgid "_Save"
+msgstr "ساقلا(_S)"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "يېڭى كۆزنەك(_N)"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "ساقلا(_S)"
+msgid "_Discard Changes"
+msgstr "ئۆزگىرىشنى تاشلىۋەت(_D)"
 
-msgid "_Discard Changes…"
-msgstr "ئۆزگىرىشنى تاشلىۋەت(_D)…"
+msgid "_Find/Replace"
+msgstr "ئىزدە/ئالماشتۇر(_F)"
 
-msgid "_Find/Replace…"
-msgstr "ئىزدە/ئالماشتۇر(_F)…"
-
-msgid "_Print…"
-msgstr "باس(_P)…"
+msgid "_Print"
+msgstr "باس(_P)"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -699,9 +696,6 @@ msgstr "ۋاز كەچ(_C)"
 
 msgid "_Clear All"
 msgstr "ھەممىنى تازىلا(_C)"
-
-msgid "_Discard"
-msgstr "تاشلىۋەت(_D)"
 
 msgid "_Discard All"
 msgstr "ھەممىنى تاشلىۋەت(_D)"

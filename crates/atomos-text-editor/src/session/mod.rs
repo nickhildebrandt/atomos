@@ -1209,7 +1209,7 @@ fn recent_of(item: &Item<'_>) -> Recent {
                 recent
             } else {
                 let title = draft.title.as_ref().map_or_else(
-                    || crate::messages::translated(crate::messages::NEW_DOCUMENT),
+                    || crate::messages::translated(crate::messages::NEW_DOCUMENT.message()),
                     |title| title.as_str().to_owned(),
                 );
                 let recent = Recent::draft(draft.id.as_str(), &title);
@@ -1615,7 +1615,7 @@ mod tests {
             assert_eq!(orphan.draft_id().as_deref(), Some(LISTED_DRAFT));
             assert_eq!(
                 orphan.title(),
-                crate::messages::translated(crate::messages::NEW_DOCUMENT)
+                crate::messages::translated(crate::messages::NEW_DOCUMENT.message())
             );
             finished(&session);
         });

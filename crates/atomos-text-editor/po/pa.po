@@ -79,7 +79,7 @@ msgstr "ਗ਼ੈਰ-ਵਾਜਬ ਅੱਖਰ ਖੋਜੇ ਗਏ"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "ਇੰਕੋਡਿੰਗ ਤਬਾਦਲੇ ਦੌਰਾਨ ਗਲਤੀ ਆਈ ਸੀ, ਜੋ ਵਾਪਸੀ ਅੱਖਰ ਨੂੰ ਵਰਤਿਆ ਗਿਆ ਸੀ।"
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr "…ਇੰਕੋਡਿੰਗ ਨੂੰ ਬਦਲੋ(_E)"
 
 msgid "File Has Changed on Disk"
@@ -97,7 +97,7 @@ msgstr "ਦਸਤਾਵੇਜ਼ ਬਹਾਲ ਕੀਤਾ"
 msgid "Unsaved document has been restored."
 msgstr "ਨਾ-ਸੰਭਾਲੇ ਦਸਤਾਵੇਜ਼ ਨੂੰ ਬਹਾਲ ਕੀਤਾ ਗਿਆ।"
 
-msgid "Save _As…"
+msgid "Save _As"
 msgstr "…ਇੰਝ ਸੰਭਾਲੋ(_A)"
 
 msgid "Close"
@@ -109,11 +109,11 @@ msgstr "ਡਰਾਫ਼ਟ ਤਬਦੀਲੀਆਂ ਨੂੰ ਬਹਾਲ ਕੀ�
 msgid "Unsaved changes to the document have been restored."
 msgstr "ਦਸਤਾਵੇਜ਼ ਲਈ ਨਾ-ਸੰਭਾਲੀਆਂ ਤਬਦੀਲੀਆਂ ਨੂੰ ਬਹਾਲ ਕੀਤਾ ਗਿਆ ਹੈ।"
 
-msgid "_Discard…"
-msgstr "…ਅਣਡਿੱਠਾ ਕਰੋ(_D)"
+msgid "_Discard"
+msgstr "ਅਣਡਿੱਠਾ ਕਰੋ(_D)"
 
-msgid "_Save…"
-msgstr "…ਸੰਭਾਲੋ(_S)"
+msgid "_Save"
+msgstr "ਸੰਭਾਲੋ(_S)"
 
 msgid "Loading"
 msgstr ""
@@ -318,16 +318,13 @@ msgstr "ਨਵੀਂ ਵਿੰਡੋ(_N)"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "ਸੰਭਾਲੋ(_S)"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr "…ਤਬਦੀਲੀਆਂ ਅਣਡਿੱਠ ਕਰੋ(_D)"
 
-msgid "_Find/Replace…"
-msgstr "ਲੱਭੋ/ਬਦਲੋ(_F)…"
+msgid "_Find/Replace"
+msgstr "ਲੱਭੋ/ਬਦਲੋ(_F)"
 
-msgid "_Print…"
+msgid "_Print"
 msgstr "…ਪਰਿੰਟ ਕਰੋ(_P)"
 
 msgid "F_ullscreen"
@@ -698,9 +695,6 @@ msgstr "ਰੱਦ ਕਰੋ(_C)"
 
 msgid "_Clear All"
 msgstr "ਸਭ ਨੂੰ ਮਿਟਾਓ(_C)"
-
-msgid "_Discard"
-msgstr "ਅਣਡਿੱਠਾ ਕਰੋ(_D)"
 
 msgid "_Discard All"
 msgstr "ਸਭ ਅਣਡਿੱਠੇ ਕਰੋ(_D)"

@@ -64,8 +64,8 @@ msgstr "K_nippen"
 msgid "_Copy"
 msgstr "_Kopiëren"
 
-msgid "Rena_me…"
-msgstr "_Hernoemen…"
+msgid "Rena_me"
+msgstr "_Hernoemen"
 
 msgid "Mo_ve to Trash"
 msgstr "Verplaatsen naar _prullenbak"
@@ -73,8 +73,8 @@ msgstr "Verplaatsen naar _prullenbak"
 msgid "_Restore From Trash"
 msgstr "Terughalen uit _prullenbak"
 
-msgid "_Delete Permanently…"
-msgstr "_Definitief verwijderen…"
+msgid "_Delete Permanently"
+msgstr "_Definitief verwijderen"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Nieuwe _map…"
+msgid "New _Folder"
+msgstr "Nieuwe _map"
 
 msgid "_Paste"
 msgstr "_Plakken"
@@ -97,8 +97,8 @@ msgstr "_Plakken"
 msgid "Select _All"
 msgstr "_Alles selecteren"
 
-msgid "Empty _Trash…"
-msgstr "_Prullenbak legen…"
+msgid "Empty _Trash"
+msgstr "_Prullenbak legen"
 
 msgid "Files"
 msgstr "Bestanden"
@@ -124,8 +124,8 @@ msgstr "Lijstweergave"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Prullenbak l_egen…"
+msgid "_Empty Trash"
+msgstr "Prullenbak l_egen"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -488,9 +488,6 @@ msgstr "Prullenbak legen?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Alle objecten in de prullenbak zullen definitief verwijderd worden"
-
-msgid "Empty _Trash"
-msgstr "_Prullenbak legen"
 
 msgid "Emptying Trash"
 msgstr "Prullenbak wordt geleegd"

@@ -21,6 +21,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading::Reader;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::motion;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarSection};
 use atomos_syscall_process::temporary::TemporaryDirectory;
@@ -701,12 +702,9 @@ impl Window {
     /// Says a result in a toast with one action, the button `label` that
     /// does `then` (the rulebook, R23.5): the files extracted a click
     /// away, say.
-    pub fn toast_with(&self, text: &str, label: &str, then: impl Fn() + 'static) {
-        let toast = adw::Toast::builder()
-            .title(text)
-            .use_markup(false)
-            .button_label(label)
-            .build();
+    pub fn toast_with(&self, text: &str, label: Label, then: impl Fn() + 'static) {
+        let toast = adw::Toast::builder().title(text).use_markup(false).build();
+        label::set_toast_button(&toast, label, messages::translated);
         toast.connect_button_clicked(move |_| then());
         self.toasted(toast);
     }

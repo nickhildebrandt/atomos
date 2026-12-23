@@ -79,8 +79,8 @@ msgstr "잘못된 문자가 감지되었습니다"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "인코딩 변환 오류가 있어 대체 문자가 사용되었습니다."
 
-msgid "Change _Encoding…"
-msgstr "문자 인코딩(_E)…"
+msgid "Change _Encoding"
+msgstr "문자 인코딩(_E)"
 
 msgid "File Has Changed on Disk"
 msgstr "디스크의 파일 바뀜"
@@ -97,8 +97,8 @@ msgstr "문서 복원함"
 msgid "Unsaved document has been restored."
 msgstr "저장하지 않은 문서를 복원했습니다."
 
-msgid "Save _As…"
-msgstr "다른 이름으로 저장(_A)…"
+msgid "Save _As"
+msgstr "다른 이름으로 저장(_A)"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "바뀐 초안 복원함"
 msgid "Unsaved changes to the document have been restored."
 msgstr "저장하지 않은 문서의 바뀐 내용을 복원했습니다."
 
-msgid "_Discard…"
-msgstr "버리기(_D)…"
+msgid "_Discard"
+msgstr "버리기(_D)"
 
-msgid "_Save…"
-msgstr "저장(_S)…"
+msgid "_Save"
+msgstr "저장(_S)"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "새 창(_N)"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "저장(_S)"
+msgid "_Discard Changes"
+msgstr "바뀐 내용 버리기(_D)"
 
-msgid "_Discard Changes…"
-msgstr "바뀐 내용 버리기(_D)…"
+msgid "_Find/Replace"
+msgstr "찾기/바꾸기(_F)"
 
-msgid "_Find/Replace…"
-msgstr "찾기/바꾸기(_F)…"
-
-msgid "_Print…"
-msgstr "인쇄(_P)…"
+msgid "_Print"
+msgstr "인쇄(_P)"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -693,9 +690,6 @@ msgstr "취소(_C)"
 
 msgid "_Clear All"
 msgstr "모두 버리기(_C)"
-
-msgid "_Discard"
-msgstr "버리기(_D)"
 
 msgid "_Discard All"
 msgstr "모두 버리기(_D)"

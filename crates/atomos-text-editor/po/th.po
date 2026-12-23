@@ -79,8 +79,8 @@ msgstr "ตรวจพบอักขระที่ไม่ถูกต้อ
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "มีข้อผิดพลาดขณะแปลงรหัสอักขระ ดังนั้นอักขระทดแทนจึงถูกใช้แทน"
 
-msgid "Change _Encoding…"
-msgstr "เปลี่ยน_รหัสอักขระ…"
+msgid "Change _Encoding"
+msgstr "เปลี่ยน_รหัสอักขระ"
 
 msgid "File Has Changed on Disk"
 msgstr "ไฟล์ถูกเปลี่ยนแปลงบนดิสก์"
@@ -97,8 +97,8 @@ msgstr "เรียกคืนเอกสารแล้ว"
 msgid "Unsaved document has been restored."
 msgstr "เอกสารที่ไม่ได้บันทึกได้ถูกเรียกคืนแล้ว"
 
-msgid "Save _As…"
-msgstr "บันทึกเป็_น…"
+msgid "Save _As"
+msgstr "บันทึกเป็_น"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "เรียกคืนการเปลี่ยนแปลงฉบ
 msgid "Unsaved changes to the document have been restored."
 msgstr "การเปลี่ยนแปลงที่ไม่ได้บันทึกของเอกสารได้ถูกเรียกคืนแล้ว"
 
-msgid "_Discard…"
-msgstr "_ทิ้ง…"
+msgid "_Discard"
+msgstr "_ทิ้ง"
 
-msgid "_Save…"
-msgstr "_บันทึก…"
+msgid "_Save"
+msgstr "_บันทึก"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "หน้าต่างใ_หม่"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_บันทึก"
+msgid "_Discard Changes"
+msgstr "_ทิ้งการเปลี่ยนแปลง"
 
-msgid "_Discard Changes…"
-msgstr "_ทิ้งการเปลี่ยนแปลง…"
+msgid "_Find/Replace"
+msgstr "_หา/แทนที่"
 
-msgid "_Find/Replace…"
-msgstr "_หา/แทนที่…"
-
-msgid "_Print…"
-msgstr "_พิมพ์…"
+msgid "_Print"
+msgstr "_พิมพ์"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -691,9 +688,6 @@ msgstr "_ยกเลิก"
 
 msgid "_Clear All"
 msgstr "_ล้างทั้งหมด"
-
-msgid "_Discard"
-msgstr "_ทิ้ง"
 
 msgid "_Discard All"
 msgstr "_ทิ้งทั้งหมด"

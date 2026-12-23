@@ -79,8 +79,8 @@ msgstr "Ungültige Zeichen erkannt"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Beim Umwandeln der Kodierung ist ein Fehler aufgetreten, deshalb wurde ein Rückfallzeichen verwendet."
 
-msgid "Change _Encoding…"
-msgstr "Z_eichenkodierung ändern …"
+msgid "Change _Encoding"
+msgstr "Z_eichenkodierung ändern"
 
 msgid "File Has Changed on Disk"
 msgstr "Datei wurde auf dem Datenträger geändert"
@@ -97,8 +97,8 @@ msgstr "Dokument wiederhergestellt"
 msgid "Unsaved document has been restored."
 msgstr "Ungespeichertes Dokument wurde wiederhergestellt."
 
-msgid "Save _As…"
-msgstr "_Speichern unter …"
+msgid "Save _As"
+msgstr "_Speichern unter"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Änderungen am Entwurf wiederhergestellt"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Ungespeicherte Änderungen am Dokument wurden wiederhergestellt."
 
-msgid "_Discard…"
-msgstr "_Verwerfen …"
+msgid "_Discard"
+msgstr "_Verwerfen"
 
-msgid "_Save…"
-msgstr "_Speichern …"
+msgid "_Save"
+msgstr "_Speichern"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Neues Fenster"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Speichern"
+msgid "_Discard Changes"
+msgstr "Än_derungen verwerfen"
 
-msgid "_Discard Changes…"
-msgstr "Än_derungen verwerfen …"
+msgid "_Find/Replace"
+msgstr "S_uchen/Ersetzen"
 
-msgid "_Find/Replace…"
-msgstr "S_uchen/Ersetzen …"
-
-msgid "_Print…"
-msgstr "_Drucken …"
+msgid "_Print"
+msgstr "_Drucken"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -701,9 +698,6 @@ msgstr "_Abbrechen"
 
 msgid "_Clear All"
 msgstr "Alles _leeren"
-
-msgid "_Discard"
-msgstr "_Verwerfen"
 
 msgid "_Discard All"
 msgstr "Alles ver_werfen"

@@ -28,6 +28,7 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::label;
 use atomos_microphones::Microphones;
 use atomos_sound_recorder_model::profile::Profile;
 use atomos_sound_recorder_model::text::Text;
@@ -273,10 +274,10 @@ impl Preferences {
         let current = settings::recordings_folder(&self.settings());
         let dialog = gtk::FileDialog::builder()
             .title(translated(messages::FOLDER_TITLE))
-            .accept_label(translated(messages::FOLDER_SELECT))
             .initial_folder(&gio::File::for_path(&current))
             .modal(true)
             .build();
+        label::set_accept_label(&dialog, messages::FOLDER_SELECT, translated);
         let window = self.root().and_downcast::<gtk::Window>();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = preferences)]

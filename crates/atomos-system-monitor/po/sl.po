@@ -144,24 +144,24 @@ msgstr "_Karte pomnilnika"
 msgid "_Open Files"
 msgstr "_Odpri datoteke"
 
-msgid "_Pause…"
-msgstr "_Premor …"
+msgid "_Pause"
+msgstr "_Premor"
 
 msgid "_Resume"
 msgstr "Na_daljuj"
 
-msgid "_End…"
-msgstr "_Končaj …"
+msgid "_End"
+msgstr "_Končaj"
 
-msgid "_Force Stop…"
-msgstr "Vsili _zaustavitev …"
+msgid "_Force Stop"
+msgstr "Vsili _zaustavitev"
 
 msgid "Search processes and users"
 msgstr "Iskanje opravil in uporabnikov"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Končaj opravilo …"
+msgid "_End Process"
+msgstr "_Končaj opravilo"
 
 msgid "More Actions"
 msgstr "Več dejanj"
@@ -289,23 +289,14 @@ msgstr[3] "Ali želite začasno ustaviti %d izbrane procese?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Prisilno ustavljanje procesov lahko povzroči izgubo podatkov, zrušitve in okvare sistema"
 
-msgid "_Force Stop"
-msgstr "Vsili _zaustavitev"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Končanje procesov lahko povzroči izgubo podatkov, zrušitve in sistemske napake"
-
-msgid "_End"
-msgstr "_Končaj"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Zaustavitev (premor) procesov lahko povzroči izgubo podatkov, sesutja in sistemske napake"
-
-msgid "_Pause"
-msgstr "_Premor"
 
 msgid "Name"
 msgstr "Ime"

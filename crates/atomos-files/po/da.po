@@ -64,8 +64,8 @@ msgstr "Kl_ip"
 msgid "_Copy"
 msgstr "_Kopiér"
 
-msgid "Rena_me…"
-msgstr "Om_døb …"
+msgid "Rena_me"
+msgstr "Om_døb"
 
 msgid "Mo_ve to Trash"
 msgstr "Smi_d i papirkurven"
@@ -73,8 +73,8 @@ msgstr "Smi_d i papirkurven"
 msgid "_Restore From Trash"
 msgstr "_Gendan fra papirkurv"
 
-msgid "_Delete Permanently…"
-msgstr "Sl_et permanent …"
+msgid "_Delete Permanently"
+msgstr "Sl_et permanent"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Ny _mappe …"
+msgid "New _Folder"
+msgstr "Ny _mappe"
 
 msgid "_Paste"
 msgstr "_Indsæt"
@@ -97,8 +97,8 @@ msgstr "_Indsæt"
 msgid "Select _All"
 msgstr "Vælg _alt"
 
-msgid "Empty _Trash…"
-msgstr "_Tøm papirkurv …"
+msgid "Empty _Trash"
+msgstr "_Tøm papirkurv"
 
 msgid "Files"
 msgstr "Filer"
@@ -124,8 +124,8 @@ msgstr "Listevisning"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Tøm papirkurv …"
+msgid "_Empty Trash"
+msgstr "_Tøm papirkurv"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -486,9 +486,6 @@ msgstr "Tøm papirkurv?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Alle objekter i papirkurven vil blive slettet permanent"
-
-msgid "Empty _Trash"
-msgstr "_Tøm papirkurv"
 
 msgid "Emptying Trash"
 msgstr "Tømmer papirkurv"

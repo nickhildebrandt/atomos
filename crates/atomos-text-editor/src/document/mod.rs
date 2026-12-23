@@ -205,7 +205,7 @@ impl Document {
         end.forward_chars(i32::try_from(title::MOST * 2).unwrap_or(i32::MAX));
         let text = self.text(&start, &end, false);
         title::of_text(text.chars(), separator)
-            .unwrap_or_else(|| translated(messages::NEW_DOCUMENT))
+            .unwrap_or_else(|| translated(messages::NEW_DOCUMENT.message()))
     }
 
     /// The name a save dialog suggests for the document: the name its

@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::operations::{Operation, Operations, Scope};
 use atomos_desktop_kit::worker;
 use atomos_files_model::conflict::{self, Appendix};
@@ -248,7 +249,7 @@ impl Window {
                 };
                 history.record(Record::Trashed(trashed));
                 if let Some(window) = window {
-                    window.toast(&toast, Some((&translated(messages::UNDO), "win.undo")));
+                    window.toast(&toast, Some((messages::UNDO, "win.undo")));
                 }
             },
         );
@@ -449,13 +450,16 @@ impl Window {
         &self,
         heading: &str,
         body: Message,
-        response: Message,
+        response: Label,
         then: impl FnOnce(&Self) + 'static,
         otherwise: impl FnOnce() + 'static,
     ) {
         let dialog = adw::AlertDialog::new(Some(heading), Some(&translated(body)));
-        dialog.add_response(CANCEL, &translated(messages::CANCEL));
-        dialog.add_response(AGREED, &translated(response));
+        label::add_responses(
+            &dialog,
+            &[(CANCEL, messages::CANCEL), (AGREED, response)],
+            translated,
+        );
         dialog.set_response_appearance(AGREED, adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some(AGREED));
         dialog.set_close_response(CANCEL);

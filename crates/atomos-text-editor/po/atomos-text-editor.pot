@@ -75,7 +75,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -93,7 +93,7 @@ msgstr ""
 msgid "Unsaved document has been restored."
 msgstr ""
 
-msgid "Save _As…"
+msgid "Save _As"
 msgstr ""
 
 msgid "Close"
@@ -105,10 +105,10 @@ msgstr ""
 msgid "Unsaved changes to the document have been restored."
 msgstr ""
 
-msgid "_Discard…"
+msgid "_Discard"
 msgstr ""
 
-msgid "_Save…"
+msgid "_Save"
 msgstr ""
 
 msgid "Loading"
@@ -314,16 +314,13 @@ msgstr ""
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
+msgid "_Discard Changes"
 msgstr ""
 
-msgid "_Discard Changes…"
+msgid "_Find/Replace"
 msgstr ""
 
-msgid "_Find/Replace…"
-msgstr ""
-
-msgid "_Print…"
+msgid "_Print"
 msgstr ""
 
 msgid "F_ullscreen"
@@ -691,9 +688,6 @@ msgid "_Cancel"
 msgstr ""
 
 msgid "_Clear All"
-msgstr ""
-
-msgid "_Discard"
 msgstr ""
 
 msgid "_Discard All"

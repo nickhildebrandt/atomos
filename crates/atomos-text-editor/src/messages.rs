@@ -17,6 +17,7 @@
 //! placeholder says to its translator what the placeholder stands for
 //! ([`note`]).
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 
@@ -28,7 +29,7 @@ pub const TEXT_EDITOR: Message = Message::new("Text Editor");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message = Message::new("View and edit text files");
 /// The primary menu's item that shows the about dialog.
-pub const ABOUT: Message = Message::new("A_bout Text Editor");
+pub const ABOUT: Label = Label::new("A_bout Text Editor");
 
 /// The option `--ignore-session`.
 pub const OPTION_IGNORE_SESSION: Message = Message::new("Do not restore session at startup");
@@ -44,7 +45,7 @@ pub const STANDARD_INPUT_TWICE: Message =
     Message::new("Standard input was requested multiple times. Ignoring request.");
 
 /// The title of a document that has neither a file nor a first line.
-pub const NEW_DOCUMENT: Message = Message::new("New Document");
+pub const NEW_DOCUMENT: Label = Label::new("New Document");
 /// The subtitle of a document without a file.
 pub const DRAFT: Message = Message::new("Draft");
 /// The subtitle of a document opened as the administrator, `%s` its
@@ -67,15 +68,15 @@ pub const POSITION: Message = Message::new("Ln %u, Col %u");
 /// A save that failed.
 pub const SAVE_FAILED: Message = Message::new("Failed to save document");
 /// Closing an alert.
-pub const CLOSE: Message = Message::new("_Close");
+pub const CLOSE: Label = Label::new("_Close");
 /// Keeping what is open.
-pub const CANCEL: Message = Message::new("_Cancel");
+pub const CANCEL: Label = Label::new("_Cancel");
 /// Saving.
-pub const SAVE: Message = Message::new("_Save");
+pub const SAVE: Label = Label::new("_Save");
 /// Discarding.
-pub const DISCARD: Message = Message::new("_Discard");
+pub const DISCARD: Label = Label::new("_Discard");
 /// Discarding every document.
-pub const DISCARD_ALL: Message = Message::new("_Discard All");
+pub const DISCARD_ALL: Label = Label::new("_Discard All");
 /// The question before closing documents that are not saved.
 pub const SAVE_CHANGES: Message = Message::new("Save Changes?");
 /// The question before saving over a file, `%s` the document's title.
@@ -89,18 +90,18 @@ pub const CLEAR_HISTORY: Message = Message::new("Clear File History?");
 /// What clearing the history does.
 pub const CLEAR_HISTORY_FINAL: Message = Message::new("This action cannot be undone");
 /// Clearing the history.
-pub const CLEAR_ALL: Message = Message::new("_Clear All");
+pub const CLEAR_ALL: Label = Label::new("_Clear All");
 
 /// The zoom buttons' tooltips and names.
-pub const ZOOM_IN: Message = Message::new("Zoom In");
+pub const ZOOM_IN: Label = Label::new("Zoom In");
 /// The zoom-in button's accessible name.
 pub const ZOOM_IN_NAME: Message = Message::new("Zoom in");
 /// The zoom-out button's tooltip.
-pub const ZOOM_OUT: Message = Message::new("Zoom Out");
+pub const ZOOM_OUT: Label = Label::new("Zoom Out");
 /// The zoom-out button's accessible name.
 pub const ZOOM_OUT_NAME: Message = Message::new("Zoom out");
 /// The zoom label's tooltip.
-pub const RESET_ZOOM: Message = Message::new("Reset Zoom");
+pub const RESET_ZOOM: Label = Label::new("Reset Zoom");
 
 /// The line ending of Unix.
 pub const LINE_FEED: Message = Message::new("Unix/Linux (LF)");
@@ -146,7 +147,7 @@ pub const PRINT_FAILED: Message = Message::new("The document could not be printe
 pub const OPEN_FAILED: Message = Message::new("Could Not Open File");
 /// The text view's context menu item that trims the blanks every line ends
 /// in (new in the port).
-pub const TRIM_TRAILING_WHITESPACE: Message = Message::new("_Trim Trailing Whitespace");
+pub const TRIM_TRAILING_WHITESPACE: Label = Label::new("_Trim Trailing Whitespace");
 /// A save made by itself that failed, said in a banner over the page while
 /// the document is saved by hand alone (new in the port): `%s` the
 /// document's title, then why.
@@ -168,7 +169,7 @@ pub const LONG_LINES: Message =
     Message::new("Highlighting is off for this document\u{2019}s very long lines");
 /// The button of the large-file mode's banner that highlights the document
 /// anyway (new in the port).
-pub const HIGHLIGHT_ANYWAY: Message = Message::new("Highlight Anyway");
+pub const HIGHLIGHT_ANYWAY: Label = Label::new("Highlight Anyway");
 /// A file refused before it is read for its size (new in the port:
 /// upstream read any file whole), `%s` its size and then the largest.
 pub const FILE_TOO_LARGE: Message =
@@ -183,6 +184,8 @@ pub const COULD_NOT_RUN: Message = Message::new("Could not run \u{201c}%s\u{201d
 /// The headings and titles of the shortcuts dialog, in upstream's context
 /// `shortcut window`, and those the port adds there.
 pub mod shortcuts {
+    use atomos_desktop_kit::label::Label;
+
     use super::Message;
 
     /// Upstream's context of the shortcuts dialog.
@@ -191,215 +194,226 @@ pub mod shortcuts {
     /// The section of windows and tabs.
     pub const WINDOWS: Message = Message::in_context(CONTEXT, "Windows");
     /// Opening a window.
-    pub const NEW_WINDOW: Message = Message::in_context(CONTEXT, "New window");
+    pub const NEW_WINDOW: Label = Label::in_context(CONTEXT, "New window");
     /// Moving a document to a window of its own.
-    pub const MOVE_TO_NEW_WINDOW: Message =
-        Message::in_context(CONTEXT, "Move document to new window");
+    pub const MOVE_TO_NEW_WINDOW: Label = Label::in_context(CONTEXT, "Move document to new window");
     /// The next tab.
-    pub const NEXT_TAB: Message = Message::in_context(CONTEXT, "Move to next tab");
+    pub const NEXT_TAB: Label = Label::in_context(CONTEXT, "Move to next tab");
     /// The previous tab.
-    pub const PREVIOUS_TAB: Message = Message::in_context(CONTEXT, "Move to previous tab");
+    pub const PREVIOUS_TAB: Label = Label::in_context(CONTEXT, "Move to previous tab");
     /// The tab of a number (new in the port: upstream bound the keys and did
     /// not list them).
-    pub const TAB_BY_NUMBER: Message = Message::in_context(CONTEXT, "Move to tab by its number");
+    pub const TAB_BY_NUMBER: Label = Label::in_context(CONTEXT, "Move to tab by its number");
     /// Moving a tab after the next.
-    pub const REORDER_AFTER: Message = Message::in_context(CONTEXT, "Reorder after next tab");
+    pub const REORDER_AFTER: Label = Label::in_context(CONTEXT, "Reorder after next tab");
     /// Moving a tab before the previous.
-    pub const REORDER_BEFORE: Message = Message::in_context(CONTEXT, "Reorder before previous tab");
+    pub const REORDER_BEFORE: Label = Label::in_context(CONTEXT, "Reorder before previous tab");
     /// Opening the tab closed last.
-    pub const RESTORE_CLOSED_TAB: Message =
-        Message::in_context(CONTEXT, "Restore previously closed tab");
+    pub const RESTORE_CLOSED_TAB: Label =
+        Label::in_context(CONTEXT, "Restore previously closed tab");
     /// The section of zoom.
     pub const ZOOM: Message = Message::in_context(CONTEXT, "Zoom");
     /// Zooming in.
-    pub const ZOOM_IN: Message = Message::in_context(CONTEXT, "Zoom In");
+    pub const ZOOM_IN: Label = Label::in_context(CONTEXT, "Zoom In");
     /// Zooming out.
-    pub const ZOOM_OUT: Message = Message::in_context(CONTEXT, "Zoom Out");
+    pub const ZOOM_OUT: Label = Label::in_context(CONTEXT, "Zoom Out");
     /// Zooming back.
-    pub const RESET_ZOOM: Message = Message::in_context(CONTEXT, "Reset Zoom");
+    pub const RESET_ZOOM: Label = Label::in_context(CONTEXT, "Reset Zoom");
     /// The section of documents.
     pub const DOCUMENTS: Message = Message::in_context(CONTEXT, "Documents");
     /// A new document.
-    pub const NEW_DOCUMENT: Message = Message::in_context(CONTEXT, "New document");
+    pub const NEW_DOCUMENT: Label = Label::in_context(CONTEXT, "New document");
     /// The file dialog.
-    pub const BROWSE: Message = Message::in_context(CONTEXT, "Browse to open document");
+    pub const BROWSE: Label = Label::in_context(CONTEXT, "Browse to open document");
     /// The folder dialog (new in the port).
-    pub const BROWSE_FOLDER: Message = Message::in_context(CONTEXT, "Browse to open folder");
+    pub const BROWSE_FOLDER: Label = Label::in_context(CONTEXT, "Browse to open folder");
     /// The folder pane (new in the port).
-    pub const FOLDER_PANE: Message = Message::in_context(CONTEXT, "Toggle folder pane");
+    pub const FOLDER_PANE: Label = Label::in_context(CONTEXT, "Toggle folder pane");
     /// The open popover's search.
-    pub const FIND_DOCUMENT: Message = Message::in_context(CONTEXT, "Find document by name");
+    pub const FIND_DOCUMENT: Label = Label::in_context(CONTEXT, "Find document by name");
     /// Saving.
-    pub const SAVE: Message = Message::in_context(CONTEXT, "Save");
+    pub const SAVE: Label = Label::in_context(CONTEXT, "Save");
     /// Saving under another name.
-    pub const SAVE_AS: Message = Message::in_context(CONTEXT, "Save As");
+    pub const SAVE_AS: Label = Label::in_context(CONTEXT, "Save As");
     /// Printing (new in the port: upstream bound the key and did not list
     /// it).
-    pub const PRINT: Message = Message::in_context(CONTEXT, "Print");
+    pub const PRINT: Label = Label::in_context(CONTEXT, "Print");
     /// Finding and replacing.
-    pub const FIND_REPLACE: Message = Message::in_context(CONTEXT, "Find/Replace");
+    pub const FIND_REPLACE: Label = Label::in_context(CONTEXT, "Find/Replace");
     /// The properties.
-    pub const PROPERTIES: Message = Message::in_context(CONTEXT, "Open document properties");
+    pub const PROPERTIES: Label = Label::in_context(CONTEXT, "Open document properties");
     /// The section of the clipboard.
     pub const CLIPBOARD: Message = Message::in_context(CONTEXT, "Copy and Paste");
     /// Copying.
-    pub const COPY: Message = Message::in_context(CONTEXT, "Copy selected text to clipboard");
+    pub const COPY: Label = Label::in_context(CONTEXT, "Copy selected text to clipboard");
     /// Cutting.
-    pub const CUT: Message = Message::in_context(CONTEXT, "Cut selected text to clipboard");
+    pub const CUT: Label = Label::in_context(CONTEXT, "Cut selected text to clipboard");
     /// Pasting.
-    pub const PASTE: Message = Message::in_context(CONTEXT, "Paste text from clipboard");
+    pub const PASTE: Label = Label::in_context(CONTEXT, "Paste text from clipboard");
     /// Copying everything.
-    pub const COPY_ALL: Message = Message::in_context(CONTEXT, "Copy all to clipboard");
+    pub const COPY_ALL: Label = Label::in_context(CONTEXT, "Copy all to clipboard");
     /// Duplicating the cursor's line or the selected lines (new in the
     /// port: upstream's "Copy current line down" copied the selected text).
-    pub const DUPLICATE_LINES: Message =
-        Message::in_context(CONTEXT, "Duplicate current or selected lines");
+    pub const DUPLICATE_LINES: Label =
+        Label::in_context(CONTEXT, "Duplicate current or selected lines");
     /// The section of undo and redo.
     pub const UNDO_REDO: Message = Message::in_context(CONTEXT, "Undo and Redo");
     /// Undoing.
-    pub const UNDO: Message = Message::in_context(CONTEXT, "Undo previous command");
+    pub const UNDO: Label = Label::in_context(CONTEXT, "Undo previous command");
     /// Redoing.
-    pub const REDO: Message = Message::in_context(CONTEXT, "Redo previous command");
+    pub const REDO: Label = Label::in_context(CONTEXT, "Redo previous command");
     /// The section of editing.
     pub const EDITING: Message = Message::in_context(CONTEXT, "Editing");
     /// The emoji chooser.
-    pub const EMOJI: Message = Message::in_context(CONTEXT, "Insert emoji into document");
+    pub const EMOJI: Label = Label::in_context(CONTEXT, "Insert emoji into document");
     /// Searching.
-    pub const SEARCH: Message = Message::in_context(CONTEXT, "Search within the document");
+    pub const SEARCH: Label = Label::in_context(CONTEXT, "Search within the document");
     /// Replacing.
-    pub const REPLACE: Message =
-        Message::in_context(CONTEXT, "Search and replace within the document");
+    pub const REPLACE: Label = Label::in_context(CONTEXT, "Search and replace within the document");
     /// The next match, as the search bar's button names it.
-    pub const NEXT_MATCH: Message = Message::new("Next Match");
+    pub const NEXT_MATCH: Label = Label::new("Next Match");
     /// The previous match.
-    pub const PREVIOUS_MATCH: Message = Message::new("Previous Match");
+    pub const PREVIOUS_MATCH: Label = Label::new("Previous Match");
     /// Closing the search bar.
-    pub const CLOSE_SEARCH: Message = Message::new("Close Search");
+    pub const CLOSE_SEARCH: Label = Label::new("Close Search");
     /// Incrementing a number.
-    pub const INCREMENT: Message = Message::in_context(CONTEXT, "Increment number at cursor");
+    pub const INCREMENT: Label = Label::in_context(CONTEXT, "Increment number at cursor");
     /// Decrementing a number.
-    pub const DECREMENT: Message = Message::in_context(CONTEXT, "Decrement number at cursor");
+    pub const DECREMENT: Label = Label::in_context(CONTEXT, "Decrement number at cursor");
     /// Overwriting.
-    pub const OVERWRITE: Message = Message::in_context(CONTEXT, "Toggle overwrite");
+    pub const OVERWRITE: Label = Label::in_context(CONTEXT, "Toggle overwrite");
     /// The caret.
-    pub const CARET: Message = Message::in_context(CONTEXT, "Toggle visibility of insertion caret");
+    pub const CARET: Label = Label::in_context(CONTEXT, "Toggle visibility of insertion caret");
     /// The section of selections.
     pub const SELECTIONS: Message = Message::in_context(CONTEXT, "Selections");
     /// Selecting everything.
-    pub const SELECT_ALL: Message = Message::in_context(CONTEXT, "Select all");
+    pub const SELECT_ALL: Label = Label::in_context(CONTEXT, "Select all");
     /// Selecting a line.
-    pub const SELECT_LINE: Message = Message::in_context(CONTEXT, "Select current line");
+    pub const SELECT_LINE: Label = Label::in_context(CONTEXT, "Select current line");
     /// The section of movements.
     pub const MOVEMENTS: Message = Message::in_context(CONTEXT, "Movements");
     /// The start of the document.
-    pub const DOCUMENT_START: Message =
-        Message::in_context(CONTEXT, "Move to beginning of document");
+    pub const DOCUMENT_START: Label = Label::in_context(CONTEXT, "Move to beginning of document");
     /// The end of the document.
-    pub const DOCUMENT_END: Message = Message::in_context(CONTEXT, "Move to end of document");
+    pub const DOCUMENT_END: Label = Label::in_context(CONTEXT, "Move to end of document");
     /// The previous paragraph.
-    pub const PARAGRAPH_START: Message =
-        Message::in_context(CONTEXT, "Move to start of previous paragraph");
+    pub const PARAGRAPH_START: Label =
+        Label::in_context(CONTEXT, "Move to start of previous paragraph");
     /// The next paragraph.
-    pub const PARAGRAPH_END: Message =
-        Message::in_context(CONTEXT, "Move to end of next paragraph");
+    pub const PARAGRAPH_END: Label = Label::in_context(CONTEXT, "Move to end of next paragraph");
     /// Lines up.
-    pub const LINES_UP: Message = Message::in_context(CONTEXT, "Move current or selected lines up");
+    pub const LINES_UP: Label = Label::in_context(CONTEXT, "Move current or selected lines up");
     /// Lines down.
-    pub const LINES_DOWN: Message =
-        Message::in_context(CONTEXT, "Move current or selected lines down");
+    pub const LINES_DOWN: Label = Label::in_context(CONTEXT, "Move current or selected lines down");
     /// Going to a line.
-    pub const GO_TO_LINE: Message = Message::in_context(CONTEXT, "Go to line");
+    pub const GO_TO_LINE: Label = Label::in_context(CONTEXT, "Go to line");
     /// The section of deletion.
     pub const DELETION: Message = Message::in_context(CONTEXT, "Deletion");
     /// Deleting to a word's start.
-    pub const DELETE_WORD_START: Message =
-        Message::in_context(CONTEXT, "Delete from cursor to word start");
+    pub const DELETE_WORD_START: Label =
+        Label::in_context(CONTEXT, "Delete from cursor to word start");
     /// Deleting to a word's end.
-    pub const DELETE_WORD_END: Message =
-        Message::in_context(CONTEXT, "Delete from cursor to word end");
+    pub const DELETE_WORD_END: Label = Label::in_context(CONTEXT, "Delete from cursor to word end");
     /// Deleting to a paragraph's start.
-    pub const DELETE_PARAGRAPH_START: Message =
-        Message::in_context(CONTEXT, "Delete from cursor to paragraph start");
+    pub const DELETE_PARAGRAPH_START: Label =
+        Label::in_context(CONTEXT, "Delete from cursor to paragraph start");
     /// Deleting to a paragraph's end.
-    pub const DELETE_PARAGRAPH_END: Message =
-        Message::in_context(CONTEXT, "Delete from cursor to paragraph end");
+    pub const DELETE_PARAGRAPH_END: Label =
+        Label::in_context(CONTEXT, "Delete from cursor to paragraph end");
     /// Deleting a line.
-    pub const DELETE_LINE: Message = Message::in_context(CONTEXT, "Delete the current line");
+    pub const DELETE_LINE: Label = Label::in_context(CONTEXT, "Delete the current line");
     /// Wrapping text.
-    pub const WRAP: Message = Message::in_context(CONTEXT, "Toggle text wrapping");
+    pub const WRAP: Label = Label::in_context(CONTEXT, "Toggle text wrapping");
     /// Fullscreen, as the main menu names it.
-    pub const FULLSCREEN: Message = Message::new("Fullscreen");
+    pub const FULLSCREEN: Label = Label::new("Fullscreen");
 
     /// Every message of the dialog.
     #[must_use]
     pub fn all() -> Vec<Message> {
         vec![
             WINDOWS,
-            NEW_WINDOW,
-            MOVE_TO_NEW_WINDOW,
-            NEXT_TAB,
-            PREVIOUS_TAB,
-            TAB_BY_NUMBER,
-            REORDER_AFTER,
-            REORDER_BEFORE,
-            RESTORE_CLOSED_TAB,
+            NEW_WINDOW.message(),
+            MOVE_TO_NEW_WINDOW.message(),
+            NEXT_TAB.message(),
+            PREVIOUS_TAB.message(),
+            TAB_BY_NUMBER.message(),
+            REORDER_AFTER.message(),
+            REORDER_BEFORE.message(),
+            RESTORE_CLOSED_TAB.message(),
             ZOOM,
-            ZOOM_IN,
-            ZOOM_OUT,
-            RESET_ZOOM,
+            ZOOM_IN.message(),
+            ZOOM_OUT.message(),
+            RESET_ZOOM.message(),
             DOCUMENTS,
-            NEW_DOCUMENT,
-            BROWSE,
-            BROWSE_FOLDER,
-            FOLDER_PANE,
-            FIND_DOCUMENT,
-            SAVE,
-            SAVE_AS,
-            PRINT,
-            FIND_REPLACE,
-            PROPERTIES,
+            NEW_DOCUMENT.message(),
+            BROWSE.message(),
+            BROWSE_FOLDER.message(),
+            FOLDER_PANE.message(),
+            FIND_DOCUMENT.message(),
+            SAVE.message(),
+            SAVE_AS.message(),
+            PRINT.message(),
+            FIND_REPLACE.message(),
+            PROPERTIES.message(),
             CLIPBOARD,
-            COPY,
-            CUT,
-            PASTE,
-            COPY_ALL,
-            DUPLICATE_LINES,
+            COPY.message(),
+            CUT.message(),
+            PASTE.message(),
+            COPY_ALL.message(),
+            DUPLICATE_LINES.message(),
             UNDO_REDO,
-            UNDO,
-            REDO,
+            UNDO.message(),
+            REDO.message(),
             EDITING,
-            EMOJI,
-            SEARCH,
-            REPLACE,
-            NEXT_MATCH,
-            PREVIOUS_MATCH,
-            CLOSE_SEARCH,
-            INCREMENT,
-            DECREMENT,
-            OVERWRITE,
-            CARET,
+            EMOJI.message(),
+            SEARCH.message(),
+            REPLACE.message(),
+            NEXT_MATCH.message(),
+            PREVIOUS_MATCH.message(),
+            CLOSE_SEARCH.message(),
+            INCREMENT.message(),
+            DECREMENT.message(),
+            OVERWRITE.message(),
+            CARET.message(),
             SELECTIONS,
-            SELECT_ALL,
-            SELECT_LINE,
+            SELECT_ALL.message(),
+            SELECT_LINE.message(),
             MOVEMENTS,
-            DOCUMENT_START,
-            DOCUMENT_END,
-            PARAGRAPH_START,
-            PARAGRAPH_END,
-            LINES_UP,
-            LINES_DOWN,
-            GO_TO_LINE,
+            DOCUMENT_START.message(),
+            DOCUMENT_END.message(),
+            PARAGRAPH_START.message(),
+            PARAGRAPH_END.message(),
+            LINES_UP.message(),
+            LINES_DOWN.message(),
+            GO_TO_LINE.message(),
             DELETION,
-            DELETE_WORD_START,
-            DELETE_WORD_END,
-            DELETE_PARAGRAPH_START,
-            DELETE_PARAGRAPH_END,
-            DELETE_LINE,
-            WRAP,
-            FULLSCREEN,
+            DELETE_WORD_START.message(),
+            DELETE_WORD_END.message(),
+            DELETE_PARAGRAPH_START.message(),
+            DELETE_PARAGRAPH_END.message(),
+            DELETE_LINE.message(),
+            WRAP.message(),
+            FULLSCREEN.message(),
         ]
     }
 }
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 9] = [
+    ABOUT,
+    CLOSE,
+    CANCEL,
+    CLEAR_ALL,
+    DISCARD,
+    DISCARD_ALL,
+    SAVE,
+    HIGHLIGHT_ANYWAY,
+    TRIM_TRAILING_WHITESPACE,
+];
 
 /// Every message of this module, for the translation template.
 #[must_use]
@@ -407,13 +421,13 @@ pub fn all() -> Vec<Message> {
     let mut all = vec![
         TEXT_EDITOR,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         OPTION_IGNORE_SESSION,
         OPTION_NEW_WINDOW,
         OPTION_STANDALONE,
         OPTION_FILES,
         STANDARD_INPUT_TWICE,
-        NEW_DOCUMENT,
+        NEW_DOCUMENT.message(),
         DRAFT,
         ADMINISTRATOR,
         WINDOW_TITLE,
@@ -423,23 +437,23 @@ pub fn all() -> Vec<Message> {
         NEW_FILE,
         POSITION,
         SAVE_FAILED,
-        CLOSE,
-        CANCEL,
-        SAVE,
-        DISCARD,
-        DISCARD_ALL,
+        CLOSE.message(),
+        CANCEL.message(),
+        SAVE.message(),
+        DISCARD.message(),
+        DISCARD_ALL.message(),
         SAVE_CHANGES,
         SAVE_CHANGES_TO,
         DISCARD_CHANGES_TO,
         DISCARD_LOSES,
         CLEAR_HISTORY,
         CLEAR_HISTORY_FINAL,
-        CLEAR_ALL,
-        ZOOM_IN,
+        CLEAR_ALL.message(),
+        ZOOM_IN.message(),
         ZOOM_IN_NAME,
-        ZOOM_OUT,
+        ZOOM_OUT.message(),
         ZOOM_OUT_NAME,
-        RESET_ZOOM,
+        RESET_ZOOM.message(),
         LINE_FEED,
         CARRIAGE_RETURN_LINE_FEED,
         CARRIAGE_RETURN,
@@ -456,13 +470,13 @@ pub fn all() -> Vec<Message> {
         DRAFTS_FULL,
         PRINT_FAILED,
         OPEN_FAILED,
-        TRIM_TRAILING_WHITESPACE,
+        TRIM_TRAILING_WHITESPACE.message(),
         AUTOSAVE_FAILED,
         OPEN_FOLDER,
         FOLDER_NOT_SHOWN,
         LARGE_DOCUMENT,
         LONG_LINES,
-        HIGHLIGHT_ANYWAY,
+        HIGHLIGHT_ANYWAY.message(),
         FILE_TOO_LARGE,
         MORE_ACTIONS,
         COULD_NOT_RUN,

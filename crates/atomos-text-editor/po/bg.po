@@ -79,8 +79,8 @@ msgstr "Открити са неправилни знаци"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Възникна грешка при преобразуването на кодировката, затова е използван резервен знак."
 
-msgid "Change _Encoding…"
-msgstr "Смяна на _кодирането…"
+msgid "Change _Encoding"
+msgstr "Смяна на _кодирането"
 
 msgid "File Has Changed on Disk"
 msgstr "Файлът е променен на диска"
@@ -97,8 +97,8 @@ msgstr "Документът е възстановен"
 msgid "Unsaved document has been restored."
 msgstr "Незапазеният документ е възстановен успешно."
 
-msgid "Save _As…"
-msgstr "Запазване _като…"
+msgid "Save _As"
+msgstr "Запазване _като"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Незапазените промени са възстановени"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Незапазените промени по документа са възстановени успешно."
 
-msgid "_Discard…"
-msgstr "_Отхвърляне…"
+msgid "_Discard"
+msgstr "_Отхвърляне"
 
-msgid "_Save…"
-msgstr "Запазване…"
+msgid "_Save"
+msgstr "_Запазване"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Нов прозорец"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Запазване"
+msgid "_Discard Changes"
+msgstr "_Отхвърляне на промените"
 
-msgid "_Discard Changes…"
-msgstr "_Отхвърляне на промените…"
+msgid "_Find/Replace"
+msgstr "_Търсене и замяна"
 
-msgid "_Find/Replace…"
-msgstr "_Търсене и замяна…"
-
-msgid "_Print…"
-msgstr "_Печат…"
+msgid "_Print"
+msgstr "_Печат"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -702,9 +699,6 @@ msgstr "_Отказ"
 
 msgid "_Clear All"
 msgstr "_Изчистване на всички"
-
-msgid "_Discard"
-msgstr "_Отхвърляне"
 
 msgid "_Discard All"
 msgstr "_Отхвърляне на всички"

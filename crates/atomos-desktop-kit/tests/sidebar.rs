@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarMode, SidebarSection};
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -33,7 +34,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.SidebarTest",
     name: "Sidebar Test",
     summary: "Tests the sidebar",
-    about: "_About Sidebar Test",
+    about: Label::new("_About Sidebar Test"),
     domain: "atomos-sidebar-test",
     stylesheet: "",
     licence: Licence::Apache20,
@@ -928,7 +929,9 @@ fn first_asked(asked: &RefCell<MenuSetUps>) -> Option<String> {
 fn with_menu() -> (adw::ApplicationWindow, Sidebar, gio::Menu) {
     let sidebar = places();
     let model = gio::Menu::new();
-    model.append(Some("_Copy"), Some("app.copy"));
+    label::append_entry(&model, Label::new("_Copy"), "app.copy", |message| {
+        message.identifier.to_owned()
+    });
     sidebar.set_menu_model(Some(model.upcast_ref::<gio::MenuModel>()));
     let window = in_window(&PROGRAM, &sidebar, 400, 400);
     (window, sidebar, model)
@@ -1002,7 +1005,9 @@ fn menus_by_pointer() {
     assert!(!press(&sidebar, gdk::Key::Menu, gdk::ModifierType::empty()));
     assert_eq!(asked.take(), MenuSetUps::new());
     let model = gio::Menu::new();
-    model.append(Some("_Copy"), Some("app.copy"));
+    label::append_entry(&model, Label::new("_Copy"), "app.copy", |message| {
+        message.identifier.to_owned()
+    });
     sidebar.set_menu_model(Some(model.upcast_ref::<gio::MenuModel>()));
     sidebar.set_menu_model(Some(model.upcast_ref::<gio::MenuModel>()));
     // The rows are made again, and laid out before they are clicked.
@@ -1045,7 +1050,12 @@ fn menus_by_pointer() {
     assert_eq!(asked.take(), MenuSetUps::new());
     // A section's own menu takes the sidebar's place for its items.
     let section_menu = gio::Menu::new();
-    section_menu.append(Some("_Eject"), Some("app.eject"));
+    label::append_entry(
+        &section_menu,
+        Label::new("_Eject"),
+        "app.eject",
+        |message| message.identifier.to_owned(),
+    );
     let devices = sidebar.section(1).unwrap_or_else(|| panic!("no devices"));
     devices.set_menu_model(Some(section_menu.upcast_ref::<gio::MenuModel>()));
     devices.set_menu_model(Some(section_menu.upcast_ref::<gio::MenuModel>()));
@@ -1125,7 +1135,7 @@ fn menus_by_key() {
     assert!(press(&sidebar, gdk::Key::Menu, gdk::ModifierType::empty()));
     assert_eq!(first_asked(&asked).as_deref(), Some("Documents"));
     menu_closed_for(&menu, &asked);
-    let outside = gtk::Button::with_label("Outside");
+    let outside = labelled_button("Outside");
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     window.set_content(Some(&column));
     column.append(&outside);
@@ -1278,7 +1288,7 @@ fn focus_given() {
         .unwrap_or_else(|| panic!("no network row"));
     assert!(focused(network.upcast_ref()));
     // The placeholder where it is shown.
-    let placeholder = gtk::Button::with_label("Clear the Search");
+    let placeholder = labelled_button("Clear the Search");
     sidebar.set_placeholder(Some(placeholder.upcast_ref::<gtk::Widget>()));
     let none = gtk::CustomFilter::new(|_| false);
     sidebar.set_filter(Some(none.upcast_ref::<gtk::Filter>()));
@@ -1370,4 +1380,13 @@ fn high_contrast_style() {
     settings.reset("high-contrast");
     drained();
     unwarned();
+}
+
+/// A button labelled `text`, untranslated: the tests read no catalogue.
+fn labelled_button(text: &'static str) -> gtk::Button {
+    let button = gtk::Button::new();
+    label::set_button(&button, Label::new(text), |message| {
+        message.identifier.to_owned()
+    });
+    button
 }

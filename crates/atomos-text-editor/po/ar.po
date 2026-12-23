@@ -79,8 +79,8 @@ msgstr "اكتشفت محارف غير صالحة"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "حدث خطأ في تحويل الترميز لذلك استُخدم محرف لجوء."
 
-msgid "Change _Encoding…"
-msgstr "غيِّر الترمي_ز…"
+msgid "Change _Encoding"
+msgstr "غيِّر الترمي_ز"
 
 msgid "File Has Changed on Disk"
 msgstr "تغيَّر الملف على القرص"
@@ -97,8 +97,8 @@ msgstr "استُعيد المستند"
 msgid "Unsaved document has been restored."
 msgstr "استعيد المستند الغير محفوظ."
 
-msgid "Save _As…"
-msgstr "احفظ _باسم…"
+msgid "Save _As"
+msgstr "احفظ _باسم"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "استُعيدت تغييرات المسودة"
 msgid "Unsaved changes to the document have been restored."
 msgstr "استُعيدت تغييرات المستند الغير محفوظة."
 
-msgid "_Discard…"
-msgstr "أ_همل…"
+msgid "_Discard"
+msgstr "أ_همل"
 
-msgid "_Save…"
-msgstr "ا_حفظ…"
+msgid "_Save"
+msgstr "ا_حفظ"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "نافذة _جديدة"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "ا_حفظ"
+msgid "_Discard Changes"
+msgstr "أ_همل التغييرات"
 
-msgid "_Discard Changes…"
-msgstr "أ_همل التغييرات…"
+msgid "_Find/Replace"
+msgstr "ا_بحث\\استبدل"
 
-msgid "_Find/Replace…"
-msgstr "ا_بحث\\استبدل…"
-
-msgid "_Print…"
-msgstr "ا_طبع…"
+msgid "_Print"
+msgstr "ا_طبع"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -718,9 +715,6 @@ msgstr "أ_لغِ"
 
 msgid "_Clear All"
 msgstr "ام_حُ الكل"
-
-msgid "_Discard"
-msgstr "أ_همل"
 
 msgid "_Discard All"
 msgstr "أ_همل الكل"

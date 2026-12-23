@@ -26,6 +26,7 @@ use atomos_archive_manager_model::reading::{self, Archive};
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::label;
 use atomos_desktop_kit::operations::Scope;
 use atomos_gettext::Message;
 use atomos_journal::Priority;
@@ -104,7 +105,7 @@ pub fn failed(window: &Window, heading: Message, arguments: &[&str], failure: &F
 /// An alert with one response, closing it.
 pub fn alert(window: &Window, heading: &str, body: &str) {
     let dialog = adw::AlertDialog::new(Some(heading), Some(body));
-    dialog.add_response("close", &translated(messages::CLOSE));
+    label::add_responses(&dialog, &[("close", messages::CLOSE)], translated);
     dialog.present(Some(window));
 }
 
@@ -224,7 +225,7 @@ fn extracted(window: &Window, destination: &Path) {
     let folder = gio::File::for_path(destination);
     window.toast_with(
         &translated(messages::EXTRACTED),
-        &translated(messages::SHOW_FILES),
+        messages::SHOW_FILES,
         glib::clone!(
             #[weak]
             window,
@@ -276,12 +277,16 @@ async fn ask_replace(window: &Window, target: &EntryPath, folder: &Path) -> Answ
             &[&display_name(&folder.join(target.parent().to_string()))],
         )),
     );
-    dialog.add_responses(&[
-        ("nothing", &translated(messages::REPLACE_NOTHING)),
-        ("all", &translated(messages::REPLACE_ALL)),
-        ("skip", &translated(messages::SKIP)),
-        ("replace", &translated(messages::REPLACE)),
-    ]);
+    label::add_responses(
+        &dialog,
+        &[
+            ("nothing", messages::REPLACE_NOTHING),
+            ("all", messages::REPLACE_ALL),
+            ("skip", messages::SKIP),
+            ("replace", messages::REPLACE),
+        ],
+        translated,
+    );
     dialog.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("skip"));
     dialog.set_close_response("skip");
@@ -302,10 +307,14 @@ async fn ask_create(window: &Window, destination: &Path) -> bool {
             &[&destination.display().to_string()],
         )),
     );
-    dialog.add_responses(&[
-        ("cancel", &translated(messages::CANCEL)),
-        ("create", &translated(messages::CREATE_FOLDER)),
-    ]);
+    label::add_responses(
+        &dialog,
+        &[
+            ("cancel", messages::CANCEL),
+            ("create", messages::CREATE_FOLDER),
+        ],
+        translated,
+    );
     dialog.set_default_response(Some("create"));
     dialog.set_close_response("cancel");
     dialog.choose_future(Some(window)).await == "create"
@@ -600,10 +609,14 @@ pub fn rename(window: &Window) {
     fields.append(&entry);
     let dialog = adw::AlertDialog::new(Some(&translated(messages::RENAME)), None);
     dialog.set_extra_child(Some(&fields));
-    dialog.add_responses(&[
-        ("cancel", &translated(messages::CANCEL)),
-        ("rename", &translated(messages::RENAME_RESPONSE)),
-    ]);
+    label::add_responses(
+        &dialog,
+        &[
+            ("cancel", messages::CANCEL),
+            ("rename", messages::RENAME_RESPONSE),
+        ],
+        translated,
+    );
     dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("rename"));
     dialog.set_close_response("cancel");
@@ -809,7 +822,7 @@ fn created(window: &Window, target: &Path) {
     let target = target.to_owned();
     window.toast_with(
         &filled(messages::CREATED, &[&display_name(&target)]),
-        &translated(messages::OPEN_ARCHIVE),
+        messages::OPEN_ARCHIVE,
         glib::clone!(
             #[weak]
             window,

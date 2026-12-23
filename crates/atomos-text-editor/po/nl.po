@@ -79,8 +79,8 @@ msgstr "Ongeldige tekens gedetecteerd"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Er trad een fout op bij de conversie van de codering, dus werd een teken om op terug te vallen gebruikt."
 
-msgid "Change _Encoding…"
-msgstr "_Codering wijzigen…"
+msgid "Change _Encoding"
+msgstr "_Codering wijzigen"
 
 msgid "File Has Changed on Disk"
 msgstr "Bestand is gewijzigd op schijf"
@@ -97,8 +97,8 @@ msgstr "Document hersteld"
 msgid "Unsaved document has been restored."
 msgstr "Niet-opgeslagen document is hersteld."
 
-msgid "Save _As…"
-msgstr "Opslaan _als…"
+msgid "Save _As"
+msgstr "Opslaan _als"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Wijzigingen aan concept hersteld"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Niet-opgeslagen wijzigingen aan het document zijn hersteld."
 
-msgid "_Discard…"
-msgstr "_Verwerpen…"
+msgid "_Discard"
+msgstr "_Verwerpen"
 
-msgid "_Save…"
-msgstr "Op_slaan…"
+msgid "_Save"
+msgstr "Op_slaan"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Nieuw venster"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "Op_slaan"
+msgid "_Discard Changes"
+msgstr "Wijzigingen _verwerpen"
 
-msgid "_Discard Changes…"
-msgstr "Wijzigingen _verwerpen…"
+msgid "_Find/Replace"
+msgstr "Zoeken/_vervangen"
 
-msgid "_Find/Replace…"
-msgstr "Zoeken/_vervangen…"
-
-msgid "_Print…"
-msgstr "_Afdrukken…"
+msgid "_Print"
+msgstr "_Afdrukken"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -701,9 +698,6 @@ msgstr "Annu_leren"
 
 msgid "_Clear All"
 msgstr "_Alles wissen"
-
-msgid "_Discard"
-msgstr "_Verwerpen"
 
 msgid "_Discard All"
 msgstr "Alles _verwerpen"

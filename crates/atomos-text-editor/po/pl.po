@@ -79,8 +79,8 @@ msgstr "Wykryto nieprawidłowe znaki"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Wystąpił błąd konwersji kodowania, więc użyto znaku zastępczego."
 
-msgid "Change _Encoding…"
-msgstr "Zmień _kodowanie znaków…"
+msgid "Change _Encoding"
+msgstr "Zmień _kodowanie znaków"
 
 msgid "File Has Changed on Disk"
 msgstr "Plik na dysku został zmieniony"
@@ -97,8 +97,8 @@ msgstr "Przywrócono dokument"
 msgid "Unsaved document has been restored."
 msgstr "Niezapisany dokument został przywrócony."
 
-msgid "Save _As…"
-msgstr "Z_apisz jako…"
+msgid "Save _As"
+msgstr "Z_apisz jako"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Przywrócono zmiany w szkicu"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Niezapisane zmiany w dokumencie zostały przywrócone."
 
-msgid "_Discard…"
-msgstr "_Odrzuć…"
+msgid "_Discard"
+msgstr "_Odrzuć"
 
-msgid "_Save…"
-msgstr "_Zapisz…"
+msgid "_Save"
+msgstr "_Zapisz"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Nowe okno"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Zapisz"
+msgid "_Discard Changes"
+msgstr "_Odrzuć zmiany"
 
-msgid "_Discard Changes…"
-msgstr "_Odrzuć zmiany…"
+msgid "_Find/Replace"
+msgstr "Z_najdź/zastąp"
 
-msgid "_Find/Replace…"
-msgstr "Z_najdź/zastąp…"
-
-msgid "_Print…"
-msgstr "Wy_drukuj…"
+msgid "_Print"
+msgstr "Wy_drukuj"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -705,9 +702,6 @@ msgstr "_Anuluj"
 
 msgid "_Clear All"
 msgstr "Wy_czyść wszystko"
-
-msgid "_Discard"
-msgstr "_Odrzuć"
 
 msgid "_Discard All"
 msgstr "_Odrzuć wszystkie"
