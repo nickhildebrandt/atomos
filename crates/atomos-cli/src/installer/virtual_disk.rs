@@ -422,12 +422,12 @@ mod tests {
     fn lab(at: &Path, pools: &str) {
         std::fs::write(
             at.join("atomos.project.yaml"),
-            "name: lab\nproprietary: false\nsites:\n  - name: berlin\n    timezone: \
+            "name: lab\nproprietary: false\nretention:\n  security_evidence: 90d\nsites:\n  - name: berlin\n    timezone: \
              Europe/Berlin\n    people: 4\nmachines:\n  - name: runner\n    instances: one\n  - name: desk\n    \
              instances: one\n",
         )
         .expect("a project");
-        let chosen = "keyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: \
+        let chosen = "keyboard: us\nlocale: C.UTF-8\nsleep: \
                       allowed\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n";
         std::fs::write(
             at.join("runner.atomos.yaml"),
