@@ -37,7 +37,10 @@
 //!   whatever was set before -- and [`Action::Disarm`] stops it; an expiry
 //!   is [`Event::Expired`] -- the watch's [`Timer::Echo`] as
 //!   [`Event::EchoDue`], with how long nothing was received
-//!   (`PPPIOCGIDLE`).
+//!   (`PPPIOCGIDLE`, atomos-syscall's `ppp::get_idle`).
+//! - The kernel's side of the session -- the `PPPoX` socket, `/dev/ppp`'s
+//!   channel and unit -- is atomos-syscall's `ppp` and
+//!   `net::SocketAddrPppoe`.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

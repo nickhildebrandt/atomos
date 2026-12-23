@@ -34,6 +34,7 @@ mod layout;
 pub(crate) mod lookup;
 mod pages;
 mod ports;
+pub(crate) mod ppp;
 mod provider;
 mod ssh;
 mod standing;

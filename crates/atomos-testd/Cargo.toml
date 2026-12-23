@@ -52,7 +52,10 @@ atomos-secret = { workspace = true }
 # of its choosing and see what the machine answers on the wire, waited for
 # by `poll` -- which it has no type for either; and the process the
 # ingress program's runs are made in, stopped and continued by `SIGSTOP`
-# and `SIGCONT` (`xdp-verdicts`), which the standard library cannot send.
+# and `SIGCONT` (`xdp-verdicts`), which the standard library cannot send;
+# the DHCP server a breaker runs, bound to its network's card
+# (`SO_BINDTODEVICE`) and sending to the broadcast address; and the kernel's
+# PPP a QEMU test has it drive (`attach-ppp`, roadmap M21.7).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The world file the prober is handed and the line the claims are written
@@ -71,10 +74,6 @@ hex = { workspace = true }
 # nowhere else (decision 0074) -- and the certificates it judges: the
 # audit's (`ci/cryptography-dependents.tsv`).
 openssl = { workspace = true }
-# The DHCP server a breaker runs, bound to its network's device
-# (`SO_BINDTODEVICE`), which atomos-syscall has no call for yet (roadmap
-# M21.7): `bind_device`, behind the crate's `all` feature (decision 0090).
-socket2 = { workspace = true, features = ["all"] }
 # The handshake's refusals, each a type of its own (§5d).
 thiserror = { workspace = true }
 

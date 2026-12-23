@@ -226,6 +226,20 @@ mod tests {
             // logind's switch asks polkit, which no image ships until polkit
             // 128 ships (roadmap M22.15, decision 0244).
             "vt_activate",
+            // the Network Manager's calls (roadmap M21.7, decision 0125's
+            // amendment of 2026-12-23): `send(2)` on a packet socket bound
+            // to its card, a socket bound to a card by its name, and the
+            // kernel's PPP -- a PPPoE channel's index, the ioctls of an int
+            // given (attaching the channel, connecting it to its unit, the
+            // MRU), a unit made, a network protocol's mode, the idle times.
+            // The socket filter's attach is the one above, none besides.
+            "send",
+            "bind_to_device",
+            "PPPIOCGCHAN",
+            "PPPIOCATTCHAN, PPPIOCCONNECT and PPPIOCSMRU",
+            "PPPIOCNEWUNIT",
+            "PPPIOCSNPMODE",
+            "PPPIOCGIDLE64",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

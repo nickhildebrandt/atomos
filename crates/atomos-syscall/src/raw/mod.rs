@@ -37,7 +37,8 @@
 //!   kernel's layout for one made through `syscall(2)` or for an `ioctl`
 //!   whose structure glibc does not declare (DRM's, declared in `raw::drm`
 //!   field for field and held to the kernel's header by `drm`'s tests;
-//!   udmabuf's, in `raw::dmabuf`, held by `dmabuf`'s) --
+//!   udmabuf's, in `raw::dmabuf`, held by `dmabuf`'s; PPP's `npioctl` and
+//!   `ppp_idle64`, in `raw::ppp`, held by `ppp`'s) --
 //!   borrowed for the call; one the kernel only writes starts all zero,
 //!   which is a valid value of every such type here (integers and arrays of
 //!   them), and is read only after the call succeeded.
@@ -139,6 +140,7 @@ pub(crate) mod landlock;
 pub(crate) mod mount;
 pub(crate) mod net;
 pub(crate) mod pam;
+pub(crate) mod ppp;
 pub(crate) mod process;
 pub(crate) mod pseudo_terminal;
 pub(crate) mod random;

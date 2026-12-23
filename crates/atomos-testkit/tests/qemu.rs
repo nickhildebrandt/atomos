@@ -76,6 +76,11 @@ mod setup_try;
 #[path = "qemu/admission.rs"]
 mod admission;
 
+// The kernel's PPP driven through atomos-syscall, as root in a guest whose
+// kernel has it (roadmap M21.7): a seam of its own.
+#[path = "qemu/ppp.rs"]
+mod ppp;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -138,9 +143,10 @@ const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 /// with what it needs and the kernel's hash for programs, which find the
 /// slot and read it, and the system's own two; FAT and the character sets
 /// Debian's kernel mounts it with by default, for the guest that writes an
-/// ESP through a mount of its own; and efivarfs, through which that guest
-/// writes and reads the firmware's variables.
-const MODULES: [&str; 25] = [
+/// ESP through a mount of its own; efivarfs, through which that guest
+/// writes and reads the firmware's variables; a measured run's share's; and
+/// PPP's, for the guest that drives it ([`ppp::FOR_PPP`]).
+const MODULES: [&str; 29] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -166,6 +172,10 @@ const MODULES: [&str; 25] = [
     "fs/mbcache.ko.xz",
     "lib/crc16.ko.xz",
     "fs/ext4/ext4.ko.xz",
+    "drivers/net/slip/slhc.ko.xz",
+    "drivers/net/ppp/ppp_generic.ko.xz",
+    "drivers/net/ppp/pppox.ko.xz",
+    "drivers/net/ppp/pppoe.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index

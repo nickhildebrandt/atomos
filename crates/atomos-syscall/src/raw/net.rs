@@ -109,6 +109,13 @@ pub(crate) fn sendto(socket: BorrowedFd<'_>, data: &[u8], address: &[u8]) -> Res
     })
 }
 
+/// `send(2)`, with no flags: to whatever the socket is connected or bound
+/// to.
+pub(crate) fn send(socket: BorrowedFd<'_>, data: &[u8]) -> Result<usize, Errno> {
+    // SAFETY: SC-2; the data is a slice the call reads and its length.
+    counted(unsafe { libc::send(socket.as_raw_fd(), data.as_ptr().cast(), data.len(), 0) })
+}
+
 /// `recvfrom(2)`, and the sender's address where `address` is given: how
 /// many bytes came, which may be more than the buffer with `MSG_TRUNC`,
 /// and the address's length.
@@ -229,7 +236,8 @@ pub(crate) fn recvmsg(
     ))
 }
 
-/// `setsockopt(SO_ATTACH_FILTER)` of `program`, a classic BPF program.
+/// `setsockopt(SO_ATTACH_FILTER)` of `program`, a classic BPF program
+/// whose every instruction is one `net::filter::Instruction` makes.
 pub(crate) fn attach_filter(
     socket: BorrowedFd<'_>,
     program: &[libc::sock_filter],
@@ -268,8 +276,9 @@ pub(crate) fn attach_filter(
 pub(crate) unsafe trait OptionValue: Zeroable {}
 
 // SAFETY: SC-4 -- `int`, the type of SO_REUSEADDR, SO_REUSEPORT,
-// IPV6_V6ONLY, SO_DOMAIN, IP_MULTICAST_TTL, IPV6_MULTICAST_IF and
-// IPV6_MULTICAST_HOPS, the options `net::sockopt` reads and sets as one.
+// SO_BROADCAST, IPV6_V6ONLY, SO_DOMAIN, IP_MULTICAST_TTL, IPV6_MULTICAST_IF
+// and IPV6_MULTICAST_HOPS, the options `net::sockopt` reads and sets as
+// one, and of SO_LOCK_FILTER, which `net::filter` sets.
 unsafe impl OptionValue for libc::c_int {}
 // SAFETY: SC-4 -- `struct timeval`, the type of SO_RCVTIMEO and
 // SO_SNDTIMEO.
@@ -302,6 +311,26 @@ pub(crate) fn setsockopt<T: OptionValue>(
             level,
             name,
             std::ptr::from_ref(value).cast(),
+            length,
+        )
+    })
+    .map(drop)
+}
+
+/// `setsockopt(SO_BINDTODEVICE)` of a network card's name, its bytes
+/// without a NUL; none for no card.
+pub(crate) fn bind_to_device(socket: BorrowedFd<'_>, name: &[u8]) -> Result<(), Errno> {
+    let length = length(name)?;
+    // SAFETY: SC-2; SC-4 -- `SO_BINDTODEVICE` is defined with a card's name,
+    // bytes of the length it is told, which the kernel copies -- never more
+    // than that length, and never more than 15 of them -- and only reads;
+    // the bytes are borrowed for the call.
+    checked(unsafe {
+        libc::setsockopt(
+            socket.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_BINDTODEVICE,
+            name.as_ptr().cast(),
             length,
         )
     })

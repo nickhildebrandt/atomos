@@ -270,6 +270,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
                 probe::clock::counting(std::path::Path::new(probe::clock::PORT)),
             ),
         ),
+        // The kernel's PPP driven as a PPPoE client drives it, every
+        // refusal on the way, in a QEMU test's guest (roadmap M21.7).
+        Some("attach-ppp") => probe::ppp::attach_ppp(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
@@ -731,6 +734,7 @@ mod tests {
             "watch-segments",
             "flood-syns",
             "flood-discoveries",
+            "attach-ppp",
             "xdp-stopped",
         ] {
             assert_eq!(
