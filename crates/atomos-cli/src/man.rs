@@ -62,8 +62,9 @@ pub fn pages(grammar: &Command, version: &str, date: &str) -> BTreeMap<String, V
         .collect()
 }
 
-/// The sections after `clap_mangen`'s: the exit status on the top page, and
-/// on every page the pages to read on.
+/// The sections after `clap_mangen`'s: the exit status on the top page, on
+/// a command's page its examples (`crate::examples`), as man-pages(7)
+/// orders them, and on every page the pages to read on.
 fn closing(words: &[String], command: &Command) -> Roff {
     let mut extra = Roff::new();
     if words.len() == 1 {
@@ -72,6 +73,23 @@ fn closing(words: &[String], command: &Command) -> Roff {
             extra.control("TP", []);
             extra.text([bold(status)]);
             extra.text([roman(meaning)]);
+        }
+    }
+    let examples = crate::examples::of(words);
+    if !examples.is_empty() {
+        extra.control("SH", ["EXAMPLES"]);
+        for (index, example) in examples.iter().enumerate() {
+            // A paragraph between two examples; the section's heading
+            // begins the first, as mandoc's lint asks.
+            if index > 0 {
+                extra.control("PP", []);
+            }
+            extra.text([roman(example.does)]);
+            extra.control("RS", ["4"]);
+            extra.control("nf", []);
+            extra.text([bold(format!("$ {}", example.line))]);
+            extra.control("fi", []);
+            extra.control("RE", []);
         }
     }
     extra.control("SH", ["SEE ALSO"]);
