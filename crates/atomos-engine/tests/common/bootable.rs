@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A bootable image and the UKI delivery makes of it, as the delivery's
+//! tests build them: a kernel, its configuration, the stub, the boot loader,
+//! the two drivers and the microcode in an image; the UKI of both halves of
+//! delivery; and the newc archive of its initrd, read back entry by entry.
+
+use atomos_engine::deliver::{self, Kernel};
+use atomos_modulekit::rootfs::Rootfs;
+
+/// A kernel configuration with everything this system needs in it.
+pub(crate) const CAPABLE: &str = "CONFIG_SQUASHFS=m\n\
+                       CONFIG_OVERLAY_FS=m\n\
+                       CONFIG_SQUASHFS_ZSTD=y\n\
+                       # CONFIG_SOMETHING_ELSE is not set\n";
+
+pub(crate) const VERSION: &str = "6.12.0-atomos-amd64";
+
+/// The kernel, as the delivery step takes it out of an image.
+pub(crate) fn kernel() -> Kernel {
+    Kernel {
+        version: VERSION.to_owned(),
+        image: b"a kernel".to_vec(),
+    }
+}
+
+/// Both halves of delivery, one after the other, as a build does them: the
+/// UKI of a machine whose system `squashfs` is in its slot.
+pub(crate) fn uki(
+    image: &Rootfs,
+    squashfs: &[u8],
+    virtual_machine: bool,
+) -> Result<Vec<u8>, deliver::Error> {
+    uki_of(image, squashfs, virtual_machine, "the world\n")
+}
+
+/// The same, for a machine that expects `world` of the world beyond it.
+pub(crate) fn uki_of(
+    image: &Rootfs,
+    squashfs: &[u8],
+    virtual_machine: bool,
+    world: &str,
+) -> Result<Vec<u8>, deliver::Error> {
+    let named = held(squashfs).verity.cmdline();
+    let ingredients = deliver::ingredients(image, &kernel(), &super::init(), true)?;
+    deliver::bootable(
+        ingredients,
+        &kernel(),
+        &super::init(),
+        Some(b"a rescue shell"),
+        (virtual_machine, named.as_str()),
+        deliver::Testable {
+            claims: "the claims\n",
+            networks: "the networks\n",
+            world,
+            breakers: "the breakers\n",
+        },
+        super::policy_key(),
+    )
+}
+
+/// The verity partition of `system`, padded to whole blocks, as a build
+/// holds the system image to one.
+pub(crate) fn held(system: &[u8]) -> atomos_image::verity::Written {
+    let mut image = system.to_vec();
+    image.resize(image.len().next_multiple_of(atomos_image::verity::BLOCK), 0);
+    atomos_image::verity::write(&image, [9; 32], [0; 16]).expect("whole blocks")
+}
+
+/// An image with a kernel in it, its configuration beside it, the stub, the
+/// two drivers and an os-release.
+pub(crate) fn bootable(settings: &str) -> Rootfs {
+    let mut image = Rootfs::new();
+    image
+        .write(&format!("/boot/vmlinuz-{VERSION}"), b"a kernel", 0o644)
+        .expect("a kernel");
+    image
+        .write(
+            &format!("/boot/config-{VERSION}"),
+            settings.as_bytes(),
+            0o644,
+        )
+        .expect("its configuration");
+    image
+        .write(
+            "/usr/lib/systemd/boot/efi/linuxx64.efi.stub",
+            &super::stub(),
+            0o644,
+        )
+        .expect("the stub");
+    image
+        .write(
+            "/usr/lib/systemd/boot/efi/systemd-bootx64.efi",
+            b"MZ, systemd-boot",
+            0o644,
+        )
+        .expect("the boot loader");
+    image
+        .write("/usr/lib/os-release", b"IMAGE_ID=gw\n", 0o644)
+        .expect("what it says it is");
+
+    for (driver, where_it_lives) in [
+        ("squashfs", "kernel/fs/squashfs"),
+        ("overlay", "kernel/fs/overlayfs"),
+    ] {
+        image
+            .write(
+                &format!("/usr/lib/modules/{VERSION}/{where_it_lives}/{driver}.ko.xz"),
+                driver.as_bytes(),
+                0o644,
+            )
+            .expect("a driver");
+    }
+
+    // The microcode both packages ship, in the shape Debian ships it: one file
+    // per processor signature for Intel, one container per family for AMD, and
+    // a README beside them that is not microcode.
+    for (path, contents) in [
+        ("/usr/lib/firmware/intel-ucode/06-8e-0a", "intel-a|"),
+        ("/usr/lib/firmware/intel-ucode/06-9e-0d", "intel-b|"),
+        (
+            "/usr/lib/firmware/amd-ucode/microcode_amd_fam17h.bin",
+            "amd-17|",
+        ),
+        (
+            "/usr/lib/firmware/amd-ucode/microcode_amd_fam19h.bin",
+            "amd-19|",
+        ),
+        ("/usr/lib/firmware/amd-ucode/README", "not microcode"),
+    ] {
+        image
+            .write(path, contents.as_bytes(), 0o644)
+            .expect("microcode");
+    }
+    image
+}
+
+/// Where a named file's bytes are in an uncompressed newc archive, and its name
+/// position among the entries.
+pub(crate) fn entries_of(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
+    moded_entries_of(archive)
+        .into_iter()
+        .map(|(name, _, bytes)| (name, bytes))
+        .collect()
+}
+
+/// Every entry of an uncompressed newc archive, read as the format's
+/// specification lays one out (`cpio(5)`, "New ASCII Format"): its name, its
+/// mode -- the type's bits and the permissions -- and its bytes.
+pub(crate) fn moded_entries_of(archive: &[u8]) -> Vec<(String, u32, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at + 110 <= archive.len() && &archive[at..at + 6] == b"070701" {
+        let field = |index: usize| {
+            let start = at + 6 + index * 8;
+            usize::from_str_radix(
+                std::str::from_utf8(&archive[start..start + 8]).expect("hex"),
+                16,
+            )
+            .expect("a number")
+        };
+        let (mode, size, name_size) = (field(1), field(6), field(11));
+        let name_at = at + 110;
+        let name = String::from_utf8_lossy(&archive[name_at..name_at + name_size - 1]).into_owned();
+        let data_at = (name_at + name_size).div_ceil(4) * 4;
+        if name == "TRAILER!!!" {
+            break;
+        }
+        out.push((
+            name,
+            u32::try_from(mode).expect("a mode"),
+            archive[data_at..data_at + size].to_vec(),
+        ));
+        at = (data_at + size).div_ceil(4) * 4;
+    }
+    out
+}
+
+/// The initrd section's bytes, out of an assembled image: the archive starts
+/// with the newc magic, and it is the only thing in the file that does.
+pub(crate) fn initrd_of(uki: &[u8]) -> &[u8] {
+    let start = uki
+        .windows(6)
+        .position(|window| window == b"070701")
+        .expect("an archive in the image");
+    &uki[start..]
+}

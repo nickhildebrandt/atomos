@@ -198,7 +198,8 @@ impl Machine {
     }
 
     /// How its processors are given it: the accelerator, and the processor
-    /// with a hypervisor's flag off where it is a bench.
+    /// with a hypervisor's flag off where it is a bench, and each extension
+    /// withheld off.
     fn processor(&self) -> Vec<String> {
         let bench = match self.identity {
             Identity::Bench { .. } => ",hypervisor=off",
@@ -216,8 +217,14 @@ impl Machine {
                 "max",
             ),
         };
+        let mut model = format!("{processor}{bench}");
+        for extension in &self.withheld {
+            model.push(',');
+            model.push_str(extension.feature());
+            model.push_str("=off");
+        }
         let mut told: Vec<String> = accelerator.iter().map(|&word| word.to_owned()).collect();
-        told.extend(["-cpu".to_owned(), format!("{processor}{bench}")]);
+        told.extend(["-cpu".to_owned(), model]);
         told
     }
 

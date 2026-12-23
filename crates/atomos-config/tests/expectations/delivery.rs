@@ -28,7 +28,8 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
                 "target:root/verified",
                 "target:root/hash",
                 "target:root/parity",
-                "target:root/slot"
+                "target:root/slot",
+                "target:root/hash_driver"
             ],
             "{source}"
         );
@@ -71,6 +72,19 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
             "{breaks}"
         );
         assert!(mends.starts_with("umount "), "{mends}");
+        // The kernel's list of its implementations, bound over by a copy
+        // with a better one of the command line's hash than dm-verity took.
+        let (breaks, mends) = breaker("target:root/hash_driver");
+        assert!(breaks.starts_with("line=$(cat /proc/cmdline)"), "{breaks}");
+        assert!(
+            breaks.contains("algorithm=$(option hash) && { cat /proc/crypto; printf 'name ")
+                && breaks.ends_with(
+                    "> /run/atomos-broken-crypto && \
+                     mount --bind /run/atomos-broken-crypto /proc/crypto"
+                ),
+            "{breaks}"
+        );
+        assert_eq!(mends, "umount /proc/crypto && rm /run/atomos-broken-crypto");
         for id in ["target:root/verified", "target:root/parity"] {
             let claim = claims.iter().find(|claim| claim.id == id).expect("claimed");
             assert!(
@@ -153,6 +167,169 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
             claim.id
         );
     }
+}
+
+/// What a kernel lists of its implementations in `/proc/crypto`, in part:
+/// Debian's 6.12 on a processor with SHA-NI -- the generic driver built in,
+/// `sha256_ssse3`'s -- and beside them what no hash of the processor's is:
+/// an offload engine's asynchronous driver of a higher priority (AMD's
+/// CCP), an internal one, one not yet tested, and another hash's.
+const CRYPTO: &str = "\
+name         : sha256
+driver       : sha256-generic
+module       : kernel
+priority     : 100
+refcnt       : 1
+selftest     : passed
+internal     : no
+type         : shash
+blocksize    : 64
+digestsize   : 32
+
+name         : sha256
+driver       : sha256-ni
+module       : sha256_ssse3
+priority     : 250
+refcnt       : 2
+selftest     : passed
+internal     : no
+type         : shash
+blocksize    : 64
+digestsize   : 32
+
+name         : sha256
+driver       : sha256-avx2
+module       : sha256_ssse3
+priority     : 170
+refcnt       : 1
+selftest     : passed
+internal     : no
+type         : shash
+blocksize    : 64
+digestsize   : 32
+
+name         : sha256
+driver       : sha256-ccp
+module       : ccp_crypto
+priority     : 300
+refcnt       : 1
+selftest     : passed
+internal     : no
+type         : ahash
+async        : yes
+blocksize    : 64
+digestsize   : 32
+
+name         : sha256
+driver       : sha256-internal
+module       : kernel
+priority     : 400
+refcnt       : 1
+selftest     : passed
+internal     : yes
+type         : shash
+blocksize    : 64
+digestsize   : 32
+
+name         : sha256
+driver       : sha256-untested
+module       : kernel
+priority     : 500
+refcnt       : 1
+selftest     : unknown
+internal     : no
+type         : shash
+blocksize    : 64
+digestsize   : 32
+
+name         : sha512
+driver       : sha512-avx2
+module       : sha512_ssse3
+priority     : 170
+refcnt       : 1
+selftest     : passed
+internal     : no
+type         : shash
+blocksize    : 128
+digestsize   : 64
+
+";
+
+#[test]
+#[ignore = "an oracle: needs bash, sed, awk and head, and the mechanism stage runs it"]
+fn the_hash_driver_claim_holds_where_dm_verity_took_the_processor_s_best() {
+    // The claim's own script, run against what a kernel lists and says --
+    // the command line, `/proc/crypto` and the journal's kernel lines each
+    // a file of the test's own in their place: it holds where dm-verity
+    // took SHA-NI's driver, the best of the processor's, whatever an
+    // offload engine, an internal or an untested driver claims; it fails
+    // where dm-verity took the generic one, as it did before roadmap
+    // M15.87, and where the breaker's copy lists a better one.
+    let claims = of_the_root("");
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "target:root/hash_driver")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command");
+    };
+    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+        panic!("broken by commands");
+    };
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-config-hash-driver-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let file = |name: &str, text: &str| {
+        let path = directory.path().join(name);
+        std::fs::write(&path, text).expect("written");
+        path.display().to_string()
+    };
+    let cmdline = file(
+        "cmdline",
+        "roothash=3f0c systemd.verity_root_options=superblock=false,format=1,hash=sha256,\
+         data-block-size=4096,hash-block-size=4096,data-blocks=60251,hash-offset=4096 \
+         console=ttyS0\n",
+    );
+    let crypto = file("crypto", CRYPTO);
+    // The kernel's lines, read by the test daemon's verb the script names.
+    let journal = atomos_config::expectations::reading::read(
+        "--dmesg --boot --output=cat '--grep=^device-mapper: verity: '",
+    );
+    assert!(argv[2].contains(&journal), "{}", argv[2]);
+    let holds = |taken: &str, listed: &str| {
+        let said = file(
+            "said",
+            &format!("device-mapper: verity: sha256 using {taken}\n"),
+        );
+        let script = argv[2]
+            .replace(&journal, &format!("cat {said}"))
+            .replace("/proc/cmdline", &cmdline)
+            .replace("/proc/crypto", listed);
+        atomos_testkit::run::command("bash")
+            .args(["-c", &script])
+            .status()
+            .expect("bash runs")
+            .success()
+    };
+    assert!(holds("shash \"sha256-ni\"", &crypto));
+    assert!(!holds("shash \"sha256-generic\"", &crypto));
+    assert!(!holds("shash \"sha256-avx2\"", &crypto));
+    // The breaker's copy, written where the test says rather than over
+    // the kernel's list.
+    let broken = directory.path().join("broken").display().to_string();
+    let copied = breaks
+        .strip_suffix(" && mount --bind /run/atomos-broken-crypto /proc/crypto")
+        .expect("the copy bound over the kernel's list")
+        .replace("/run/atomos-broken-crypto", &broken)
+        .replace("/proc/cmdline", &cmdline)
+        .replace("/proc/crypto", &crypto);
+    let made = atomos_testkit::run::command("bash")
+        .args(["-c", &copied])
+        .status()
+        .expect("bash runs");
+    assert!(made.success(), "{copied}");
+    assert!(!holds("shash \"sha256-ni\"", &broken));
 }
 
 #[test]
