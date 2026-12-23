@@ -5,7 +5,7 @@
 # every setting of the profile in force that the hardware did not take as
 # written. Anyone may read; root and the user in front of the machine's
 # first seat may change the profile and hold one.
-interface org.atomos.Power
+interface de.ts13.atomos.Power
 
 # A program's hold of a profile, as long as its call lasts; its holder's
 # user is not told, as anyone may read the state.

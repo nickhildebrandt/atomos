@@ -181,7 +181,7 @@ fn run() -> Result<Infallible, Error> {
     let mut bus = Connection::open(&address, CALL)?;
     for name in NAMES {
         if bus.request_name(name, DO_NOT_QUEUE, CALL)? != PRIMARY {
-            return Err(Error::Taken(name));
+            return Err(Error::Taken(name.word()));
         }
     }
     // The bus's word of each change first, then who owns the name now: a

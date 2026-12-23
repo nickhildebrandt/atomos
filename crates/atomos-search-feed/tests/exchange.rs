@@ -49,9 +49,9 @@ fn called(
 
 #[test]
 fn the_interface_describes_its_method_and_every_refusal() {
-    assert_eq!(INTERFACE, "org.atomos.SearchFeed");
+    assert_eq!(INTERFACE, "de.ts13.atomos.SearchFeed");
     assert_eq!(GRANT, format!("{INTERFACE}.Grant"));
-    assert!(DESCRIPTION.contains("interface org.atomos.SearchFeed\n"));
+    assert!(DESCRIPTION.contains("interface de.ts13.atomos.SearchFeed\n"));
     assert!(DESCRIPTION.contains("method Grant() -> (datasets: []string)\n"));
     for refusal in [
         Refusal::NoHome { passed: 0 },
@@ -70,7 +70,9 @@ fn the_interface_describes_its_method_and_every_refusal() {
         Refusal::Kernel(atomos_syscall_process::Errno::PERM),
     ] {
         let word = refusal.word();
-        let member = word.strip_prefix("org.atomos.SearchFeed.").expect(&word);
+        let member = word
+            .strip_prefix("de.ts13.atomos.SearchFeed.")
+            .expect(&word);
         assert!(
             DESCRIPTION.contains(&format!("error {member} (")),
             "{member}"
@@ -81,7 +83,7 @@ fn the_interface_describes_its_method_and_every_refusal() {
 #[test]
 #[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/org.atomos.SearchFeed.varlink");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.SearchFeed.varlink");
     let output = Run::new("varlinkctl")
         .args(["validate-idl", path.to_str().expect("a path")])
         .timeout(Timeout::Answer)
@@ -111,7 +113,7 @@ fn the_service_says_what_it_is_and_refuses_what_it_does_not_answer() {
     assert_eq!(info["version"], atomos_version::STATED);
     assert_eq!(
         info["interfaces"],
-        json!(["org.varlink.service", "org.atomos.SearchFeed"])
+        json!(["org.varlink.service", "de.ts13.atomos.SearchFeed"])
     );
     let (error, described) = asked(
         "org.varlink.service.GetInterfaceDescription",
@@ -120,11 +122,11 @@ fn the_service_says_what_it_is_and_refuses_what_it_does_not_answer() {
     assert_eq!(error, None);
     assert_eq!(described["description"], DESCRIPTION);
     // A method the interface does not declare ends the connection.
-    let (error, _) = asked("org.atomos.SearchFeed.Watch", json!({}));
+    let (error, _) = asked("de.ts13.atomos.SearchFeed.Watch", json!({}));
     assert_eq!(error.as_deref(), Some("org.varlink.service.MethodNotFound"));
     let ended = served.join().expect("served").expect_err("not answered");
     assert!(
-        matches!(&ended, Error::Called { method } if method == "org.atomos.SearchFeed.Watch"),
+        matches!(&ended, Error::Called { method } if method == "de.ts13.atomos.SearchFeed.Watch"),
         "{ended:?}"
     );
     // So does an interface it does not serve.
@@ -359,4 +361,21 @@ fn a_connection_whose_process_ended_before_it_was_taken_is_judged_as_its_user_s(
         matches!(&ended, Error::Refused(Refusal::NoHome { passed: 0 })),
         "{ended:?}"
     );
+}
+
+/// Verifies: REQ-NAMESPACE-6. Technique: partition, the interface's name,
+/// its errors and its socket. Oracle: specification, decision 0319's
+/// names.
+#[test]
+fn every_interface_atomos_serves_is_named_within_its_namespace_at_its_socket() {
+    assert_eq!(
+        atomos_search_feed::DEFINITION.name(),
+        "de.ts13.atomos.SearchFeed"
+    );
+    assert_eq!(atomos_search_feed::INTERFACE, "de.ts13.atomos.SearchFeed");
+    assert_eq!(
+        atomos_search_feed::SOCKET,
+        "/run/atomos-search-feed/de.ts13.atomos.SearchFeed"
+    );
+    assert_eq!(atomos_search_feed::GRANT, "de.ts13.atomos.SearchFeed.Grant");
 }

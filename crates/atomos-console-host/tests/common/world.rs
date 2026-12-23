@@ -122,7 +122,7 @@ impl World {
         // Served once the name has an owner.
         let started = std::time::Instant::now();
         while client
-            .name_owner(interface::NAME, PATIENCE)
+            .name_owner(interface::NAME.word(), PATIENCE)
             .expect("asked")
             .is_none()
         {
@@ -149,7 +149,7 @@ impl World {
     ) -> Result<Message, connection::Error> {
         let call = Message::method_call(interface::PATH, member)
             .and_then(|call| call.with_interface(interface::INTERFACE))
-            .and_then(|call| call.with_destination(interface::NAME))
+            .and_then(|call| call.with_destination(interface::NAME.word()))
             .and_then(|call| call.with_body(body))
             .expect("a call");
         self.client.call(&call, PATIENCE)

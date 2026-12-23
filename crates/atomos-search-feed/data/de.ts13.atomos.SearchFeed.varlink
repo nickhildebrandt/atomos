@@ -3,7 +3,7 @@
 # atomos made, ZFS's <pool>/atomos-homes/<name> -- and each child dataset
 # of it mounted beneath it that is the person's, its events passed on and
 # never the group itself.
-interface org.atomos.SearchFeed
+interface de.ts13.atomos.SearchFeed
 
 # The home, passed as the call's one descriptor, granted a feed: the reply
 # names the file systems beneath the home that are marked with it, each by

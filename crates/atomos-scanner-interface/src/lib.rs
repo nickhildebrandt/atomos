@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Document Scanner's client of the scan service (decision 0224):
-//! `org.atomos.Scanner` on the wire, apart from the model, which holds the
+//! `de.ts13.atomos.Scanner` on the wire, apart from the model, which holds the
 //! records alone (rulebook R3.1), as the Clocks' interface stands apart
 //! from theirs.
 //!

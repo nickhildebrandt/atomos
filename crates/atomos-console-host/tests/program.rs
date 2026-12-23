@@ -73,7 +73,7 @@ fn a_session_that_ends_while_it_starts_ends_it_normally() {
     // which never comes; the session ends meanwhile.
     let started = std::time::Instant::now();
     while client
-        .name_owner(interface::NAME, Timeout::Answer.duration())
+        .name_owner(interface::NAME.word(), Timeout::Answer.duration())
         .expect("asked")
         .is_none()
     {
@@ -112,7 +112,7 @@ fn it_serves_until_the_bus_ends() {
         .expect("started");
     let started = std::time::Instant::now();
     while client
-        .name_owner(interface::NAME, Timeout::Answer.duration())
+        .name_owner(interface::NAME.word(), Timeout::Answer.duration())
         .expect("asked")
         .is_none()
     {

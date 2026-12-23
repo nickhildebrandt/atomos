@@ -2,7 +2,7 @@
 
 //! Bluetooth, hosted (decision 0226, roadmap M22.19): the session's one
 //! client of BlueZ and its one pairing agent, `atomos-bluetooth`'s, served
-//! to Settings and the shell over Varlink (`org.atomos.Bluetooth`) on a
+//! to Settings and the shell over Varlink (`de.ts13.atomos.Bluetooth`) on a
 //! socket in the person's runtime directory, [`SOCKET`] -- the daemon's
 //! own directory there, the person's alone.
 //!
@@ -40,7 +40,10 @@ use atomos_syscall::event::PollFlags;
 use crate::program::say;
 
 /// The socket, under the person's runtime directory.
-pub const SOCKET: &str = "atomos-settingsd/org.atomos.Bluetooth";
+pub const SOCKET: &str = concat!(
+    "atomos-settingsd/",
+    atomos_namespace::reverse_domain!("Bluetooth")
+);
 
 /// How long the rounds rest after one whose client failed.
 pub const REST: Duration = Duration::from_secs(5);
@@ -101,7 +104,11 @@ impl Hosted {
                 say(
                     journal,
                     Priority::Info,
-                    format_args!("serving org.atomos.Bluetooth at {}", place.socket.display()),
+                    format_args!(
+                        "serving {} at {}",
+                        atomos_bluetooth::service::INTERFACE,
+                        place.socket.display()
+                    ),
                 );
                 Some(hosted)
             }

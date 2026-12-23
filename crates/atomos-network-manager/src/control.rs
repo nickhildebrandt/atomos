@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The interface `org.atomos.NetworkManager` (research
+//! The interface `de.ts13.atomos.NetworkManager` (research
 //! atomos-network-manager, section 4.7; its description is
-//! `data/org.atomos.NetworkManager.varlink`), and the one reader of what
+//! `data/de.ts13.atomos.NetworkManager.varlink`), and the one reader of what
 //! reaches the reconciler on it: [`read`].
 //!
 //! **The one place a compromised agent meets the privileged process.**
@@ -27,17 +27,28 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_network_plan::{InterfaceName, Prefix};
 use atomos_varlink::message::{self, Call, Message};
-use atomos_varlink::service::{self, Failure};
+use atomos_varlink::service::{self, Failure, Interface};
 use serde_json::{Map, Value};
 
 use crate::intended::{Hardware, Lease, LeaseRoute, Served};
 use crate::model::{Key, Kind};
 
+/// The interface: its name, atomos's own (decision 0319), and its
+/// description, which declares it.
+pub const DEFINITION: Interface = Interface::new(
+    atomos_namespace::name!("NetworkManager"),
+    include_str!(concat!(
+        "../data/",
+        atomos_namespace::reverse_domain!("NetworkManager"),
+        ".varlink"
+    )),
+);
+
 /// The interface's name.
-pub const INTERFACE: &str = "org.atomos.NetworkManager";
+pub const INTERFACE: &str = DEFINITION.name().word();
 
 /// Its description.
-pub const DESCRIPTION: &str = include_str!("../data/org.atomos.NetworkManager.varlink");
+pub const DESCRIPTION: &str = DEFINITION.description();
 
 /// The longest message the reconciler reads, NUL not counted.
 pub const LONGEST: usize = 16 * 1024;
@@ -52,13 +63,14 @@ pub const CAUSE: usize = 256;
 pub const KEY: usize = 256;
 
 /// The error a subscriber that fell behind is sent.
-pub const RESYNC_REQUIRED: &str = "org.atomos.NetworkManager.ResyncRequired";
+pub const RESYNC_REQUIRED: &str =
+    atomos_namespace::reverse_domain!("NetworkManager", "ResyncRequired");
 
 /// The error a request that cannot be made as asked is answered with.
-pub const REFUSED: &str = "org.atomos.NetworkManager.Refused";
+pub const REFUSED: &str = atomos_namespace::reverse_domain!("NetworkManager", "Refused");
 
 /// The error a caller over its limit is answered with.
-pub const TOO_MANY: &str = "org.atomos.NetworkManager.TooMany";
+pub const TOO_MANY: &str = atomos_namespace::reverse_domain!("NetworkManager", "TooMany");
 
 /// A fact an agent learnt (layer F).
 #[derive(Debug, Clone, PartialEq, Eq)]

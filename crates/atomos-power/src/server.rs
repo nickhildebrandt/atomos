@@ -40,7 +40,7 @@ use atomos_varlink::message::{Message, Reply};
 use atomos_varlink::service::{Failure, Info};
 use serde_json::Map;
 
-use crate::interface::{self, Called, DESCRIPTION, INTERFACE, LONGEST, Request, State, refusal};
+use crate::interface::{self, Called, DEFINITION, LONGEST, Request, State, refusal};
 use crate::policy::{Hold, Policy};
 use crate::seat::Seat;
 
@@ -97,7 +97,7 @@ fn info() -> Info {
         product: "atomos-power".to_owned(),
         version: atomos_version::STATED.to_owned(),
         url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-        interfaces: vec![(INTERFACE.to_owned(), DESCRIPTION.to_owned())],
+        interfaces: vec![DEFINITION],
     }
 }
 

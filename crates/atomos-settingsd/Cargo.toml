@@ -27,6 +27,9 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # The journal's priorities, and systemd told the daemon is ready.
 atomos-journal = { workspace = true }
+# The power service's interface and socket, named from atomos's namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # The kernel's wait, timer and the person the daemon runs as (decision
 # 0125).
 atomos-syscall = { workspace = true }
@@ -47,7 +50,7 @@ wayland-client = { workspace = true }
 
 [dev-dependencies]
 # The power service's own code (decision 0202): its replies, which the
-# daemon's reader of org.atomos.Power is held to, and the service itself
+# daemon's reader of de.ts13.atomos.Power is held to, and the service itself
 # run on a test's machine -- the contract, in no build of the daemon.
 atomos-power = { workspace = true }
 # Every wait of a test bounded by its category (§7, §5d rule 35).
