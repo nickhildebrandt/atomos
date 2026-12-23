@@ -1,6 +1,0 @@
-&ameAfgw
-variables:
-  cores:
-    value: 4
-  factor:
-    value: 2ores * factor + 1 }}"

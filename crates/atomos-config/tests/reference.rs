@@ -373,10 +373,10 @@ fn the_reference_writes_every_field_the_schema_reads() {
         (&machine, "pools.datasets.path"),
         (&machine, "firewall.routes.download"),
         (&machine, "networks.pppoe.authentication"),
-        (&machine, "variables.*.working_directory"),
+        (&machine, "variables.working_directory"),
         (&project, "networks.wireguard.peers.tunnel"),
         (&project, "recovery.used.acknowledged.because"),
-        (&project, "variables.*.parse"),
+        (&project, "variables.parse"),
     ] {
         let deep: Vec<String> = deep.split('.').map(str::to_owned).collect();
         assert!(schema.contains(&deep), "the walk reaches {deep:?}");
@@ -463,7 +463,15 @@ fn the_reference_s_administrators_keys_are_not_near_their_day() {
         .join(REFERENCE)
         .join(project::FILE);
     let text = std::fs::read_to_string(&file).expect("readable");
-    let read = project::read(project::FILE, &text).expect("the reference reads");
+    let read = common::variables::project(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(REFERENCE)
+            .as_path(),
+        project::FILE,
+        &text,
+    )
+    .expect("the reference reads")
+    .project;
     let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
     let reminded = atomos_config::schema::administrators::reminders(
         project::FILE,
@@ -487,17 +495,20 @@ fn every_machine_of_the_reference_takes_a_version_from_its_owners_alone() {
     // `lock`), though the project admits both.
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
     let text = std::fs::read_to_string(directory.join(project::FILE)).expect("readable");
-    let read = project::read(project::FILE, &text).expect("the reference reads");
+    let resolved =
+        common::variables::project(&directory, project::FILE, &text).expect("the reference reads");
+    let read = &resolved.project;
     let machines = read
         .machines
         .iter()
         .map(|entry| {
             let source = std::fs::read_to_string(directory.join(entry.file())).expect("readable");
-            let machine = project::machine(&entry.file(), &source).expect("the machine reads");
+            let machine = common::variables::machine(&directory, &entry.file(), &source, &resolved)
+                .expect("the machine reads");
             (entry, entry.file(), machine)
         })
         .collect();
-    let assembled = project::assemble_every(&read, project::FILE, machines).expect("assembled");
+    let assembled = project::assemble_every(read, project::FILE, machines).expect("assembled");
     assert!(!assembled.is_empty());
     for (entry, _, config) in &assembled {
         let published = config.published.as_ref().expect("told of its updates");
@@ -536,7 +547,15 @@ fn a_cosigner_is_competent_where_the_reference_grants_the_right_used_or_full() {
         .join(REFERENCE)
         .join(project::FILE);
     let text = std::fs::read_to_string(&file).expect("readable");
-    let mut read = project::read(project::FILE, &text).expect("the reference reads");
+    let mut read = common::variables::project(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(REFERENCE)
+            .as_path(),
+        project::FILE,
+        &text,
+    )
+    .expect("the reference reads")
+    .project;
     let cosigns =
         |read: &Project, name, used, machine| read.cosigns(project::FILE, name, used, machine);
     for owner in ["ada", "bert"] {

@@ -19,7 +19,7 @@ atomos-testkit = { workspace = true }
 # every `cargo test` (CONTRIBUTING §7). Already in the build.
 proptest = { workspace = true }
 # The recorded cases are JSON lines (tests/fixtures/jinja2), and the oracle answers in
-# them. Already in the build through atomos-template's tests.
+# them. Already in the workspace's build.
 serde_json = { workspace = true }
 
 [lints]

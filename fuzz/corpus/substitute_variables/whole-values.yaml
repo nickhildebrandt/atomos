@@ -1,0 +1,14 @@
+variables:
+  - name: tools
+    value: [vim, tcpdump]
+  - name: ports
+    value: [tcp/80, "tcp/443"]
+  - name: countries
+    value: [DE, AT]
+packages: ${tools}
+services:
+  - name: intranet
+    command: [/usr/sbin/nginx]
+    ports: "${ports}"
+    reachable_from: [lan]
+    countries: ${countries}

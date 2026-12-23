@@ -1,7 +1,0 @@
-zftb: vw
-variables:
-  cores:
-    value: 5
-  factor:
-    value: 7
-abhnvhy: Dujytdvq {{ cores** factor + 1 }}$

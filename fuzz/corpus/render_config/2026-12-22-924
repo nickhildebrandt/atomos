@@ -1,7 +1,0 @@
-name
-variables:
-  cores:
-    value: 4
-  fwctffffffffffffffffffffffffffffffor:
-    value: 2
-description: "wlrkers {{ co[es * factp] + 1 }}"

@@ -11,8 +11,9 @@
 //!   is, and every refusal names the line and column and what the field
 //!   takes there, in the words of the file.
 //! - [`events`], the text as events with the bytes each covers, comments
-//!   among them: what the configuration editor lays a file out from and the
-//!   template engine places a value by.
+//!   among them: what the configuration editor lays a file out from.
+//! - [`document`], the text as nodes, a scalar value replaceable by data
+//!   before a type is read from them: what substitution works on.
 //! - [`resolution`], what a plain scalar is, for whoever writes one.
 //! - [`elsewhere`], what YAML 1.1 and 1.2 take a plain scalar for where
 //!   atomos reads text: where a value of any kind goes, such a word is
@@ -38,6 +39,7 @@
 #![forbid(unsafe_code)]
 
 mod de;
+pub mod document;
 mod elsewhere;
 mod error;
 pub mod events;
@@ -64,11 +66,5 @@ pub use crate::spanned::{SPANNED_DEFINED, SPANNED_NAME, SPANNED_VALUE, Spanned};
 /// [`Error`], at its line and column: where the text is not atomos's YAML,
 /// and where a value is not what its field takes.
 pub fn read<'a, T: Deserialize<'a>>(text: &'a str) -> Result<T, Error> {
-    let root = tree::read(text)?;
-    let lines = Lines::of(text);
-    let reader = de::Reader {
-        node: &root,
-        lines: &lines,
-    };
-    T::deserialize(reader).map_err(|error| error.placed(lines.location(root.at)))
+    document::Document::read(text)?.read_as()
 }

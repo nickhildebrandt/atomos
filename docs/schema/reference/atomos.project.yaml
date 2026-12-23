@@ -15,27 +15,31 @@
 name: reference
 
 # For a human reader. Default: none.
-description: "Every field of the configuration, edition {{ edition }} of {{ generated }}, kept by {{ maintainer }}; questions to {{ contacts.desk }}"
+description: "Every field of the configuration, edition ${edition} of ${generated}, kept by ${maintainer}"
 
-# Values looked up once, before the file is read, each used in this file as
-# its name in double braces; the project's are this file's alone. Default: none.
+# Values looked up once, before the file is read: each `${name}` in this
+# file and in every machine's file of the project -- the whole of a value,
+# its kind kept, or a piece of text. Each is used somewhere, and a machine's
+# file declares none of the same name. Default: none.
 variables:
-  edition:
+  # Its name, as every name is written. Required.
+  - name: edition
     # The value itself: any YAML value, but null. One of value, file or command.
     value: 2026.12
-  maintainer:
+  - name: maintainer
     # A file on the build machine, relative to this file, read as text.
     file: maintainer.txt
-  generated:
+  - name: generated
     # A program by its absolute path and its arguments, run on the build machine.
     command: [/usr/bin/printf, "%s", "2026-12-13"]
     # Where the program runs. Default: this file's own directory.
     working_directory: .
     # How long the program has, a duration, or `unlimited`. Default: 60s.
     timeout: 10s
-  contacts:
-    file: contacts.yaml
-    # `yaml`: the output read as YAML, a table or a list. Default: text.
+  - name: countries
+    file: countries.yaml
+    # `yaml`: the output read as YAML, a table or a list -- here the list a
+    # machine's service writes as `countries: ${countries}`. Default: text.
     parse: yaml
 
 # The one name the instance answers to, inside and out; required wherever a

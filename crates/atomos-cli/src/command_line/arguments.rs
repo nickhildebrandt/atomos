@@ -202,18 +202,6 @@ pub enum Command {
     /// project's cache.
     Init(InitArguments),
 
-    /// Print a configuration as it reads once its variables are resolved.
-    ///
-    /// The rendered text is what is checked, planned and built (§14b), and a
-    /// configuration with a loop in it has lines its source does not: an error
-    /// about line 40 of the rendered text is found here.
-    Render {
-        /// The project, its directory, or one of its machines -- by its file,
-        /// or in the project's directory by its name; the project in the
-        /// working directory where none is named.
-        config: Option<PathBuf>,
-    },
-
     /// Be the inside of a build sandbox. Not for people.
     ///
     /// The build starts a copy of this binary under this name, because only

@@ -10,8 +10,8 @@
 
 use std::fmt;
 
-use crate::Output;
 use crate::error::Error;
+use crate::output::Output;
 use crate::value::{StringType, Value, ValueRepr};
 
 /// Writes through to `out`, HTML-escaped as it passes: a value's text is

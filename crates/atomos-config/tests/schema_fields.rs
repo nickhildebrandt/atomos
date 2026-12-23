@@ -511,9 +511,9 @@ fn a_field_is_claimed_by_its_whole_path_in_a_literal_and_nowhere_else() {
 
 // --- The walk --------------------------------------------------------------
 
-/// The blocks read on their own, before the file they are a block of can
-/// be rendered: the variables', which both files reach as `variables`.
-const ALONE: &[&str] = &["JustTheBlock"];
+/// Read on its own, before the rest of the file it is a list of can be
+/// read: the variables, which both files reach as `variables`.
+const ALONE: &[&str] = &["Declarations"];
 
 /// Verifies: REQ-CI-62. Technique: partition. Oracle: specification.
 /// The walk all four checks hold to reaches every block: every struct

@@ -1,8 +1,0 @@
-variables:
-  # {{ a }}	vf
-  a:
-    value: '\'
-vm: #*s:
-  # {}}"ie release
- 
- |

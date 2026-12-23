@@ -1,5 +1,0 @@
-name: gw
-variables:
-  release:
-    value: 224.1
-description: "gatJway {{ release }}"

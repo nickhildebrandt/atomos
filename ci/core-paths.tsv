@@ -50,7 +50,6 @@ crates/atomos-image/src/gpt.rs	the image's layout on disk -- A GUID partition ta
 crates/atomos-image/src/qcow2.rs	the image's layout on disk -- A qcow2 disk image, which is the file a hypervisor is given
 crates/atomos-image/src/disk.rs	the image's layout on disk -- A boot disk
 crates/atomos-template/src/lib.rs	rendering of the configuration -- Rendering a template, and nothing else
-crates/atomos-template/src/yaml.rs	rendering of the configuration -- What a value printed into a configuration becomes in the YAML around it (Q-101)
 crates/atomos-settings/src/lib.rs	configuration validation, of the settings file -- The settings file
 crates/atomos-settings/src/check.rs	configuration validation, of the settings file -- What a settings file cannot say
 crates/atomos-settings/src/text.rs	configuration validation, of the settings file -- The file, in and out
@@ -74,6 +73,7 @@ crates/atomos-config/src/coherence/networks.rs	configuration validation -- Contr
 crates/atomos-config/src/coherence/firewall.rs	configuration validation -- Contradictions in what the firewall permits
 crates/atomos-config/src/schema/vault_ref.rs	configuration validation -- References into the vault
 crates/atomos-config/src/schema/variables.rs	configuration validation -- Values the configuration looks up once, before anything is built
+crates/atomos-config/src/substitution.rs	configuration validation -- A value put into the configuration is data, substituted on the tree its file reads as and never read as configuration again (decision 0282)
 crates/atomos-config/src/schema/dns.rs	configuration validation -- Where this machine asks about names it does not serve
 crates/atomos-config/src/schema/time.rs	configuration validation -- Where the clock comes from
 crates/atomos-config/src/schema/hardware.rs	configuration validation -- Which hardware this machine has to work with

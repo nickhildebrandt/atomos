@@ -1,0 +1,7 @@
+variables:
+  # ${a} is the release
+  - name: a
+    value: one
+# use ${a} below
+keyboard: de
+description: ${a}

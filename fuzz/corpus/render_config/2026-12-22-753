@@ -1,7 +1,0 @@
-name: gw
-variables:
-  cores:
-    value: y
-@ factor:
-    value: 2
-destion: !workers {{ cores / factor + 1 }}"

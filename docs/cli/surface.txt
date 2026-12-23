@@ -193,9 +193,6 @@ atomos publish
     --keys <KEYS>
     --planned
 
-atomos render
-    [CONFIG]
-
 atomos restore
     [CONFIG]
     --pool <POOL>...

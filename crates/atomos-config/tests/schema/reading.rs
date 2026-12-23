@@ -224,10 +224,10 @@ fn a_parse_error_states_the_position_once() {
         "the position is restated: {first}"
     );
 
-    // And the same for the variables block, which is read on its own first.
-    let source = "variables:\n  a:\n    value: [one, two\n";
+    // And the same for the variables, which are read on their own first.
+    let source = "variables:\n  - name: a\n    value: [one, two\n";
     let error =
-        atomos_config::schema::variables::block_of(FILE, source).expect_err("an unclosed list");
+        atomos_config::schema::variables::declared(FILE, source).expect_err("an unclosed list");
     let rendered = error.to_string();
     let first = rendered.lines().next().unwrap_or_default();
     assert!(first.starts_with("gw.atomos.yaml:3:12:"), "{first}");
@@ -241,16 +241,16 @@ fn a_parse_error_states_the_position_once() {
 fn a_key_written_twice_is_said_without_the_library_s_advice_to_itself() {
     // The parser suggests an option to the program that called it. The person
     // reading the error has no options to set: a key is written once.
-    use atomos_config::schema::variables::block_of;
+    use atomos_config::schema::variables::declared;
 
     let twice = alone("keyboard: de\nkeyboard: us\n")
         .expect_err("a key twice")
         .to_string();
-    let in_the_block = block_of(
+    let in_the_block = declared(
         FILE,
-        "variables:\n  a:\n    value: one\n  a:\n    value: two\n",
+        "variables:\n  - name: a\n    name: b\n    value: one\n",
     )
-    .expect_err("a variable twice")
+    .expect_err("a name twice")
     .to_string();
     for said in [twice, in_the_block] {
         assert!(said.contains("is written twice in one table"), "{said}");

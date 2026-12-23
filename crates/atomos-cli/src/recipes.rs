@@ -114,7 +114,6 @@ fn made(
         .context("making the material the plan is keyed with")?;
         atomos_engine::build::prepare(config, registry, &sources, material)
             .with_context(|| format!("{display}: working out what to build"))
-            .map_err(|error| read.lines.of(error))
     })?;
     let prepared = prepared.fetching(crate::fetching::shared()?);
     let signer = route.step("Make a Secure Boot db key for the run", || {
@@ -131,7 +130,6 @@ fn made(
             &atomos_engine::progress::Silent,
         )
         .with_context(|| format!("{display}: building its recipes"))
-        .map_err(|error| read.lines.of(error))
     })?;
     Ok((display, prebuilt))
 }
