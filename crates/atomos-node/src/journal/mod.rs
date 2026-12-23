@@ -20,7 +20,6 @@
 
 pub mod cursor;
 pub mod file;
-pub mod source;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt as _;
@@ -147,7 +146,7 @@ impl Journal {
         for name in names {
             let path = self.directory.join(&name);
             match std::fs::File::open(&path)
-                .map_err(file::Error::Unread)
+                .map_err(atomos_journal::reader::Error::Unread)
                 .and_then(file::File::open)
             {
                 Ok(mut opened) => {
@@ -363,11 +362,12 @@ impl Journal {
     fn unreadable(
         open: &Open,
         id: [u8; 16],
-        (index, error): (u64, &file::Error),
+        (index, error): (u64, &atomos_journal::reader::Error),
         batch: &mut Batch,
         reading: &mut Reading,
     ) -> bool {
-        let waited = open.file.written() || matches!(error, file::Error::Unread(_));
+        let waited =
+            open.file.written() || matches!(error, atomos_journal::reader::Error::Unread(_));
         batch.said.push(format!(
             "{}, entry {index}: {}, {}",
             open.name,
@@ -402,7 +402,7 @@ pub(crate) mod tests {
     use self::forging::{
         ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE, entries, id, items, put, received_at,
     };
-    use super::{Batch, Cursor, Entry, Journal, PASSED_OVER, file, journal_file};
+    use super::{Batch, Cursor, Entry, Journal, PASSED_OVER, journal_file};
 
     /// journald's files changed where a test needs them changed, as nobody
     /// but a test -- or whoever was root -- would: the journal's tests' own
@@ -1020,7 +1020,10 @@ pub(crate) mod tests {
     fn flooded() -> Vec<u8> {
         let mut bytes = ARCHIVED.to_vec();
         let mut large = b"MESSAGE=".to_vec();
-        large.resize(usize::try_from(file::LARGEST).expect("a size"), b'a');
+        large.resize(
+            usize::try_from(atomos_journal::reader::LARGEST).expect("a size"),
+            b'a',
+        );
         let packed = zstd::bulk::compress(&large, 0).expect("compressed");
         // Compressed with Zstandard (OBJECT_COMPRESSED_ZSTD).
         let object = forging::data(&bytes, 1 << 2, &packed);
@@ -1053,12 +1056,16 @@ pub(crate) mod tests {
         let mut journal = looked_at(directory.path());
         let batch = journal.after_within(
             &Cursor::default(),
-            (100, file::LARGEST),
+            (100, atomos_journal::reader::LARGEST),
             &|_| true,
             &mut || {},
         );
         assert_eq!(batch.entries.len(), 1);
-        assert!(batch.spent > file::LARGEST, "{}", batch.spent);
+        assert!(
+            batch.spent > atomos_journal::reader::LARGEST,
+            "{}",
+            batch.spent
+        );
         assert!(batch.more);
     }
 
