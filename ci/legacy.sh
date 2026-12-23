@@ -9202,8 +9202,9 @@ oracle_groups() {
         # for the clients it names alone, and a zone read again when the
         # fetcher changed it (decision 0089).
         "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/unbound-checkconf /usr/sbin/ip dig unshare:unbound_refuses_what_a_feed_lists"
-        # The instance's root, put in the bundle by Debian's own program in a
-        # namespace of its own, and asked as its claim asks (round 15).
+        # The trust module's bundle and links against Debian's own program's,
+        # in a namespace of its own, and the root asked as its claim asks,
+        # broken and mended (round 15).
         "atomos-modules:/usr/sbin/update-ca-certificates openssl unshare:update_ca_certificates_puts"
         # And the project's tests a machine asks of another -- a port, a
         # server's certificate and page, names -- each broken and mended.

@@ -209,9 +209,9 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
         fn run(
             &self,
             _: &mut Rootfs,
-            commands: &[Vec<String>],
-            _: &std::collections::BTreeMap<String, String>,
+            grant: &atomos_modulekit::sandbox::Grant,
         ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+            let commands = grant.commands();
             let mut asked = self.0.lock().expect("nothing else holds it");
             asked.extend(common::sandboxes::handed(commands));
             Ok(())

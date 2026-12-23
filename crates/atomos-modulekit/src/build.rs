@@ -69,12 +69,11 @@ impl std::fmt::Debug for Build<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
 
     use super::Build;
     use crate::download::Downloads;
     use crate::rootfs::Rootfs;
-    use crate::sandbox::{Refusal, Refusing, Sandbox};
+    use crate::sandbox::{Grant, Refusal, Refusing, Sandbox};
     use crate::sources::Sources;
     use crate::written::Written;
 
@@ -83,13 +82,8 @@ mod tests {
     struct Giving;
 
     impl Sandbox for Giving {
-        fn run(
-            &self,
-            image: &mut Rootfs,
-            commands: &[Vec<String>],
-            environment: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
-            Refusing.run(image, commands, environment)
+        fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+            Refusing.run(image, grant)
         }
 
         fn downloads(&self) -> Option<&dyn Downloads> {

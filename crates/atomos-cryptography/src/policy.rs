@@ -973,7 +973,8 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
                 DNSSEC, Debian's OpenPGP, OCI digests, WebPKI chains of external servers, a \
                 backup target's SSH host key, the Secret Service API's transfer of a secret \
                 (dh-ietf1024-sha256-aes128-cbc-pkcs7: DH in RFC 2409's 1024-bit group, \
-                HKDF-SHA-256, AES-128-CBC)",
+                HKDF-SHA-256, AES-128-CBC), OpenSSL's hashed certificate directory \
+                (`X509_NAME_hash`, SHA-1 as the format's name for a certificate's subject)",
         algorithm: "as the peer, never below the policy's floor per format",
         constraint: "the RFCs and the peers' deployments",
         ends: "per protocol",
@@ -1013,7 +1014,26 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
 
 #[cfg(test)]
 mod tests {
-    use super::Digest;
+    use super::{Digest, Exception};
+
+    /// Verifies: the SHA-1 that names a root in OpenSSL's hashed directory
+    /// (`tls::trust::Hashed`) has its row among the standing exceptions.
+    /// Technique: specification-based. Oracle: the standard's rule that
+    /// every algorithm below the policy is one of the exception table's
+    /// places.
+    #[test]
+    fn the_hashed_directory_s_sha_1_is_a_place_of_ex_5() {
+        let row = Exception::Ex5.row();
+        assert_eq!(row.exception, Exception::Ex5);
+        assert!(
+            row.place.contains(
+                "OpenSSL's hashed certificate directory (`X509_NAME_hash`, SHA-1 as the \
+                 format's name for a certificate's subject)"
+            ),
+            "{}",
+            row.place
+        );
+    }
 
     #[test]
     fn each_digest_is_openssl_s_of_its_length() {

@@ -12,24 +12,17 @@
 
 #![cfg(feature = "network")]
 
-use std::collections::BTreeMap;
-
 use atomos_engine::build::{self, Error};
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
 
 /// A sandbox that is ready, and that no step may reach.
 struct Unreached;
 
 impl Sandbox for Unreached {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        _: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         Err(Refusal("a step ran, and none should have".to_owned()))
     }
 }

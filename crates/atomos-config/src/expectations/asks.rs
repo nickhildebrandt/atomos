@@ -21,8 +21,9 @@ use crate::schema::Config;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
 
-/// Where a client finds the authorities it trusts: the bundle
-/// `update-ca-certificates` makes.
+/// Where a client finds the authorities it trusts: the bundle of the
+/// machine's roots, which Debian's `ca-certificates` makes and the trust
+/// module writes again with the instance's root.
 const BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
 
 /// The groups OpenSSL's client offers in every script, as every TLS client
@@ -84,8 +85,8 @@ esac"
 /// The page `$2` of `$0` at `$1`, given `$3` seconds, over TLS with the
 /// certificate trusted where OpenSSL looks by default: answered at all, and
 /// so -- with the status `$4`, and holding `$5` -- or, `$6` 1, otherwise.
-/// Debian's OpenSSL looks in the bundle `update-ca-certificates` makes,
-/// which its default file is a link to, and in the directory beside it --
+/// Debian's OpenSSL looks in the bundle of the machine's roots, which its
+/// default file is a link to, and in the directory beside it --
 /// which `SSL_CERT_DIR` names instead where it is set: in a test image, with
 /// the authority of the world that stands for the page beside it (M1.7).
 const PAGE: &str = concat!(

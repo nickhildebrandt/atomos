@@ -33,8 +33,10 @@
 //! [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
+use std::collections::BTreeMap;
+
 use crate::rootfs::Rootfs;
-use crate::sandbox::{Refusal, Sandbox};
+use crate::sandbox::{Grant, Refusal, Sandbox};
 
 /// Where a recipe's result came from ([`Facility::recipe`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,12 +157,156 @@ pub trait Facility: Sync {
 
     /// The sandbox an environment is built and used in: the image's, its
     /// programs fetched for from the verified indexes as the image's are.
+    /// What a recipe runs there it runs through [`run`](trait.Facility.html#method.run) and
+    /// [`ask`](trait.Facility.html#method.ask), under the facility's grant; what lays the
+    /// environment is the package module's.
     fn environment(&self) -> &dyn Sandbox;
+}
+
+impl dyn Facility + '_ {
+    /// Run a recipe's fixed `commands` in `environment`, with `variables`,
+    /// in [`Facility::environment`]: the build facility's door, under its
+    /// grant (§15.11). The environment is what they left, as
+    /// [`Sandbox::run`] leaves an image.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sandbox::run`].
+    pub fn run(
+        &self,
+        environment: &mut Rootfs,
+        commands: &[Vec<String>],
+        variables: &BTreeMap<String, String>,
+    ) -> Result<(), Refusal> {
+        self.environment().run(
+            environment,
+            &Grant::build_facility(commands.to_vec(), variables),
+        )
+    }
+
+    /// Run `command` in `environment` and answer what it wrote on its
+    /// standard output, as [`Sandbox::ask`] does: the build facility's
+    /// door for a question asked of an environment, under its grant
+    /// (§15.11).
+    ///
+    /// # Errors
+    ///
+    /// As [`Sandbox::ask`].
+    pub fn ask(
+        &self,
+        environment: &mut Rootfs,
+        command: &[String],
+        variables: &BTreeMap<String, String>,
+    ) -> Result<Vec<u8>, Refusal> {
+        self.environment().ask(
+            environment,
+            &Grant::build_facility(vec![command.to_vec()], variables),
+        )
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Package;
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    use super::{Facility, Made, Package, Pinned};
+    use crate::rootfs::Rootfs;
+    use crate::sandbox::{Grant, Holder, Refusal, Sandbox};
+
+    /// An environment's sandbox that runs what it is given and answers what
+    /// it was asked, recording under whose grant.
+    #[derive(Default)]
+    struct Environment {
+        ran: Mutex<Vec<(Holder, Vec<String>)>>,
+    }
+
+    impl Sandbox for Environment {
+        fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+            let commands = grant.commands();
+            let mut ran = self.ran.lock().expect("nothing else holds it");
+            ran.extend(
+                commands
+                    .iter()
+                    .map(|command| (grant.holder(), command.clone())),
+            );
+            Ok(())
+        }
+
+        fn ask(&self, _: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
+            let command = grant.asked();
+            let mut ran = self.ran.lock().expect("nothing else holds it");
+            ran.push((grant.holder(), command.to_vec()));
+            Ok(b"answered".to_vec())
+        }
+    }
+
+    /// A facility whose environment is that sandbox, and which gives
+    /// nothing else.
+    struct Giving(Environment);
+
+    impl Facility for Giving {
+        fn packages(&self, _: &[String]) -> Result<Vec<Package>, Refusal> {
+            Err(Refusal("no index".to_owned()))
+        }
+
+        fn holds_only(&self, _: &Rootfs, _: &[Package]) -> Result<(), Refusal> {
+            Err(Refusal("no index".to_owned()))
+        }
+
+        fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+            Err(Refusal("no source".to_owned()))
+        }
+
+        fn recipe(
+            &self,
+            _: (&str, &[u8; 32]),
+            build: &mut dyn FnMut() -> Result<Rootfs, crate::module::Error>,
+        ) -> Result<(Rootfs, Made), crate::module::Error> {
+            build().map(|result| (result, Made::Built))
+        }
+
+        fn sign_module(&self, _: &[u8]) -> Result<Vec<u8>, Refusal> {
+            Err(Refusal("no key".to_owned()))
+        }
+
+        fn environment(&self) -> &dyn Sandbox {
+            &self.0
+        }
+    }
+
+    /// Verifies: the facility's door runs and asks in its environment,
+    /// under its grant. Technique: specification-based. Oracle:
+    /// CONTRIBUTING §15.11 -- a recipe's commands, in the environment the
+    /// facility gives.
+    #[test]
+    fn the_facility_s_door_runs_and_asks_in_its_environment_under_its_grant() {
+        let giving = Giving(Environment::default());
+        let facility: &dyn Facility = &giving;
+        let mut environment = Rootfs::new();
+        let command = vec!["/usr/bin/make".to_owned(), "-j1".to_owned()];
+        facility
+            .run(
+                &mut environment,
+                std::slice::from_ref(&command),
+                &BTreeMap::new(),
+            )
+            .expect("ran");
+        let asked = ["/usr/bin/cat".to_owned(), "/proc/self/uid_map".to_owned()];
+        assert_eq!(
+            facility
+                .ask(&mut environment, &asked, &BTreeMap::new())
+                .expect("answered"),
+            b"answered"
+        );
+        assert_eq!(
+            giving.0.ran.into_inner().expect("nothing else holds it"),
+            [
+                (Holder::BuildFacility, command),
+                (Holder::BuildFacility, asked.to_vec())
+            ]
+        );
+    }
 
     #[test]
     fn a_package_is_one_line_of_its_four_fields() {

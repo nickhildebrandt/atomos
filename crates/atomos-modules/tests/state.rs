@@ -146,9 +146,9 @@ const BASE: &[(&str, &str)] = &[
 ];
 
 /// The root of the project's internal authority, as the build that made it
-/// wrote it beside the project: a stand-in, as the trust module's golden
-/// case has it -- what is asked here is the units, not the certificate.
-const ROOT: &str = "-----BEGIN CERTIFICATE-----\nMIIBroot\n-----END CERTIFICATE-----\n";
+/// wrote it beside the project: the trust module's golden case's, a
+/// certificate the module reads -- what is asked here is the units.
+const ROOT: &str = include_str!("fixtures/trust/office-root.pem");
 
 /// The machine whose pool holds [`EVERYTHING`]'s backups.
 const KEEPER: &str = "\

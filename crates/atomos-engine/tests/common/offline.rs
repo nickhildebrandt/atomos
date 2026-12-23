@@ -32,7 +32,7 @@ use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::packages::Chosen;
-use atomos_modulekit::sandbox::Refusal;
+use atomos_modulekit::sandbox::{Dpkg, Refusal};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
 use atomos_testkit::timeout::Timeout;
@@ -265,19 +265,16 @@ pub(crate) const INSTALLING: &str = "install from the test archive";
 /// Where the sandbox hands the packages over, in the tree.
 const HANDED: &str = "/var/cache/atomos/packages";
 
-/// `dpkg --install` of `packages`, as they are handed over, with `more`
-/// before them.
-fn dpkg(more: &[&str], packages: &[Chosen]) -> Vec<String> {
-    ["/usr/bin/dpkg", "--install", "--force-confold"]
-        .iter()
-        .chain(more)
-        .map(|argument| (*argument).to_owned())
-        .chain(
-            packages
-                .iter()
-                .map(|chosen| format!("{HANDED}/{}", chosen.file.file)),
-        )
-        .collect()
+/// `dpkg --install` of `packages`, as they are handed over, depending on
+/// nothing installed first where `depends_forced`.
+fn dpkg(depends_forced: bool, packages: &[Chosen]) -> Dpkg {
+    Dpkg::Install {
+        archives: packages
+            .iter()
+            .map(|chosen| format!("{HANDED}/{}", chosen.file.file))
+            .collect(),
+        depends_forced,
+    }
 }
 
 impl Installs {
@@ -302,10 +299,10 @@ impl Installs {
             .map(|chosen| chosen.file.clone())
             .collect();
         build.sandbox.fetch(&files).map_err(refused)?;
-        let commands: Vec<Vec<String>> = batches.iter().map(|batch| dpkg(&[], batch)).collect();
+        let commands: Vec<Dpkg> = batches.iter().map(|batch| dpkg(false, batch)).collect();
         build
             .sandbox
-            .run(build.image, &commands, &environment())
+            .dpkg(build.image, &commands, &environment())
             .map_err(refused)?;
         if let Ok(mut seen) = self.seen.lock() {
             *seen = Some(build.image.entries().clone());
@@ -346,23 +343,23 @@ pub(crate) fn lay(build: &mut Build<'_>, reference: bool) -> Result<(), Error> {
         .image
         .write("/var/lib/dpkg/status", b"", 0o644)
         .map_err(|source| Error::tree(INSTALLS, "dpkg's database", source))?;
-    let commands: Vec<Vec<String>> = if reference {
+    let commands: Vec<Dpkg> = if reference {
         // One package a run, in the same order. Not `--unpack` each and
         // `--configure` them after, as the reference with Debian's dpkg
         // does (docs/measurements/0091): busybox's `--configure` writes
         // back the database without the control fields of what it
         // configured.
         root.all()
-            .map(|chosen| dpkg(&["--force-depends"], std::slice::from_ref(chosen)))
+            .map(|chosen| dpkg(true, std::slice::from_ref(chosen)))
             .collect()
     } else {
-        std::iter::once(dpkg(&["--force-depends"], &root.essential))
-            .chain(root.rest.iter().map(|batch| dpkg(&[], batch)))
+        std::iter::once(dpkg(true, &root.essential))
+            .chain(root.rest.iter().map(|batch| dpkg(false, batch)))
             .collect()
     };
     build
         .sandbox
-        .run(build.image, &commands, &environment())
+        .dpkg(build.image, &commands, &environment())
         .map_err(refused)
 }
 

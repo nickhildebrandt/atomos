@@ -13,7 +13,6 @@
 //! download a build pins ([`Months`]): what a real build fetches and pins is
 //! the engine's, tested there.
 
-use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use atomos_modulekit::download::{Downloads, Pin};
@@ -21,7 +20,7 @@ use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
 use atomos_modulekit::module::Error;
 use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 
 /// The month of DB-IP's IP to Country Lite a build of the tests pins, cut
 /// to three ranges: 1.0.0.0/24 in Australia, 5.1.0.0/25 in Germany, and a
@@ -119,12 +118,7 @@ impl Packages for Chooses {
 pub(crate) struct Nothing;
 
 impl Sandbox for Nothing {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        _: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         Ok(())
     }
 
@@ -236,12 +230,8 @@ impl Recording {
 }
 
 impl Sandbox for Recording {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        let commands = grant.commands();
         self.asked().push(commands.to_vec());
         Ok(())
     }
