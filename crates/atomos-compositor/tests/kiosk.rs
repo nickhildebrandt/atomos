@@ -31,7 +31,7 @@ use wayland_server::Resource as _;
 use common::clock::Stepped;
 use common::desktop::{held as record, server_id};
 use common::keyboard::us;
-use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
+use common::logind::{Bus, LogindStandIn, Keeping, seat, system_bus};
 use common::world::{
     FULLSCREEN, HEIGHT, Told, WIDTH, Window, World, heard, id, keys, last_configure,
     pressed_together, states_of, stepped_headless,
@@ -263,7 +263,7 @@ fn the_administrator_s_chord_asks_logind_for_the_login_prompt_s_console_and_reac
     // authority answers its question (roadmap M4.125), and the refusal
     // leaves the session as it was and is said with its cause.
     let bus = system_bus();
-    let fake = FakeLogind::start(
+    let stand_in = LogindStandIn::start(
         &bus,
         Keeping {
             terminal: 1,
@@ -295,9 +295,9 @@ fn the_administrator_s_chord_asks_logind_for_the_login_prompt_s_console_and_reac
         heard(&[KEY_LEFTCTRL, KEY_LEFTALT, KEY_F2])
     );
     assert!(
-        !fake.calls().iter().any(|call| call.starts_with("SwitchTo")),
+        !stand_in.calls().iter().any(|call| call.starts_with("SwitchTo")),
         "{:?}",
-        fake.calls()
+        stand_in.calls()
     );
     // The chord is the compositor's: the client hears its modifiers, never
     // its key, and logind is asked for the second terminal.
@@ -312,9 +312,9 @@ fn the_administrator_s_chord_asks_logind_for_the_login_prompt_s_console_and_reac
         ]
     );
     assert!(
-        fake.calls().contains(&"SwitchTo 2".to_owned()),
+        stand_in.calls().contains(&"SwitchTo 2".to_owned()),
         "{:?}",
-        fake.calls()
+        stand_in.calls()
     );
     let said = world.session.take_said();
     assert!(
@@ -602,7 +602,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
 #[test]
 fn a_session_back_in_front_turns_its_blank_screen_on() {
     let bus = Bus::start("compositor-logind");
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let (screen, clock) = screen_of_the_tests_size();
     let session = Session::new(screen, us(), Some(seat(&bus))).expect("a session");
     let mut world = World::kiosk_stepped(
@@ -615,14 +615,14 @@ fn a_session_back_in_front_turns_its_blank_screen_on() {
     );
     said_until(&mut world, "the screen is off: 1 s without input");
     // Away, it does not blank; back, it is on again at once.
-    fake.say(common::logind::Say::Active(false, true));
+    stand_in.say(common::logind::Say::Active(false, true));
     let said = common::logind::said_by_logind(&mut world.session);
     assert_eq!(
         said,
         [(Priority::Notice, "the session left the front".to_owned())]
     );
     assert_eq!(world.session.deadline(), None);
-    fake.say(common::logind::Say::Active(true, false));
+    stand_in.say(common::logind::Say::Active(true, false));
     let said = common::logind::said_by_logind(&mut world.session);
     assert_eq!(
         said,

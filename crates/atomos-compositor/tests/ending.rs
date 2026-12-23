@@ -33,7 +33,7 @@ use atomos_wayland::socket::ListeningSocketSource;
 use atomos_wayland_protocols::role::ShellRole;
 
 use common::keyboard::us;
-use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
+use common::logind::{Bus, Keeping, LogindStandIn, seat, system_bus};
 use common::manager::{Asked, manager};
 
 /// Set in the test's own process started again.
@@ -72,14 +72,14 @@ struct Serving {
     /// The socket's file.
     socket: PathBuf,
     /// The system bus and the logind on it, kept while the session is.
-    _logind: (FakeLogind, Bus),
+    _logind: (LogindStandIn, Bus),
 }
 
 /// The display server of the session the test's logind keeps: its seat
 /// taken through logind, its socket bound in the runtime directory.
 fn a_display_server() -> Serving {
     let system = system_bus();
-    let logind = FakeLogind::start(&system, Keeping::default());
+    let logind = LogindStandIn::start(&system, Keeping::default());
     let screen = Headless::new(
         atomos_graphics::Size {
             width: 320,
