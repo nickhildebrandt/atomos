@@ -54,6 +54,7 @@ mod handshake;
 mod hardware;
 mod ingress;
 mod journal;
+mod memory;
 mod page;
 mod probe;
 mod provider;

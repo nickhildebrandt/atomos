@@ -1,0 +1,135 @@
+== /etc/NetworkManager/conf.d/90-atomos.conf  file, 0644, 0:0
+# Written by atomos: the network backend is NetworkManager for every network (D-31).
+# Changes here are replaced on the next build; change the configuration instead.
+# NetworkManager's own settings. What each network *is* -- its address, its
+# VLAN, its SSID -- is one keyfile per network under system-connections, and
+# none of it is here.
+
+[main]
+# The keyfile plugin and nothing else. There are no hand-written interface
+# files on this machine (master prompt section 11), so ifupdown would be a
+# second place an interface could come from.
+plugins=keyfile
+# Never invent a profile for a device nothing claims. Without this, a socket
+# nobody assigned asks DHCP for an address, on a machine whose whole premise is
+# that addressing is declared.
+no-auto-default=*
+# Only root drives NetworkManager: the keyring, which answers its
+# requests for secrets, and an administrator through sudo. Every other
+# account's request is refused, and no polkit rule can say otherwise.
+auth-polkit=root-only
+# The machine's name is the one its configuration gives it. NetworkManager
+# neither takes one from DHCP nor looks the machine's address up to find one.
+hostname-mode=none
+
+# This machine joins networks and runs no resolver of its own, so the one DHCP
+# or PPPoE names is the one it asks (Q-053). Written to a file under /run that
+# /etc/resolv.conf is a link to, never into /etc itself.
+dns=default
+rc-manager=symlink
+
+[connectivity]
+# No connectivity check. It is an HTTP request to somebody else's server on
+# every boot and every carrier change, to answer a question this machine does
+# not ask.
+enabled=false
+
+[device-atomos-written]
+# A network whose address is written here keeps it while its cable is out,
+# and comes up with it before a cable is in. Otherwise NetworkManager takes
+# the address away seconds after the carrier goes, and every server bound to
+# it loses its socket: a resolver was seen not to bind again once the cable
+# was back. A network that asks for its address asks again: the cable may now
+# be in another network.
+match-device=interface-name:lab
+ignore-carrier=yes
+
+[keyfile]
+# No network here is a WLAN, so no radio is NetworkManager's: it neither scans
+# nor connects with one, and a card with a radio in the machine is left down.
+unmanaged-devices=type:wifi
+== /etc/modprobe.d/90-atomos-bonding.conf  file, 0644, 0:0
+# Written by atomos: a bond is made when a network declares one, never when the bonding driver loads.
+# Changes here are replaced on the next build; change the configuration instead.
+options bonding max_bonds=0
+== /etc/resolv.conf  link to ../run/NetworkManager/resolv.conf, 0777, 0:0
+== /etc/systemd/system/NetworkManager-dispatcher.service.d/40-atomos-layer.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of NetworkManager-dispatcher.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The layer this service stands in (decision 0152): a package's unit,
+# run as the package wrote it, placed as every unit of atomos's is.
+[Service]
+Slice=base-network.slice
+== /etc/systemd/system/NetworkManager-wait-online.service.d/40-atomos-layer.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of NetworkManager-wait-online.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The layer this service stands in (decision 0152): a package's unit,
+# run as the package wrote it, placed as every unit of atomos's is.
+[Service]
+Slice=base-network.slice
+== /etc/systemd/system/NetworkManager.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: NetworkManager.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+StartLimitIntervalSec=1min
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+RestartMode=direct
+== /etc/systemd/system/NetworkManager.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of NetworkManager.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# NetworkManager brings up every network this machine is on.
+# It configures interfaces, addresses and routes (CAP_NET_ADMIN), asks DHCP over a
+# raw socket (CAP_NET_RAW, AF_PACKET), binds a client port below 1024, starts its
+# helpers as other users and stops them (CAP_SETUID, CAP_SETGID, CAP_KILL), reads
+# what root reads (CAP_DAC_OVERRIDE) and writes the audit log. It opens /dev/rfkill
+# for the radios, and writes its profiles, its state and its resolver file.
+#
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-network.slice
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+DevicePolicy=closed
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
+CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN CAP_NET_RAW CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_KILL CAP_AUDIT_WRITE
+ReadWritePaths=
+ReadWritePaths=/etc/NetworkManager /var/lib/NetworkManager
+DeviceAllow=
+DeviceAllow=/dev/rfkill rw
+RuntimeDirectory=NetworkManager
+RuntimeDirectoryPreserve=yes
+# Lifted from the baseline: UMask, because the resolver file it writes is one every program on the machine reads.
+== /etc/systemd/system/boot-complete.target.requires/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
+== /etc/systemd/system/dbus-org.freedesktop.nm-dispatcher.service  link to /usr/lib/systemd/system/NetworkManager-dispatcher.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
+== /etc/systemd/system/network-online.target.wants/NetworkManager-wait-online.service  link to /usr/lib/systemd/system/NetworkManager-wait-online.service, 0777, 0:0

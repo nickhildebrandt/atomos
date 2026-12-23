@@ -1586,8 +1586,13 @@ check_dependency_direction() {
         # The journal's shipper, the agent every machine runs (Q-366, roadmap
         # M7.5): the HTTPS client it ships over with the machine's
         # certificate, the policy's TLS, the journal's reader of its files,
-        # and its version; nothing from the build side.
-        "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        # and its version; nothing from the build side. And the cluster's
+        # entry of the project's vault, which a member of a site's cluster
+        # lays down before k3s starts (decision 0148): the vault's own
+        # reader, as the keyring's. And decision 0152's arithmetic of the
+        # workload's bounds, atomos-init's own, which the kubelet's
+        # reservation is worked out by.
+        "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-vault atomos-init"
         # The broker of a person's wake (decision 0138): what it says, its
         # version, the judgment of a caller by its pidfd, and the timers and
         # poll(2) it holds a wake by; nothing from the build side.

@@ -341,6 +341,9 @@ pub struct World {
     /// The files its operator's tests place (roadmap M3.151), which `atomos
     /// test` reads from the project and lays in the test's layer.
     pub fixtures: Vec<Fixture>,
+    /// The other members of its cluster (decision 0148), by name: a test
+    /// that boots them beside it takes one away a while.
+    pub members: Vec<String>,
 }
 
 /// A file an operator's test places on the machine just before it is asked
@@ -637,6 +640,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 read.fixtures
                     .push(fixture_read(index + 1, [claim, to, mode, owner])?);
             }
+            (Kind::Member, [name]) => read.members.push(name.clone()),
             (Kind::Vault, [way]) => {
                 read.vault = Some(match way.as_str() {
                     "hypervisor" => Unlock::Hypervisor,
@@ -866,6 +870,12 @@ pub fn world(config: &Config) -> String {
     fetched_by(&mut out, config);
     pulled_by(&mut out, config);
     shipped_to(&mut out, config);
+    // The other members of its cluster (decision 0148).
+    if let Some(cluster) = &config.cluster {
+        for member in cluster.others(&config.name.value) {
+            world_line(&mut out, Kind::Member, &[&member.name]);
+        }
+    }
     for test in &config.tests {
         if let Some(name) = &test.resolves {
             let address = test
@@ -1154,7 +1164,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::FileOwner { path, owner } => two("file-owner", path, owner),
         Check::FileAcl { path, entry } => two("file-acl", path, entry),
         Check::FileGroup { path, group } => two("file-group", path, group),
-        Check::NoPrivateKeyMaterial { root } => vec!["no-private-keys".to_owned(), root.clone()],
+        Check::NoPrivateKeyMaterial { root, own } => listed("no-private-keys", Some(root), own),
         Check::Unbuilt { why, claim } => {
             let mut fields = vec!["unbuilt".to_owned(), why.clone()];
             fields.extend(self::check(claim));
@@ -1263,6 +1273,7 @@ fn check(check: &Check) -> Vec<String> {
         } => two("xdp-vlan-remade", interface, remaking),
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
+        Check::MemoryPeak { unit, most } => two("memory-peak", unit, &most.to_string()),
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }
@@ -2013,6 +2024,7 @@ mod tests {
                 hub: None,
                 telemetry: None,
                 fixtures: Vec::new(),
+                members: Vec::new(),
             })
         );
         // A fixed public address's router, where the world stands on its
@@ -2189,6 +2201,17 @@ mod tests {
                 "\thardware-seen\tatomos-update-hardware.service\t\
                  /run/atomos-update-hardware/inventory\n"
             )
+        );
+    }
+
+    #[test]
+    fn a_memory_peak_is_its_unit_and_the_most_bytes() {
+        assert!(
+            write(&[claim(Check::MemoryPeak {
+                unit: "k3s.service".to_owned(),
+                most: 2 << 30,
+            })])
+            .ends_with("\tmemory-peak\tk3s.service\t2147483648\n")
         );
     }
 
@@ -2422,6 +2445,7 @@ mod tests {
             },
             Check::NoPrivateKeyMaterial {
                 root: String::new(),
+                own: Vec::new(),
             },
             Check::NoLogFiles {
                 root: String::new(),
@@ -2431,35 +2455,13 @@ mod tests {
             Check::UdfMountedReadOnly {
                 directory: String::new(),
             },
-            Check::IngressVerdicts,
-            Check::IngressAttached {
-                interface: String::new(),
-            },
-            Check::IngressServed {
-                interface: String::new(),
-            },
-            Check::DhcpHeldBack {
-                interface: String::new(),
-                holding: String::new(),
-                releasing: String::new(),
-            },
-            Check::IngressLatePort {
-                interface: String::new(),
-                networks: Vec::new(),
-            },
-            Check::IngressVlanRemade {
-                interface: String::new(),
-                remaking: String::new(),
-            },
-            Check::IngressJudged {
-                interface: String::new(),
-                number: 0,
-                vlan: 0,
-            },
-            Check::IngressPrivilegeUnheld,
             Check::HardwareSeen {
                 unit: String::new(),
                 record: String::new(),
+            },
+            Check::MemoryPeak {
+                unit: String::new(),
+                most: 0,
             },
             Check::WiresEncrypted,
             Check::Apart {
@@ -2491,6 +2493,41 @@ mod tests {
             Check::ConsoleKeymapIs {
                 layout: String::new(),
             },
+        ]
+        .into_iter()
+        .chain(of_the_ingress())
+        .collect()
+    }
+
+    /// One of every kind that is about the ingress program of the machine.
+    fn of_the_ingress() -> Vec<Check> {
+        vec![
+            Check::IngressVerdicts,
+            Check::IngressAttached {
+                interface: String::new(),
+            },
+            Check::IngressServed {
+                interface: String::new(),
+            },
+            Check::DhcpHeldBack {
+                interface: String::new(),
+                holding: String::new(),
+                releasing: String::new(),
+            },
+            Check::IngressLatePort {
+                interface: String::new(),
+                networks: Vec::new(),
+            },
+            Check::IngressVlanRemade {
+                interface: String::new(),
+                remaking: String::new(),
+            },
+            Check::IngressJudged {
+                interface: String::new(),
+                number: 0,
+                vlan: 0,
+            },
+            Check::IngressPrivilegeUnheld,
         ]
     }
 

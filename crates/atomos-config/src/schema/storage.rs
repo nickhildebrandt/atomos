@@ -621,6 +621,27 @@ impl super::Config {
                 ),
             });
         }
+        if let Some((pool, cluster)) = self.state_holder().zip(self.cluster.as_ref()) {
+            out.push(MountedDataset {
+                pool,
+                name: crate::project::CLUSTER_DATASET,
+                path: crate::project::CLUSTER_DATA,
+                // k3s runs what it unpacks of itself there, and containerd
+                // the images' files it unpacks beside them.
+                noexec: false,
+                // In the early key's domain, as the journal's and the
+                // services' places are: made and given its room at every
+                // start before the keyring is asked anything (Q-399,
+                // Q-287), and its owner's by the rule every place's is.
+                encrypted: pool.is_encrypted().then_some(Key::Early),
+                owner: ROOT_ALONE,
+                because: format!(
+                    "The cluster {}'s state -- etcd's data, k3s's own files and the images' \
+                     -- in a dataset of its own on the pool {} (decision 0148)",
+                    cluster.name, pool.name.value
+                ),
+            });
+        }
         if let Some(pool) = self.state_pool() {
             for place in self.state_places() {
                 out.push(MountedDataset {
@@ -763,6 +784,12 @@ impl super::Config {
                     .map(|place| (dataset(name, place.dataset), Some(place.reservation))),
             );
         }
+        if self.cluster.is_some() {
+            out.push((
+                dataset(name, crate::project::CLUSTER_DATASET),
+                Some(crate::project::CLUSTER_RESERVATION),
+            ));
+        }
         out
     }
 
@@ -810,8 +837,10 @@ impl super::Config {
     /// journal's, its sealing key's where the journal is sealed (Q-439),
     /// each place the services keep state in (decision 0094), and the
     /// runtime vault's, which a machine with an encrypted pool always keeps,
-    /// as only a vault gives a pool its keys (`coherence::vault`) -- each
-    /// needed before the vault is open. None where no pool has an early key.
+    /// as only a vault gives a pool its keys (`coherence::vault`), and a
+    /// cluster member's k3s's (decision 0148), which keeps room of its own as
+    /// they do -- each needed before the vault is open. None where no pool
+    /// has an early key.
     #[must_use]
     pub fn early_datasets(&self) -> Vec<String> {
         let Some(pool) = self.early_key_pool() else {
@@ -830,6 +859,9 @@ impl super::Config {
             );
         }
         out.push(dataset(name, super::vault::RUNTIME_DATASET));
+        if self.cluster.is_some() {
+            out.push(dataset(name, crate::project::CLUSTER_DATASET));
+        }
         out
     }
 }

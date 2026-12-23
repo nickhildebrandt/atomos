@@ -71,6 +71,7 @@ use std::fmt::Write as _;
 
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::layers::Layer;
+use atomos_config::project::CLUSTER_DATA;
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
     CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key,
@@ -369,15 +370,26 @@ fn pools(config: &Config) -> Option<Step> {
             .writes(unit(&mount))
             .writes(unit(&format!("local-fs.target.wants/{mount}")));
     }
-    // A pool that keeps state keeps at least one place.
-    if config.state_pool().is_some() {
+    // A pool that keeps state keeps at least one place; a cluster member's
+    // keeps k3s's data, root's alone, though k3s has not started (decision
+    // 0148).
+    let mut owned: Vec<(&str, &str, &str, u32)> = config
+        .state_pool()
+        .map_or_default(|_| config.state_places())
+        .into_iter()
+        .map(|place| (place.path, place.user, place.group, place.mode))
+        .collect();
+    owned.extend(
+        datasets
+            .iter()
+            .filter(|one| one.path == CLUSTER_DATA)
+            .map(|one| (one.path, one.owner.user, one.owner.group, one.owner.mode)),
+    );
+    if !owned.is_empty() {
         step = step.writes(Place::path(OWNERS));
-        for place in config.state_places() {
-            step = step.with(
-                format!("{OWNED}{}", place.path),
-                format!("{} {} {:o}", place.user, place.group, place.mode),
-            );
-        }
+    }
+    for (path, user, group, mode) in owned {
+        step = step.with(format!("{OWNED}{path}"), format!("{user} {group} {mode:o}"));
     }
     for one in &datasets {
         step = step.with(

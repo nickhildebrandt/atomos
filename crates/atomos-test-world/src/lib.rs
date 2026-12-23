@@ -119,11 +119,14 @@ pub enum Kind {
     /// from the configuration it has just read and lays the contents in the
     /// test's layer, below [`FIXTURES`].
     Fixture,
+    /// Another member of the machine's cluster (decision 0148): its name,
+    /// which a test that boots it beside the machine takes away a while.
+    Member,
 }
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Resolver,
         Self::Clock,
         Self::Page,
@@ -141,6 +144,7 @@ impl Kind {
         Self::Hub,
         Self::Telemetry,
         Self::Fixture,
+        Self::Member,
     ];
 
     /// The word a line of the kind starts with.
@@ -164,6 +168,7 @@ impl Kind {
             Self::Hub => "hub",
             Self::Telemetry => "telemetry",
             Self::Fixture => "fixture",
+            Self::Member => "member",
         }
     }
 
@@ -171,7 +176,7 @@ impl Kind {
     #[must_use]
     pub const fn fields(self) -> usize {
         match self {
-            Self::Clock | Self::Vault | Self::Telemetry => 1,
+            Self::Clock | Self::Vault | Self::Telemetry | Self::Member => 1,
             Self::Resolver | Self::Gateway | Self::Name | Self::Feed | Self::Partition => 2,
             Self::Provider | Self::Pool | Self::Radio => 3,
             Self::Tunnel | Self::Mount | Self::Fixture => 4,
@@ -500,8 +505,8 @@ mod tests {
         assert_eq!(
             Kind::listed(),
             "`resolver`, `clock`, `page`, `tunnel`, `gateway`, `vault`, `provider`, `name`, \
-             `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, `telemetry` or \
-             `fixture`"
+             `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, `telemetry`, \
+             `fixture` or `member`"
         );
     }
 

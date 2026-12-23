@@ -44,6 +44,10 @@ pub enum Of {
     /// The lease updates and heartbeats of a router pair's DHCP servers
     /// (decision 0128), from the partner's address alone: the address.
     Failover(String),
+    /// What another member of the cluster asks of this one -- its API
+    /// server, etcd, the kubelet and the pods' tunnel (decision 0148) --
+    /// from that member's address alone: the address.
+    Cluster(String),
 }
 
 /// One port, on one network, for one reason.
@@ -264,6 +268,8 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         }
     }
 
+    cluster(config, &mut out);
+
     // Each WireGuard access, from the network the internet reaches into and
     // nowhere else: its port is what the outside reaches it on (Q-132) --
     // from each, where the machine goes out by several (Q-272), as the one
@@ -298,4 +304,46 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     out.sort();
     out.dedup();
     out
+}
+
+/// What each other member of its cluster asks of it, on the cluster's
+/// network and from that member's address alone (decision 0148): the API
+/// server, etcd's clients and peers, the kubelet and the pods' tunnel. The
+/// cluster's authorities say the rest, and nothing else on the network
+/// reaches any of them.
+fn cluster(config: &Config, out: &mut Vec<Opening>) {
+    if let Some(cluster) = &config.cluster {
+        for member in cluster.others(&config.name.value) {
+            for (protocol, port, what) in [
+                (Protocol::Tcp, crate::project::API_PORT, "the API server"),
+                (
+                    Protocol::Tcp,
+                    crate::project::ETCD_CLIENT_PORT,
+                    "etcd's clients",
+                ),
+                (
+                    Protocol::Tcp,
+                    crate::project::ETCD_PEER_PORT,
+                    "etcd's peers",
+                ),
+                (Protocol::Tcp, crate::project::KUBELET_PORT, "the kubelet"),
+                (
+                    Protocol::Udp,
+                    crate::project::POD_TUNNEL_PORT,
+                    "the pods' tunnel",
+                ),
+            ] {
+                out.push(Opening {
+                    from: cluster.network.clone(),
+                    protocol,
+                    port,
+                    because: format!(
+                        "{what} of the cluster {}, for {} at {} alone",
+                        cluster.name, member.name, member.address
+                    ),
+                    of: Of::Cluster(member.address.clone()),
+                });
+            }
+        }
+    }
 }
