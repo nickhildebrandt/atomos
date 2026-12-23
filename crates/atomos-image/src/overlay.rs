@@ -178,6 +178,7 @@ mod tests {
                 ("loader/random-seed".to_owned(), b"seed".to_vec()),
             ],
             started: "EFI/Linux/atomos_20261214T0900Z+3-0.efi".to_owned(),
+            state: crate::fat::State::CLEAN,
         }
     }
 

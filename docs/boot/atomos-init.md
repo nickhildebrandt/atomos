@@ -335,28 +335,44 @@ every disk's ESP (V4).
    controller, a virtio disk, a USB stick, a SCSI disk, an MMC card — until a
    disk whose GPT holds that GUID is there, or fifteen seconds have passed,
    which a USB stick needs to be counted. Each disk's GPT is read off the disk.
-3. **The ID.** The partition is mounted as FAT, its drivers again the image's.
-   An ID there is read; where there is no file, sixteen bytes from
+3. **The ID.** The partition is mounted as FAT, its drivers again the
+   image's, once and where the running machine finds it: at `/efi` in the new
+   root, root's alone (`umask=0077`, no setuid, no devices, nothing to
+   execute). An ID there is read; where there is no file, sixteen bytes from
    `/dev/random` become one, as systemd makes one — a version 4 UUID without its
-   dashes — written there and synced before the partition is let go. A file that
-   is not an ID is left as it is.
+   dashes — written there, and the volume synced before anything else is done.
+   A file that is not an ID is left as it is, and the partition let go.
 4. **Into the new root**, as `/etc/machine-id`, before systemd starts.
-5. **The ESP for the running machine**, where its image carries
-   `atomos-pools`: mounted again, at `/efi` in the new root, root's alone
-   (`umask=0077`, no setuid, no devices, nothing to execute), so that the
-   machine keeps there, beside its ID, the GUID of each pool it creates and
-   its imports take that pool by it ([Q-370](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
-   One that cannot be is said at `warning` and stops nothing; that machine
-   creates and imports no pool, and its units say so.
+5. **The ESP stays mounted for the running machine**, so that it keeps there,
+   beside its ID, the GUID of each pool it creates and its imports take that
+   pool by it ([Q-370](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
+   A machine whose ID could not be kept has nothing at `/efi` (where even
+   letting the partition go fails, that is said too): that is said at
+   `warning` and stops nothing; it creates and imports no pool, and its units
+   say so.
+
+**One mount, let go at a clean stop.** Linux's FAT driver marks a volume it
+mounts read-write as held in its boot sector (fatgen103's `BS_Reserved1`) and
+clears the mark when it lets the volume go: systemd's shutdown unmounts
+`/efi`, and a machine stopped so leaves its ESP clean
+(`slotted::a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps`).
+A power cut, a kernel's panic or a watchdog's reset while it is mounted
+leaves the mark, and the driver keeps a mark it finds — it warns of it at
+every mount after, `Volume was not properly unmounted`, and only a checker
+clears it. The ID is therefore kept on the one mount the machine runs with,
+not on a mount of its own before it: the boot sector is written twice a boot,
+not four times, and a marked volume is warned of once. Nothing checks the
+volume or clears the mark, and beside decision 0067's repair of a cut rename
+nothing repairs it: the boot partition heals itself by one method of its own,
+every healing said (the owner, 2026-12-23), which is not built yet.
 
 Every boot says which, on its console and in the kernel's log — which journald
 reads in when it starts, so the line is in the journal as everything else is
 (CONTRIBUTING §12d):
 
 ```
-atomos-init: the machine ID is 14c409e2862547bfa1068ade128190ce, made now and kept on /dev/vda1
-atomos-init: the machine ID is 14c409e2862547bfa1068ade128190ce, kept on /dev/vda1
-atomos-init: /dev/vda1 is at /efi for the machine
+atomos-init: the machine ID is 14c409e2862547bfa1068ade128190ce, made now and kept on /dev/vda1, which is at /efi for the machine
+atomos-init: the machine ID is 14c409e2862547bfa1068ade128190ce, kept on /dev/vda1, which is at /efi for the machine
 ```
 
 **Never a reason to stop.** A machine that cannot keep its ID — a disk that

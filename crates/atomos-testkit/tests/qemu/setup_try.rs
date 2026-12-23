@@ -28,7 +28,7 @@ use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use super::drivers::{FOR_THE_INITRAMFS, drivers_of};
+use super::drivers::{FOR_THE_ESP, FOR_THE_INITRAMFS, drivers_of};
 use super::setup::every_image_s_uki;
 use super::{
     LOADER_VARIABLES, Parts, VERSION, firmware, handed_over_with, machine, reported, slot_disk,
@@ -46,16 +46,6 @@ const ACT_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid
     0x4f6e,
     [0x9a, 0x21, 0x7d, 0x30, 0x4b, 0x5c, 0x6e, 0x8f],
 );
-
-/// The modules the image's root carries for `atomos-init` to mount the ESP
-/// with, beside the disks' own: FAT, its long names and the two character
-/// sets Debian's kernel mounts it with by default (`esp::FAT_MODULES`).
-const FOR_THE_ESP: [&str; 4] = [
-    "fs/fat/fat.ko.xz",
-    "fs/fat/vfat.ko.xz",
-    "fs/nls/nls_cp437.ko.xz",
-    "fs/nls/nls_ascii.ko.xz",
-];
 
 /// The probe the system starts as its init once the shipped init handed
 /// over, after every start: the kernel's line, systemd-boot's entry, the
@@ -277,7 +267,7 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     let (archive, line, system, written) =
         the_shipped_init_starting(&parts, &root_probing_the_count(&parts));
     let image = every_image_s_uki(&parts, &archive, &line, &policy);
-    let disk = slot_disk(&parts, &at, &image, (&system, &written));
+    let disk = slot_disk(&parts, &at, &image, (&system, &written), &[]);
     let file = |count: &str| format!("{}{count}.efi", atomos_image::disk::version_name(VERSION));
     let setup_line = String::from_utf8(atomos_engine::deliver::setup_line(line.as_bytes()))
         .expect("a line of text");
