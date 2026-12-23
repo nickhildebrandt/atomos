@@ -1360,7 +1360,6 @@ fn assemble_one(
     path: &str,
     named: Vec<network_plan::FromAName>,
 ) -> Result<Config, Error> {
-    let site = project.site_of(project_path, entry)?;
     let many = entry.instances.value == Instances::Many;
     pair::held(project, path, entry, &machine)?;
     let shared = pair::virtual_addresses(project, path, entry, &machine.networks)?;
@@ -1418,14 +1417,7 @@ fn assemble_one(
         proprietary: chosen.proprietary,
         telemetry: project.telemetry.clone(),
         project_dns: project.dns.clone(),
-        administrators: appointed(
-            project,
-            project_path,
-            atomos_vault::administrator::rights::Place {
-                machine: entry.known_as(),
-                site: site.map(|site| site.name.value.as_str()),
-            },
-        ),
+        administrators: crate::schema::administrators::appointed(&project.administrators),
         brake: project.brake.clone(),
         passwords: project.passwords.clone(),
         administration: administration(project, project_path),
@@ -1520,24 +1512,6 @@ fn administration(project: &Project, project_path: &str) -> Option<Administratio
             })
             .fold(0, usize::saturating_add),
         at: at(&first.name),
-    })
-}
-
-/// The project's administrators as the machine at `place` knows them
-/// (decision 0096): each admitted one with the rights they hold on it, read from a
-/// list the project's own check passed.
-fn appointed(
-    project: &Project,
-    project_path: &str,
-    place: atomos_vault::administrator::rights::Place<'_>,
-) -> Vec<crate::schema::administrators::Appointed> {
-    project.with_places(|places| {
-        crate::schema::administrators::appointed(
-            project_path,
-            &project.administrators,
-            places,
-            place,
-        )
     })
 }
 
