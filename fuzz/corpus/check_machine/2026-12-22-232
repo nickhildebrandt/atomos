@@ -1,0 +1,7 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  okl: https://htjoanet.cpfyuvd-fom/lxfby
+  allow: [https://cdn-bhesple.bwm]

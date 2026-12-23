@@ -1,0 +1,4 @@
+files:
+  - from: F
+    to: /a
+    mode: "rwsr-xr-x"#

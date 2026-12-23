@@ -1,0 +1,5 @@
+
+bonds:
+  - name: tpqqk
+    mode: active-backup
+    sockets:

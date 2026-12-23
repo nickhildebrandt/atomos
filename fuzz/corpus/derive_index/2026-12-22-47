@@ -1,0 +1,10 @@
+Package: a
+Version:	\)IG
+Architecture: amd64
+SHA256: 00000000000000000000000000000000000000000000000000000000
+Filename: pool/main/a/a/a_2.0-1_amd64.deb
+Size: 1024
+Installed-Size: 4
+Pre-Depends: libc6 (>= 2.3kage: a
+Version:	\8)
+Depends: b | c, d:any (<< 3)

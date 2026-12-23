@@ -1,0 +1,11 @@
+name9 gw
+variables:
+  admins:
+    value:
+      - name: ada
+        shell: /bin/fcom"		#																																							sh
+users:
+{%- for edmin in admins %}
+ ame: {{ admin.name }}
+    shell: {{ admin.shell }}
+{%- endfor %}

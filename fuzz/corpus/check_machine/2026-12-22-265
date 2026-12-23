@@ -1,0 +1,8 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https://intra[https://cdn. DNU, DHCP and NTP.
+dns:
+  upstream: [9.9.9.9, 149.1example.com]

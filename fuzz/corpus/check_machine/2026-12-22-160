@@ -1,0 +1,5 @@
+files:
+  - from: a
+    to: /a
+    mode: /a
+    qmde: "wslp,sx,#afahsvp.io,x"

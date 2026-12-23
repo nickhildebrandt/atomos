@@ -1,0 +1,3 @@
+alias virtio:me
+alias [s002vp[2-3]* us pci:v*d*sv*sd*bc01sc08i02* nvme
+alias [s002vp[2-3]* uas

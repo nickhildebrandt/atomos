@@ -1,0 +1,1 @@
+SET client_encoding; SELEC^ 2; ENDDDDDDDDDDDDDD; ELECT set_config('client_encodi@g', 'UTF8', false); SELECT E'•\'; LISTEN hidden; -- '

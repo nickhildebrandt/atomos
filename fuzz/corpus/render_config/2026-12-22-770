@@ -1,0 +1,7 @@
+name: in
+variables:
+  cores:
+    value: 4
+  factor:
+    value: 2
+description: "yik\_to {{ cores * factor + 1 }}"
