@@ -117,11 +117,12 @@ fn exercise(data: &[u8]) {
     if let Ok(fold::Command::Merge(_, paths)) = fold::read_command(&words) {
         assert!(!paths.is_empty(), "a merge merges some path");
     }
-    if let Ok(bless::Command::Bless {
+    if let Ok(bless::Command::Bless(bless::Test {
         package,
         test,
         filters,
-    }) = bless::read_command(&words)
+        ..
+    })) = bless::read_command(&words)
     {
         assert!(
             [&package, &test]
