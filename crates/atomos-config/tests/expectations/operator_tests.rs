@@ -290,8 +290,10 @@ fn an_operators_page_is_asked_as_a_browser_asks_it() {
             network: "dmz".to_owned(),
             on: "lan".to_owned(),
             url: "https://wiki.example.org/health".to_owned(),
+            method: "GET".to_owned(),
+            body: None,
             status: 200,
-            contains: Some("ok".to_owned()),
+            holds: atomos_config::expectations::Holding::Text("ok".to_owned()),
             seconds: 30,
             answered: true
         })
@@ -325,6 +327,7 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
             on: "lan".to_owned(),
             name: "wiki.example.org".to_owned(),
             port: 8443,
+            valid_for: None,
             answered: true
         })
     );
@@ -360,6 +363,166 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
         (leased.origin.field.as_str(), leased.level),
         ("tests.dhcp", Level::Three)
     );
+}
+
+/// Requirement M3.150, a page's claims by equivalence partition (the
+/// kinds' table in docs/schema/README.md the oracle): a request with its
+/// method and its body -- its media type by the file's ending, its content
+/// left to `atomos test` -- and a page asked without one; a node with and
+/// without its value, turned round unbreakable.
+#[test]
+fn an_application_s_request_and_a_node_of_its_answer_are_the_prober_s_claims() {
+    use atomos_config::expectations::{Body, Holding, PageFrom, Why};
+
+    let put = outside_claim(
+        "  - name: p\n    http: http://sensor.example.org/readings\n    method: PUT\n    \
+         body: tests/reading.json\n    status: 201\n    from: lan\n",
+        "p",
+    );
+    assert_eq!(
+        put.check,
+        Check::Page(PageFrom {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            url: "http://sensor.example.org/readings".to_owned(),
+            method: "PUT".to_owned(),
+            body: Some(Body {
+                from: "tests/reading.json".to_owned(),
+                media_type: "application/json",
+            }),
+            status: 201,
+            holds: Holding::Status,
+            seconds: 10,
+            answered: true
+        })
+    );
+    assert_eq!(put.breaker, Breaker::OfItsKind);
+    let node = |block: &str| outside_claim(block, "n");
+    let state = node(
+        "  - name: n\n    http: http://sensor.example.org/state\n    json: $.state\n    \
+         value: up\n    from: lan\n",
+    );
+    assert!(
+        matches!(&state.check, Check::Page(PageFrom { method, holds: Holding::Node { path, value }, answered: true, .. })
+            if method == "GET" && path == "$.state" && value.as_deref() == Some("up")),
+        "{state:?}"
+    );
+    assert_eq!(state.breaker, Breaker::OfItsKind);
+    let nothing = node(
+        "  - name: n\n    http: http://sensor.example.org/state\n    \
+         json: \"$.sensors[?@.state == 'faulty']\"\n    from: lan\n    holds: false\n",
+    );
+    assert!(
+        matches!(
+            &nothing.check,
+            Check::Page(PageFrom {
+                holds: Holding::Node { value: None, .. },
+                answered: false,
+                ..
+            })
+        ),
+        "{nothing:?}"
+    );
+    assert!(matches!(
+        nothing.breaker,
+        Breaker::Unbreakable(Why::TurnedRound, _)
+    ));
+}
+
+/// Requirement M3.150, a request's media type by equivalence partition of
+/// its file's ending, the oracle the registered types the function's
+/// documentation names: each format by each of its endings, in any case and
+/// under a directory; a name of no ending, one of another and one whose
+/// only dot is a directory's are bytes nothing is said of.
+#[test]
+fn a_request_s_media_type_is_the_registered_one_of_its_file_s_ending() {
+    use atomos_config::expectations::media_type;
+
+    for (from, media) in [
+        ("reading.json", "application/json"),
+        ("tests/feed.XML", "application/xml"),
+        ("a.yaml", "application/yaml"),
+        ("a.yml", "application/yaml"),
+        ("page.html", "text/html; charset=utf-8"),
+        ("page.htm", "text/html; charset=utf-8"),
+        ("rows.csv", "text/csv; charset=utf-8"),
+        ("note.txt", "text/plain; charset=utf-8"),
+        ("firmware.bin", "application/octet-stream"),
+        ("README", "application/octet-stream"),
+        ("v1.json.d/README", "application/octet-stream"),
+    ] {
+        assert_eq!(media_type(from), media, "{from}");
+    }
+}
+
+/// Requirement M3.150, a horizon in seconds, and a journal's line by each
+/// of its three, unbreakable either way (the kinds' table the oracle).
+#[test]
+fn a_horizon_and_a_journal_s_line_are_claims_of_their_kind() {
+    use atomos_config::expectations::{CertFrom, LoggedBy, Why};
+
+    let horizon = outside_claim(
+        "  - name: t\n    tls: wiki.example.org\n    valid_for: 30d\n    from: lan\n",
+        "t",
+    );
+    assert!(
+        matches!(
+            horizon.check,
+            Check::Certified(CertFrom {
+                valid_for: Some(2_592_000),
+                answered: true,
+                ..
+            })
+        ),
+        "{horizon:?}"
+    );
+    assert_eq!(horizon.breaker, Breaker::OfItsKind);
+    for (block, logged) in [
+        (
+            "    contains: started\n",
+            LoggedBy {
+                unit: "sensor.service".to_owned(),
+                contains: Some("started".to_owned()),
+                message_id: None,
+                severity: None,
+                logged: true,
+            },
+        ),
+        (
+            "    message_id: 39f53479d3a045ac8e11786248231fbf\n",
+            LoggedBy {
+                unit: "sensor.service".to_owned(),
+                contains: None,
+                message_id: Some("39f53479d3a045ac8e11786248231fbf".to_owned()),
+                severity: None,
+                logged: true,
+            },
+        ),
+        (
+            "    severity: err\n    holds: false\n",
+            LoggedBy {
+                unit: "sensor.service".to_owned(),
+                contains: None,
+                message_id: None,
+                severity: Some(atomos_journal::Priority::Error),
+                logged: false,
+            },
+        ),
+    ] {
+        let said = test_claim(
+            &format!("  - name: j\n    journal: sensor.service\n{block}"),
+            "j",
+        );
+        assert_eq!(said.check, Check::Logged(logged), "{block}");
+        assert_eq!(
+            (said.origin.field.as_str(), said.level),
+            ("tests.journal", Level::Three)
+        );
+        assert!(
+            matches!(said.breaker, Breaker::Unbreakable(Why::Said, _)),
+            "{block}"
+        );
+    }
 }
 
 #[test]

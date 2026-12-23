@@ -1979,6 +1979,10 @@ tests:
     logged_by: office-check.service
     contains: "the check found nothing"
     timeout: 2min
+  - name: sensor-started-clean
+    journal: sensor.service
+    severity: err
+    holds: false
 ```
 
 | Kind | Holds where |
@@ -1999,16 +2003,20 @@ tests:
 | `listening` | Something on the machine listens on the port, `tcp/22` or `udp/53`, in the machine's own network: asked of the kernel's sockets there, whatever the firewall lets through -- which `port` asks from outside |
 | `memory` | The machine has that much memory available at least (Q-256), `256MiB`, as the kernel counts what it can give without swapping |
 | `disk` | The filesystem the path is on has `free` space at least, `1GiB` |
+| `journal` | The unit logged a line since the machine started that holds `contains`, that carries the message identifier `message_id` -- 32 hexadecimal digits in small letters, as `journalctl -o verbose` prints `MESSAGE_ID` -- or that is of `severity` or more severe -- [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424)'s term, the journal's `PRIORITY` field: `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info` or `debug`, as `journalctl --priority` names them. One line holds all of those written. The journal is read as `logged_by` reads it -- every line of the unit and systemd's about it, `journalctl --unit`. Turned round, no line since the start holds them: the unit started without an error is `severity: err` and `holds: false`. A program's standard output and error are logged at the unit's own level, `info`, unless a line begins with its severity, `<3>` (sd-daemon(3)); a program that logs through syslog or the journal says each line's severity itself. A line once logged cannot be taken back, so it is never broken |
 
 The project file's `tests:` holds tests between machines too:
 each says which machine it is a test of with `on`, and is that machine's,
 said of the project file's lines -- or, with `by` naming the machine
 that asks it, is that machine's claim: a `port` over TCP of the machine `on` names, a
-site's certificate (`tls`), a page over TLS (`http`) or a name (`resolves`),
+site's certificate (`tls`, with `valid_for` too), a page over TLS (`http`) or a name (`resolves`),
 asked on it as any client asks ([projects](../planning/projects.md#testing-a-project)).
 A page so asked is out in the world, which `atomos test` stands for: the
 world serves it as the test asks it to be answered, so that what is tested
 is the machine's way to it ([the world's pages](../boot/testd.md#the-worlds-pages)).
+An application's request -- `method`, `body`, `json` -- is therefore no
+test a machine asks: the world would answer it, not the application. It is
+asked from outside, of the machine that serves it.
 
 What is asked from outside is asked by the prober, the machine `atomos test`
 stands on every wire with, from the network `from` names:
@@ -2065,6 +2073,26 @@ tests:
   - name: the-wiki-is-trusted
     tls: wiki.office.example
     from: private
+  - name: the-wiki-stays-trusted-for-a-month
+    tls: wiki.office.example
+    valid_for: 30d
+    from: private
+  - name: the-sensor-is-calibrated
+    http: https://sensor.office.example/state
+    json: $.calibration.done
+    value: "true"
+    from: private
+  - name: a-reading-is-taken
+    http: https://sensor.office.example/readings/today
+    method: PUT
+    body: tests/reading.json
+    status: 201
+    from: private
+  - name: no-sensor-is-faulty
+    http: https://sensor.office.example/sensors
+    json: "$.sensors[?@.state == 'faulty']"
+    from: private
+    holds: false
   - name: the-time-is-told
     ntp: private
     from: private
@@ -2105,7 +2133,7 @@ acknowledge:
 | `route` | A connection from a host on `from` reaches a host on the network `route` names, through the machine; with `port`, on that port |
 | `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route carries TCP and UDP and no echo, so today it holds only turned round (Q-255) |
 | `resolves` | The machine's resolver at its address on `network` -- on `from` where `network` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `authenticated: true`, marked authenticated -- refused on a machine whose resolver checks no signature, `dns.dnssec: false`, where it could never hold. Turned round, it answers and gives no address, or not that one |
-| `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `network`, is served with a certificate for it that the instance's root trusts. Turned round, it is served one the root does not trust; a port that serves none fails either way |
+| `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `network`, is served with a certificate for it that the instance's root trusts; with `valid_for`, a horizon of whole seconds (`30d`), one that is still valid that long from the moment it is asked -- its `notAfter` that far off at least. Turned round, it is served one the root does not trust; a port that serves none fails either way, and a horizon turned round is refused: it says nothing of a certificate no root trusts. Asked from a network, a horizon is broken first by asking it one second past the last instant the certificate lasts -- its `notAfter` less the horizon, and a second -- where the test daemon's judgment must fail, then as the name is, by the port closed; asked by a machine (`by:`), as the name is, by the name pointed elsewhere |
 | `ntp` | The machine's clock, at its address on the network `ntp` names, answers a time request sent from `from`. Turned round, nothing answers |
 | `dhcp` | A client on `from` is handed an address by the machine within what `dhcp` says: `any`, or a run of addresses `first-last`, as a network's `dhcp` is written. Turned round, it is handed none within it |
 | `reachable` | Exactly these ports answer at the machine's address on `network`, asked from `from` -- of every TCP port, and of UDP the ones named and those a scanner can tell answering: a resolver, the clock and the like, never a WireGuard access, which answers nothing it is not asked in its own protocol; DHCP's `udp/67` asked as a client asks, where `from` is `network`; `[]` for none. Turned round, none of them answers. A scan takes up to a minute |
@@ -2113,6 +2141,8 @@ acknowledge:
 | `audit` | An auditor run from `from` against the machine's address on `network` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a TLS server by its name and a port after a colon where it is not 443, as `tls` writes it, by the test daemon's own TLS checker (Q-249) trusting the instance's root: met as the machine's own server on that port is: a page on 443, its headers asked; the clock's key exchange on 4460; and bare on any other -- its key held to the post-quantum hybrid X25519MLKEM768, but to X25519 on 4460, what chrony's GnuTLS agrees instead ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)). Turned round, it finds something; an auditor that could not audit fails either way |
 | `latency` | A connection to the TCP port at the machine's address on `network`, made from `from`, is made `within` a time, `5ms`: the middle of five (Q-256). Turned round, it takes longer; one that is not made at all is neither. Broken by the port dropped there. A port the firewall holds one client to a rate on -- SSH's, thirty connections a minute -- counts the five, and whatever else that client opened: time a service's port |
 | `http` | The page, by its URL, asked from `from` with its host at the machine's address on `network`, is answered with `status` -- 200 unless written -- within `timeout` (ten seconds unless written, ten minutes at most), and, with `contains`, holds that text. Over TLS it is trusted by the instance's root. Turned round, it is answered otherwise; a page not answered at all fails either way, and what is not to be reached at all is asked with `port` |
+| `http`, `method` and `body` | The page is asked with that method -- `GET` unless written, as curl asks; in capitals, RFC 9110's token: `PUT`, `POST`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS` or one registered beside them -- and with `body`, a file on the build machine, relative to the file that names it, sent as the request's content, its media type by its ending (`.json` `application/json`, `.xml`, `.yaml`, `.html`, `.csv`, `.txt`, else `application/octet-stream`). `atomos test` reads the file when it tests the machine it builds, a mebibyte at most, and hands it to the prober alone: it never goes into the image, which carries its claims wherever it goes. An image tested on its own carries no such content, and its request is not asked -- said among what nobody asked. A body beside `GET`, `HEAD`, `DELETE`, `TRACE` or `CONNECT`, whose requests carry none, is refused, and so is `contains` or `json` beside `HEAD`, whose answer has no content. A request is sent more than once -- again after its break, and as the machine is disturbed -- so its `status` is the one it is answered with every time: a `PUT` that creates a resource is answered 201 the first time and 204 once it is there, and a test of it asks a resource the application makes anew |
+| `http` and `json` | The answer is a JSON document in which the query, [RFC 9535](https://www.rfc-editor.org/rfc/rfc9535)'s JSONPath -- `$.state`, `$.sensors[?@.state == 'faulty']` -- selects a node; with `value`, one of them is that value: a string by its text, a number by its decimal form (`"1"` is `1` and `1.0`), `true`, `false` or `null` by that word. Turned round, the page is answered with its `status` and a JSON document in which the query selects no such node: an answer that is no JSON document, or of another status, fails either way. Beside `json`, `contains` is refused: a text in a node is the query's own `search()` or `match()`, which reads it with [RFC 9485](https://www.rfc-editor.org/rfc/rfc9485)'s regular expressions, I-Regexps, written in quotes: `$.sensors[?match(@.name, 'hall-[0-9]+')]`. A pattern no text matches -- one that is no I-Regexp, such as `'hall-['`, or no string, such as `1` -- is refused at its line: RFC 9535 makes its test false on every answer, so the test could answer only one way |
 
 Each names networks a wire carries: a `WireGuard` network of its own is
 asked as its devices are, not from it. A port is given twenty seconds, an

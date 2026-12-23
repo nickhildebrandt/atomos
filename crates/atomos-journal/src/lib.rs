@@ -33,10 +33,16 @@ pub mod file;
 pub mod notify;
 
 /// How much a line matters, as syslog and the journal count it: the prefix
-/// `sd-daemon(3)` names, written before the line as `<N>`. The priorities a
-/// program of atomos says; the others are added when one does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// `sd-daemon(3)` names, written before the line as `<N>`, and the name
+/// `journalctl --priority` and a test's `severity` read it by. All eight of
+/// syslog's: a program of atomos says five of them, and a test may ask a
+/// unit's lines at any.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Priority {
+    /// `SD_EMERG`: the system cannot be used.
+    Emergency = 0,
+    /// `SD_ALERT`: something has to be done at once.
+    Alert = 1,
     /// `SD_CRIT`: something a person has to act on, now.
     Critical = 2,
     /// `SD_ERR`: something did not work.
@@ -49,13 +55,61 @@ pub enum Priority {
     Notice = 5,
     /// `SD_INFO`: what was done.
     Info = 6,
+    /// `SD_DEBUG`: what only whoever looks for a fault needs.
+    Debug = 7,
 }
 
 impl Priority {
+    /// Every priority, from the most severe.
+    pub const ALL: [Self; 8] = [
+        Self::Emergency,
+        Self::Alert,
+        Self::Critical,
+        Self::Error,
+        Self::Warning,
+        Self::Notice,
+        Self::Info,
+        Self::Debug,
+    ];
+
     /// The number syslog counts it by, from 0, the most urgent.
     #[must_use]
     pub fn level(self) -> u8 {
         self as u8
+    }
+
+    /// The name syslog and `journalctl --priority` give it: `emerg`,
+    /// `alert`, `crit`, `err`, `warning`, `notice`, `info`, `debug`.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Emergency => "emerg",
+            Self::Alert => "alert",
+            Self::Critical => "crit",
+            Self::Error => "err",
+            Self::Warning => "warning",
+            Self::Notice => "notice",
+            Self::Info => "info",
+            Self::Debug => "debug",
+        }
+    }
+
+    /// The priority of that [word](Self::word), or none: one spelling each,
+    /// never `error`, `warn` or `panic`, which `journalctl` takes beside them.
+    #[must_use]
+    pub fn of_word(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|priority| priority.word() == word)
+    }
+
+    /// The priority of that level, `0` to `7`, as the journal's `PRIORITY`
+    /// field writes it, or none.
+    #[must_use]
+    pub fn of_level(level: u8) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|priority| priority.level() == level)
     }
 }
 
@@ -84,5 +138,47 @@ mod tests {
         .collect();
         assert_eq!(written, ["<2>", "<3>", "<4>", "<5>", "<6>"]);
         assert_eq!(Priority::Warning.level(), 4);
+    }
+
+    /// Specification: syslog's levels (RFC 5424, section 6.2.1, table 2)
+    /// and the names `journalctl --priority` reads (journalctl(1)), each
+    /// level its one name and back, in order from the most severe.
+    #[test]
+    fn every_level_has_the_name_journalctl_reads_and_is_found_by_it() {
+        let names: Vec<(u8, &str)> = Priority::ALL
+            .iter()
+            .map(|priority| (priority.level(), priority.word()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                (0, "emerg"),
+                (1, "alert"),
+                (2, "crit"),
+                (3, "err"),
+                (4, "warning"),
+                (5, "notice"),
+                (6, "info"),
+                (7, "debug"),
+            ]
+        );
+        for priority in Priority::ALL {
+            assert_eq!(Priority::of_word(priority.word()), Some(priority));
+            assert_eq!(Priority::of_level(priority.level()), Some(priority));
+        }
+        assert!(
+            Priority::Emergency < Priority::Debug,
+            "the more severe first"
+        );
+    }
+
+    /// Equivalence partition: the names journalctl takes beside syslog's own
+    /// and levels past seven are none -- one spelling each.
+    #[test]
+    fn a_second_spelling_and_a_level_past_seven_name_no_priority() {
+        for other in ["error", "warn", "panic", "ERR", "", "8"] {
+            assert_eq!(Priority::of_word(other), None, "{other:?}");
+        }
+        assert_eq!(Priority::of_level(8), None);
     }
 }

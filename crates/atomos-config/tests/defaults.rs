@@ -264,6 +264,12 @@ fn of_either_file(out: &mut Defaults) {
         default_of(
             out,
             file,
+            "tests.method",
+            test.method_or_default().to_owned(),
+        );
+        default_of(
+            out,
+            file,
             "tests.status",
             test.status_or_default().to_string(),
         );

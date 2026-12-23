@@ -49,6 +49,9 @@ test \"$held\" -ne \"$3\""
 
 /// The certificate `$0` serves at `$1`, given `$2` seconds: served, and
 /// trusted for that name by the bundle `$4` -- or, `$3` 1, served and not.
+/// Where `$5` is not empty, a trusted certificate is held to that horizon
+/// too: valid that many seconds at least from now, as the test daemon `$6`
+/// reads its end (`horizon`).
 ///
 /// Trusted is a handshake OpenSSL's client says it established, the line
 /// `-brief` writes on every handshake it completes: held to the bundle and
@@ -72,7 +75,8 @@ nl='
 '
 case $nl$said$nl in
 *\"${nl}verify error:\"*) test \"$3\" -eq 1 ;;
-*\"${nl}CONNECTION ESTABLISHED${nl}\"*) test \"$3\" -eq 0 ;;
+*\"${nl}CONNECTION ESTABLISHED${nl}\"*) test \"$3\" -eq 0 && \
+{ test -z \"$5\" || exec \"$6\" horizon \"$0\" \"$1\" \"$0\" \"$4\" \"$5\"; } ;;
 *) exit 1 ;;
 esac"
 );
@@ -163,7 +167,8 @@ fn asked(config: &Config, test: &Test) -> Option<Expectation> {
         | Kind::Reachable(_)
         | Kind::Encrypted(_)
         | Kind::Audit(_)
-        | Kind::Latency(..) => return None,
+        | Kind::Latency(..)
+        | Kind::Journal(_) => return None,
     };
     let mut argv = vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()];
     argv.extend(arguments);
@@ -224,6 +229,9 @@ fn certificate(test: &Test, site: &Spanned<String>) -> Made {
                 seconds,
                 flag,
                 BUNDLE.to_owned(),
+                super::operator_tests::horizon(test)
+                    .map_or_else(String::new, |seconds| seconds.to_string()),
+                super::reading::TESTD.to_owned(),
             ],
         ),
         pointed_unless_turned(

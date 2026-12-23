@@ -24,6 +24,7 @@ mod leaving;
 mod plan;
 mod qemu;
 mod report;
+mod requests;
 mod running;
 mod stand_in;
 mod switch;
@@ -398,6 +399,9 @@ pub(crate) fn a_configuration(start: &[u8]) -> bool {
 struct Built {
     /// The file it is described in: what its test is called.
     file: PathBuf,
+    /// Its project's file -- or, for a configuration of its own, the same
+    /// file -- beside which the project's tests' files are read.
+    home: PathBuf,
     run: PathBuf,
     made: crate::build::Made,
     vault: PathBuf,
@@ -444,6 +448,7 @@ fn built_for_a_test(
     )?;
     Ok(Built {
         file: place.file().to_owned(),
+        home: place.home().to_owned(),
         run,
         made,
         vault,
@@ -485,7 +490,10 @@ impl Built {
             ..*asked
         };
         let uki = &self.made.uki;
-        let tested = carried(uki).and_then(|carried| {
+        // With the content of the requests its tests send, read from its
+        // configuration's files and handed to the prober, never the image
+        // (Q-146, roadmap M3.150).
+        let tested = requests::carried(uki, (&self.file, &self.home)).and_then(|carried| {
             tested(
                 (uki, &self.file.display().to_string()),
                 &carried,
@@ -655,17 +663,29 @@ pub(crate) fn project(
 }
 
 /// `atomos build --test`: the image a build just placed, tested, with every
-/// file it placed there (Q-185) -- or, on a machine that cannot start the
-/// machines a test needs, built and not tested, which is said.
+/// file it placed there (Q-185) and the content of its requests read beside
+/// `beside`, the configuration's file and its project's, as `atomos test`
+/// reads them -- or, on a machine that cannot start the machines a test
+/// needs, built and not tested, which is said.
 ///
 /// # Errors
 ///
 /// As [`test()`], but for what this machine lacks.
-pub(crate) fn after_a_build(placed: &Path, asked: &Asked<'_>, output: &Output) -> Result<()> {
+pub(crate) fn after_a_build(
+    placed: &Path,
+    beside: (&Path, &Path),
+    asked: &Asked<'_>,
+    output: &Output,
+) -> Result<()> {
+    // With the content of the requests its tests send, read from the
+    // configuration's files as `atomos test` reads them (roadmap M3.150) --
+    // before anything is started, so that a file that is not there is said
+    // wherever the build runs.
+    let carried = requests::carried(placed, beside)?;
     match testable(placed, &qemu::missing()) {
         Ok(path) => tested(
             (path, &path.display().to_string()),
-            &carried(path)?,
+            &carried,
             &workspace(&crate::cache_root(asked.building.cache)?, path)?,
             asked,
             output,
@@ -1196,12 +1216,13 @@ mod tests {
         }
     }
 
-    /// A UKI in `directory` as `image.efi` whose world is `world`, the
-    /// system its command line names beside it as a build writes it
-    /// (decision 0061): a UKI that carries `world`, for any world; and what
-    /// the system is held to.
+    /// A UKI in `directory` as `image.efi` whose claims are `claims` and
+    /// whose world is `world`, the system its command line names beside it
+    /// as a build writes it (decision 0061): a UKI that carries `world`, for
+    /// any world; and what the system is held to.
     fn an_image_carrying(
         directory: &Path,
+        claims: &'static str,
     ) -> (impl Fn(&str) -> Vec<u8>, atomos_image::verity::Verity) {
         use atomos_image::uki::{Payload, Section, open};
         let stub = crate::slot::tests::stub();
@@ -1218,7 +1239,7 @@ mod tests {
                 &[
                     Payload {
                         section: Section::Claims,
-                        data: b"storage:imported/data\n",
+                        data: claims.as_bytes(),
                     },
                     Payload {
                         section: Section::Networks,
@@ -1291,7 +1312,7 @@ mod tests {
         // Roadmap M3.151: a `fixture` line whose mode is no octal number is
         // no world this program wrote, and the image is refused, saying so.
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, _) = an_image_carrying(directory.path());
+        let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
         let path = directory.path().join("image.efi");
         std::fs::write(
             &path,
@@ -1310,7 +1331,7 @@ mod tests {
         // since its build is refused, saying which and where it was to be
         // placed.
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, _) = an_image_carrying(directory.path());
+        let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
         let uki = directory.path().join("image.efi");
         std::fs::write(
             &uki,
@@ -1319,6 +1340,7 @@ mod tests {
         .expect("written");
         let built = super::Built {
             file: directory.path().join("neighbour.atomos.yaml"),
+            home: directory.path().join("neighbour.atomos.yaml"),
             run: directory.path().join("run"),
             made: crate::build::Made {
                 uki,
@@ -1352,7 +1374,7 @@ mod tests {
         // The names its operator's tests ask for, one at an address of its
         // own; and the hub that pulls it (Q-454).
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, _) = an_image_carrying(directory.path());
+        let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
         let path = directory.path().join("image.efi");
         std::fs::write(
             &path,
@@ -1397,7 +1419,7 @@ mod tests {
         // by a GUID drawn for the test and listed for the machine to find.
         let world = "partition\tdata\t1073741824\npartition\tcache\t536870912\n";
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, _) = an_image_carrying(directory.path());
+        let (uki_of, _) = an_image_carrying(directory.path(), "storage:imported/data\n");
         let uki = uki_of(world);
         let path = directory.path().join("image.efi");
         std::fs::write(&path, &uki).expect("written");
@@ -1465,17 +1487,102 @@ mod tests {
         assert!(super::carried(&path).is_err());
     }
 
+    /// Equivalence partition of a UKI's claims, the oracle the sections a
+    /// build writes (`atomos_image::uki::Section`): one that carries none
+    /// and one whose claims are no text are refused, each naming the
+    /// section, before anything is read beside them or booted.
+    #[test]
+    fn an_image_without_its_claims_or_with_claims_that_are_no_text_is_refused() {
+        use atomos_image::uki::{Payload, Section, open};
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let stub = crate::slot::tests::stub();
+        let path = directory.path().join("image.efi");
+        for (claims, said) in [
+            (None, "reading its .claims section"),
+            (
+                Some(b"\xff\n".as_slice()),
+                "its .claims section is not text",
+            ),
+        ] {
+            let payloads: Vec<Payload<'_>> = claims
+                .map(|data| (Section::Claims, data))
+                .into_iter()
+                .chain([(Section::Networks, b"".as_slice()), (Section::World, b"")])
+                .map(|(section, data)| Payload { section, data })
+                .collect();
+            let (uki, last) = open(&stub, &payloads, Section::Cmdline, &[]).expect("opened");
+            std::fs::write(&path, last.close(uki).expect("closed")).expect("written");
+            let Err(refused) = super::carried(&path) else {
+                panic!("{said}: carried");
+            };
+            let refused = atomos_error::said(refused.as_ref());
+            assert!(refused.contains(&format!("image.efi: {said}")), "{refused}");
+        }
+    }
+
+    /// Requirement M3.150 (`atomos build --test` tests as `atomos test`
+    /// does, docs/cli.md): the content of a request is read beside the
+    /// configuration the build was given, before anything is started -- so
+    /// that its file not being there is said, naming the test, wherever the
+    /// build runs, never a test that leaves the request unasked.
+    #[test]
+    fn a_build_s_test_reads_its_requests_beside_the_configuration_first() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("image.efi");
+        let claims = "tests:put\t3\ttests.http:9\thttp\tlan\tlan\thttp://x/\t201\t10\tPUT\t\
+                      application/json\tmissing.json\t-\n";
+        let (uki_of, _) = an_image_carrying(directory.path(), claims);
+        std::fs::write(&path, uki_of("")).expect("written");
+        let configuration = directory.path().join("gw.atomos.yaml");
+        let asking = crate::vault::Asking::new(true);
+        let asked = super::Asked {
+            memory: None,
+            testd: None,
+            report: None,
+            vault: None,
+            opened: None,
+            asking: &asking,
+            breaking: false,
+            left_out: &[],
+            unbroken: &[],
+            borrowed: &[],
+            root: None,
+            building: crate::Where::default(),
+            neighbours: &[],
+            found: super::Found::default(),
+            hub: None,
+            sources: None,
+        };
+        let Err(refused) = super::after_a_build(
+            &path,
+            (&configuration, &configuration),
+            &asked,
+            &atomos_output::Output::new(false),
+        ) else {
+            panic!("tested without its request's content");
+        };
+        let refused = atomos_error::said(refused.as_ref());
+        assert!(
+            refused.starts_with("the claim tests:put sends \"missing.json\", and "),
+            "{refused}"
+        );
+    }
+
     #[test]
     fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
         let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
         let directory = tempfile::tempdir().expect("a directory");
-        let (uki_of, verity) = an_image_carrying(directory.path());
+        let (uki_of, verity) = an_image_carrying(directory.path(), "storage:imported/data\n");
         let uki = uki_of(world);
         let path = directory.path().join("image.efi");
         std::fs::write(&path, &uki).expect("written");
 
         let carried = super::carried(&path).expect("carried");
         assert_eq!(carried.claims, "storage:imported/data\n");
+        // As a configuration's test has it: no request to fill in.
+        let filled = super::requests::carried(&path, (&path, &path)).expect("carried");
+        assert_eq!(filled.claims, carried.claims);
         assert_eq!(carried.world, world);
         let members: Vec<(String, u32)> =
             atomos_pools::members::read(&super::stand_in::listed(&carried.members))

@@ -148,6 +148,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                         on: on.clone(),
                         name: name.clone(),
                         port: NTS_KE,
+                        valid_for: None,
                         answered: true,
                     }),
                 },

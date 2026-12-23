@@ -373,6 +373,19 @@ tests:
         owner: reports
       - from: ./readings.csv
         to: /srv/reports/expected.csv
+  - name: intranet-started-clean
+    # The unit logged a line since the machine started...
+    journal: intranet.service
+    # ...of this severity or more severe, as journalctl names them:
+    # emerg, alert, crit, err, warning, notice, info, debug. Default: any.
+    severity: err
+    # Turned round: no such line. A line once logged is never broken.
+    holds: false
+  - name: intranet-was-started
+    journal: intranet.service
+    # A line with this message identifier, 32 hexadecimal digits in small
+    # letters: here systemd's own, "the unit started". Default: any.
+    message_id: 39f53479d3a045ac8e11786248231fbf
   - name: motd-greets
     # A file is there.
     file: /etc/motd
@@ -466,9 +479,30 @@ tests:
     contains: reference
     timeout: 30s
     from: lan
+  - name: intranet-takes-a-note
+    http: http://gateway.lan.reference.example.com:8080/notes/today.json
+    # The request's method, in capitals. Default: GET.
+    method: PUT
+    # A file on the build machine, relative to this file, sent as the
+    # request's content, its media type by its ending; read when the
+    # machine is tested, a mebibyte at most, and never put into the image.
+    # Default: none.
+    body: note.json
+    status: 201
+    from: lan
+  - name: intranet-says-it-is-up
+    http: http://gateway.lan.reference.example.com:8080/state.json
+    # An RFC 9535 JSONPath query: the answer is a JSON document in which it
+    # selects a node... Default: none.
+    json: $.state
+    # ...that is this value. Default: any node.
+    value: up
+    from: lan
   - name: clock-keys-trusted
     # A name is served with a certificate the instance's root trusts.
     tls: gateway.lan.reference.example.com:4460
+    # Still valid this long from the moment it is asked. Default: now.
+    valid_for: 1h
     from: lan
   - name: clock-told
     # The machine's clock answers on this network.

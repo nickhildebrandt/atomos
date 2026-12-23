@@ -418,3 +418,61 @@ fn something_a_copy_cannot_carry_is_refused_by_name() {
         atomos_error::said(&error)
     );
 }
+
+/// Boundary value analysis of a bounded read, the oracle the file's own
+/// length: a file of exactly the bound comes back whole, one byte more is
+/// refused by its size -- before it is read, so that a sparse file of a
+/// tebibyte, which no memory holds, is refused at once -- and a file that
+/// holds more than its length says, as the kernel's own files do, is
+/// refused by what was read, one byte past the bound. A directory, a link
+/// and a missing file answer as an unbounded read does.
+#[test]
+fn a_bounded_read_refuses_a_larger_file_before_reading_it() {
+    let workspace = Workspace::new("bounded");
+    workspace.file("ten", "0123456789", 0o644);
+    workspace.file("eleven", "0123456789a", 0o644);
+    fs::create_dir(workspace.path().join("folder")).expect("create the directory");
+    workspace.link("to-ten", "ten");
+    let huge = workspace.path().join("huge");
+    fs::File::create(&huge)
+        .expect("create the file")
+        .set_len(1 << 40)
+        .expect("a sparse tebibyte");
+    let sources = workspace.sources();
+    assert_eq!(
+        sources.read_at_most("ten", 10).expect("a file"),
+        Source::File {
+            contents: b"0123456789".to_vec(),
+            executable: false,
+        }
+    );
+    for (path, size) in [("eleven", 11), ("huge", 1 << 40)] {
+        let Err(Error::Larger {
+            size: said, most, ..
+        }) = sources.read_at_most(path, 10)
+        else {
+            panic!("{path} is larger than 10 bytes");
+        };
+        assert_eq!((said, most), (size, 10), "{path}");
+    }
+    // A file of the kernel's says it holds nought bytes, and holds more.
+    let Err(error) = sources.read_at_most("/proc/self/status", 10) else {
+        panic!("the process's status is larger than 10 bytes");
+    };
+    assert_eq!(
+        error.to_string(),
+        "\"/proc/self/status\" holds 11 bytes or more, where 10 are taken at most"
+    );
+    assert_eq!(
+        sources.read_at_most("folder", 10).ok(),
+        Some(Source::Directory)
+    );
+    assert!(matches!(
+        sources.read_at_most("to-ten", 10),
+        Ok(Source::Symlink { .. })
+    ));
+    assert!(matches!(
+        sources.read_at_most("missing", 10),
+        Err(Error::Io { .. })
+    ));
+}

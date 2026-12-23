@@ -55,7 +55,7 @@ const WITHIN: Duration = Duration::from_secs(10);
 /// each read and write on it, which no signal ends sooner -- a stop and a
 /// continue of the checker is no finding: a server that takes it and says
 /// nothing fails the claim then, as one that is not there fails it at once.
-fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, String> {
+pub(crate) fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, String> {
     let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
         .map_err(|error| format!("{address}: {}", said(&error)))?;
     Ok(Uninterrupted::new(stream, WITHIN))
@@ -325,6 +325,55 @@ fn lifetime(certificate: &X509Ref) -> Option<String> {
     }
 }
 
+/// When the certificate the server at `address` serves for `name` ends, in
+/// seconds since the Unix epoch, for [`crate::horizon`] -- once it is
+/// verified to `roots` and the name, within its lifetime now.
+pub(crate) fn ends(address: SocketAddrV4, name: &str, roots: &Path) -> Result<i64, String> {
+    let stream = connected(address)?;
+    let met = handshake(
+        stream,
+        name,
+        &Offer {
+            versions: (SslVersion::TLS1_2, SslVersion::TLS1_3),
+            roots: Some(roots),
+            ..Offer::tls13()
+        },
+    )
+    .map_err(|error| format!("{name} at {address}: {}", said(&error)))?;
+    end_of(
+        &format!("{name} at {address}"),
+        met.verified.as_ref(),
+        &met.chain,
+    )
+}
+
+/// When the first of `chain`, which `server` showed, ends, in seconds since
+/// the Unix epoch -- where it `verified` to the roots asked, and only
+/// there: the end of a certificate nobody trusts says nothing.
+fn end_of(
+    server: &str,
+    verified: Option<&Result<(), String>>,
+    chain: &[X509],
+) -> Result<i64, String> {
+    match verified {
+        Some(Ok(())) => {}
+        Some(Err(why)) => {
+            return Err(format!(
+                "{server} serves a certificate the roots do not trust: {why}"
+            ));
+        }
+        None => return Err(format!("{server}: no roots were asked")),
+    }
+    // OpenSSL says a handshake verified where no certificate was shown
+    // (SSL_get_verify_result(3)): no end is read of none.
+    let Some(leaf) = chain.first() else {
+        return Err(format!("{server} shows no certificate"));
+    };
+    let epoch = Asn1Time::from_unix(0).map_err(|error| said(&error))?;
+    let since = epoch.diff(leaf.not_after()).map_err(|error| said(&error))?;
+    Ok(i64::from(since.days) * 86_400 + i64::from(since.secs))
+}
+
 /// Why the key of `certificate` is too weak, where it is: EC under 256
 /// bits, RSA under 3072, or a kind of key that is neither, nor Ed25519 or
 /// Ed448.
@@ -497,6 +546,129 @@ mod tests {
 
     /// A key of EC's P-256.
     const EC: [&str; 4] = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256"];
+
+    /// Requirement M3.150 (`tls` with `valid_for`), by OpenSSL's own server
+    /// as the oracle of what a client is served: a certificate of two
+    /// days, its own root, lasts a horizon of a day from now and not one of
+    /// three -- said with what it has left -- and, at a given instant, to
+    /// the last second it lasts and not one past it (the breaking run's);
+    /// one its roots do not trust has no horizon at all; a server of TLS 1.2
+    /// alone is asked as well.
+    #[test]
+    fn a_certificate_is_held_to_its_horizon_as_its_server_serves_it() {
+        let temporary = directory("horizon");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let root = at.join("server.crt");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs()
+            .cast_signed();
+        let day = 86_400;
+        for version in ["-tls1_3", "-tls1_2"] {
+            let server = Server::start(at, &[version]);
+            let held = |valid_for: i64, roots: &Path| {
+                crate::horizon::held(server.at(), ("site.test", roots), valid_for, now)
+            };
+            let ends = held(day, &root).expect("a day lasts");
+            assert!(
+                (now + 2 * day - 120..=now + 2 * day + 120).contains(&ends),
+                "{version}: ends {ends}, two days from {now}"
+            );
+            // And as the verb is called, by its words: its end where it
+            // holds, failing where it does not -- from now, or from an
+            // instant: the last at which it lasts, and a second past it.
+            let words = |seconds: i64| -> Vec<String> {
+                let address = server.at();
+                [
+                    address.ip().to_string(),
+                    address.port().to_string(),
+                    "site.test".to_owned(),
+                    root.display().to_string(),
+                    seconds.to_string(),
+                ]
+                .to_vec()
+            };
+            let at = |seconds: i64, instant: i64| -> Vec<String> {
+                let mut words = words(seconds);
+                words.extend(["--at".to_owned(), instant.to_string()]);
+                words
+            };
+            assert_eq!(crate::horizon::asked(&words(day)), Ok(ends), "{version}");
+            assert_eq!(crate::horizon::asked(&at(day, ends - day)), Ok(ends));
+            assert_eq!(
+                crate::horizon::asked(&at(day, ends - day + 1)),
+                Err("the certificate ends in 23h 59min 59s, within its horizon of 1d".to_owned())
+            );
+            assert_eq!(
+                format!("{:?}", crate::horizon::verb(&words(day))),
+                format!("{:?}", std::process::ExitCode::SUCCESS)
+            );
+            assert_eq!(
+                format!("{:?}", crate::horizon::verb(&words(3 * day))),
+                format!("{:?}", std::process::ExitCode::FAILURE)
+            );
+            let why = held(3 * day, &root).expect_err("two days are no three");
+            assert!(
+                why.starts_with("the certificate ends in 1d 23h")
+                    || why.starts_with("the certificate ends in 2d"),
+                "{version}: {why}"
+            );
+            let other = directory("horizon-other");
+            certificate(other.path(), &EC, "DNS:site.test", &["-days", "2"]);
+            let why = held(day, &other.path().join("server.crt"))
+                .expect_err("a root that signed nothing it serves");
+            assert!(
+                why.contains("serves a certificate the roots do not trust"),
+                "{version}: {why}"
+            );
+        }
+    }
+
+    /// Equivalence partition of what a handshake met, the oracle
+    /// `SSL_get_verify_result(3)`: no end is read where the chain did not
+    /// verify, where no roots were asked, or where OpenSSL says it verified
+    /// with no certificate shown; and a server that ends the connection
+    /// before any handshake fails it, said with the server.
+    #[test]
+    fn a_certificate_s_end_is_read_only_of_one_verified_and_shown() {
+        let server = "site.test at 192.0.2.1:443";
+        assert_eq!(
+            super::end_of(
+                server,
+                Some(&Err("unable to get local issuer".to_owned())),
+                &[]
+            ),
+            Err(format!(
+                "{server} serves a certificate the roots do not trust: unable to get local issuer"
+            ))
+        );
+        assert_eq!(
+            super::end_of(server, None, &[]),
+            Err(format!("{server}: no roots were asked"))
+        );
+        assert_eq!(
+            super::end_of(server, Some(&Ok(())), &[]),
+            Err(format!("{server} shows no certificate"))
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port of its own");
+        let Ok(std::net::SocketAddr::V4(at)) = listener.local_addr() else {
+            panic!("an IPv4 address");
+        };
+        let closing = std::thread::spawn(move || drop(listener.accept()));
+        // Roots that load, so that what fails is the handshake the server
+        // ended, never the client's own making.
+        let temporary = directory("ended");
+        certificate(temporary.path(), &EC, "DNS:site.test", &["-days", "2"]);
+        let why = super::ends(at, "site.test", &temporary.path().join("server.crt"))
+            .expect_err("no handshake");
+        assert!(
+            why.starts_with(&format!("site.test at {at}: no handshake: ")),
+            "{why}"
+        );
+        closing.join().expect("closed");
+    }
 
     #[test]
     fn a_server_of_tls_1_3_alone_with_a_certificate_for_its_name_holds() {

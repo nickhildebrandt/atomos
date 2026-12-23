@@ -146,7 +146,9 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
             "443",
             "10",
             "0",
-            "/etc/ssl/certs/ca-certificates.crt"
+            "/etc/ssl/certs/ca-certificates.crt",
+            "",
+            atomos_config::expectations::reading::TESTD,
         ]
     );
     assert_eq!(
@@ -235,6 +237,52 @@ fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
     assert_eq!(asked("tests:queried")[2], "/?full");
 }
 
+/// Requirement M3.150 (`tls` with `valid_for`, asked by a machine): the
+/// horizon in seconds and the test daemon that reads the certificate's end
+/// are handed to the script after the roots, which OpenSSL's client judges
+/// trusted first; the oracle the script's own words, `$5` and `$6`.
+#[test]
+fn a_certificate_a_machine_asks_is_held_to_its_horizon_by_the_test_daemon() {
+    use atomos_config::expectations::Check;
+
+    let machines = office_testing(
+        "tests:\n  - name: wiki-lasts\n    tls: wiki.office.example.com:8443\n    valid_for: \
+         30d\n    by: desk\n",
+        &[
+            ("gw", ROUTER),
+            ("files", SERVER),
+            ("desk", DESK),
+            ("kiosk", KIOSK),
+        ],
+    )
+    .expect("the office assembles");
+    let claims = atomos_config::expectations::derive(&machines[2]);
+    let Some(Check::CommandSucceeds { argv }) = claims
+        .iter()
+        .find(|claim| claim.id == "tests:wiki-lasts")
+        .map(|claim| &claim.check)
+    else {
+        panic!("{claims:?}");
+    };
+    assert_eq!(
+        argv[3..],
+        [
+            "wiki.office.example.com",
+            "8443",
+            "10",
+            "0",
+            "/etc/ssl/certs/ca-certificates.crt",
+            "2592000",
+            atomos_config::expectations::reading::TESTD,
+        ]
+    );
+    assert!(
+        argv[2].contains("exec \"$6\" horizon \"$0\" \"$1\" \"$0\" \"$4\" \"$5\""),
+        "{}",
+        argv[2]
+    );
+}
+
 #[test]
 fn a_test_asked_from_a_machine_is_refused_what_no_client_asks() {
     let files = [
@@ -276,6 +324,22 @@ fn a_test_asked_from_a_machine_is_refused_what_no_client_asks() {
         (
             "    on: gw\n    port: tcp/22\n    network: lan\n",
             "a field of a test the prober asks, in one a machine asks",
+        ),
+        (
+            "    http: https://wiki.office.example.com/\n    method: PUT\n    body: x.json\n",
+            "a request of an application's, in a test a machine asks",
+        ),
+        (
+            "    http: https://wiki.office.example.com/\n    method: DELETE\n",
+            "a request of an application's, in a test a machine asks",
+        ),
+        (
+            "    http: https://wiki.office.example.com/\n    json: $.state\n",
+            "a request of an application's, in a test a machine asks",
+        ),
+        (
+            "    journal: nginx.service\n    severity: err\n",
+            "a field of another kind",
         ),
     ] {
         let refusal = refused(test);

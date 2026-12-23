@@ -31,6 +31,13 @@ atomos-hardware = { workspace = true }
 # (decision 0086), which the attachments are derived as: a leaf of the
 # target's that reaches nothing of the build.
 atomos-ingress = { workspace = true }
+# A journal line's severity, by the name a test's `severity` writes and the
+# level the test daemon reads it at: one definition both sides reach (§5d
+# rule 28).
+atomos-journal = { workspace = true }
+# A test's JSONPath query (RFC 9535) read as the prober reads it, so that a
+# query it could not ask is refused at its line (decision 0288).
+atomos-jsonpath = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }

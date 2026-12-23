@@ -35,8 +35,13 @@ atomos-hardware = { workspace = true }
 atomos-ingress = { workspace = true }
 # A failure to accept a connection, waited out and said as every program of
 # atomos's that serves a socket waits it out and says it: the listeners and
-# the provider's zone server the prober runs.
+# the provider's zone server the prober runs. And a journal line's severity,
+# by the name a test's `severity` is written in and the level the journal
+# keeps it at.
 atomos-journal = { workspace = true }
+# A test's JSONPath query (RFC 9535) asked of a page's answer by the prober,
+# read by the one reader the configuration is checked with (decision 0288).
+atomos-jsonpath = { workspace = true }
 atomos-mounts = { workspace = true }
 # A process of the machine's own placed in the unit that holds it by the one
 # reader of its control group, by its pidfd (decision 0216 amended
@@ -71,6 +76,9 @@ hex = { workspace = true }
 # nowhere else (decision 0074) -- and the certificates it judges: the
 # audit's (`ci/cryptography-dependents.tsv`).
 openssl = { workspace = true }
+# A page's answer read as JSON for a test's query, and the journal's
+# entries as `journalctl --output=json` writes them, a line each.
+serde_json = { workspace = true }
 # The DHCP server a breaker runs, bound to its network's device
 # (`SO_BINDTODEVICE`), which atomos-syscall has no call for yet (roadmap
 # M21.7): `bind_device`, behind the crate's `all` feature (decision 0090).

@@ -385,6 +385,7 @@ fn build_and_test(
     let tested = match wanted {
         Wanted::ATest(testd) => testing::after_a_build(
             &made.uki,
+            (place.file(), place.home()),
             &testing::Asked {
                 memory: None,
                 testd,
@@ -1095,7 +1096,31 @@ mod tests {
 
     use atomos_cli::arguments::a_cache_size;
 
-    use super::{built, cache_root, cache_under};
+    use super::{built, cache_root, cache_under, shipped_program};
+
+    /// Requirement: a shipped program is checked before it goes into an
+    /// image, as `shipped_program`'s documentation says, since it would
+    /// otherwise fail at boot on another machine with no shell. Equivalence
+    /// partition: a file that is not a program at all -- a script -- is
+    /// refused, naming the file, why, and how the program is built.
+    #[test]
+    fn a_shipped_program_that_is_no_binary_is_refused_saying_how_to_build_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let script = directory.path().join("atomos-testd");
+        std::fs::write(&script, "#!/bin/sh\necho testd\n").expect("a script");
+        let said = format!(
+            "{:#}",
+            shipped_program(Some(&script), "atomos-testd").expect_err("refused")
+        );
+        assert_eq!(
+            said,
+            format!(
+                "{} is not usable: it is not an ELF binary. It runs on the machine the image is \
+                 for -- build it with `cargo build -p atomos-testd --release`",
+                script.display()
+            )
+        );
+    }
 
     #[test]
     fn a_build_handed_another_command_is_refused_rather_than_guessed_at() {

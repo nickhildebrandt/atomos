@@ -33,3 +33,10 @@ mod scoring;
 pub use candidate::{Candidate, LONGEST_CANDIDATE};
 pub use folding::folded;
 pub use pattern::{LONGEST_TERM, MOST_TERMS, Match, Pattern, Rank};
+
+/// The one Unicode version of atomos's text: that of the decompositions
+/// and combining classes the folding is made of (`unicode-normalization`'s),
+/// which every table of the Unicode Character Database in the workspace is
+/// generated for -- the case folding's here, and `atomos-jsonpath`'s
+/// General Categories -- each built only where it is of this version.
+pub const UNICODE_VERSION: (u8, u8, u8) = unicode_normalization::UNICODE_VERSION;
