@@ -22,8 +22,9 @@ module writes its own, per pool (decision 0054, M19.4):
 
 - **`atomos-scrub-<pool>.timer`**, monthly, randomised within a day so that a
   fleet does not scrub at once, persistent so that a month missed while off
-  is made up at the next boot -- where systemd's record of the last start
-  outlives a boot, which is [Q-293](../QUESTIONS.md#settled);
+  is made up once at the next boot -- from systemd's record of the last
+  start, which the pool keeps (the state model's place of the timers'
+  records, roadmap M24.61; [Q-293](../QUESTIONS.md#settled));
   its service runs `zpool scrub -w`, which ZFS runs in the kernel at the
   pace it gives a scrub, and waits for its end; what it found and repaired
   `zed` says in the journal.

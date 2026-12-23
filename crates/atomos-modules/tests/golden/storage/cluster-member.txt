@@ -91,7 +91,7 @@ Before=shutdown.target
 Type=oneshot
 Slice=base-storage.slice
 StandardError=journal+console
-ExecStart=/bin/sh -c "if [ \"$$(/usr/sbin/zfs get -H -o value atomos:early-key data)\" = - ]; then /usr/sbin/zfs set atomos:early-key=\"$$(cat \"$$CREDENTIALS_DIRECTORY/sealed\")\" data || exit 1; fi; for dataset in data/atomos-journal data/atomos-keyring data/atomos-k3s; do if ! /usr/sbin/zfs list -H -o name \"$$dataset\" >/dev/null 2>&1; then /usr/sbin/zfs create -u -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt \"$$dataset\" < \"$$CREDENTIALS_DIRECTORY/key\" || exit 1; continue; fi; [ \"$$(/usr/sbin/zfs get -H -o value keystatus \"$$dataset\")\" = available ] || /usr/sbin/zfs load-key -L \"file://$$CREDENTIALS_DIRECTORY/key\" \"$$dataset\" || exit 1; done"
+ExecStart=/bin/sh -c "if [ \"$$(/usr/sbin/zfs get -H -o value atomos:early-key data)\" = - ]; then /usr/sbin/zfs set atomos:early-key=\"$$(cat \"$$CREDENTIALS_DIRECTORY/sealed\")\" data || exit 1; fi; for dataset in data/atomos-journal data/atomos-timesync data/atomos-timers data/atomos-keyring data/atomos-k3s; do if ! /usr/sbin/zfs list -H -o name \"$$dataset\" >/dev/null 2>&1; then /usr/sbin/zfs create -u -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt \"$$dataset\" < \"$$CREDENTIALS_DIRECTORY/key\" || exit 1; continue; fi; [ \"$$(/usr/sbin/zfs get -H -o value keystatus \"$$dataset\")\" = available ] || /usr/sbin/zfs load-key -L \"file://$$CREDENTIALS_DIRECTORY/key\" \"$$dataset\" || exit 1; done"
 Restart=no
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
 User=root
@@ -268,7 +268,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
-ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size data) || exit 1; tenth=$$((size / 10)); [ \"$$tenth\" -le 4294967296 ] || tenth=4294967296; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool data has not $$2 bytes left for it\"; failed=1; }; }; reserve data/atomos-journal $$tenth; reserve data/atomos-keyring 67108864; reserve data/atomos-k3s 1073741824; exit $$failed"
+ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size data) || exit 1; tenth=$$((size / 10)); [ \"$$tenth\" -le 4294967296 ] || tenth=4294967296; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool data has not $$2 bytes left for it\"; failed=1; }; }; reserve data/atomos-journal $$tenth; reserve data/atomos-keyring 67108864; reserve data/atomos-timesync 16777216; reserve data/atomos-timers 16777216; reserve data/atomos-k3s 1073741824; exit $$failed"
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it sets the room datasets keep, and makes nothing
@@ -492,6 +492,8 @@ WantedBy=timers.target
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-reserve-data.service  link to ../atomos-pool-reserve-data.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-atomos\x2dkeyring-vault.mount  link to ../var-lib-atomos\x2dkeyring-vault.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-rancher-k3s.mount  link to ../var-lib-rancher-k3s.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timers.mount  link to ../var-lib-systemd-timers.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timesync.mount  link to ../var-lib-systemd-timesync.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-log-journal.mount  link to ../var-log-journal.mount, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/zfs.target  link to /usr/lib/systemd/system/zfs.target, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-device-errors-data.timer  link to ../atomos-device-errors-data.timer, 0777, 0:0
@@ -528,6 +530,40 @@ What=data/atomos-k3s
 Where=/var/lib/rancher/k3s
 Type=zfs
 Options=nodev,nosuid
+TimeoutSec=10s
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/var-lib-systemd-timers.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/lib/systemd/timers.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=the timers' records, in a dataset of its own on the pool data (decision 0094)
+Requires=atomos-pool-import-data.service atomos-early-key.service
+After=atomos-pool-import-data.service atomos-early-key.service
+
+[Mount]
+What=data/atomos-timers
+Where=/var/lib/systemd/timers
+Type=zfs
+Options=nodev,nosuid,noexec
+TimeoutSec=10s
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/var-lib-systemd-timesync.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/lib/systemd/timesync.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=the last time the clock was known synchronised, in a dataset of its own on the pool data (decision 0094)
+Requires=atomos-pool-import-data.service atomos-early-key.service
+After=atomos-pool-import-data.service atomos-early-key.service
+
+[Mount]
+What=data/atomos-timesync
+Where=/var/lib/systemd/timesync
+Type=zfs
+Options=nodev,nosuid,noexec
 TimeoutSec=10s
 
 [Install]
@@ -615,5 +651,79 @@ RuntimeDirectoryPreserve=yes
 # Written by atomos: each place a service keeps state in its owner's, though the service has not started (decision 0094).
 # Changes here are replaced on the next build; change the configuration instead.
 d /var/lib/rancher/k3s 0700 root root -
+d /var/lib/systemd/timers 0755 root root -
+d /var/lib/systemd/timesync 0755 atomos-time atomos-time -
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+enable fstrim.timer
+
+# The units the firewall module runs:
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-memory-errors.timer
+enable atomos-sensors.service
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the k3s module runs:
+enable k3s.service
+
+# The units the keyboard module runs:
+enable console-setup.service
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-keyring.service
+
+# The units the networks module runs:
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
+enable NetworkManager.service
+
+# The units the storage module runs:
+enable atomos-device-errors-data.timer
+enable atomos-pool-create-data.service
+enable atomos-pool-import-data.service
+enable atomos-pool-reserve-data.service
+enable atomos-pool-room-data.timer
+enable atomos-scrub-data.timer
+enable atomos-trim-data.timer
+enable var-lib-atomos\x2dkeyring-vault.mount
+enable var-lib-rancher-k3s.mount
+enable var-lib-systemd-timers.mount
+enable var-lib-systemd-timesync.mount
+enable var-log-journal.mount
+enable zfs-zed.service
+enable zfs.target
+
+# The units the systemd-unit module runs:
+enable getty@.service tty1
+enable remote-fs.target
+enable systemd-pstore.service
+
+# The units the time module runs:
+enable atomos-time-steer.socket
+enable atomos-time-wait.service
+enable atomos-time.service
+
+# The units the updates module runs:
+enable systemd-boot-check-no-failures.service
+
+disable *
 == /var/lib/atomos-keyring  directory, 0700, 0:0
 == /var/lib/atomos-keyring/vault  directory, 0700, 0:0

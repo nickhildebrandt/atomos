@@ -655,7 +655,7 @@ fn the_clock_starts_no_earlier_than_the_image_s_date_and_keeps_the_last_time_it_
         atomos_config::state::CLOCK.path,
         atomos_config::schema::time::SAVED_TIME
     );
-    assert_eq!(atomos_config::state::CLOCK.unit, SYNCHRONISER_UNIT);
+    assert_eq!(atomos_config::state::CLOCK.unit, Some(SYNCHRONISER_UNIT));
 }
 
 #[test]

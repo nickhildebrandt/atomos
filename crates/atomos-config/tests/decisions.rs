@@ -226,7 +226,8 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
     // Decision 0094: a machine that hands out addresses keeps Kea's leases
     // -- and, as a provider, the threat feeds' zones -- on its first pool,
     // or in memory without one; every machine keeps the last time its clock
-    // was known synchronised beside them.
+    // was known synchronised beside them, and the timers' records (roadmap
+    // M24.61), so that a run missed while it was off is made up.
     let leased = "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
                   vlan: 10\n    dhcp: 192.168.10.100-192.168.10.200\n  - name: wan\n    \
                   internet: exposed\n";
@@ -238,12 +239,14 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
     assert_eq!(
         said[0].decided,
         "kept on the pool data: Kea's leases, the threat feeds' zones and lists and what the \
-         fetcher knows of each, the last time the clock was known synchronised"
+         fetcher knows of each, the last time the clock was known synchronised, the timers' \
+         records"
     );
     assert!(
         said[0].because.ends_with(
             "data/atomos-kea at /var/lib/kea, data/atomos-feeds at /var/lib/atomos-feeds, \
-             data/atomos-timesync at /var/lib/systemd/timesync"
+             data/atomos-timesync at /var/lib/systemd/timesync, data/atomos-timers at \
+             /var/lib/systemd/timers"
         ),
         "{said:?}"
     );
@@ -263,13 +266,31 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
         ),
         "{said:?}"
     );
-    // A machine that hands nothing out keeps its clock's saved time alone.
+    // A machine that hands nothing out keeps its clock's saved time and the
+    // timers' records alone, on its pool or in memory, said with what their
+    // loss costs (roadmap M24.61).
     let clocked = decided(WITH_A_POOL);
     let said = all_about(&clocked, "state");
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
         said[0].decided,
-        "kept on the pool data: the last time the clock was known synchronised"
+        "kept on the pool data: the last time the clock was known synchronised, the timers' \
+         records"
+    );
+    let alone = decided("");
+    let said = all_about(&alone, "state");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(
+        said[0].decided,
+        "in memory, lost at every boot: the last time the clock was known synchronised, the \
+         timers' records"
+    );
+    assert!(
+        said[0].because.contains(
+            "the machine loses when each timer last fired, so that a run missed while the \
+             machine was off or restarting is not made up"
+        ),
+        "{said:?}"
     );
     // A machine that takes updates keeps the last version proven in its
     // TPM, with a pool or without.

@@ -549,8 +549,9 @@ A VM with no pools is a disk with only the ESP and its slots — stateless, for 
 that is thrown away — and **repeats its first-boot work every time**; with a pool
 it has somewhere to remember it (Q-071) -- and what its services keep, a
 DHCP server's leases and the threat feeds' zones, which without one are lost
-at every start, said as the warning `state-in-memory`, which stops the build until it is acknowledged (decision 0094). Both
-are printed when the machine is built. Its console is the serial line, where a pipeline reads it, and
+at every start, said as the warning `state-in-memory`, which stops the build until it is acknowledged (decision 0094);
+and the timers' records, so that a scheduled run missed while it was off is not made up, said as the build's decision. All
+three are printed when the machine is built. Its console is the serial line, where a pipeline reads it, and
 it carries no firmware blobs, because virtual hardware needs none.
 
 ## A finding is acknowledged with a reason, or the build stops

@@ -30,9 +30,9 @@
 //!   mended by the witness given back.
 //! - `state:in_memory<path>`, on a machine without a pool: nothing is
 //!   mounted at the place, which is in the writable layer in memory over
-//!   the root, as the build says and warns. Broken by a filesystem laid over
-//!   the place, its directory made first where its service has not started
-//!   yet.
+//!   the root, as the build says -- and warns where the place is one a pool
+//!   is declared for. Broken by a filesystem laid over the place, its
+//!   directory made first where its service has not started yet.
 //!
 //! The record of the last version proven, the anchored class, is the
 //! TPM's, and claimed with the minimum beside it (`updates:floor`).
