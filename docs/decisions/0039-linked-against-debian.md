@@ -13,6 +13,28 @@ goes with [Q-237](../QUESTIONS.md#settled) · **Paragraphs:** §3, §4, §5 ·
 the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203 · **Amended
 by:** [0045](0045-a-static-cli-and-image-programs-built-on-trixie.md);
 [0069](0069-a-debian-package-for-debian-13.md); [0150](0150-atomos-dbus.md)
+· **Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: atomos's
+own build of each library from its official release, not Debian's; zlib and
+bzip2 their Rust ports)
+
+> **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
+> (the owner, voice, 02:06; ~02:30 for zlib and bzip2). The rule stays --
+> dynamic linking, one copy of each library, nothing bundled -- and its
+> source changes: **every program in an image links atomos's own build of
+> each C library, made from its project's official release, unpatched,**
+> for the base line the image is; fixes reach the programs as atomos patch
+> versions of that line, not as Debian's security updates. libzstd,
+> liblzma, jemalloc and OpenSSL are those builds. **zlib and bzip2 are
+> their Rust ports**: Rust crates use zlib-rs and libbz2-rs, and C
+> programs link the same releases through their C ABI, so one
+> implementation at one version serves both; `deny.toml`'s ban of
+> `zlib-rs` as "a zlib beside Debian's" goes in the block that switches
+> (M24.18). "The image is Debian 13 too" reads: atomos's programs are built
+> against the base's SDK (M24.8). The host command line keeps Debian 13's
+> libraries, as its package is for a Debian host
+> ([0069](0069-a-debian-package-for-debian-13.md) stands). Until the base's
+> libraries are built (stages B3 and B4 of roadmap M24), the images link
+> Debian's, as written below.
 
 ## Context
 

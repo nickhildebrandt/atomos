@@ -1,7 +1,7 @@
 # 0055 -- Packages fetched by atomos, installed by dpkg under subordinate ids
 
-**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice (Q-374,
-Q-375; the daily check for security updates, Q-390); the nightly raise of
+**Date:** 2026-12-12 · **Status:** superseded; accepted 2026-12-12, by voice
+(Q-374, Q-375; the daily check for security updates, Q-390); the nightly raise of
 the lock list within the pinned release (Q-372), the base image from the
 extractor and each build's own copy from the global cache the builder's, as
 implementation details; the subordinate ids built and the emulation removed
@@ -11,7 +11,26 @@ M15.28, 2026-12-13; Q-400, agreed by voice 2026-12-13) · **Supersedes:**
 [0034](0034-apt-reaches-no-network.md) (apt's path) and
 [0044](0044-one-debian-trixie.md) (`debian:trixie-slim` as the base) ·
 **Paragraphs:** §3, §12a, §13, §14 ("The build sandbox"), §15's fourth and
-fifth exceptions
+fifth exceptions · **Superseded by:** [0300](0300-the-exit-from-debian.md)
+(2026-12-23: no package from Debian; the base built from official releases
+and laid as data, effective at stage B5)
+
+> **Superseded 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
+> (the owner, voice, 02:06, 02:29, 02:37, 04:09), effective at stage B5
+> (roadmap M24.29): atomos takes no package from Debian. Its base is built
+> from each component's official release in atomos's release
+> ([0056](0056-the-build-sandbox-a-central-facility.md) as amended) and
+> laid as data (M24.3); dpkg, the maintainer scripts, the extractor, the
+> resolver over `Depends` and the subordinate ids the scripts needed leave
+> with the package path, each in the block that makes it unneeded (04:09).
+> Foreign programs live in the dev environments of Debian stable, where
+> Debian's own apt installs (02:29). "An operator must be able to install
+> any Debian package" is superseded by 02:29's "no software catalogue". The
+> lock list survives as the pin of atomos's base line and of the project's
+> own inputs (Q-372 as amended). The sandbox's one-id shape of
+> [0050](0050-owners-as-data.md) -- owners as data, no setuid
+> `newuidmap` -- returns for the facility's builds (M24.6). Until B5 the
+> package path below builds the images that still come from Debian.
 
 ## Context
 
