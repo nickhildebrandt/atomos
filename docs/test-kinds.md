@@ -176,6 +176,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-network-pppoe | yes | yes | yes | yes |
 | atomos-secret-service | yes | yes | yes | yes |
 | atomos-publicsuffix | no -- one reader and two questions, held through its public interface by the tests of `tests/` against Debian's list | yes | yes | yes |
+| atomos-session-manager | yes | yes | yes | no -- it parses nothing itself: the bus's messages are atomos-dbus's, fuzzed there, and what a call carries is taken by its type alone, each partition held by its interface tests |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |
