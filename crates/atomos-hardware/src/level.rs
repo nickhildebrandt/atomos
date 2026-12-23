@@ -31,9 +31,17 @@ pub enum Level {
 /// processor the tests boot.
 pub const BASELINE: Level = Level::V3;
 
-/// A processor below the baseline, refused in one sentence that says why:
-/// every program of atomos would stop at its first instruction of the
-/// level, with no word of its own.
+/// A processor below the baseline as a hypervisor presents it, refused in
+/// one sentence that says why.
+///
+/// Only there is it said. On a processor that itself lacks the level no
+/// program of atomos reaches a check of its own: the start of its runtime,
+/// compiled for the level, already holds AVX, and the program ends at an
+/// illegal instruction before its first line (decision 0301, measured on
+/// QEMU's Westmere). Where a hypervisor hides instruction sets the hardware
+/// has -- a model below the level on a host of it, as QEMU's `IvyBridge` under
+/// KVM or a migration baseline below Haswell -- the program starts, and this
+/// says why it goes no further.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error(
     "this processor lacks {level} (AVX2, BMI2 and FMA among it), which every program of atomos \

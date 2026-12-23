@@ -47,7 +47,8 @@ for v3, globally, with older hardware not supported.
      CPUID's bits and compare them, but nothing holds the compiler to
      emitting no v3 instruction on the way, so the sentence is a best
      effort; the guarantees are the installer's comparison and the
-     requirements.
+     requirements. (Measured since: on a processor that itself lacks the
+     level the sentence is never said -- see the note of 2026-12-23.)
    - The installer holds the machine to every image's minimum, whose
      capabilities include `x86-64-v3` (decision 0099), and the updater
      holds an update to it.
@@ -114,6 +115,43 @@ for v3, globally, with older hardware not supported.
   shows where v2 would have cost.
 - A machine moved to an older processor stops at its init; the updater's
   check holds an update to the level, not a machine already running.
+
+## Note of 2026-12-23: what happens below the level, measured
+
+Point 3's sentence is said only where a hypervisor presents a processor
+below the level on hardware that has it. On a processor that itself lacks
+the level, no program of atomos says anything:
+
+- **The program ends before its first line.** `atomos`, built for
+  x86-64-v3, run as the first process of QEMU guests on atomos-build12,
+  with Debian's kernel and nothing installed: on `Westmere-v1` (x86-64-v2),
+  emulated and under KVM alike, it ends with "invalid opcode" at a
+  `vxorps` right after `sysconf(_SC_PAGESIZE)` -- the start of Rust's
+  runtime, before `main`. A program of one line built for v3 ends the
+  same way. No Rust code compiled for v3 can check for v3 itself.
+- **An image's machine stops at its init**: the kernel panics, "Attempted
+  to kill init!", with no sentence of atomos's (the same image on
+  `Haswell-v2` holds every claim; the isabaseline report has both
+  captures).
+- **Where it is said**: under KVM on a host of the level, with QEMU's
+  `IvyBridge-v2` -- AVX, but no AVX2, BMI or FMA -- the program starts,
+  since the hardware runs what the model hides, and `atomos` refuses with
+  point 3's sentence. Emulated, the same model ends at an illegal
+  instruction, as the real processor would. That is the one case the check
+  in `atomos` serves: a virtual machine given an older model than its host,
+  as a migration baseline below Haswell does.
+
+The requirement -- a processor below the level refused in one sentence
+that says why, before anything happens -- stands, and is not met there.
+What would meet it by construction, measured too: GNU ld's
+`-z x86-64-v3` writes the note "x86 ISA needed: x86-64-v3" into a program
+(binutils 2.44), and Debian's loader (glibc 2.41) then refuses the program
+on an older processor before any of its code runs -- `atomos: CPU ISA level
+is lower than required`, glibc's words rather than atomos's. rust-lld,
+rustc's own linker, ignores the option and writes no note, so every
+program would be linked by GNU ld; for `atomos` that cost no measurable
+time beyond the VM's noise (compile and link 105-122 s against 89-116 s).
+It changes `.cargo/config.toml` and is the owner's to decide.
 
 ## Alternatives
 
