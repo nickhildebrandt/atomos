@@ -55,6 +55,9 @@ atomos-journal = { workspace = true }
 # A test's JSONPath query (RFC 9535) asked of a page's answer by the prober,
 # read by the one reader the configuration is checked with (decision 0288).
 atomos-jsonpath = { workspace = true }
+# The monotonic clock a round settles on (§5d rule 28), through the one
+# seam a test moves.
+atomos-monotonic = { workspace = true }
 atomos-mounts = { workspace = true }
 # NTS's key exchange records and NTP's packets, which the daemon's own
 # client composes to ask a clock of the machine's as a device does

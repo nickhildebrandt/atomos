@@ -296,7 +296,7 @@ impl Prober {
                     .filter(|side| side.network.name == network)
                     .all(|side| arrival::arrived(side, targets.get(network).copied()))
             },
-            &crate::settling::Monotonic,
+            &atomos_monotonic::Monotonic,
             ARRIVING,
         );
         self.absent = absent;
