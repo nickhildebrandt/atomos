@@ -82,8 +82,12 @@ impl Served {
     ///
     /// # Errors
     ///
-    /// GIO's, where the signal could not be sent; the items are held all
-    /// the same, and `GetItems` answers them.
+    /// GIO's, where the connection refuses the signal -- as it does once it
+    /// has said `closed`; the items are held all the same, and `GetItems`
+    /// answers them. A signal the connection took while it was closing
+    /// never reaches the bus -- dropped with what the close found queued,
+    /// or written to a socket already closed -- so no listener hears a list
+    /// after its connection's close (measurement 0214).
     pub fn set(&self, items: Vec<Item>) -> Result<bool, glib::Error> {
         if *self.shared.items.borrow() == items {
             return Ok(false);
