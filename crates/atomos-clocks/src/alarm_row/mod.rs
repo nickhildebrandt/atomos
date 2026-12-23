@@ -14,13 +14,12 @@
 
 mod imp;
 
-use atomos_clocks_model::colour::Colour;
+use atomos_label_colour::Colour;
 use glib::prelude::*;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 use crate::alarm_item::AlarmItem;
-use crate::colour;
 
 glib::wrapper! {
     /// A row of the alarms.
@@ -71,7 +70,7 @@ impl AlarmRow {
     fn style(&self, item: &AlarmItem) {
         let imp = self.imp();
         let tint = Colour::of_word(&item.colour());
-        colour::apply(&*imp.content, tint);
+        atomos_desktop_kit::colour::apply(&*imp.content, tint);
         imp.swatch.set_visible(tint.is_some());
         if item.active() {
             self.add_css_class("active");

@@ -23,6 +23,15 @@ Window AtomosShellPanel [named]
               Generic GtkBox
                 Group GtkGizmo
                   Generic GtkBox
+                    Img GtkImage
+                    Generic GtkBox
+                    Label GtkLabel "10:00" [named]
+        GridCell GtkFlowBoxChild
+          Button GtkMenuButton [named]
+            ToggleButton GtkToggleButton
+              Generic GtkBox
+                Group GtkGizmo
+                  Generic GtkBox
                     Label GtkLabel "Wake up" [named]
       Button GtkMenuButton [named]
         ToggleButton GtkToggleButton [named]

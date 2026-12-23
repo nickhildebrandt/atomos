@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The label colours of the alarms, stopwatches and timers (new in the
-//! port, the owner, 2026-12-22; decision 0267): the model's
+//! port, the owner, 2026-12-22; decision 0267): the desktop's
 //! [`Colour`], which is one of libadwaita's nine accent colours, drawn by
-//! the kit's palette ([`atomos_desktop_kit::colour`]) -- a row's title in
+//! the kit ([`atomos_desktop_kit::colour`]) -- a row's title in
 //! the colour and a small round swatch before it, legible in the light
 //! and the dark style alike -- its name in the person's language, and the
 //! combo row each of the three dialogs chooses one with.
@@ -12,26 +12,10 @@
 //! item is, the colour only helps to find it (WCAG 2.2, 1.4.1).
 
 use adw::prelude::*;
-use atomos_clocks_model::colour::Colour;
 use atomos_gettext::Message;
+use atomos_label_colour::Colour;
 
 use crate::messages;
-
-/// libadwaita's accent colour a colour is.
-#[must_use]
-pub fn accent(colour: Colour) -> adw::AccentColor {
-    match colour {
-        Colour::Blue => adw::AccentColor::Blue,
-        Colour::Teal => adw::AccentColor::Teal,
-        Colour::Green => adw::AccentColor::Green,
-        Colour::Yellow => adw::AccentColor::Yellow,
-        Colour::Orange => adw::AccentColor::Orange,
-        Colour::Red => adw::AccentColor::Red,
-        Colour::Pink => adw::AccentColor::Pink,
-        Colour::Purple => adw::AccentColor::Purple,
-        Colour::Slate => adw::AccentColor::Slate,
-    }
-}
 
 /// The name of a colour, or of none.
 #[must_use]
@@ -48,12 +32,6 @@ pub const fn name(colour: Option<Colour>) -> Message {
         Some(Colour::Purple) => messages::PURPLE,
         Some(Colour::Slate) => messages::SLATE,
     }
-}
-
-/// Draws `widget`'s `coloured` title and `colour-swatch` in `colour`, or
-/// in none.
-pub fn apply(widget: &impl IsA<gtk::Widget>, colour: Option<Colour>) {
-    atomos_desktop_kit::colour::apply(widget, colour.map(accent));
 }
 
 /// The choices of a dialog's colour row, in its order: none, then the
@@ -107,7 +85,7 @@ pub fn furnish(row: &adw::ComboRow) {
         word.chain_closure::<Vec<String>>(glib::closure_local!(
             |_: Option<glib::Object>, word: String| {
                 Colour::of_word(&word)
-                    .and_then(|colour| atomos_desktop_kit::colour::class(accent(colour)))
+                    .map(atomos_desktop_kit::colour::class)
                     .into_iter()
                     .collect::<Vec<String>>()
             }
@@ -141,19 +119,9 @@ pub fn choose(row: &adw::ComboRow, colour: Option<Colour>) {
 
 #[cfg(test)]
 mod tests {
-    use atomos_clocks_model::colour::Colour;
+    use atomos_label_colour::Colour;
 
-    use super::{accent, choices, name};
-
-    #[test]
-    fn every_colour_is_the_kit_s_accent_colour_of_its_word() {
-        for colour in Colour::ALL {
-            assert_eq!(
-                atomos_desktop_kit::colour::of_word(colour.word()),
-                Some(accent(colour))
-            );
-        }
-    }
+    use super::{choices, name};
 
     #[test]
     fn the_choices_are_none_then_the_palette_each_named_once() {

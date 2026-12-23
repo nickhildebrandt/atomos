@@ -2,9 +2,10 @@
 
 //! The Clocks as the shell's provider (decision 0262), asked over the
 //! harness's bus as the shell asks them: their stopwatches as live items,
-//! whose buttons are the application's actions, a window closed while one
-//! runs hidden rather than gone, and their world clocks as the date menu's
-//! entries, followed as the settings change.
+//! each in the colour the person gave it, whose buttons are the
+//! application's actions, a window closed while one runs hidden rather
+//! than gone, and their world clocks as the date menu's entries, followed
+//! as the settings change.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -16,6 +17,7 @@ use atomos_clocks::stopwatch_item::StopwatchItem;
 use atomos_clocks::window::Window;
 use atomos_clocks_model::stopwatch::State;
 use atomos_desktop_testkit::harness::Test;
+use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::GET_ITEMS;
 use atomos_shell_model::provided::{DATE_MENU, Item, LIVE_ITEMS, Time};
 use atomos_testkit::timeout::Timeout;
@@ -61,13 +63,19 @@ pub(crate) fn provider_tests() -> Vec<Test> {
 
 /// The items the Clocks serve for `interface`, asked over the bus.
 fn asked(interface: &str) -> Vec<Item> {
+    asked_of(NAME, PATH, interface)
+}
+
+/// The items the provider named `name` on the bus serves at `path` for
+/// `interface`, asked as the shell asks them.
+pub(crate) fn asked_of(name: &str, path: &str, interface: &str) -> Vec<Item> {
     let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let answer = Rc::new(RefCell::new(None));
     let kept = answer.clone();
     connection.call(
-        Some(NAME),
-        PATH,
+        Some(name),
+        path,
         interface,
         GET_ITEMS,
         None,
@@ -178,6 +186,15 @@ fn stopwatches() {
     stopwatch.set_name("Run");
     settled();
     assert_eq!(asked(LIVE_ITEMS)[0].title, "Run");
+    // Coloured, as its dialog colours it: its item carries the colour,
+    // and none once it is taken away.
+    assert_eq!(asked(LIVE_ITEMS)[0].colour, None);
+    stopwatch.set_colour(Colour::Orange.word());
+    settled();
+    assert_eq!(asked(LIVE_ITEMS)[0].colour, Some(Colour::Orange));
+    stopwatch.set_colour("");
+    settled();
+    assert_eq!(asked(LIVE_ITEMS)[0].colour, None);
     stopwatch.primary();
     window.destroy();
     settled();
