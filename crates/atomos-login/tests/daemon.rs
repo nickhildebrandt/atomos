@@ -46,7 +46,10 @@ fn the_greeter_lists_the_persons_and_not_the_services() {
     // Shown, the daemon tells where its accounts and stack are, nothing
     // of its throttle.
     let shown = format!("{:?}", bed.daemon);
-    assert!(shown.starts_with("Daemon { passwd: \""), "{shown}");
+    assert!(
+        shown.starts_with("Daemon { accounts: Database { socket: \""),
+        "{shown}"
+    );
     assert!(shown.ends_with(", .. }"), "{shown}");
 }
 

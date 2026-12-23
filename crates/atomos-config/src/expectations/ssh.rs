@@ -165,6 +165,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(host_key(config));
     out.extend(certified(config));
     out.push(algorithms());
+    out.push(one_file_of_keys());
     out.extend(principals(config));
     out
 }
@@ -453,6 +454,24 @@ fn algorithms() -> Expectation {
                      printf '%s\\n' \"$read\" | grep -qx 'macs {SSH_MACS}'"
                 ),
             ],
+        },
+    }
+}
+
+/// The keys `sshd` takes are the one file's alone: no program is asked for
+/// more -- the one systemd's user database links in a fragment to have it ask
+/// (`userdbctl ssh-authorized-keys`) among them. `sshd`'s own reading.
+fn one_file_of_keys() -> Expectation {
+    Expectation {
+        // Without the ssh module's fragment, read first, the database's
+        // command is the one `sshd` reads.
+        breaker: set_aside(),
+        id: "ssh:one_file_of_keys".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("ssh"),
+        check: Check::CommandOutputContains {
+            argv: vec!["sshd".to_owned(), "-T".to_owned()],
+            needle: "\nauthorizedkeyscommand none\n".to_owned(),
         },
     }
 }

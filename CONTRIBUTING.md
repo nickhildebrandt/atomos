@@ -959,6 +959,7 @@ can test.
 | `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
 | `atomos-cargo-configuration` | The workspace's one reader of Cargo's configuration, `.cargo/config.toml`: the keys the repository's configuration may hold, each read strictly and every other line refused, for the CI's deps stage and the image programs' build |
+| `atomos-user-database` | systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1062,8 +1063,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-peer`, by which it names who connected (decision 0216), on
   `atomos-syscall`, whose descriptors systemd handed it it takes, and
   `atomos-syscall-process`, the error number they fail with, on
-  `atomos-error`, which says an error whole, on `atomos-journal` and on
-  `atomos-version`, whose line it says to
+  `atomos-error`, which says an error whole, on `atomos-user-database`,
+  which it finds the accounts it keeps forecasts for with (decision 0317),
+  on `atomos-journal` and on `atomos-version`, whose line it says to
   `--version`; of the libraries, on `flate2` over Debian's zlib, which unpacks
   MET's answer (decision 0206). It runs on a desktop machine, the one
   process with the network for the weather; nothing depends on it, and the
@@ -1170,6 +1172,14 @@ inherited from the workspace, each by the crate it is:
   which the settings' writer makes at build time and the Network Manager
   reads on the machine (decision 0121): whoever reads a plan inherits
   nothing through it.
+- `atomos-user-database` depends on `atomos-varlink`, over which it asks
+  the multiplexer, and of the libraries on `serde_json`, which reads a
+  record, and `thiserror` (decision 0317). It is the one way a program of
+  atomos's finds an account: the System Monitor's model, the login daemon,
+  the polkit agent and its model, the network manager, the forecast
+  service and the test daemon depend on it, and none reads `/etc/passwd`
+  or `/etc/group` for an account. Its test multiplexer is behind the
+  feature `multiplexer`, which only the tests turn on.
 - `atomos-network-manager` depends on `atomos-network-plan`, the plan it
   drives the kernel towards, on `atomos-journal` and `atomos-error`,
   through which it says what it does and tells systemd, and on
@@ -1177,8 +1187,9 @@ inherited from the workspace, each by the crate it is:
   `netlink-packet-core`, the route netlink family's messages, and on
   `atomos-syscall` and `atomos-syscall-process`, the socket they go over
   and its error number (decisions 0121, 0125), on `atomos-varlink`, over which it
-  serves its model (decision 0136), and on `atomos-peer`, by which it names
-  who connected (decision 0216); and, for Wi-Fi, on `atomos-dbus`, the
+  serves its model (decision 0136), on `atomos-peer`, by which it names
+  who connected (decision 0216), and on `atomos-user-database`, which it
+  finds its agents' service accounts with (decision 0317); and, for Wi-Fi, on `atomos-dbus`, the
   synchronous client it talks to `wpa_supplicant` with (decisions 0150,
   0243), on `atomos-cryptography`, whose HKDF derives a card's address on
   each network (decision 0137), and on `hex`, the SSID and the file name

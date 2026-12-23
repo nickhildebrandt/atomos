@@ -44,6 +44,9 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("passwd", "passwd"),
     ("ping", "iputils-ping"),
     ("sh", "dash"),
+    // The SSH server's own reading of its configuration, where the module
+    // that asks it installs the server.
+    ("sshd", "openssh-server"),
     ("su", "util-linux"),
     ("sysctl", "procps"),
     ("systemctl", "systemd"),
@@ -54,6 +57,8 @@ const PROGRAMS: &[(&str, &str)] = &[
     // Unbound's configuration, as the resolver itself reads it.
     ("unbound-checkconf", "unbound"),
     ("unshare", "util-linux"),
+    // systemd's Varlink client: the user database's multiplexer asked.
+    ("varlinkctl", "systemd"),
     ("wg", "wireguard-tools"),
 ];
 

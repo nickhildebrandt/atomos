@@ -16,6 +16,8 @@ atomos-gettext = { workspace = true }
 # An answer to a prompt -- a password -- wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
+# A user's record, which an identity offered is named by (decision 0317).
+atomos-user-database = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

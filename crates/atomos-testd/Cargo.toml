@@ -60,6 +60,11 @@ atomos-syscall-process = { workspace = true }
 # definition with the build that writes them; and the slice the test's own
 # units run in, which the build places them in (§5d rule 28).
 atomos-test-world = { workspace = true }
+# Who owns a file, is in a group or an access control list's entry, and
+# who a test's file is placed for, asked of systemd's user database
+# (decision 0317) -- every account, the build's and a service's
+# `DynamicUser=` alike; and the name it gives a user ID (`account`).
+atomos-user-database = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
@@ -99,6 +104,8 @@ atomos-modules = { workspace = true }
 # Debian's programs the oracles ask, laid over the machine's (decision 0077),
 # and a server an oracle starts, on a port proven its own.
 atomos-testkit = { workspace = true }
+# The user database a test's machine names its accounts with.
+atomos-user-database = { workspace = true, features = ["multiplexer"] }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

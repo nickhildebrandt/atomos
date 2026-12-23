@@ -1013,6 +1013,79 @@ fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
 }
 
 #[test]
+fn a_service_s_made_up_account_is_named_by_systemd_s_user_database_as_userdbctl_names_it() {
+    // Decision 0317 on a booted machine: a service started with an account
+    // systemd makes up for it while it runs (`DynamicUser=`), which no file
+    // of accounts holds, is named by the lookup every atomos program makes --
+    // the test daemon's `account`, over the multiplexer's socket, by its
+    // number and in the list of every user -- exactly as systemd's own
+    // `userdbctl` names it (the oracle); and root, from `/etc/passwd`, by the
+    // same lookup. And the daemon that answers, as it runs: what it takes
+    // of the machine -- its memory, its capabilities, the socket it answers
+    // on -- printed for decision 0317's record of it; its confinement is
+    // its claims', which the boot held.
+    let at = workspace();
+    let (machine, port, _) = a_machine_to_log_in_to(&at);
+    let root = at.join("keys/ssh-root");
+    // `Type=exec`: systemd-run returns once the program runs as the
+    // account, not while the forked child is root still.
+    let (ran, said) = logged_in_as(
+        "root",
+        port,
+        &root,
+        "set -e; \
+         systemd-run --quiet --unit=atomos-lookup-probe --property=Type=exec \
+         --property=DynamicUser=yes sleep 600; \
+         pid=$(systemctl show --property=MainPID --value atomos-lookup-probe.service); \
+         uid=$(stat -c %u /proc/$pid); \
+         echo \"uid $uid\"; \
+         echo \"atomos $(/usr/lib/atomos/atomos-testd account $uid)\"; \
+         echo \"root $(/usr/lib/atomos/atomos-testd account 0)\"; \
+         echo \"passwd $(grep -c \":$uid:\" /etc/passwd || true)\"; \
+         echo oracle; \
+         userdbctl --output=json user $uid; \
+         systemctl stop atomos-lookup-probe.service; \
+         echo footprint; \
+         systemctl show --property=ActiveState,MainPID,MemoryCurrent,MemoryPeak,TasksCurrent,\
+         CapabilityBoundingSet,AmbientCapabilities,NoNewPrivileges,ProtectSystem,ProtectHome,\
+         PrivateDevices,IPAddressDeny,RestrictAddressFamilies systemd-userdbd.service; \
+         systemctl show --property=Listen,Accept systemd-userdbd.socket; \
+         grep -E '^(VmRSS|CapEff|CapBnd|NoNewPrivs)' /proc/$(systemctl show --property=MainPID \
+         --value systemd-userdbd.service)/status; \
+         systemd-analyze security --no-pager systemd-userdbd.service | tail -n 1",
+    );
+    println!("{said}");
+    assert!(ran, "{said}");
+    let (lines, rest) = said.split_once("oracle\n").expect("the oracle's mark");
+    let (oracle, _footprint) = rest
+        .split_once("footprint\n")
+        .expect("the footprint's mark");
+    let field = |name: &str| {
+        lines
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name} ")))
+            .unwrap_or_else(|| panic!("no {name} line:\n{said}"))
+    };
+    let uid: u32 = field("uid").parse().expect("a user ID");
+    assert!(
+        (61_184..=65_519).contains(&uid),
+        "{uid} is not in systemd's range of made-up accounts:\n{said}"
+    );
+    let record: serde_json::Value = serde_json::from_str(oracle).expect("userdbctl's JSON record");
+    let name = record["userName"].as_str().expect("userdbctl names it");
+    assert_eq!(record["uid"], uid, "{said}");
+    assert_eq!(
+        field("atomos"),
+        format!("{name} dynamic listed"),
+        "atomos's lookup and userdbctl differ:\n{said}"
+    );
+    assert_eq!(field("root"), "root intrinsic listed", "{said}");
+    // And no file of accounts holds it: only asking systemd finds it.
+    assert_eq!(field("passwd"), "0", "{said}");
+    drop(machine);
+}
+
+#[test]
 fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after() {
     // Q-399 and Q-370 on a booted machine: the kept machine's pool
     // encrypted, its vault opened by its hypervisor. Its first start creates
@@ -2042,8 +2115,15 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             said.contains("\u{2713} ssh:logs_in/root ["),
             "{unlock}: root did not log in:\n{said}"
         );
-        // And the name service switch's accounts systemd makes up (Q-232).
-        for claim in ["nss:installed", "nss:asked"] {
+        // And the name service switch's accounts systemd makes up (Q-232),
+        // and the user database every atomos program asks (decision 0317).
+        for claim in [
+            "nss:installed",
+            "nss:asked",
+            "nss:multiplexer",
+            "nss:multiplexer_confined",
+            "nss:multiplexer_capabilities",
+        ] {
             assert!(
                 said.contains(&format!("\u{2713} {claim} [")),
                 "{unlock}: {claim} did not hold:\n{said}"

@@ -54,6 +54,13 @@ standard SearchProvider2 -- and the rule "one protocol per layer" of
 > first start after the account is gone (point 2). The points below are
 > amended in place; what they said before is in the history of this
 > file.
+>
+> **Amended 2026-12-23** ([decision 0317](0317-programs-ask-systemd-s-user-database.md)):
+> the service finds the accounts by asking systemd's user database, not
+> by reading `/etc/passwd`. The accounts that hold forecasts are those of
+> an intrinsic, system or regular disposition; a service's user of the
+> moment -- dynamic -- holds nothing, as before. Point 2 is amended in
+> place.
 
 ## Context
 
@@ -136,9 +143,10 @@ desktop and its apps on D-Bus.
    for which place.
 
    **A person is an account and its number together.** The accounts are
-   the image's `/etc/passwd`, which the build alone writes and a new
-   version alone changes, at a boot, and the service reads them at each
-   start. An account's number is derived from its name (Q-125), so within
+   the ones systemd's user database answers at each start (decision
+   0317) -- the image's `/etc/passwd`, which the build alone writes and a
+   new version alone changes, at a boot, among them -- of an intrinsic,
+   system or regular disposition. An account's number is derived from its name (Q-125), so within
    a run no account goes and no number passes to another; across versions
    a number can -- an account removed leaves it to one whose name led
    there too and that had the next free number until then -- and so the
@@ -156,12 +164,12 @@ desktop and its apps on D-Bus.
    version, booted before the service started once in between -- that
    is, a version that ran less than the timer's hour -- leaves the new
    account the old one's forecasts, for at most the day and six hours
-   they live. A caller no line of `/etc/passwd` names -- a service's user
-   of the moment, whose number systemd hands the next such service within
-   the same run -- has nothing held, and so nothing that would keep its
+   they live. A caller of no such account -- a service's
+   user of the moment, dynamic, whose number systemd hands the next such
+   service within the same run -- has nothing held, and so nothing that would keep its
    requests to MET's `Expires`: its `Forecast` is `TooMany`, its share of
-   MET's requests none, and nothing is written for it. Accounts that
-   cannot be read end the start before it sweeps, which would otherwise
+   MET's requests none, and nothing is written for it. Accounts the
+   database does not answer end the start before it sweeps, which would otherwise
    take every person's forecasts away.
 
    **What it keeps of a person, and for how long.** A person's forecast of

@@ -1517,7 +1517,7 @@ check_dependency_direction() {
         # And DNS's messages, read and written by the one codec every
         # client of the machine's speaks (decision 0271): the provider's
         # zone server and the world's resolver.
-        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-user-database"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -1533,7 +1533,7 @@ check_dependency_direction() {
         # (DQ-12), systemd asked over D-Bus through atomos's own client
         # (decision 0150), and the one password policy, its list and its
         # throttle (decision 0270); nothing from the build side.
-        "atomos-login: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-password-policy atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-secret"
+        "atomos-login: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-password-policy atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-secret atomos-user-database"
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side. A zone's answer read by
@@ -1606,7 +1606,7 @@ check_dependency_direction() {
         # (decision 0216). And Wi-Fi (roadmap M21.12): wpa_supplicant over
         # atomos's own D-Bus client (decision 0150), and a card's address on
         # each network derived by the policy's HKDF.
-        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer atomos-dbus atomos-cryptography atomos-secret"
+        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer atomos-dbus atomos-cryptography atomos-secret atomos-user-database"
         # Varlink, synchronous (decision 0136): its messages, a connection
         # that passes descriptors beside them, a client and the service
         # interface. A leaf but for the kernel's interface, which every
@@ -1753,7 +1753,7 @@ check_dependency_direction() {
         # The weather forecasts of a desktop machine (decision 0206): MET
         # Norway's over atomos's HTTPS, served over Varlink, its caller named
         # by atomos-peer (decision 0216).
-        "atomos-forecasts: atomos-error atomos-https atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
+        "atomos-forecasts: atomos-error atomos-https atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-user-database"
         # atomos's own D-Bus broker, its core (decision 0228): the codec it
         # reads and writes every message by, the sockets and the wait it
         # runs on, and the journal's line a refusal is said in -- reached by
@@ -2012,8 +2012,8 @@ check_dependency_direction() {
         # interface; its search by the desktop's one matching (decision
         # 0205); the program on its model and the desktop kit, GPL as it
         # ports GNOME System Monitor.
-        "atomos-system-monitor-model: atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
-        "atomos-system-monitor: atomos-system-monitor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
+        "atomos-system-monitor-model: atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process atomos-user-database"
+        "atomos-system-monitor: atomos-system-monitor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error atomos-user-database"
         # The `PulseAudio` native protocol (decision 0241): a client's
         # packets written and read without a socket, each event loop's
         # connection its user's own. A leaf, Apache-licensed as it ports no
@@ -2069,8 +2069,8 @@ check_dependency_direction() {
         # message type alone; the program GPL as it ports GNOME Shell's
         # agent, on the desktop kit, the peer's session (decision 0216), the
         # journal and the kernel's interface for its own user and signals.
-        "atomos-polkit-agent-model: atomos-gettext atomos-secret"
-        "atomos-polkit-agent: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-polkit-agent-model atomos-syscall atomos-syscall-process atomos-secret"
+        "atomos-polkit-agent-model: atomos-gettext atomos-secret atomos-user-database"
+        "atomos-polkit-agent: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-polkit-agent-model atomos-syscall atomos-syscall-process atomos-secret atomos-user-database"
         # The Document Scanner (M22.25, decision 0246): the model on the
         # desktop's message type alone (R3.1); the scan service's client
         # apart, on the model's records and the Varlink it speaks with the
@@ -2080,6 +2080,10 @@ check_dependency_direction() {
         "atomos-document-scanner-model: atomos-gettext"
         "atomos-scanner-interface: atomos-document-scanner-model atomos-varlink"
         "atomos-document-scanner: atomos-desktop-kit atomos-document-scanner-model atomos-error atomos-gettext atomos-journal atomos-scanner-interface atomos-version"
+        # systemd's user database, asked over Varlink through its
+        # multiplexer (decision 0317): the one way atomos's programs find
+        # an account, on the Varlink client alone.
+        "atomos-user-database: atomos-varlink"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited

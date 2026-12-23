@@ -892,6 +892,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
+    use atomos_user_database::multiplexer::{Multiplexer, Records};
+    use atomos_user_database::{Database, WITHIN};
+
     use super::{
         BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, by_its_kind,
         declared, keymap_broken, run_over,
@@ -1170,8 +1173,8 @@ mod tests {
         let at = temporary.path();
         let path = at.join("journal");
         std::fs::create_dir(&path).expect("a directory");
-        // owner rwx, group r-x, group 4242 -- which no database names -- r-x,
-        // the mask r-x, others r-x.
+        // owner rwx, group r-x, group 4242 -- which the test's database
+        // names nobody of -- r-x, the mask r-x, others r-x.
         let mut value = 2u32.to_le_bytes().to_vec();
         for (tag, bits, id) in [
             (1u16, 7u16, u32::MAX),
@@ -1188,7 +1191,16 @@ mod tests {
             .expect("an access control list: a filesystem that keeps one");
         let path = path.display().to_string();
         let claim = claim("file-acl", &[&path, "group:4242:r-x"]);
-        assert_eq!(quick(&claim, None), Broken::Failed);
+        let multiplexer =
+            Multiplexer::serving(&at.join("io.systemd.Multiplexer"), Records::default())
+                .expect("the multiplexer serving");
+        let accounts = Database::at(multiplexer.socket().to_path_buf(), WITHIN);
+        let manager = Manager::forgetting();
+        let ask = |claim: &Claim| answer::about_in(claim, &accounts);
+        assert_eq!(
+            broken(&claim, None, QUICK, &manager.command, &ask),
+            Broken::Failed
+        );
         let back =
             atomos_syscall::fs::getxattr(path.as_str(), crate::answer::ACL).expect("put back");
         assert_eq!(back, value);

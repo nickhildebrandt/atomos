@@ -454,7 +454,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  150                                                                                │
+│ Expectations  153                                                                                │
 │ Build steps   18                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -500,7 +500,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  328                                                                                │
+│ Expectations  332                                                                                │
 │ Build steps   36                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -983,7 +983,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
  ✓ [17/54] Install Linux kernel, microcode and firmware                                       cached
  ✓ [18/54] Install manual page viewer (man-db)                                                cached
  ✓ [19/54] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [20/54] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [20/54] Find every account by asking systemd (libnss-systemd, systemd-userdbd)             cached
  ✓ [21/54] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
  ✓ [22/54] Update into the other slot, and count a new version's boots                        cached
  ✓ [23/54] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached

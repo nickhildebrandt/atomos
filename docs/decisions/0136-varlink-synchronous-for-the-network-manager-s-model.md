@@ -63,7 +63,11 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
 6. **Who the caller is, by the kernel's word.** The peer's uid from
    `SO_PEERCRED` (fixed at `connect`, so not subject to the reuse of a
    process id), looked up in a table compiled into the program, each row an
-   account the image may have, resolved through `/etc/passwd` at the start:
+   account the image may have, resolved at the start by asking systemd's
+   user database, a service account of a system disposition alone
+   (amended 2026-12-23 by
+   [decision 0317](0317-programs-ask-systemd-s-user-database.md); it read
+   `/etc/passwd` before):
 
    | Account | Reads | Tells, asks |
    | --- | --- | --- |

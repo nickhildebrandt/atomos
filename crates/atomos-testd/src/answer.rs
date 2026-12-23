@@ -15,6 +15,7 @@ use std::path::Path;
 use std::process::Command;
 
 use atomos_error::said;
+use atomos_user_database::Database;
 
 use crate::claim::Claim;
 
@@ -63,6 +64,12 @@ impl Answer {
 
 /// Ask the machine about one claim.
 pub(crate) fn about(claim: &Claim) -> Answer {
+    about_in(claim, &Database::machine())
+}
+
+/// Ask the machine about one claim, its accounts and groups named by
+/// `accounts`: the machine's user database, or a test's.
+pub(crate) fn about_in(claim: &Claim, accounts: &Database) -> Answer {
     let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
     let kind = claim.kind.as_str();
 
@@ -77,13 +84,13 @@ pub(crate) fn about(claim: &Claim) -> Answer {
             fields: rest.to_vec(),
             ..claim.clone()
         };
-        return match about(&inside) {
+        return match about_in(&inside, accounts) {
             Answer::Ok | Answer::Measured(_) => Answer::Ok,
             _ => Answer::Unbuilt(why.clone()),
         };
     }
 
-    if let Some(answer) = about_a_file(kind, &fields) {
+    if let Some(answer) = about_a_file(kind, &fields, accounts) {
         return answer;
     }
     if let Some(answer) = about_a_command(kind, &fields) {
@@ -118,7 +125,7 @@ pub(crate) fn about(claim: &Claim) -> Answer {
 }
 
 /// The claims that are about something in the filesystem.
-fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
+fn about_a_file(kind: &str, fields: &[&str], accounts: &Database) -> Option<Answer> {
     Some(match (kind, fields) {
         ("file-equals", [path, content]) => {
             let Some(found) = read(path) else {
@@ -186,17 +193,11 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
             }
         },
 
-        ("file-owner", [path, owner]) => match owner_of(path) {
-            None => missing(path),
-            Some((uid, _)) => named(uid, "/etc/passwd", owner, path, "owned by"),
-        },
+        ("file-owner", [path, owner]) => owned_by(path, owner, accounts),
 
-        ("file-acl", [path, entry]) => acl_holds(path, entry),
+        ("file-acl", [path, entry]) => acl_holds(path, entry, accounts),
 
-        ("file-group", [path, group]) => match owner_of(path) {
-            None => missing(path),
-            Some((_, gid)) => named(gid, "/etc/group", group, path, "in group"),
-        },
+        ("file-group", [path, group]) => in_group(path, group, accounts),
 
         ("no-private-keys", [root]) => match private_key_under(Path::new(root)) {
             Ok(Some(found)) => Answer::Failed(format!("{found} looks like a private key")),
@@ -231,6 +232,30 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
 
         _ => return None,
     })
+}
+
+/// Whether the user `accounts` names as `path`'s owner is `owner`.
+fn owned_by(path: &str, owner: &str, accounts: &Database) -> Answer {
+    match owner_of(path) {
+        None => missing(path),
+        Some((uid, _)) => named(uid, owner, (path, "owned by"), |uid| {
+            accounts
+                .user_by_uid(uid)
+                .map(|user| user.map(|user| user.name))
+        }),
+    }
+}
+
+/// Whether the group `accounts` names as `path`'s group is `group`.
+fn in_group(path: &str, group: &str, accounts: &Database) -> Answer {
+    match owner_of(path) {
+        None => missing(path),
+        Some((_, gid)) => named(gid, group, (path, "in group"), |gid| {
+            accounts
+                .group_by_gid(gid)
+                .map(|group| group.map(|group| group.name))
+        }),
+    }
 }
 
 /// The claims that are about what the machine says when it is asked.
@@ -503,8 +528,8 @@ fn mode(path: &str) -> Option<u32> {
 pub(crate) const ACL: &str = "system.posix_acl_access";
 
 /// Whether a path's access control list holds this entry.
-fn acl_holds(path: &str, entry: &str) -> Answer {
-    match acl_of(path) {
+fn acl_holds(path: &str, entry: &str, accounts: &Database) -> Answer {
+    match acl_of(path, accounts) {
         Err(why) => Answer::Failed(why),
         Ok(entries) if entries.iter().any(|held| held == entry) => Answer::Ok,
         Ok(entries) if entries.is_empty() => {
@@ -519,10 +544,17 @@ fn acl_holds(path: &str, entry: &str) -> Answer {
 
 /// A path's access control list, an entry each as `getfacl` writes it --
 /// none where it has none.
-fn acl_of(path: &str) -> Result<Vec<String>, String> {
+fn acl_of(path: &str, accounts: &Database) -> Result<Vec<String>, String> {
     match atomos_syscall::fs::getxattr(path, ACL) {
-        Ok(value) => entries(&value)
-            .ok_or_else(|| format!("{path}'s access control list is not one the kernel writes")),
+        Ok(value) => entries(&value, accounts).map_err(|unread| match unread {
+            Unread::Unwritten => {
+                format!("{path}'s access control list is not one the kernel writes")
+            }
+            Unread::Unnamed(error) => format!(
+                "{path}'s access control list is not named: {}",
+                said(&error)
+            ),
+        }),
         Err(atomos_syscall_process::Errno::NODATA) => Ok(Vec::new()),
         Err(atomos_syscall_process::Errno::NOENT) => Err(format!("{path} is not there")),
         Err(error) => Err(format!(
@@ -532,13 +564,28 @@ fn acl_of(path: &str) -> Result<Vec<String>, String> {
     }
 }
 
+/// Why an access control list's entries are not written as `getfacl`
+/// writes them.
+#[derive(Debug)]
+enum Unread {
+    /// The list is not one the kernel writes.
+    Unwritten,
+    /// The user database did not answer for an account or group it names.
+    Unnamed(atomos_user_database::Error),
+}
+
 /// The entries of an access control list as the kernel keeps it (a version
 /// of 2, then eight bytes an entry: tag, permissions, id), as `getfacl`
-/// writes them, named from the account databases where they can be.
-fn entries(value: &[u8]) -> Option<Vec<String>> {
-    let (whole, rest) = value.strip_prefix(&2u32.to_le_bytes())?.as_chunks::<8>();
+/// writes them, each user and group named by `accounts` where it names
+/// them, and by its number where it names nobody of it. A database that
+/// does not answer names nothing: the entries are not guessed at.
+fn entries(value: &[u8], accounts: &Database) -> Result<Vec<String>, Unread> {
+    let (whole, rest) = value
+        .strip_prefix(&2u32.to_le_bytes())
+        .ok_or(Unread::Unwritten)?
+        .as_chunks::<8>();
     if !rest.is_empty() {
-        return None;
+        return Err(Unread::Unwritten);
     }
     whole
         .iter()
@@ -546,18 +593,24 @@ fn entries(value: &[u8]) -> Option<Vec<String>> {
             let tag = u16::from_le_bytes([entry[0], entry[1]]);
             let bits = u16::from_le_bytes([entry[2], entry[3]]);
             let id = u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]);
-            let named = |database: &str| name_in(database, id).unwrap_or_else(|| id.to_string());
+            let named = |name: Option<String>| name.unwrap_or_else(|| id.to_string());
             let who = match tag {
                 0x01 => "user:".to_owned(),
-                0x02 => format!("user:{}", named("/etc/passwd")),
+                0x02 => {
+                    let user = accounts.user_by_uid(id).map_err(Unread::Unnamed)?;
+                    format!("user:{}", named(user.map(|user| user.name)))
+                }
                 0x04 => "group:".to_owned(),
-                0x08 => format!("group:{}", named("/etc/group")),
+                0x08 => {
+                    let group = accounts.group_by_gid(id).map_err(Unread::Unnamed)?;
+                    format!("group:{}", named(group.map(|group| group.name)))
+                }
                 0x10 => "mask:".to_owned(),
                 0x20 => "other:".to_owned(),
-                _ => return None,
+                _ => return Err(Unread::Unwritten),
             };
             let may = |bit: u16, letter: char| if bits & bit == 0 { '-' } else { letter };
-            Some(format!(
+            Ok(format!(
                 "{who}:{}{}{}",
                 may(4, 'r'),
                 may(2, 'w'),
@@ -567,16 +620,6 @@ fn entries(value: &[u8]) -> Option<Vec<String>> {
         .collect()
 }
 
-/// The name an account database gives an id, if it gives one.
-fn name_in(database: &str, id: u32) -> Option<String> {
-    read(database)?.lines().find_map(|line| {
-        let mut parts = line.split(':');
-        let name = parts.next()?;
-        let number: u32 = parts.nth(1)?.parse().ok()?;
-        (number == id).then(|| name.to_owned())
-    })
-}
-
 /// The numeric owner and group of a path.
 fn owner_of(path: &str) -> Option<(u32, u32)> {
     use std::os::unix::fs::MetadataExt as _;
@@ -584,14 +627,18 @@ fn owner_of(path: &str) -> Option<(u32, u32)> {
     Some((metadata.uid(), metadata.gid()))
 }
 
-/// Whether a numeric id is the one the named account or group has.
+/// Whether a numeric id is the one the named account or group has, as
+/// `name_of` -- systemd's user database (decision 0317) -- names the id.
 ///
-/// The names are looked up in the file that holds them rather than through the
-/// C library: this binary is static and has no name service to ask, and the
-/// two files are the name service on a machine like this one. A configuration
-/// may give an owner as a number, and then the number is the answer: the build
-/// took it as it was, whether or not anything names it.
-fn named(id: u32, database: &str, wanted: &str, path: &str, relation: &str) -> Answer {
+/// A configuration may give an owner as a number, and then the number is
+/// the answer: the build took it as it was, whether or not anything names
+/// it. A database that does not answer is no answer either way.
+fn named(
+    id: u32,
+    wanted: &str,
+    (path, relation): (&str, &str),
+    name_of: impl FnOnce(u32) -> Result<Option<String>, atomos_user_database::Error>,
+) -> Answer {
     if let Ok(number) = wanted.parse::<u32>() {
         return if number == id {
             Answer::Ok
@@ -599,24 +646,15 @@ fn named(id: u32, database: &str, wanted: &str, path: &str, relation: &str) -> A
             Answer::Failed(format!("{path} is {relation} {id}, not {number}"))
         };
     }
-    let Some(contents) = read(database) else {
-        return Answer::Failed(format!(
-            "{database} is not readable, so {wanted:?} is a guess"
-        ));
-    };
-
-    let found = contents.lines().find_map(|line| {
-        let mut parts = line.split(':');
-        let name = parts.next()?;
-        let number: u32 = parts.nth(1)?.parse().ok()?;
-        (number == id).then(|| name.to_owned())
-    });
-
-    match found {
-        Some(name) if name == wanted => Answer::Ok,
-        Some(name) => Answer::Failed(format!("{path} is {relation} {name:?}")),
-        None => Answer::Failed(format!(
-            "{path} is {relation} {id}, which {database} does not name"
+    match name_of(id) {
+        Ok(Some(name)) if name == wanted => Answer::Ok,
+        Ok(Some(name)) => Answer::Failed(format!("{path} is {relation} {name:?}")),
+        Ok(None) => Answer::Failed(format!(
+            "{path} is {relation} {id}, which the user database does not name"
+        )),
+        Err(error) => Answer::Failed(format!(
+            "{path} is {relation} {id}, and {}, so {wanted:?} is a guess",
+            said(&error)
         )),
     }
 }
@@ -1417,7 +1455,8 @@ mod tests {
         let file = temporary.path().join("file");
         std::fs::write(&file, "x").expect("written");
         let beneath = format!("{}/x", file.display());
-        let why = super::acl_of(&beneath).expect_err("not a directory");
+        let unasked = Database::at(temporary.path().join("unasked"), WITHIN);
+        let why = super::acl_of(&beneath, &unasked).expect_err("not a directory");
         assert!(
             why.starts_with(&format!("{beneath}'s access control list cannot be read: "))
                 && why.ends_with("(os error 20)"),
@@ -1455,21 +1494,45 @@ mod tests {
             value
         };
         let any = u32::MAX;
+        // Named by a user database of the test's own: a user and a group it
+        // has, and one of each it has not, by their numbers.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-testd-acl-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let multiplexer = Multiplexer::serving(
+            &directory.path().join("io.systemd.Multiplexer"),
+            Records {
+                users: vec![user("ada", 4243)],
+                groups: vec![group("adm", 4242)],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let accounts = Database::at(multiplexer.socket().to_path_buf(), WITHIN);
         assert_eq!(
-            super::entries(&acl(&[
-                (1, 7, any),
-                (2, 6, 4243),
-                (4, 5, any),
-                (8, 5, 4242),
-                (0x10, 5, any),
-                (0x20, 0, any)
-            ])),
+            super::entries(
+                &acl(&[
+                    (1, 7, any),
+                    (2, 6, 4243),
+                    (2, 4, 4244),
+                    (4, 5, any),
+                    (8, 5, 4242),
+                    (8, 1, 4245),
+                    (0x10, 5, any),
+                    (0x20, 0, any)
+                ]),
+                &accounts
+            )
+            .ok(),
             Some(
                 [
                     "user::rwx",
-                    "user:4243:rw-",
+                    "user:ada:rw-",
+                    "user:4244:r--",
                     "group::r-x",
-                    "group:4242:r-x",
+                    "group:adm:r-x",
+                    "group:4245:--x",
                     "mask::r-x",
                     "other::---"
                 ]
@@ -1477,9 +1540,105 @@ mod tests {
                 .to_vec()
             )
         );
-        assert_eq!(super::entries(b"\x01\0\0\0"), None, "another version");
-        assert_eq!(super::entries(&[2, 0, 0, 0, 1]), None, "not whole entries");
-        assert_eq!(super::entries(&acl(&[(0x40, 7, any)])), None, "no such tag");
+        for (value, what) in [
+            (b"\x01\0\0\0".to_vec(), "another version"),
+            (vec![2, 0, 0, 0, 1], "not whole entries"),
+            (acl(&[(0x40, 7, any)]), "no such tag"),
+        ] {
+            assert!(
+                matches!(super::entries(&value, &accounts), Err(Unread::Unwritten)),
+                "{what}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_entry_whose_account_the_database_cannot_look_up_is_not_guessed_at() {
+        let entry = |tag: u16, id: u32| {
+            let mut value = 2u32.to_le_bytes().to_vec();
+            value.extend(tag.to_le_bytes());
+            value.extend(5u16.to_le_bytes());
+            value.extend(id.to_le_bytes());
+            value
+        };
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-testd-unnamed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let socket = directory.path().join("io.systemd.Multiplexer");
+        let accounts = Database::at(socket.clone(), WITHIN);
+        // No database: a user's and a group's entry is no number but the
+        // fault, which the claim fails with.
+        for value in [entry(0x02, 4243), entry(0x08, 4242)] {
+            let Err(Unread::Unnamed(error)) = super::entries(&value, &accounts) else {
+                panic!("a database that does not answer names nothing");
+            };
+            assert!(
+                matches!(&error, atomos_user_database::Error::Unreachable { socket: at, .. } if *at == socket),
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
+        // An entry that names nobody asks nothing.
+        assert_eq!(
+            super::entries(&entry(0x20, u32::MAX), &accounts).ok(),
+            Some(vec!["other::r-x".to_owned()])
+        );
+    }
+
+    #[test]
+    fn an_access_control_list_without_the_entry_is_said_whole() {
+        let path = file("acl-without", "x");
+        // owner rwx, group r-x, group 4242 r-x, the mask r-x, others r-x.
+        let mut value = 2u32.to_le_bytes().to_vec();
+        for (tag, bits, id) in [
+            (1u16, 7u16, u32::MAX),
+            (4, 5, u32::MAX),
+            (8, 5, 4242),
+            (0x10, 5, u32::MAX),
+            (0x20, 5, u32::MAX),
+        ] {
+            value.extend(tag.to_le_bytes());
+            value.extend(bits.to_le_bytes());
+            value.extend(id.to_le_bytes());
+        }
+        atomos_syscall::fs::setxattr(&*path, super::ACL, &value)
+            .expect("an access control list: a filesystem that keeps one");
+        let directory = directory("acl-database");
+        let socket = std::path::Path::new(&*directory).join("io.systemd.Multiplexer");
+        let multiplexer = Multiplexer::serving(
+            &socket,
+            Records {
+                groups: vec![group("adm", 4243)],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let accounts = Database::at(socket, WITHIN);
+        let listed = format!(
+            "{}'s access control list is user::rwx,group::r-x,group:4242:r-x,mask::r-x,other::r-x",
+            &*path
+        );
+
+        assert_eq!(
+            super::acl_holds(&path, "group:4242:r-x", &accounts),
+            Answer::Ok
+        );
+        assert_eq!(
+            super::acl_holds(&path, "group:adm:r-x", &accounts),
+            Answer::Failed(listed.clone())
+        );
+        drop(multiplexer);
+        let Answer::Failed(why) = super::acl_holds(&path, "group:4242:r-x", &accounts) else {
+            panic!("a list nobody could name holds no entry");
+        };
+        assert!(
+            why.starts_with(&format!(
+                "{}'s access control list is not named: the user database at ",
+                &*path
+            )),
+            "{why}"
+        );
     }
 
     #[test]
@@ -1502,9 +1661,11 @@ mod tests {
         assert!(why.ends_with("is not there"), "{why}");
     }
 
+    use atomos_user_database::multiplexer::{Multiplexer, Records, group, user};
+    use atomos_user_database::{Database, WITHIN};
     use proptest::prelude::{Just, Strategy as _, prop_assert_eq, proptest};
 
-    use super::{Answer, Listed, about, in_walking_order, shorten};
+    use super::{Answer, Listed, Unread, about, in_walking_order, shorten};
     use crate::claim::Claim;
 
     /// A claim of this kind, with these fields.
@@ -1813,19 +1974,99 @@ mod tests {
     }
 
     #[test]
-    fn an_owner_is_looked_up_where_the_names_are() {
-        // This test runs as whoever runs it, so what is asserted is the
-        // lookup rather than a particular name: the file belongs to somebody,
-        // and claiming it belongs to root is wrong unless it does.
-        let path = file("owner", "x");
-        let Answer::Failed(why) = about(&claim("file-owner", &[&path, "definitely_not_a_user"]))
-        else {
-            panic!("nobody is called that");
+    fn an_owner_is_named_by_the_user_database() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-testd-owner-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let socket = directory.path().join("io.systemd.Multiplexer");
+        let multiplexer = Multiplexer::serving(
+            &socket,
+            Records {
+                users: vec![user("ada", 1000)],
+                groups: vec![group("adm", 4)],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let accounts = Database::at(socket.clone(), WITHIN);
+        let owner = |uid, wanted| {
+            super::named(uid, wanted, ("/srv/x", "owned by"), |uid| {
+                accounts
+                    .user_by_uid(uid)
+                    .map(|user| user.map(|user| user.name))
+            })
+        };
+        assert_eq!(owner(1000, "ada"), Answer::Ok);
+        assert_eq!(
+            owner(1000, "bob"),
+            Answer::Failed("/srv/x is owned by \"ada\"".to_owned())
+        );
+        assert_eq!(
+            owner(61_400, "atomos-forecasts"),
+            Answer::Failed(
+                "/srv/x is owned by 61400, which the user database does not name".to_owned()
+            )
+        );
+        let group = super::named(4, "adm", ("/srv/x", "in group"), |gid| {
+            accounts
+                .group_by_gid(gid)
+                .map(|group| group.map(|group| group.name))
+        });
+        assert_eq!(group, Answer::Ok);
+        drop(multiplexer);
+        let Answer::Failed(why) = owner(1000, "ada") else {
+            panic!("a database that does not answer is no answer");
         };
         assert!(
-            why.contains("owned by") || why.contains("does not name"),
+            why.starts_with(&format!(
+                "/srv/x is owned by 1000, and the user database at {} cannot be reached",
+                socket.display()
+            )) && why.ends_with(", so \"ada\" is a guess"),
             "{why}"
         );
+    }
+
+    #[test]
+    fn a_file_s_owner_and_group_are_named_by_the_user_database() {
+        use std::os::unix::fs::MetadataExt as _;
+        let path = file("named", "x");
+        let metadata = std::fs::metadata(&*path).expect("there");
+        let directory = directory("named-database");
+        let socket = std::path::Path::new(&*directory).join("io.systemd.Multiplexer");
+        let multiplexer = Multiplexer::serving(
+            &socket,
+            Records {
+                users: vec![user("ada", metadata.uid())],
+                groups: vec![group("adm", metadata.gid())],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let accounts = Database::at(socket, WITHIN);
+
+        assert_eq!(super::owned_by(&path, "ada", &accounts), Answer::Ok);
+        assert_eq!(super::in_group(&path, "adm", &accounts), Answer::Ok);
+        assert_eq!(
+            super::owned_by(&path, "bob", &accounts),
+            Answer::Failed(format!("{} is owned by \"ada\"", &*path))
+        );
+        assert_eq!(
+            super::in_group(&path, "wheel", &accounts),
+            Answer::Failed(format!("{} is in group \"adm\"", &*path))
+        );
+        let gone = format!("{}/gone", &*directory);
+        for answer in [
+            super::owned_by(&gone, "ada", &accounts),
+            super::in_group(&gone, "adm", &accounts),
+        ] {
+            assert_eq!(answer, Answer::Failed(format!("{gone} is not there")));
+        }
+        drop(multiplexer);
+        let Answer::Failed(why) = super::in_group(&path, "adm", &accounts) else {
+            panic!("a database that does not answer is no answer");
+        };
+        assert!(why.ends_with(", so \"adm\" is a guess"), "{why}");
     }
 
     #[test]

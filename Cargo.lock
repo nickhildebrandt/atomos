@@ -965,6 +965,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "flate2",
@@ -1225,6 +1226,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "proptest",
@@ -1398,6 +1400,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "hex",
@@ -1645,6 +1648,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "gio",
  "glib",
  "glib-unix",
@@ -1661,6 +1665,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-secret",
+ "atomos-user-database",
  "proptest",
  "thiserror",
 ]
@@ -2108,6 +2113,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-system-monitor-model",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-version",
  "gio",
  "glib",
@@ -2127,6 +2133,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-user-database",
  "proptest",
  "tempfile",
  "thiserror",
@@ -2219,6 +2226,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-user-database",
  "atomos-version",
  "hex",
  "openssl",
@@ -2343,6 +2351,20 @@ dependencies = [
  "tempfile",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-user-database"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-user-database",
+ "atomos-varlink",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

@@ -152,6 +152,7 @@ members = [
     "crates/atomos-qr",
     "crates/atomos-microphones",
     "crates/atomos-cargo-configuration",
+    "crates/atomos-user-database",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -474,6 +475,7 @@ atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
 atomos-wayland-protocols = { path = "crates/atomos-wayland-protocols", version = "0.1.0", default-features = false }
 atomos-wayland-scanner = { path = "crates/atomos-wayland-scanner", version = "0.1.0" }
 atomos-weather-model = { path = "crates/atomos-weather-model", version = "0.1.0" }
+atomos-user-database = { path = "crates/atomos-user-database", version = "0.1.0" }
 
 # Lints live here so that a crate cannot quietly opt out of them. Each crate
 # carries the attributes in its root as well (§3), because an attribute in the

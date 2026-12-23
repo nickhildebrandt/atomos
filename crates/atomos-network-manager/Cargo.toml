@@ -32,6 +32,9 @@ atomos-secret = { workspace = true }
 # (§3, decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The uids of the agents' accounts, asked of systemd's user database
+# (decision 0317).
+atomos-user-database = { workspace = true }
 # The model's interface, org.atomos.NetworkManager: Varlink, atomos's own
 # (decision 0136).
 atomos-varlink = { workspace = true }
@@ -53,6 +56,8 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The user database of the tests' images, answering from their accounts.
+atomos-user-database = { workspace = true, features = ["multiplexer"] }
 # Property tests over the states the kernel starts in (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

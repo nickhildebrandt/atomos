@@ -21,14 +21,33 @@ use atomos_login::session::Sessions;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 use atomos_varlink::message::{self, Message};
 use serde_json::Value;
 
 /// The accounts: two persons, the greeter's, and a service's.
-pub(crate) const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
-                          atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
-                          bob:x:1001:1001:Bob Example:/home/bob:/bin/bash\n\
-                          alice:x:1000:1000:Alice Example:/home/alice:/bin/bash\n";
+fn accounts() -> Records {
+    let person = |name: &str, uid: u32, real_name: &str| {
+        let mut person = user(name, uid);
+        person["realName"] = real_name.into();
+        person["shell"] = "/bin/bash".into();
+        person
+    };
+    let mut root = user("root", 0);
+    root["shell"] = "/bin/bash".into();
+    let mut greeter = user("atomos-greeter", 990);
+    greeter["shell"] = "/usr/sbin/nologin".into();
+    Records {
+        users: vec![
+            root,
+            greeter,
+            person("bob", 1001, "Bob Example"),
+            person("alice", 1000, "Alice Example"),
+        ],
+        ..Records::default()
+    }
+}
 
 /// The checker `pam_exec` runs, given the password on its standard input
 /// with `expose_authtok`, and a NUL after it: the shell, told to accept
@@ -89,6 +108,9 @@ pub(crate) struct Bed {
     pub(crate) callers: Arc<Mutex<VecDeque<Caller>>>,
     pub(crate) started: Arc<Started>,
     pub(crate) daemon: Arc<Daemon>,
+    /// The user database the daemon asks, served for as long as the bed
+    /// is.
+    _multiplexer: Multiplexer,
 }
 
 /// What a bed is made with.
@@ -122,7 +144,9 @@ impl Bed {
             .tempdir()
             .expect("a directory");
         let root = directory.path();
-        std::fs::write(root.join("passwd"), PASSWD).expect("the accounts");
+        let multiplexer =
+            Multiplexer::serving(&root.join("userdb/io.systemd.Multiplexer"), accounts())
+                .expect("the multiplexer serving");
         let pam = root.join("pam.d");
         std::fs::create_dir(&pam).expect("the stacks");
         std::fs::write(
@@ -146,7 +170,7 @@ impl Bed {
         });
         let taken = Arc::clone(&callers);
         let daemon = Arc::new(Daemon {
-            passwd: root.join("passwd"),
+            accounts: Database::at(multiplexer.socket().to_path_buf(), WITHIN),
             confdir: Some(pam),
             throttle: Mutex::new(Throttle::open(&attempts, NOW).0),
             list: Blocklist::shipped().expect("the shipped list reads"),
@@ -154,7 +178,7 @@ impl Bed {
             clock: || NOW,
             answer_within: made.answer_within,
             step_within: made.step_within,
-            identify: Box::new(move |_, _, _| {
+            identify: Box::new(move |_, _| {
                 taken
                     .lock()
                     .expect("not poisoned")
@@ -173,6 +197,7 @@ impl Bed {
             callers,
             started,
             daemon,
+            _multiplexer: multiplexer,
         }
     }
 

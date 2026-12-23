@@ -18,7 +18,7 @@
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -31,6 +31,7 @@ use atomos_password_policy::policy::Policy;
 use atomos_password_policy::throttle::{Place, Throttle};
 use atomos_peer::Roots;
 use atomos_secret::{Bytes, SecretBox, SecretString};
+use atomos_user_database::Database;
 
 use crate::authentication::{self, Authentication, Event, Outcome};
 use crate::caller::{self, Caller};
@@ -55,13 +56,17 @@ pub const COMPROMISED: &str = "This password is on the list of passwords known f
 /// The bytes read from a connection at a time.
 const CHUNK: usize = 4096;
 
-/// How the daemon tells who a connection is from.
-pub type Identify = dyn Fn(&UnixStream, &[Account], Option<u32>) -> Caller + Send + Sync;
+/// The persons the user database lists, and the greeter's account's uid.
+pub type Listed = (Vec<Account>, Option<u32>);
+
+/// How the daemon tells who a connection is from, given how to list the
+/// persons: asked only where who it is depends on them.
+pub type Identify = dyn Fn(&UnixStream, &dyn Fn() -> Listed) -> Caller + Send + Sync;
 
 /// What the daemon serves with.
 pub struct Daemon {
-    /// The accounts file, `/etc/passwd`, read at each connection.
-    pub passwd: PathBuf,
+    /// The user database, asked at each connection.
+    pub accounts: Database,
     /// The PAM stacks' directory: `None` for `/etc/pam.d`, a test's
     /// otherwise.
     pub confdir: Option<PathBuf>,
@@ -90,7 +95,7 @@ impl std::fmt::Debug for Daemon {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Daemon")
-            .field("passwd", &self.passwd)
+            .field("accounts", &self.accounts)
             .field("confdir", &self.confdir)
             .finish_non_exhaustive()
     }
@@ -139,12 +144,13 @@ impl Hush {
 /// them. A process that cannot be judged -- in no session answered, ended
 /// while it was judged, outside the daemon's PID namespace -- is nobody it
 /// answers, and why is said, as `hush` lets it: once a minute, with how
-/// many more were refused.
+/// many more were refused. The persons and the greeter are `listed` only
+/// for a process in a session: neither root nor a process refused asks the
+/// user database.
 #[must_use]
 pub fn identified(
     stream: &UnixStream,
-    people: &[Account],
-    greeter: Option<u32>,
+    listed: &dyn Fn() -> Listed,
     (roots, root): (&Roots, u32),
     hush: &Hush,
 ) -> Caller {
@@ -156,7 +162,10 @@ pub fn identified(
     });
     match judged {
         Ok(None) => Caller::Root,
-        Ok(Some(judged)) => caller::of(judged.verdict(), judged.user().uid(), greeter, people),
+        Ok(Some(judged)) => {
+            let (people, greeter) = listed();
+            caller::of(judged.verdict(), judged.user().uid(), greeter, &people)
+        }
         Err(refusal) => {
             if let Some(more) = hush.heard(Instant::now()) {
                 say!(
@@ -170,16 +179,31 @@ pub fn identified(
     }
 }
 
-/// The persons of `passwd`, and the greeter's account's uid.
-fn accounts(passwd: &Path) -> (Vec<Account>, Option<u32>) {
-    let text = std::fs::read_to_string(passwd).unwrap_or_default();
-    let greeter = text.lines().find_map(|line| {
-        let mut fields = line.split(':');
-        (fields.next() == Some(caller::GREETER_ACCOUNT))
-            .then(|| fields.nth(1).and_then(|uid| uid.parse().ok()))
-            .flatten()
-    });
-    (people::read(&text), greeter)
+/// The persons of `database`, and the greeter's account's uid: none of
+/// either where it does not answer, which is said -- a person is never let
+/// in on an account nobody could look up.
+fn accounts(database: &Database) -> Listed {
+    match database.users() {
+        Ok(listing) => {
+            if let Some(left_out) = listing.left_out() {
+                say!(Priority::Warning, "{left_out}");
+            }
+            let greeter = listing
+                .users
+                .iter()
+                .find(|user| user.name == caller::GREETER_ACCOUNT)
+                .map(|user| user.uid);
+            (people::of(&listing.users), greeter)
+        }
+        Err(error) => {
+            say!(
+                Priority::Error,
+                "no account is listed: {}",
+                atomos_error::said(&error)
+            );
+            (Vec::new(), None)
+        }
+    }
 }
 
 /// Serves `listener` for as long as the daemon runs.
@@ -189,11 +213,15 @@ fn accounts(passwd: &Path) -> (Vec<Account>, Option<u32>) {
 /// descriptor left, which [`MOST_CONNECTIONS`] keeps it far from.
 pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
     for stream in listener.incoming().flatten() {
-        let (people, greeter) = accounts(&daemon.passwd);
-        let caller = (daemon.identify)(&stream, &people, greeter);
+        // Asked once a connection at most, and only where it is needed:
+        // to tell who it is from, or to serve it.
+        let listed = std::cell::OnceCell::new();
+        let list = || listed.get_or_init(|| accounts(&daemon.accounts)).clone();
+        let caller = (daemon.identify)(&stream, &list);
         if caller == Caller::Other {
             continue;
         }
+        let (people, _) = list();
         // The last place is the greeter's alone: lock screens that hold
         // every other never keep the machine's screen from its greeter.
         let most = if caller == Caller::Greeter {
@@ -790,17 +818,17 @@ mod tests {
         // in, or none.
         let roots = sessioned(&at.path().join("0"), "user", "login", false);
         assert_eq!(
-            identified(&one, &me, None, (&roots, uid), &hush),
+            identified(&one, &|| (me.to_vec(), None), (&roots, uid), &hush),
             Caller::Root
         );
         let roots = sessioned(&at.path().join("1"), "greeter", "atomos-greeter", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
+            identified(&one, &|| (me.to_vec(), Some(uid)), (&roots, NO_ROOT), &hush),
             Caller::Greeter
         );
         let roots = sessioned(&at.path().join("2"), "user", "atomos-desktop", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
+            identified(&one, &|| (me.to_vec(), Some(uid)), (&roots, NO_ROOT), &hush),
             Caller::Session {
                 account: "me".to_owned()
             }
@@ -809,12 +837,12 @@ mod tests {
         // input method, an app -- and a session of another PAM service.
         let roots = sessioned(&at.path().join("3"), "user", "atomos-desktop", false);
         assert_eq!(
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
+            identified(&one, &|| (me.to_vec(), Some(uid)), (&roots, NO_ROOT), &hush),
             Caller::Other
         );
         let roots = sessioned(&at.path().join("4"), "user", "login", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
+            identified(&one, &|| (me.to_vec(), Some(uid)), (&roots, NO_ROOT), &hush),
             Caller::Other
         );
         // A session of a class nobody answers; and a descriptor the kernel
@@ -823,8 +851,7 @@ mod tests {
         assert_eq!(
             identified(
                 &one,
-                &me,
-                Some(uid),
+                &|| (me.to_vec(), Some(uid)),
                 (&sessioned(&nowhere, "x", "y", true), NO_ROOT),
                 &hush
             ),
@@ -833,24 +860,42 @@ mod tests {
         let file = std::fs::File::open("/dev/null").expect("a file");
         let stream = UnixStream::from(std::os::fd::OwnedFd::from(file));
         assert_eq!(
-            identified(&stream, &me, Some(uid), (&roots, NO_ROOT), &hush),
+            identified(
+                &stream,
+                &|| panic!("a process nobody names asks no database"),
+                (&roots, NO_ROOT),
+                &hush
+            ),
             Caller::Other
         );
     }
 
     #[test]
     fn the_greeter_s_account_is_found_beside_the_persons() {
+        use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+        use atomos_user_database::{Database, WITHIN};
+
         let directory = tempfile::tempdir().expect("a directory");
-        let passwd = directory.path().join("passwd");
-        std::fs::write(
-            &passwd,
-            "atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
-             alice:x:1000:1000::/home/alice:/bin/bash\n",
+        let socket = directory.path().join("io.systemd.Multiplexer");
+        let mut alice = user("alice", 1000);
+        alice["shell"] = "/bin/bash".into();
+        let multiplexer = Multiplexer::serving(
+            &socket,
+            Records {
+                // And one systemd's rules refuse, which is left out.
+                users: vec![user("atomos-greeter", 990), alice, user("-", 1001)],
+                ..Records::default()
+            },
         )
-        .expect("written");
-        let (people, greeter) = accounts(&passwd);
+        .expect("the multiplexer serving");
+        let (people, greeter) = accounts(&Database::at(socket.clone(), WITHIN));
         assert_eq!(people.len(), 1);
         assert_eq!(greeter, Some(990));
-        assert_eq!(accounts(&directory.path().join("none")), (Vec::new(), None));
+        drop(multiplexer);
+        assert_eq!(
+            accounts(&Database::at(socket, WITHIN)),
+            (Vec::new(), None),
+            "a database that does not answer lists nobody"
+        );
     }
 }
