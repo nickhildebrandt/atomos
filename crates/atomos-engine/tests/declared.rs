@@ -17,7 +17,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Module;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Entry, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
 use atomos_modulekit::step::Step;
 
@@ -94,7 +94,7 @@ impl Module for Declares {
                 let _ = build.image.entries().len();
             }
             Does::RunsAProgram => {
-                let _ = build.sandbox.run(build.image, &[], &BTreeMap::new());
+                let _ = build.sandbox.dpkg(build.image, &[], &BTreeMap::new());
             }
         }
         Ok(())
@@ -105,12 +105,7 @@ impl Module for Declares {
 struct Empty;
 
 impl Sandbox for Empty {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        _: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         Ok(())
     }
 }
