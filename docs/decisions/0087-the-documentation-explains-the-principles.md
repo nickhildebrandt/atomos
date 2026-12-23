@@ -8,7 +8,8 @@ diagram renderer); [0072](0072-snapbox-for-the-manuals-transcripts.md) (a
 transcript's output held by one rule of atomos's own, the brain's too) ·
 **Research:** atomos-coordination `research/user-documentation.md` §5.4 ·
 **Paragraphs:** §8, §8a · **Amended by:** Q-502 (2026-12-21: one diagram
-tool, Graphviz, with a house theme)
+tool, Graphviz, with a house theme);
+[0314](0314-the-release-document-a-signed-archive-of-json-and-html.md)
 
 > **Amended 2026-12-21** (the owner, voice, 2026-12-16, Q-502; roadmap
 > M14.38, M14.39): **one diagram tool, Graphviz, with a house theme, and
@@ -31,6 +32,15 @@ tool, Graphviz, with a house theme)
 > arrow and outline is held to 3:1 on what is around it (1.4.11). Every diagram was
 > restyled and each new or changed one is looked at, drawn, before it
 > lands.
+
+> **Amended 2026-12-23** ([decision
+> 0314](0314-the-release-document-a-signed-archive-of-json-and-html.md);
+> the owner, voice, 2026-12-23 07:42): every diagram atomos generates --
+> the release document's, the Management Plane's views -- is laid out by
+> atomos's own engine, `atomos-diagram` (roadmap M14.52), with the same
+> classes and the same text equivalent for screen readers alone; the
+> manual keeps Graphviz with its house theme until the owner decides its
+> move to the engine (M14.53), so that there is one tool again.
 
 ## Context
 
