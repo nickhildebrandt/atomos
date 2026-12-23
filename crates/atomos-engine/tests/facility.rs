@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_engine::facility::{self, Recipes};
 use atomos_engine::index::Catalogue;
+use atomos_engine::openpgp::Keyring;
 use atomos_engine::resolve::Universe;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Unfetched;
@@ -268,6 +269,21 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
     let mut garbled = the_release(SHA256, KEY_SHA256);
     garbled.key = b"not a key";
     refused(garbled, name, CHECKSUMS, "the release key atomos carries");
+    // A file holding the pinned key and another certificate is refused: the
+    // other could sign by its own self-signatures (decision 0024).
+    let mut signer = Keyring::default();
+    signer
+        .read(include_bytes!("fixtures/release/signer.asc"))
+        .expect("a key");
+    let signer = signer.pins().remove(0);
+    let mut beside = the_release(SHA256, &signer);
+    beside.key = include_bytes!("fixtures/release/signer-and-other.pgp");
+    refused(
+        beside,
+        name,
+        CHECKSUMS,
+        &format!("which it pins, alone: the key file is to hold the pin {signer} alone, and holds"),
+    );
     let changed = String::from_utf8_lossy(CHECKSUMS).replace("d67b", "d67c");
     refused(
         the_release(SHA256, KEY_SHA256),

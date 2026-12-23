@@ -21,9 +21,10 @@
 //! than the pinned one fetches its tarball and the signature beside it.
 //! The signature must hold for a key the pins name -- by the SHA-256 of its
 //! key packet, the key itself in `protocols/keys/<project>.pgp` -- whatever
-//! the key's own self-signatures say (Q-283's anchoring): a signer the pins
-//! do not name, a key file without a key pinned, or a tarball the signature
-//! is not over refuses the update before anything is written. Then each
+//! the key's own self-signatures say (Q-283): a signer the pins do not name,
+//! a key file that holds other keys than exactly the pinned ones, or a
+//! tarball the signature is not over refuses the update before anything is
+//! written. Then each
 //! protocol's XML is taken out of the tarball and read, the pins with the
 //! new version and digests written and read back, and the code generated,
 //! all in memory: XML past the reader's bound or no protocol, pins that
@@ -152,24 +153,15 @@ pub(crate) enum Error {
         /// The project.
         project: String,
     },
-    /// A key file is not one.
-    #[error("{path} is no key file")]
+    /// A key file is not one, or holds other keys than exactly the ones
+    /// the pins name.
+    #[error("{path} is no key file of the keys the pins name")]
     Keys {
         /// The key file.
         path: PathBuf,
         /// Why.
         #[source]
         source: atomos_engine::openpgp::Error,
-    },
-    /// A key file holds other keys than the ones the pins name.
-    #[error("{path} holds the keys pinned {held:?}, and the pins name {named:?}: exactly those")]
-    Unpinned {
-        /// The key file.
-        path: PathBuf,
-        /// The pins of the keys it holds.
-        held: Vec<String>,
-        /// The pins the release names.
-        named: Vec<String>,
     },
     /// A tarball's signature does not hold for a key the pins name.
     #[error("{archive} is not signed by a key the pins name")]
@@ -527,7 +519,7 @@ fn fetched(download: crate::oracles::Download<'_>, url: &str, most: u64) -> Resu
 
 /// Whether `signature` holds over `tarball` for a key `release` pins, as
 /// of `now`: the release's key file holding exactly the keys pinned, each
-/// anchored.
+/// signing on its pin alone ([`Keyring::pinned`]).
 fn verified(
     root: &Path,
     release: &pins::Release,
@@ -537,23 +529,8 @@ fn verified(
 ) -> Result<(), Error> {
     let path = root.join(release.keys());
     let file = std::fs::read(&path).map_err(failed("reading", &path))?;
-    let mut keyring = Keyring::default();
-    keyring.read(&file).map_err(|source| Error::Keys {
-        path: path.clone(),
-        source,
-    })?;
-    // Exactly the pinned keys, each anchored: a key the file held and the
-    // pins did not name would sign by its own self-signatures.
-    let mut held = keyring.pins();
-    held.sort();
-    let mut named = release.signers.clone();
-    named.sort();
-    if held != named {
-        return Err(Error::Unpinned { path, held, named });
-    }
-    for pin in &release.signers {
-        keyring.anchor(pin);
-    }
+    let pins: Vec<&str> = release.signers.iter().map(String::as_str).collect();
+    let keyring = Keyring::pinned(&file, &pins).map_err(|source| Error::Keys { path, source })?;
     verify_detached(&keyring, tarball, signature, now).map_err(|source| Error::Unsigned {
         archive: archive.to_owned(),
         source,
@@ -1038,7 +1015,10 @@ pub(crate) mod tests {
         };
         assert!(matches!(
             refused(twice, &release(LISTING)),
-            Error::Unpinned { .. }
+            Error::Keys {
+                source: atomos_engine::openpgp::Error::Unpinned { .. },
+                ..
+            }
         ));
         // No pins at all, and pins that do not read.
         let unpinned = |root: &Path| std::fs::remove_file(root.join(pins::PINS)).expect("removed");

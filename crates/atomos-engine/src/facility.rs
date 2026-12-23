@@ -46,7 +46,7 @@ use atomos_oci::digest::Digest;
 use atomos_oci::fetch::Wanted;
 
 use crate::index::Catalogue;
-use crate::openpgp::{Keyring, verify};
+use crate::openpgp::{Error, Keyring, verify};
 use crate::run::Download;
 use crate::secure_boot::Signer;
 use crate::store::Cache;
@@ -351,7 +351,8 @@ pub(crate) fn kept(
 }
 
 /// Whether `checksums`, a clear-signed list, is signed by the key `pinned`
-/// carries and names `pinned`'s hash for `name`.
+/// carries -- its file holding that key alone ([`Keyring::pinned`]) -- and
+/// names `pinned`'s hash for `name`.
 ///
 /// # Errors
 ///
@@ -362,19 +363,17 @@ pub fn signed_for(
     checksums: &[u8],
     now: SystemTime,
 ) -> Result<(), Refusal> {
-    let mut keyring = Keyring::default();
-    keyring.read(pinned.key).map_err(|error| {
-        Refusal(format!(
-            "the release key atomos carries: {}",
-            atomos_error::said(&error)
-        ))
+    let keyring = Keyring::pinned(pinned.key, &[pinned.key_sha256]).map_err(|error| {
+        let said = atomos_error::said(&error);
+        Refusal(match error {
+            Error::Unpinned { .. } => format!(
+                "the release key atomos carries is not the key whose SHA-256 is {}, which it \
+                 pins, alone: {said}",
+                pinned.key_sha256
+            ),
+            _ => format!("the release key atomos carries: {said}"),
+        })
     })?;
-    if !keyring.anchor(pinned.key_sha256) {
-        return Err(Refusal(format!(
-            "the release key atomos carries is not the key whose SHA-256 is {}, which it pins",
-            pinned.key_sha256
-        )));
-    }
     let verified = verify(&keyring, checksums, now).map_err(|error| {
         Refusal(format!(
             "{}, the signed list of checksums: {}",
