@@ -16,14 +16,14 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_portal::call::PATH;
 use atomos_portal::dconf::{self, Databases};
-use atomos_portal::request::PATH;
-use atomos_portal::schemas;
 use atomos_portal::service::{DCONF, INTROSPECTION, NAME};
+use atomos_portal::{handle, request, schemas, session};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::bus::{Bus, PATIENCE};
+use common::bus::{Bus, PATIENCE, refusal};
 use common::portal::{call, directory, fixture, places, running_in, serving, serving_after};
 
 /// The Settings portal's interface.
@@ -31,14 +31,6 @@ const SETTINGS: &str = "org.freedesktop.portal.Settings";
 
 /// The Trash portal's interface.
 const TRASH: &str = "org.freedesktop.portal.Trash";
-
-/// The name of the error `call` was refused with.
-fn refusal(connection: &mut Connection, call: &Message) -> String {
-    match connection.call(call, PATIENCE) {
-        Err(Error::Refused { name, .. }) => name,
-        other => panic!("refused, not {other:?}"),
-    }
-}
 
 /// The one value of the answer to `call`.
 fn answer(connection: &mut Connection, call: &Message) -> Value {
@@ -148,6 +140,40 @@ fn a_toolkit_is_told_exactly_the_portals_served_and_their_versions() {
         refusal(&mut client, &set),
         "org.freedesktop.DBus.Error.PropertyReadOnly"
     );
+    bus.stop();
+    assert_eq!(portal.join().expect("the portal ended"), "");
+}
+
+#[test]
+fn a_request_s_or_a_session_s_path_finds_no_object_while_no_asking_portal_is_served() {
+    let mut bus = Bus::start("portal");
+    let home = directory();
+    let portal = serving(&bus, places(home.path()));
+    let mut client = bus.connect();
+    let element = handle::element(client.unique_name().as_ref()).expect("a unique name");
+    for (root, interface) in [
+        (request::ROOT, request::INTERFACE),
+        (session::ROOT, session::INTERFACE),
+    ] {
+        // The path the client's own request or session would have.
+        let path = format!("{root}/{element}/t1");
+        for (interface, member) in [
+            (interface, "Close"),
+            ("org.freedesktop.DBus.Introspectable", "Introspect"),
+        ] {
+            let asked = Message::method_call(&path, member)
+                .and_then(|call| call.with_interface(interface))
+                .and_then(|call| call.with_destination(NAME))
+                .expect("a call");
+            match client.call(&asked, PATIENCE) {
+                Err(Error::Refused { name, text }) => {
+                    assert_eq!(name, "org.freedesktop.DBus.Error.UnknownObject");
+                    assert_eq!(text, format!("there is no object at {path}"));
+                }
+                other => panic!("refused, not {other:?}"),
+            }
+        }
+    }
     bus.stop();
     assert_eq!(portal.join().expect("the portal ended"), "");
 }
