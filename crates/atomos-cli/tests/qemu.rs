@@ -151,7 +151,7 @@ use acceptance::atomos_test::{
     held_through_a_degraded_link, held_when_first_told, hung_up, its_mounts_held, left_unbroken,
     names_in, not_asked, provider_saw, release_tier, reported_alike,
     tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
-    zfs_loaded_under_secure_boot,
+    the_test_image_is_kept_for_the_image_placed, zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
     beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
@@ -2002,18 +2002,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
             "image.root.raw"
         ]
     );
-    let kept = std::fs::read_dir(at.join("cache/tests"))
-        .expect("the test images in the cache")
-        .filter(|entry| {
-            entry.as_ref().is_ok_and(|entry| {
-                entry
-                    .path()
-                    .extension()
-                    .is_some_and(|ending| ending == "efi")
-            })
-        })
-        .count();
-    assert_eq!(kept, 1, "the image made for the test, in the cache");
+    the_test_image_is_kept_for_the_image_placed(&at.join("cache"), &output(&at, "efi"), &uki);
 
     tested_elsewhere_it_places_nothing(&at, &configuration);
 }
