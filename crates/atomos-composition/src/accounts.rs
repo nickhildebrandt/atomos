@@ -33,6 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_graph::Relation;
 
+use crate::name::{Name, PackageName};
 use crate::node::{Interface, Node};
 use crate::reason::{Derivation, Reason};
 use crate::record::Builder;
@@ -44,7 +45,7 @@ const BASE_PASSWD: &str = "base-passwd";
 /// it and the table that says so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Accounts {
-    made: BTreeMap<Interface, (&'static str, BTreeSet<String>)>,
+    made: BTreeMap<Interface, (&'static str, BTreeSet<PackageName>)>,
 }
 
 /// Why decision 0026's tables cannot be read.
@@ -72,14 +73,9 @@ impl Accounts {
         let mut accounts = Self {
             made: BTreeMap::new(),
         };
-        for (table, text, fields, interface) in [
-            (
-                "passwd.master",
-                passwd,
-                7,
-                Interface::Account as fn(String) -> Interface,
-            ),
-            ("group.master", group, 4, Interface::Group),
+        for (table, text, fields, group) in [
+            ("passwd.master", passwd, 7, false),
+            ("group.master", group, 4, true),
         ] {
             for (at, line) in text.lines().enumerate() {
                 let refused = |why| NoAccounts {
@@ -91,7 +87,7 @@ impl Accounts {
                 if line.split(':').count() != fields {
                     return Err(refused("it is not a line of base-passwd's form"));
                 }
-                accounts.add(interface(name.to_owned()), (table, at + 1), [BASE_PASSWD])?;
+                accounts.add(name, group, (table, at + 1), [BASE_PASSWD])?;
             }
         }
         let table = "package-accounts.tab";
@@ -115,12 +111,7 @@ impl Accounts {
                 return Err(refused("its kinds are not \"user\", \"group\" or both"));
             }
             for kind in kinds {
-                let interface = if kind == "user" {
-                    Interface::Account(name.to_owned())
-                } else {
-                    Interface::Group(name.to_owned())
-                };
-                accounts.add(interface, (table, at + 1), makers.split(','))?;
+                accounts.add(name, kind == "group", (table, at + 1), makers.split(','))?;
             }
         }
         Ok(accounts)
@@ -128,7 +119,7 @@ impl Accounts {
 
     /// Every account and group Debian makes, in their order, with the
     /// packages that make it.
-    pub fn every(&self) -> impl Iterator<Item = (&Interface, &BTreeSet<String>)> {
+    pub fn every(&self) -> impl Iterator<Item = (&Interface, &BTreeSet<PackageName>)> {
         self.made
             .iter()
             .map(|(interface, (_, packages))| (interface, packages))
@@ -161,25 +152,28 @@ impl Accounts {
         true
     }
 
-    /// One name of a table, made by these packages, from this line of the
-    /// table.
+    /// One name of a table, an account's or a group's, made by these
+    /// packages, from this line of the table.
     fn add<'p>(
         &mut self,
-        interface: Interface,
+        name: &str,
+        group: bool,
         (table, line): (&'static str, usize),
         packages: impl IntoIterator<Item = &'p str>,
     ) -> Result<(), NoAccounts> {
         let refused = |why| NoAccounts { table, line, why };
-        let mut made = BTreeSet::new();
-        for package in packages {
-            if !spelled(&Interface::Package(package.to_owned())) {
-                return Err(refused("a name or a package has no text of its own"));
-            }
-            made.insert(package.to_owned());
-        }
-        if !spelled(&interface) {
-            return Err(refused("a name or a package has no text of its own"));
-        }
+        let unspelled = |_| refused("a name or a package has no text of its own");
+        let made = packages
+            .into_iter()
+            .map(PackageName::read)
+            .collect::<Result<BTreeSet<_>, _>>()
+            .map_err(unspelled)?;
+        let name = Name::read(name).map_err(unspelled)?;
+        let interface = if group {
+            Interface::Group(name)
+        } else {
+            Interface::Account(name)
+        };
         if self.made.contains_key(&interface) {
             return Err(refused("its name is given before"));
         }
@@ -188,15 +182,10 @@ impl Accounts {
     }
 }
 
-/// Whether an interface's text reads back as itself.
-fn spelled(interface: &Interface) -> bool {
-    let node = Node::Interface(interface.clone());
-    Node::read(&node.to_string()).is_ok_and(|read| read == node)
-}
-
 #[cfg(test)]
 mod tests {
     use super::{Accounts, NoAccounts};
+    use crate::name::{Name, PackageName};
     use crate::node::{Interface, Node};
     use crate::record::Builder;
 
@@ -218,7 +207,7 @@ mod tests {
         let every: Vec<String> = accounts
             .every()
             .map(|(interface, packages)| {
-                let packages: Vec<&str> = packages.iter().map(String::as_str).collect();
+                let packages: Vec<&str> = packages.iter().map(PackageName::text).collect();
                 format!(
                     "{} {}",
                     Node::Interface(interface.clone()),
@@ -240,8 +229,13 @@ mod tests {
             ]
         );
         let mut builder = Builder::new();
-        assert!(accounts.draw(&mut builder, &Interface::Group("Debian-exim".to_owned())));
-        assert!(!accounts.draw(&mut builder, &Interface::Group("_chrony".to_owned())));
+        let group = |name| {
+            Interface::Group(
+                Name::read(name).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            )
+        };
+        assert!(accounts.draw(&mut builder, &group("Debian-exim")));
+        assert!(!accounts.draw(&mut builder, &group("_chrony")));
         let text = builder
             .build()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
