@@ -3,10 +3,10 @@
 //! The command reference: a page for `atomos` and for every command and
 //! command of a command, rendered from the grammar the program parses with
 //! (`atomos_cli::command_line::command`, its commands for people as
-//! `atomos_cli::command_line::documented` lists them) -- its synopsis, what it does, its arguments and
-//! options with their values and defaults, its commands, and where to read
-//! on. The commands that are not for people, hidden from `--help`, have
-//! none.
+//! `atomos_cli::command_line::documented` lists them) -- its synopsis, what
+//! it does, its arguments and options with their values and defaults, its
+//! commands, its examples (`atomos_cli::examples`), and where to read on.
+//! The commands that are not for people, hidden from `--help`, have none.
 //!
 //! The help is the program's: what a page says, `atomos <command> --help`
 //! says, in the same words. And [`missing`] holds both outputs to the
@@ -109,6 +109,19 @@ fn page(words: &[String], command: &Command) -> String {
                 "[`{}`]({}.md)\n: {about}\n",
                 deeper.join(" "),
                 page_name(&deeper)
+            );
+        }
+    }
+
+    let examples = atomos_cli::examples::of(words);
+    if !examples.is_empty() {
+        let _ = writeln!(page, "## Examples\n");
+        for example in examples {
+            let _ = writeln!(
+                page,
+                "{}\n\n```text\n$ {}\n```\n",
+                escaped(example.does),
+                example.line
             );
         }
     }
@@ -384,7 +397,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_says_the_synopsis_the_help_the_values_and_where_to_read_on() {
+    fn a_page_says_the_synopsis_the_help_the_values_the_examples_and_where_to_read_on() {
         let page = &pages(&grammar())["reference/commands/atomos-vault-set.md"].content;
         assert_eq!(
             page.as_str(),
@@ -393,7 +406,9 @@ mod tests {
              Read from a &lt;file&gt; or typed.\n\n## Arguments\n\n`<ENTRY>`\n: The entry\n\n\
              ## Options\n\n`--length` `<LENGTH>`\n: How many characters\n\n  Default: `32`.\n\n\
              `--shell` `<SHELL>`\n: A shell\n\n  One of: `bash`, `zsh`.\n\n`-v`, `--verbose`\n: \
-             Show everything\n\n  Taken by every command.\n\n## See also\n\n- [`atomos \
+             Show everything\n\n  Taken by every command.\n\n## Examples\n\nPut a secret in the \
+             vault, typed when it asks.\n\n```text\n$ atomos vault set pppoe-isp\n```\n\n\
+             ## See also\n\n- [`atomos \
              vault`](atomos-vault.md)\n- the manual page, `man atomos-vault-set`\n"
         );
         let top = &pages(&grammar())["reference/commands/atomos.md"].content;
