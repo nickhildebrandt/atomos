@@ -38,7 +38,7 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\n"
+        "suspend\npower\nthermal\ngpu\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
@@ -86,5 +86,28 @@ fn a_claim_asked_of_a_laid_out_machine_answers_its_record_and_says_the_journal_w
         String::from_utf8_lossy(&out.stderr)
             .starts_with("atomos-hardware-harness: the record was not said to the journal: "),
         "{out:?}"
+    );
+}
+
+#[test]
+fn a_capture_asked_of_a_laid_out_machine_answers_its_record() {
+    // A machine with no display: the capture has nothing to record, and
+    // says so; no archive is written.
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let out = Run::new(PROGRAM)
+        .args(["capture", "display", "--root"])
+        .args([directory.path()])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let record: serde_json::Value = serde_json::from_str(said.trim_end()).expect("one JSON line");
+    assert_eq!(record["claim"], "capture-display");
+    assert_eq!(record["verdict"], "unmet");
+    assert!(
+        !directory
+            .path()
+            .join("run/atomos-hardware-harness/capture-display.tar")
+            .exists()
     );
 }

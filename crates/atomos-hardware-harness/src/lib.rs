@@ -29,6 +29,13 @@
 //! the kernel's files through [`machine`], under a root a test lays out,
 //! and acts on the machine through a seam its tests replace.
 //!
+//! ## What it records
+//!
+//! [`capture`], one module a topic: the firmware's versions, the display,
+//! the frame traces, the input devices and the power files, written into
+//! an archive only after a privacy check found no identifier of the
+//! machine in any byte of it.
+//!
 //! ## What it says
 //!
 //! A [`record`] a claim, as a JSON line on its standard output and as a
@@ -37,6 +44,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod capture;
 pub mod claims;
 pub mod command;
 pub mod energy;

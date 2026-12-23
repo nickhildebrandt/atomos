@@ -1,0 +1,562 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `cargo xtask hardware capture`: what the machine's hardware is, recorded
+//! by the harness's `capture <topic>` and pulled into the developer's
+//! private archive (decision 0263, its capture of 2026-12-22; roadmap
+//! M22.186).
+//!
+//! The harness writes an archive only after its privacy check found no
+//! identifier of the machine in any byte of it, to
+//! `/run/atomos-hardware-harness/capture-<topic>.tar`, and says its length
+//! in its record. The driver asks it as it asks a claim, reads the archive
+//! over a fresh connection, holds it to that length, takes it away on the
+//! machine, and keeps it in the private archive: under
+//! `$XDG_STATE_HOME/atomos/hardware/<host>/captures/`, or the directory
+//! `--archive` names, a directory of the user's alone (0700) outside every
+//! Git repository -- the repository is mirrored publicly within minutes --
+//! each capture a file of mode 0600 named for its time and topic. Only
+//! small files derived from it are committed, each beside its generator
+//! (§5d rule 32).
+
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use atomos_output::Output;
+
+use super::record::{Row, Verdict};
+use super::remote::{CONNECT, Remote};
+use super::{
+    COPY, DIRECTORY, Error, Fault, MOST_CYCLES, MOST_SAMPLES, MOST_WITHIN, Numbers, Options,
+    asked_of, kept, machine, step,
+};
+
+/// The topics the harness captures, by the words it takes them by.
+pub const TOPICS: [&str; 5] = ["firmware", "display", FRAMES, "input", "power"];
+
+/// The topic that runs claims, and so the one that takes their numbers,
+/// `--samples` and `--cycles`.
+pub const FRAMES: &str = "frames";
+
+/// `capture`: one topic captured on the machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Capture {
+    /// The machine.
+    pub remote: Remote,
+    /// The harness's program, built on a build machine.
+    pub program: PathBuf,
+    /// The trend file, where not the machine's default.
+    pub trend: Option<PathBuf>,
+    /// The private archive's directory, where not the machine's default.
+    pub archive: Option<PathBuf>,
+    /// The topic, as the harness takes it.
+    pub topic: &'static str,
+    /// Its numbers: `--samples` the latency claims' motions, `--cycles`
+    /// the animations' runs.
+    pub numbers: Numbers,
+    /// How long it is given to end, where not what its numbers size.
+    pub within: Option<Duration>,
+}
+
+/// `capture`'s words read.
+///
+/// # Errors
+///
+/// A usage error, named.
+pub fn read(rest: &[String]) -> Result<Capture, Error> {
+    let mut options = Options {
+        command: "capture",
+        words: rest.iter(),
+    };
+    let (mut destination, mut known_hosts, mut program, mut trend, mut archive) =
+        (None, None, None, None, None);
+    let mut topic: Option<&'static str> = None;
+    let mut numbers = Numbers::default();
+    let mut within: Option<u32> = None;
+    while let Some(word) = options.words.next() {
+        match word.as_str() {
+            "--machine" => {
+                let value = machine(options.value(word)?)?;
+                options.once(word, &mut destination, value)?;
+            }
+            "--known-hosts" => {
+                let value = PathBuf::from(options.value(word)?);
+                options.once(word, &mut known_hosts, value)?;
+            }
+            "--program" => {
+                let value = PathBuf::from(options.value(word)?);
+                options.once(word, &mut program, value)?;
+            }
+            "--trend" => {
+                let value = PathBuf::from(options.value(word)?);
+                options.once(word, &mut trend, value)?;
+            }
+            "--archive" => {
+                let value = PathBuf::from(options.value(word)?);
+                options.once(word, &mut archive, value)?;
+            }
+            "--cycles" => options.number(word, MOST_CYCLES, &mut numbers.cycles)?,
+            "--samples" => options.number(word, MOST_SAMPLES, &mut numbers.samples)?,
+            "--within" => options.number(word, MOST_WITHIN, &mut within)?,
+            other if other.starts_with('-') || topic.is_some() => {
+                return Err(Error::Word {
+                    command: "capture",
+                    word: other.to_owned(),
+                });
+            }
+            other => {
+                topic = Some(
+                    TOPICS
+                        .into_iter()
+                        .find(|known| *known == other)
+                        .ok_or_else(|| Error::Topic(other.to_owned()))?,
+                );
+            }
+        }
+    }
+    let topic = topic.ok_or(Error::Missing {
+        command: "capture",
+        what: "a topic",
+    })?;
+    for (option, given) in [("--cycles", numbers.cycles), ("--samples", numbers.samples)] {
+        if given.is_some() && topic != FRAMES {
+            return Err(Error::Untaken { topic, option });
+        }
+    }
+    Ok(Capture {
+        remote: Remote {
+            destination: destination.ok_or(Error::Missing {
+                command: "capture",
+                what: "--machine",
+            })?,
+            known_hosts,
+        },
+        program: program.ok_or(Error::Missing {
+            command: "capture",
+            what: "--program, the harness's program built on a build machine",
+        })?,
+        trend,
+        archive,
+        topic,
+        numbers,
+        within: within.map(|seconds| Duration::from_secs(seconds.into())),
+    })
+}
+
+/// Why a capture's archive was not kept.
+#[derive(Debug, thiserror::Error)]
+pub enum Unkept {
+    /// The archive is not as long as the record says.
+    #[error("the archive read is {read} bytes and its record says {said}")]
+    Length {
+        /// What was read.
+        read: usize,
+        /// What the record says.
+        said: i64,
+    },
+    /// The directory is inside a Git repository.
+    #[error("{} is inside the Git repository at {}: a capture is never kept where it could be committed", directory.display(), repository.display())]
+    Repository {
+        /// The directory.
+        directory: PathBuf,
+        /// The repository's top.
+        repository: PathBuf,
+    },
+    /// The directory may be read by others.
+    #[error("{} may be read by others (mode {mode:o}): a capture is kept in a directory of its owner's alone", directory.display())]
+    Open {
+        /// The directory.
+        directory: PathBuf,
+        /// Its mode.
+        mode: u32,
+    },
+    /// No directory is known for it.
+    #[error("no place for the captures: name one with --archive, or set XDG_STATE_HOME or HOME")]
+    Homeless,
+    /// The archive could not be written.
+    #[error("the capture could not be kept in {}", path.display())]
+    Written {
+        /// The file or the directory.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+/// The repository `directory` is inside, where it is: the nearest of it
+/// and its parents that holds `.git`.
+#[must_use]
+pub fn repository(directory: &Path) -> Option<PathBuf> {
+    directory
+        .ancestors()
+        .find(|ancestor| ancestor.join(".git").exists())
+        .map(Path::to_path_buf)
+}
+
+/// Where `directory` is, made or not: its nearest part that is there with
+/// every link of it followed, and the rest after it -- so that a relative
+/// path, or one through a link, is judged where it leads.
+///
+/// # Errors
+///
+/// Where the working directory, or the part that is there, cannot be read.
+fn resolved(directory: &Path) -> std::io::Result<PathBuf> {
+    let absolute = std::path::absolute(directory)?;
+    let there = absolute
+        .ancestors()
+        .find(|ancestor| ancestor.exists())
+        .unwrap_or(Path::new("/"));
+    let rest = absolute.strip_prefix(there).unwrap_or(Path::new(""));
+    Ok(std::fs::canonicalize(there)?.join(rest))
+}
+
+/// `bytes` kept as `name` in `directory`: the directory made the user's
+/// alone where it is not there, and refused where it is inside a
+/// repository or open to others; the file made new, mode 0600. The file's
+/// path.
+///
+/// # Errors
+///
+/// [`Unkept`], named.
+pub fn kept_in(directory: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, Unkept> {
+    let written = |path: &Path| {
+        let path = path.to_path_buf();
+        move |source| Unkept::Written { path, source }
+    };
+    if let Some(repository) = repository(&resolved(directory).map_err(written(directory))?) {
+        return Err(Unkept::Repository {
+            directory: directory.to_path_buf(),
+            repository,
+        });
+    }
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)
+        .map_err(written(directory))?;
+    let mode = std::fs::metadata(directory)
+        .map_err(written(directory))?
+        .permissions()
+        .mode();
+    if mode & 0o077 != 0 {
+        return Err(Unkept::Open {
+            directory: directory.to_path_buf(),
+            mode: mode & 0o7777,
+        });
+    }
+    let path = directory.join(name);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
+        .map_err(written(&path))?;
+    Ok(path)
+}
+
+/// The file name a capture of `topic` ended at `time` (RFC 3339) is kept
+/// under: `20261222T231609Z-firmware.tar`.
+#[must_use]
+pub fn file_name(time: &str, topic: &str) -> String {
+    let compact: String = time
+        .chars()
+        .filter(|character| *character != '-' && *character != ':')
+        .collect();
+    format!("{compact}-{topic}.tar")
+}
+
+/// `capture` asked of the machine, its archive pulled and kept: the
+/// trend's row, the evidence saying where the archive is.
+fn captured(capture: &Capture) -> Result<Row, Fault> {
+    let label = format!("capture-{}", capture.topic);
+    let mut row = asked_of(
+        &capture.remote,
+        &capture.program,
+        &["capture", capture.topic],
+        &label,
+        &capture.numbers,
+        capture.within,
+    )?;
+    if row.record.verdict != Verdict::Recorded {
+        return Ok(row);
+    }
+    let remote_archive = format!("{DIRECTORY}/{label}.tar");
+    let bytes = step(
+        &capture.remote,
+        CONNECT,
+        &["cat", "--", &remote_archive],
+        None,
+        COPY,
+    )?;
+    let said = row
+        .record
+        .measures
+        .iter()
+        .find(|measure| measure.name == "archive-bytes")
+        .map_or(-1, |measure| measure.value);
+    let kept = if i64::try_from(bytes.len()).is_ok_and(|read| read == said) {
+        directory(capture)
+            .and_then(|directory| kept_in(&directory, &file_name(&row.time, capture.topic), &bytes))
+    } else {
+        Err(Unkept::Length {
+            read: bytes.len(),
+            said,
+        })
+    };
+    // Taken away on the machine whatever became of it here, as far as the
+    // machine still answers: a second run writes its own, and the archive
+    // is in `/run`, which the next start empties. Where it is not, the row
+    // is kept all the same and says so -- the archive is in the private
+    // archive by now, and a lost connection must not lose its row.
+    if let Err(fault) = step(
+        &capture.remote,
+        CONNECT,
+        &["rm", "-f", "--", &remote_archive],
+        None,
+        super::STEP,
+    ) {
+        row.record.evidence.push(format!(
+            "{remote_archive} was not taken away on the machine: {}",
+            atomos_error::said(&fault)
+        ));
+    }
+    match kept {
+        Ok(path) => row
+            .record
+            .evidence
+            .push(format!("kept in {}", path.display())),
+        Err(unkept) => {
+            row.record.verdict = Verdict::Failed;
+            row.record.evidence.push(atomos_error::said(&unkept));
+        }
+    }
+    Ok(row)
+}
+
+/// The directory `capture` keeps its archive in.
+fn directory(capture: &Capture) -> Result<PathBuf, Unkept> {
+    if let Some(named) = &capture.archive {
+        return Ok(named.clone());
+    }
+    let places = crate::history::Places::from_environment();
+    super::record::machine_state(
+        places.state.as_deref(),
+        places.home.as_deref(),
+        capture.remote.host(),
+    )
+    .map(|state| state.join("captures"))
+    .ok_or(Unkept::Homeless)
+}
+
+/// `capture` made: its status.
+pub(super) fn made(capture: &Capture, output: &Output) -> u8 {
+    match captured(capture) {
+        Ok(row) => kept(
+            &row,
+            capture.trend.as_deref(),
+            capture.remote.host(),
+            output,
+        ),
+        Err(fault) => {
+            output.error(&atomos_error::said(&fault));
+            fault.status()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use super::{Capture, TOPICS, Unkept, file_name, kept_in, read, repository};
+    use crate::hardware::remote::Remote;
+    use crate::hardware::{Error, Numbers};
+
+    fn words(line: &str) -> Vec<String> {
+        line.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn a_capture_names_its_machine_program_and_one_topic_with_its_numbers() {
+        assert_eq!(
+            read(&words(
+                "frames --machine root@192.0.2.7 --program /p --known-hosts /k --trend /t \
+                 --archive /a --samples 300 --cycles 10 --within 3600"
+            )),
+            Ok(Capture {
+                remote: Remote {
+                    destination: "root@192.0.2.7".to_owned(),
+                    known_hosts: Some(PathBuf::from("/k")),
+                },
+                program: PathBuf::from("/p"),
+                trend: Some(PathBuf::from("/t")),
+                archive: Some(PathBuf::from("/a")),
+                topic: "frames",
+                numbers: Numbers {
+                    cycles: Some(10),
+                    seconds: None,
+                    samples: Some(300),
+                },
+                within: Some(Duration::from_secs(3_600)),
+            })
+        );
+        for topic in TOPICS {
+            assert!(
+                read(&words(&format!("--machine m --program /p {topic}")))
+                    .is_ok_and(|capture| capture.topic == topic),
+                "{topic}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_capture_that_does_not_read_is_said_why() {
+        let refused = |line: &str| read(&words(line)).expect_err(line);
+        assert_eq!(
+            refused("power"),
+            Error::Missing {
+                command: "capture",
+                what: "--machine"
+            }
+        );
+        assert_eq!(
+            refused("--machine m power"),
+            Error::Missing {
+                command: "capture",
+                what: "--program, the harness's program built on a build machine"
+            }
+        );
+        assert_eq!(
+            refused("--machine m --program /p"),
+            Error::Missing {
+                command: "capture",
+                what: "a topic"
+            }
+        );
+        assert_eq!(
+            refused("--machine m --program /p camera"),
+            Error::Topic("camera".to_owned())
+        );
+        assert_eq!(
+            refused("--machine m --program /p power input"),
+            Error::Word {
+                command: "capture",
+                word: "input".to_owned()
+            }
+        );
+        assert_eq!(
+            refused("--machine m --program /p power --seconds 3"),
+            Error::Word {
+                command: "capture",
+                word: "--seconds".to_owned()
+            }
+        );
+        for (topic, option) in [
+            ("power", "--samples"),
+            ("firmware", "--cycles"),
+            ("display", "--samples"),
+            ("input", "--cycles"),
+        ] {
+            assert_eq!(
+                refused(&format!("--machine m --program /p {option} 3 {topic}")),
+                Error::Untaken { topic, option }
+            );
+        }
+        assert_eq!(
+            refused("--machine m --program /p power --samples 3").to_string(),
+            "capture power takes no --samples (capture frames alone takes --samples and \
+             --cycles, for the claims it runs)"
+        );
+        assert_eq!(
+            refused("--machine m --machine n power"),
+            Error::Word {
+                command: "capture",
+                word: "--machine".to_owned()
+            }
+        );
+        for option in ["--known-hosts", "--program", "--trend", "--archive"] {
+            assert_eq!(
+                refused(&format!("--machine m power {option} /x {option} /y")),
+                Error::Word {
+                    command: "capture",
+                    word: option.to_owned()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_capture_is_named_for_its_time_and_topic() {
+        assert_eq!(
+            file_name("2026-12-22T23:16:09Z", "firmware"),
+            "20261222T231609Z-firmware.tar"
+        );
+    }
+
+    #[test]
+    fn a_capture_is_kept_for_its_owner_alone_and_never_where_it_could_be_committed() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let captures = directory.path().join("state/captures");
+        let path = kept_in(&captures, "one.tar", b"archive").expect("kept");
+        assert_eq!(std::fs::read(&path).expect("read"), b"archive");
+        let mode = |path: &std::path::Path| {
+            std::fs::metadata(path).expect("there").permissions().mode() & 0o777
+        };
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(mode(&captures), 0o700);
+        // Never over a capture before it.
+        assert!(matches!(
+            kept_in(&captures, "one.tar", b"again"),
+            Err(Unkept::Written { .. })
+        ));
+        // A directory others may read is refused.
+        std::fs::set_permissions(&captures, std::fs::Permissions::from_mode(0o755)).expect("set");
+        let open = kept_in(&captures, "two.tar", b"archive").expect_err("open");
+        assert_eq!(
+            open.to_string(),
+            format!(
+                "{} may be read by others (mode 755): a capture is kept in a directory of its owner's alone",
+                captures.display()
+            )
+        );
+        // A directory inside a repository is refused, made or not.
+        std::fs::create_dir_all(directory.path().join("checkout/.git")).expect("made");
+        let inside = directory.path().join("checkout/crates/fixtures");
+        assert_eq!(repository(&inside), Some(directory.path().join("checkout")));
+        assert!(matches!(
+            kept_in(&inside, "three.tar", b"archive"),
+            Err(Unkept::Repository { .. })
+        ));
+        assert!(!inside.exists());
+        // And so is one reached through a link that leads into it.
+        let link = directory.path().join("elsewhere");
+        std::fs::create_dir_all(directory.path().join("checkout/crates")).expect("made");
+        std::os::unix::fs::symlink(directory.path().join("checkout/crates"), &link)
+            .expect("linked");
+        assert!(matches!(
+            kept_in(&link.join("captures"), "three.tar", b"archive"),
+            Err(Unkept::Repository { .. })
+        ));
+        assert!(!directory.path().join("checkout/crates/captures").exists());
+        assert_eq!(
+            Unkept::Length { read: 3, said: 4 }.to_string(),
+            "the archive read is 3 bytes and its record says 4"
+        );
+        assert_eq!(
+            Unkept::Homeless.to_string(),
+            "no place for the captures: name one with --archive, or set XDG_STATE_HOME or HOME"
+        );
+        // A directory that cannot be made.
+        let file = directory.path().join("a-file");
+        std::fs::write(&file, b"").expect("written");
+        assert!(matches!(
+            kept_in(&file.join("below"), "four.tar", b"archive"),
+            Err(Unkept::Written { .. })
+        ));
+    }
+}
