@@ -37,7 +37,7 @@
 //! Whether it is right is not argued from a second implementation but from
 //! CycloneDX's own: the specification's examples of valid and invalid
 //! documents of 1.7, all 90 of them, pinned by their hashes in
-//! `tests/fixtures/examples/`, each held to its verdict
+//! `data/examples/`, each held to its verdict
 //! (`tests/published.rs`). A check that never ends cannot be written: a
 //! chain of schemas applied in place is bounded when the schema is read
 //! ([`DEPTH`]), and a check by the steps it may take: [`PER_VALUE`] for

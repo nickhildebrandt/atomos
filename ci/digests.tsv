@@ -63,6 +63,7 @@ crates/atomos-pools/src/labels.rs	standard	OpenZFS's label checksum: the block w
 crates/atomos-recipe/src/value.rs	content	a source's bytes, one value, held to the SHA-256 its recipe pins it by
 crates/atomos-scan/src/fetch/arrival.rs	content	a feed's bytes as they arrive, held to the SHA-256 its metadata names
 crates/atomos-scand/src/found.rs	content	a device's instance name, whose digest is its id where it has no UUID
+crates/atomos-security-documents/src/evidence.rs	content	a security document's own bytes, or the artefact it names, by which a statement is bound to what it is about (decision 0281)
 crates/atomos-testd/src/ingress/kernel.rs	content	the XDP object's bytes, compared with the one the image holds
 crates/atomos-testd/src/scanners/asking.rs	content	a scanned page's own bytes, read from the descriptor the scan service hands over, said for the acceptance to hold to the scanner's
 crates/atomos-testd/src/scanners/mod.rs	content	a simulated scanner's page, its own bytes, said as it stands so that a scan of it is held to them

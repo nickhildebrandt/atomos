@@ -21,6 +21,7 @@
 
 pub mod crates;
 
+use atomos_security_documents::cyclonedx::{CRATES, PART, RELATION, Relation, UNKNOWN};
 use serde::Serialize;
 
 use crate::manifest::{Kind, Laid, Manifest};
@@ -146,21 +147,8 @@ const IMAGE: &str = "image";
 /// image holds. CycloneDX has no field of its own for a revision.
 const COMMIT: &str = "atomos:commit";
 
-/// The property naming the part of the image a component is in, where that
-/// is not the system: `initramfs`.
-pub const PART: &str = "atomos:part";
-
 /// The property naming where in its part a file atomos laid is.
 const PATH: &str = "atomos:path";
-
-/// The property a program atomos laid has where the crates it is built
-/// from are not known -- it was handed with no list of them ([`crates`])
-/// -- with the value [`UNKNOWN`]: it names none, and its code is not said
-/// to be its version's and commit's alone.
-pub const CRATES: &str = "atomos:crates";
-
-/// The value of [`CRATES`].
-pub const UNKNOWN: &str = "unknown";
 
 /// The property naming what a formula of the image's is: `package-tooling`.
 const FORMULA: &str = "atomos:formula";
@@ -378,12 +366,6 @@ fn sha256(hex: &str) -> Vec<Hash> {
     }]
 }
 
-/// The property naming which of a package's ancestors
-/// it was built from (`source`), and which it carries the code of --
-/// built in (`built-using`, Debian's `Built-Using`) or linked statically
-/// (`static-built-using`, Debian's `Static-Built-Using`).
-pub const RELATION: &str = "atomos:relation";
-
 /// One installed package, with its package URL and, where it is known, its
 /// checksum and where it came from: one of Debian's, by where the archive's
 /// index names it; or one atomos built (Q-084), supplied by no archive, by
@@ -446,13 +428,18 @@ fn ancestors(package: &crate::manifest::Package, release: &str) -> Option<Pedigr
         return None;
     }
     let source = package.source.as_ref()?;
-    let related = std::iter::once((source, "source"))
-        .chain(package.built_using.iter().map(|used| (used, "built-using")))
+    let related = std::iter::once((source, Relation::Source))
+        .chain(
+            package
+                .built_using
+                .iter()
+                .map(|used| (used, Relation::BuiltUsing)),
+        )
         .chain(
             package
                 .static_built_using
                 .iter()
-                .map(|linked| (linked, "static-built-using")),
+                .map(|linked| (linked, Relation::StaticBuiltUsing)),
         );
     Some(Pedigree {
         ancestors: related
@@ -469,7 +456,7 @@ fn ancestors(package: &crate::manifest::Package, release: &str) -> Option<Pedigr
                 )),
                 properties: vec![Property {
                     name: RELATION,
-                    value: relation.to_owned(),
+                    value: relation.word().to_owned(),
                 }],
                 ..Component::default()
             })

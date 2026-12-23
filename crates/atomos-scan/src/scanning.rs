@@ -10,7 +10,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::bill::{self, Bill};
+use atomos_security_documents::cyclonedx::{self, Document};
+use atomos_security_documents::evidence::Writer;
+
 use crate::feeds::nvd::Assessment;
 use crate::fetch::{Feeds, Taken};
 use crate::finding::{Findings, Vulnerability};
@@ -28,7 +30,7 @@ pub struct Scanned {
     /// The bill, as it was named.
     pub named: String,
     /// The bill.
-    pub bill: Bill,
+    pub bill: Document,
     /// What it gives a scan to match.
     pub subjects: Subjects,
 }
@@ -43,7 +45,7 @@ pub enum Error {
         named: String,
         /// Its reader's error.
         #[source]
-        error: bill::Error,
+        error: cyclonedx::Error,
     },
     /// Its packages cannot be matched.
     #[error("{named} cannot be scanned")]
@@ -57,17 +59,21 @@ pub enum Error {
 }
 
 impl Scanned {
-    /// The bill `input`, named `named`, read and its subjects found.
+    /// The bill `input`, named `named`, read and its subjects found: an
+    /// image's bill as `atomos build` wrote it, which whoever hands it to
+    /// the scan says it is ([`Writer::Atomos`]).
     ///
     /// # Errors
     ///
     /// [`Error`], for a document that is no bill of materials, or one of
     /// packages that cannot be matched.
     pub fn read(named: &str, input: &[u8]) -> Result<Self, Error> {
-        let bill = bill::read(input).map_err(|error| Error::Bill {
-            named: named.to_owned(),
-            error,
-        })?;
+        let bill = cyclonedx::read(input)
+            .and_then(|read| read.attributed(Writer::Atomos))
+            .map_err(|error| Error::Bill {
+                named: named.to_owned(),
+                error,
+            })?;
         let subjects = matching::subjects(&bill).map_err(|error| Error::Matching {
             named: named.to_owned(),
             error,
@@ -185,7 +191,7 @@ pub fn reported(
                 bill_of_materials: one.named.clone(),
                 image: one.bill.subject.as_ref().map(|subject| Described {
                     name: subject.name.clone(),
-                    sha256: subject.sha256.clone(),
+                    sha256: subject.sha256().map(str::to_owned),
                 }),
                 release: one
                     .subjects

@@ -9,7 +9,7 @@ metadata.cargo-machete.ignored = ["atomos-epoch"]
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports"
+description = "The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names, read by `atomos-security-documents`, matched against them; and the findings, one model for every kind a scan reports"
 
 [dependencies]
 # OSV's archive of an ecosystem's records, `all.zip`: read by atomos's own
@@ -40,6 +40,9 @@ atomos-https = { workspace = true }
 # The one envelope of every `--json` answer, which the report is written
 # in and read back by (roadmap M3.19).
 atomos-output = { workspace = true }
+# The image's bill of materials, the package URLs it names its packages by
+# and OSV's records, each read by its one reader (decision 0281).
+atomos-security-documents = { workspace = true }
 # NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
 # gzip-encoded: Debian's zlib, as every other reader of a compressed file in
 # atomos takes it.

@@ -194,6 +194,9 @@ atomos-scan = { workspace = true }
 # vault's passphrase -- in the one box, wiped and never printed (decision
 # 0156); a key file read into a buffer that never grows.
 atomos-secret = { workspace = true }
+# OSV's name of crates.io's ecosystem, which `atomos scan` says a crate's
+# finding of (decision 0281).
+atomos-security-documents = { workspace = true }
 atomos-settings = { workspace = true }
 # The kernel's calls the standard library does not make: a disk opened
 # past the page cache and alone, its data and holes, a named pipe, the
