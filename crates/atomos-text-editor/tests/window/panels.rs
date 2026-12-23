@@ -404,8 +404,43 @@ fn recently_used(file: &gio::File) -> bool {
         .any(|recent| recent.file().is_some_and(|known| known.equal(file)))
 }
 
-/// Files of `names` opened in `window` and closed again, listed as recent.
+/// The keys of the open popover's entries, sorted: a file's address, a
+/// draft's name.
+fn recent_keys() -> Vec<String> {
+    let recents = session().recents();
+    let mut keys: Vec<String> = (0..recents.n_items())
+        .filter_map(|index| recents.item(index).and_downcast::<Recent>())
+        .map(|recent| recent.key())
+        .collect();
+    keys.sort();
+    keys
+}
+
+/// Files of `names` opened in `window` and closed again: the open
+/// popover's only entries, every entry the tests before left -- a file of
+/// the history, a draft -- forgotten first. The history is the process's,
+/// and a search matches a document's folder as well as its name: files
+/// other tests left under `CARGO_TARGET_TMPDIR` matched "quokka" by their
+/// folder in the coverage build of a checkout named `atomos-qa-6` -- its
+/// `qa`, `continuous`, the two `socket`s of the build directory's name and
+/// its `address` -- and the search's list held them beside this test's own
+/// (QA's stage 2 on d338ac3132, 2026-12-23).
 fn closed_files(window: &Window, scratch: &Path, names: &[&str]) -> Vec<gio::File> {
+    // The drafts first, by their names -- a draft of a file is keyed by the
+    // file, and stands in the list for the file's entry of the history --
+    // then the history's files.
+    let recents = session().recents();
+    let drafts: Vec<String> = (0..recents.n_items())
+        .filter_map(|index| recents.item(index).and_downcast::<Recent>())
+        .filter_map(|recent| recent.draft_id())
+        .collect();
+    for draft in drafts {
+        session().forget(&draft);
+    }
+    for key in recent_keys() {
+        session().forget(&key);
+    }
+    assert_eq!(recent_keys(), Vec::<String>::new());
     let files: Vec<gio::File> = names
         .iter()
         .map(|name| {
@@ -423,6 +458,9 @@ fn closed_files(window: &Window, scratch: &Path, names: &[&str]) -> Vec<gio::Fil
         })
         .collect();
     until("the files listed", || files.iter().all(recently_used));
+    let mut addresses: Vec<String> = files.iter().map(|file| file.uri().to_string()).collect();
+    addresses.sort();
+    assert_eq!(recent_keys(), addresses, "the files alone are listed");
     files
 }
 
@@ -599,7 +637,8 @@ fn popover_searches() {
     let remove: gtk::Button = first_of(&row);
     remove.emit_clicked();
     until("the file forgotten", || !recently_used(&files[0]));
-    assert_eq!(stack.visible_child_name().as_deref(), Some("no-results"));
+    // The others are open, so the popover lists no document now.
+    assert_eq!(stack.visible_child_name().as_deref(), Some("empty"));
     popover.disconnect(handler);
     popover.popdown();
     for page in window.pages() {
