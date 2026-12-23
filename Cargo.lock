@@ -855,11 +855,14 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-netlink",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
+ "netlink-packet-core",
+ "netlink-packet-route",
  "proptest",
  "tempfile",
  "thiserror",
@@ -967,12 +970,14 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-netlink",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
  "flate2",
+ "netlink-packet-core",
  "proptest",
  "serde_json",
  "tempfile",
@@ -1580,6 +1585,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-netlink"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-network-plan",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
@@ -1588,6 +1607,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-netlink",
  "atomos-network-plan",
  "atomos-peer",
  "atomos-secret",
@@ -2525,6 +2545,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-modules",
+ "atomos-netlink",
  "atomos-oci",
  "atomos-qemu",
  "atomos-secret",
@@ -2538,6 +2559,7 @@ dependencies = [
  "libtest-mimic",
  "netlink-packet-core",
  "netlink-packet-route",
+ "netlink-packet-sock-diag",
  "proptest",
  "serde_json",
  "tempfile",
@@ -4368,6 +4390,19 @@ dependencies = [
  "libc",
  "log",
  "netlink-packet-core",
+ "zerocopy",
+]
+
+[[package]]
+name = "netlink-packet-sock-diag"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "55169f3ffef150fcfbeda8ab1d9766ce69e02f27f8bc1601555ec3b7a2a84377"
+dependencies = [
+ "bitflags",
+ "libc",
+ "netlink-packet-core",
+ "smallvec",
  "zerocopy",
 ]
 
