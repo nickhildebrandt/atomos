@@ -103,6 +103,9 @@ docs/schema/fields.md	client groups	`dns.allowances.client_groups` | removed	the
 docs/schema/fields.md	client groups	`firewall.client_groups` | removed	the refusal: each removed key's row, of the kind `removed`
 docs/schema/fields.md	client groups	`firewall.routes.client_groups` | removed	the refusal: each removed key's row, of the kind `removed`
 docs/schema/rules.md	client groups	`client_groups`, when atomos came to manage networks alone	the refusal: the removed keys the rulebook names, with the decision that took them
+docs/specification/firewall.md	client groups	Where a route's entry is narrowed to client groups on some ports	history: a superseded requirement keeps its row, marked superseded (CONTRIBUTING §7a rule 1)
+docs/specification/firewall.md	client groups	Where a client group says so	history: a superseded requirement keeps its row, marked superseded (CONTRIBUTING §7a rule 1)
+docs/specification/firewall.md	podman	Podman's own firewall off	history: a superseded requirement keeps its row, marked superseded (CONTRIBUTING §7a rule 1)
 docs/unassertable-schema-fields.md	client groups	`firewall.client_groups`, `firewall.routes.client_groups`, `dns.allowances.client_groups` | Removed keys	the refusal: the removed keys, which no machine has a claim of
 docs/planning/roadmap.md	podman	(Podman, Caddy, dnsmasq, apps, SPDX)	the roadmap's record, in a row that keeps its history, of what was removed
 docs/planning/roadmap.md	caddy	(Podman, Caddy, dnsmasq, apps, SPDX)	the roadmap's record, in a row that keeps its history, of what was removed

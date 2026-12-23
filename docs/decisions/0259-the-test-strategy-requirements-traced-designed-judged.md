@@ -15,7 +15,9 @@ framework is written, the specification of requirements and the audit of
 every test (phase 2, roadmap M0.129, M0.130) and the gates (phase 3, M0.131
 to M0.133) are not built yet. The three questions it put to the owner
 (Q-642, Q-643, Q-644) are answered ([below](#the-owners-questions)); section
-9 as **amended 2026-12-22** by the owner's answer to Q-643 ·
+9 as **amended 2026-12-22** by the owner's answer to Q-643; section 6
+**amended 2026-12-23** by the coordinator's reading of "persistent data" and
+"a gate" ·
 **Amends:** [0059](0059-the-test-strategy.md) and Q-516, as section 13
 lists: what each test must establish and the depth by integrity level are
 added to 0059's stages; sanitizer runs and bounded proofs would join
@@ -455,6 +457,18 @@ named, not lettered, since the desktop rulebook's `[A]` already means
   and recoverably -- a service down, an app that crashes, a budget
   missed, a build refused wrongly.
 - **minor**: cosmetic, or for developers alone.
+
+**Amended 2026-12-23** (the coordinator's reading, on the question the
+specification's first measurement put, roadmap M0.129 and measurement 0223):
+"persistent data" is a person's own files -- what a person saves, copies,
+moves, renames, trashes or extracts -- and the stores of the machine; an
+app's own state between runs (its session, drafts of what is not saved yet,
+stars, alarms and timers, the windows it reopens) is major. "A gate that
+passes when it should fail" is a gate of the CI: atomos-ci and the rules it
+runs, and the trace and coverage gates (M0.131, M0.132); the test daemon's
+answers, the desktop and hardware test kits, the frame and manual checks and
+the vulnerability scan's verdicts are major, each held by the CI's critical
+gates above it.
 
 Exposure raises a level: what reads input from outside the machine's
 trust boundary is at least major, and critical where its failure is. The

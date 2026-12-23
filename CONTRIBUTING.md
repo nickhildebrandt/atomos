@@ -4357,13 +4357,14 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 ### The specification
 
 1. **Every requirement is a row of `docs/specification/<area>.md`**, an
-   area a feature or a crate's purpose, registered with its crates and
-   modules in `docs/specification/README.md` (`docs/requirements.md` is
-   another thing: what a machine needs to run atomos). One table a page:
+   area a feature or a crate's purpose, registered with its code, its ids
+   and its crates and modules in `docs/specification/README.md`'s table
+   of areas (`docs/requirements.md` is another thing: what a machine
+   needs to run atomos). One table a page, and no other:
 
    | ID | Requirement | Source | Status | Quality | Level | Verified by |
    | --- | --- | --- | --- | --- | --- | --- |
-   | `REQ-VAULT-12` | If a line under a vault's seal is changed, added, taken away or put back, then the vault shall refuse to open. | [0019](docs/decisions/0019-the-vault-sealed-whole.md) | in force | security.integrity | critical | test: partition, property |
+   | `REQ-VAULT-30` | If a line under a vault's seal is changed, added, taken away or put back from another version of the file, then the vault shall refuse to open and use nothing of it. | [0019](docs/decisions/0019-the-vault-sealed-whole.md) | in force | security.integrity | critical | test: partition, property |
 
    - **ID**: `REQ-`, the area's name in capitals, a number, claimed with
      `claim-number.sh REQ-<AREA>`. A number is never given twice.
@@ -4371,7 +4372,12 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
      `The <system> shall <response>`; `When <trigger>, the <system>
      shall ...`; `While <state>, ...`; `If <unwanted condition>, then
      ...`; `Where <feature is included>, ...` -- or a combination of
-     them. It is necessary, unambiguous, singular, feasible and
+     them. Before `shall` stands the system alone, or clauses that begin
+     `When`, `While`, `If` or `Where`, a comma and the system (`then`
+     the system after an `If`); a comma inside parentheses, a code span
+     or a pair of ` -- ` dashes belongs to the words around it, and a
+     condition is a clause of a pattern, not an `unless` after the
+     response. It is necessary, unambiguous, singular, feasible and
      verifiable (29148, 5.2.5). A quality requirement says its measure,
      its threshold and where it is measured: "the Calculator shall hold
      at most 150 MiB PSS with a typical document, on the test laptop".
@@ -4380,11 +4386,18 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
      amendment of it (`0059, amended by 0200`); or `derived from
      REQ-...`, a requirement the design adds to meet another -- a
      component's contract, which today often lives in rustdoc alone --
-     with the one it serves.
-   - **Status**: `in force`, or `superseded by` the decision and the
-     requirement that replaced it. A superseded requirement keeps its
-     row: the specification is the memory of what was required, not only
-     of what is.
+     with the one it serves and the code's path. Each is written so
+     that it resolves in the repository: a decision or a measurement
+     linked, `Q-123`, `M4.77`, `CONTRIBUTING §7a`, `ESC-2`, `REQ-...`,
+     a path in backticks.
+   - **Status**: `in force`; `in force; not met until <row>`, where the
+     code does not meet it yet and a row of the roadmap carries it
+     (`in force; not met until M8.30`), so that the traceability check
+     tells a requirement not met from one not tested; or `superseded
+     by` the decision and, where requirements replaced it, those
+     requirements (`superseded by Q-326, REQ-CI-8, REQ-CI-9`). A
+     superseded requirement keeps its row: the specification is the
+     memory of what was required, not only of what is.
    - **Quality**: the key of its characteristic in rule 13's table
      (`security.integrity`, `performance.resource-utilisation`).
    - **Level**: critical, major or minor (rule 10).
@@ -4411,10 +4424,26 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    `docs/QUESTIONS.md`; every entry of `docs/planning/decided.md`. Each
    "must" one states is a requirement citing it and its latest amendment.
    A superseded decision's requirements stay, marked superseded. A
-   decision that yields none -- one of process alone -- is listed in the
-   specification's README with why. What the owner decides outside the
-   repository reaches the specification through the decision record or
-   question it is first written into.
+   decision that yields none -- one of process alone -- says why. The
+   inventory of sources, `docs/specification/sources.md`, holds a row
+   for every source -- `Source | Newest amendment | Status | Yields` --
+   whose yields are the requirements written from it, every one whose
+   Source names it among them, `owed:` and the areas whose rows are not
+   written yet, or `none:` and why. What
+   the owner decides outside the repository reaches the specification
+   through the decision record or question it is first written into.
+
+   **Read in stage 1.** The repository's rules §7a.1, §7a.2 and §7a.10
+   (`atomos-conformance`, class P) read the book: every page one table
+   in this form, each requirement an EARS sentence whose sources, status,
+   quality key, level and techniques are the ones written here, its id
+   given once; every row of the inventory resolved, and the yields of
+   each the requirements that cite it; every crate levelled, and every
+   module at the level of the requirements it names or above (rule 10).
+   The words a cell may hold are this section's own -- rule 13's keys
+   and rule 6's techniques -- read from this file. The reader
+   is the book's one reader; the rule registry (roadmap M0.2) and the
+   traceability check (M0.131) read the book through it.
 3. **A requirement is written before the tests that verify it**, in the
    block that brings it (§7's "analysis before tests").
 
@@ -4425,7 +4454,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    form every part of atomos uses, `Verifies: <id>`:
 
    ```rust
-   /// Verifies: REQ-VAULT-12. Technique: partition. Oracle: specification.
+   /// Verifies: REQ-VAULT-30. Technique: partition. Oracle: specification.
    /// Verifies: R22.35, REQ-SEC-1. Technique: decision-table. Oracle: observation.
    ```
 
@@ -4538,7 +4567,14 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     at least major. A module or function takes the highest level of the
     requirements its code implements, which the specification's README
     records by path, for the structural criteria; a crate is not
-    critical as a whole because one module of it is. A check of the CI
+    critical as a whole because one module of it is. Its table of levels
+    -- `Path | Level | Requirements | Why` -- gives every crate a row of
+    its own, major or minor; names each critical module one by one, at
+    the level of every requirement in force its row names or above; and,
+    in a crate with critical code -- a critical row, or a row naming a
+    critical requirement -- gives every file and directory directly under
+    `src/` a row, so that no module of it is levelled by default. The
+    longest path that holds a file decides its level. A check of the CI
     still in shell or Python has its breakers (§10) as its depth until
     it is ported to Rust (decision 0200).
 11. **The level sets the depth**, beyond §7's obligations, which hold
@@ -5449,7 +5485,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) --, every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10), and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (§7a.1, §7a.2, §7a.10) --, no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) --, every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10), and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
