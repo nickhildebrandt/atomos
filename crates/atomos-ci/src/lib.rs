@@ -30,9 +30,10 @@
 //! rules, a stage's set each, their skips judged by the list
 //! ([`rules`], [`skips`]), the secrets scan ([`secrets`]), the manual's
 //! style by Vale ([`style`]), the doc tests, the fuzz targets' corpora
-//! replayed ([`replay`]), and atomos-openssl's binding held to its
-//! generator ([`binding`]). The `deps` stage is the driver's own whole
-//! ([`deps`]), judged against the local snapshots of the advisories and of
+//! replayed ([`replay`]), the mutants of the core ([`mutation`]), and
+//! atomos-openssl's binding held to its generator ([`binding`]). The
+//! `deps` stage is the driver's own whole ([`deps`]), judged against the
+//! local snapshots of the advisories and of
 //! the toolchain ([`snapshot`]), which the CI's scheduled jobs refresh
 //! ([`schedule`]). A stage moves into Rust whole, its
 //! findings shown identical to the script's, and leaves the script in the
@@ -97,6 +98,7 @@ pub mod judge;
 pub mod listing;
 pub mod machine;
 pub mod model;
+pub mod mutation;
 pub mod plan;
 pub mod process;
 pub mod reaper;

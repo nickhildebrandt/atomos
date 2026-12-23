@@ -375,6 +375,13 @@ fn start(
     let thread = |work: Box<dyn FnOnce() -> Outcome + Send>, stop: Arc<AtomicBool>| {
         Ok(Running::Thread(std::thread::spawn(work), stop))
     };
+    // What the driver's own jobs that build in the checkout are given.
+    let building = || crate::replay::Setting {
+        root: setting.root.to_owned(),
+        environment: setting.environment.to_vec(),
+        jobserver: setting.jobserver.clone(),
+        stop: Arc::clone(&stop),
+    };
     match &job.work {
         Work::Legacy { arguments } => started(
             Program::new("bash")
@@ -436,14 +443,22 @@ fn start(
             )
         }
         Work::Replay => {
-            let replay = crate::replay::Setting {
-                root: setting.root.to_owned(),
-                environment: setting.environment.to_vec(),
-                jobserver: setting.jobserver.clone(),
-                stop: Arc::clone(&stop),
-            };
+            let replay = building();
             thread(
                 Box::new(move || crate::replay::run(&replay, log, crate::replay::BOUNDS)),
+                stop,
+            )
+        }
+        // cargo-mutants, in a scope of the person's own, ended once the job
+        // is asked to end.
+        Work::Mutation => {
+            let mutation = building();
+            let (tier, cores) = (plan.tier, job.need.cores);
+            let named = std::env::var(crate::repository::BASE).ok();
+            thread(
+                Box::new(move || {
+                    crate::mutation::stage(&mutation, log, tier, cores, named.as_deref())
+                }),
                 stop,
             )
         }

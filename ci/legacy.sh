@@ -50,7 +50,7 @@ PIPELINE_ROOT="$REPO_ROOT"
 # The stages the driver still runs through this script, a job each, in
 # execution order; commit, format, lint, unsafe, secrets and docs are its own
 # since CI-3 (decision 0200).
-STAGES=(deps contract clippy docbuild affected mechanism coverage flakes fuzz effect package readme bench outstanding measurements mutation)
+STAGES=(deps contract clippy docbuild affected mechanism coverage flakes fuzz effect package readme bench outstanding measurements)
 
 # Which tier runs which stage, and what a whole run of each is, is the
 # driver's (crates/atomos-ci/src/model.rs, decision 0200); TIER is the one it
@@ -647,7 +647,6 @@ check_skips_allowed() {
         "cargo machete: cargo-machete is not installed"
         "coverage: cargo-llvm-cov is not installed"
         "fuzz smoke run: cargo-afl is not installed"
-        "mutation: cargo-mutants is not installed (ci/host-setup.sh installs it)"
         "the manual's style: Vale is not installed"
         "the README: python3 is not installed"
         "atomos-modules oracle tests: kea-dhcp4 not installed"
@@ -9917,8 +9916,8 @@ FLAKES_ROUNDS="${ATOMOS_FLAKES_ROUNDS:-42}"
 FLAKES_ROWS="${ATOMOS_FLAKES_ROWS:-}"
 stage_flakes() {
     if ! have_workspace; then skip "flakes: no workspace yet"; return 0; fi
-    # Since the two parted, as the mutation stage compares: what is on
-    # main alone is no change of this tree's.
+    # Since the two parted: what is on main alone is no change of this
+    # tree's.
     local base
     if ! base="$(git -C "$REPO_ROOT" merge-base "$FLAKES_BASE" HEAD)"; then
         fail "flakes: git finds no commit $FLAKES_BASE and HEAD share"
@@ -10257,149 +10256,11 @@ COVERAGE_GAPS="$REPO_ROOT/ci/coverage-gaps.tsv"
 COVERAGE_EXCEPTIONS="$REPO_ROOT/ci/coverage-exceptions.tsv"
 COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 
-CORE_PATHS=(
-    "crates/atomos-engine/src/plan.rs"
-    "crates/atomos-engine/src/order.rs"
-    "crates/atomos-engine/src/keys.rs"
-    "crates/atomos-engine/src/run.rs"
-    "crates/atomos-engine/src/layer.rs"
-    "crates/atomos-engine/src/store.rs"
-    "crates/atomos-engine/src/variables.rs"
-    "crates/atomos-engine/src/sandbox/tree.rs"
-    "crates/atomos-cache/src/lib.rs"
-    "crates/atomos-modules/src/systemfile.rs"
-    "crates/atomos-modules/src/apt.rs"
-    "crates/atomos-modules/src/packages.rs"
-    "crates/atomos-modules/src/drivers.rs"
-    "crates/atomos-modules/src/unbound.rs"
-    "crates/atomos-modules/src/kea.rs"
-    "crates/atomos-modules/src/networks.rs"
-    "crates/atomos-modules/src/firewall.rs"
-    "crates/atomos-modules/src/time.rs"
-    "crates/atomos-modules/src/account.rs"
-    "crates/atomos-modules/src/users.rs"
-    "crates/atomos-modules/src/hostname.rs"
-    "crates/atomos-modules/src/systemd/mod.rs"
-    "crates/atomos-modules/src/systemd/mounts.rs"
-    "crates/atomos-modules/src/systemd/sayable.rs"
-    "crates/atomos-modules/src/hardening.rs"
-    "crates/atomos-image/src/fat.rs"
-    "crates/atomos-image/src/gpt.rs"
-    "crates/atomos-image/src/qcow2.rs"
-    "crates/atomos-image/src/disk.rs"
-    "crates/atomos-template/src/lib.rs"
-    "crates/atomos-template/src/yaml.rs"
-    "crates/atomos-settings/src/lib.rs"
-    "crates/atomos-settings/src/check.rs"
-    "crates/atomos-settings/src/text.rs"
-    "crates/atomos-oci/src/reference.rs"
-    "crates/atomos-oci/src/manifest.rs"
-    "crates/atomos-oci/src/digest.rs"
-    "crates/atomos-oci/src/challenge.rs"
-    "crates/atomos-oci/src/layer.rs"
-    "crates/atomos-config/src/schema/mod.rs"
-    "crates/atomos-config/src/schema/packages.rs"
-    "crates/atomos-config/src/schema/system.rs"
-    "crates/atomos-config/src/schema/users.rs"
-    "crates/atomos-config/src/schema/networks.rs"
-    "crates/atomos-config/src/schema/ssh.rs"
-    "crates/atomos-config/src/schema/storage.rs"
-    "crates/atomos-config/src/schema/delivery.rs"
-    "crates/atomos-config/src/schema/firewall.rs"
-    "crates/atomos-config/src/schema/files.rs"
-    "crates/atomos-config/src/coherence/mod.rs"
-    "crates/atomos-config/src/coherence/networks.rs"
-    "crates/atomos-config/src/coherence/firewall.rs"
-    "crates/atomos-config/src/schema/vault_ref.rs"
-    "crates/atomos-config/src/schema/variables.rs"
-    "crates/atomos-config/src/schema/dns.rs"
-    "crates/atomos-config/src/schema/time.rs"
-    "crates/atomos-config/src/schema/hardware.rs"
-    "crates/atomos-config/src/expectations/dns.rs"
-    "crates/atomos-config/src/expectations/hardware.rs"
-    "crates/atomos-config/src/expectations/base.rs"
-    "crates/atomos-config/src/advisories.rs"
-    "crates/atomos-config/src/decisions.rs"
-    "crates/atomos-config/src/country.rs"
-    "crates/atomos-config/src/inputs.rs"
-    "crates/atomos-config/src/expectations/mod.rs"
-    "crates/atomos-config/src/expectations/packages.rs"
-    "crates/atomos-config/src/expectations/system.rs"
-    "crates/atomos-config/src/expectations/users.rs"
-    "crates/atomos-config/src/expectations/networks.rs"
-    "crates/atomos-config/src/expectations/ssh.rs"
-    "crates/atomos-config/src/expectations/storage.rs"
-    "crates/atomos-config/src/expectations/delivery.rs"
-    "crates/atomos-config/src/expectations/hardening.rs"
-    "crates/atomos-config/src/expectations/firewall.rs"
-    "crates/atomos-config/src/expectations/files.rs"
-    "crates/atomos-image/src/initramfs.rs"
-    "crates/atomos-image/src/squashfs/mod.rs"
-    "crates/atomos-image/src/squashfs/metadata.rs"
-    "crates/atomos-image/src/squashfs/inode.rs"
-    "crates/atomos-image/src/squashfs/directory.rs"
-    "crates/atomos-image/src/squashfs/tables.rs"
-    "crates/atomos-image/src/squashfs/write.rs"
-    "crates/atomos-modulekit/src/step.rs"
-    "crates/atomos-modulekit/src/sources.rs"
-    "crates/atomos-modulekit/src/registry.rs"
-    "crates/atomos-modulekit/src/rootfs.rs"
-    "crates/atomos-image/src/uki.rs"
-    # Readers of what comes from outside (M0.17): what anyone on a link
-    # sends a machine before it has an address -- DHCP's messages and their
-    # options, the search domains' compressed names, the IPv4 and UDP around
-    # them, ARP's packets -- and the policy and the client that act on them
-    # (decision 0137).
-    "crates/atomos-dhcp/src/message.rs"
-    "crates/atomos-dhcp/src/option.rs"
-    "crates/atomos-dhcp/src/name.rs"
-    "crates/atomos-dhcp/src/search.rs"
-    "crates/atomos-dhcp/src/datagram.rs"
-    "crates/atomos-dhcp/src/arp.rs"
-    "crates/atomos-dhcp/src/lease.rs"
-    "crates/atomos-dhcp/src/client.rs"
-    # Readers of what comes from outside (M0.17): the frames on a PPPoE
-    # line and the PPP packets in them, from the provider's access
-    # concentrator or anybody on the segment; and the client's automaton
-    # and its method policy (M21.9, A-7), which decide what is answered.
-    "crates/atomos-pppoe/src/ethernet.rs"
-    "crates/atomos-pppoe/src/header.rs"
-    "crates/atomos-pppoe/src/discovery.rs"
-    "crates/atomos-pppoe/src/session.rs"
-    "crates/atomos-pppoe/src/ppp/mod.rs"
-    "crates/atomos-pppoe/src/ppp/control.rs"
-    "crates/atomos-pppoe/src/ppp/options.rs"
-    "crates/atomos-pppoe/src/ppp/pap.rs"
-    "crates/atomos-pppoe/src/ppp/chap.rs"
-    "crates/atomos-pppoe/src/negotiation.rs"
-    "crates/atomos-network-pppoe/src/authentication.rs"
-    # A reader of what comes from outside (M0.17): DNS's wire format, which
-    # every crate that speaks DNS reads with (decision 0271) -- a resolver's,
-    # a zone's primary's and a responder's on the link.
-    "crates/atomos-dns/src/lib.rs"
-    "crates/atomos-dns/src/name.rs"
-    "crates/atomos-dns/src/message.rs"
-    "crates/atomos-dns/src/tsig.rs"
-    # Readers of what comes from outside (M0.17): every client network's
-    # multicast DNS and SSDP, read and filtered by the reflector (decision
-    # 0284).
-    "crates/atomos-reflect/src/mdns.rs"
-    "crates/atomos-reflect/src/ssdp.rs"
-    # Readers of what comes from outside (M0.17): a disk image in any of the
-    # formats the hypervisors write, and what the firmware and the kernel
-    # leave on a booted machine for the early init to read.
-    "crates/atomos-image/src/read.rs"
-    "crates/atomos-init/src/esp/mod.rs"
-    # A reader of what comes from outside (M0.17): the archive's package
-    # indexes, after the release file that names them is verified.
-    "crates/atomos-engine/src/index.rs"
-    # A reader of what comes from outside (M0.17): a Debian package from the
-    # archive, for what each file it installs says of its owners (M15.6).
-    "crates/atomos-engine/src/deb.rs"
-    # A reader of what comes from outside (M0.17): a registry's answers, the
-    # whole conversation, held against a registry the tests stand up.
-    "crates/atomos-oci/src/client/mod.rs"
-)
+# The core's paths, as ci/core-paths.tsv names them with why each is of the
+# core: a row each, its comments and blank lines aside -- the one list the
+# coverage stage here and the driver's mutation stage (atomos_ci::mutation)
+# both read; check_core_paths holds each to a file.
+mapfile -t CORE_PATHS < <(grep -vE '^(#|$)' "$REPO_ROOT/ci/core-paths.tsv" | cut -f1)
 
 # The property tests, by name, one a line: what the core is measured
 # without. libtest skips by substring of a test's whole path, so a name that
@@ -12218,33 +12079,6 @@ stage_measurements() {
     [ "$failed" -eq 0 ]
 }
 
-# ---------------------------------------------------------------------------
-# Stage: mutation — a mutant that survives is a missing test (round 14)
-# ---------------------------------------------------------------------------
-
-# What the mutants are made of (Q-326):
-# - changed, the release tier's: every file of the workspace, mutated only
-#   where the code changed since the last release -- MUTATION_BASE, main by
-#   default, which moves to every release;
-# - core: the core alone, whole (§7);
-# - all: every file of the workspace, whole -- what a machine given to it runs
-#   round after round, which is no tier.
-MUTATION_SCOPE="${ATOMOS_MUTATION_SCOPE:-}"
-MUTATION_BASE="${ATOMOS_MUTATION_BASE:-main}"
-
-# How many runs it takes to try every mutant once: one -- the whole core is
-# under two hours of this machine's, four at a time (measurement 0062). A
-# machine that runs shorter splits it, a part a run by the day of the week.
-MUTATION_SHARDS="${ATOMOS_MUTATION_SHARDS:-1}"
-
-# How many mutants are built and tested at once: each its own copy of the
-# workspace and its own build directory, each test run already parallel.
-MUTATION_JOBS="${ATOMOS_MUTATION_JOBS:-4}"
-
-# The memory all of them may hold together: four compilers and their tests
-# take under ten gigabytes, and the rest of the machine keeps the rest.
-MUTATION_MEMORY="${ATOMOS_MUTATION_MEMORY:-24G}"
-
 stage_package() {
     # The release's Debian package (decision 0069): made of the effect
     # stage's programs, made again from a second checkout compiled anew and
@@ -12317,154 +12151,6 @@ stage_readme() {
         fi
     fi
     rm -f "$said"
-}
-
-stage_mutation() {
-    if ! have_workspace; then skip "mutation: no workspace yet"; return; fi
-    if ! command -v cargo-mutants >/dev/null 2>&1; then
-        skip "mutation: cargo-mutants is not installed (ci/host-setup.sh installs it)"
-        return
-    fi
-    # A mutant can make a loop that never ends and a list that never stops
-    # growing: one grew for thirteen minutes before it was stopped. Run in a
-    # scope of the user's own with a bound, the kernel stops that one program
-    # -- a test that fails -- and nothing else on the machine.
-    local bound
-    bound="$(user_scope_bound)"
-    case "$bound" in
-        bounded) ;;
-        none)
-            skip "mutation: no user scope to bound the mutants' memory (systemd-run --user)"
-            return ;;
-        *)
-            fail "mutation: a scope of the person's own is $bound in the job's environment, where both buses are closed"
-            action "systemd-run --user --scope reaches the service manager by its own socket; see user_scope_bound"
-            return ;;
-    esac
-    # Where a line every test runs is still a line no test checks, a mutant
-    # says so: over what changed since the last release in the release tier,
-    # over the core (round 14) where the stage is named alone, over all of it
-    # on a machine given to it.
-    local scope="${MUTATION_SCOPE:-core}"
-    [ -z "$MUTATION_SCOPE" ] && [ "$TIER" = release ] && scope=changed
-    local files=() path
-    case "$scope" in
-        core)
-            for path in "${CORE_PATHS[@]}"; do
-                files+=(--file "$path")
-            done ;;
-        all) ;;
-        changed)
-            local diff="$REPO_ROOT/target/mutants-since-release.diff"
-            mkdir -p "$REPO_ROOT/target"
-            if ! git -C "$REPO_ROOT" diff --no-ext-diff "$MUTATION_BASE...HEAD" -- '*.rs' >"$diff" 2>/dev/null; then
-                fail "mutation: cannot tell what changed since the last release ($MUTATION_BASE)"
-                action "name the last release with ATOMOS_MUTATION_BASE"
-                return
-            fi
-            if [ ! -s "$diff" ]; then
-                note "mutation: no Rust changed since the last release ($MUTATION_BASE)"
-                return
-            fi
-            files+=(--in-diff "$diff") ;;
-        *)
-            fail "mutation: unknown scope \"$scope\" (changed, core or all)"
-            return ;;
-    esac
-    local shard="${ATOMOS_MUTATION_SHARD:-$(( $(date +%u) % MUTATION_SHARDS ))}"
-    local out="$REPO_ROOT/target/mutants" home="$REPO_ROOT/target/mutants-home"
-    # The mutants' temporary directory: on a disk, as the acceptance tests'
-    # workspaces are (§10), since the copies of the workspace go there and
-    # /tmp is memory; and at a path as short wherever the checkout lies,
-    # one of its own a run: made by mktemp, exclusively, of mode 0700 and
-    # under a name nobody can foresee, as /var/tmp is every user's to write
-    # in and a name fixed there is one another user can make first. Left
-    # behind by a run that was stopped, it goes with systemd-tmpfiles' age
-    # for /var/tmp. The tests make the directories of the
-    # sockets they reach by path in it (atomos_testkit::shallow, §5d rule
-    # 31), which a socket's address holds only where its path is short --
-    # nested twice, a display's harness in a test's, with 32 bytes left for
-    # a socket's name -- and read paths in it back whole. In the build
-    # directory, as it was, a checkout 86 bytes deep failed those tests
-    # before any mutant was made; a short link to it under /tmp made the
-    # paths short as given, but not as resolved -- `pwd`, `canonicalize`
-    # and `..` -- and a test of the manual's build then copied a tree into
-    # itself; /var/tmp/atomos-mutants-<12 digits> left too little room for
-    # the nested display (2026-12-21).
-    local work
-    # Again: only what the last run did not catch, for whoever wrote the tests
-    # for what survived it -- the last run's answers kept for that.
-    local again=()
-    if [ -n "${ATOMOS_MUTATION_AGAIN:-}" ] && [ -d "$out/mutants.out" ]; then
-        again=(--iterate)
-    else
-        rm -rf -- "$out"
-    fi
-    # What a test a mutant stopped left: directories it had closed to show a
-    # refusal among them, which its end would have opened again.
-    chmod -R u+rwx -- "$home" 2>/dev/null
-    rm -rf -- "$home"
-    mkdir -p "$out" "$home"
-    if ! work="$(mktemp -d /var/tmp/mutants-XXXXXXXX)"; then
-        fail "mutation: no temporary directory of the run's own could be made under /var/tmp (§10)"
-        return
-    fi
-
-    # Each mutant is code nobody wrote, run with the tests' rights: its own
-    # home under the build directory and its own temporary directory, so
-    # that a path a mutant got wrong is a path in there.
-    # In a scope of its own, which is stopped when the run is done: a test a
-    # mutant hung is killed, and what it started in the sandbox's namespaces,
-    # waiting on a pipe nobody writes, is left behind -- and goes with the
-    # scope.
-    local status=0 scope="atomos-mutation-$$"
-    # The kernel stops the one program past the bound, and the scope goes on:
-    # systemd would otherwise stop all of it with that one.
-    systemd-run --user --scope -q --unit="$scope" \
-        -p MemoryMax="$MUTATION_MEMORY" -p MemorySwapMax=0 -p OOMPolicy=continue -- \
-        env CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
-        HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
-        XDG_DATA_HOME="$home/.local/share" TMPDIR="$work" \
-        cargo mutants --workspace "${files[@]}" --shard "$shard/$MUTATION_SHARDS" \
-        "${again[@]}" -j "$MUTATION_JOBS" --output "$out" </dev/null >"$out/run.log" 2>&1 \
-        || status=$?
-    systemctl --user stop "$scope.scope" 2>/dev/null || true
-    # The copies of the workspace and what the tests left: gone with the
-    # run, as /var/tmp is no build directory a sweep empties.
-    chmod -R u+rwx -- "$work" 2>/dev/null
-    rm -rf -- "$work"
-    local results="$out/mutants.out"
-
-    # cargo-mutants: 0 every mutant caught, 2 one survived, 3 one ran into the
-    # time it was given -- caught, as a test that never ends is a test that
-    # does not pass -- and 4 the tests failing before anything was changed.
-    case "$status" in
-        0|2|3) ;;
-        4)
-            fail "mutation: the tests do not pass on the unchanged workspace"
-            action "see $(rel "$out")/run.log"
-            return ;;
-        *)
-            fail "mutation: cargo mutants stopped with status $status"
-            action "see $(rel "$out")/run.log"
-            return ;;
-    esac
-
-    local mutant missed=0
-    while IFS= read -r mutant; do
-        [ -n "$mutant" ] || continue
-        fail "a mutant survived the tests: $mutant"
-        missed=$((missed + 1))
-    done <"$results/missed.txt"
-    if [ "$missed" -gt 0 ]; then
-        action "write the test that tells it from the code, or name it in .cargo/mutants.toml with why nothing can"
-        action "rerun one: cargo mutants --file <its file> --re '<what it changed>'"
-    fi
-    local caught timeouts unviable
-    caught="$(grep -c . "$results/caught.txt" 2>/dev/null)"
-    timeouts="$(grep -c . "$results/timeout.txt" 2>/dev/null)"
-    unviable="$(grep -c . "$results/unviable.txt" 2>/dev/null)"
-    note "$scope, shard $shard of $MUTATION_SHARDS: ${caught:-0} caught, ${timeouts:-0} by running out of time, ${unviable:-0} that do not compile, $missed survived"
 }
 
 # ---------------------------------------------------------------------------

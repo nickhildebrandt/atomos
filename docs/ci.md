@@ -124,8 +124,9 @@ runs; the Git, Vale and sha256sum a job of the driver's own process starts
 are the driver's, and ask no bus. A test of the driver stands
 in a listening system bus and holds that a job never reaches it. contract, clippy,
 docbuild, affected, mechanism, flakes, effect and package build in cargo's
-target directory; coverage, replay (`fuzz/target`), fuzz (`fuzz/target-afl`)
-and mutation each in one of their own; the rest build nothing. The release tier's coverage, which boots the machines
+target directory; coverage, replay (`fuzz/target`) and fuzz (`fuzz/target-afl`)
+each in one of their own, and mutation in a copy of the checkout for each
+three cores under `/var/tmp`; the rest build nothing. The release tier's coverage, which boots the machines
 of `ci/coverage-machines.tsv`, and the flakes stage, which runs test
 programs a quarter of the processors at a time, each take the whole
 machine, as the acceptance tests do. A second target directory is never given to spare the wait:
@@ -162,7 +163,7 @@ its two bounds, sized from what the stages took on the build machines
 | coverage | 1 h 15 min | 2 h |
 | affected, mechanism | 2 h | 4 h |
 | flakes | 1 h | 8 h, times the rounds asked over the default 42 |
-| mutation | 1 h; 4 days for every file's mutants | 8 h; a week for every file's mutants |
+| mutation | 2 h | 13 h |
 | effect, measurements | 9 h | 10 h |
 | bench | 12 h, as no run of it was measured yet: twice measurement 0191's six hours | 1 day |
 | fuzz | 30 min and the campaign | 1 h and the campaign |
@@ -180,8 +181,10 @@ stage's deadline first, and the finding then names the stage and its
 log, in which the test is the one that never ended. More work asked
 raises its stage's bounds, and no history of the default cuts it short:
 the fuzzing campaign `ATOMOS_FUZZ_SECONDS` asks, the rounds of
-`ATOMOS_FLAKES_ROUNDS`, every file's mutants by
-`ATOMOS_MUTATION_SCOPE=all`. Past its deadline a job's
+`ATOMOS_FLAKES_ROUNDS`. The mutation stage's cargo-mutants holds a bound
+of its own, an hour for a block's change and twelve for the whole core,
+and the stage's deadline is the backstop behind it; every crate's mutants
+are the continuous job's, in no stage ("Mutation" below). Past its deadline a job's
 group is asked to end, TERM, and ended ten seconds later, KILL; the
 driver's own work on a thread, which cannot be ended safely, is given up
 on and ends with the driver -- asked to end all the same, so that the
@@ -261,7 +264,7 @@ stages, in execution order, and the tiers that run them:
   bench        release
   outstanding  release
   measurements release
-  mutation     none: the router's VM runs it, by its name
+  mutation     feature release
 ```
 
 Of the fuzz targets, the gates run the `replay` stage: every target built as
@@ -908,7 +911,7 @@ written from it as well; a test fails while it says otherwise
 | Job | Command | Schedule | Needs | Where |
 | --- | --- | --- | --- | --- |
 | Fuzzing | `cargo xtask ci fuzz`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
-| Mutation | `cargo xtask ci mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the router's VM |
+| Mutation | `cargo xtask continuous mutate <results> [<i>/<n>]`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the router's VM, and every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org, `curl` | every machine that runs stages 1 and 2 |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
@@ -935,11 +938,206 @@ the router's own.
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.
 
+## Mutation
+
+A mutant is the code changed a little -- an operator turned round, a
+function made to return its default -- and one the tests do not tell from
+the code is a line they run but do not check (§7). Mutation runs in
+stages 2 and 3 and, continuously, over every crate (decision 0059 as
+amended 2026-12-23, the owner: "rolled out everywhere, global, 100 %";
+roadmap M0.220); its job is the driver's own, `atomos_ci::mutation`.
+
+**Stage 2** mutates the lines of the core (`ci/core-paths.tsv`, §7) that
+the block changed since its base -- the affected stage's base,
+`ATOMOS_AFFECTED_BASE` where it is set -- with cargo-mutants'
+`--in-diff` over `git diff` of the core's files; a block that changed no
+line of the core passes at once, and one whose change holds no mutant --
+comments, imports -- passes, saying so. Named alone (`cargo xtask ci
+mutation`, the commit tier, which runs no mutation of its own), the stage
+mutates the block's change as stage 2 does. **Stage 3** mutates the whole core. Each
+mutant is given its own crate's tests, as cargo-mutants gives them: the
+crate is the unit its tests are written for, and a mutant only a
+dependent's tests catch is a gap in the crate's own (measurement 0213
+found twelve of twenty survivors of one block caught that way, and named
+the dependents' tests as a second step this job leaves out). A mutant
+that survives fails the job, named by its file, line, column and change,
+with what to do: the test that tells it from the code, or -- where no test
+can, an equivalent mutant -- an entry of `.cargo/mutants.toml` with the
+reasoning that proves it, above it. A mutant whose tests run into their
+time is caught, as a test that never ends does not pass, and named, so
+that a test that is merely slow is seen; one that does not compile is
+none. A baseline that does not build or pass fails the job:
+it tested nothing. So does a run cargo-mutants did not finish -- any
+status but 0, 2 (missed), 3 (timed out) and 4 (the baseline failed), or a
+signal: its lists hold only the mutants it came to -- and a run whose
+results contradict its status (2 and no survivor named, 3 and no timeout)
+or cannot be read: never judged caught.
+
+**The bound of a block's change** is sized from its mutants: cargo-mutants
+lists them first (`--list`), and the run may take ten minutes for the
+baseline and two minutes a mutant at each copy. A change that holds none
+passes at once; one whose mutants do not fit in ninety minutes is not
+judged, and fails, saying how many it holds -- a change of the core that
+large is cut into blocks. The base is the lane's own pin where its gate
+names one (`ATOMOS_AFFECTED_BASE`, which vm-gate.sh hands on once the
+tree's breakers and tests run in an environment of their own, M0.222): a
+lane on a line's pin mutates its own change, not the line's; the merge
+base with develop where none is given.
+
+Each mutant is built in a copy of the checkout the stage makes itself,
+under `target/mutation-copies/` -- below the checkout, on the disk the
+gate's slot was given: `cp -a --reflink=auto` of the tree with Git's
+directory (a test of atomos-cli reads its checkout's configuration), the
+build outputs `.gitignore` names left out, every file's mode kept.
+cargo-mutants' own copies make each file anew and lose the executable bit
+of a program a test starts from its tree -- the backup's `zfs` of
+atomos-modules' tests failed every baseline so (2026-12-23) -- so each
+copy runs `cargo mutants --in-place --shard <k>/<n> --sharding
+round-robin`, mutating the copy it runs in, never the checkout. A copy for
+each three cores the ledger grants, eight at most, and no more than the
+disk has room for at 8 GiB a copy -- a machine with room for none tests
+nothing and fails, saying so, rather than fill the disk it shares. Their
+home and temporary directory are in a directory of the run's own in
+`/var/tmp` -- made exclusively, mode 0700, where the tests' sockets keep
+short paths. Each copy runs in a scope of the person's service manager
+(`systemd-run --user --scope`), 6 GiB of memory at most and held back above
+4 GiB, so that a mutant that grows a list without end is the one program
+the kernel stops; the scopes are stopped when the run ends, and what a
+hung test left goes with them, the copies with the run. cargo-mutants sets
+each mutant's time from the baseline's tests, five times as long
+(`--timeout-multiplier 5`); a whole run is bounded to twelve hours over
+the core, the stage's deadline the backstop. The copies' results stay in
+`target/mutants/<copy>/mutants.out/`, gathered in `target/mutants/`.
+Generated code is not mutated (`exclude_globs` of `.cargo/mutants.toml`):
+the protocols' code is mutated in its generator.
+
+**Every crate, continuously.** `cargo xtask continuous mutate <results>
+[<i>/<n>]` is one step of the scheduled job `mutation` (below): the next
+part of the plan's mutants, run and recorded.
+
+- *The plan* is every crate of the workspace by the risk a mutant of it
+  left untested carries: the crates that hold a file of the core, then
+  `atomos-cryptography` and every crate that depends on it directly, then
+  the crates the fuzz targets read with -- the readers of what comes from
+  outside -- then the rest; by name within each. The owner asked
+  "security and data first"; the core goes before them because §7 and
+  decision 0059 already ask every one of its mutants caught, and it holds
+  the security- and data-critical code of the others' kinds.
+- *Parts.* A crate's mutants are cut into parts of at most 100, part `i`
+  of `n` the mutants of place `i` modulo `n` in cargo-mutants' list --
+  its copies share a part as `--shard i+n·k/n·c --sharding round-robin`,
+  which together are exactly the part's -- so that a part of the slowest
+  crate, a desktop app's whose window tests wait on the display, ends
+  within the twelve hours a part may run at one copy, and a stopped run
+  loses one part.
+- *Incremental by content.* A crate's key is Git's hash of the trees of
+  the crate and of every crate of the workspace it depends on, of any kind,
+  with the workspace's `Cargo.toml`, `.cargo/config.toml`, `Cargo.lock`,
+  `.cargo/mutants.toml` and `rust-toolchain.toml`, as
+  `HEAD` holds them. A part recorded at the crate's key is done; a crate
+  done at its key is passed over. A round after a move of `develop` runs
+  the crates the move reached, the riskiest first.
+- *The record.* `<results>/mutation.tsv`, a line a part:
+  `<YYYY-MM-DDTHH:MM:SSZ>`, the crate, its key, `<part>/<parts>`, the
+  revision, `tested`, `baseline-failed`, `unfinished` or `empty`, and the
+  caught, missed, timed-out and unviable mutants, a tab between. A part
+  whose baseline failed is done at its key -- run again, it would fail
+  again -- and so is one that came to no result, past its twelve hours or
+  ended by cargo-mutants before its end, which run again would lose its
+  hours again; the step exits 1, so that its unit says so, and the crate
+  is passed over until its key moves. A part the job was asked to end
+  (its unit stopped) is not recorded, and runs again at the next start. The part's own results are kept as
+  `mutants/<crate>.<part>of<parts>-<revision>-<time>/`.
+- *Machines.* With `<i>/<n>` a machine takes the crates whose place in
+  the plan is `i` modulo `n`, so that machines given a share each run
+  none twice while the plan stands; a crate added moves the places after
+  it, and a crate may then be run by two. Each machine keeps its own
+  results; the import reads one results directory, so a share's results
+  are gathered into the router's before it runs -- until that gathering
+  exists, the router's VM runs the whole plan, `0/1`, alone. A machine
+  runs the job beside its gates at the least priority it has -- the
+  kernel's `cpu.idle` for the processors, the idle class for the disk --
+  and **frozen while a gate runs**: every run of the driver on a machine
+  that names a directory of claims (`ATOMOS_CI_CLAIMS`, set for the gates'
+  runs there) holds a claim in it, a file holding its process's ID, from
+  before its first job to its end; a path unit starts `cargo xtask
+  continuous yield <claims>` at every change of the directory, which
+  freezes the job's running units -- its service and its copies' scopes --
+  while a claim of a live process is there, and thaws them once none is.
+  A frozen copy stops where it stands, its processors, caches and disk
+  given up; its memory is held to its high mark, 4 GiB. A claim whose
+  process is gone (a driver killed outright) counts for nothing at the
+  next change, and is taken away then. The copies' scopes are units beside
+  the job's and take `CPUWeight=idle` of their own; they take the job's
+  niceness and disk class as its children. The unit's `MemoryMax` bounds
+  the driver; the copies are bounded by their scopes.
+- *Its unit.* A step that finds every crate done at its key exits 5, and
+  its unit does not start again until what it follows moves: no step asks
+  in vain. The router's VM's unit follows `develop` by the bundle the
+  coordinator keeps there, and a path unit starts it when the bundle is
+  written:
+
+  ```ini
+  # atomos-mutation.service
+  [Service]
+  WorkingDirectory=%h/atomos
+  ExecStartPre=/usr/bin/git fetch --quiet %h/atomos.bundle develop
+  ExecStartPre=/usr/bin/git reset --quiet --hard FETCH_HEAD
+  ExecStart=%h/.cargo/bin/cargo xtask continuous mutate %h/results 0/1
+  Restart=always
+  RestartSec=60
+  RestartPreventExitStatus=5
+  CPUWeight=idle
+  Nice=19
+  IOSchedulingClass=idle
+  MemoryMax=32G
+
+  # atomos-mutation.path
+  [Path]
+  PathChanged=%h/atomos.bundle
+
+  [Install]
+  WantedBy=default.target
+  ```
+
+  On a gate machine the job's user has two more units, and the claims'
+  directory is `/srv/work/claims` (made by the machine's setup, mode 1733,
+  each run's claim its own):
+
+  ```ini
+  # atomos-yield.service
+  [Service]
+  Type=oneshot
+  WorkingDirectory=%h/atomos
+  ExecStart=%h/.cargo/bin/cargo xtask continuous yield /srv/work/claims
+
+  # atomos-yield.path
+  [Path]
+  PathChanged=/srv/work/claims
+
+  [Install]
+  WantedBy=default.target
+  ```
+
+**The measure.** Each crate's score is its mutants killed -- caught, or
+timed out, as the gate counts them -- over those caught, missed and timed
+out, unviable ones left out (M0.133 as amended 2026-12-23); each timeout
+stays named in its part's `timeout.txt`, so that a test that is merely
+slow is seen. From its
+newest complete pass -- every part at one key -- written by `cargo xtask
+continuous import` into `ci/mutation-scores.tsv` (below). A score only ever
+rises, as coverage is held: a pass that scores lower leaves the row, and
+the import says the fall as a find. The target is 100 % for every crate;
+each survivor is a row of `ci/mutants-survived.tsv`, a task of its crate.
+What a full pass costs, and the order the crates come in, is measured in
+[measurement 0224](measurements/0224-the-workspace-s-mutants-and-a-full-pass.md).
+
 ## The router's finds
 
-Fuzzing and mutation run on the router's VM around the clock, in no stage
-(decision 0059). What they find comes back through one task, which reads
-the jobs' results directory and writes the repository's own files:
+Fuzzing runs on the router's VM around the clock, in no stage (decision
+0059); the continuous mutation job there and on the gate machines
+("Mutation" above). What they find comes back through one task, which
+reads the jobs' results directory and writes the repository's own files:
 
 ```sh
 cargo xtask continuous import <results>
@@ -960,8 +1158,10 @@ layout is defined (`crates/atomos-ci/src/continuous/results.rs`):
 | `corpus/<target>/<input>` | each target's corpus as its last campaign left it, minimised |
 | `crashes/<target>/<input>` | every input a campaign saved as a crash, once, its name a file's name (lower-case letters, digits, `_`, `-`, `.`) |
 | `fuzzing.tsv` | a line a campaign that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the revision, the target, `completed` or `failed`, a tab between -- written by `cargo xtask continuous record <results> <target> <revision> completed\|failed` |
+| `mutation.tsv` | a line a part of a crate's mutants the continuous job ran ("Mutation" above) -- written by `cargo xtask continuous mutate` |
 | `mutants/<shard>-<revision>-<YYYYMMDDTHHMM>/` | a part of every mutant, two digits: cargo-mutants' `outcomes.json` and its `caught.txt`, `missed.txt`, `timeout.txt`, `unviable.txt` |
 | `mutants/diff-<from>-<to>-<YYYYMMDDTHHMM>/` | the mutants of the code a move of `develop` changed, the same files |
+| `mutants/<crate>.<part>of<parts>-<revision>-<YYYYMMDDTHHMM>/` | a part of one crate's mutants, the continuous job's, the same files and its `run.log` |
 
 What is not of this layout is passed over and said. No file of the results
 is read through a link: the tables are mirrored in public, and a link
@@ -1078,10 +1278,15 @@ another matter, as the directory is the import's own.
   such code. A run of the changed code alone is no part: what it tested,
   its part's next run tests again.
 - *The jobs.* Each job's last good run -- a campaign that ran its time, a
-  mutation run whose baseline passed -- and its newest run, with why.
+  mutation run whose baseline passed and that tested a mutant -- and its
+  newest run, with why: a job whose runs test nothing reads as stopped.
+- *The scores.* Each crate's score from its newest complete pass in
+  `mutation.tsv`: new, or as high or higher, its row written; lower, its
+  row kept and the fall a find.
 
-**The tables.** Tracked in `ci/`, the first three written by the import
-alone, the fourth by whoever writes a regression's unit test; each with its
+**The tables.** Tracked in `ci/`, all but `ci/fuzz-regressions.tsv`
+written by the import alone, that one by whoever writes a regression's unit
+test; each with its
 kind and columns in its header, a row a line, a tab between two columns.
 They are the interface the finds are read by. Two readers are to come, and
 neither reads them yet: the dashboard (the coordinator's `gen.py`) and a
@@ -1094,4 +1299,5 @@ either; until it does, the tables' own readers refuse a row out of form.
 | `ci/mutants-survived.tsv` | `path`, `mutation` (as cargo-mutants names it), `mutants` (how many instances the parts' newest runs found surviving; no figure), `at` (each `<line>:<column>`, a space between, at `revision`), `seen` (`YYYY-MM-DD`, the first day), `revision` |
 | `ci/fuzz-crashes.tsv` | `target`, `input` (its file among the router's results, `crashes/<target>/<input>` or `corpus/<target>/<input>`), `seen` (`YYYY-MM-DD`), `revision` (where it was last tried), `says` (the panic -- its place and message -- the hang, or why the corpus cannot hold the input and which test is to hold it; at most 200 characters) |
 | `ci/continuous-jobs.tsv` | `job` (`fuzzing`, `mutation`), `good` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `revision` (or `-`), `done` (or `-`), `newest` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `why` |
+| `ci/mutation-scores.tsv` | `crate`, `score` (per cent to two places, at most `100.00`), `caught`, `missed`, `timeout`, `unviable`, `revision` (of the pass's newest part), `ended` (`YYYY-MM-DDTHH:MM:SSZ`) |
 | `ci/fuzz-regressions.tsv` | `input` (its file among the router's results, as in `ci/fuzz-crashes.tsv`), `test` (`<file>::<function>`, the file from the repository's root), `why` (what the input is) |

@@ -27,7 +27,7 @@ package	git	-	all	the tree, its index and its history are read through Git
 package	python3	-	all	the stages not yet ported run their checks in Python (ci/*.py)
 package	curl	-	all	Vale and the toolchain's release are fetched with it
 package	build-essential	-	all	the C compiler and linker every Rust program is linked by, the driver's own among them
-package	coreutils	-	secrets,bench	the secrets stage's digest of every finding, one sha256sum over them all: the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49)
+package	coreutils	-	secrets,bench,mutation	the secrets stage's digest of every finding, one sha256sum over them all: the driver chooses no cryptography of its own (CONTRIBUTING section 4); df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49), and the room on the disk the mutation stage's copies of the checkout are built in
 package	pkg-config	-	compile	every -sys crate asks it for Debian's library (CONTRIBUTING section 3)
 package	libssl-dev	-	compile,deps	OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261)
 # The libraries the workspace links, each Debian's (CONTRIBUTING section 3);
@@ -129,7 +129,7 @@ cargo	cargo-machete	0.9.2	deps	unused dependencies (CONTRIBUTING section 4)
 cargo	cargo-llvm-cov	0.9.1	coverage	every line's coverage (CONTRIBUTING section 7)
 cargo	bindgen-cli	0.73.2	deps,tests	bindgen, the version roadmap M4.94 pins: it generates atomos-openssl's binding again in the deps stage, held to the committed one byte for byte (decision 0261), and atomos-graphics' declarations of libgbm are held to it, generated from gbm.h in its test (decision 0113)
 cargo	cargo-afl	0.18.2	fuzz	the fuzz targets, built with AFL's instrumentation (decision 0059)
-cargo	cargo-mutants	27.1.0	mutation	the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059)
+cargo	cargo-mutants	27.1.0	mutation	the mutants of the code: of the core's lines a block changed in stage 2, of the core in stage 3, of every crate in the continuous job on the router's VM and the idle gate machines (decision 0059)
 cargo	cargo-deb	3.8.0	package	the release's Debian package (decision 0069)
 program	vale	3.31.0	docs,docbuild	the manual's style (decision 0073), installed by ci/install-vale.sh, which Debian does not package
 device	/dev/kvm	-	effect,measurements,readme,bench	every acceptance test's machines run under KVM (section 15.9)

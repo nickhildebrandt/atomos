@@ -44,7 +44,12 @@
 //!   of code that is gone, and no row: a run at an older revision found
 //!   it. A run of the changed code alone is no part: what it tested, its
 //!   part's next run tests again.
-//! - **The jobs' state.** Each job's last good run and its newest.
+//! - **The jobs' state.** Each job's last good run and its newest; a
+//!   mutation run is good where it tested a mutant, so that a job whose
+//!   runs test nothing reads as stopped.
+//! - **The scores.** Each crate's mutation score from its newest pass of
+//!   the continuous job ([`mutate::passes`]), which only ever rises: a
+//!   lower one leaves the row and is a find ([`scores`]).
 //!
 //! No file of the results is read through a link, nor through a file put
 //! in a plain file's place as it is read ([`results::plain`]): what an
@@ -60,11 +65,13 @@ use jiff::civil::Date;
 
 use super::campaigns::{Campaign, Ended};
 use super::mutants::{self, Mutant};
+use super::mutate::{self, Ran};
 use super::results::{self, Input, Outcome, Run, Snapshot};
 use super::runs::Tried;
 use super::tables::crashes::{self, Crash, SAYS};
 use super::tables::jobs::{self, Good, Job, State};
 use super::tables::regressions;
+use super::tables::scores::{self, Score};
 use super::tables::survivors::{self, Survivor};
 use super::tables::{self, field};
 use crate::process;
@@ -144,6 +151,8 @@ pub struct Repository {
     pub crashes: Vec<Crash>,
     /// `ci/fuzz-regressions.tsv`: each input's test, by the input's file.
     pub regressions: BTreeMap<String, Held>,
+    /// `ci/mutation-scores.tsv`.
+    pub scores: Vec<Score>,
 }
 
 /// What an import makes of the repository.
@@ -155,6 +164,8 @@ pub struct Plan {
     pub crashes: Vec<Crash>,
     /// `ci/continuous-jobs.tsv`'s rows.
     pub jobs: Vec<State>,
+    /// `ci/mutation-scores.tsv`'s rows.
+    pub scores: Vec<Score>,
     /// The files added to the corpora, each its path in the repository and
     /// its bytes.
     pub added: Vec<(String, Vec<u8>)>,
@@ -253,6 +264,7 @@ pub fn plan(
     untried(snapshot, repository, &rows, &mut plan);
     survivors(snapshot, repository, &mut plan);
     plan.jobs = vec![fuzzing(&snapshot.campaigns), mutation(&snapshot.runs)];
+    scores(&snapshot.parts, &repository.scores, &mut plan);
     plan.said.extend(
         snapshot
             .passed_over
@@ -763,22 +775,41 @@ struct Tested<'a> {
     missed: &'a [Mutant],
 }
 
-/// The newest run of each shard whose baseline passed.
-fn newest_tested(runs: &[Run]) -> BTreeMap<u16, Tested<'_>> {
+/// The newest run of each part whose baseline passed: a shard of the
+/// workspace's mutants, or a part of one crate's, each known by what it
+/// tried. A crate's parts are those of its newest run's cut: a part of an
+/// older cut -- the crate's mutants cut into more or fewer parts since --
+/// tested mutants the newer cut's parts test again.
+fn newest_tested(runs: &[Run]) -> BTreeMap<String, Tested<'_>> {
+    // Each crate's newest cut, by the runs' order of their start.
+    let mut cuts: BTreeMap<&str, usize> = BTreeMap::new();
+    for run in runs {
+        if let Tried::Part { package, part, .. } = &run.name.tried {
+            cuts.insert(package, part.count);
+        }
+    }
     let mut newest = BTreeMap::new();
     for run in runs {
-        if let (
-            Tried::Shard { index, revision },
-            Outcome::Tested {
-                ended,
-                tested,
-                missed,
-            },
-        ) = (&run.name.tried, &run.outcome)
+        if let Tried::Part { package, part, .. } = &run.name.tried
+            && cuts.get(package.as_str()) != Some(&part.count)
+        {
+            continue;
+        }
+        let (part, revision) = match &run.name.tried {
+            Tried::Shard { revision, .. } | Tried::Part { revision, .. } => {
+                (run.name.said(), revision)
+            }
+            Tried::Changed { .. } => continue,
+        };
+        if let Outcome::Tested {
+            ended,
+            tested,
+            missed,
+        } = &run.outcome
         {
             // In order of their start: a later run of a part replaces it.
             newest.insert(
-                *index,
+                part,
                 Tested {
                     revision,
                     ended: *ended,
@@ -939,6 +970,64 @@ fn crate_of(path: &str) -> String {
     }
 }
 
+/// Each crate's score, from its newest complete pass among `parts`, over
+/// the table's rows `before`: a crate new to the table, or one that scores
+/// as high or higher, written anew; one that scores lower kept as it was,
+/// its fall a find -- a score only ever rises (roadmap M0.220).
+fn scores(parts: &[Ran], before: &[Score], plan: &mut Plan) {
+    let mut rows: BTreeMap<String, Score> = before
+        .iter()
+        .map(|row| (row.package.clone(), row.clone()))
+        .collect();
+    for pass in mutate::passes(parts) {
+        let Some(hundredths) = pass.score() else {
+            continue;
+        };
+        let row = Score {
+            package: pass.package.clone(),
+            hundredths,
+            caught: pass.caught,
+            missed: pass.missed,
+            timeout: pass.timeout,
+            unviable: pass.unviable,
+            revision: pass.revision.clone(),
+            ended: pass.ended,
+        };
+        match rows.get(&pass.package) {
+            Some(kept) if kept.ended >= row.ended => {}
+            Some(kept) if kept.hundredths > hundredths => plan.found.push(format!(
+                "{}: its mutation score fell from {} % at {} to {} % at {}: its tests let \
+                 through mutants they caught (roadmap M0.220); its survivors are rows of {}",
+                pass.package,
+                scores::per_cent(kept.hundredths),
+                kept.revision,
+                scores::per_cent(hundredths),
+                pass.revision,
+                survivors::PATH
+            )),
+            kept => {
+                plan.said.push(format!(
+                    "{}: {}: {} % ({} caught, {} survived, {} timed out, {} unviable) at {}{}",
+                    scores::PATH,
+                    pass.package,
+                    scores::per_cent(hundredths),
+                    pass.caught,
+                    pass.missed,
+                    pass.timeout,
+                    pass.unviable,
+                    pass.revision,
+                    kept.map_or_else(String::new, |kept| format!(
+                        ", from {} %",
+                        scores::per_cent(kept.hundredths)
+                    ))
+                ));
+                rows.insert(pass.package.clone(), row);
+            }
+        }
+    }
+    plan.scores = rows.into_values().collect();
+}
+
 /// The fuzzing job's state, from its campaigns.
 fn fuzzing(campaigns: &[Campaign]) -> State {
     let newest = campaigns.iter().max_by_key(|campaign| campaign.ended_at);
@@ -987,9 +1076,16 @@ fn mutation(runs: &[Run]) -> State {
     let newest = runs.iter().max_by_key(|run| ended(run));
     let good = runs
         .iter()
+        // A run is good where it tested a mutant: one whose baseline passed
+        // and that tested none did nothing (the owner, 2026-12-23: a run
+        // that tests nothing fails loudly).
         .filter_map(|run| match &run.outcome {
-            Outcome::Tested { tested, missed, .. } => Some((run, tested.len(), missed.len())),
-            Outcome::BaselineFailed { .. } | Outcome::Unfinished(_) => None,
+            Outcome::Tested { tested, missed, .. } if !tested.is_empty() => {
+                Some((run, tested.len(), missed.len()))
+            }
+            Outcome::Tested { .. } | Outcome::BaselineFailed { .. } | Outcome::Unfinished(_) => {
+                None
+            }
         })
         .max_by_key(|(run, ..)| ended(run))
         .map(|(run, tested, missed)| Good {
@@ -1008,6 +1104,9 @@ fn mutation(runs: &[Run]) -> State {
             || "the results hold no mutation run".to_owned(),
             |run| {
                 let why = match &run.outcome {
+                    Outcome::Tested { tested, .. } if tested.is_empty() => {
+                        "its baseline passed, and it tested no mutant".to_owned()
+                    }
                     Outcome::Tested { .. } => "its baseline passed, and it tested".to_owned(),
                     Outcome::BaselineFailed { summary, .. } => format!(
                         "its baseline failed ({summary}): the unchanged workspace did not \
@@ -1178,6 +1277,7 @@ impl Repository {
             sources,
             crashes: table(root, crashes::PATH, crashes::read)?,
             regressions: held,
+            scores: table(root, scores::PATH, scores::read)?,
         })
     }
 }
@@ -1203,6 +1303,7 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
         (survivors::PATH, survivors::write(&plan.survivors)),
         (crashes::PATH, crashes::write(&plan.crashes)),
         (jobs::PATH, jobs::write(&plan.jobs)),
+        (scores::PATH, scores::write(&plan.scores)),
     ] {
         let file = root.join(path);
         std::fs::write(&file, text).map_err(wrong(&file))?;
@@ -2130,6 +2231,174 @@ mod tests {
         assert_eq!(
             plan.jobs[1].why,
             "shard 0: its baseline passed, and it tested"
+        );
+    }
+
+    /// Verifies: REQ-CI-329. Technique: state transitions of a job's runs
+    /// -- a run whose baseline passed and that tested no mutant after a
+    /// good one. Oracle: the owner, 2026-12-23: a run that tests nothing
+    /// fails loudly -- it is no good run, and its job's last good run stays
+    /// the one before.
+    #[test]
+    fn a_run_that_tested_no_mutant_is_no_good_run() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        run(
+            root,
+            "atomos-dhcp.0of1-d3e45266-20261223T0700",
+            "Success",
+            "2026-12-23T07:10:00Z",
+            "",
+            "crates/atomos-dhcp/src/a.rs:2:1: y\n",
+        );
+        run(
+            root,
+            "atomos-dhcp.0of1-73472ece-20261223T0800",
+            "Success",
+            "2026-12-23T08:10:00Z",
+            "",
+            "",
+        );
+        let snapshot = results::read(root).expect("read");
+        let mutation = &planned(&snapshot, &Repository::default()).jobs[1];
+        let good = mutation.good.as_ref().expect("the first run");
+        assert_eq!(good.ended, at("2026-12-23T07:10:00Z"));
+        assert_eq!(
+            good.done,
+            "atomos-dhcp part 0/1: 1 mutant(s) tested, 0 survived"
+        );
+        assert_eq!(mutation.newest, Some(at("2026-12-23T08:10:00Z")));
+        assert_eq!(
+            mutation.why,
+            "atomos-dhcp part 0/1: its baseline passed, and it tested no mutant"
+        );
+    }
+
+    /// Verifies: REQ-CI-328. Technique: state transitions of a crate's
+    /// cut -- two parts, then one after its mutants were cut anew. Oracle:
+    /// the import's definition: a crate's parts are those of its newest
+    /// cut, so a survivor only an older cut's part found is found by none.
+    #[test]
+    fn a_crate_s_parts_are_those_of_its_newest_cut() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        run(
+            root,
+            "atomos-dhcp.1of2-d3e45266-20261223T0700",
+            "Success",
+            "2026-12-23T07:10:00Z",
+            "crates/atomos-dhcp/src/a.rs:2:1: replace + with - in add\n",
+            "",
+        );
+        // The checkout holds the code the survivor was made of.
+        let repository = Repository {
+            sources: sources(&[(
+                "crates/atomos-dhcp/src/a.rs",
+                Some("fn add(a: u8) -> u8 { a + 1 }"),
+            )]),
+            ..Repository::default()
+        };
+        let snapshot = results::read(root).expect("read");
+        assert_eq!(planned(&snapshot, &repository).survivors.len(), 1);
+        run(
+            root,
+            "atomos-dhcp.0of1-73472ece-20261223T0800",
+            "Success",
+            "2026-12-23T08:10:00Z",
+            "",
+            "crates/atomos-dhcp/src/b.rs:4:1: replace f -> u8 with 0\n",
+        );
+        let snapshot = results::read(root).expect("read");
+        assert_eq!(planned(&snapshot, &repository).survivors, Vec::new());
+    }
+
+    /// The record's line of a part of `package` at `key` that tested
+    /// `caught` and `missed`, ended at `ended`.
+    fn part(package: &str, key: &str, ended: &str, caught: usize, missed: usize) -> String {
+        format!("{ended}\t{package}\t{key}\t0/1\td3e45266\ttested\t{caught}\t{missed}\t0\t1\n")
+    }
+
+    /// Verifies: REQ-CI-329. Technique: state transitions of a crate's
+    /// score -- new, risen, equal, fallen, an older pass than the row's.
+    /// Oracle: roadmap M0.220 -- a score only ever rises, as coverage is
+    /// held: a fall keeps the row and is a find.
+    #[test]
+    fn a_crate_s_score_only_ever_rises_and_a_fall_is_a_find() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        std::fs::create_dir_all(root.join("mutants")).expect("made");
+        let record = [
+            part("atomos-a", "k1", "2026-12-23T07:00:00Z", 9, 1),
+            part("atomos-b", "k1", "2026-12-23T07:00:00Z", 5, 5),
+            part("atomos-c", "k1", "2026-12-23T07:00:00Z", 3, 0),
+            // A pass that tested no mutant, every one unviable: no score.
+            part("atomos-d", "k1", "2026-12-23T07:00:00Z", 0, 0),
+        ]
+        .concat();
+        put(root, "mutation.tsv", record.as_bytes());
+        let snapshot = results::read(root).expect("read");
+        let first = planned(&snapshot, &Repository::default());
+        let scored: Vec<(&str, u32)> = first
+            .scores
+            .iter()
+            .map(|row| (row.package.as_str(), row.hundredths))
+            .collect();
+        assert_eq!(
+            scored,
+            [("atomos-a", 9000), ("atomos-b", 5000), ("atomos-c", 10_000)]
+        );
+        assert!(first.found.is_empty(), "{:?}", first.found);
+        assert!(
+            first.said.iter().any(|said| said
+                == "ci/mutation-scores.tsv: atomos-a: 90.00 % (9 caught, 1 \
+                                     survived, 0 timed out, 1 unviable) at d3e45266"),
+            "{:?}",
+            first.said
+        );
+        // A newer pass: a rises, b falls, c stays; an older pass of a
+        // changes nothing.
+        let newer = [
+            record,
+            part("atomos-a", "k2", "2026-12-23T08:00:00Z", 10, 0),
+            part("atomos-b", "k2", "2026-12-23T08:00:00Z", 4, 6),
+            part("atomos-c", "k2", "2026-12-23T08:00:00Z", 4, 0),
+        ]
+        .concat();
+        put(root, "mutation.tsv", newer.as_bytes());
+        let snapshot = results::read(root).expect("read");
+        let repository = Repository {
+            scores: first.scores.clone(),
+            ..Repository::default()
+        };
+        let second = planned(&snapshot, &repository);
+        let scored: Vec<(&str, u32, usize)> = second
+            .scores
+            .iter()
+            .map(|row| (row.package.as_str(), row.hundredths, row.caught))
+            .collect();
+        assert_eq!(
+            scored,
+            [
+                ("atomos-a", 10_000, 10),
+                ("atomos-b", 5000, 5),
+                ("atomos-c", 10_000, 4)
+            ]
+        );
+        assert_eq!(
+            second.found,
+            [
+                "atomos-b: its mutation score fell from 50.00 % at d3e45266 to 40.00 % at d3e45266: \
+              its tests let through mutants they caught (roadmap M0.220); its survivors are rows \
+              of ci/mutants-survived.tsv"
+            ]
+        );
+        // The table written reads back as the plan's rows.
+        assert_eq!(
+            crate::continuous::tables::scores::read(&crate::continuous::tables::scores::write(
+                &second.scores
+            ))
+            .expect("its form"),
+            second.scores
         );
     }
 

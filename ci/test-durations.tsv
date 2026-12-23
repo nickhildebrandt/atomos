@@ -469,7 +469,6 @@ crates/atomos-ci/src/deadline.rs	Duration::from_mins(30)	the oracle: decision 01
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(1)	the subject: a fuzzing campaign asked, and a stage's bound
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(8)	the oracle: the flakes stage's bound of the never measured, a night's eight hours
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(2)	the oracle: the coverage stage's bound of the never measured
-crates/atomos-ci/src/deadline.rs	Duration::from_hours(24)	the oracle: a day, which the bounds of every file's mutants are counted in
 crates/atomos-ci/src/run.rs	Duration::from_mins(15)	a deadline an overrun is said with: the subject of the test
 crates/atomos-ci/src/run.rs	Duration::from_secs(902)	how long an overrun job ran, which its failure says
 crates/atomos-ci/src/task.rs	Duration::from_mins(5)	a deadline an overrun job had, which the history keeps it under

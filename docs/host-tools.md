@@ -21,7 +21,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `python3` | Debian 13's | all | the stages not yet ported run their checks in Python (ci/*.py) |
 | `curl` | Debian 13's | all | Vale and the toolchain's release are fetched with it |
 | `build-essential` | Debian 13's | all | the C compiler and linker every Rust program is linked by, the driver's own among them |
-| `coreutils` | Debian 13's | secrets, bench | the secrets stage's digest of every finding, one sha256sum over them all: the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49) |
+| `coreutils` | Debian 13's | secrets, bench, mutation | the secrets stage's digest of every finding, one sha256sum over them all: the driver chooses no cryptography of its own (CONTRIBUTING section 4); df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49), and the room on the disk the mutation stage's copies of the checkout are built in |
 | `pkg-config` | Debian 13's | compile | every -sys crate asks it for Debian's library (CONTRIBUTING section 3) |
 | `libssl-dev` | Debian 13's | compile, deps | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261) |
 | `libgtk-4-dev` | Debian 13's | workspace, effect, package, bench | GTK 4, which the atomos Desktop is built on (decision 0104) |
@@ -123,7 +123,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `cargo-llvm-cov` | 0.9.1 | coverage | every line's coverage (CONTRIBUTING section 7) |
 | `bindgen-cli` | 0.73.2 | deps, tests | bindgen, the version roadmap M4.94 pins: it generates atomos-openssl's binding again in the deps stage, held to the committed one byte for byte (decision 0261), and atomos-graphics' declarations of libgbm are held to it, generated from gbm.h in its test (decision 0113) |
 | `cargo-afl` | 0.18.2 | fuzz | the fuzz targets, built with AFL's instrumentation (decision 0059) |
-| `cargo-mutants` | 27.1.0 | mutation | the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059) |
+| `cargo-mutants` | 27.1.0 | mutation | the mutants of the code: of the core's lines a block changed in stage 2, of the core in stage 3, of every crate in the continuous job on the router's VM and the idle gate machines (decision 0059) |
 | `cargo-deb` | 3.8.0 | package | the release's Debian package (decision 0069) |
 
 ## Programs a script installs

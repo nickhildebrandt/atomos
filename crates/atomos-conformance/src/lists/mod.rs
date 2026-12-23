@@ -110,11 +110,13 @@ const OPEN: &[Open] = &[
 /// row needs no reason, the program is its reason, and admits no breach of
 /// its own; its figures only fall per crate all the same (the coordinator,
 /// 2026-12-22, archreview-r12 §4). 02-serverfinds' import of the router's
-/// runs writes these three.
+/// runs writes the first three; the crates' mutation scores are written by
+/// the same import (M0.220).
 const WRITTEN: &[(&str, &str)] = &[
     ("ci/continuous-jobs.tsv", "cargo xtask continuous import"),
     ("ci/fuzz-crashes.tsv", "cargo xtask continuous import"),
     ("ci/mutants-survived.tsv", "cargo xtask continuous import"),
+    ("ci/mutation-scores.tsv", "cargo xtask continuous import"),
 ];
 
 /// The rule over the lists' rows.

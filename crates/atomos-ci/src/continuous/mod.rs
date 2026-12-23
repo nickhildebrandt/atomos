@@ -18,15 +18,25 @@
 //! - `cargo xtask continuous record <results> <target> <revision>
 //!   completed|failed` -- a campaign that ended, recorded in the results'
 //!   `fuzzing.tsv` ([`campaigns`]): what the fuzzing job's state is read
-//!   from.
+//!   from;
+//! - `cargo xtask continuous mutate <results> [<i>/<n>]` -- the mutation
+//!   job's step: the next part of the workspace's mutants its plan names,
+//!   run and recorded in the results' `mutation.tsv` ([`mutate`]); 0 it
+//!   tested, 5 ([`DONE`]) every crate is done at its key, 1 it could not,
+//!   or the crate's baseline failed;
+//! - `cargo xtask continuous yield <claims>` -- the mutation job's units
+//!   frozen while a gate claims the machine, thawed once none does
+//!   ([`claims`]); 0 done, 1 it could not.
 //!
 //! The import reads the results and writes only into the checkout; where
 //! they come from -- a copy of the router VM's, read over SSH -- is the
 //! schedule's, which runs the import as a job of its own.
 
 pub mod campaigns;
+pub mod claims;
 pub mod import;
 pub mod mutants;
+pub mod mutate;
 pub mod outcomes;
 pub mod programs;
 pub mod results;
@@ -52,6 +62,11 @@ use crate::tools;
 
 /// The status of an import that found something new.
 pub const FOUND: u8 = 4;
+
+/// The status of a mutation step that found every crate done at its key:
+/// its unit keeps from starting again (`RestartPreventExitStatus=5`) until
+/// the checkout it follows moves (docs/ci.md, "Mutation").
+pub const DONE: u8 = 5;
 
 /// How long the fuzz targets' build may take.
 const BUILD: Duration = Duration::from_secs(3600);
@@ -99,6 +114,16 @@ pub fn is_input_name(name: &str) -> bool {
 pub enum Command {
     /// The results directory imported into the checkout.
     Import(PathBuf),
+    /// The mutation job's next step, its results in the directory, the
+    /// share of the plan where one is named: `i` of `n`.
+    Mutate {
+        /// The results directory.
+        results: PathBuf,
+        /// The share.
+        machine: Option<(usize, usize)>,
+    },
+    /// The mutation job yielded to the claims in the directory.
+    Yield(PathBuf),
     /// A campaign recorded in the results directory.
     Record {
         /// The results directory.
@@ -117,7 +142,7 @@ pub enum Command {
 pub enum Misused {
     /// Words of no command.
     #[error(
-        "continuous takes `import <results>` or `record <results> <target> <revision> completed|failed`, not: {0}"
+        "continuous takes `import <results>`, `mutate <results> [<i>/<n>]`, `yield <claims>` or `record <results> <target> <revision> completed|failed`, not: {0}"
     )]
     Words(String),
     /// A target that is no target's name.
@@ -137,6 +162,20 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["import", results] => Ok(Command::Import(PathBuf::from(results))),
+        ["yield", claims] => Ok(Command::Yield(PathBuf::from(claims))),
+        ["mutate", results] => Ok(Command::Mutate {
+            results: PathBuf::from(results),
+            machine: None,
+        }),
+        ["mutate", results, share] => share
+            .split_once('/')
+            .and_then(|(index, count)| Some((index.parse().ok()?, count.parse().ok()?)))
+            .filter(|(index, count): &(usize, usize)| index < count)
+            .map(|machine| Command::Mutate {
+                results: PathBuf::from(results),
+                machine: Some(machine),
+            })
+            .ok_or_else(|| Misused::Words(words.join(" "))),
         ["record", results, target, revision, ended] => {
             let ended = match *ended {
                 "completed" => Ended::Completed,
@@ -196,6 +235,12 @@ pub enum Failure {
     /// The import could not be made.
     #[error("the import could not be made")]
     Import(#[from] import::Error),
+    /// The mutation job's step could not be made.
+    #[error("the mutation job's step could not be made")]
+    Mutate(#[from] mutate::Failure),
+    /// The mutation job could not yield, or go on.
+    #[error("the mutation job could not yield to the gates' claims")]
+    Yield(#[from] claims::Failure),
 }
 
 /// `cargo xtask continuous`: what the process exits with.
@@ -216,6 +261,37 @@ pub fn main(arguments: &[String]) -> ExitCode {
                 let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
                 imported(&root, &results, &cargo, &output)
             }),
+        Command::Mutate { results, machine } => std::env::current_dir()
+            .map_err(Failure::Here)
+            .and_then(|here| crate::repository::root(&here).map_err(Failure::Checkout))
+            .and_then(|root| {
+                // A signal -- its unit stopped -- is noted, not obeyed: the
+                // copies' scope, a unit beside the job's, is stopped and
+                // their directory taken away before the step ends.
+                let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
+                let cores = std::thread::available_parallelism().map_or(1, usize::from);
+                let checkout = mutate::Checkout {
+                    root: &root,
+                    environment: &[],
+                };
+                Ok(mutate::step(&checkout, &results, machine, cores)?)
+            })
+            .map(|stepped| match stepped {
+                mutate::Stepped::Ran(said) => {
+                    output.note(&said);
+                    ExitCode::SUCCESS
+                }
+                mutate::Stepped::Done(said) => {
+                    output.note(&said);
+                    ExitCode::from(DONE)
+                }
+            }),
+        Command::Yield(directory) => claims::yielded(&directory, &[])
+            .map(|said| {
+                output.note(&said);
+                ExitCode::SUCCESS
+            })
+            .map_err(Failure::from),
         Command::Record {
             results,
             target,

@@ -16,6 +16,9 @@
 //! - [`jobs`], `ci/continuous-jobs.tsv`: each job's last good run and its
 //!   newest, so that a reader of the tables can say a job that stopped
 //!   working, not merely one that found nothing;
+//! - [`scores`], `ci/mutation-scores.tsv`: each crate's mutation score
+//!   from its newest complete pass, which only ever rises -- a fall is a
+//!   find;
 //! - [`regressions`], `ci/fuzz-regressions.tsv`: each input whose
 //!   regression is a unit test, and that test -- the one of the four a
 //!   person writes; [`super::import`] writes the other three alone.
@@ -31,6 +34,7 @@
 pub mod crashes;
 pub mod jobs;
 pub mod regressions;
+pub mod scores;
 pub mod survivors;
 
 use jiff::Timestamp;
@@ -122,7 +126,7 @@ fn day(text: &str, line: usize) -> Result<Date, Misread> {
 }
 
 /// A time as the tables write it, `YYYY-MM-DDTHH:MM:SSZ`.
-fn time(text: &str, line: usize) -> Result<Timestamp, Misread> {
+pub(crate) fn time(text: &str, line: usize) -> Result<Timestamp, Misread> {
     (text.len() == 20 && text.ends_with('Z'))
         .then(|| text.parse::<Timestamp>().ok())
         .flatten()

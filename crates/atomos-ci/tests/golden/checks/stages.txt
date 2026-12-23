@@ -14,7 +14,7 @@ fuzz: fuzz_seeds skip
 lint: check_derive_order check_import_groups check_machine_figures check_temporary_exceptions
 measurements: skip
 mechanism: skip
-mutation: skip
+mutation: 
 outstanding: skip
 package: 
 readme: 

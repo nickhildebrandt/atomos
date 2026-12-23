@@ -43,9 +43,10 @@
 //!   agree ([`crate::release`], decision 0115);
 //! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
-//! - `cargo xtask continuous import <results>` and `continuous record
-//!   ...` -- the router's finds brought back ([`crate::continuous`]), with
-//!   its own exit codes;
+//! - `cargo xtask continuous import <results>`, `continuous mutate ...`
+//!   and `continuous record ...` -- the continuous jobs' finds brought
+//!   back, the mutation job's step ([`crate::continuous`]), with their own
+//!   exit codes;
 //! - `cargo xtask bench --before <checkout> --candidate <checkout> --into
 //!   <directory> ...` -- atomos's builds and tests measured, two versions
 //!   in turn ([`crate::bench`]), with the CI's exit codes;
@@ -198,6 +199,10 @@ fn usage() -> String {
          \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
          \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\
          \x20                    and a campaign recorded (0 nothing new, 4 something found)\n\
+         \x20 continuous mutate <results> [<i>/<n>]\n\
+         \x20                    the next part of every crate's mutants, by risk and by content,\n\
+         \x20                    run and recorded (0 tested, 5 nothing to do, 1 failed or its\n\
+         \x20                    baseline failed)\n\
          \x20 bench --before <checkout> --candidate <checkout> --into <directory> ...\n\
          \x20                    builds and tests measured, the version before and the candidate\n\
          \x20                    in turn (cargo xtask bench help; its exit codes are the CI's)\n\
@@ -704,6 +709,22 @@ fn planned(asked: &Asked) -> Result<(Plan, PathBuf), Error> {
     Ok((plan::plan(asked, &machine), root))
 }
 
+/// On a machine the continuous mutation job shares, the run's claim on
+/// it, held for as long as the run runs, so that the job yields (docs/ci.md,
+/// "Mutation"); a claim that cannot be written is said, and the run goes on
+/// beside the job.
+fn claimed(output: &Output) -> Option<crate::continuous::claims::Claim> {
+    crate::continuous::claims::claimed_from_environment().unwrap_or_else(|error| {
+        output.error(&format!(
+            "the run's claim on the machine could not be written in {}: {}; the continuous \
+             mutation job does not yield to it",
+            std::env::var(crate::continuous::claims::CLAIMS).unwrap_or_default(),
+            atomos_error::said(&error)
+        ));
+        None
+    })
+}
+
 /// A run of the pipeline: its status.
 fn pipeline(
     asked: &Asked,
@@ -711,6 +732,7 @@ fn pipeline(
     interrupted: &Arc<AtomicI32>,
 ) -> Result<ExitCode, Error> {
     let (plan, root) = planned(asked)?;
+    let _claim = claimed(output);
     // Every tool the planned jobs need, before any job: never a missing
     // tool found halfway through a run.
     let listed = tools::read_file(&root.join(tools::LIST))?;

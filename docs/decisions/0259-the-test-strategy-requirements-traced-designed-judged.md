@@ -618,7 +618,9 @@ its steps. Mutation testing tests the tests.
   slope. It boots on a build VM, as Q-516 has every machine booted
   there, not on the router's VM, which the brief named.
 - A survivor of critical code is the next task with a red run's priority;
-  mutation still runs in no stage.
+  mutation still runs in no stage. *Amended 2026-12-23 (D-20261223-0803):*
+  it runs in stages 2 and 3 over the core, and continuously over every
+  crate (decision 0059).
 
 ### 14. Construction before absence checks
 

@@ -3845,17 +3845,22 @@ Two rules govern them, and the second is the one that gets forgotten:
   line with another runs untested. A state that cannot occur is made
   unrepresentable, or where it stands says why it cannot; one a raw read can
   still produce is tested.
-- **A mutant of the core that survives is a missing test** (round 14).
-  `cargo-mutants` changes the core a little at a time — an operator turned
-  round, a function made to return its default — and a change the tests do not
-  notice is code they run but do not check. Mutation testing runs in none
-  of the three stages: the server given to it (§10) tries every mutant of
-  all the code, round after round, the crates changed since the last round
-  first ([decision 0059](docs/decisions/0059-the-test-strategy.md)); one
-  that survives is a task of the plan for its crate -- a test, or an entry
-  in `.cargo/mutants.toml` saying why no test can
-  tell it from the code — a boundary nothing can stand on, a change in how
-  long something takes rather than in what it does.
+- **A mutant that survives is a missing test** (round 14; decision 0059 as
+  amended 2026-12-23, the owner: "rolled out everywhere, global, 100 %").
+  `cargo-mutants` changes the code a little at a time — an operator turned
+  round, a function made to return its default — and a change the tests do
+  not notice is code they run but do not check. Stage 2 mutates the lines of
+  the core a block changed, stage 3 the whole core, and a survivor fails
+  either; the continuous job mutates every crate of the workspace, the
+  riskiest first and each again only where its content moved, on the
+  router's VM and at the least priority on every gate machine; each crate's
+  score -- its mutants caught over those caught, missed and timed out --
+  only ever rises, toward 100 % (`ci/mutation-scores.tsv`; docs/ci.md,
+  "Mutation"). A survivor is a task for its crate -- a test, or an entry in
+  `.cargo/mutants.toml` with the reasoning, above it, that proves no test
+  can tell it from the code — a boundary nothing can stand on, a change in
+  how long something takes rather than in what it does. An equivalent
+  mutant is recorded so, never waved through.
 - **Timeouts are assigned in categories**, not as one number. A unit test gets
   seconds; `dpkg` and `mksquashfs` legitimately run for minutes. A test
   without a category gets the strictest one. The categories are the
@@ -3955,8 +3960,10 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   `systemd-run --user --scope` reach it through
   `$XDG_RUNTIME_DIR/systemd/private` whatever the variables say -- so the
   acceptance and mutation stages still bound their programs' memory in a
-  scope, and hold that the bound is applied in the job's environment
-  (`user_scope_bound` in `ci/legacy.sh`) -- and the first two rules keep a
+  scope -- the acceptance stage holding that the bound is applied in the
+  job's environment (`user_scope_bound` in `ci/legacy.sh`), the mutation
+  stage's driver failing where cargo-mutants wrote no result -- and the
+  first two rules keep a
   test from it. The acceptance stage's own delegated scope, made for its
   running shell by the manager's `StartTransientUnit`, is asked by `busctl`,
   which speaks only to a bus: over the person's bus at its socket,
@@ -4201,7 +4208,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    | fault injection | what holds when the world fails | for every module (the module contract) and every I/O path |
    | performance and resources | a budget held, no regression beyond noise | for every requirement with a budget |
    | endurance | no resource grows over the long run | for every image kind: the long run of at least 36 hours of machine time (Q-266, M0.78), its slopes judged (M0.138) |
-   | mutation | the tests notice a change of the code | for all code, on the router's VM (§7) |
+   | mutation | the tests notice a change of the code | for the core's changed lines in stage 2, the core in stage 3, and all code continuously (§7) |
 
 6. **The techniques** (29119-4), and the coverage items each must
    reach:
@@ -4433,8 +4440,9 @@ a requirement in force that no test verifies, a technique a row demands
 that no test of it uses, and a decision, question or amendment that
 yields nothing unlisted -- `ci/untraced-tests.tsv`, which only shrinks,
 lists the tests not yet traced; coverage by level (M0.132) holds critical
-code to every region from llvm-cov's export; the mutation thresholds
-(M0.133) hold the router's runs to rule 11; the quarantine (M0.134) holds
+code to every region from llvm-cov's export; the mutation scores,
+which only rise (M0.220), and their thresholds (M0.133) hold the
+continuous runs to rule 11; the quarantine (M0.134) holds
 rule 15; M0.155 converts the absence checks rule 17 does not keep, and
 review holds rule 17 for new ones. The test-kinds table and
 `check_test_kinds` stay beside them. Where the gates and this section disagree, this section is the rule and
@@ -5163,7 +5171,8 @@ than after a QEMU boot, and the tiers that run each:
 | `bench` | the performance of atomos: its builds cold, warm, after an archive move and a kernel update, and `atomos test`, whole and by phase, the version before (`main`, the last release, alone) and the candidate run in turn on the build VM against the bench's own still copy of the archive, each run naming the load it shared the machine with; a scenario whose processor time is slower beyond its least change at 99 %, measured again and slower again, fails it unless `ci/bench-accepted.tsv` accepts it for this release; a scenario not compared is a skip that holds `main`, and one that waits for a row of the roadmap is said as not measured until it (`cargo xtask bench`, [docs/ci.md](docs/ci.md#the-performance-gate-bench), roadmap M15.49) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, those of its module `real_world`, as the CI's driver chooses them (`cargo xtask gating --ignored --module real_world`) -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7). What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
-| `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name -- the fuzz targets' campaigns, and the mutants | -- |
+| `mutation` | the mutants of the core (`ci/core-paths.tsv`): in the feature tier of the lines the block changed since its base, in the release tier all of them; a survivor fails it, named by its file, line, column and change (docs/ci.md, "Mutation") | feature, release |
+| `fuzz` | in no tier: the server runs it around the clock, by name -- the fuzz targets' campaigns | -- |
 
 ### The snapshots, portable jobs
 
@@ -5522,7 +5531,7 @@ stage repeats the one below it over its own scope.
 | Stage | When, and where | What |
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; under a minute the aim, three the bound its checks are chosen to keep -- a run past it is said and kept, not failed (F11), as a machine's load is no fault of the commit; compiles nothing of the product, only the CI's own driver, so a commit may hold unfinished code | `commit`, `format`, `lint` -- the repository's rules among it, the records' (§8): every number unique, every reference resolving, the decisions level with their index --, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page |
-| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`). No virtual machine, no fuzzing, no mutation |
+| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`); every mutant of the core's lines the block changed, each given its crate's tests (`mutation`). No virtual machine, no fuzzing, and no mutation beyond those lines |
 | **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
 *(Decided 2026-12-20, lands with CI-5: Q-625, question 1.)* The owner
@@ -5559,7 +5568,8 @@ Q-516 and decision 0059's split. Until then they run where the table says.
   new Azure VM, its price approved, and the laptop to be used on its own
   (the owner's words, spoken in German) -- which amends Q-516; until then
   the laptop made the releases and the nightly builds itself.)*
-- **The router's VM** runs fuzzing and mutation, in no stage (below).
+- **The router's VM** runs fuzzing, in no stage, and the continuous
+  mutation job, which the gate machines run too at idle priority (below).
 
 This settles part of decision 0059's proposal: a block's own QEMU tests
 run on the build VM before the block is handed over, never on the test
@@ -5609,33 +5619,29 @@ hears of it.
 tier -- the `effect` stage named alone -- an acceptance test leaves out
 what the release tier adds (`ATOMOS_TIER`, which the `effect` stage sets),
 the tests of ageing among them. A fuzz target runs `ATOMOS_FUZZ_SECONDS`,
-two minutes unless named. The `mutation` stage's scope is
-`ATOMOS_MUTATION_SCOPE`: `changed` in the release tier, against
-`ATOMOS_MUTATION_BASE` (`main`, which every release moves); `core` where the
-stage is named alone, under two hours four at a time
-([measurement 0062](docs/measurements/0062-mutants-of-the-core.md)); `all`,
-every file of the workspace. `ATOMOS_MUTATION_SHARDS` splits a run into that
-many parts, a part a run by the day of the week, `ATOMOS_MUTATION_SHARD` names
-the part and `ATOMOS_MUTATION_JOBS` how many at once; `ATOMOS_MUTATION_AGAIN=1`
-tries only what the last run did not catch, for whoever wrote the tests for
-it. Its mutants run in a scope of the user's own, bounded to 24 GiB of memory
-(`ATOMOS_MUTATION_MEMORY`) and stopped with everything in it when the run is
-done: a mutant can make a loop that never ends, and a test a mutant hung can
-leave a sandbox behind. The split into stages exists because booting QEMU
+two minutes unless named. The `mutation` stage mutates the core's lines the
+block changed in the feature tier -- since the affected stage's base -- and
+the whole core in the release tier, the driver's own job
+(`atomos_ci::mutation`; docs/ci.md, "Mutation"); its mutants run in a scope
+of the person's own, 6 GiB of memory a copy, and stopped with everything in
+it when the run is done: a mutant can make a loop that never ends, and a
+test a mutant hung can leave a sandbox behind. The split into stages exists because booting QEMU
 images for every commit or every block is slow enough that it stops being
 run, and a check nobody runs is a check that does not exist. §11a ranks that friction second
 for a reason.
 
-**Fuzzing and mutation: the server, around the clock.** Neither runs in
-any of the three stages, not even briefly: what the gates run of the fuzz
-targets is the `replay` stage, their build and their corpora as ordinary
-regression tests. A virtual machine of the owner's
-(the router's, Q-327) runs both for good -- it is permanent, not a
-development aid: each fuzz target in campaigns of hours with its corpus
-carried forward, rebuilt at a new state of `develop`, the changed crates
-first (`cargo xtask ci fuzz` with a long `ATOMOS_FUZZ_SECONDS`); and the
-mutants of all the code, round after round (`cargo xtask ci mutation` with
-`ATOMOS_MUTATION_SCOPE=all`). Its results are mirrored back and shown in
+**Fuzzing: the server, around the clock; mutation everywhere.** Fuzzing
+runs in none of the three stages, not even briefly: what the gates run of
+the fuzz targets is the `replay` stage, their build and their corpora as
+ordinary regression tests. A virtual machine of the owner's (the router's,
+Q-327) fuzzes for good -- it is permanent, not a development aid: each fuzz
+target in campaigns of hours with its corpus carried forward, rebuilt at a
+new state of `develop`, the changed crates first (`cargo xtask ci fuzz`
+with a long `ATOMOS_FUZZ_SECONDS`). Mutation runs in stages 2 and 3 over the
+core, and, since 2026-12-23 (decision 0059 as amended), over every crate
+continuously -- the scheduled job `mutation`, `cargo xtask continuous
+mutate`, on the router's VM and on every gate machine at the least
+priority it has. Its results are mirrored back and shown in
 the dashboard, and a new find counts as loudly as a red test: a new input
 joins its corpus, a crash becomes a regression test kept for good and the
 next task, a surviving mutant a task of its crate. One task brings them
@@ -5649,8 +5655,9 @@ escaped, named in `ci/fuzz-regressions.tsv` -- takes the router's new
 inputs that add coverage over the committed corpus and run within the
 seed's budget the `fuzz` stage measures, and writes the survivors
 (`ci/mutants-survived.tsv`: a mutation the table did not list is a find,
-each row a task, and no count of them a figure) and each job's last good
-run (`ci/continuous-jobs.tsv`). Those tables are the interface the finds
+each row a task, and no count of them a figure), each crate's mutation
+score, which only ever rises (`ci/mutation-scores.tsv`), and each job's
+last good run (`ci/continuous-jobs.tsv`). Those tables are the interface the finds
 are read by; a job whose last good run is old has stopped, whatever it
 found.
 

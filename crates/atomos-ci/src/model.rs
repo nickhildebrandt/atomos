@@ -111,7 +111,10 @@ pub enum Stage {
     /// The measurements that ask services outside the host (§5d rule 33),
     /// run and recorded, and never failing the tier.
     Measurements,
-    /// The mutants, by the router's VM.
+    /// The mutants of what a run holds (decision 0059 as amended
+    /// 2026-12-23): of the core's lines a block changed in stage 2, of the
+    /// whole core in stage 3 ([`crate::mutation`]); the continuous job
+    /// takes every crate's, a part at a time.
     Mutation,
 }
 
@@ -174,9 +177,10 @@ impl Stage {
         }
     }
 
-    /// The tiers that run the stage: none for the fuzz targets' campaigns
-    /// and the mutants, which the router's VM runs by name around the
-    /// clock; the gates replay the fuzz targets' corpora instead.
+    /// The tiers that run the stage: none for the fuzz targets' campaigns,
+    /// which the router's VM runs by name around the clock -- the gates
+    /// replay the fuzz targets' corpora instead; the mutants in stages 2
+    /// and 3 (decision 0059 as amended 2026-12-23).
     #[must_use]
     pub fn tiers(self) -> &'static [Tier] {
         match self {
@@ -187,9 +191,12 @@ impl Stage {
             | Self::Deps
             | Self::Secrets
             | Self::Docs => &[Tier::Commit, Tier::Feature, Tier::Release],
-            Self::Contract | Self::Clippy | Self::Docbuild | Self::Replay | Self::Coverage => {
-                &[Tier::Feature, Tier::Release]
-            }
+            Self::Contract
+            | Self::Clippy
+            | Self::Docbuild
+            | Self::Replay
+            | Self::Coverage
+            | Self::Mutation => &[Tier::Feature, Tier::Release],
             Self::Affected => &[Tier::Feature],
             Self::Mechanism
             | Self::Flakes
@@ -199,7 +206,7 @@ impl Stage {
             | Self::Bench
             | Self::Outstanding
             | Self::Measurements => &[Tier::Release],
-            Self::Fuzz | Self::Mutation => &[],
+            Self::Fuzz => &[],
         }
     }
 
@@ -310,17 +317,21 @@ mod tests {
             in_tier(Tier::Feature),
             [
                 "commit", "format", "lint", "unsafe", "deps", "secrets", "docs", "contract",
-                "clippy", "docbuild", "replay", "affected", "coverage"
+                "clippy", "docbuild", "replay", "affected", "coverage", "mutation"
             ]
         );
-        assert_eq!(in_tier(Tier::Release).len(), 20);
+        assert_eq!(in_tier(Tier::Release).len(), 21);
         // The corpora are replayed in stages 2 and 3, and fuzzed in none.
         assert_eq!(Stage::Replay.tiers(), [Tier::Feature, Tier::Release]);
         assert!(Stage::Flakes.runs_in(Tier::Release) && !Stage::Flakes.runs_in(Tier::Feature));
         // The measurements ask the world outside the host: stage 3's alone,
         // and never a lower tier's gate (§5d rule 33).
         assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);
-        assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
+        // Fuzzed in no stage; the mutants of a block's change in stage 2
+        // and of the whole core in stage 3 (decision 0059 as amended
+        // 2026-12-23).
+        assert_eq!(Stage::Fuzz.tiers(), []);
+        assert_eq!(Stage::Mutation.tiers(), [Tier::Feature, Tier::Release]);
         assert!(!Stage::Docs.compiles() && Stage::Clippy.compiles() && Stage::Fuzz.compiles());
         assert!(Stage::Replay.compiles());
     }
@@ -346,7 +357,8 @@ mod tests {
         assert_eq!(kept_under(None, &stage_two), Some(Tier::Feature));
         assert_eq!(kept_under(None, &[Stage::Effect]), Some(Tier::Release));
         assert_eq!(kept_under(None, &[Stage::Affected, Stage::Effect]), None);
-        assert_eq!(kept_under(None, &[Stage::Mutation]), None);
+        assert_eq!(kept_under(None, &[Stage::Fuzz]), None);
+        assert_eq!(kept_under(None, &[Stage::Mutation]), Some(Tier::Feature));
         assert_eq!(kept_word(None), "none");
         assert_eq!(kept_word(Some(Tier::Feature)), "feature");
     }

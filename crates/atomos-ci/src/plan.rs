@@ -96,6 +96,10 @@ pub enum Work {
     /// the one committed, byte for byte, by the driver itself
     /// ([`crate::binding`]).
     Binding,
+    /// The mutants of what the tier holds -- the core's lines a block
+    /// changed, or the whole core -- each given its crate's tests, by the
+    /// driver itself ([`crate::mutation`]).
+    Mutation,
 }
 
 /// What a job needs of the machine while it runs.
@@ -183,6 +187,10 @@ impl Job {
             Work::Deps(job) => job.does().to_owned(),
             Work::Binding => "atomos-openssl's binding generated again and compared byte for \
                               byte, in the driver"
+                .to_owned(),
+            Work::Mutation => "cargo mutants over the core -- its lines the block changed in \
+                               stage 2, all of it in stage 3 -- each mutant given its crate's \
+                               tests, in the driver"
                 .to_owned(),
         }
     }
@@ -299,10 +307,8 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // flakes stage runs a quarter of the processors' test programs at
         // once, each with its threads, the machine loaded by the others
         // (stage_flakes), as the hunt ran them; fuzzing
-        // and the mutants take what they are given, each building in its
-        // own directory: the fuzz workspace's, instrumented by AFL
-        // (stage_fuzz), and the copies cargo-mutants makes under its TMPDIR
-        // (stage_mutation).
+        // takes what it is given, building in its own directory, the fuzz
+        // workspace's, instrumented by AFL (stage_fuzz).
         //
         // The bench's measurement takes the machine alone, as far as the
         // run is concerned: no job of its own beside it to move its times.
@@ -315,10 +321,20 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             build: Some("fuzz/target-afl"),
             ..whole
         },
-        Stage::Mutation => Need {
-            build: Some("target/mutants-tmp"),
-            ..whole
-        },
+        // The mutants: a copy of the checkout for each three cores, eight
+        // at most, each its own build directory under /var/tmp, never a
+        // build directory of the run's; their memory bounded by the scope
+        // they run in (crate::mutation). Their tests are tests, run one
+        // job at a time.
+        Stage::Mutation => {
+            let copies = crate::mutation::copies(machine.cores);
+            Need {
+                cores: (copies * crate::mutation::CORES_PER_COPY).min(machine.cores),
+                memory: crate::mutation::MEMORY_PER_COPY * GIB * copies as u64,
+                tests: true,
+                build: None,
+            }
+        }
     }
 }
 
@@ -423,6 +439,13 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        // The driver's alone (decision 0200): the mutants of the core's
+        // lines the block changed in stage 2, of the whole core in stage 3.
+        Stage::Mutation => vec![job(
+            "mutants",
+            Work::Mutation,
+            need_of(stage, tier, machine),
+        )],
         _ => vec![job(
             "legacy",
             Work::Legacy { arguments },
@@ -906,7 +929,9 @@ mod tests {
         assert_eq!(build(Stage::Coverage), Some("target/llvm-cov-target"));
         assert_eq!(build(Stage::Replay), Some("fuzz/target"));
         assert_eq!(build(Stage::Fuzz), Some("fuzz/target-afl"));
-        assert_eq!(build(Stage::Mutation), Some("target/mutants-tmp"));
+        // The mutants' copies, each its own under /var/tmp: no directory
+        // of the run's is held.
+        assert_eq!(build(Stage::Mutation), None, "copies of their own");
         // Nothing compiled here.
         for stage in Stage::ALL.into_iter().filter(|stage| !stage.compiles()) {
             assert_eq!(build(stage), None, "{stage}");
