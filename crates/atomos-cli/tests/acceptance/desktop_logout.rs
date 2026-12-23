@@ -506,17 +506,11 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
         .lines()
         .filter_map(|line| line.split_once("]: ").map(|(_, said)| said))
         .collect();
-    // logind's scope sends SIGTERM and SIGHUP together; the compositor
-    // reads them by their numbers, SIGHUP first, and stops on either.
-    let mut asked: Vec<&str> = lines
-        .iter()
-        .copied()
-        .take_while(|line| line.starts_with("stopping, as "))
-        .collect();
-    asked.sort_unstable();
+    // logind's scope is sent SIGTERM and SIGHUP, and the compositor says
+    // each it reads, once, wherever it stands among its lines (`asked`).
     assert_eq!(
-        asked,
-        ["stopping, as SIGHUP asked", "stopping, as SIGTERM asked"],
+        asked(&lines),
+        [STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM],
         "the compositor did not say it was asked to stop:\n{compositor}"
     );
     assert!(
@@ -592,6 +586,30 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
 /// and frames.
 const CONCEALED: &str = "the content was concealed over ";
 
+/// What the compositor says as logind's SIGHUP asks it to stop.
+const STOPPING_AT_SIGHUP: &str = "stopping, as SIGHUP asked";
+
+/// What the compositor says as logind's SIGTERM asks it to stop.
+const STOPPING_AT_SIGTERM: &str = "stopping, as SIGTERM asked";
+
+/// What the compositor said of being asked to stop, among its `lines`,
+/// sorted: every line of it, wherever it stands. The two signals need not
+/// come together: systemd sends the scope's processes SIGTERM and then
+/// SIGHUP, each a signal of its own, and the compositor may read the first
+/// before the second is sent -- and, asked, begin concealing, which on a
+/// slow screen draws a whole frame before it reads its signals again. So
+/// a line of the concealing may stand between them. A signal said twice,
+/// or one not said, stays a failure of the comparison with both once.
+fn asked<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+    let mut asked: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|line| line.starts_with("stopping, as "))
+        .collect();
+    asked.sort_unstable();
+    asked
+}
+
 /// Whether `concealed`, what the compositor said after [`CONCEALED`], is a
 /// fade through the passage: its 200 ms or more, in two frames or more --
 /// its start and its end.
@@ -652,6 +670,33 @@ fn it_left_nothing(first: &Session, said: &Readout) {
         [(Some("systemd-logind"), Some("y"))],
         "the card is not the session in front's alone:\n{card}"
     );
+}
+
+#[test]
+fn the_signals_that_stop_the_compositor_are_read_wherever_they_stand() {
+    // Both together, SIGHUP first, as they are read where both are pending.
+    let together = [
+        STOPPING_AT_SIGHUP,
+        STOPPING_AT_SIGTERM,
+        "the content was concealed over 200 ms in 3 frames",
+    ];
+    assert_eq!(asked(&together), [STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM]);
+    // A run on a VM (2026-12-23): SIGTERM read alone, the concealing drawn
+    // at once in a slow frame, SIGHUP read after it.
+    let apart = [
+        STOPPING_AT_SIGTERM,
+        "the content is concealed at once: a frame of the whole screen takes 438 ms to draw, \
+         longer than the passage's 200 ms",
+        "the content was concealed over 0 ms in 1 frames",
+        STOPPING_AT_SIGHUP,
+        "the handover frame is left on the screen for its next holder",
+    ];
+    assert_eq!(asked(&apart), [STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM]);
+    // One alone, or one twice: not both once.
+    let alone = [STOPPING_AT_SIGTERM, "its 10 client(s) left within 160 ms"];
+    assert_ne!(asked(&alone), [STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM]);
+    let twice = [STOPPING_AT_SIGTERM, STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM];
+    assert_ne!(asked(&twice), [STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM]);
 }
 
 #[test]
