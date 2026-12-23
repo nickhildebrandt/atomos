@@ -152,6 +152,23 @@ pub struct Project {
     /// where written ([`crate::schema::removed::ProjectFirewall`]).
     #[serde(default)]
     pub firewall: crate::schema::removed::Removed<crate::schema::removed::ProjectFirewall>,
+    /// What the project runs in its cluster (roadmap M5.87): each workload,
+    /// referring by name to the entries that keep its data.
+    #[serde(default)]
+    pub workloads: Vec<crate::schema::workloads::Workload>,
+    /// The database clusters, each with its databases: entries of their
+    /// own, created by their lines and by nothing else.
+    #[serde(default)]
+    pub database_clusters: Vec<crate::schema::database_clusters::DatabaseCluster>,
+    /// The key-value stores.
+    #[serde(default)]
+    pub key_value_stores: Vec<crate::schema::key_value_stores::KeyValueStore>,
+    /// The buckets of object storage.
+    #[serde(default)]
+    pub buckets: Vec<crate::schema::buckets::Bucket>,
+    /// The volumes.
+    #[serde(default)]
+    pub volumes: Vec<crate::schema::volumes::Volume>,
     /// The file's last line: where a choice it does not write is to be
     /// added, said by its refusal. Never in the file.
     #[serde(skip)]
@@ -571,6 +588,14 @@ pub fn read(path: &str, source: &str) -> Result<Project, Error> {
         .map(|network| network.name.value.clone())
         .collect();
     project.machines = pair::expanded(path, std::mem::take(&mut project.machines), &networks)?;
+    // The workloads and their entries, against the machines as everything
+    // after reads them: a pair's two members by their own names. Which
+    // machine provides a network is its file's to say, and asked again
+    // where the files are read ([`crate::choices::settle`]).
+    crate::workload::Platform::of(
+        &crate::workload::Context::of(&project, &[]),
+        &[crate::workload::Declared::by_the_project(&project, path)],
+    )?;
     Ok(project)
 }
 

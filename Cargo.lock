@@ -484,6 +484,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
+ "atomos-oci",
  "atomos-password-policy",
  "atomos-secret",
  "atomos-syscall",

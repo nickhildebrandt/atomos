@@ -67,6 +67,14 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
         let machine = project::machine(&display, &source)?;
         machines.push((entry, display, machine));
     }
+    // What the project's own lines raise -- its workloads' and entries' --
+    // held and answered as `validate` holds and answers them, its machines'
+    // files read as `validate` reads them.
+    let files: Vec<_> = machines
+        .iter()
+        .map(|(entry, display, machine)| (*entry, display.as_str(), machine))
+        .collect();
+    let platform = atomos_config::workload::shown::of(&read, shown, &files)?;
     // What the fixture writes: not the admission's own acknowledgement of
     // its one administrator, which the tests' bench adds whatever its
     // machines weigh.
@@ -101,6 +109,19 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
             &config, &raised,
         ));
     }
+    let (of_the_project, answered_here) =
+        atomos_config::warnings::said_of_the_project(&written, platform.findings);
+    answered.extend(answered_here);
+    findings.extend(
+        of_the_project
+            .into_iter()
+            .filter(atomos_config::warnings::stops)
+            .map(|said| atomos_config::warnings::Stopped {
+                path: shown.to_owned(),
+                warning: said.warning,
+                in_the_project: true,
+            }),
+    );
     findings.extend(
         atomos_config::warnings::unanswered_by_the_project(shown, &written, &answered)
             .into_iter()

@@ -31,6 +31,10 @@ atomos-hardware = { workspace = true }
 # (decision 0086), which the attachments are derived as: a leaf of the
 # target's that reaches nothing of the build.
 atomos-ingress = { workspace = true }
+# An image's reference read by its one reader, which a workload's `image` is
+# held to (roadmap M5.87): pinned by its digest, for every workload whoever
+# declares it.
+atomos-oci = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }

@@ -54,7 +54,9 @@ every rule below serves:
   there are -- its `name`, `file`, `site` and `instances` -- is its entry in
   the project file; what it is and what it does is its own file; the
   project's nouns -- sites, networks, links, administrators,
-  tests between machines -- are the project file's. Nothing is said in both.
+  tests between machines, the workloads and the entries that keep their
+  data (database clusters, key-value stores, buckets, volumes) -- are the
+  project file's. Nothing is said in both.
 - **A machine's file is named after the machine**, `<name>.atomos.yaml`,
   and its entry writes no `file` where it is.
 - A file is YAML, atomos's subset of YAML 1.2 (decision 0126), read by
@@ -605,6 +607,13 @@ involves.
 | `url` | Where something is, as a URL with its scheme: a kiosk's page | `to`, `address` |
 | `reachable` | The ports that answer, in a test | `exposed` |
 | `size` | How much room something may take at most: the project's cache's | `max_size`, `limit` |
+| `memory` | The memory something is granted: a database cluster's instance's, a key-value store's maxmemory, one copy of a workload's | `ram`, `max_memory`, `resources` |
+| `replicas` | How many identical copies of a workload run (Kubernetes' word) | `copies`, `scale`, `count` |
+| `evicting` | Whether a key-value store drops the least recently used key when full -- a cache -- or keeps every key and persists | `persistent`, `eviction`, `mode` |
+| `backed_up` | Whether what an entry keeps is backed up: the standard, written only `false` | `no_backup`, `ephemeral`, `skip_backup` |
+| `mounts`, `volume`, `path` | A volume a workload mounts, by its name, at a path of its container (POSIX's and Kubernetes' words) | `mount_path`, `volume_mounts` |
+| `uses` | Another workload a workload calls | `depends_on`, `calls`, `needs` |
+| `restore` | Whether two workloads that keep data come back to one instant when one is restored: `together` or `apart` | `consistency`, `group` |
 | `file_cache` | The share of memory the file cache may take of what is left once what the machine runs has its share: ZFS's adaptive replacement cache, on a machine with a pool | `arc`, `zfs_arc`, `cache` |
 | `proprietary` | Whether the project's images take what is not free -- processor microcode, non-free firmware, codecs under patent pools -- one consent for all of it (Q-521) | `non_free`, `unfree`, `third_party`, `codecs`, `firmware` |
 | `capacity` | The room a disk the installer writes offers, sparse until written: a virtual machine's pool's partition -- an extent, not a bound | `size`, `disk_size` |

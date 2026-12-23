@@ -1909,7 +1909,9 @@ check_dependency_direction() {
         # `brake` block is read into (decision 0097).
         # And the YAML every file of a project is written in, read by
         # atomos's own reader (decision 0126): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
+        # And an image's reference, read by its one reader, which every
+        # workload's `image` is held to, pinned by its digest (roadmap M5.87).
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-oci"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record

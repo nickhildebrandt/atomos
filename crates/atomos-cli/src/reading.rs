@@ -182,6 +182,20 @@ pub(crate) struct Located {
     /// it, and none where they are a part: what none of the machines raises
     /// can be said of all of them alone.
     pub(crate) acknowledged: Acknowledged,
+    /// The project read, where the places are every machine of it: what its
+    /// workloads and their entries derive is said of the project, not of a
+    /// machine, once its machines are read ([`platform`]).
+    pub(crate) project: Option<ProjectRead>,
+}
+
+/// A project's file, read.
+pub(crate) struct ProjectRead {
+    /// The file.
+    file: PathBuf,
+    /// The file, as the command names it.
+    display: String,
+    /// What it says.
+    read: atomos_config::project::Project,
 }
 
 /// The project's acknowledgements, and the file they are written in.
@@ -194,12 +208,37 @@ pub(crate) struct Acknowledged {
 }
 
 impl Located {
+    /// Every machine of the project `file`, shown as `display`, read as
+    /// `read`: with its acknowledgements and the project.
+    fn every(
+        places: Vec<Place>,
+        reminders: Vec<Warning>,
+        file: PathBuf,
+        display: String,
+        read: atomos_config::project::Project,
+    ) -> Self {
+        Self {
+            places,
+            reminders,
+            acknowledged: Acknowledged {
+                file: display.clone(),
+                acknowledge: read.acknowledge.clone(),
+            },
+            project: Some(ProjectRead {
+                file,
+                display,
+                read,
+            }),
+        }
+    }
+
     /// A file that is no project's machine: an image, or atomos's own.
     fn alone(place: Place) -> Self {
         Self {
             places: vec![place],
             reminders: Vec::new(),
             acknowledged: Acknowledged::default(),
+            project: None,
         }
     }
 }
@@ -309,18 +348,12 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
              are {}",
             listed(atomos_config::project::Entry::file)
         ),
-        Only::Every => Ok(Located {
-            places: machines,
-            reminders,
-            acknowledged: Acknowledged {
-                file: display,
-                acknowledge: read.acknowledge,
-            },
-        }),
+        Only::Every => Ok(Located::every(machines, reminders, project, display, read)),
         Only::Called(_) | Only::DescribedIn(_) => Ok(Located {
             places: machines,
             reminders,
             acknowledged: Acknowledged::default(),
+            project: None,
         }),
     }
 }
@@ -477,6 +510,28 @@ pub(crate) fn every_machine(
     let source = hand_written(project)?;
     let (_, rendered) = resolved(project, &project_display, &source)?;
     let read = atomos_config::project::read(&project_display, &rendered)?;
+    let machines = machine_files(project, &read)?;
+    // Every one, though one is asked for: what a machine is told of the
+    // others is part of it.
+    let assembled = atomos_config::project::assemble_every(&read, &project_display, machines)?;
+    Ok(assembled
+        .into_iter()
+        .map(|(entry, _, config)| (entry.name.value.clone(), config))
+        .collect())
+}
+
+/// Every machine's file of the project `project`, read as `read`: each
+/// machine's entry, its file's path as it is said, and the file read.
+fn machine_files<'p>(
+    project: &Path,
+    read: &'p atomos_config::project::Project,
+) -> Result<
+    Vec<(
+        &'p atomos_config::project::Entry,
+        String,
+        atomos_config::project::MachineFile,
+    )>,
+> {
     let directory = crate::directory_of(project);
     let mut machines = Vec::with_capacity(read.machines.len());
     for entry in &read.machines {
@@ -487,13 +542,33 @@ pub(crate) fn every_machine(
         let machine = atomos_config::project::machine(&display, &rendered)?;
         machines.push((entry, display, machine));
     }
-    // Every one, though one is asked for: what a machine is told of the
-    // others is part of it.
-    let assembled = atomos_config::project::assemble_every(&read, &project_display, machines)?;
-    Ok(assembled
-        .into_iter()
-        .map(|(entry, _, config)| (entry.name.value.clone(), config))
-        .collect())
+    Ok(machines)
+}
+
+/// What the project's workloads and their entries derive, and what their
+/// lines raise (roadmap M5.87), its machines' files read: which of them
+/// provides a network, and so holds no workload's data, is the file's to
+/// say.
+///
+/// # Errors
+///
+/// A machine's file that does not read; a workload's placement on a
+/// machine that provides a network.
+pub(crate) fn platform(project: &ProjectRead) -> Result<atomos_config::workload::shown::Shown> {
+    let files = machine_files(&project.file, &project.read)?;
+    let read: Vec<(
+        &atomos_config::project::Entry,
+        &str,
+        &atomos_config::project::MachineFile,
+    )> = files
+        .iter()
+        .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
+        .collect();
+    Ok(atomos_config::workload::shown::of(
+        &project.read,
+        &project.display,
+        &read,
+    )?)
 }
 
 /// The entries of the project's vault `vault` that no machine of the project

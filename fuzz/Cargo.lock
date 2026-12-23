@@ -170,6 +170,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-hardware",
  "atomos-ingress",
+ "atomos-oci",
  "atomos-password-policy",
  "atomos-secret",
  "atomos-syscall",
