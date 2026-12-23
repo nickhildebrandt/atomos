@@ -112,7 +112,10 @@ network-attached storage alone is not broken.
 **The memory's check runs under the baseline, granted nothing**: a user of
 the moment, no network, nothing writable; the counts are anybody's to read.
 Its timer is `daily` with an hour's spread, `Persistent=yes` as the scrub's
-is ([Q-293](../QUESTIONS.md#settled)).
+is ([Q-293](../QUESTIONS.md#settled)): a check missed while the machine was
+off is made up once at its next start where a pool keeps the timers'
+records (roadmap M24.61); on a machine without a pool the record is in
+memory and the check waits for its next moment, as the build says.
 A machine with no memory controller EDAC knows -- a virtual one -- has
 nothing to count, and passes.
 

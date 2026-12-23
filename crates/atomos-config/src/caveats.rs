@@ -213,10 +213,12 @@ pub fn derive(config: &Config) -> Vec<Warning> {
 
 /// What the machine's services keep, on a machine with no pool to keep it
 /// on (decision 0094): in memory, by design, and lost at every start -- a
-/// lease another client is handed, a threat feed's zone no longer refused:
-/// each place the machine requires is one whose loss leaves somebody
-/// unprotected. The clock's saved time, which no start requires, is no
-/// such loss (`state::Reach::Optional`).
+/// lease another client is handed, a threat feed's zone no longer refused.
+/// Warned of where a place a pool is declared for is among them
+/// ([`Config::keeps_holding_state`]), naming every place the machine
+/// requires lost -- the timers' records too, whose loss alone costs upkeep
+/// and is said as a decision. The clock's saved time, which no start
+/// requires, it does not name (`state::Reach::Optional`).
 fn state_in_memory(config: &Config) -> Option<Warning> {
     if !config.pools.is_empty() {
         return None;
@@ -226,9 +228,16 @@ fn state_in_memory(config: &Config) -> Option<Warning> {
         .iter()
         .map(|place| format!("{} ({})", place.holds, place.lost))
         .collect();
-    let mut held: Vec<&str> = places.iter().map(|place| place.holds).collect();
+    // What an acknowledgement answers: the places that hold the build, so
+    // that a place of upkeep added to the model asks no acknowledgement
+    // again.
+    let mut held: Vec<&str> = places
+        .iter()
+        .filter(|place| place.loss == crate::state::Loss::Holding)
+        .map(|place| place.holds)
+        .collect();
     held.sort_unstable();
-    (!lost.is_empty()).then(|| {
+    config.keeps_holding_state().then(|| {
         Warning::held(
             &warnings::STATE_IN_MEMORY,
             format!("in memory: {}", held.join(", ")),
@@ -862,6 +871,8 @@ mod tests {
             "Kea's leases (every lease Kea handed out",
             "; the threat feeds' zones and lists and what the fetcher knows of each (every \
              threat feed's zone and list",
+            "; the timers' records (when each timer last fired, so that a run missed while \
+             the machine was off or restarting is not made up",
         ] {
             assert!(lost[0].contains(told), "{told}: {}", lost[0]);
         }
@@ -870,10 +881,17 @@ mod tests {
              path: /srv\n"
         );
         assert_eq!(said(&pooled), Vec::<String>::new());
+        // A machine whose only place is the timers' records: its upkeep
+        // behind, said as a decision, and no build held for it.
         let alone = crate::recommended::on("domain: home.arpa\n", "target: vm\n").expect("parses");
-        // Its clock's saved time alone, which leaves nobody unprotected.
-        assert_eq!(alone.state_places(), [&crate::state::CLOCK]);
-        assert_eq!(alone.required_places(), Vec::<&crate::state::Place>::new());
+        // Its clock's saved time and its timers' records, which leave
+        // nobody unprotected.
+        assert_eq!(
+            alone.state_places(),
+            [&crate::state::CLOCK, &crate::state::TIMERS]
+        );
+        assert!(!alone.keeps_holding_state());
+        assert_eq!(super::state_in_memory(&alone), None);
         assert!(
             super::derive(&alone)
                 .iter()
