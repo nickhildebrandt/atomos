@@ -297,9 +297,10 @@ pub enum Error {
         /// Why.
         why: workspace::Unread,
     },
-    /// The workspace's `rust-toolchain.toml` names no release.
+    /// The workspace's `rust-toolchain.toml` names no release, or says
+    /// more than the one reader of the pin reads.
     #[error("rust-toolchain.toml: {0}")]
-    Named(toolchain::Malformed),
+    Named(atomos_toolchain_file::Malformed),
     /// The workspace's `Cargo.lock` does not read.
     #[error("Cargo.lock: {0}")]
     Locked(vendored::Malformed),
@@ -544,8 +545,8 @@ fn read(
     not_as_root(root)?;
     let at = inputs.workspace;
     let workspace = workspace::of(at, inputs.revision, inputs.uncommitted)?;
-    let version =
-        toolchain::named(workspace.text(at, "rust-toolchain.toml")?).map_err(Error::Named)?;
+    let version = atomos_toolchain_file::read(workspace.text(at, "rust-toolchain.toml")?)
+        .map_err(Error::Named)?;
     let locked = vendored::read(workspace.text(at, "Cargo.lock")?).map_err(Error::Locked)?;
     // Held to the baseline, which the compile builds for (decision 0301).
     let settings = atomos_cargo_configuration::read(
@@ -1550,7 +1551,7 @@ mod tests {
         );
         assert!(matches!(
             refused(at, Mode::Kept, &Ready(true)),
-            Error::Named(super::toolchain::Malformed::Unversioned(_))
+            Error::Named(atomos_toolchain_file::Malformed::Unreleased { .. })
         ));
         workspace(
             at,

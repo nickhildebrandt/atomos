@@ -74,8 +74,20 @@ below follows from that:
 
 **Enforcement:** CI reads `rust-toolchain.toml`, fails if the channel is not a
 concrete stable version, and fails if that version is behind the current stable
-release. The `contract` stage also fails on any `#![feature(...)]` attribute
-anywhere in the tree.
+release. The file says what the repository uses and nothing else: the one
+reader of the pin (`atomos-toolchain-file`) reads `[toolchain]` with its
+`channel`, `components`, `targets` and `profile`, each in the one spelling
+the repository writes, and refuses every other line -- a `path`, under which
+rustup's proxies run a directory's programs as the toolchain, a channel
+that names a custom toolchain, a key rustup learns later. It is the one
+toolchain file: no `rust-toolchain`, and none below the root, which rustup
+would take before it. The `deps` stage holds the index's pin to it before
+any job starts a program, and runs every job's cargo under the release it
+names (`RUSTUP_TOOLCHAIN`, never installed on the way), over whatever
+toolchain started the driver; the image programs' build reads the release
+with it. The
+`contract` stage also fails on any `#![feature(...)]` attribute anywhere in
+the tree.
 
 ### The build machine
 
@@ -1001,7 +1013,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
@@ -1053,6 +1065,7 @@ can test.
 | `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus |
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
+| `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1640,6 +1653,14 @@ inherited from the workspace, each by the crate it is:
   holds the file to (decision 0301) is handed to it by `atomos-engine`,
   never linked: `atomos-hardware` is a dev-dependency alone, which its
   tests hold the reader to.
+- `atomos-toolchain-file` depends on `atomos-cargo-configuration` alone,
+  whose reading of TOML's basic string and of an array of them it takes:
+  the one reader of the toolchain's pin, an allow-list of what the
+  repository's says, by which `atomos-ci`'s deps stage holds the index's
+  pin before any job starts a program rustup chooses by it, and
+  `atomos-engine` reads the release the image programs' toolchain is
+  fetched as -- a leaf, so that both may link it and the driver still
+  links nothing of the product.
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), and on `atomos-error`, the form it says why it stops a
@@ -1676,7 +1697,8 @@ inherited from the workspace, each by the crate it is:
   and says its last word, on `atomos-syscall-process`, whose signals
   it notes and sends and whose children it reaps, on
   `atomos-cargo-configuration`, by which its deps stage reads every
-  configuration of Cargo's, on `atomos-frametrace`,
+  configuration of Cargo's, on `atomos-toolchain-file`, by which it reads
+  the toolchain's pin, on `atomos-frametrace`,
   the desktop's fluidity harness, whose commands its `frametrace` task
   gives their grammar (decision 0225), on `atomos-cargo`, whose reader
   of a lock a fold's merge of one reads each side with and whose writer of
@@ -2473,9 +2495,18 @@ fail a derive list out of rule 24's order and an import out of rule 25's
 groups, read from the syntax tree of every Rust file the index holds, and
 `cargo xtask ci --fix` mends what they find, then runs `cargo fmt`: rustfmt
 leaves a derive list as written, and its `group_imports` is unstable, which
-§2 rules out. A Rust file that is a symbolic link the fix names and writes
-through nowhere, and while one is there it starts no rustfmt, which follows
-a linked module to whatever it points at.
+§2 rules out. Before it writes a file or starts rustfmt, the fix looks at
+every symbolic link of the working tree where its Rust is, whatever its
+name and whether Git tracks it, ignores it or neither -- everything beneath
+the crates and the fuzz targets, as the file system holds it, and each
+directory above them -- and each is the `unsafe` rule's finding
+(`atomos_conformance::linked_sources`, the rule's own function): the fix
+names it and ends in 1, writing nothing and starting no rustfmt, which
+follows a linked module, a linked directory of them or a `#[path]` to
+whatever they point at. It reads every file before it writes one, and
+opens each beneath the repository's root through no link, to read it and
+again to write it (`atomos_syscall_process::fs::openat2`,
+`RESOLVE_BENEATH` and `RESOLVE_NO_SYMLINKS`).
 
 ### Tests
 
@@ -3133,8 +3164,11 @@ reads beneath the root to the keys the repository uses, by the one reader
 of Cargo's configuration (`atomos-cargo-configuration`, an allow-list: a
 `paths` override, a `[source]` replacement, an `include` of another file
 and any key Cargo learns later are refused, and Cargo is not asked what it
-resolves under one); and fails a package of either lock built from a
-path that is not a member of the workspace under `crates/` -- or the fuzz
+resolves under one); holds the toolchain's pin, which names the release
+every job of the stage runs cargo under, to the one reader of the pin
+(`atomos-toolchain-file`, §2), no job starting a program while it is
+refused or missing or another toolchain file stands in the tree; and
+fails a package of either lock built from a path that is not a member of the workspace under `crates/` -- or the fuzz
 targets' own package: Cargo makes any path dependency inside the
 workspace's directory a member, and `cargo deny` refuses an unknown
 registry or git source, but not a path. `deny.toml` bans tracing's `log`

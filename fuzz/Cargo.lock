@@ -221,6 +221,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-output",
  "atomos-syscall-process",
+ "atomos-toolchain-file",
  "jiff",
  "jobserver",
  "serde",
@@ -466,6 +467,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-template",
  "atomos-test-world",
+ "atomos-toolchain-file",
  "atomos-yaml",
  "flate2",
  "hex",
@@ -698,6 +700,7 @@ dependencies = [
  "atomos-testd",
  "atomos-testkit",
  "atomos-text-editor-model",
+ "atomos-toolchain-file",
  "atomos-update",
  "atomos-usb",
  "atomos-varlink",
@@ -1623,6 +1626,14 @@ dependencies = [
  "atomos-matching",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-toolchain-file"
+version = "0.1.0"
+dependencies = [
+ "atomos-cargo-configuration",
  "thiserror",
 ]
 

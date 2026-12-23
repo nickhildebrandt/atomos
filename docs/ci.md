@@ -584,8 +584,22 @@ and why:
   index or of a commit's tree reads -- the rules', the jobs', the export
   -- such as `.cargo` or a member's directory linked elsewhere: Git's
   pathspecs pass over it, and all beneath it would be hidden from the
-  rules. (Stages still in the script read the
+  rules. What chooses the programs a job runs is read before any is
+  started: every configuration of Cargo's, and the toolchain's pin,
+  `rust-toolchain.toml` -- held to its one reader, the one toolchain file
+  the index may hold, so that a `path` or a custom toolchain's name there
+  runs nothing. Every job runs cargo under the release the pin names
+  (`RUSTUP_TOOLCHAIN`, with `RUSTUP_AUTO_INSTALL=0`), never the toolchain
+  rustup started the driver under, which it hands on and which outranks
+  every toolchain file. The driver's own start it cannot cover:
+  `cargo xtask ci` through rustup's proxy runs under whatever the working
+  tree's pin chose before the driver runs a line. (Stages still in the script read the
   working tree until they are ported.)
+- **The fix writes through no link.** `cargo xtask ci --fix` writes the
+  working tree, and starts rustfmt over it; a symbolic link among the
+  crates' or the fuzz targets' sources, whatever its name and whether Git
+  tracks or ignores it, ends it before either, and each file it reads and
+  writes is opened beneath the repository's root through no link.
 - **Nothing to inspect is a failure.** A rule that reads no file fails,
   each rule on its own.
 - **Every rule can fail.** Each conformance rule carries breakers -- trees

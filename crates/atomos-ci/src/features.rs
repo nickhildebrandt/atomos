@@ -181,15 +181,15 @@ pub fn rows(asked: &str, answer: &str) -> Result<BTreeSet<(String, String)>, Err
     Ok(rows)
 }
 
-/// What cargo resolves in the workspace at `root`, as the file says it.
+/// What `cargo` resolves in the workspace at `root`, as the file says it.
 ///
 /// # Errors
 ///
 /// [`Error`], where cargo cannot be asked or its answer read.
-pub fn generated(root: &Path) -> Result<String, Error> {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
+pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
     let ask = |arguments: &[&str]| -> Result<String, Error> {
-        let program = Program::new(&cargo)
+        let program = cargo
+            .clone()
             .args(arguments)
             .args(["--frozen", "--offline"])
             .current_dir(root);
@@ -318,7 +318,9 @@ pub fn main(arguments: &[String]) -> ExitCode {
             return ExitCode::from(crate::task::USAGE);
         }
     };
-    match run(&root, write) {
+    // The cargo that runs the driver, as a person's own cargo would.
+    let cargo = Program::new(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")));
+    match run(&root, write, &cargo) {
         Ok(said) => {
             output.note(&said);
             ExitCode::SUCCESS
@@ -337,8 +339,8 @@ pub fn main(arguments: &[String]) -> ExitCode {
 /// # Errors
 ///
 /// [`Error`], [`Error::Absent`] and [`Error::Differs`] among it.
-pub fn check(root: &Path) -> Result<String, Error> {
-    run(root, false)
+pub fn check(root: &Path, cargo: &Program) -> Result<String, Error> {
+    run(root, false, cargo)
 }
 
 /// The file of the workspace at `root` written, or held to what cargo
@@ -348,8 +350,8 @@ pub fn check(root: &Path) -> Result<String, Error> {
 ///
 /// [`Error`], [`Error::Absent`] and [`Error::Differs`] among it for a file
 /// a check finds missing or other than cargo resolves.
-fn run(root: &Path, write: bool) -> Result<String, Error> {
-    let fresh = generated(root)?;
+fn run(root: &Path, write: bool, cargo: &Program) -> Result<String, Error> {
+    let fresh = generated(root, cargo)?;
     let path = root.join(PATH);
     let held = match std::fs::read_to_string(&path) {
         Ok(held) => Some(held),
