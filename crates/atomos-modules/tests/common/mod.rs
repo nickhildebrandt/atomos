@@ -250,15 +250,30 @@ const BESIDE_THE_PROJECT: &str =
 /// One of the examples, built in process: what the modules write, without
 /// what packages bring.
 pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) {
+    example_in(example, image())
+}
+
+/// [`example`], built on `image`: a stand-in a test made ready first.
+pub(crate) fn example_in(
+    example: &str,
+    mut image: Rootfs,
+) -> (atomos_config::schema::Config, Rootfs) {
     let (mut config, sources) = assembled(example);
     // The keys a build reads from beside the project, which one in process
-    // has none of: a backup's refuses a key it was not given.
-    if let Some(backup) = config.backup.as_mut()
-        && let Some(hub) = backup.to.as_mut()
-    {
-        hub.key = Some(BESIDE_THE_PROJECT.to_owned());
-        hub.host_key = Some(BESIDE_THE_PROJECT.to_owned());
-        backup.signer = Some(BESIDE_THE_PROJECT.to_owned());
+    // has none of: a backup's refuses a key it was not given, the hub's for
+    // the machines it pulls as each machine's for its hub.
+    if let Some(backup) = config.backup.as_mut() {
+        if let Some(hub) = backup.to.as_mut() {
+            hub.key = Some(BESIDE_THE_PROJECT.to_owned());
+            hub.host_key = Some(BESIDE_THE_PROJECT.to_owned());
+            backup.signer = Some(BESIDE_THE_PROJECT.to_owned());
+        }
+        if let Some(holding) = backup.holding.as_mut() {
+            for source in &mut holding.sources {
+                source.key = Some(BESIDE_THE_PROJECT.to_owned());
+                source.host_key = Some(BESIDE_THE_PROJECT.to_owned());
+            }
+        }
     }
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
@@ -269,7 +284,6 @@ pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) 
     )
     .expect("what the steps read");
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
-    let mut image = image();
     atomos_engine::run::run(
         &plan,
         &registry,

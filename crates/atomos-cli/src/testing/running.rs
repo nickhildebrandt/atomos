@@ -133,7 +133,6 @@ fn asked_and_recorded(
         unbroken: &unbroken,
         enrolled: &enrolled,
         memory: asked.memory,
-        disturbing: &disturbing,
         capture,
         neighbours: asked.neighbours,
         found: asked.found,

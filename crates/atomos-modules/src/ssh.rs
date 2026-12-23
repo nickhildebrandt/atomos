@@ -729,7 +729,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             // Asked only once the keyring has said whether the vault holds one,
             // and handed to it once made: kept, and taken from /etc/ssh.
             after: if kept {
-                &["atomos-keyring.service"]
+                &[atomos_config::schema::vault::KEYRING_UNIT]
             } else {
                 &[]
             },
@@ -839,7 +839,10 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         // or made this boot, or -- where the vault keeps it -- held by the
         // keyring.
         after: if kept {
-            vec!["atomos-keyring.service".to_owned(), KEYGEN.to_owned()]
+            vec![
+                atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
+                KEYGEN.to_owned(),
+            ]
         } else {
             vec![KEYGEN.to_owned()]
         },

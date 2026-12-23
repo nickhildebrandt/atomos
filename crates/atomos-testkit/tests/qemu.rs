@@ -76,6 +76,10 @@ mod setup_try;
 #[path = "qemu/admission.rs"]
 mod admission;
 
+// QEMU under its own system call filter, read from the kernel: a seam of its own.
+#[path = "qemu/sandboxed.rs"]
+mod sandboxed;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -1242,6 +1246,7 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
     );
 }
 
+/// Verifies: STD-SEC-47 (CONTRIBUTING §15.3), first half -- no rescue shell unasked -- class P.
 #[test]
 fn a_boot_that_cannot_continue_says_so_and_stops() {
     // The failure path, which is the one nobody exercises until they need it.
@@ -1281,6 +1286,7 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
     );
 }
 
+/// Verifies: STD-SEC-47 (CONTRIBUTING §15.3), its second half, class P.
 #[test]
 fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     // Same broken boot, with atomos.rescue on the command line. The difference
@@ -1441,6 +1447,8 @@ fn a_firmware_s_load_options_end_at_systemd_boot_and_the_image_s_line_holds() {
     handed_over_with(&said, &line);
 }
 
+/// Verifies: STD-SEC-37 (a kernel started with another line never starts
+/// the system; decision 0102), class P.
 #[test]
 fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
     // The UKI started by the entry itself, Secure Boot off: systemd's stub
@@ -1485,6 +1493,8 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
     );
 }
 
+/// Verifies: STD-SEC-37 (the running line is the image's, every hardening word in effect)
+/// and STD-SEC-47 (`atomos.rescue` reaches the machine only in the signed UKI's line), class P.
 #[test]
 fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
     // Secure Boot on, the UKI started by the entry itself with a command

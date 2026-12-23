@@ -51,7 +51,6 @@ use atomos_secret::SecretBox;
 
 use self::booting::runs;
 use self::building::workspace;
-use self::disturbing::Disturbance;
 use self::report::{Answer, Claim};
 use self::running::tested;
 use crate::build::Afterwards;
@@ -868,8 +867,6 @@ struct Boot<'a> {
     /// The firmware that trusts its db key, and the run's own key.
     enrolled: &'a enrolling::Enrolled,
     memory: Option<NonZeroU64>,
-    /// What is done to the machine once every claim held, in the first boot.
-    disturbing: &'a [Disturbance],
     /// Whether every frame of the image's cards is kept, in the first boot,
     /// for what crossed the wires to be looked through.
     capture: bool,

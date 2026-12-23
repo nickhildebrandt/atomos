@@ -170,7 +170,10 @@ EOF
         rm -f -- "$dir/disk.qcow2"
         qemu-img create -q -f qcow2 -F "$format" -b "$base" "$dir/disk.qcow2" "${CLOUD_DISK:-40G}"
         printf '%s: attempt %s, port %s\n' "$(basename "$0" .sh)" "$attempt" "$port" >>"$dir/qemu.out"
+        # Under QEMU's own system call filter, as every machine atomos
+        # starts (STD-SEC-46): atomos_qemu::machine::SANDBOX, word for word.
         timeout "$within" qemu-system-x86_64 \
+            -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny \
             -machine q35,accel=kvm -cpu host -m "${CLOUD_MEMORY:-8G}" -smp "${CLOUD_CPUS:-4}" \
             -display none -monitor none -serial "file:$dir/serial.log" \
             -drive "file=$dir/disk.qcow2,if=virtio" \
