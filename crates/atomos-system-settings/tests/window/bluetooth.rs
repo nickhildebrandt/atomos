@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Bluetooth page as a person and a screen reader meet it, fed by the
-//! settings daemon's `org.atomos.Bluetooth` played on a socket of the
+//! settings daemon's `de.ts13.atomos.Bluetooth` played on a socket of the
 //! test's own (decision 0226): the radio's switch, the devices and the
 //! search held open while the page is, a device's row asking what it
 //! offers, a refused switch said, and no adapter.
@@ -67,10 +67,10 @@ fn state(powered: bool) -> Reply {
 /// refused where `refusing` says, the search answered once and held open.
 fn daemon(powered: bool, refusing: bool) -> Service {
     Service::start(move |call| match call.method.as_str() {
-        "org.atomos.Bluetooth.Watch" => vec![state(powered)],
-        "org.atomos.Bluetooth.Discover" => vec![reply("{}", true)],
-        "org.atomos.Bluetooth.SetPowered" if refusing => vec![Reply::failed(
-            "org.atomos.Bluetooth.Refused",
+        "de.ts13.atomos.Bluetooth.Watch" => vec![state(powered)],
+        "de.ts13.atomos.Bluetooth.Discover" => vec![reply("{}", true)],
+        "de.ts13.atomos.Bluetooth.SetPowered" if refusing => vec![Reply::failed(
+            "de.ts13.atomos.Bluetooth.Refused",
             serde_json::Map::from_iter([(
                 String::from("said"),
                 serde_json::Value::from("org.bluez.Error.Blocked"),
@@ -126,7 +126,7 @@ fn listed_with_their_states() {
     }
     until("the search is asked", || {
         daemon.asked().contains(&(
-            String::from("org.atomos.Bluetooth.Discover"),
+            String::from("de.ts13.atomos.Bluetooth.Discover"),
             serde_json::json!({"adapter": HCI0}),
         ))
     });
@@ -157,15 +157,15 @@ fn asked() {
     );
     let expected = [
         (
-            "org.atomos.Bluetooth.SetPowered",
+            "de.ts13.atomos.Bluetooth.SetPowered",
             serde_json::json!({"adapter": HCI0, "powered": false}),
         ),
         (
-            "org.atomos.Bluetooth.Pair",
+            "de.ts13.atomos.Bluetooth.Pair",
             serde_json::json!({"device": HEADSET}),
         ),
         (
-            "org.atomos.Bluetooth.Disconnect",
+            "de.ts13.atomos.Bluetooth.Disconnect",
             serde_json::json!({"device": MOUSE}),
         ),
     ];
@@ -210,7 +210,7 @@ fn refused() {
 /// No adapter, or BlueZ not running: upstream's status.
 fn without_adapter() {
     let daemon = Service::start(|call| match call.method.as_str() {
-        "org.atomos.Bluetooth.Watch" => vec![reply(
+        "de.ts13.atomos.Bluetooth.Watch" => vec![reply(
             r#"{"present": false, "adapters": [], "devices": [], "question": null,
                 "notice": null, "outcome": null}"#,
             true,

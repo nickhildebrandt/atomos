@@ -372,7 +372,7 @@ fn a_launcher_s_security_context_serves_sandboxed_clients_until_it_hangs_up() {
             world.bind("wp_security_context_manager_v1", 1);
         let context =
             manager.create_listener(listener.as_fd(), close_read.as_fd(), &world.handle(), ());
-        context.set_sandbox_engine(String::from("org.atomos.sandbox"));
+        context.set_sandbox_engine(String::from("de.ts13.atomos.sandbox"));
         context.set_app_id(String::from("org.example.App"));
         context.set_instance_id(String::from("1"));
         context.commit();

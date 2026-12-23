@@ -150,7 +150,7 @@ standby power-off is to bring one (roadmap M22.16).
 ## Who may change it
 
 Anyone on the machine may read the state, over the service's Varlink
-interface `org.atomos.Power`.
+interface `de.ts13.atomos.Power`.
 
 Only root and the user in front of the machine may choose or hold a
 profile. Another user logged in over SSH, or a service, may not. GNOME

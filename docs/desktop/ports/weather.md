@@ -71,10 +71,10 @@ libgweather's "Unknown", the plain overcast icon, the lowest severity and no
 precipitation, so a new code never costs a forecast; a malformed code is
 refused.
 
-### 2.3 `org.atomos.Forecasts`
+### 2.3 `de.ts13.atomos.Forecasts`
 
 The service's interface:
-`crates/atomos-forecasts/data/org.atomos.Forecasts.varlink`.
+`crates/atomos-forecasts/data/de.ts13.atomos.Forecasts.varlink`.
 
 ## 3. Windows and dialogs
 

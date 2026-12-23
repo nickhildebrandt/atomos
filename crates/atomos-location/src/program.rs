@@ -71,7 +71,7 @@ pub const CONNECTIONS: usize = 80;
 
 /// Where its socket is, as the unit that starts it names it: what a line
 /// of the journal about the socket says.
-pub const SOCKET: &str = "/run/atomos-location/socket";
+pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-location", "Location");
 
 /// The most bytes that wait to be sent to one connection: a caller that
 /// lets more wait is ended, so that one that reads nothing holds no more
@@ -412,10 +412,7 @@ fn info() -> Info {
         product: "atomos-location".to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
         url: "https://atomos.ts13.de".to_owned(),
-        interfaces: vec![(
-            interface::INTERFACE.to_owned(),
-            interface::DESCRIPTION.to_owned(),
-        )],
+        interfaces: vec![interface::DEFINITION],
     }
 }
 

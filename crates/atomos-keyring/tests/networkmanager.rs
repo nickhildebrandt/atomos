@@ -27,6 +27,7 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_keyring::networkmanager::{self, IDENTIFIER};
 use atomos_keyring::secrets::{self, Table};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_secret::SecretBox;
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
@@ -93,7 +94,11 @@ impl NetworkManager {
         // Replacing whoever holds it, and not queued: the primary owner.
         assert_eq!(
             connection
-                .request_name(NETWORK_MANAGER, 2 | 4, PATIENCE)
+                .request_name(
+                    ReverseDomainName::standard(Standard::FreeDesktop, NETWORK_MANAGER),
+                    2 | 4,
+                    PATIENCE,
+                )
                 .expect("the name"),
             1
         );
@@ -504,7 +509,7 @@ fn a_stranger_s_message_that_breaks_the_rules_ends_the_stranger_and_never_the_ke
     // its client's own refusal of one, on a connection of its own, is
     // atomos-dbus's (`tests/refusals.rs`).
     let mut stranger = common::connected(bus.address());
-    let signal = Message::signal("/a", "org.atomos.Junk", "Junk")
+    let signal = Message::signal("/a", "de.ts13.atomos.Junk", "Junk")
         .and_then(|signal| signal.with_destination(&agent_name))
         .and_then(|signal| signal.with_body(vec![Value::Uint32(5)]))
         .expect("a signal");
@@ -571,7 +576,7 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
         let mut stranger = stranger.borrow_mut().take().expect("the stranger");
         let agent_name = call.sender().map(ToString::to_string).expect("a sender");
         let signal = |member: &str, body: Vec<Value>| {
-            Message::signal("/a", "org.atomos.Flood", member)
+            Message::signal("/a", "de.ts13.atomos.Flood", member)
                 .and_then(|signal| signal.with_destination(&agent_name))
                 .and_then(|signal| signal.with_body(body))
                 .expect("a signal")

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The interface `org.atomos.Location` (its description is
-//! `data/org.atomos.Location.varlink`), and the one reader of what reaches
+//! The interface `de.ts13.atomos.Location` (its description is
+//! `data/de.ts13.atomos.Location.varlink`), and the one reader of what reaches
 //! the service on it: [`read`], and [`called`] for a call already read.
 //!
 //! Every call is read into a closed, typed [`Request`], every value
@@ -20,18 +20,29 @@
 use std::str::FromStr;
 
 use atomos_varlink::message::{self, Call, Message};
-use atomos_varlink::service::Failure;
+use atomos_varlink::service::{Failure, Interface};
 use serde_json::{Map, Value, json};
 
 use crate::accuracy::{Accuracy, Grant};
 use crate::position::Position;
 use crate::ranking::Source;
 
+/// The interface: its name, atomos's own (decision 0319), and its
+/// description, which declares it.
+pub const DEFINITION: Interface = Interface::new(
+    atomos_namespace::name!("Location"),
+    include_str!(concat!(
+        "../data/",
+        atomos_namespace::reverse_domain!("Location"),
+        ".varlink"
+    )),
+);
+
 /// The interface's name.
-pub const INTERFACE: &str = "org.atomos.Location";
+pub const INTERFACE: &str = DEFINITION.name().word();
 
 /// Its description.
-pub const DESCRIPTION: &str = include_str!("../data/org.atomos.Location.varlink");
+pub const DESCRIPTION: &str = DEFINITION.description();
 
 /// The longest message the service reads, NUL not counted.
 pub const LONGEST: usize = 4 * 1024;
@@ -46,11 +57,11 @@ pub const LONGEST_DISTANCE: u64 = 20_015_087;
 pub const LONGEST_INTERVAL: u64 = 86_400;
 
 /// The error a caller over the service's bounds is answered with.
-pub const TOO_MANY: &str = "org.atomos.Location.TooMany";
+pub const TOO_MANY: &str = atomos_namespace::reverse_domain!("Location", "TooMany");
 
 /// The error a session is answered with where nothing can ever measure
 /// where the machine is: the project chose no lookup service.
-pub const NO_SOURCE: &str = "org.atomos.Location.NoSource";
+pub const NO_SOURCE: &str = atomos_namespace::reverse_domain!("Location", "NoSource");
 
 /// One application's session, as `Watch` asks for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -240,7 +251,7 @@ mod tests {
     }
 
     fn watching(parameters: Value) -> Result<Request, Failure> {
-        called(&call("org.atomos.Location.Watch", parameters, true))
+        called(&call("de.ts13.atomos.Location.Watch", parameters, true))
     }
 
     fn session() -> Value {
@@ -309,29 +320,29 @@ mod tests {
     #[test]
     fn a_stream_is_asked_with_more_and_nothing_else_is_answered() {
         assert_eq!(
-            called(&call("org.atomos.Location.Watch", session(), false)),
+            called(&call("de.ts13.atomos.Location.Watch", session(), false)),
             Err(Failure::ExpectedMore)
         );
         assert_eq!(
-            called(&call("org.atomos.Location.Uses", json!({}), false)),
+            called(&call("de.ts13.atomos.Location.Uses", json!({}), false)),
             Err(Failure::ExpectedMore)
         );
         assert_eq!(
-            called(&call("org.atomos.Location.Uses", json!({}), true)),
+            called(&call("de.ts13.atomos.Location.Uses", json!({}), true)),
             Ok(Request::Uses)
         );
         assert_eq!(
             called(&call(
-                "org.atomos.Location.Uses",
+                "de.ts13.atomos.Location.Uses",
                 json!({ "all": true }),
                 true
             )),
             Err(Failure::InvalidParameter("all".to_owned()))
         );
         assert_eq!(
-            called(&call("org.atomos.Location.Set", json!({}), true)),
+            called(&call("de.ts13.atomos.Location.Set", json!({}), true)),
             Err(Failure::MethodNotFound(
-                "org.atomos.Location.Set".to_owned()
+                "de.ts13.atomos.Location.Set".to_owned()
             ))
         );
         assert_eq!(
@@ -352,12 +363,12 @@ mod tests {
 
     #[test]
     fn bytes_are_read_into_their_call_or_refused() {
-        let watch = call("org.atomos.Location.Uses", json!({}), true);
+        let watch = call("de.ts13.atomos.Location.Uses", json!({}), true);
         assert_eq!(read(&watch.json()).ok(), Some(Request::Uses));
         assert!(matches!(read(b"{"), Err(Error::Message(_))));
         assert!(matches!(read(br#"{"parameters":{}}"#), Err(Error::Reply)));
         assert!(matches!(
-            read(br#"{"method":"org.atomos.Location.Uses"}"#),
+            read(br#"{"method":"de.ts13.atomos.Location.Uses"}"#),
             Err(Error::Refused(Failure::ExpectedMore))
         ));
         assert_eq!(
@@ -423,5 +434,20 @@ mod tests {
             DESCRIPTION.contains(&format!("type Source ({})\n", words.join(", "))),
             "{DESCRIPTION}"
         );
+    }
+
+    /// Verifies: REQ-NAMESPACE-6. Technique: partition, the interface's
+    /// name, its errors and its socket. Oracle: specification, decision
+    /// 0319's names.
+    #[test]
+    fn every_interface_atomos_serves_is_named_within_its_namespace_at_its_socket() {
+        assert_eq!(super::DEFINITION.name(), "de.ts13.atomos.Location");
+        assert_eq!(INTERFACE, "de.ts13.atomos.Location");
+        assert_eq!(
+            crate::program::SOCKET,
+            "/run/atomos-location/de.ts13.atomos.Location"
+        );
+        assert_eq!(super::TOO_MANY, "de.ts13.atomos.Location.TooMany");
+        assert_eq!(super::NO_SOURCE, "de.ts13.atomos.Location.NoSource");
     }
 }

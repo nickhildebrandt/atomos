@@ -86,7 +86,7 @@ impl fmt::Display for Service {
     }
 }
 
-/// A method of `org.atomos.Location` a caller may be let call.
+/// A method of `de.ts13.atomos.Location` a caller may be let call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Method {
     /// `Watch`: sessions, for the applications a person granted it.

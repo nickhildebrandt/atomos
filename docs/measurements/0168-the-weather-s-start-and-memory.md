@@ -148,7 +148,7 @@ and the port as `target/release/atomos-weather`.
   - The port asked the desktop portal's `Location`. `xdg-desktop-portal`,
     started on the private bus, answered `NotAllowed: Location services
     disabled`. The port asked the forecast service at
-    `/run/atomos-forecasts/org.atomos.Forecasts`, which does not exist on
+    `/run/atomos-forecasts/de.ts13.atomos.Forecasts`, which does not exist on
     this machine: no service ran.
   - Neither program had a forecast; each had what it would have on a
     machine without a network and, for the port, without its service.

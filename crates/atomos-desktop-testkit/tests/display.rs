@@ -55,7 +55,7 @@ const FAILED_TESTS: &str = "a_failed_test_s_window";
 const RUNTIME: &str = "runtime directory ";
 
 /// The one name the run's system bus lets this target's tests own.
-const SYSTEM_SERVICE: &str = "org.atomos.DisplayTest";
+const SYSTEM_SERVICE: &str = "de.ts13.atomos.DisplayTest";
 
 /// The cache directory this target names in place of the display's.
 const CACHE: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/display-cache");
