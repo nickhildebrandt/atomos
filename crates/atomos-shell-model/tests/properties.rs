@@ -46,6 +46,7 @@ fn event() -> impl Strategy<Value = Event> {
         ),
         (proptest::collection::vec(any::<u8>(), 0..20), 0_u32..6)
             .prop_map(|(windows, chosen)| Event::Switcher { windows, chosen }),
+        (0_u32..8).prop_map(|window| Event::CloseDialog { window }),
     ]
 }
 
@@ -82,6 +83,9 @@ proptest! {
             }
             if let Some(focus) = desktop.focus() {
                 prop_assert!(desktop.windows().contains_key(&focus));
+            }
+            if let Some((number, window)) = desktop.close_dialog() {
+                prop_assert_eq!(desktop.windows().get(&number), Some(window));
             }
         }
     }

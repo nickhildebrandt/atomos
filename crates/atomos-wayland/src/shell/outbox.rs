@@ -5,10 +5,10 @@
 //!
 //! A component is told the state, never a history of it. Each thing that
 //! changes -- a window, a window's slot, the workspaces, the focus, the
-//! overview, the switcher -- is marked stale in every component's outbox,
+//! overview, the switcher, the close dialog's window -- is marked stale in every component's outbox,
 //! and once a component's connection has room, the next piece tells it the
 //! newest state of what is stale, in one order: the windows by number,
-//! then their slots by number, then the four values. What a component has
+//! then their slots by number, then the five values. What a component has
 //! not read yet is never queued, so a component that reads slowly costs
 //! the compositor what the state holds and no more, however much changed:
 //! a window whose title changed a thousand times while it waited is told
@@ -32,7 +32,8 @@
 //! slot and value is told once.
 //!
 //! A component is never told of a window the state holds before that
-//! window: a slot, the focus or the switcher's entries that name a window
+//! window: a slot, the focus, the switcher's entries or the close dialog's
+//! window that name a window
 //! not told to it yet wait, stale, until that window is told, which the
 //! next pass does first. A window the state does not hold -- one past the
 //! bounds, `super::Untold` -- is named as the compositor names it: the
@@ -60,6 +61,8 @@ pub(super) struct State {
     pub(super) overview: bool,
     /// The switcher's entries and choice.
     pub(super) switching: Switching,
+    /// The window the close dialog is shown over, 0 none.
+    pub(super) close_dialog: u32,
 }
 
 impl State {
@@ -72,6 +75,7 @@ impl State {
             focus: 0,
             overview: false,
             switching: Switching::default(),
+            close_dialog: 0,
         }
     }
 }
@@ -91,6 +95,8 @@ pub(super) enum Changed {
     Overview,
     /// The switcher.
     Switcher,
+    /// The window the close dialog is shown over.
+    CloseDialog,
 }
 
 /// What one component knows, what it has still to be told, and where its
@@ -117,13 +123,14 @@ pub(super) struct Outbox {
 }
 
 /// What changed since a component was told: the windows and slots by
-/// number, and of the four values, in the order told -- the workspaces,
-/// the focus, the overview, the switcher -- each that did.
+/// number, and of the five values, in the order told -- the workspaces,
+/// the focus, the overview, the switcher, the close dialog's window -- each
+/// that did.
 #[derive(Debug, Default)]
 struct Stale {
     windows: BTreeSet<u32>,
     slots: BTreeSet<u32>,
-    values: [bool; 4],
+    values: [bool; 5],
 }
 
 impl Stale {
@@ -136,7 +143,7 @@ impl Stale {
 /// Where in a pass the next piece begins: at its start; at the first stale
 /// window of a number from `from` to `to`, the last stale when the pass
 /// began; at the first slot of the layout the pass tells
-/// ([`Outbox::layout`]); or at the value of the index held among the four.
+/// ([`Outbox::layout`]); or at the value of the index held among the five.
 /// A pass goes forward only, so that nothing it told is told again in it,
 /// and ends: a window shown while it goes is numbered past every other
 /// (`to`), and waits for the next.
@@ -179,7 +186,7 @@ impl Outbox {
             stale: Stale {
                 windows: state.windows.keys().copied().collect(),
                 slots: state.slots.keys().copied().collect(),
-                values: [true; 4],
+                values: [true; 5],
             },
             layout: BTreeMap::new(),
             cursor: Cursor::Start,
@@ -202,6 +209,7 @@ impl Outbox {
             Changed::Focus => stale.values[1] = true,
             Changed::Overview => stale.values[2] = true,
             Changed::Switcher => stale.values[3] = true,
+            Changed::CloseDialog => stale.values[4] = true,
         }
     }
 
@@ -335,15 +343,16 @@ impl Outbox {
     }
 
     /// Tells the values that are stale, from the one of index `from` on:
-    /// the workspaces, the focus, the overview and the switcher, in that
-    /// order; the focus and the switcher wait while they name a window not
-    /// told the component yet. False where the piece is full, the cursor
+    /// the workspaces, the focus, the overview, the switcher and the close
+    /// dialog's window, in that order; all but the workspaces and the
+    /// overview wait while they name a window not told the component yet. False where the piece is full, the cursor
     /// on the value it ends before.
     fn tell_values(&mut self, state: &State, piece: &mut Piece, from: usize) -> bool {
         let unknown =
             |window: &u32| state.windows.contains_key(window) && !self.windows.contains(window);
         let focus_waits = unknown(&state.focus);
         let switcher_waits = state.switching.windows.iter().any(unknown);
+        let close_dialog_waits = unknown(&state.close_dialog);
         let (count, active) = state.workspaces;
         let values = [
             (false, Event::Workspaces { count, active }),
@@ -360,6 +369,12 @@ impl Outbox {
                 },
             ),
             (switcher_waits, switcher_event(&state.switching)),
+            (
+                close_dialog_waits,
+                Event::CloseDialog {
+                    window: state.close_dialog,
+                },
+            ),
         ];
         for (index, (waits, event)) in values.into_iter().enumerate().skip(from) {
             if !self.stale.values[index] || waits {
@@ -393,7 +408,10 @@ pub(super) fn wire_bytes(event: &Event) -> usize {
     HEADER
         + match event {
             Event::Window { app_id, title, .. } => 2 * WORD + string(app_id) + string(title),
-            Event::WindowClosed { .. } | Event::Focus { .. } | Event::Overview { .. } => WORD,
+            Event::WindowClosed { .. }
+            | Event::Focus { .. }
+            | Event::Overview { .. }
+            | Event::CloseDialog { .. } => WORD,
             Event::Workspaces { .. } => 2 * WORD,
             Event::Slot { .. } => 5 * WORD,
             Event::Switcher { windows, .. } => WORD + padded(windows.len()) + WORD,
@@ -432,6 +450,7 @@ mod tests {
                 height,
             } => format!("slot {window} {x},{y} {width}x{height}"),
             Event::Switcher { windows, chosen } => format!("switcher {windows:?} {chosen}"),
+            Event::CloseDialog { window } => format!("close dialog {window}"),
             Event::Done => "done".to_owned(),
         }
     }
@@ -553,6 +572,7 @@ mod tests {
                 "focus 5",
                 "overview 0",
                 "switcher [] 0",
+                "close dialog 0",
                 "done"
             ]
         );
