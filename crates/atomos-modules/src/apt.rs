@@ -344,9 +344,28 @@ const DPKG_REPLACED_BUS_POLICIES: &str = "\
 # what drives the radio alone call it (decision 0243, point 9).
 ";
 
+/// What follows the bus policies, before [`NOT_UNPACKED`].
+const DPKG_REPLACED_UNITS: &str = "\
+# A package's units, its System V script, and the helpers only they run,
+# where atomos runs the service under a unit of its own: one description per
+# program, and one unit of it in an image (the owner, 2026-12-23 07:20).
+";
+
+/// What of a package is not unpacked because a module runs its service under
+/// a unit of its own: Unbound's (the `unbound` module's), as the resolver's
+/// claim asks the running machine
+/// ([`atomos_config::expectations::RESOLVER_NOT_UNPACKED`]). The package's
+/// script still asks `deb-systemd-helper` to enable both of its units at the
+/// install, before the module writes its own: it finds neither, says so once
+/// each on the install's error output, which the script passes over, and
+/// records nothing -- the build has nothing to take back; and it runs
+/// `update-rc.d` only where the System V script is there (measurement 0225).
+const NOT_UNPACKED: [&str; 5] = atomos_config::expectations::RESOLVER_NOT_UNPACKED;
+
 /// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
-/// each blocked kernel module, and one for each package's bus policy that
-/// atomos's own replaces.
+/// each blocked kernel module, one for each package's bus policy that
+/// atomos's own replaces, and one for each path of a package a module's own
+/// unit takes the place of ([`NOT_UNPACKED`]).
 fn dpkg_settings() -> String {
     let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
     for name in blocklist::names() {
@@ -357,6 +376,11 @@ fn dpkg_settings() -> String {
         "\n{DPKG_REPLACED_BUS_POLICIES}path-exclude {}\n",
         crate::drivers::DEBIAN_S_SUPPLICANT_POLICY
     );
+    settings.push('\n');
+    settings.push_str(DPKG_REPLACED_UNITS);
+    for path in NOT_UNPACKED {
+        let _ = writeln!(settings, "path-exclude {path}");
+    }
     settings
 }
 
@@ -1364,6 +1388,18 @@ mod tests {
             ("/usr/share/man/man1/ls.1.gz", false),
             ("/usr/share/info/coreutils.info.gz", false),
             ("/usr/bin/ls", false),
+            // Unbound's units, its System V script and its helper, whose
+            // service its module runs under a unit of its own; Unbound
+            // itself, its control program and its configuration kept.
+            ("/usr/lib/systemd/system/unbound.service", true),
+            ("/usr/lib/systemd/system/unbound-resolvconf.service", true),
+            ("/usr/libexec/unbound-helper", true),
+            ("/etc/init.d/unbound", true),
+            ("/etc/insserv.conf.d/unbound", true),
+            ("/usr/sbin/unbound", false),
+            ("/usr/sbin/unbound-control", false),
+            ("/etc/unbound/unbound.conf", false),
+            ("/usr/lib/systemd/system/kea-dhcp4-server.service", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }

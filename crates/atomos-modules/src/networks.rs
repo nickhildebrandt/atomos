@@ -37,15 +37,12 @@ use crate::{apt, networkmanager, systemd};
 pub const ID: &str = "networks";
 
 /// The units of the packages its steps install that start, as its steps run
-/// them (Q-398): NetworkManager's three, the resolver's and the DHCP server's
-/// -- and the one Debian ships beside the resolver, which hands it to a
-/// `resolvconf` this machine has not, kept from running.
-const UNITS: [&str; 6] = [
+/// them (Q-398): NetworkManager's three and the DHCP server's. The resolver's
+/// is atomos's own ([`unbound::unit`]), and Debian's is not unpacked.
+const UNITS: [&str; 4] = [
     networkmanager::UNIT,
     networkmanager::ONLINE,
     networkmanager::DISPATCHER,
-    unbound::UNIT,
-    unbound::RESOLVCONF,
     kea::UNIT,
 ];
 

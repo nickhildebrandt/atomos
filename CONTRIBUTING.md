@@ -7586,7 +7586,7 @@ completely, because a minimal, closed configuration is what §12 is for.
 
 | | |
 | --- | --- |
-| A unit a package shipped | **Untouched.** Not edited, not replaced, not removed |
+| A unit a package shipped | **Untouched.** Not edited, not replaced, not removed -- or, where a module runs the service under a unit of its own, not unpacked at all (below) |
 | A **drop-in** that changes what that unit does | **Ours.** It is the mechanism systemd documents for exactly this, the package's own file stays as it was, and what was changed is visible in one small file that says why. A hardening drop-in (§12) is configuration in this sense: it changes what a daemon may do once compromised, not what it does |
 | Whether that unit starts | **Ours.** A link in `/etc/systemd/system/<target>.wants/` is what `systemctl enable` and `disable` write, and deciding what starts is not modifying what was shipped |
 | A configuration file of our own | **Ours**, to rewrite entirely where that produces a smaller and more closed system |
@@ -7626,10 +7626,17 @@ What dpkg is told not to unpack is no removal: dpkg's own `path-exclude`
 filters, written before any package arrives, keep a path from ever being
 unpacked, and only what is decided, with its reason in the file, is named
 there -- lintian's overrides, the help of desktops no image runs, the
-kernel modules every image blocks (§12), and a package's bus policy for a
-name whose policy atomos writes whole (`wpasupplicant`'s, decision 0243),
-which the bus would read beside atomos's and widen it. Every package's
-translations are kept (the owner, 2026-12-20).
+kernel modules every image blocks (§12), a package's bus policy for a name
+whose policy atomos writes whole (`wpasupplicant`'s, decision 0243), which
+the bus would read beside atomos's and widen it; and a package's units,
+with the helpers only they run, where a module runs the service under a
+unit of its own: one description per program makes its unit, and an image
+holds one unit of it (the owner, 2026-12-23 07:20) -- Unbound's today, its
+System V script with them ([unbound](docs/modules/unbound.md#hardening)).
+One exception waits: Kea's own units, still unpacked and left disabled
+beside the unit of each network's Kea that atomos writes, until atomos's
+own DHCP server takes Kea's place (roadmap M4.147, M21.41). Every
+package's translations are kept (the owner, 2026-12-20).
 
 The two cases that made the rule:
 

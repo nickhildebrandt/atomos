@@ -101,6 +101,8 @@ const ROWS: &[Row] = &[
             "unbound_asks_over_tls_as_the_build_says_or_not_at_all",
             "a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks",
             "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
+            "a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_reloads_it",
+            "systemd_verifies_the_resolver_s_unit",
         ]),
         scenario: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
         faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),

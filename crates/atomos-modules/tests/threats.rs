@@ -570,14 +570,14 @@ echo \"$4=$s $f $a\"; }
 ";
 
 /// What the oracle's Unbound reads beside what the build wrote, beneath
-/// `at`: root of the namespace already, which the kernel refuses the user it
-/// would become; and the internet, as a server of the test's own on the
-/// loopback, which answers the names unsigned, with addresses on the
-/// internet -- the router refuses an answer naming a private one.
+/// `at`: its log on its standard error; and the internet, as a server of
+/// the test's own on the loopback, which answers the names unsigned, with
+/// addresses on the internet -- the router refuses an answer naming a
+/// private one.
 fn stood_in(at: &std::path::Path) {
     std::fs::write(
         at.join("etc/unbound/atomos.d/99-contained.conf"),
-        "server:\n    username: \"\"\n    use-syslog: no\n    do-not-query-localhost: no\n    \
+        "server:\n    use-syslog: no\n    do-not-query-localhost: no\n    \
          domain-insecure: \"example.net\"\n    domain-insecure: \"abuse.ch\"\n\n\
          forward-zone:\n    name: \"example.net.\"\n    forward-addr: 127.0.0.2@5353\n\n\
          forward-zone:\n    name: \"abuse.ch.\"\n    forward-addr: 127.0.0.2@5353\n",

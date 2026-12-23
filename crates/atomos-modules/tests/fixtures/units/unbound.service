@@ -1,5 +1,6 @@
 # Debian's unbound.service, from unbound 1.26.3-0+deb13u1 in trixie, as the package
-# ships it: the unit atomos lays its hardening drop-in over (Q-091).
+# ships it: the unit atomos's own takes the place of (Q-091), which atomos's
+# is measured against.
 [Unit]
 Description=Unbound DNS server
 Documentation=man:unbound(8)

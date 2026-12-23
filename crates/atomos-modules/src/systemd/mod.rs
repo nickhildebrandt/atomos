@@ -1195,8 +1195,9 @@ pub enum GroupAccess {
     /// group's to enter (`RuntimeDirectoryMode=0750`), every file it makes
     /// still its own alone (`UMask=0077`), and the socket made its group's
     /// to write -- which `connect(2)` asks -- by the program itself. For a
-    /// service whose one client runs as another account, in its group: a
-    /// kiosk's compositor, and the program it shows.
+    /// service whose clients run as other accounts, in its group: a kiosk's
+    /// compositor, and the program it shows; Unbound, and the names of the
+    /// leases and the threat feeds' loader, which drive it.
     Connect,
 }
 
