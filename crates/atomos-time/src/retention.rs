@@ -59,15 +59,19 @@
 //! bounds to a tenth of the days (`MaxFileSec=`). An active file is
 //! journald's to archive, which it does only when it writes to it: one of
 //! an earlier boot past its days is named ([`Judgement::unarchived`]). A
-//! file that cannot be read is dated as journald dates it, by the moment
-//! its name says, and said; one whose name says none is said and kept. A
-//! file not dated waits, and where its stamps say
-//! its days have passed it is named ([`Judgement::waiting`]). In ordinary
-//! running, with no step, every date is the stamp.
+//! file that cannot be read is never dated by the moment its name says --
+//! a stamp of the clock journald had then, perhaps a wrong one, and the
+//! cause perhaps passing: a file that could not be opened is kept; one
+//! that is damaged is dated only by a bound the time service set, the first
+//! of its records in its sequence after the file that followed it, and is
+//! kept until one comes. A file not dated waits, and where its stamps, or
+//! its name, say its days have passed it is named ([`Judgement::waiting`]),
+//! with why. In ordinary running, with no step, every date is the stamp.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atomos_journal::file::at;
 use atomos_journal::reader::{Reader, Stamp};
 
 use crate::record::Record;
@@ -160,9 +164,15 @@ pub enum Dated {
         /// The record's, by the clock as set.
         record: u64,
     },
-    /// The file could not be read: the moment its name says, as journald
-    /// dates it.
-    Named(u64),
+    /// The file could not be read as journald's format says: the stamp of
+    /// the first record that follows the file after it in its sequence --
+    /// every entry of the damaged one written before it.
+    Damaged {
+        /// The moment its name says, by the clock journald had then.
+        named: u64,
+        /// The record's, by the clock as set.
+        record: u64,
+    },
 }
 
 impl Dated {
@@ -170,9 +180,9 @@ impl Dated {
     #[must_use]
     pub fn moment(self) -> u64 {
         match self {
-            Self::Stamped(moment) | Self::Named(moment) | Self::Followed { record: moment, .. } => {
-                moment
-            }
+            Self::Stamped(moment)
+            | Self::Followed { record: moment, .. }
+            | Self::Damaged { record: moment, .. } => moment,
             Self::Moved { stamp, by } => {
                 u64::try_from((i128::from(stamp) + by).max(0)).unwrap_or(u64::MAX)
             }
@@ -240,6 +250,17 @@ impl Clocks {
         self.firsts.get(boot).map(|(_, setting)| *setting)
     }
 
+    /// The stamp of the first record in the sequence `sequence` at its
+    /// number `from` or later, by the clock as set.
+    #[must_use]
+    pub fn recorded_from(&self, sequence: &[u8; 16], from: u64) -> Option<u64> {
+        self.records
+            .get(sequence)?
+            .range(from..)
+            .next()
+            .map(|(_, record)| *record)
+    }
+
     /// When the entry stamped `stamp` was written; none where its boot was
     /// never recorded set and no record follows it in its sequence yet.
     #[must_use]
@@ -292,8 +313,40 @@ pub enum Dating<'a> {
 pub enum Newest {
     /// Read from the file.
     Entry(Stamp),
-    /// The file could not be read: the moment its name says.
-    Named(u64),
+    /// The file could not be read: the moment its name says, and why.
+    Unread {
+        /// The moment its name says, by the clock journald had then.
+        named: u64,
+        /// Why it could not be read.
+        why: Unreadable,
+    },
+}
+
+/// Why a file of the journal could not be read, as the retention judges it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unreadable {
+    /// It could not be opened -- perhaps for a while only (`EMFILE`, `EIO`,
+    /// a permission): it is never dated, and so never removed.
+    Opened,
+    /// It is not as journald's format says: dated only by a record of the
+    /// time service after it.
+    Damaged,
+}
+
+/// Where a file begins in the sequence of its kind: journald numbers the
+/// entries of one sequence across all its files, a person's and the
+/// system's alike, and begins a file of one kind where the one before it
+/// ended -- so the head of the next file of a kind bounds every entry of
+/// the one before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Began {
+    /// Its kind: the name before the `@`, or before `.journal` (`system`,
+    /// `user-1000`).
+    pub kind: String,
+    /// Its sequence's ID.
+    pub sequence: [u8; 16],
+    /// Its first entry's number there.
+    pub seqnum: u64,
 }
 
 impl Newest {
@@ -302,7 +355,7 @@ impl Newest {
     pub fn stamped(self) -> u64 {
         match self {
             Self::Entry(stamp) => stamp.realtime,
-            Self::Named(moment) => moment,
+            Self::Unread { named, .. } => named,
         }
     }
 }
@@ -319,6 +372,8 @@ pub struct Kept {
     pub newest: Newest,
     /// How many bytes it takes, as its length says.
     pub size: u64,
+    /// Where it begins in its sequence, where its header or its name says.
+    pub began: Option<Began>,
 }
 
 impl Kept {
@@ -326,18 +381,51 @@ impl Kept {
     fn of(&self, boot: Option<[u8; 16]>) -> bool {
         match self.newest {
             Newest::Entry(newest) => Some(newest.boot_id) == boot,
-            Newest::Named(_) => false,
+            Newest::Unread { .. } => false,
         }
     }
 
-    /// When its newest entry was written, by `dating`; none where it waits
-    /// for a record.
+    /// When its newest entry was written, by `dating`, beside the files of
+    /// its directory `kept`; none where it waits for a record. A file that
+    /// could not be read is dated only where it is damaged, by the first
+    /// record after the head of the next file of its kind in its sequence
+    /// -- never by its name, a stamp of a clock that may have been wrong.
     #[must_use]
-    pub fn dated(&self, dating: Dating<'_>) -> Option<Dated> {
+    pub fn dated(&self, kept: &[Kept], dating: Dating<'_>) -> Option<Dated> {
         match (self.newest, dating) {
-            (Newest::Named(moment), _) => Some(Dated::Named(moment)),
             (Newest::Entry(stamp), Dating::Stamped) => Some(Dated::Stamped(stamp.realtime)),
             (Newest::Entry(stamp), Dating::Recorded(clocks)) => clocks.dated(&stamp),
+            (
+                Newest::Unread {
+                    named,
+                    why: Unreadable::Damaged,
+                },
+                Dating::Recorded(clocks),
+            ) => {
+                let began = self.began.as_ref()?;
+                let next = kept
+                    .iter()
+                    .filter_map(|file| file.began.as_ref())
+                    .filter(|other| {
+                        other.kind == began.kind
+                            && other.sequence == began.sequence
+                            && other.seqnum > began.seqnum
+                    })
+                    .map(|other| other.seqnum)
+                    .min()?;
+                clocks
+                    .recorded_from(&began.sequence, next)
+                    .map(|record| Dated::Damaged { named, record })
+            }
+            (Newest::Unread { .. }, _) => None,
+        }
+    }
+
+    /// Why it could not be read, where it could not.
+    fn unread(&self) -> Option<Unreadable> {
+        match self.newest {
+            Newest::Entry(_) => None,
+            Newest::Unread { why, .. } => Some(why),
         }
     }
 }
@@ -361,6 +449,8 @@ pub struct Waiting {
     pub stamped: u64,
     /// How many bytes it takes.
     pub size: u64,
+    /// Why it could not be read, where it could not.
+    pub unread: Option<Unreadable>,
 }
 
 /// What the retention finds of a directory's files at a moment.
@@ -393,7 +483,7 @@ pub fn judged(
 ) -> Judgement {
     let mut judgement = Judgement::default();
     for file in kept {
-        match (file.archived, file.dated(dating)) {
+        match (file.archived, file.dated(kept, dating)) {
             (true, Some(dated)) if now.saturating_sub(dated.moment()) > keep => {
                 judgement.expired.push(Expired {
                     path: file.path.clone(),
@@ -407,6 +497,7 @@ pub fn judged(
                     path: file.path.clone(),
                     stamped: file.newest.stamped(),
                     size: file.size,
+                    unread: file.unread(),
                 });
             }
             (true, None) => judgement
@@ -438,6 +529,7 @@ fn past(file: &Kept, now: u64, keep: u64) -> Option<Waiting> {
         path: file.path.clone(),
         stamped,
         size: file.size,
+        unread: file.unread(),
     })
 }
 
@@ -449,6 +541,7 @@ fn ahead(file: &Kept, now: u64) -> Option<Waiting> {
         path: file.path.clone(),
         stamped,
         size: file.size,
+        unread: file.unread(),
     })
 }
 
@@ -471,7 +564,7 @@ pub fn running(journals: &[(PathBuf, Vec<Kept>)]) -> Option<[u8; 16]> {
         .find(|file| !file.archived && file.path.file_name().is_some_and(|name| name == SYSTEM))
         .and_then(|file| match file.newest {
             Newest::Entry(newest) => Some(newest.boot_id),
-            Newest::Named(_) => None,
+            Newest::Unread { .. } => None,
         })
 }
 
@@ -503,12 +596,45 @@ pub fn named(name: &str) -> Option<u64> {
     u64::from_str_radix(moment, 16).ok()
 }
 
+/// The kind of a file of the journal by its name: what comes before the
+/// `@` of one put away, or before `.journal` of an active one.
+fn kind(name: &str) -> Option<&str> {
+    name.split_once('@')
+        .map(|(kind, _)| kind)
+        .or_else(|| name.strip_suffix(ACTIVE_OR_ARCHIVED))
+        .filter(|kind| !kind.is_empty())
+}
+
+/// Where an archive begins in its sequence, as its name says it:
+/// `<kind>@<sequence>-<number>-<stamp>.journal`. None for any other name --
+/// a file put aside as damaged names no sequence.
+#[must_use]
+pub fn began_named(name: &str) -> Option<Began> {
+    let (kind, parts) = name.split_once('@')?;
+    let parts: Vec<&str> = parts.strip_suffix(ACTIVE_OR_ARCHIVED)?.split('-').collect();
+    let [sequence, seqnum, _] = parts[..] else {
+        return None;
+    };
+    if kind.is_empty() || sequence.len() != 32 || seqnum.len() != 16 {
+        return None;
+    }
+    let mut bytes = [0u8; 16];
+    for (byte, pair) in bytes.iter_mut().zip(sequence.as_bytes().chunks(2)) {
+        *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
+    }
+    Some(Began {
+        kind: kind.to_owned(),
+        sequence: bytes,
+        seqnum: u64::from_str_radix(seqnum, 16).ok()?,
+    })
+}
+
 /// The files of the journal in `directory`, each file's newest entry and
 /// length, with the steerer's records they hold added to `clocks` -- the
 /// records of every directory of the machine's journal date the files of
 /// each, as journald moves a boot's entries from memory to the pool -- and
-/// a line for each file that could not be read: dated by its name where
-/// that says a moment, kept where not.
+/// a line for each file that could not be read, which is kept: never dated
+/// by its name, and where it is damaged dated only by a record after it.
 pub fn read(directory: &Path, clocks: &mut Clocks) -> (Vec<Kept>, Vec<String>) {
     let mut kept = Vec::new();
     let mut unread = Vec::new();
@@ -539,17 +665,29 @@ pub fn read(directory: &Path, clocks: &mut Clocks) -> (Vec<Kept>, Vec<String>) {
             Ok(None) => {}
             Err(error) => match named(&name) {
                 Some(moment) => {
+                    let why = match error {
+                        Unread::Opened(_) => Unreadable::Opened,
+                        Unread::Format(_) => Unreadable::Damaged,
+                    };
                     unread.push(format!(
-                        "{} could not be read: {}; it is dated by its name",
+                        "{} could not be read: {}; it is kept{}",
                         path.display(),
-                        atomos_error::said(&error)
+                        atomos_error::said(&error),
+                        match why {
+                            Unreadable::Opened => "",
+                            Unreadable::Damaged => {
+                                " until a record of the time service after it in its sequence \
+                                 dates it"
+                            }
+                        }
                     ));
                     let size = std::fs::metadata(&path).map_or(0, |metadata| metadata.len());
                     kept.push(Kept {
                         path,
                         archived: true,
-                        newest: Newest::Named(moment),
+                        newest: Newest::Unread { named: moment, why },
                         size,
+                        began: began_named(&name),
                     });
                 }
                 None => unread.push(format!(
@@ -598,11 +736,20 @@ fn file(path: &Path, name: &str, clocks: &mut Clocks) -> Result<Option<Kept>, Un
     // before it marks it archived: a file renamed and never closed -- the
     // power lost between -- is put away all the same.
     let archived = name.contains('@') || name.ends_with(PUT_ASIDE);
+    let header = reader.header();
+    let mut sequence = [0u8; 16];
+    sequence.copy_from_slice(header.header_bytes(at::SEQNUM_ID, at::SEQNUM_ID + 16));
+    let began = kind(name).map(|kind| Began {
+        kind: kind.to_owned(),
+        sequence,
+        seqnum: header.field(at::HEAD_ENTRY_SEQNUM),
+    });
     Ok(Some(Kept {
         path: path.to_owned(),
         archived,
         newest: Newest::Entry(newest),
         size,
+        began,
     }))
 }
 
@@ -637,8 +784,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Clocks, DAY, Dated, Dating, Expired, Kept, Newest, Removal, Setting, Waiting, judged,
-        named, past_by_their_stamps, remove, running,
+        Began, Clocks, DAY, Dated, Dating, Expired, Kept, Newest, Removal, Setting, Unreadable,
+        Waiting, began_named, judged, named, past_by_their_stamps, remove, running,
     };
     use crate::record::Record;
     use crate::steering::Leap;
@@ -936,6 +1083,7 @@ mod tests {
             archived,
             newest: Newest::Entry(newest),
             size: SIZE,
+            began: None,
         }
     }
 
@@ -1007,8 +1155,8 @@ mod tests {
     #[test]
     fn active_files_stay_and_archives_go_oldest_first() {
         // An active file older than the days kept is journald's to
-        // archive; every archive past them goes, the oldest first, also
-        // one dated only by its name.
+        // archive; every archive past them goes, the oldest first -- but
+        // one known only by its name, never dated by it, waits.
         let kept = [
             file(
                 "user-1000.journal",
@@ -1023,8 +1171,12 @@ mod tests {
             Kept {
                 path: PathBuf::from("system@named.journal~"),
                 archived: true,
-                newest: Newest::Named(RAISED + SECOND),
+                newest: Newest::Unread {
+                    named: RAISED + SECOND,
+                    why: Unreadable::Damaged,
+                },
                 size: SIZE,
+                began: None,
             },
             file(
                 "system@young.journal",
@@ -1044,12 +1196,15 @@ mod tests {
             .into_iter()
             .map(|file| file.path)
             .collect();
+        assert_eq!(gone, [PathBuf::from("system@b.journal")]);
         assert_eq!(
-            gone,
-            [
-                PathBuf::from("system@named.journal~"),
-                PathBuf::from("system@b.journal")
-            ]
+            judgement.waiting,
+            vec![Waiting {
+                path: PathBuf::from("system@named.journal~"),
+                stamped: RAISED + SECOND,
+                size: SIZE,
+                unread: Some(Unreadable::Damaged),
+            }]
         );
         // The active file of an earlier boot -- a person's who no longer
         // logs in, which journald archives only when it writes to it -- is
@@ -1060,6 +1215,7 @@ mod tests {
                 path: PathBuf::from("user-1000.journal"),
                 stamped: RAISED,
                 size: SIZE,
+                unread: None,
             }]
         );
         assert_eq!(
@@ -1073,22 +1229,61 @@ mod tests {
             .unarchived,
             Vec::<Waiting>::new()
         );
-        // An active file known only by the moment its name says is of no
-        // boot, the running one's least: named past its days whichever boot
-        // runs, never taken for the running boot's own.
-        let named = [Kept {
-            path: PathBuf::from("system.journal"),
-            archived: false,
-            newest: Newest::Named(RAISED),
-            size: SIZE,
-        }];
+    }
+
+    #[test]
+    fn a_damaged_active_file_dated_by_a_record_is_of_no_boot() {
+        // An active file that is damaged, dated by a record after the
+        // file that followed it, is of no boot, the running one's least:
+        // named past its days whichever boot runs, never taken for the
+        // running boot's own.
+        let began = |seqnum| {
+            Some(Began {
+                kind: "system".to_owned(),
+                sequence: SEQUENCE,
+                seqnum,
+            })
+        };
+        let damaged = [
+            Kept {
+                path: PathBuf::from("system.journal"),
+                archived: false,
+                newest: Newest::Unread {
+                    named: RAISED,
+                    why: Unreadable::Damaged,
+                },
+                size: SIZE,
+                began: began(1),
+            },
+            Kept {
+                began: began(40),
+                ..file(
+                    "system@next.journal",
+                    true,
+                    stamp(EARLIER, 60, RAISED + KEEP + DAY, 4 * SECOND),
+                )
+            },
+        ];
+        let mut clocks = Clocks::default();
+        clocks.recorded(
+            stamp(EARLIER, 50, RAISED + DAY, 2 * SECOND),
+            Record::Now(Leap::None),
+        );
         for running in [Some(BOOT), Some(EARLIER), None] {
             assert_eq!(
-                judged(&named, Dating::Stamped, RAISED + KEEP + DAY, KEEP, running).unarchived,
+                judged(
+                    &damaged,
+                    Dating::Recorded(&clocks),
+                    RAISED + KEEP + 2 * DAY,
+                    KEEP,
+                    running
+                )
+                .unarchived,
                 vec![Waiting {
                     path: PathBuf::from("system.journal"),
                     stamped: RAISED,
                     size: SIZE,
+                    unread: Some(Unreadable::Damaged),
                 }],
                 "{running:?}"
             );
@@ -1128,6 +1323,7 @@ mod tests {
                 path: PathBuf::from("system@past.journal"),
                 stamped: RAISED,
                 size: SIZE,
+                unread: None,
             }]
         );
         // A later boot set: both are dated by its record, which is a day
@@ -1160,6 +1356,7 @@ mod tests {
                 path: PathBuf::from("system@ahead.journal"),
                 stamped: now + DAY,
                 size: SIZE,
+                unread: None,
             }]
         );
     }
@@ -1178,8 +1375,12 @@ mod tests {
             Kept {
                 path: PathBuf::from("system@x.journal~"),
                 archived: true,
-                newest: Newest::Named(RAISED),
+                newest: Newest::Unread {
+                    named: RAISED,
+                    why: Unreadable::Opened,
+                },
                 size: 1,
+                began: None,
             },
         ];
         let held: Vec<PathBuf> = past_by_their_stamps(&kept, now, KEEP)
@@ -1237,7 +1438,10 @@ mod tests {
         let archived = file("system@x.journal", true, stamp(BOOT, 1, RAISED, 0));
         let other = file("user-1000.journal", false, stamp(BOOT, 1, RAISED, 0));
         let unsaid = Kept {
-            newest: Newest::Named(RAISED),
+            newest: Newest::Unread {
+                named: RAISED,
+                why: Unreadable::Damaged,
+            },
             ..pooled
         };
         assert_eq!(running(&[(pool, vec![archived, other, unsaid])]), None);
@@ -1276,6 +1480,160 @@ mod tests {
         ] {
             assert_eq!(named(name), None, "{name}");
         }
+    }
+
+    #[test]
+    fn an_archive_s_name_says_where_it_began_and_a_file_put_aside_says_nowhere() {
+        // Oracle: systemd 257's archive name (`journal_file_archive`):
+        // `<kind>@<sequence>-<head seqnum>-<head realtime>.journal`.
+        let mut sequence = [0u8; 16];
+        sequence.copy_from_slice(&[
+            0x24, 0x5f, 0x71, 0x37, 0x1b, 0x70, 0x4b, 0x20, 0x98, 0x2b, 0x3c, 0x55, 0x97, 0x62,
+            0xbc, 0x7d,
+        ]);
+        assert_eq!(
+            began_named(
+                "user-1000@245f71371b704b20982b3c559762bc7d-0000000000000008-000662b590ce2375.journal"
+            ),
+            Some(Began {
+                kind: "user-1000".to_owned(),
+                sequence,
+                seqnum: 8,
+            })
+        );
+        for name in [
+            "system.journal",
+            "user-1000@000662b590ce2375-1a2b3c4d5e6f7081.journal~",
+            "system@245f71371b704b20982b3c559762bc7d-0000000000000008-000662b590ce2375\
+             @000662b590ce2399-1a2b3c4d5e6f7081.journal~",
+            "@245f71371b704b20982b3c559762bc7d-0000000000000008-000662b590ce2375.journal",
+            "system@245f71371b704b20982b3c559762bc7-0000000000000008-000662b590ce2375.journal",
+            "system@245f71371b704b20982b3c559762bc7d-08-000662b590ce2375.journal",
+            "system@zz5f71371b704b20982b3c559762bc7d-0000000000000008-000662b590ce2375.journal",
+            "system@245f71371b704b20982b3c559762bc7d-000000000000000z-000662b590ce2375.journal",
+            "system@245f71371b704b20982b3c559762bc7d-0000000000000008.journal",
+        ] {
+            assert_eq!(began_named(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_file_not_read_is_never_dated_by_its_name_and_a_damaged_one_only_by_a_later_record() {
+        // Requirement: the security review of 2026-12-23 -- a file that
+        // could not be read is never removed by the moment its name says, a
+        // stamp of a clock that may have been wrong, for a cause that may
+        // pass. Technique: partition (could not be opened; damaged with no
+        // later file of its kind; with one but no record after it; a record
+        // only of another kind's later head; a record after the next head;
+        // each under both datings). Oracle: journald numbers one sequence
+        // across all its files and begins a file of a kind where the one
+        // before it ended.
+        let now = RAISED + KEEP + 2 * DAY;
+        let began = |kind: &str, seqnum| {
+            Some(Began {
+                kind: kind.to_owned(),
+                sequence: SEQUENCE,
+                seqnum,
+            })
+        };
+        let unread = |why| Kept {
+            path: PathBuf::from("system@old.journal"),
+            archived: true,
+            newest: Newest::Unread { named: RAISED, why },
+            size: SIZE,
+            began: began("system", 1),
+        };
+        let held = |why| Waiting {
+            path: PathBuf::from("system@old.journal"),
+            stamped: RAISED,
+            size: SIZE,
+            unread: Some(why),
+        };
+        // A person's file begins at 20, the system's next at 40; records at
+        // 30 and at 45, each a day after RAISED.
+        let person = Kept {
+            began: began("user-1000", 20),
+            ..file("user-1000@p.journal", true, stamp(EARLIER, 25, now, SECOND))
+        };
+        let next = Kept {
+            began: began("system", 40),
+            ..file("system@next.journal", true, stamp(EARLIER, 41, now, SECOND))
+        };
+        let mut clocks = Clocks::default();
+        clocks.recorded(
+            stamp(EARLIER, 30, RAISED + DAY, 2 * SECOND),
+            Record::Now(Leap::None),
+        );
+        for why in [Unreadable::Opened, Unreadable::Damaged] {
+            for dating in [Dating::Stamped, Dating::Recorded(&clocks)] {
+                // Alone, or beside a person's file only: nothing bounds it.
+                for kept in [
+                    vec![unread(why)],
+                    vec![unread(why), person.clone()],
+                    vec![unread(why), person.clone(), next.clone()],
+                ] {
+                    // The other files are dated as their entries are; only
+                    // the unread one is asked after.
+                    let judgement = judged(&kept, dating, now, KEEP, Some(BOOT));
+                    assert!(
+                        judgement
+                            .expired
+                            .iter()
+                            .all(|file| file.path != unread(why).path),
+                        "{why:?} {kept:?}"
+                    );
+                    assert!(judgement.waiting.contains(&held(why)), "{why:?} {kept:?}");
+                }
+            }
+        }
+        // A record at or after the next system file's head bounds every
+        // entry of the damaged one: dated by it, a day after RAISED.
+        clocks.recorded(
+            stamp(EARLIER, 45, RAISED + DAY + SECOND, 3 * SECOND),
+            Record::Now(Leap::None),
+        );
+        let kept = [unread(Unreadable::Damaged), person, next];
+        let judgement = judged(&kept, Dating::Recorded(&clocks), now, KEEP, Some(BOOT));
+        assert!(
+            judgement.expired.contains(&Expired {
+                path: PathBuf::from("system@old.journal"),
+                dated: Dated::Damaged {
+                    named: RAISED,
+                    record: RAISED + DAY + SECOND,
+                },
+            }),
+            "{judgement:?}"
+        );
+        assert_eq!(
+            Dated::Damaged {
+                named: RAISED,
+                record: RAISED + DAY + SECOND
+            }
+            .moment(),
+            RAISED + DAY + SECOND
+        );
+        // Not yet past its days by that record: kept, and not named.
+        let judgement = judged(
+            &kept,
+            Dating::Recorded(&clocks),
+            RAISED + KEEP + DAY,
+            KEEP,
+            Some(BOOT),
+        );
+        let old = PathBuf::from("system@old.journal");
+        assert!(
+            judgement.expired.iter().all(|file| file.path != old)
+                && judgement.waiting.iter().all(|file| file.path != old),
+            "{judgement:?}"
+        );
+        // One that could not be opened stays, whatever record comes.
+        let kept = [unread(Unreadable::Opened), kept[1].clone(), kept[2].clone()];
+        let judgement = judged(&kept, Dating::Recorded(&clocks), now, KEEP, Some(BOOT));
+        assert!(
+            judgement.expired.iter().all(|file| file.path != old)
+                && judgement.waiting.contains(&held(Unreadable::Opened)),
+            "{judgement:?}"
+        );
     }
 
     #[test]
@@ -1357,6 +1715,59 @@ mod tests {
                 prop_assert!(record >= truly);
             } else {
                 prop_assert_eq!(clocks.dated(&entry), None);
+            }
+        }
+
+        /// Property (never early): a damaged file of the system's, begun at
+        /// `head` in its sequence and followed by the next of its kind at
+        /// `head + span`, among records of the sequence each stamped by a
+        /// set clock -- later in the sequence later in time -- is dated by
+        /// the first record at or after that next head, which every entry
+        /// of the damaged file was written before; not at all where none
+        /// lies there; and one that could not be opened never.
+        #[test]
+        fn a_damaged_file_is_never_dated_before_its_last_entry_was_written(
+            gaps in proptest::collection::vec(1u64..1_000_000_000_000, 1..8),
+            head in 0u64..60,
+            span in 1u64..60,
+        ) {
+            let mut clocks = Clocks::default();
+            let mut at = RAISED;
+            let mut records = Vec::new();
+            for (index, gap) in gaps.iter().enumerate() {
+                at += gap;
+                let seqnum = 10 * u64::try_from(index).unwrap_or(0) + 10;
+                let boot = [u8::try_from(index).unwrap_or(0) + 100; 16];
+                clocks.recorded(stamp(boot, seqnum, at, 18 * SECOND), Record::Now(Leap::None));
+                records.push((seqnum, at));
+            }
+            let began = |seqnum| {
+                Some(Began {
+                    kind: "system".to_owned(),
+                    sequence: SEQUENCE,
+                    seqnum,
+                })
+            };
+            let next = Kept {
+                began: began(head + span),
+                ..file("system@next.journal", true, stamp(BOOT, head + span, at, SECOND))
+            };
+            for why in [Unreadable::Opened, Unreadable::Damaged] {
+                let damaged = Kept {
+                    path: PathBuf::from("system@damaged.journal"),
+                    archived: true,
+                    newest: Newest::Unread { named: 0, why },
+                    size: SIZE,
+                    began: began(head),
+                };
+                let dated = damaged.dated(&[damaged.clone(), next.clone()], Dating::Recorded(&clocks));
+                let bound = records.iter().find(|(seqnum, _)| *seqnum >= head + span);
+                if let (Unreadable::Damaged, Some(&(seqnum, record))) = (why, bound) {
+                    prop_assert!(seqnum >= head + span);
+                    prop_assert_eq!(dated.map(Dated::moment), Some(record));
+                } else {
+                    prop_assert_eq!(dated, None);
+                }
             }
         }
 
