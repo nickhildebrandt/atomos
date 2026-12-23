@@ -137,6 +137,7 @@ workspace	atomos-migrate 0.1.0	-
 workspace	atomos-migrate-simulator 0.1.0	-
 workspace	atomos-modulekit 0.1.0	-
 workspace	atomos-modules 0.1.0	-
+workspace	atomos-monotonic 0.1.0	-
 workspace	atomos-motion 0.1.0	-
 workspace	atomos-mounts 0.1.0	-
 workspace	atomos-multiprecision 0.1.0	-
@@ -696,6 +697,7 @@ workspace-tests	atomos-migrate 0.1.0	-
 workspace-tests	atomos-migrate-simulator 0.1.0	-
 workspace-tests	atomos-modulekit 0.1.0	-
 workspace-tests	atomos-modules 0.1.0	-
+workspace-tests	atomos-monotonic 0.1.0	-
 workspace-tests	atomos-motion 0.1.0	-
 workspace-tests	atomos-mounts 0.1.0	-
 workspace-tests	atomos-multiprecision 0.1.0	-
@@ -1179,6 +1181,7 @@ atomos-cli	atomos-mdns 0.1.0	-
 atomos-cli	atomos-metrics 0.1.0	-
 atomos-cli	atomos-modulekit 0.1.0	-
 atomos-cli	atomos-modules 0.1.0	-
+atomos-cli	atomos-monotonic 0.1.0	-
 atomos-cli	atomos-mounts 0.1.0	-
 atomos-cli	atomos-namespace 0.1.0	-
 atomos-cli	atomos-netlink 0.1.0	-
@@ -1359,6 +1362,7 @@ atomos-manual-build	atomos-metadata 0.1.0	-
 atomos-manual-build	atomos-metrics 0.1.0	-
 atomos-manual-build	atomos-modulekit 0.1.0	-
 atomos-manual-build	atomos-modules 0.1.0	-
+atomos-manual-build	atomos-monotonic 0.1.0	-
 atomos-manual-build	atomos-mounts 0.1.0	-
 atomos-manual-build	atomos-namespace 0.1.0	-
 atomos-manual-build	atomos-netlink 0.1.0	-

@@ -41,9 +41,8 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls;
 use atomos_error::said;
+use atomos_monotonic::Clock;
 use atomos_testd::etcd::{self, Member, Members};
-
-use crate::settling::Clock;
 
 /// Where this server's etcd answers its HTTP clients: the listener k3s
 /// gives its embedded etcd on the loopback for them (`listen-client-http-
@@ -289,7 +288,7 @@ pub(crate) fn kept() -> Result<(), String> {
 /// As [`kept`].
 fn kept_at(files: Files<'_>, at: (&str, &str)) -> Result<(), String> {
     let etcd = Reached::by(files, at)?;
-    remembered(&etcd, &crate::settling::Monotonic, &ENDED_SHORT)
+    remembered(&etcd, &atomos_monotonic::Monotonic, &ENDED_SHORT)
 }
 
 /// Whether the other voters keep the quorum without this one, asked as
@@ -313,7 +312,7 @@ pub(crate) fn whole() -> Result<(), String> {
 /// As [`whole`].
 fn whole_at(files: Files<'_>, at: (&str, &str)) -> Result<(), String> {
     let etcd = Reached::by(files, at)?;
-    let whole = kept_without_this(&etcd, &crate::settling::Monotonic, KEPT_WITHIN);
+    let whole = kept_without_this(&etcd, &atomos_monotonic::Monotonic, KEPT_WITHIN);
     let mut ended = ENDED_SHORT.lock().unwrap_or_else(PoisonError::into_inner);
     *ended = ended.filter(|_| whole.is_err());
     whole
@@ -463,14 +462,13 @@ mod tests {
     use std::sync::Mutex;
     use std::time::Duration;
 
+    use atomos_monotonic::{Clock as _, Moved};
     use atomos_testd::etcd::{Member, Members};
 
     use super::{
         ANSWERED_WITHIN, Etcd, FILES, Files, KEPT_WITHIN, LOOKED_AGAIN, Standing,
         kept_without_this, remembered, standing,
     };
-    use crate::settling::Clock as _;
-    use crate::settling::tests::Moved;
 
     /// A cluster of `voters` voters and `learners` learners, this server
     /// the first voter: each member's id its place, counted from one.
