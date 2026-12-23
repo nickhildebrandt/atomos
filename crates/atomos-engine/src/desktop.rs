@@ -32,7 +32,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_config::schema::Config;
-use atomos_config::schema::desktop::{APPS, App, COMPOSITOR, Carried, INTERNAL_PROGRAMS, SCHEMAS};
+use atomos_config::schema::desktop::{
+    APPS, App, COMPOSITOR, CONSOLES_PROGRAM, Carried, INTERNAL_PROGRAMS, SCHEMAS,
+};
 use atomos_modulekit::rootfs::Rootfs;
 
 use crate::build::Error;
@@ -370,6 +372,33 @@ fn mime_types(entry: &str) -> Vec<String> {
     }
 }
 
+/// What puts every console back on the screen, for a machine with a desktop
+/// session, whose kernel line keeps them off it until the compositor shows
+/// the session (decision 0269): `atomos-init`, the program that does it at
+/// a failed boot, in the root at [`CONSOLES_PROGRAM`], root's alone to run
+/// and held to the image's libraries first (decision 0039). The unit that
+/// runs it, and what starts it -- emergency and rescue mode, a session
+/// failed for good --, are the `desktop` module's. Nothing for a machine
+/// without one.
+///
+/// # Errors
+///
+/// [`Error::Deliver`] where the image cannot run `init`;
+/// [`Error::DesktopLaid`] where its place is held by something else.
+pub(crate) fn consoles_written(
+    config: &Config,
+    rootfs: &mut Rootfs,
+    init: &[u8],
+) -> Result<(), Error> {
+    if config.desktop.is_none() {
+        return Ok(());
+    }
+    crate::deliver::loadable(rootfs, init, "atomos-init")?;
+    rootfs
+        .write(CONSOLES_PROGRAM, init, 0o700)
+        .map_err(|error| Error::DesktopLaid(Box::new(error)))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     //! The desktop, read as the release step lays it out, and laid into the
@@ -384,7 +413,8 @@ pub(crate) mod tests {
     use atomos_modulekit::rootfs::Rootfs;
 
     use super::{
-        Desktop, ICON_CACHE, MIME_CACHE, Placed, Unread, mime_types, needed, placed, written,
+        Desktop, ICON_CACHE, MIME_CACHE, Placed, Unread, consoles_written, mime_types, needed,
+        placed, written,
     };
     use crate::build::Error;
 
@@ -779,5 +809,61 @@ pub(crate) mod tests {
         let handed =
             written(&kiosk("text"), &mut Rootfs::new(), Some(&desktop)).expect_err("handed");
         assert!(matches!(handed, Error::Desktop(false)), "{handed:?}");
+    }
+
+    #[test]
+    fn a_desktop_session_s_image_carries_the_program_that_puts_the_consoles_back() {
+        use atomos_config::schema::desktop::{
+            CONSOLES_PROGRAM, CONSOLES_UNIT, CONSOLES_WORD, RESCUE_UNITS,
+        };
+        // The build's names are the program's own, and the rescue modes the
+        // desktop module lays its drop-in over are those the program knows.
+        assert_eq!(CONSOLES_PROGRAM, atomos_init::boot::IN_THE_ROOT);
+        assert_eq!(CONSOLES_WORD, atomos_init::boot::CONSOLES_ONTO_THE_SCREEN);
+        assert_eq!(CONSOLES_UNIT, atomos_init::boot::CONSOLES_UNIT);
+        assert_eq!(RESCUE_UNITS, atomos_init::slot::RESCUE_UNITS);
+        let init = program();
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", DESKTOP).expect("assembles");
+        let mut rootfs = Rootfs::new();
+        consoles_written(&config, &mut rootfs, &init).expect("written");
+        // atomos-init in the root, root's alone to run, and nothing else.
+        let entry = rootfs
+            .entries()
+            .get(&CONSOLES_PROGRAM[1..])
+            .cloned()
+            .expect("laid");
+        assert_eq!(entry.mode, 0o700);
+        assert_eq!(rootfs.read(CONSOLES_PROGRAM), Some(init.as_slice()));
+        assert_eq!(
+            rootfs
+                .entries()
+                .values()
+                .filter(|entry| matches!(entry.content, atomos_modulekit::rootfs::Content::File(_)))
+                .count(),
+            1
+        );
+
+        // A machine without a desktop session carries none of it.
+        let bare =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("assembles");
+        let mut rootfs = Rootfs::new();
+        consoles_written(&bare, &mut rootfs, &init).expect("nothing");
+        assert!(rootfs.entries().is_empty());
+        // An init the image cannot run is refused before the machine starts.
+        let refused =
+            consoles_written(&config, &mut Rootfs::new(), b"no program").expect_err("unrunnable");
+        assert!(matches!(refused, Error::Deliver(_)), "{refused:?}");
+        // Its place held by something else is said.
+        let mut rootfs = Rootfs::new();
+        rootfs
+            .directory(
+                CONSOLES_PROGRAM,
+                0o755,
+                atomos_modulekit::rootfs::Owner::ROOT,
+            )
+            .expect("a directory");
+        let refused = consoles_written(&config, &mut rootfs, &init).expect_err("occupied");
+        assert!(matches!(refused, Error::DesktopLaid(_)), "{refused:?}");
     }
 }

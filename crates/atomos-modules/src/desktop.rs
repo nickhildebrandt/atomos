@@ -112,7 +112,8 @@
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
-    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, SCHEMAS, SECRETS, WAKE,
+    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, CONSOLES_PROGRAM,
+    CONSOLES_UNIT, CONSOLES_WORD, RESCUE_UNITS, SCHEMAS, SECRETS, WAKE,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -124,8 +125,8 @@ use atomos_modulekit::step::Step;
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
-    self, Amount, Bounded, Capability, Kind, Listening, Network, PersonBus, Protection, Restart,
-    Screen, Service, Session, User,
+    self, Amount, Bounded, Capability, Device, Kind, Listening, Network, Output, PersonBus,
+    Protection, Restart, Root, Screen, Service, Session, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -387,7 +388,7 @@ impl Module for Desktop {
         for unit in units() {
             person::install(build.image, person, &unit)?;
         }
-        Ok(())
+        consoles_laid(build.image)
     }
 }
 
@@ -635,7 +636,76 @@ fn written() -> Vec<Place> {
         .map(|file| Place::path(file.path))
         .collect();
     places.extend(units().iter().flat_map(person::written_by));
+    places.extend(systemd::written_by(&consoles()));
+    places.extend(RESCUE_UNITS.iter().map(|unit| {
+        Place::path(format!(
+            "{}/{unit}.d/{CONSOLES_DROP_IN}.conf",
+            systemd::DIRECTORY
+        ))
+    }));
     places
+}
+
+/// The drop-in over each of [`RESCUE_UNITS`], without `.conf`.
+pub const CONSOLES_DROP_IN: &str = "20-atomos-consoles";
+
+/// The unit that puts every console back on the screen of a desktop
+/// machine, whose kernel line keeps them off it until the compositor shows
+/// the session (decision 0269): `atomos-init`'s one word, run once as root
+/// with no capability and the first framebuffer alone of the devices
+/// ([`Root::Consoles`]), what it says on the console as well, and none of
+/// systemd's default dependencies -- emergency mode, which runs where the
+/// boot's own units failed, starts it all the same. What starts it is a
+/// failure: emergency and rescue mode ([`RESCUE_UNITS`]) and the session
+/// once it failed for good.
+#[must_use]
+pub fn consoles() -> Service {
+    let mut service = Service::new(
+        CONSOLES_UNIT.trim_end_matches(".service"),
+        "Put every console back on the screen",
+    )
+    .running(&[CONSOLES_PROGRAM, CONSOLES_WORD]);
+    service.kind = Kind::Oneshot;
+    service.user = User::Root(Root::Consoles);
+    service.restart = Restart::Never;
+    service.devices = vec![Device::Framebuffer];
+    service.standard_error = Output::JournalAndConsole;
+    service.early = true;
+    service
+}
+
+/// [`consoles`]'s unit, and over each of [`RESCUE_UNITS`] the drop-in that
+/// starts it before their shell, so that the shell's prompt and every word
+/// before it are read on the screen.
+fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
+    systemd::install(image, &consoles())?;
+    for unit in RESCUE_UNITS {
+        systemd::change(
+            image,
+            &systemd::Changed {
+                unit,
+                name: CONSOLES_DROP_IN,
+                because: &[
+                    "The consoles on the screen first (decision 0269): the shell's prompt,",
+                    "and every word before it, are read there.",
+                ],
+                description: None,
+                requires: &[],
+                after: &[CONSOLES_UNIT],
+                bound_to: &[],
+                wants: &[CONSOLES_UNIT],
+                part_of: &[],
+                start_before: &[],
+                start: &[],
+                then: &[],
+                credentials: &[],
+                environment: &[],
+                groups: &[],
+                reloaded: &[],
+            },
+        )?;
+    }
+    Ok(())
 }
 
 /// The defaults: every type a page is, opened in the browser.
@@ -897,6 +967,11 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     service.limits.files = Some(COMPOSITOR_FILES);
     service.user = User::Fixed(person.to_owned());
     service.restart = Restart::Always;
+    // A session that cannot start -- its restarts past systemd's start
+    // limit -- leaves no picture of its own: the consoles are put back on
+    // the screen, with systemd's word of the failure on them, rather than
+    // the firmware's logo left standing (decision 0269).
+    service.on_failure = vec![CONSOLES_UNIT.to_owned()];
     service.session = Some(Session {
         pam: PAM.to_owned(),
         console: CONSOLE,

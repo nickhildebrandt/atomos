@@ -1,16 +1,87 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A person's desktop session, booted under QEMU: a timer of the Clocks'
-//! alarm service waking the suspended machine at its end (decision 0138,
-//! measurement 0127), sound played and recorded through a card under the
-//! sound services' confinement (decision 0220, measurement 0157), and the
+//! A person's desktop session, booted under QEMU: its start from power-on,
+//! judged picture by picture (decision 0269, measurement 0187) -- the
+//! firmware's logo held on the screen through the kernel until the
+//! compositor takes it with the same picture and reveals the session
+//! through it, on QEMU's standard VGA, whose mode set clears its memory,
+//! and on a virtio GPU, which clears nothing; and a session that fails for
+//! good giving the screen to the consoles --; a timer of the Clocks' alarm
+//! service waking the suspended machine at its end (decision 0138,
+//! measurement 0127); sound played and recorded through a card under the
+//! sound services' confinement (decision 0220, measurement 0157); and the
 //! compositor's frames drawn by their damage, each held to the same frame
 //! drawn whole, and measured (roadmap M22.6, measurement 0155).
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::desktop::a_desktop_machine;
+use crate::acceptance::booted::tail;
+use crate::acceptance::desktop::{
+    a_desktop_machine, a_desktop_machine_showing,
+    a_session_that_cannot_start_gives_the_screen_to_the_consoles,
+    a_stopped_session_leaves_its_handover_frame, from_power_on, handed_over_from_the_firmware,
+    the_compositor_s_cost,
+};
 use crate::acceptance::frames::frames_of_a_session;
+
+#[test]
+fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it() {
+    // Decision 0269, from power-on, on QEMU's standard VGA: the firmware's
+    // logo stays on the screen through the kernel -- no virtual console
+    // takes it, the claim `desktop:screen/console` says so on the machine
+    // -- until the compositor takes the screen with the same picture, its
+    // handover frame, and reveals the session through it; no picture
+    // between is black but at the mode set, which this card clears. The
+    // screen is read as fast as QEMU answers, and the times and the
+    // compositor's cost are said for measurement 0187. Then the session is
+    // made to fail for good, and the consoles take the screen: no failure
+    // leaves the logo standing.
+    let at = workspace();
+    let (mut machine, port, key) = a_desktop_machine(&at);
+    let watched = from_power_on(&machine, std::time::Instant::now(), &at);
+    handed_over_from_the_firmware(&watched, Display::Vga);
+    the_screen_s_console_claimed(&machine);
+    the_compositor_s_cost(&watched, port, &key);
+    a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+#[test]
+fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
+    // The same from power-on on a virtio GPU (`virtio-vga`), whose mode
+    // set scans out the compositor's own buffer and clears nothing: not one
+    // picture between the firmware's logo and the session is black; and
+    // stopped, the session leaves its handover frame on the screen. The
+    // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
+    let at = workspace();
+    let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
+    let watched = from_power_on(&machine, std::time::Instant::now(), &at);
+    handed_over_from_the_firmware(&watched, Display::VirtioVga);
+    the_screen_s_console_claimed(&machine);
+    the_compositor_s_cost(&watched, port, &key);
+    a_stopped_session_leaves_its_handover_frame(&machine, port, &key);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// That `machine` claimed no virtual console on its screen
+/// (`desktop:screen/console`), read from its claims' summary: anywhere in
+/// a line, as the serial line runs together what two writers said at once
+/// -- the claim's answer after another's and the terminal's queries.
+fn the_screen_s_console_claimed(machine: &Machine) {
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let claim = "TESTD ok desktop:screen/console";
+    let console = said
+        .lines()
+        .find_map(|line| line.find(claim).map(|at| &line[at..]))
+        .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(&said)));
+    println!("{console}");
+}
 
 #[test]
 fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {

@@ -82,6 +82,7 @@ use crate::compose::Check;
 use crate::console::Console;
 use crate::cursor;
 use crate::desktop::Desktop;
+use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
 use crate::input::bindings::Keys;
 use crate::input::keyboard::{Keyboard, Leds};
@@ -311,6 +312,19 @@ pub trait Screen: Debug {
         false
     }
 
+    /// Leaves the frame on the screen there past the compositor's end, for
+    /// the screen's next holder to take over (decision 0294): asked once, as
+    /// the session stops, and only while that frame is the handover frame
+    /// alone. A screen whose frames are nobody else's to take over leaves
+    /// nothing.
+    ///
+    /// # Errors
+    ///
+    /// When the device refuses to leave it.
+    fn leave_shown(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+
     /// Adds the screen's own sources to the session's loop: the device
     /// whose readiness says a flip completed, and what says a monitor was
     /// plugged, where there are.
@@ -402,12 +416,25 @@ struct Waiting {
     ready_us: i64,
     /// Whether the session said the frame is overdue ([`FLIP_OVERDUE_US`]).
     overdue_said: bool,
-    drew: bool,
+    /// What it drew.
+    drew: Drew,
     /// Whether a lock waited for this frame to be shown.
     locking: bool,
     /// When the kiosk's program connected, where this frame is the first
     /// that shows it since.
     first_frame: Option<i64>,
+}
+
+/// What a frame drew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Drew {
+    /// Nothing: it waits for the vertical blank it was for.
+    Nothing,
+    /// The session's content.
+    Content,
+    /// The handover frame alone, covering all content: the one frame that
+    /// may be left on the screen (decision 0294).
+    HandoverAlone,
 }
 
 /// The kiosk's program's connection: its client, what the display holds
@@ -472,6 +499,12 @@ impl Seat {
 /// One head as the session drives it: its frame clock, the frames on
 /// their way to it, its area of the desktop, and whether it must draw anew.
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent facts of a head, no state machine: whether it draws anew, \
+              showed a lock's frame, and drew and showed the handover frame alone -- a \
+              frame drawn and one shown differ while a flip is pending"
+)]
 struct Driven {
     name: String,
     serial: u64,
@@ -484,6 +517,14 @@ struct Driven {
     lock_shown: bool,
     /// What was said of its frames' drawing.
     drawing: DrawingSaid,
+    /// Whether the frame last drawn on it drew the handover frame alone,
+    /// what [`Desktop::leaves_the_screen`] said as it was drawn -- `false`
+    /// once another holder draws on the screen.
+    drawn_alone: bool,
+    /// Whether the frame last shown on it did: the frame last drawn, once
+    /// shown. Only that frame may be left on the screen (decision 0294),
+    /// known of the very frame there, not of the passage's state.
+    shown_alone: bool,
 }
 
 /// What a head's frames' drawing has had said of it: what they are timed
@@ -521,6 +562,10 @@ pub struct Session<S> {
     checking: bool,
     said: Vec<(Priority, String)>,
     stopping: bool,
+    /// When the session began giving the screen up, asked to stop: the
+    /// handover frame conceals the content from then on, within
+    /// [`STOP_BOUND_US`].
+    stop_asked_us: Option<i64>,
     in_front: bool,
     leds: Leds,
     shell: Option<Supervisor>,
@@ -574,6 +619,7 @@ impl<S: Screen> Session<S> {
             checking: false,
             said: Vec::new(),
             stopping: false,
+            stop_asked_us: None,
             in_front: true,
             leds: Leds::default(),
             shell: None,
@@ -673,6 +719,127 @@ impl<S: Screen> Session<S> {
     #[must_use]
     pub const fn is_stopping(&self) -> bool {
         self.stopping
+    }
+
+    /// Asks the session to stop, as `who` did: it stops once it may
+    /// ([`Session::may_stop`]).
+    pub fn ask_to_stop(&mut self, who: &str) {
+        self.stopping = true;
+        self.said
+            .push((Priority::Notice, format!("stopping, as {who} asked")));
+    }
+
+    /// Takes the screen from its last holder (decision 0269): the handover
+    /// frame, showing the firmware's `logo` where there is one, is drawn on
+    /// every head at once, and covers the content until a client draws
+    /// where the compositor `awaits_a_client` of its own
+    /// ([`Desktop::take_screen`]).
+    pub fn take_screen(&mut self, logo: Option<Logo>, awaits_a_client: bool, now_us: i64) {
+        self.desktop.take_screen(logo, awaits_a_client);
+        self.want_frames(now_us);
+    }
+
+    /// Takes the screen from the firmware, or from another session's
+    /// compositor that left the firmware's picture on it (decision 0269):
+    /// its logo read from `firmware`, the directory of its BGRT
+    /// ([`firmware_logo::DIRECTORY`]), and drawn in the handover frame
+    /// ([`Session::take_screen`]), covering the content until a client
+    /// draws where the compositor `awaits_a_client` of its own. `None` is a
+    /// screen nobody handed over -- the headless one --, left as it is.
+    /// What was read is said.
+    pub fn take_screen_from(
+        &mut self,
+        firmware: Option<&Path>,
+        awaits_a_client: bool,
+        now_us: i64,
+    ) {
+        let Some(directory) = firmware else {
+            return;
+        };
+        let logo = match firmware_logo::read(directory) {
+            Ok(Some(logo)) => {
+                self.said.push((
+                    Priority::Info,
+                    format!(
+                        "the firmware's logo, {}x{} at {},{}, is the handover frame's",
+                        logo.image.width, logo.image.height, logo.x, logo.y
+                    ),
+                ));
+                Some(logo)
+            }
+            Ok(None) => {
+                self.said.push((
+                    Priority::Info,
+                    String::from("the firmware describes no logo: the handover frame is black"),
+                ));
+                None
+            }
+            Err(error) => {
+                self.said.push((
+                    Priority::Warning,
+                    format!(
+                        "the firmware's logo is not drawn: {}",
+                        atomos_error::said(&error)
+                    ),
+                ));
+                None
+            }
+        };
+        self.take_screen(logo, awaits_a_client, now_us);
+    }
+
+    /// Whether the session, asked to stop, may stop at `now_us`: once the
+    /// handover frame conceals the content and every head's last frame is
+    /// on the screen -- at once where the screen was never handed over, or
+    /// the session is away from the front, where nothing is drawn --, or
+    /// [`STOP_BOUND_US`] after it was asked, however far the concealing
+    /// got. The first call after the session was asked starts the
+    /// concealing.
+    pub fn may_stop(&mut self, now_us: i64) -> bool {
+        if !self.stopping {
+            return false;
+        }
+        let asked = if let Some(asked) = self.stop_asked_us {
+            asked
+        } else {
+            self.desktop.conceal();
+            self.want_frames(now_us);
+            *self.stop_asked_us.insert(now_us)
+        };
+        !self.in_front
+            || (self.desktop.is_concealed()
+                && (0..self.heads.len()).all(|index| !self.screen.is_busy(index)))
+            || now_us.saturating_sub(asked) >= STOP_BOUND_US
+    }
+
+    /// Gives the screen up as the session stops (decision 0294): where the
+    /// handover frame alone is on it -- the session in front, the frame last
+    /// shown drawn as the handover frame alone, no flip pending --, that
+    /// frame is left on the screen for its next holder, which shows it from
+    /// this compositor's end to its own first frame. Content is never left:
+    /// the next master can read the frame. Said whether it was left, where
+    /// it was asked.
+    pub fn give_up_screen(&mut self) {
+        if !(self.in_front
+            && self.heads.iter().all(|head| head.shown_alone)
+            && (0..self.heads.len()).all(|index| !self.screen.is_busy(index)))
+        {
+            return;
+        }
+        let said = match self.screen.leave_shown() {
+            Ok(()) => (
+                Priority::Info,
+                "the handover frame is left on the screen for its next holder".to_owned(),
+            ),
+            Err(error) => (
+                Priority::Warning,
+                format!(
+                    "cannot leave the handover frame on the screen: {}",
+                    atomos_error::said(&error)
+                ),
+            ),
+        };
+        self.said.push(said);
     }
 
     /// Whether the session is in front of its seat: always, without one.
@@ -1051,6 +1218,11 @@ impl<S: Screen> Session<S> {
     /// is cancelled; nothing is drawn.
     fn leave_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = false;
+        // Another holder draws now: what is on the screen is not ours.
+        for head in &mut self.heads {
+            head.drawn_alone = false;
+            head.shown_alone = false;
+        }
         self.ask_devices(now_us, |devices| {
             devices.suspend();
             Ok(())
@@ -1247,7 +1419,9 @@ impl<S: Screen> Session<S> {
                     .waiting
                     .iter()
                     .find(|waiting| {
-                        waiting.drew && waiting.at_us.is_none() && !waiting.overdue_said
+                        waiting.drew != Drew::Nothing
+                            && waiting.at_us.is_none()
+                            && !waiting.overdue_said
                     })
                     .map(|waiting| waiting.committed_us + FLIP_OVERDUE_US);
                 [presentation, frame, overdue]
@@ -1257,6 +1431,11 @@ impl<S: Screen> Session<S> {
             .chain(self.desktop.deadline())
             .chain(restart)
             .chain(self.blank_deadline())
+            .chain(self.desktop.handover_deadline())
+            .chain(
+                self.stop_asked_us
+                    .map(|asked| asked.saturating_add(STOP_BOUND_US)),
+            )
             .min()
     }
 
@@ -1333,6 +1512,12 @@ impl<S: Screen> Session<S> {
     /// When the screen fails to draw.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.advance(now_us);
+        // The handover frame waited for content until its deadline: what
+        // there is is revealed, from the next frame where one is drawn --
+        // away from the front, the deadline is past all the same.
+        if self.desktop.reveal_past_deadline(now_us, self.in_front) {
+            self.want_frames(now_us);
+        }
         self.desktop
             .remove_retired_globals(&self.display.handle(), now_us);
         // What the desktop's own changed -- the switcher's list shown, told
@@ -1398,7 +1583,7 @@ impl<S: Screen> Session<S> {
             if let Some(waiting) = head
                 .waiting
                 .iter_mut()
-                .find(|waiting| waiting.drew && waiting.at_us.is_none())
+                .find(|waiting| waiting.drew != Drew::Nothing && waiting.at_us.is_none())
             {
                 waiting.at_us = Some(flip.time_us.min(now_us));
                 waiting.sequence = Some(flip.sequence);
@@ -1432,7 +1617,7 @@ impl<S: Screen> Session<S> {
     fn say_overdue(&mut self, now_us: i64) {
         for head in &mut self.heads {
             for waiting in &mut head.waiting {
-                if waiting.drew
+                if waiting.drew != Drew::Nothing
                     && waiting.at_us.is_none()
                     && !waiting.overdue_said
                     && now_us - waiting.committed_us >= FLIP_OVERDUE_US
@@ -1501,6 +1686,8 @@ impl<S: Screen> Session<S> {
                 kept.waiting = gone.waiting;
                 kept.lock_shown = gone.lock_shown;
                 kept.drawing = gone.drawing;
+                kept.drawn_alone = gone.drawn_alone;
+                kept.shown_alone = gone.shown_alone;
                 continue;
             }
             for waiting in gone.waiting.drain(..) {
@@ -1524,6 +1711,11 @@ impl<S: Screen> Session<S> {
     }
 
     fn frame(&mut self, index: usize, target: Target, now_us: i64) -> Result<(), Error> {
+        // Stopping behind the handover frame, which the frame before drew
+        // whole on this head: every frame after it would be the same
+        // picture, and drawing one would hold the screen the session is to
+        // give up (decision 0294). None is drawn.
+        let concealed = self.stopping && self.heads[index].drawn_alone;
         // The primary head paces the clients: it answers the frame
         // callbacks and the presentation feedback, the others draw what
         // changed.
@@ -1553,11 +1745,12 @@ impl<S: Screen> Session<S> {
         }
         self.desktop.set_flash(flash);
         let head = &self.heads[index];
-        if !head.dirty && !self.desktop.is_damaged() {
+        if concealed || (!head.dirty && !self.desktop.is_damaged()) {
             self.unchanged(index, callbacks, feedback, false, presented_us, now_us);
             return Ok(());
         }
         let area = head.area;
+        let neutral = self.desktop.leaves_the_screen();
         let started_us = crate::time::now_us()?;
         let at_us = match self
             .screen
@@ -1574,36 +1767,12 @@ impl<S: Screen> Session<S> {
                 return Ok(());
             }
             Err(Error::Away) => {
-                // logind took the device before it said the session left
-                // the front: the frame is dropped, its callbacks answered
-                // when the session is in front again, and nothing is drawn
-                // until then.
-                self.screen.set_active(false);
-                let head = &mut self.heads[index];
-                head.clock.notify_discarded(now_us);
-                // Nothing of the frame is shown: its content never was.
-                atomos_wayland::presentation::discarded(feedback);
-                head.waiting.push_back(Waiting {
-                    callbacks,
-                    feedback: Vec::new(),
-                    at_us: None,
-                    sequence: None,
-                    target_us: None,
-                    committed_us: now_us,
-                    ready_us: 0,
-                    overdue_said: false,
-                    drew: false,
-                    locking: false,
-                    first_frame: None,
-                });
-                self.said.push((
-                    Priority::Notice,
-                    String::from("a frame was dropped: the screen is another session's now"),
-                ));
+                self.dropped_away(index, callbacks, feedback, now_us);
                 return Ok(());
             }
             Err(error) => return Err(error),
         };
+        self.heads[index].drawn_alone = neutral;
         let done_us = crate::time::now_us()?;
         let head = &mut self.heads[index];
         head.dirty = false;
@@ -1628,7 +1797,11 @@ impl<S: Screen> Session<S> {
             committed_us: now_us + (done_us - started_us),
             ready_us: done_us,
             overdue_said: false,
-            drew: true,
+            drew: if neutral {
+                Drew::HandoverAlone
+            } else {
+                Drew::Content
+            },
             locking,
             first_frame,
         });
@@ -1719,6 +1892,14 @@ impl<S: Screen> Session<S> {
     /// `presented_us`, the vertical blank it was for, and the head's clock
     /// is told it was not drawn; `locking` where it shows what a lock
     /// waits for already.
+    ///
+    /// Never within the turn that made it: a late clock names a blank
+    /// that is `now_us` already, and a frame answered at once asks at once
+    /// for what still moves ([`Session::follow_motion`]) -- a frame for the
+    /// same time, the same picture, again, without end, where a passage
+    /// moves by less than a pixel shows (the handover frame's fade at its
+    /// ends). Answered at the next turn, the next frame is one of a later
+    /// time.
     fn unchanged(
         &mut self,
         index: usize,
@@ -1734,16 +1915,51 @@ impl<S: Screen> Session<S> {
         head.waiting.push_back(Waiting {
             callbacks,
             feedback,
-            at_us: Some(presented_us),
+            at_us: Some(presented_us.max(now_us.saturating_add(1))),
             sequence: None,
             target_us: None,
             committed_us: now_us,
             ready_us: 0,
             overdue_said: false,
-            drew: false,
+            drew: Drew::Nothing,
             locking,
             first_frame: None,
         });
+    }
+
+    /// logind took the device before it said the session left the front:
+    /// the frame of the head at `index` is dropped, its `callbacks`
+    /// answered when the session is in front again, and nothing is drawn
+    /// until then.
+    fn dropped_away(
+        &mut self,
+        index: usize,
+        callbacks: Vec<WlCallback>,
+        feedback: Vec<WpPresentationFeedback>,
+        now_us: i64,
+    ) {
+        self.screen.set_active(false);
+        let head = &mut self.heads[index];
+        head.clock.notify_discarded(now_us);
+        // Nothing of the frame is shown: its content never was.
+        atomos_wayland::presentation::discarded(feedback);
+        head.waiting.push_back(Waiting {
+            callbacks,
+            feedback: Vec::new(),
+            at_us: None,
+            sequence: None,
+            target_us: None,
+            committed_us: now_us,
+            ready_us: 0,
+            overdue_said: false,
+            drew: Drew::Nothing,
+            locking: false,
+            first_frame: None,
+        });
+        self.said.push((
+            Priority::Notice,
+            String::from("a frame was dropped: the screen is another session's now"),
+        ));
     }
 
     /// When the kiosk's program connected, where the frame just drawn on
@@ -1804,6 +2020,9 @@ impl<S: Screen> Session<S> {
                 },
             },
         );
+        if waiting.drew != Drew::Nothing {
+            self.heads[index].shown_alone = waiting.drew == Drew::HandoverAlone;
+        }
         // A lock is told `locked` once every head showed a frame drawn for
         // it: a monitor still showing the session would betray it (SE-20).
         // A mark outlives its lock only where that lock was abandoned before
@@ -1819,7 +2038,7 @@ impl<S: Screen> Session<S> {
                 self.desktop.lock_frame_presented();
             }
         }
-        if waiting.drew {
+        if waiting.drew != Drew::Nothing {
             let clock = &mut self.heads[index].clock;
             let refresh_us = clock.refresh_interval_us();
             let late = waiting
@@ -1838,7 +2057,7 @@ impl<S: Screen> Session<S> {
         }
         // A frame that changed nothing asks, now that its time has come,
         // for what still moves ([`Session::follow_motion`]).
-        if !waiting.drew {
+        if waiting.drew == Drew::Nothing {
             self.follow_motion(index, now_us);
         }
         // A flash that shows asks for the frames that ease it out.
@@ -1948,6 +2167,8 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
             dirty: true,
             lock_shown: false,
             drawing: DrawingSaid::Nothing,
+            drawn_alone: false,
+            shown_alone: false,
         });
         let millimetres = |value: u32| i32::try_from(value).unwrap_or_default();
         outputs.push(Output::new(
@@ -2031,10 +2252,7 @@ pub fn event_loop<S: Screen + 'static>(
             session.set_checking(!session.checking);
             return;
         }
-        session.stopping = true;
-        session
-            .said
-            .push((Priority::Notice, format!("stopping, as {signal} asked")));
+        session.ask_to_stop(&signal.to_string());
     })?;
     session.screen.register(&handle)?;
     watch_seat(&handle, session)?;
@@ -2152,10 +2370,15 @@ pub fn serve<S: Screen + 'static>(
     });
     let mut alive_at = now_us()?;
     // What was said before the first turn -- the shell's components
-    // started -- is said before the loop first waits.
+    // started -- is said before the loop first waits; what giving the
+    // screen up says, in the last turn, before the loop ends.
     loop {
+        let stopping = session.may_stop(now_us()?);
+        if stopping {
+            session.give_up_screen();
+        }
         session.say_said(&mut say);
-        if session.is_stopping() {
+        if stopping {
             break;
         }
         let longest = match every_us {
@@ -2176,6 +2399,22 @@ pub fn serve<S: Screen + 'static>(
     say(Priority::Info, &session.statistics().said());
     Ok(())
 }
+
+/// The longest a frame takes where the software rasteriser draws a whole
+/// screen, with a margin, in microseconds: 0.69 to 1.02 s measured on the
+/// reference VM's virtio-vga at 1280x800 with the session's apps open, on
+/// loaded build machines (decision 0294).
+pub const SLOW_FRAME_US: i64 = 1_500_000;
+
+/// The longest a session asked to stop takes to give the screen up, in
+/// microseconds: the handover frame's concealing
+/// ([`crate::desktop::handover::PASSAGE_US`]), which starts at the frame
+/// after it was asked and ends at the first frame past its time, so two
+/// frames beyond it at most, each as slow as [`SLOW_FRAME_US`] -- so that a
+/// stop on a machine without a GPU still ends with the handover frame alone
+/// on the screen, which it leaves there (decision 0294). On a GPU the
+/// concealing ends within the passage and a frame.
+pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_FRAME_US;
 
 /// The longest a turn of the loop sleeps without a reason to wake.
 const LONGEST_WAIT: Duration = Duration::from_secs(60);

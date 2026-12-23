@@ -489,6 +489,9 @@ fn what_atomos_laid_is_in_the_bill_as_the_image_holds_it(
                 sha256_of(&super::building::shipped(name)),
                 "{name}: the program the release ships"
             );
+            // Its further files lie in the system: atomos-init's copy in
+            // the root of a machine with a screen (decision 0269).
+            hashes.extend(recorded.into_iter().skip(1));
         } else {
             hashes.extend(recorded);
         }
