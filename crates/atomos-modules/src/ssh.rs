@@ -111,7 +111,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
@@ -123,7 +123,7 @@ use crate::systemd::{
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "ssh";
+pub const ID: ModuleId = ModuleId::new("ssh");
 
 /// What answers.
 const PACKAGE: &str = "openssh-server";
@@ -237,11 +237,11 @@ const SEPARATOR: char = ' ';
 pub struct Ssh;
 
 impl Module for Ssh {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).

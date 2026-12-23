@@ -22,13 +22,13 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "hostname";
+pub const ID: ModuleId = ModuleId::new("hostname");
 
 /// Where the name lives.
 const PATH: &str = "/etc/hostname";
@@ -41,11 +41,11 @@ const HOSTS: &str = "/etc/hosts";
 pub struct Hostname;
 
 impl Module for Hostname {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).

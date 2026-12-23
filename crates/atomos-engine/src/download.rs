@@ -35,6 +35,7 @@ use std::time::SystemTime;
 
 use atomos_config::schema::Config;
 use atomos_modulekit::download::{Pin, Wanted};
+use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sandbox::Refusal;
 use atomos_oci::digest::Digest;
@@ -54,7 +55,7 @@ pub enum Error {
         /// The download, by its name.
         name: String,
         /// The module that wants it.
-        module: &'static str,
+        module: ModuleId,
         /// Where it was asked for.
         url: String,
         /// What the fetch said.
@@ -71,7 +72,7 @@ pub enum Error {
         /// The download, by its name.
         name: String,
         /// The module that wants it.
-        module: &'static str,
+        module: ModuleId,
         /// Each address asked, in the order it was.
         tried: Vec<String>,
     },
@@ -84,7 +85,7 @@ pub enum Error {
         /// The download, by its name.
         name: String,
         /// The module that wants it.
-        module: &'static str,
+        module: ModuleId,
         /// Where it was fetched from.
         url: String,
         /// The most bytes it may be.
@@ -304,7 +305,7 @@ fn taken(
 /// month's is not there.
 fn fetched(
     wanted: &Wanted,
-    module: &'static str,
+    module: ModuleId,
     fetching: &Fetching<'_>,
     now: SystemTime,
 ) -> Result<Pin, Error> {
@@ -345,7 +346,7 @@ fn fetched(
 /// than its module takes -- and kept in the blob store by their SHA-256:
 /// never fatal, a download not kept is fetched again when a step needs it.
 fn kept(
-    (wanted, module): (&Wanted, &'static str),
+    (wanted, module): (&Wanted, ModuleId),
     cache: &Cache,
     url: String,
     bytes: &[u8],

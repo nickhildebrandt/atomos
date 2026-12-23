@@ -698,7 +698,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     let mut rootfs = common::image();
     let Err(error) = account::AccountModule.run(
         &Step::new(
-            "account",
+            atomos_modules::account::ID,
             "create somebody",
             atomos_modulekit::limit::Limit::minutes(1),
         ),

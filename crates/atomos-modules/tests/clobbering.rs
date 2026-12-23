@@ -88,7 +88,7 @@ fn installed_after(
 }
 
 /// A record in which one module wrote one path.
-fn guarding(module: &'static str, path: &str) -> Written {
+fn guarding(module: atomos_modulekit::module::ModuleId, path: &str) -> Written {
     let mut written = Written::default();
     written.wrote(module, &[path.to_owned()].into_iter().collect());
     written
@@ -97,7 +97,7 @@ fn guarding(module: &'static str, path: &str) -> Written {
 #[test]
 fn a_package_that_replaces_one_of_our_files_stops_the_build() {
     let Err(why) = install_over(
-        &guarding("keyboard", "etc/vconsole.conf"),
+        &guarding(atomos_modules::keyboard::ID, "etc/vconsole.conf"),
         "etc/vconsole.conf",
         "KEYMAP=de\n",
         Entry::file("KEYMAP=us\n", 0o644),
@@ -133,7 +133,7 @@ fn what_this_module_puts_right_after_every_run_is_not_a_package_taking_it() {
         "etc/systemd/system/timers.target.wants/apt-daily.timer",
     ] {
         install_over(
-            &guarding("identity", path),
+            &guarding(atomos_modules::identity::ID, path),
             path,
             "ours\n",
             Entry::file("theirs\n", 0o644),
@@ -147,7 +147,7 @@ fn what_this_module_puts_right_after_every_run_is_not_a_package_taking_it() {
     ] {
         assert!(
             install_over(
-                &guarding("identity", path),
+                &guarding(atomos_modules::identity::ID, path),
                 path,
                 "ours\n",
                 Entry::file("theirs\n", 0o644),
@@ -165,7 +165,7 @@ fn a_symbolic_link_where_a_file_was_is_the_case_this_is_for() {
     use atomos_modulekit::rootfs::{Content, Owner};
 
     let Err(why) = install_over(
-        &guarding("keyboard", "etc/vconsole.conf"),
+        &guarding(atomos_modules::keyboard::ID, "etc/vconsole.conf"),
         "etc/vconsole.conf",
         "KEYMAP=de\n",
         Entry {
@@ -194,7 +194,10 @@ fn a_path_the_module_that_wrote_it_expects_to_lose_is_left_alone() {
                 .iter()
                 .map(|path| ((*path).to_owned(), account.id())),
         );
-        written.wrote("users", &[path.to_owned()].into_iter().collect());
+        written.wrote(
+            atomos_modules::users::ID,
+            &[path.to_owned()].into_iter().collect(),
+        );
 
         install_over(
             &written,
@@ -229,7 +232,7 @@ fn a_path_expected_to_be_lost_is_left_alone_in_the_step_that_wrote_it() {
     // The account module writes the group file and, in the same step, a
     // package's script adds the system group its service runs as.
     installed_after(
-        &Written::expecting([("etc/group".to_owned(), "account")]),
+        &Written::expecting([("etc/group".to_owned(), atomos_modules::account::ID)]),
         "etc/group",
         "root:x:0:\n",
         Entry::file("root:x:0:\nsystemd-journal:x:101:\n", 0o644),
