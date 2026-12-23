@@ -66,7 +66,7 @@ use crate::systemfile::{self, SystemFile};
 use drop_ins::unloadable;
 use escaping::{command_line, listed, quoted};
 use sayable::{left_behind, unsayable};
-use session::session_confined;
+use session::{SESSION_UNSET, session_confined};
 
 pub use accepting::{Accepting, Address, Answers};
 pub use commands::{Command, Outside};
@@ -1776,6 +1776,16 @@ fn session_on_its_console(out: &mut String, session: &Session, group_access: Gro
     let _ = writeln!(out, "StandardError=journal");
     let _ = writeln!(out, "UtmpIdentifier={tty}");
     let _ = writeln!(out, "UtmpMode=user");
+    // PAM sets the session's runtime directory and bus last of all, over
+    // the unit's own variables, to the person's under /run/user, which the
+    // baseline hides from the session (`ProtectHome=`). systemd takes them
+    // out again once PAM's environment is merged, so that the program is
+    // told of nothing it cannot reach: its own runtime directory systemd
+    // names in `$RUNTIME_DIRECTORY`, and a bus is given on its command line.
+    // `UnsetEnvironment=` takes the unit's own `Environment=` of those names
+    // with it (systemd.exec(5)), which is why a session's service sets
+    // neither (`sayable`).
+    let _ = writeln!(out, "UnsetEnvironment={}", SESSION_UNSET.join(" "));
 }
 
 /// The address families a service may open a socket in: what its network

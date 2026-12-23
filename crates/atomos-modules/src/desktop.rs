@@ -151,11 +151,15 @@ const CONSOLE: u8 = 1;
 /// The compositor's runtime directory: the session unit's own, which
 /// systemd makes before the confinement exists -- the one logind makes under
 /// `/run/user` comes after it, and inside the confinement it is not there --
-/// the person's alone (mode 0700), and gone when the session ends.
+/// the person's alone (mode 0700), and gone when the session ends. systemd
+/// names it to the compositor in `$RUNTIME_DIRECTORY`, which PAM leaves
+/// alone, where it sets the session's `XDG_RUNTIME_DIR` last of all.
 const RUNTIME: &str = "/run/atomos-desktop";
 
 /// Where the compositor finds the person's session bus: its socket, bound
-/// into the runtime directory from the person's own (decision 0219).
+/// into the runtime directory from the person's own (decision 0219), and
+/// named on the compositor's command line by its address, `unix:path=`
+/// and the path.
 const BUS: &str = "/run/atomos-desktop/bus";
 
 /// The compositor's socket: the first name it binds in a runtime directory
@@ -882,17 +886,21 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         // the machine's own network namespace alone.
         .reaching(Network::Kernel)
         .wanted_by("multi-user.target");
-    // The compositor's runtime directory is the unit's own; the session's
-    // variable for one is set last of all, by PAM, which is why it is set
-    // again here, in front of the compositor.
-    // So is the bus's address, which PAM sets to the socket in the person's
-    // runtime directory, hidden here.
-    service.start = vec![
-        "/usr/bin/env".to_owned(),
-        format!("XDG_RUNTIME_DIR={RUNTIME}"),
-        format!("DBUS_SESSION_BUS_ADDRESS=unix:path={BUS}"),
-        COMPOSITOR.to_owned(),
-    ];
+    // The compositor binds in the unit's own runtime directory, which
+    // systemd names to it; the bus it serves its interfaces on is told it
+    // here, where the person's is bound in. Neither is the session's
+    // variable, which PAM sets last of all to the person's runtime
+    // directory, hidden here (`Session`).
+    let bus = uid.map(|uid| PersonBus {
+        uid,
+        at: BUS.to_owned(),
+    });
+    service.start = vec![COMPOSITOR.to_owned()];
+    if let Some(bus) = &bus {
+        service
+            .start
+            .extend(["--bus".to_owned(), format!("unix:path={}", bus.at)]);
+    }
     service.kind = Kind::Simple;
     service.limits.files = Some(COMPOSITOR_FILES);
     service.user = User::Fixed(person.to_owned());
@@ -901,10 +909,7 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         pam: PAM.to_owned(),
         console: CONSOLE,
         screen: Screen::NodesFromLogind,
-        bus: uid.map(|uid| PersonBus {
-            uid,
-            at: BUS.to_owned(),
-        }),
+        bus,
     });
     service
         .directories
@@ -936,10 +941,23 @@ mod tests {
     //! What the module writes, by itself; what it does to an image is
     //! `tests/desktop.rs`'s.
 
-    use atomos_config::schema::desktop::APPS;
+    use atomos_config::schema::desktop::{APPS, COMPOSITOR};
 
-    use super::{SOCKET, environment, units};
+    use super::{SOCKET, environment, unit, units};
     use crate::systemd::person::Unit;
+
+    #[test]
+    fn the_session_s_unit_starts_the_compositor_itself_told_the_person_s_bus() {
+        // The compositor's own program first, never a wrapper; the bus
+        // bound in for the person's id, by its address.
+        assert_eq!(
+            unit("ada", Some(1000)).start,
+            [COMPOSITOR, "--bus", "unix:path=/run/atomos-desktop/bus"]
+        );
+        // As the plan writes it, before the account's id is known: no bus
+        // bound, and none told.
+        assert_eq!(unit("ada", None).start, [COMPOSITOR]);
+    }
 
     #[test]
     fn the_session_s_target_starts_every_app_once_the_compositor_serves() {

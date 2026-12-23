@@ -388,6 +388,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
+    acceptance::desktop::the_compositor_is_told_its_session_by_systemd(
+        port,
+        &at.join("keys/ssh-root"),
+    );
     her_settings_for_the_pictures(&machine, port, &key);
     hostile_clients_end_alone(&machine, port, &key, &at);
     every_app_draws(&machine, port, &key);

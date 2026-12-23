@@ -50,6 +50,21 @@ app's Help opens, and **the browser** it opens in, offline.
   (`BindReadOnlyPaths=`), which the compositor's privileged interfaces are
   served on (decision 0219). The session's unit is a step of its own, which
   reads the account database: it is written once the account is made.
+  **How the compositor is told where the session is:** by systemd's own
+  interfaces and its command line, never by the session's variables. The
+  unit starts `/usr/lib/atomos/atomos-compositor --bus
+  unix:path=/run/atomos-desktop/bus` itself, no wrapper in front of it: the
+  bus's address is an argument the module writes, from the one path the
+  socket is bound at. Its runtime directory is the unit's own,
+  `/run/atomos-desktop` (`RuntimeDirectory=`, mode 0700, the person's),
+  which systemd names to it in `$RUNTIME_DIRECTORY`; it binds its Wayland
+  socket there. PAM sets the session's `XDG_RUNTIME_DIR` and
+  `DBUS_SESSION_BUS_ADDRESS` last of all, after the unit's `Environment=`,
+  to the person's runtime directory the baseline hides, and systemd takes
+  both out again once PAM's environment is merged (`UnsetEnvironment=`,
+  applied after PAM: measured on systemd 257, the sessionpaths block's
+  report). The shell's components are handed the same two places as
+  `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`.
 - **The person's account's memory**: a drop-in over the account's slice,
   `user-<uid>.slice.d/30-atomos-person.conf`, holds it to what every login
   together may -- three fifths of the memory, three twentieths more in swap,

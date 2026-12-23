@@ -22,8 +22,10 @@
 //! and never by what it says.
 //!
 //! The environment is written whole: [`WAYLAND_SOCKET`] and
-//! [`SHELL_SOCKET`], naming the two numbers, and of the compositor's own
-//! environment only [`PASSED`].
+//! [`SHELL_SOCKET`], naming the two numbers; `XDG_RUNTIME_DIR` and
+//! `DBUS_SESSION_BUS_ADDRESS`, the [`SessionLocations`] the compositor was
+//! told by its unit, never the variables of its own environment PAM set;
+//! and of the compositor's own environment only [`PASSED`].
 //!
 //! The parent holds a pidfd of each component. It becomes readable when the
 //! component ends, which wakes the compositor's loop, and the component is
@@ -52,6 +54,7 @@ use atomos_syscall_process::process::{Signal, WaitIdOptions};
 use atomos_wayland_protocols::role::ShellRole;
 
 use super::backoff::{Backoff, Next};
+use crate::session::SessionLocations;
 
 /// Where the image installs the shell's program.
 pub const PROGRAM: &str = "/usr/lib/atomos/atomos-shell";
@@ -72,10 +75,11 @@ pub const SHELL_SOCKET_NUMBER: RawFd = 3;
 
 /// The variables of the compositor's own environment a component is
 /// handed, where the compositor has them: who and where the person is,
-/// their language, the session's bus, where GLib finds data and schemas,
-/// the directories `PATH` names for the apps a component launches, and the
-/// GL driver the session's unit chose.
-pub const PASSED: [&str; 19] = [
+/// their language, where GLib finds data and schemas, the directories
+/// `PATH` names for the apps a component launches, and the GL driver the
+/// session's unit chose. The runtime directory and the session's bus are
+/// the [`SessionLocations`]'.
+pub const PASSED: [&str; 17] = [
     "HOME",
     "USER",
     "LOGNAME",
@@ -88,11 +92,9 @@ pub const PASSED: [&str; 19] = [
     "LC_COLLATE",
     "LC_CTYPE",
     "PATH",
-    "XDG_RUNTIME_DIR",
     "XDG_DATA_DIRS",
     "XDG_CONFIG_DIRS",
     "XDG_SESSION_TYPE",
-    "DBUS_SESSION_BUS_ADDRESS",
     "GSETTINGS_SCHEMA_DIR",
     "GALLIUM_DRIVER",
 ];
@@ -152,18 +154,26 @@ pub struct Supervisor {
 impl Supervisor {
     /// The components of `roles`, each started with its role's word
     /// ([`ShellRole::word`]) as its program's argument, from `program` with
-    /// the variables of [`PASSED`] that `environment` has. None runs until
-    /// [`Self::start`].
+    /// the variables of [`PASSED`] that `environment` has, and the
+    /// session's `locations`. None runs until [`Self::start`].
     #[must_use]
     pub fn new(
         program: &Path,
         roles: &[ShellRole],
         environment: impl IntoIterator<Item = (OsString, OsString)>,
+        locations: &SessionLocations,
     ) -> Self {
-        let environment: BTreeMap<OsString, OsString> = environment
+        let mut environment: BTreeMap<OsString, OsString> = environment
             .into_iter()
             .filter(|(name, _)| PASSED.iter().any(|passed| name.as_os_str() == *passed))
             .collect();
+        environment.insert(
+            "XDG_RUNTIME_DIR".into(),
+            locations.runtime_directory.clone().into_os_string(),
+        );
+        if let Some(bus) = &locations.bus {
+            environment.insert("DBUS_SESSION_BUS_ADDRESS".into(), bus.into());
+        }
         let environment = environment
             .into_iter()
             .filter_map(|(name, value)| {

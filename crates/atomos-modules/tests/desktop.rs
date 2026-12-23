@@ -204,11 +204,13 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "User=ada\n",
         "PAMName=atomos-desktop\n",
         "TTYPath=/dev/tty1\n",
-        // The bus's address too, the socket bound in where PAM's is hidden.
-        &format!(
-            "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-desktop \
-             DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus {COMPOSITOR}\n"
-        ),
+        // The compositor itself, told the bus's address, the socket bound
+        // in where PAM's is hidden; its runtime directory systemd names to
+        // it (`RuntimeDirectory=` below).
+        &format!("ExecStart={COMPOSITOR} --bus unix:path=/run/atomos-desktop/bus\n"),
+        // PAM's runtime directory and bus, hidden here, taken out again once
+        // PAM has set them.
+        "UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS\n",
         // Of ada's runtime directory, the socket of her bus alone, by her
         // account's id: what the compositor's privileged interfaces are
         // served on (decision 0219).
