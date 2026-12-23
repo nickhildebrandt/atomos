@@ -3276,8 +3276,8 @@ for a record or a scan's report that is somewhere else now.
 | Verb | |
 | --- | --- |
 | `show` | What each place of the cache holds -- kept because a root reaches it, used within the last hour, or what the next collection takes -- every root with whether its anchor still holds what it held, how many entries it reaches, how many of them it alone reaches and what they take, and whose project it is; and how many builds are running in it. Changes nothing |
-| `collect` | Takes away what no root reaches and nothing used within the hour, then, under `--cache-size` or `ATOMOS_CACHE_SIZE`, what was least lately used until the whole cache is under it, never what a running build holds. Says what it freed and what it kept |
-| `clean` | Takes away everything no running build holds, roots and all: the next build fetches and builds everything again |
+| `collect` | Takes away what no root reaches and nothing used within the hour, then, under `--cache-size` or `ATOMOS_CACHE_SIZE`, what was least lately used until the whole cache is under it, never what a running build holds. The recipes' sources are retained outside the cap: never taken by it, counted apart. Says what it freed, what it kept and what it retained |
+| `clean` | Takes away everything no running build holds, roots and the recipes' retained sources and all: the next build fetches and builds everything again |
 | `keep <file>` | Registers a record moved, copied or archived -- `<name>.manifest.json` -- as a root, by the root of a record of the same bytes, which it finds where the record was written; or a report `atomos scan --json` wrote, by the feeds it names. Kept for as long as the file holds what it holds. Refused, naming the cache, for a file no root has the bytes of that is no report |
 
 ```
