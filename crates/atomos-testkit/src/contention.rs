@@ -18,9 +18,12 @@
 //! it.
 //!
 //! When a timed bound fails, what the test met is said with it
-//! ([`Contention`]): how much the host's processors and disks were wanted
-//! (the kernel's pressure stall information, `/proc/pressure`), how much
-//! the test's own group -- its machines among it -- waited for them, and
+//! ([`Contention`]): how much the host's processors, disks and memory were
+//! wanted (the kernel's pressure stall information, `/proc/pressure`; a
+//! machine's memory, first touched while its kernel starts, is given by
+//! the host's, and a host short of free memory reclaims or compacts it
+//! first), how much the test's own group -- its machines among it --
+//! waited for them, and
 //! how many other tests and builds of its run ran beside it: so that a red
 //! that comes from contention reads as contention, and one that does not
 //! reads as the test's own.
@@ -103,6 +106,8 @@ pub struct Beside {
     pub processors: Option<Pressure>,
     /// How long they waited for the disks.
     pub disks: Option<Pressure>,
+    /// How long they waited for memory.
+    pub memory: Option<Pressure>,
     /// The run's other tests still running.
     pub tests: usize,
     /// The run's other tests' builds running.
@@ -116,6 +121,8 @@ pub struct Contention {
     pub processors: Option<Pressure>,
     /// How long they waited for the disks.
     pub disks: Option<Pressure>,
+    /// How long they waited for memory: reclaimed or compacted for them.
+    pub memory: Option<Pressure>,
     /// What the test met in its run: none outside one.
     pub beside: Option<Beside>,
 }
@@ -138,9 +145,11 @@ impl Contention {
         Self {
             processors: pressure_in(&pressure.join("cpu")),
             disks: pressure_in(&pressure.join("io")),
+            memory: pressure_in(&pressure.join("memory")),
             beside: own.zip(builds).map(|(own, builds)| Beside {
                 processors: pressure_in(&own.join("cpu.pressure")),
                 disks: pressure_in(&own.join("io.pressure")),
+                memory: pressure_in(&own.join("memory.pressure")),
                 tests: others(own),
                 builds: others(builds),
             }),
@@ -152,17 +161,19 @@ impl fmt::Display for Contention {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "the host's tasks waited for a processor {}, and for the disks {}",
+            "the host's tasks waited for a processor {}, for the disks {}, and for memory {}",
             said(self.processors.as_ref()),
-            said(self.disks.as_ref())
+            said(self.disks.as_ref()),
+            said(self.memory.as_ref())
         )
         .and_then(|()| match &self.beside {
             Some(beside) => write!(
                 f,
-                "; the test and its machines waited for a processor {}, and for the disks {}; \
-                 beside it in its run, {} other tests ran, and {} of their builds",
+                "; the test and its machines waited for a processor {}, for the disks {}, and \
+                 for memory {}; beside it in its run, {} other tests ran, and {} of their builds",
                 said(beside.processors.as_ref()),
                 said(beside.disks.as_ref()),
+                said(beside.memory.as_ref()),
                 beside.tests,
                 beside.builds
             ),
@@ -291,6 +302,11 @@ mod tests {
             "some avg10=0.00 avg60=0.50 avg300=0 total=1\n",
         )
         .expect("written");
+        std::fs::write(
+            own.join("memory.pressure"),
+            "some avg10=4.25 avg60=1.00 avg300=0 total=1\n",
+        )
+        .expect("written");
         let own_builds = group("builds", "this_test", true);
         for index in 0..tests {
             group("tests", &format!("test_{index}"), true);
@@ -314,6 +330,11 @@ mod tests {
             "some avg10=3.00 avg60=2.00 avg300=1 total=1\n",
         )
         .expect("written");
+        std::fs::write(
+            pressure.join("memory"),
+            "some avg10=12.50 avg60=6.00 avg300=1 total=1\n",
+        )
+        .expect("written");
         let (own, builds) = run(directory.path(), 20, 17);
         let contention = Contention::read(&pressure, Some(&own), Some(&builds));
         assert_eq!(
@@ -324,6 +345,10 @@ mod tests {
                     ten: 0.0,
                     sixty: 0.5
                 }),
+                memory: Some(Pressure {
+                    ten: 4.25,
+                    sixty: 1.0
+                }),
                 tests: 20,
                 builds: 17,
             })
@@ -331,10 +356,12 @@ mod tests {
         assert_eq!(
             contention.to_string(),
             "the host's tasks waited for a processor 72.40 % of the last 10 s, 65.00 % of the \
-             last 60 s, and for the disks 3.00 % of the last 10 s, 2.00 % of the last 60 s; \
-             the test and its machines waited for a processor 72.40 % of the last 10 s, 65.00 \
-             % of the last 60 s, and for the disks 0.00 % of the last 10 s, 0.50 % of the last \
-             60 s; beside it in its run, 20 other tests ran, and 17 of their builds"
+             last 60 s, for the disks 3.00 % of the last 10 s, 2.00 % of the last 60 s, and for \
+             memory 12.50 % of the last 10 s, 6.00 % of the last 60 s; the test and its \
+             machines waited for a processor 72.40 % of the last 10 s, 65.00 % of the last 60 \
+             s, for the disks 0.00 % of the last 10 s, 0.50 % of the last 60 s, and for memory \
+             4.25 % of the last 10 s, 1.00 % of the last 60 s; beside it in its run, 20 other \
+             tests ran, and 17 of their builds"
         );
     }
 
@@ -344,8 +371,9 @@ mod tests {
         let contention = Contention::read(directory.path(), None, None);
         assert_eq!(
             contention.to_string(),
-            "the host's tasks waited for a processor (unread), and for the disks (unread); \
-             the test ran in no run's control groups (ATOMOS_ACCEPTANCE_BUILDS named none)"
+            "the host's tasks waited for a processor (unread), for the disks (unread), and for \
+             memory (unread); the test ran in no run's control groups \
+             (ATOMOS_ACCEPTANCE_BUILDS named none)"
         );
         // Groups named that are not there: nothing beside them, nothing read.
         let gone = directory.path().join("gone");
@@ -359,6 +387,7 @@ mod tests {
             Some(Beside {
                 processors: None,
                 disks: None,
+                memory: None,
                 tests: 0,
                 builds: 0,
             })
@@ -371,5 +400,6 @@ mod tests {
         let contention = Contention::now();
         assert!(contention.processors.is_some(), "{contention}");
         assert!(contention.disks.is_some(), "{contention}");
+        assert!(contention.memory.is_some(), "{contention}");
     }
 }

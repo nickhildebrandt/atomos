@@ -10,10 +10,11 @@
 //!   3 a usage error;
 //! - `cargo xtask judge <history> <tier>` and `judge --replay <history>
 //!   <tier>` -- the judge of times ([`crate::judge`]);
-//! - `cargo xtask gating [--ignored] <ignored>` -- the tests a stage runs
-//!   of a test program, from its listing on standard input and its
-//!   `--ignored` listing in the file `ignored`: those not ignored, or with
-//!   `--ignored` the ignored alone ([`crate::listing`]);
+//! - `cargo xtask gating [--ignored [--module <module>]] <ignored>` -- the
+//!   tests a stage runs of a test program, from its listing on standard
+//!   input and its `--ignored` listing in the file `ignored`: those not
+//!   ignored, or with `--ignored` the ignored alone, and with `--module`
+//!   those of the module named alone ([`crate::listing`]);
 //! - `cargo xtask deadlines <history> <tier> <floor> <unmeasured>
 //!   <counted>` -- the CI's one deadline rule ([`crate::deadline`]) for
 //!   each name on standard input, as the shell script's test steps and
@@ -146,10 +147,11 @@ fn usage() -> String {
          \x20                    a run's times judged against a machine's history\n\
          \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
          \x20                    the acceptance tests' recipes built before them, and held after\n\
-         \x20 gating [--ignored] <ignored>\n\
+         \x20 gating [--ignored [--module <module>]] <ignored>\n\
          \x20                    the tests a stage runs of a test program: its listing, read\n\
          \x20                    from standard input, less the --ignored listing in <ignored>;\n\
-         \x20                    with --ignored, those of the --ignored listing alone\n\
+         \x20                    with --ignored, those of the --ignored listing alone, and\n\
+         \x20                    with --module, those of the module <module> alone, none refused\n\
          \x20 deadlines <history> <tier> <floor> <unmeasured> <counted>\n\
          \x20                    the deadline of each name on standard input, by its runs\n\
          \x20 deadlines --replay <history>...\n\
@@ -1062,19 +1064,33 @@ fn judge(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// `cargo xtask gating [--ignored] <ignored>`: the names of the tests a
-/// stage runs, a line each, from a test program's `--list --format terse`
-/// on standard input and its `--list --ignored --format terse` in the file
-/// `ignored` -- those not ignored, or with `--ignored` the ignored alone.
+/// `cargo xtask gating [--ignored [--module <module>]] <ignored>`: the
+/// names of the tests a stage runs, a line each, from a test program's
+/// `--list --format terse` on standard input and its `--list --ignored
+/// --format terse` in the file `ignored` -- those not ignored, or with
+/// `--ignored` the ignored alone, and with `--module` those of the module
+/// alone, a module of none refused (the measurements stage's, §5d rule 33).
 fn gating(arguments: &[String]) -> ExitCode {
+    use crate::listing::Asked;
     let output = Output::new(false);
-    let (asked, ignored) = match arguments {
+    let (asked, module, ignored) = match arguments {
         // A file, never a flag: `gating --ignored` names none.
-        [ignored] if !ignored.starts_with('-') => (crate::listing::Asked::Gating, ignored),
-        [flag, ignored] if flag == "--ignored" => (crate::listing::Asked::Ignored, ignored),
+        [ignored] if !ignored.starts_with('-') => (Asked::Gating, None, ignored),
+        [flag, ignored] if flag == "--ignored" && !ignored.starts_with('-') => {
+            (Asked::Ignored, None, ignored)
+        }
+        [flag, named, module, ignored]
+            if flag == "--ignored"
+                && named == "--module"
+                && !module.starts_with('-')
+                && !ignored.starts_with('-') =>
+        {
+            (Asked::Ignored, Some(module), ignored)
+        }
         _ => {
             usage_error(
-                "gating takes the file of a program's ignored tests: gating [--ignored] <ignored>",
+                "gating takes the file of a program's ignored tests: \
+                 gating [--ignored [--module <module>]] <ignored>",
             );
             return ExitCode::from(USAGE);
         }
@@ -1101,7 +1117,11 @@ fn gating(arguments: &[String]) -> ExitCode {
             ),
         );
     }
-    match crate::listing::asked(asked, &listed, &ignored) {
+    let tests = crate::listing::asked(asked, &listed, &ignored).and_then(|tests| match module {
+        Some(module) => crate::listing::in_module(tests, module),
+        None => Ok(tests),
+    });
+    match tests {
         Ok(tests) => {
             // A line each, none where no test runs.
             let names = tests.iter().fold(String::new(), |mut names, test| {

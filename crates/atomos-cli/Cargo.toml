@@ -208,6 +208,10 @@ atomos-cyclonedx = { workspace = true }
 # The lock, read for the SHA-256 the list of a program's crates the release
 # step writes is held to (tests/released.rs).
 atomos-epoch = { workspace = true }
+# The order statistics a measurement of the desktop is said in, the
+# nearest rank's with their distribution-free intervals: its time from the
+# kernel's start to the compositor serving (measurement 0208).
+atomos-frametrace = { workspace = true }
 # The login daemon's sessions, and atomos-peer's judging of a session's
 # processes, held against a real session's records read from a booted
 # kiosk (the DQ-3 spike).

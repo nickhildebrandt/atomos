@@ -340,6 +340,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-feeds",
+ "atomos-frametrace",
  "atomos-hardware",
  "atomos-https",
  "atomos-image",

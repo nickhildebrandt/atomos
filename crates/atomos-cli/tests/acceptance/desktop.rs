@@ -2,9 +2,10 @@
 
 //! A desktop machine as its person finds it (roadmap M12.1): started under
 //! Secure Boot straight into the person's session, the compositor serving
-//! on the machine's screen within a bound, and every app of the kit drawing
-//! its window there -- each held, alone on the screen, to a reference
-//! picture of the screen.
+//! on the machine's screen -- how long after the kernel's start said, and
+//! measured apart on a quiet machine (measurement 0208) -- and every app of
+//! the kit drawing its window there, each held, alone on the screen, to a
+//! reference picture of the screen.
 
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -26,13 +27,6 @@ use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
 
-/// The longest the compositor may take from the kernel's start to serving
-/// on the machine's screen. Measured: 7.1 s on atomos-build5 (2026-12-21,
-/// KVM, 2 processors and 3 GiB for the guest, Mesa's softpipe); the bound
-/// is about four times that, for a build VM under the load of other
-/// tests.
-pub(crate) const SERVED_WITHIN: Duration = Duration::from_secs(30);
-
 /// How far a channel of a pixel may be from the reference's and the pixel
 /// still be the same: Mesa's software rasteriser rounds its antialiasing by
 /// the processor's vector unit, which differs between the VMs the test runs
@@ -42,10 +36,19 @@ pub(crate) const SLACK: u8 = 8;
 /// The machine: the bounded fixture -- `ada` a person with a key the test
 /// makes, logged in to over SSH -- with a desktop session for her, and
 /// `socat`, which joins a hostile client the test speaks to the session's
-/// compositor ([`hostile_clients_end_alone`]).
+/// compositor ([`hostile_clients_end_alone`]), built and started in `at`.
 /// Answers the machine, booted, the port its SSH is forwarded to, and the
 /// key.
 pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
+    let key = a_desktop_built(at);
+    let (machine, port) = a_desktop_started(at, at);
+    (machine, port, key)
+}
+
+/// The machine of [`a_desktop_machine`] built in `at` and not started: its
+/// disk there, the one every start of it begins from, its first boot to
+/// come. Answers the key `ada` is logged in with.
+pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -65,18 +68,29 @@ pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
     let disk = built_with_its_desktop(at, &configuration.display().to_string());
     let file = at.join("desktop.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
-    let (machine, port) = with_ssh_forwarded(|network| {
+    key
+}
+
+/// The machine built in `at` ([`a_desktop_built`]) started from the disk in
+/// `workspace` -- `at` itself, or another directory given a copy of the
+/// disk not yet started from -- with its TPM and its sockets there too: a
+/// workspace is one machine, started the first time where its TPM is not
+/// yet there, and again where it is, its disk and TPM as the start before
+/// left them and its firmware's variables made anew, as at every start of
+/// a test's machine. Answers the machine, booted, and the port its SSH is
+/// forwarded to.
+pub(crate) fn a_desktop_started(at: &Path, workspace: &Path) -> (Machine, u16) {
+    with_ssh_forwarded(|network| {
         Machine::start(
-            &enrolled_firmware(&at.join("keys"), at),
-            at,
+            &enrolled_firmware(&at.join("keys"), workspace),
+            workspace,
             &machine::Machine {
-                disks: vec![booted_from(&started_from(at))],
-                ports: vec![asked(at)],
-                ..its_hardware(at, network)
+                disks: vec![booted_from(&started_from(workspace))],
+                ports: vec![asked(workspace)],
+                ..its_hardware(workspace, network)
             },
         )
-    });
-    (machine, port, key)
+    })
 }
 
 /// The machine's hardware, with no disk yet, its one card plugged into
@@ -180,26 +194,62 @@ pub(crate) fn dmabuf_line(said: &str) -> String {
 /// Waits until the compositor says it serves on the machine's screen, and
 /// answers when it said so, by the kernel's clock: the time from the
 /// kernel's start to the desktop's, as the journal stamps the line on the
-/// console.
+/// console. That time is what a person waits, measured on a quiet machine
+/// reserved for it (measurement 0208), never held to a bound on a machine
+/// the test shares (CONTRIBUTING.md §5d rule 45): the wait ends only a boot
+/// that hangs, at its liveness bound, `Timeout::Boot`, saying the guest's
+/// whole journal as its console carried it.
 pub(crate) fn served(machine: &Machine) -> Duration {
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    loop {
-        let said = plain(&machine.said());
-        if let Some(at) = said
-            .lines()
-            .find(|line| line.contains(SERVING))
-            .and_then(atomos_testkit::timed::kernel_time)
-        {
-            return at;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the compositor never said it serves on the screen; the load it met: {}\n{}",
-            atomos_testkit::contention::Contention::now(),
-            tail(&said)
-        );
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    atomos_testkit::timed::reached(|| machine.said(), SERVING, Timeout::Boot).unwrap_or_else(
+        |unreached| {
+            panic!(
+                "the compositor never served on the screen: {}",
+                atomos_error::said(&*unreached)
+            )
+        },
+    )
+}
+
+/// What a measurement's `times` say, each by the nearest rank: how many,
+/// the least, the median and the 90th percentile -- each with its
+/// distribution-free interval at 95 % confidence, a side the sample is too
+/// small for said as `-` (`atomos_frametrace::statistics`, the order
+/// statistics every measure of the desktop is said in) -- and the most.
+pub(crate) fn spread(times: &[Duration]) -> String {
+    use atomos_frametrace::statistics::{interval, quantile};
+    let micros: Vec<i64> = times
+        .iter()
+        .map(|took| i64::try_from(took.as_micros()).expect("a boot's time in microseconds"))
+        .collect();
+    let seconds = |value: Option<i64>| {
+        value
+            .and_then(|micros| u64::try_from(micros).ok())
+            .map_or_else(
+                || "-".to_owned(),
+                |micros| format!("{:.2} s", Duration::from_micros(micros).as_secs_f64()),
+            )
+    };
+    let estimated = |per_mille| {
+        interval(&micros, per_mille, 950).map_or_else(
+            || "-".to_owned(),
+            |estimate| {
+                format!(
+                    "{} (95 % between {} and {})",
+                    seconds(Some(estimate.point)),
+                    seconds(estimate.lower),
+                    seconds(estimate.upper)
+                )
+            },
+        )
+    };
+    format!(
+        "{} boots: least {}, median {}, 90th percentile {}, most {}",
+        times.len(),
+        seconds(quantile(&micros, 0)),
+        estimated(500),
+        estimated(900),
+        seconds(quantile(&micros, 1000))
+    )
 }
 
 /// Waits, once the compositor serves -- `served`, by the kernel's clock
@@ -214,9 +264,11 @@ pub(crate) fn served(machine: &Machine) -> Duration {
 /// kiosk's program's first frame is read from its journal line. The
 /// comparison of the two images' power-on times in the kiosk module's page.
 ///
-/// The wait is a timed boot's, held to a boot's time by the kernel's clock
-/// as the compositor's start is ([`atomos_testkit::timed::within`]): the
-/// kernel's time at the compositor's line and the host's since.
+/// The wait is a liveness bound, a boot's category of patience (§5d rule
+/// 35) and never a bound on how long the boot took, which is measured
+/// apart (rule 45): the kernel's time at the compositor's line and the
+/// host's since, past which a boot that hangs fails with its slowest
+/// stretch and the load it met.
 pub(crate) fn first_app_frame(
     machine: &Machine,
     powered_on: Instant,
@@ -231,15 +283,23 @@ pub(crate) fn first_app_frame(
         if (0.05..0.95).contains(&background) {
             return powered_on.elapsed();
         }
-        atomos_testkit::timed::within(
-            &format!(
-                "no app's window was shown, the screen mostly {:?},",
-                picture.commonest()
-            ),
-            &machine.said(),
-            served.saturating_add(since.elapsed()),
-            Timeout::Boot.duration(),
-        );
+        let waited = served.saturating_add(since.elapsed());
+        let patience = Timeout::Boot.duration();
+        if waited >= patience {
+            let stretch = atomos_testkit::timed::slowest(&plain(&machine.said()), waited)
+                .map_or_else(
+                    || "no two lines of its console stamped by then".to_owned(),
+                    |stretch| stretch.to_string(),
+                );
+            panic!(
+                "no app's window was shown {waited:?} after the kernel started, past a \
+                 boot's patience of {patience:?}, the screen mostly {:?}\n\
+                 its slowest stretch by then: {stretch}\n\
+                 the load it met: {}",
+                picture.commonest(),
+                atomos_testkit::contention::Contention::now()
+            );
+        }
         std::thread::sleep(Duration::from_millis(250));
     }
 }

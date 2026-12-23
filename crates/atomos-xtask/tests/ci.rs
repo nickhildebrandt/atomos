@@ -1512,9 +1512,11 @@ fn a_run_whose_directory_cannot_be_made_starts_no_job() {
     assert!(!said.output.contains("== clippy"), "no job ran: {said:?}");
 }
 
-/// A test program as libtest lists one with a test it ignores, the
-/// ignored test written in its whole listing as any other is. A file
-/// beside it, named for it and a fault, makes it fail as that fault says:
+/// A test program as libtest lists one with two tests it ignores, each
+/// written in its whole listing as any other is: a measurement that asks
+/// the world outside the host, in the module `real_world`, and a person's
+/// wait, measured by hand. A file beside it,
+/// named for it and a fault, makes it fail as that fault says:
 /// `.ignored-fails` its `--ignored` listing, `.whole-fails` its whole
 /// listing after its first line, `.garbled` the whole listing written as
 /// no libtest writes one.
@@ -1522,12 +1524,14 @@ const LISTING_PROGRAM: &str = r#"#!/bin/sh
 case "$*" in
     "--list --ignored --format terse")
         [ -e "$0.ignored-fails" ] && exit 101
-        echo "real_world::asks_the_real_quad9: test" ;;
+        echo "real_world::asks_the_real_quad9: test"
+        echo "the_desktop_s_time_to_serve: test" ;;
     "--list --format terse")
         [ -e "$0.whole-fails" ] && { echo "routed::serves_its_network: test"; exit 101; }
         [ -e "$0.garbled" ] && { echo "running 3 tests"; exit 0; }
         printf 'routed::serves_its_network: test\nreal_world::asks_the_real_quad9: test\n'
-        printf 'sealed::keeps_its_key: test\na_benchmark: bench\n' ;;
+        printf 'sealed::keeps_its_key: test\nthe_desktop_s_time_to_serve: test\n'
+        printf 'a_benchmark: bench\n' ;;
     *) echo "unexpected: $*" >&2; exit 64 ;;
 esac
 "#;
@@ -1559,8 +1563,10 @@ fn tests_to_run(program: &std::path::Path, asked: &[&str]) -> Said {
 /// their names are those it lists less those it ignores -- an ignored test
 /// run by its name without `--ignored` is not run and its program exits
 /// 0, which the effect stage took for a pass while it listed with `--list`
-/// alone -- and the measurements stage's are the ignored alone; a listing
-/// that fails fails, rather than run no test.
+/// alone -- and the measurements stage's are the ignored alone, of the
+/// module `real_world` where it names it: a person's wait measured by hand
+/// on a quiet machine (rule 45) is none of them; a listing that fails
+/// fails, rather than run no test.
 #[test]
 fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignored_alone() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1576,14 +1582,30 @@ fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignor
 
     let said = tests_to_run(&program, &["--ignored"]);
     assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(
+        said.output, "real_world::asks_the_real_quad9\nthe_desktop_s_time_to_serve\n",
+        "{said:?}"
+    );
+
+    // The measurements stage's: the ignored of the module `real_world`,
+    // and a module that holds none refused rather than a run of none.
+    let said = tests_to_run(&program, &["--ignored", "--module", "real_world"]);
+    assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(said.output, "real_world::asks_the_real_quad9\n", "{said:?}");
+    let said = tests_to_run(&program, &["--ignored", "--module", "renamed"]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert_eq!(said.output, "", "{said:?}");
 
     // Whichever listing fails, or whatever the driver cannot read, the
     // function fails, and its caller runs nothing.
     for fault in ["ignored-fails", "whole-fails", "garbled"] {
         let marker = directory.path().join(format!("qemu-0123.{fault}"));
         std::fs::write(&marker, "").expect("written");
-        for asked in [&[][..], &["--ignored"]] {
+        for asked in [
+            &[][..],
+            &["--ignored"],
+            &["--ignored", "--module", "real_world"],
+        ] {
             let said = tests_to_run(&program, asked);
             assert_eq!(said.code, Some(1), "{fault} {asked:?}: {said:?}");
         }
@@ -1600,11 +1622,17 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
         &["gating"][..],
         &["gating", "--ignored"],
         &["gating", "-x", "y", "z"],
+        &["gating", "--ignored", "--module"],
+        &["gating", "--ignored", "--module", "real_world"],
+        &["gating", "--module", "real_world", "ignored"],
+        &["gating", "--ignored", "--module", "--x", "ignored"],
+        &["gating", "--ignored", "--module", "real_world", "--x"],
     ] {
         let said = fixture.xtask(arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
         assert!(
-            said.errors.contains("gating [--ignored] <ignored>"),
+            said.errors
+                .contains("gating [--ignored [--module <module>]] <ignored>"),
             "{said:?}"
         );
     }
@@ -1647,6 +1675,29 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
         (Some(0), "b\n"),
         "{said:?}"
     );
+    // The ignored of a module alone; a module that holds none refused,
+    // naming it.
+    std::fs::write(&ignored, "m::b: test\nc: test\n").expect("written");
+    let said = gated(
+        &["gating", "--ignored", "--module", "m", &path],
+        b"a: test\nm::b: test\nc: test\n",
+    );
+    assert_eq!(
+        (said.code, said.output.as_str()),
+        (Some(0), "m::b\n"),
+        "{said:?}"
+    );
+    let said = gated(
+        &["gating", "--ignored", "--module", "gone", &path],
+        b"a: test\nm::b: test\nc: test\n",
+    );
+    assert_eq!((said.code, said.output.as_str()), (Some(1), ""), "{said:?}");
+    assert!(
+        said.errors
+            .contains("no test of the module gone is among those asked for"),
+        "{said:?}"
+    );
+    std::fs::write(&ignored, "b: test\n").expect("written");
     // A program whose every test is ignored has none a stage runs by name.
     let said = gated(&["gating", &path], b"b: test\n");
     assert_eq!((said.code, said.output.as_str()), (Some(0), ""), "{said:?}");
