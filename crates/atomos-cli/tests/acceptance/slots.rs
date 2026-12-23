@@ -1561,7 +1561,7 @@ pub(crate) fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
         .into_iter()
         .find(|partition| partition.kind == Kind::EfiSystem.guid())
         .expect("an ESP");
-    let esp = format!("{}@@{}", raw.display(), esp.first * sector.bytes());
+    let esp = format!("{}@@{}", raw.display(), esp.extent.first() * sector.bytes());
     for (tool, arguments) in steps {
         let out = atomos_testkit::run::command(tool)
             .arg("-i")

@@ -270,8 +270,8 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
             .map(|(held, kind)| Partition {
                 kind,
                 guid: held.guid,
-                first: held.first,
-                sectors: held.sectors,
+                first: held.extent.first(),
+                sectors: held.extent.sectors(),
                 name: held.name.clone(),
             })
             .collect();

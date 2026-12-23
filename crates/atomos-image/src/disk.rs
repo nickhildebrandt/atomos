@@ -660,7 +660,7 @@ pub fn slots(found: &gpt::Found) -> Option<[Slot; 2]> {
         .filter_map(|system| {
             let verity = held.iter().find(|verity| {
                 verity.kind == Kind::RootVerity.guid()
-                    && verity.first == system.first + system.sectors
+                    && verity.extent.first() == system.extent.end()
             })?;
             Some(Slot {
                 system: system.clone(),
@@ -668,7 +668,7 @@ pub fn slots(found: &gpt::Found) -> Option<[Slot; 2]> {
             })
         })
         .collect();
-    slots.sort_by_key(|slot| slot.system.first);
+    slots.sort_by_key(|slot| slot.system.extent.first());
     let named = slots
         .iter()
         .flat_map(|slot| [slot.system.name.as_str(), slot.verity.name.as_str()]);
@@ -834,8 +834,11 @@ pub fn margin(used: u64) -> u64 {
     (used / 10).max(4 << 30)
 }
 
-/// Where the slots go on a disk of `sectors` of `sector`'s size that holds
-/// `present`, sorted or not: in the first free stretch that holds them all, or else at the end
+/// Where the slots go on a disk of `sector`'s size whose table lets a
+/// partition use the sectors `usable` -- its header's first usable sector to
+/// its last, both included, as [`gpt::Found::usable`] says them -- and that
+/// holds `present`, sorted or not: in the first free stretch that holds them
+/// all, or else at the end
 /// of the partition of atomos's own that can give the room up -- never in or
 /// over a foreign partition. The ESP is the one found, of [`ESP`] or more.
 ///
@@ -846,7 +849,11 @@ pub fn margin(used: u64) -> u64 {
 /// # Errors
 ///
 /// [`NoRoom`], naming what is missing.
-pub fn beside(present: &[Present], sectors: u64, sector: sector::Size) -> Result<Beside, NoRoom> {
+pub fn beside(
+    present: &[Present],
+    usable: std::ops::RangeInclusive<u64>,
+    sector: sector::Size,
+) -> Result<Beside, NoRoom> {
     let one = sector.bytes();
     let alignment = aligned(sector);
     let esp = present
@@ -864,17 +871,25 @@ pub fn beside(present: &[Present], sectors: u64, sector: sector::Size) -> Result
         slots
     };
 
-    // Free space first: between the partitions, from the first usable
-    // mebibyte to the last usable sector.
+    // Free space first: between the partitions, from the first mebibyte
+    // the table lets a partition use to the sector after its last usable
+    // one -- the range `gpt::Found::with` holds the slots to, so that what
+    // is planned here is what it takes.
     let mut taken: Vec<(u64, u64)> = present
         .iter()
         .map(|found| (found.first, found.first + found.sectors))
         .collect();
     taken.sort_unstable();
-    let last_usable = sectors.saturating_sub(gpt::Written::reserved_at_the_end(sector));
-    let mut from = alignment;
+    // A range that ends on the largest sector number counts one sector
+    // short, which no disk has: the stretch is never larger than it is.
+    let end_of_usable = usable.end().saturating_add(1);
+    let mut from = alignment.max(*usable.start());
     let mut free = 0;
-    for (start, end) in taken.iter().copied().chain([(last_usable, last_usable)]) {
+    for (start, end) in taken
+        .iter()
+        .copied()
+        .chain([(end_of_usable, end_of_usable)])
+    {
         let first = from.next_multiple_of(alignment);
         free = free.max(start.saturating_sub(first));
         if start >= first + needs {

@@ -32,6 +32,27 @@ pub(crate) fn place(name: &str) -> tempfile::TempDir {
         .expect("a directory of the test's own")
 }
 
+/// `front`, the front of a disk of `sector`-byte sectors, changed by
+/// `change` and sealed again: the entry array's CRC32 and then the header's
+/// taken anew, as a tool that writes such a table would. What reaches the
+/// checks behind the checksums.
+pub(crate) fn resealed(
+    front: &[u8],
+    sector: atomos_image::sector::Size,
+    change: impl FnOnce(&mut [u8]),
+) -> Vec<u8> {
+    let one = usize::try_from(sector.bytes()).expect("a sector");
+    let mut changed = front.to_vec();
+    change(&mut changed);
+    let entries =
+        atomos_crc::IEEE.checksum(&changed[2 * one..atomos_image::gpt::front_bytes(sector)]);
+    changed[one + 88..one + 92].copy_from_slice(&entries.to_le_bytes());
+    changed[one + 16..one + 20].fill(0);
+    let header = atomos_crc::IEEE.checksum(&changed[one..one + 92]);
+    changed[one + 16..one + 20].copy_from_slice(&header.to_le_bytes());
+    changed
+}
+
 /// The little-endian `u32` at `at`.
 pub(crate) fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
