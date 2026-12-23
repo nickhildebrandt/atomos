@@ -226,6 +226,41 @@ In those five modules:
   is "the file descriptor is open and points to a kernel module", there is a
   test that fails when it is not.
 
+### A binding names what it binds
+
+**Every public item of a binding crate names the foreign interface it
+reaches, and its documentation opens with that interface's normative
+reference** (learned from rustix, which `atomos-syscall` adopts). A
+binding crate is a crate of the five exceptions above,
+`atomos-syscall-process` among them, or a binding a build generates.
+
+- **The name.** An item that reaches one foreign function carries that
+  function's name: as its own, or, where its name differs, as
+  `#[doc(alias = "...")]`. `accessat`, which calls `faccessat(2)`,
+  carries `#[doc(alias = "faccessat")]`, so that a reader who knows the C
+  interface finds the Rust item by searching the crate's documentation
+  for it. An item that reaches several foreign functions names each of
+  them in its reference.
+- **The reference.** The documentation opens with what defines the
+  interface: the manual page and its section (`faccessat(2)`), or the
+  library's function (`lzc_snapshot()`) with its header and the version
+  the crate is written against. The crate's `//!` says once where these
+  references resolve. A reviewer then reads each item against its
+  specification, not against its implementation.
+
+rustix gives every renamed call both. `atomos-syscall`'s items open with
+their manual page already; no binding crate of atomos carries an alias
+yet (archreview-r28 R28-8).
+
+**Enforcement:** review: until M0.224, which builds a conformance rule
+over the binding crates' public items, read by `syn` (rustdoc's JSON
+output is unstable, and §2 holds the stable toolchain; decision 0279
+§3). Its class is P: each item's external name is derived from the
+foreign call it reaches, and the alias and the reference are held to
+it. The crates that do not hold the rule yet are a debt list that only
+shrinks; `atomos-syscall`'s entry ends with M4.77's specification of the
+crate (06-syscallspec).
+
 ### C libraries may be linked. External commands may not be called.
 
 **Linking an established C library is permitted** — the C standard library,
@@ -1999,6 +2034,45 @@ rule.
    `ci/adopted/<crate>.sha256` the upstream files the code follows, and the
    crate's `ATTRIBUTION.md` the same files.
 
+   - **Taken in at the full standard** (Nick, 2026-12-23 06:59,
+     D-20261223-0659): from its first commit, with no lower stage and
+     nothing of it left outside the rules. What it does not meet is
+     brought up to them; what cannot be is put to the owner as a list,
+     never granted by a block (§15).
+   - **Its better standards are taken over, never ours lowered** (Nick,
+     2026-12-23 03:05, D-20261223-0305). Where a project atomos adopts or
+     takes in holds a higher standard than atomos's -- in its tests, its
+     documentation, its error texts, its speed or its structure -- that
+     standard becomes a rule for all of atomos: written in this document
+     where its subject is ruled, marked "learned from" with the project,
+     and naming its check.
+   - **It is merged, never set beside** (Nick, 2026-12-23 03:09,
+     D-20261223-0309; 04:38, D-20261223-0438-2). Adopted code goes into
+     atomos's existing crates wherever they fit or can be extended, never
+     as a second way beside them (§5a, one way).
+   - **It brings its tests** (learned from calloop). Adopted code arrives
+     with every upstream test that applies to the interface atomos keeps,
+     ported to atomos's harness and named as §5d names tests. The crate's
+     `ATTRIBUTION.md` lists upstream's test files, each with the atomos
+     test that ports it or why it does not apply. `atomos-event-loop`
+     kept the interface 26 of calloop's 63 tests exercise and ported none
+     of them; 25 of the 26, ported in a scratch crate, ran, and 24 passed,
+     the one failure an intended difference (archreview-r27). **And the
+     cases of its kind's conformance suite** (learned from Smithay, which
+     runs Mir's wlcs in its CI): where such a suite exists, a checklist
+     generated from its case names at a pinned upstream commit records
+     each case the same way. The suite is read, never run as a standing
+     gate (the owner, 2026-12-18; the roadmap's dropped table, A-3).
+   - **An adopted program has a name of its own** (Nick, 2026-12-23
+     04:26, D-20261223-0426; the names, 06:59, D-20261223-0659-2): fish,
+     adopted, is aosh, the atomos Shell; Microsoft Edit is texed; bottom
+     is resmon, the resource monitor of the terminal (04:15,
+     D-20261223-0415). Upstream's name stays where the origin is said:
+     `ATTRIBUTION.md`, the about text and the licence notice. The
+     unmodified fish that people get until aosh is ready keeps its name
+     (06:59, D-20261223-0659-3), and only for a short time (08:24,
+     D-20261223-0824).
+
 **Enforcement:** the `deps` stage fails a version written in a member and a
 `description` that differs from §5's table; the `contract` stage's direction
 table names `atomos-testkit` for no crate but `atomos-desktop-testkit`, and
@@ -2022,7 +2096,16 @@ its `ATTRIBUTION.md`, a version followed that crates.io does not list as
 recorded, and a newer release that changes a file the code follows -- until
 the change is read, what matters taken over, and the version followed moved
 on -- and audits the version followed; crates.io out of reach fails it, not
-passes it.
+passes it. Of what rule 4 asks of adopted code beyond that: the full
+standard, the merge and the better standards are held by every check of
+this document and by review (decision 0279 §7), and each learned rule
+names its own check. Its upstream tests and an adopted program's own
+name: review: until M3.88 (06-originmanifest), whose manifest of each
+crate reads `ATTRIBUTION.md`'s list of upstream test files, each with
+the test that ports it or its reason, and whose register of adopted code
+names each program's own name beside upstream's; a suite's checklist of
+cases: review: until 06-waylandspec (wlcs) and 01-wlbackend
+(libwayland's tests).
 
 ### A crate
 
@@ -2032,7 +2115,12 @@ passes it.
    `src/bin/`.
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** No
    crate has a README. Every source file opens with the SPDX line and a `//!`
-   saying what it holds.
+   saying what it holds. **A library shows how it is used** (learned from
+   calloop, which shows one on each entry point and runs its guide's
+   examples in its CI): the `//!` of every library crate -- a crate
+   without a `src/main.rs` -- holds at least one example that runs as a
+   doc test, starting from the type or the function a caller starts with.
+   On this rule's day 95 of the 101 library crates hold none.
 6. **A crate root says, in this order**: its `//!`, the `unsafe` attribute of
    §3, `#![warn(missing_docs)]`. The levels themselves live in
    `[workspace.lints]`, the one place they are set.
@@ -2041,7 +2129,12 @@ passes it.
    fact a script under `ci/` needs as well is read by the script from there,
    and never written a second time in the script
    (`crates/atomos-engine/data/release-paths`, which the engine's build
-   script and `ci/release-flags.sh` both read).
+   script and `ci/release-flags.sh` both read). **A table of data a
+   published source defines is generated from that source, never written
+   by hand** (learned from Microsoft Edit, which generates its Unicode
+   tables from the Unicode Character Database): the generator and the
+   source's version are named beside the table, and a test holds every
+   row to the source, not a sample.
 8. **Code two build scripts share is written once**, in a build-dependency
    crate of the workspace's own, named for what it holds.
 
@@ -2052,6 +2145,12 @@ non-Rust file under `src/`, a path that reaches into another crate's
 `src/` or `tests/` (`check_data_places`, against `ci/data-places.tsv`, which
 only shrinks: four files that read another crate's source as source), and a
 `fn` or a `const` two build scripts both define (`check_shared_helpers`).
+Rule 5's example: review: until M0.224, whose `docbuild` job lists each
+library's doc tests (`cargo test --doc -p <crate> -- --list`) and fails
+a library without one, those without one a debt list of decision 0279
+§5. Rule 7's generated tables: review: until M0.224, whose check holds
+each generated table to name its generator and its source's version,
+and a test of it to compare every row with the source (class T).
 
 ### Modules and files
 
@@ -2112,7 +2211,12 @@ item, and `missing_docs` holds those a crate exports).
     fail only by "not one of these" is `FromStr`, its error typed. A function
     that cannot fail -- every input has a meaning -- is no parser, and is
     named for what it answers (`dyndns2::outcome`). A fuzz target `read_*`
-    feeds a `read`.
+    feeds a `read`. **A reader of a published grammar refuses at least what
+    the grammar's reference tool refuses** (learned from libwayland's
+    `wayland-scanner`, which holds the protocol's whole DTD and its own
+    semantic refusals): one test per refusal of that tool, its oracle the
+    tool's verdict (§7a rule 7, `reference`), so that what atomos accepts
+    is never wider than the format's own definition.
 18. **The word a variant is written with** in a file is `fn word(self) ->
     &'static str`. A value's one text for a person is its `Display`; `said()`
     is the sentence it gives the log beside it. No other names for either:
@@ -2148,7 +2252,10 @@ fewer than three words; `clippy::redundant_test_prefix` at `deny`;
 `check_parser_names` a function `parse` or `from_text` visible beyond its
 module, and a fuzz target `read_*` that calls no `read`, against
 `ci/parser-names.tsv`, which only shrinks. Whether a `why` binds a `String`
-the compiler alone knows, and review holds it.
+the compiler alone knows, and review holds it. Rule 17's published
+grammars: for the Wayland scanner, review: until M22.74
+(07-scannerstrict); for every other reader, review: until M0.2
+(01-standardsregistry).
 
 ### Writing
 
@@ -2801,6 +2908,20 @@ Beyond the reading, and held by review: a motion computed by hand without
 a curve's name -- a value stepped on a timer, an opacity set on each tick
 (R20.12).
 
+50. **A test releases what it made, and its end proves it** (learned from
+    OpenZFS, whose test suite reports the state a test leaked). What a
+    test makes beyond its directory, which is released already (rule 31)
+    -- a mount namespace, a loop device, a pool, a cgroup -- it holds as a
+    handle the testkit made, released when the handle is dropped. At the
+    test's end the testkit asserts each one released, by what the handle
+    names (that device, that pool, that cgroup), never by a listing of
+    the machine's: a build machine runs other gates' tests beside it
+    (rule 43).
+
+**Enforcement of rule 50:** review: until M0.224, which builds the
+handles in `atomos-testkit` with their release asserted (decision 0279's
+class C).
+
 ### The glossary
 
 | Concept | The word | Not |
@@ -2824,6 +2945,7 @@ a curve's name -- a value stepped on a timer, an opacity set on each tick
 | Jinja's `is` tests, in the template engine | `predicates` | `tests` |
 | The template engine's lexer | `Lexer`, `lex` | `Tokenizer`, `tokenize` |
 | A module of what several others need | named for what it holds: `bounds`, `escaping`, `undefined`, `splitting` | `utils`, `util`, `common`, `helpers` |
+| A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23); §11e's prose keeps his verb, "departs" | `departure`, `drift` -- the network's records keep `drift` until 47-netreconciler |
 
 ## §6 Error handling
 
@@ -3333,6 +3455,21 @@ Two rules govern them, and the second is the one that gets forgotten:
   named `harness` that no program enables (`atomos-wayland`, M22.5); a
   pure check inside the state machine still gets its own `read_*` or
   `check_*` target.
+- **A format that carries checksums is fuzzed past them** (learned from
+  structure-aware fuzzing as Google's fuzzing guide teaches it, whose PNG
+  mutator writes each chunk's CRC anew). A fuzz target of such a format -- a
+  CRC32 over a header, a checksum in each record, FAT's long-name checksum
+  -- recomputes the checksums over the input it is given before it hands the
+  input to the reader, in the target and never in the product's code, so
+  that the fuzzer reaches the code behind them; and it keeps one path that
+  hands the input on unchanged, so that the checks themselves stay fuzzed. A
+  partition table's entry whose end overflowed stood behind two CRC32s that
+  no fuzzed input passed (archreview-r28 R28-8). **Enforcement:** for the
+  partition table's and the ESP's readers, review: until 00-gptbound; for
+  every target, review: until M0.224, which records each target's format and
+  whether it carries a checksum where the targets are listed, and holds a
+  target of a checksummed format to naming its recomputation (decision
+  0279's class T).
 - **Fuzzing without coverage feedback is not fuzzing.** Running inputs and
   having something inspect coverage between runs does not substitute: the
   feedback loop is per-execution and runs millions of times an hour. Nothing
@@ -3347,11 +3484,16 @@ Two rules govern them, and the second is the one that gets forgotten:
   exception is the owner's to approve, and one that comes out whole is taken
   off; one of some lines alone names them in a column of their own
   (`lines: 130-134`), the rest of its file held to 100 % and a named line a
-  test reaches failed, so that it is narrowed; a temporary one -- the
-  owner's to grant, on the condition (2026-12-22) that it goes soon and
-  cannot be forgotten -- says when it ends and what ends it, each in a
-  column of its own after the path, and after the column naming its lines
-  where it has one:
+  test reaches failed, so that it is narrowed; every row names its scope
+  in that column, `whole` where the whole file is meant, so that a row
+  whose lines were left out is refused and never read as the whole file
+  (archreview-r29 R29-9: a row meant for one line exempted 349; held by
+  review: until M0.224, whose reader of the list refuses a row without
+  its scope); a temporary
+  one -- the owner's to grant, on the condition (2026-12-22) that it goes
+  soon and cannot be forgotten -- says when it ends and what ends it, each
+  in a column of its own after the path, and after the column naming its
+  lines where it has one:
   `until: <YYYY-MM-DD>`, its last day, no more than 92 days ahead, and
   `row: M<row>`, the roadmap row whose work removes it; the contract stage's
   `check_temporary_exceptions` fails every gate that runs it (stage 2 and
@@ -3987,6 +4129,18 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     refused declaratively over the resolved graph (cargo-deny's
     `wrappers` and `[[bans.features]]`). A text scan is neither.
 
+### Real peers, recorded
+
+18. **Every protocol implementation that reads another's traffic holds a
+    recorded exchange with each peer of its interoperability matrix**
+    (learned from Suricata, whose suricata-verify suite holds 1,558
+    recorded cases; archreview-r25). The conversation with the real peer
+    -- Kea's, ISC dhcpd's, hostapd's, as roadmap M21.26's matrix names
+    them for the network -- is a committed fixture, read by a test whose
+    oracle is what that peer did (rule 7, `reference`), and given to the
+    protocol's fuzz target as seeds. A peer the matrix gains brings its
+    recording in the same block.
+
 **Enforcement:** review holds this section until its gates land, each in
 the CI's driver with its breakers: the traceability check (M0.131),
 on the registry's reader of the trace line (M0.2) and never a second
@@ -3998,7 +4152,9 @@ lists the tests not yet traced; coverage by level (M0.132) holds critical
 code to every region from llvm-cov's export; the mutation thresholds
 (M0.133) hold the router's runs to rule 11; the quarantine (M0.134) holds
 rule 15; M0.155 converts the absence checks rule 17 does not keep, and
-review holds rule 17 for new ones. The test-kinds table and
+review holds rule 17 for new ones; rule 18 is held by review: until M0.2
+(01-standardsregistry), whose check finds a recording for each peer of a
+matrix (class T). The test-kinds table and
 `check_test_kinds` stay beside them. Where the gates and this section disagree, this section is the rule and
 the gates the debt.
 
@@ -4787,6 +4943,15 @@ A test therefore lives wherever it can reach what it needs to reach — in the
 module when it needs a private function, in `tests/` when the public surface is
 the point — and its *level* decides which stage runs it.
 
+**A feature that gates tests runs them in a named stage** (learned from
+Smithay, which tests with every feature on). A cargo feature under which
+tests are compiled -- `atomos-wayland`'s `harness`, `atomos-syscall`'s
+`kms` -- is switched on by a stage the CI driver's plan names: a test
+behind a feature no stage enables is a test no gate runs. On this rule's
+day those two run in none (archreview-r29 R29-9). **Enforcement:**
+review: until M0.224, whose check holds the plan to name a stage for
+each feature that gates a test (decision 0279's class T).
+
 The `effect` stage runs every acceptance test as a process of its own, in
 control groups of its own whose processes are killed when it ends, as many
 at a time as the machine has room for when the tests start — three threads
@@ -5475,10 +5640,26 @@ answer is to add it deliberately, with its tests and its documentation, not to
 provide a way around the schema. Where that answer is "no", it is a design
 conversation (§12), not a flag.
 
+**The atomos Desktop's surface is bounded by GNOME's** (Nick, 2026-12-23
+02:51, D-20261223-0251-3; his measure at 03:09: no more customisability
+than GNOME has). One tried and tested desktop with few settings: a
+setting exists where people really differ -- their language, their
+keyboard, accessibility, their hardware -- never for taste in the
+shell's form, and of the look only the background picture can be set
+(07:42, D-20261223-0742). What GNOME offers, in its Settings and in its
+apps' own preferences, is the upper bound, never a list to fill. There
+are no replaceable parts of the shell, no themes and no extension
+points for it. Where the atomos Desktop differs from GNOME on purpose,
+it does so by a decision, never by a setting: the dock holds every app
+(07:42). The desktop's rulebook applies the bound to each change
+([its R1.8](docs/desktop/rules.md)).
+
 **Enforcement:** structural. A field that does not exist needs no check, which
 is the whole argument. What review has to ask of every new option is the
 inverse question: *which combinations does this create, and are all of them
-tested?*
+tested?* The desktop's bound is held by review (decision 0279 §7): each
+new setting is a key of an app's schema or a row of Settings, which a
+review reads against the bound as the rulebook's R1.8 asks.
 
 ## §11c The home zone: one place per thing
 
@@ -5630,6 +5811,65 @@ the derived expectations assert them at L3. An internal service that the
 configuration has made unreachable therefore fails a claim rather than
 disappearing quietly.
 
+## §11e Departures from the plan are reported, never repaired
+
+**atomos always detects and warns when a machine's actual state departs
+from its planned one, and never repairs a departure by itself** (Nick,
+2026-12-23 04:23, D-20261223-0423-2: "simply doing things by itself is
+too dangerous", translated from his German). Such a departure is a
+*deviation*, the word every name and record uses (the glossary; his
+04:23, D-20261223-0423-3). The plan is what the project says and its
+build made: the images, the configuration, the disks and pools it names.
+A departure -- a disk replaced by hand without its boot side is his
+example -- is found, analysed and reported, and what mends it is a
+command a person starts, never a program that decides on its own. A
+lasting departure is grave (04:21, D-20261223-0421, and 04:22,
+D-20261223-0422): a machine that differs from its project unseen is a
+machine nobody manages any more. This is §11d's rule seen from the
+machine's side: what was not planned is said, never absorbed.
+
+**What runs by itself is what was planned and decided to.** Each such act
+is the owner's decision, says what it did, and is part of the plan, not a
+repair of a departure from it. The list is closed; a further case is his
+to decide, and is added here:
+
+| What runs by itself | Decided |
+| --- | --- |
+| ZFS heals a block from its second copy | 04:23, with the principle |
+| A hot spare the project names is taken into use, and reported | 04:23, with the principle; 05:21, D-20261223-0521 |
+| A staged update is applied, and rolled back after a start that failed | 04:23, with the principle |
+| The boot partition heals itself, by one proper and thoroughly tested method, and every healing is reported | 04:28, D-20261223-0428 |
+| "A virtual machine's disk repairs small damage by itself at start and logs it" | 07:00, D-20261223-0700 |
+| A restart restores the network's plan after a change by hand, which needs an administrator's rights and is allowed; nothing watches in between to restore it, and whether watching is worth it is being evaluated | 06:59, D-20261223-0659-5 |
+
+What a person starts is no act of the machine's: whoever types
+`fsck -a` has agreed to its repairs (07:00, D-20261223-0700). Nor is a
+service's restart after it failed, which its unit plans, a repair of a
+departure: the service is planned to run, and the restart is part of
+that plan, as the device admission's is (06:24, D-20261223-0624).
+
+**One self-repair stands that was never decided:** before the ESP is
+mounted, PID 1 forgets the names a power cut left on it in the middle
+of a rename, and removes stray staged UKIs, and says so only in the
+journal (`atomos-init`, `machine_id.rs`, under [decision
+0067](docs/decisions/0067-atomos-writes-its-own-updates.md)). It is put
+to the owner (archreview-r28 R28-5) and goes with the boot set's one
+writer of the ESP (bootheal, 63-espwriter).
+
+**One function finds deviations, for one machine as for a fleet** (Nick,
+2026-12-23 04:23, D-20261223-0423-3). The machine compares its plan with
+what is, itself. A single machine shows its deviations through the
+atomos tools (`atomos status`), a fleet in its dashboard (Grafana), both
+read from that one source.
+
+**Enforcement:** review: until 02-statusmodel, whose status model gives
+a deviation one type, `Deviation`, that every detector emits and every
+view only renders, compared with the planned side 05-statusproject reads
+from the project; and, for the list above, review: until
+01-programmanifest, whose description of a program names the act it may
+do unattended, so that a program acting unattended without one cannot be
+built (decision 0279's class C).
+
 ## §12 The hardening maxim
 
 This is the most important substantive paragraph:
@@ -5704,6 +5944,25 @@ The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
 - **Security is tested from outside as well as inside**: every port from every
   network, the protocols on them, and the traffic of a test run looked
   through, on the user's side as on ours.
+
+### What a server reads before it knows who speaks
+
+**A server parses what arrives before authentication in a process of its
+own, without rights and without the credential** (learned from OpenSSH:
+its pre-authentication process has run without rights since privilege
+separation, and its version 10.0 moved user authentication into a
+program of its own, `sshd-auth`). Every server atomos writes that
+authenticates its peers splits there. The process that reads
+unauthenticated bytes holds no capability, no secret and no write to
+the system, so that a defect in its parser reaches nothing a stranger
+could not reach by sending bytes. Only an authenticated peer reaches
+the process that holds the key.
+
+**Enforcement:** review: until M0.2 (01-standardsregistry), whose check
+reads the unit graph and finds, for each authenticating server atomos
+writes, the parser's unit with an empty set of capabilities and without
+the credential. Its class is S (decision 0279 §2): the absence of rights
+where unauthenticated bytes are read is the security property itself.
 
 ### Service to service over a socket
 
@@ -5836,6 +6095,17 @@ test until it is, or until its reason is on the list. A oneshot needs no entry:
 it has finished before anything could reach it. §12a is kept: the package's unit
 stays untouched, and the drop-in changes not what the daemon does but what it
 may do once it is compromised.
+
+**A wall atomos writes is one the built component enforces:** nothing
+atomos writes is silently ignored (§6a; archreview-r29 R29-6). Each
+directive of a unit, a drop-in or a program's description is one the
+component atomos builds was compiled to carry out -- systemd's
+`RestrictFileSystems=`, `RestrictNetworkInterfaces=` and
+`SocketBindAllow=` need its BPF framework, and a systemd built without
+it accepts them and enforces nothing. **Enforcement:** review: until
+01-programmanifest, whose compiler holds each directive to the list of
+features the component's build records, and refuses one the build lacks
+(decision 0279's class P).
 
 ### Two directives, decided
 
