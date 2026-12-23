@@ -544,6 +544,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ host name     gw01                            because its name in the project, line 47           │
 │ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
 │                                               project file                                       │
+│ plane         the project's Management Plane  because the project's `plane`, the one place a     │
+│               runs on files                   managed project writes (Q-511, Q-621)              │
 │ resolver      this machine, on the loopback   because it serves private, admin                   │
 │ forwarding    on                              because it serves private, admin                   │
 │ dnssec        every answer checked against    because it serves private, admin, and its clients  │
@@ -552,7 +554,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               dns.quad9.net                   line 62, is one atomos knows, and all prove that   │
 │                                               name                                               │
 │ threats       refused as the feeds list       because this machine resolves upstream, and the    │
-│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 54 of its      │
+│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 55 of its      │
 │               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
 │ api.met.no, deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com,             │
@@ -2575,7 +2577,10 @@ is started from a disk the test writes around it, its system in slot A.
 — the hardware address a network is bound to, or the PCI slot — with every
 network the socket carries on it, tagged as the image expects; and as
 much memory as it needs to boot and run: its UKI three times and a gibibyte,
-the system read from its slot. It runs with KVM on
+the system read from its slot — or, for a machine held to a floor of more,
+the Management Plane's (Q-513), that floor's memory, with a blank NVMe disk
+of the floor's bytes beside it
+([the world's disks](boot/testd.md#the-worlds-disks)). It runs with KVM on
 the processor of the machine running it; for the long run (Q-266,
 [the plan](planning/the-long-run.md)) `ATOMOS_TEST_CLOCK=virtual` runs it on
 QEMU's virtual clock instead, which leaps to its next timer whenever it
@@ -2626,7 +2631,7 @@ that is removed.
 
 | Option | |
 | --- | --- |
-| `--memory <MiB>` | The image's memory, instead of 3.5 GiB and its UKI twice |
+| `--memory <MiB>` | The image's memory, instead of its UKI three times and a gibibyte, or its floor's where that is more |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--program <name>=<path>` | Where a program of atomos's own is, as [`atomos build`](#atomos-build-config) takes it: `atomos-init` and `atomos-time`, which the prober is built with too, as every image is, `atomos-testd`, the daemon laid over it and over the image, and, for a configuration, the programs its image carries; each beside this program when not said |

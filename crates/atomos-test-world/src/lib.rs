@@ -107,6 +107,10 @@ pub enum Kind {
     /// test lays on the disk it starts the machine from, as the installer
     /// lays it (decision 0141).
     Partition,
+    /// What the machine is held to at least, which a test boots it on: its
+    /// memory in bytes, and the least bytes its `NVMe` disk holds, `0`
+    /// where it needs none (Q-513).
+    Floor,
     /// The provider of a domain the machine keeps: the protocol, the server,
     /// the domain, the account or key's name, the vault entry the secret is
     /// in, and where the address is taken from, or `-`.
@@ -141,7 +145,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Resolver,
         Self::Clock,
         Self::Offset,
@@ -154,6 +158,7 @@ impl Kind {
         Self::Mount,
         Self::Pool,
         Self::Partition,
+        Self::Floor,
         Self::Dyndns,
         Self::Radio,
         Self::Feed,
@@ -179,6 +184,7 @@ impl Kind {
             Self::Mount => "mount",
             Self::Pool => "pool",
             Self::Partition => "partition",
+            Self::Floor => "floor",
             Self::Dyndns => "dyndns",
             Self::Radio => "radio",
             Self::Feed => "feed",
@@ -194,7 +200,12 @@ impl Kind {
     pub const fn fields(self) -> usize {
         match self {
             Self::Clock | Self::Offset | Self::Vault | Self::Telemetry | Self::Screen => 1,
-            Self::Resolver | Self::Gateway | Self::Name | Self::Partition | Self::Hub => 2,
+            Self::Resolver
+            | Self::Gateway
+            | Self::Name
+            | Self::Partition
+            | Self::Hub
+            | Self::Floor => 2,
             Self::Provider | Self::Pool | Self::Radio | Self::Feed => 3,
             Self::Tunnel | Self::Mount | Self::Fixture => 4,
             Self::Page => 5,
@@ -477,6 +488,27 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PLANE-20. Technique: syntax. Oracle: specification.
+    #[test]
+    fn a_floor_is_the_machine_s_memory_and_its_nvme_disk_s_bytes() {
+        // Q-513: the Management Plane's machine, 16 GiB and 256 GB on NVMe.
+        assert_eq!(
+            read("floor\t17179869184\t256000000000\n"),
+            Ok(vec![Line {
+                kind: Kind::Floor,
+                fields: vec!["17179869184".to_owned(), "256000000000".to_owned()],
+            }])
+        );
+        assert_eq!(
+            read("floor\t17179869184\n"),
+            Err(Error::Fields {
+                line: 1,
+                kind: Kind::Floor,
+                given: 1
+            })
+        );
+    }
+
     #[test]
     fn a_test_s_file_is_its_claim_place_mode_and_owner_alone() {
         // Roadmap M3.151, Q-146: four fields -- never the file's source,
@@ -578,7 +610,7 @@ mod tests {
         assert_eq!(
             Kind::listed(),
             "`resolver`, `clock`, `offset`, `page`, `tunnel`, `gateway`, `vault`, `provider`, \
-             `name`, `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, \
+             `name`, `mount`, `pool`, `partition`, `floor`, `dyndns`, `radio`, `feed`, `hub`, \
              `telemetry`, `fixture` or `screen`"
         );
     }

@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Image projects and the atomos Management Plane
+// (manual/src/concepts/the-management-plane.md): a managed project's
+// machines -- a router on the perimeter, the machine behind it that runs
+// the plane, and the machines that consume it -- with the plane as one
+// module and its parts inside it, each decided and not built yet (dashed);
+// and an image project beside it, with one administrator and no plane.
+
+digraph "A managed project with its one Management Plane, and an image project with none" {
+
+    internet [label="The internet", class="external"];
+
+    subgraph cluster_managed {
+        label="A managed project\nmachines provide to others";
+
+        router [label="Router\non the perimeter: the internet\nreaches it, it serves networks", class="atomos"];
+
+        subgraph cluster_behind {
+            label="The machine behind it\nplane, never sleeps";
+            class="atomos";
+
+            floor [label="Its floor, once the plane runs\n16 GiB of memory, NVMe of 256 GB", class="check planned"];
+
+            subgraph cluster_plane {
+                label="The atomos Management Plane\none module, indivisible";
+                class="accent";
+                server [label="Management Server\nrollouts, security updates", class="planned"];
+                build [label="The build\nthe project's images", class="planned"];
+                telemetry [label="Telemetry and Grafana", class="planned"];
+                identity [label="Identity\nwith the device directory", class="planned"];
+                ca [label="The CA\nwith RADIUS", class="planned"];
+                notification [label="Notification", class="planned"];
+            }
+        }
+
+        devices [label="Devices\nlaptops, desktops, kiosks", class="atomos"];
+        service [label="A service machine\noffers a service", class="atomos"];
+    }
+
+    subgraph cluster_image {
+        label="An image project\nno plane, no CA, no directory, no telemetry";
+
+        administrator [label="One administrator\nbuilds and signs every version"];
+        pushed [label="Pushed\nthe version sent to each laptop"];
+        stick [label="A stick\ncarries the version", class="store"];
+        laptops [label="Laptops\nprovide nothing to others", class="atomos"];
+    }
+
+    internet -> router [label="reaches"];
+    router -> devices [label="serves their network"];
+    devices -> identity [label="enrol, planned", class="planned"];
+    service -> telemetry [label="reports, planned", class="planned"];
+    router -> server [label="takes its versions, planned", class="planned"];
+    administrator -> pushed [label="sends"];
+    administrator -> stick [label="writes"];
+    pushed -> laptops [label="updates"];
+    stick -> laptops [label="installs"];
+
+    {rank=same; server; build;}
+    {rank=same; telemetry; identity;}
+    {rank=same; ca; notification;}
+    edge [style=invis];
+    server -> telemetry -> ca;
+}

@@ -441,13 +441,18 @@ pub(crate) fn world(
 }
 
 /// How many mebibytes an image of a UKI of `uki` bytes gets: the memory
-/// every image needs at its minimum (`atomos_config::requirements`), so
-/// that every test boots an image in exactly that.
-pub(crate) fn memory(uki: u64) -> std::num::NonZeroU64 {
+/// every image needs at its minimum (`atomos_config::requirements`), or the
+/// `floor` its machine is held to in bytes where that is more (Q-513), in
+/// whole mebibytes rounded up -- so that every test boots an image in
+/// exactly what its running version holds the machine to
+/// (`updates:hardware`), and a machine held to no floor, `0`, in what its
+/// UKI needs.
+pub(crate) fn memory(uki: u64, floor: u64) -> std::num::NonZeroU64 {
+    // What the UKI needs is whole quarters of a gibibyte already.
+    let mebibytes = (atomos_config::requirements::memory(uki) >> 20).max(floor.div_ceil(1 << 20));
     // Never none -- every image needs what it runs in -- and said so by
     // the type rather than by a branch no image takes.
-    std::num::NonZeroU64::MIN
-        .saturating_add((atomos_config::requirements::memory(uki) >> 20).saturating_sub(1))
+    std::num::NonZeroU64::MIN.saturating_add(mebibytes.saturating_sub(1))
 }
 
 /// A hardware address as the settings write one, and the machine's
@@ -836,7 +841,7 @@ mod tests {
     fn an_image_gets_its_uki_three_times_and_a_gibibyte_in_quarters() {
         // Decision 0061: the system is read from its disk, and the UKI is a
         // kernel, a small initramfs and a command line.
-        let memory = |uki| memory(uki).get();
+        let memory = |uki| memory(uki, 0).get();
         assert_eq!(memory(0), 1024, "a gibibyte, a quarter already");
         assert_eq!(memory(1), 1280, "anything at all is another quarter");
         assert_eq!(memory(40_100_000), 1280, "a UKI as measured: 40.1 MB");
@@ -846,5 +851,19 @@ mod tests {
             (1 << 44) - 1,
             "saturated, never wrapped round"
         );
+    }
+
+    /// Verifies: REQ-PLANE-20. Technique: boundary-value. Oracle: specification.
+    #[test]
+    fn a_machine_held_to_a_floor_boots_in_it_where_it_is_more_than_its_uki_needs() {
+        // Q-513: the Management Plane's machine, 16 GiB, whatever its UKI;
+        // a floor below what the UKI needs changes nothing, and one that is
+        // no whole mebibyte is rounded up to the next.
+        let plane = atomos_config::requirements::PLANE_MEMORY;
+        assert_eq!(memory(0, plane).get(), 16_384);
+        assert_eq!(memory(150_000_000, plane).get(), 16_384);
+        assert_eq!(memory(150_000_000, 1 << 30), memory(150_000_000, 0));
+        assert_eq!(memory(0, plane + 1).get(), 16_385);
+        assert_eq!(memory(u64::MAX, plane).get(), (1 << 44) - 1);
     }
 }

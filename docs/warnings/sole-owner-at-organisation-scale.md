@@ -65,7 +65,11 @@ A second person makes their key, `atomos admin init <name> --mail
 <address>`, and the owner admits it as a second owner, `atomos admin add
 <name> --right full`, with the recovery key's signature: from then on
 every published version, every release and every plan of the brake needs
-both. Where the project has one person who can administer it, acknowledge
+both. A second administrator makes an image project a managed one, which
+writes its Management Plane (`plane`), unless the team shares one identity
+([the shared project
+key](../../manual/src/concepts/the-management-plane.md#the-shared-project-key)).
+Where the project has one person who can administer it, acknowledge
 the warning once, in the project's `acknowledge`, with the reason:
 
 ```yaml

@@ -36,7 +36,8 @@ use super::{
 /// The machine `name` of the project, which `carried` describes, as its
 /// own test boots it beside the image: in `firmware`, from its disk `disk`
 /// laid out in `sector`, on `cards`, its vault opened as `vault` says and
-/// the disks its mounts and pools look for, `stood_in`; with the memory and
+/// the blank disks beside its own, `beside` -- those its mounts and pools
+/// look for, and the `NVMe` disk its floor asks for; with the memory and
 /// the display adapter its image carries -- something that shows on its
 /// screen shows there beside the image as well -- on the clock under test,
 /// nothing handed to it and no line to the harness.
@@ -45,7 +46,7 @@ fn beside_it<'a>(
     firmware: &'a qemu::Firmware,
     (disk, sector): (&'a Path, atomos_image::sector::Size),
     cards: Vec<Card>,
-    (vault, stood_in): (Option<qemu::Opened<'a>>, Vec<PathBuf>),
+    (vault, beside): (Option<qemu::Opened<'a>>, qemu::Beside),
 ) -> qemu::Machine<'a> {
     qemu::Machine {
         name,
@@ -58,7 +59,7 @@ fn beside_it<'a>(
         handed: Vec::new(),
         vault,
         credentials: Vec::new(),
-        stood_in,
+        beside,
         lines: qemu::Lines::default(),
         display: carried.display,
     }
@@ -461,7 +462,7 @@ impl Boot<'_> {
             ),
         )
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
-        image.stood_in = carried.stood_in(at, "image", self.display)?;
+        image.beside = carried.disks(at, "image", self.display)?;
         let dialled: Vec<(&str, &atomos_provider_simulator::Concentrator)> = carried
             .providers
             .iter()
@@ -547,15 +548,16 @@ impl Boot<'_> {
                 (None, _) => None,
             };
             // The disks its mounts and pools look for, as the image under
-            // test is given them: its pools wait a minute at boot for the
-            // members its ESP lists, where none come.
-            let stood_in = carried.stood_in(at, &neighbour.name, &neighbour.name)?;
+            // test is given them -- its pools wait a minute at boot for the
+            // members its ESP lists, where none come -- and the NVMe disk its
+            // floor asks for (Q-513).
+            let beside = carried.disks(at, &neighbour.name, &neighbour.name)?;
             let mut machine = beside_it(
                 (&neighbour.name, carried),
                 neighbour.enrolled.firmware(),
                 (&disk, sector),
                 cards.clone(),
-                (vault, stood_in),
+                (vault, beside),
             );
             // Its lines to the hub that pulls it, where the image is one.
             machine.lines = pulling::lines(self.carried.hub.as_ref(), &neighbour.name);
@@ -771,7 +773,7 @@ fn machines<'a>(
         handed: Vec::new(),
         vault,
         credentials,
-        stood_in: Vec::new(),
+        beside: qemu::Beside::default(),
         // Always: a run ends by asking it once more what AppArmor refused
         // while it ran ([`refusals`]), and the breaking run and a
         // disturbance ask it on its line as well.
@@ -797,7 +799,7 @@ fn machines<'a>(
             // Always: the operator's tests are asked on it once the image
             // has answered (Q-186), and every claim it asks while the image
             // breaks it.
-            stood_in: Vec::new(),
+            beside: qemu::Beside::default(),
             lines: qemu::Lines {
                 asked: true,
                 // The world's clock the image's, where no clock outside the
@@ -1032,6 +1034,7 @@ mod tests {
         };
         let disk = Path::new("/run/files.disk.qcow2");
         let stood_in = vec![PathBuf::from("/run/files.data.raw")];
+        let nvme = Some(PathBuf::from("/run/files.nvme.raw"));
         let card = Card {
             address: "52:54:00:00:10:02".parse().expect("a hardware address"),
             slot: None,
@@ -1046,7 +1049,13 @@ mod tests {
             &firmware,
             (disk, atomos_image::sector::Size::Bytes512),
             vec![card],
-            (None, stood_in.clone()),
+            (
+                None,
+                super::qemu::Beside {
+                    stood_in: stood_in.clone(),
+                    nvme: nvme.clone(),
+                },
+            ),
         );
         assert_eq!(machine.name, "files");
         assert_eq!(machine.disk, disk);
@@ -1055,7 +1064,8 @@ mod tests {
         assert_eq!(machine.display, atomos_qemu::machine::Display::Vga);
         assert_eq!(machine.clock, super::qemu::Clock::under_test());
         assert_eq!(machine.cards.len(), 1);
-        assert_eq!(machine.stood_in, stood_in);
+        assert_eq!(machine.beside.stood_in, stood_in);
+        assert_eq!(machine.beside.nvme, nvme);
         assert!(machine.vault.is_none());
         assert!(machine.handed.is_empty() && machine.credentials.is_empty());
         assert!(!machine.lines.asked && machine.lines.timekeeping.is_none());
@@ -1479,9 +1489,9 @@ mod tests {
         .expect("both machines");
         let mut image = image;
         image.clock = super::qemu::Clock::Real;
-        image.stood_in = carried
-            .stood_in(run, "image", "the image")
-            .expect("its stand-in");
+        image.beside = carried
+            .disks(run, "image", "the image")
+            .expect("its stand-in, and no floor");
         // Started in the run's directory, its files in `at`: the run's own,
         // or the directory beside it of the project's other machines.
         let described = |machine: &super::qemu::Machine<'_>, at: &Path| {

@@ -15,7 +15,7 @@ use crate::acceptance::atomos_test::{declined_for, provider_saw};
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
-use crate::acceptance::building::{enrolled_firmware, its_raw_disk, started_from};
+use crate::acceptance::building::{enrolled_firmware, its_raw_disk, on_its_floor, started_from};
 use crate::acceptance::kept::said_times;
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, VAULTED_CLAIMS, its_provider, named,
@@ -48,21 +48,24 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![
-                Card {
-                    network: provider.card().clone(),
-                    ..vaulted_card()
-                },
-                vaulted_office(),
-            ],
-            credentials: std::iter::once(credential("atomos.vault", &own))
-                .chain(qemu::failing(&behind_the_provider))
-                .collect(),
-            ..described(&at)
-        },
+        &on_its_floor(
+            &at,
+            machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&at))],
+                cards: vec![
+                    Card {
+                        network: provider.card().clone(),
+                        ..vaulted_card()
+                    },
+                    vaulted_office(),
+                ],
+                credentials: std::iter::once(credential("atomos.vault", &own))
+                    .chain(qemu::failing(&behind_the_provider))
+                    .collect(),
+                ..described(&at)
+            },
+        ),
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -177,19 +180,22 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![
-                Card {
-                    network: provider.card().clone(),
-                    ..vaulted_card()
-                },
-                vaulted_office(),
-            ],
-            credentials: qemu::failing(&behind_the_provider).into_iter().collect(),
-            ..described(&at)
-        },
+        &on_its_floor(
+            &at,
+            machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&at))],
+                cards: vec![
+                    Card {
+                        network: provider.card().clone(),
+                        ..vaulted_card()
+                    },
+                    vaulted_office(),
+                ],
+                credentials: qemu::failing(&behind_the_provider).into_iter().collect(),
+                ..described(&at)
+            },
+        ),
     );
     let question = "the passphrase of this machine's vault";
     // Typed once the console's password agent reads: it lets go of what was
