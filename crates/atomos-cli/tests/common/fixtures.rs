@@ -7,7 +7,7 @@
 //! review, M5). And the fixtures whose tests build them with no
 //! administrator.
 
-use super::guarding::{ALLOWANCE, NARROWED, POOL, tests};
+use super::guarding::{ALLOWANCE, NARROWED, POOL, collection, tests};
 
 /// `text`, a fixture's, with `from` -- which it holds exactly once -- in
 /// place of `to`. A fixture changed under a test fails the test here, by
@@ -89,7 +89,7 @@ pub(crate) const FORMS: [Form; 7] = [
         name: "the guarding gateway",
         fixture: "gateway",
         machine: Some(("gateway.atomos.yaml", guarding_gateway)),
-        project: None,
+        project: Some(guarding_project),
     },
     Form {
         name: "the guarding gateway on a pool",
@@ -157,6 +157,17 @@ pub(crate) fn guarding_gateway(shipped: &str) -> String {
     let allowed = edited(shipped, UPSTREAM, &format!("{UPSTREAM}{ALLOWANCE}"));
     let tested = edited(&allowed, "\ntests:\n", &format!("\ntests:\n{}", tests()));
     format!("{tested}{NARROWED}")
+}
+
+/// The guarding gateway's project: its organisation's TAXII 2.1 collection
+/// first among its threats (roadmap M5.175), fetched with the credentials
+/// its vault holds.
+pub(crate) fn guarding_project(project: &str) -> String {
+    edited(
+        project,
+        "\nthreats:\n",
+        &format!("\nthreats:\n{}", collection()),
+    )
 }
 
 /// The gateway as it ships, a name let through, on a pool its services keep

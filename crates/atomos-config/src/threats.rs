@@ -8,7 +8,10 @@
 //!   project's `threats` names (Q-496, Q-518, decision 0100), each under
 //!   the terms the project accepts by naming it: Feodo Tracker's and
 //!   Spamhaus's free of charge; URLhaus's and ThreatFox's with the key of
-//!   an account at abuse.ch, which the list names. Security lists are
+//!   an account at abuse.ch, which the list names; and the organisation's
+//!   own TAXII 2.1 collection, where the project declares one, with the
+//!   credentials of an account of its server (roadmap M5.175). Security
+//!   lists are
 //!   what atomos recommends; a list of advertising or tracking is to be an
 //!   opt-in category, never recommended (Q-569), and none is in the
 //!   catalogue yet (roadmap M5.54).
@@ -88,6 +91,8 @@ pub struct Fetched {
     /// The addresses it reaches by their address, each with what it is,
     /// which no feed's list is loaded with ([`needed`]).
     pub needed: Vec<Needed>,
+    /// The project's collection, where it fetches it.
+    pub collection: Option<atomos_feeds::collection::Collection>,
 }
 
 /// The hosts atomos's own tools reach from a network a machine serves --
@@ -261,7 +266,8 @@ pub fn of(config: &Config) -> Option<Protection> {
 }
 
 /// The project's feeds `config` takes, in the catalogue's order: each its
-/// `threats` names, and a keyed one only where the key reaches the fetcher
+/// `threats` names, and one fetched with a secret -- abuse.ch's key, the
+/// collection's credentials -- only where it reaches the fetcher
 /// ([`key_at_boot`]).
 fn taken(config: &Config) -> Vec<Feed> {
     let named: Vec<Feed> = config
@@ -272,7 +278,7 @@ fn taken(config: &Config) -> Vec<Feed> {
         .collect();
     Feed::ALL
         .into_iter()
-        .filter(|feed| named.contains(feed) && (!feed.keyed() || key_at_boot(config)))
+        .filter(|feed| named.contains(feed) && (feed.credential().is_none() || key_at_boot(config)))
         .collect()
 }
 
@@ -475,6 +481,10 @@ pub fn fetched(config: &Config) -> Option<Fetched> {
     Some(Fetched {
         passed: passed(config, &feeds),
         needed: needed(config),
+        collection: feeds
+            .contains(&Feed::Collection)
+            .then(|| collection(config))
+            .flatten(),
         feeds,
         blocked: blocking(config),
         countries: narrowings(config),
@@ -494,6 +504,16 @@ fn every_feed(config: &Config, resolved: Vec<Feed>) -> Vec<Feed> {
         feeds.push(Feed::Countries);
     }
     feeds
+}
+
+/// The project's collection, where its `threats` declares one.
+#[must_use]
+pub fn collection(config: &Config) -> Option<atomos_feeds::collection::Collection> {
+    config
+        .threats
+        .iter()
+        .flat_map(|threats| &threats.value)
+        .find_map(crate::schema::threats::Threat::collection)
 }
 
 /// Whether abuse.ch's key reaches the fetcher: it is given from the vault,
@@ -527,12 +547,14 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
             "the name the resolvers prove over TLS".to_owned(),
         ));
     }
-    for feed in feeds {
-        wanted.push((
-            feed.host().to_owned(),
-            format!("where {} is fetched from", feed.provider()),
-        ));
-    }
+    // Each feed's host; the collection's, its URL's.
+    wanted.extend(feeds.iter().filter_map(|feed| {
+        let host = feed
+            .host()
+            .map(str::to_owned)
+            .or_else(|| collection(config).map(|collection| collection.host().to_owned()))?;
+        Some((host, format!("where {} is fetched from", feed.provider())))
+    }));
     for link in &config.links {
         if let Some(host) = link.peer.endpoint.as_deref().and_then(endpoint_host) {
             wanted.push((
@@ -614,6 +636,13 @@ pub fn needed(config: &Config) -> Vec<Needed> {
         add(
             &upstream.value,
             "a resolver the machine asks upstream".to_owned(),
+        );
+    }
+    // The collection's server, where its URL names it by its address.
+    if let Some(address) = collection(config).and_then(|collection| collection.address()) {
+        add(
+            &address.to_string(),
+            "the server of the project's collection".to_owned(),
         );
     }
     for server in config.time.iter().flat_map(|time| &time.value.servers) {

@@ -9,17 +9,21 @@
 //! address of the internet's the machine reaches by its address -- a
 //! resolver it asks, a server its clock is kept from, the other end of a
 //! site link, a backup hub -- with what it is; and a line `passed <name>`
-//! for each name it never refuses. What a feed lists is never dropped where
+//! for each name it never refuses; and a line `collection <url>` for the
+//! project's own TAXII 2.1 collection where it fetches one
+//! ([`crate::collection`]). What a feed lists is never dropped where
 //! it is a needed address, or one a name never refused resolves to: the
 //! fetcher takes it out of a feed of addresses, and the loader out of every
 //! set ([`crate::networks::excluding`]).
 //! Lines beginning with `#` are the header every file atomos writes
-//! carries. The key a keyed feed is fetched with is no setting: the keyring
-//! gives it the unit as its credential [`CREDENTIAL`].
+//! carries. The key a keyed feed is fetched with is no setting, nor the
+//! collection's credentials: the keyring gives each the unit as its
+//! credential, [`CREDENTIAL`] and [`crate::collection::CREDENTIAL`].
 
 use std::fmt::{self, Write as _};
 use std::net::IpAddr;
 
+use crate::collection::{self, Collection};
 use crate::countries::{Country, NoCountry};
 use crate::feed::{self, Feed};
 use crate::name::{self, Name};
@@ -61,6 +65,8 @@ pub struct Settings {
     pub needed: Vec<Needed>,
     /// The names it never refuses.
     pub passed: Vec<Name>,
+    /// The project's own collection, where it fetches one.
+    pub collection: Option<Collection>,
 }
 
 /// An address the machine reaches by its address, which no feed's list
@@ -100,6 +106,9 @@ impl fmt::Display for Settings {
         }
         for passed in &self.passed {
             writeln!(formatter, "passed {passed}")?;
+        }
+        if let Some(collection) = &self.collection {
+            writeln!(formatter, "collection {}", collection.url())?;
         }
         Ok(())
     }
@@ -145,6 +154,21 @@ pub enum Error {
         #[source]
         source: name::Error,
     },
+    /// A URL that is no collection's.
+    #[error("line {line} of the feeds' settings")]
+    Collection {
+        /// Its number, from one.
+        line: usize,
+        /// Why.
+        #[source]
+        source: collection::Error,
+    },
+    /// The collection fetched with no URL, or a URL with no collection
+    /// fetched.
+    #[error(
+        "the feeds' settings fetch the collection only with its URL, and name its URL only to fetch it"
+    )]
+    Unlocated,
     /// No feed at all.
     #[error("the feeds' settings name no feed")]
     Empty,
@@ -161,7 +185,23 @@ pub enum Error {
 
 /// The words a line may begin with, as a refusal names them.
 const SETTINGS: &str =
-    "no setting: `feed`, `blocked`, `countries`, `needed` or `passed`, and its value";
+    "no setting: `feed`, `blocked`, `countries`, `needed`, `passed` or `collection`, and its value";
+
+/// The countries a `countries` line at `line` says, `value`, in order;
+/// None where one is said twice.
+fn countries_in(value: &str, line: usize) -> Result<Option<Vec<Country>>, Error> {
+    let mut countries: Vec<Country> = value
+        .split(' ')
+        .map(|code| {
+            code.parse()
+                .map_err(|source| Error::Country { line, source })
+        })
+        .collect::<Result<_, _>>()?;
+    let written = countries.len();
+    countries.sort_unstable();
+    countries.dedup();
+    Ok((countries.len() == written).then_some(countries))
+}
 
 /// The settings `text` says.
 ///
@@ -176,6 +216,7 @@ pub fn read(text: &str) -> Result<Settings, Error> {
         countries: Vec::new(),
         needed: Vec::new(),
         passed: Vec::new(),
+        collection: None,
     };
     for (index, line) in text.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
@@ -207,21 +248,8 @@ pub fn read(text: &str) -> Result<Settings, Error> {
                 twice
             }
             "countries" => {
-                let mut countries: Vec<Country> = value
-                    .split(' ')
-                    .map(|code| {
-                        code.parse().map_err(|source| Error::Country {
-                            line: index + 1,
-                            source,
-                        })
-                    })
-                    .collect::<Result<_, _>>()?;
-                let written = countries.len();
-                countries.sort_unstable();
-                countries.dedup();
-                if countries.len() != written {
-                    return Err(refused("a country said twice"));
-                }
+                let countries = countries_in(value, index + 1)?
+                    .ok_or_else(|| refused("a country said twice"))?;
                 let twice = settings.countries.contains(&countries);
                 settings.countries.push(countries);
                 twice
@@ -244,6 +272,13 @@ pub fn read(text: &str) -> Result<Settings, Error> {
                 settings.passed.push(passed);
                 twice
             }
+            "collection" => {
+                let read = collection::read(value).map_err(|source| Error::Collection {
+                    line: index + 1,
+                    source,
+                })?;
+                settings.collection.replace(read).is_some()
+            }
             _ => return Err(refused(SETTINGS)),
         };
         if twice {
@@ -259,6 +294,9 @@ pub fn read(text: &str) -> Result<Settings, Error> {
         .find(|feed| !feed.dropped() || !settings.feeds.contains(feed))
     {
         return Err(Error::Unfetched { feed: feed.word() });
+    }
+    if settings.collection.is_some() != settings.feeds.contains(&Feed::Collection) {
+        return Err(Error::Unlocated);
     }
     if !settings.countries.is_empty() && !settings.feeds.contains(&Feed::Countries) {
         return Err(Error::Unfetched {
@@ -359,6 +397,7 @@ mod tests {
                 what: "a resolver the machine asks upstream".to_owned(),
             }],
             passed: vec![crate::name::read("deb.debian.org").expect("a name")],
+            collection: None,
         };
         assert_eq!(
             settings.to_string(),
@@ -383,9 +422,43 @@ mod tests {
                 countries: Vec::new(),
                 needed: Vec::new(),
                 passed: Vec::new(),
+                collection: None,
             }
             .keyed()
         );
+    }
+
+    #[test]
+    fn the_collection_is_fetched_with_its_url_and_read_back() {
+        let url = "https://cti.example/taxii2/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/";
+        let text = format!("feed collection\nblocked collection\ncollection {url}\n");
+        let settings = read(&text).expect("settings");
+        assert_eq!(
+            settings
+                .collection
+                .as_ref()
+                .map(crate::collection::Collection::url),
+            Some(url)
+        );
+        assert_eq!(settings.to_string(), text);
+        assert_eq!(read("feed collection\n"), Err(Error::Unlocated));
+        assert_eq!(
+            read(&format!("feed feodo\ncollection {url}\n")),
+            Err(Error::Unlocated)
+        );
+        assert!(
+            read(&format!("{text}collection {url}\n"))
+                .expect_err("refused")
+                .to_string()
+                .contains("said before")
+        );
+        let error = read("feed collection\ncollection http://cti.example/\n").expect_err("refused");
+        assert_eq!(error.to_string(), "line 2 of the feeds' settings");
+        assert_eq!(
+            std::error::Error::source(&error).map(ToString::to_string),
+            Some(crate::collection::Error::Scheme.to_string())
+        );
+        assert!(Error::Unlocated.to_string().contains("only with its URL"));
     }
 
     #[test]
@@ -442,7 +515,7 @@ mod tests {
         assert_eq!(
             refused("feed feodo\ncolour blue\n"),
             "line 2 of the feeds' settings, \"colour blue\", is no setting: `feed`, \
-             `blocked`, `countries`, `needed` or `passed`, and its value"
+             `blocked`, `countries`, `needed`, `passed` or `collection`, and its value"
         );
         assert!(refused("feed drop\nblocked drop\nblocked drop\n").contains("said before"));
         assert!(refused("feed countries\ncountries DE\ncountries DE\n").contains("said before"));

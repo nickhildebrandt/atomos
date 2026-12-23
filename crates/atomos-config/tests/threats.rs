@@ -891,7 +891,7 @@ fn reached_by_nobody(host: &str) -> bool {
             "www.freedesktop.org",
         ]
         .contains(&host)
-        || Feed::ALL.iter().any(|feed| feed.host() == host)
+        || Feed::ALL.iter().any(|feed| feed.host() == Some(host))
         || ["example.com", "example.net", "example.org"]
             .iter()
             .any(|example| host == *example || host.ends_with(&format!(".{example}")))
@@ -1029,7 +1029,10 @@ fn every_host_atomos_reaches_is_never_refused() {
     // Each feed's host it fetches and the clock's defaults.
     let fetched = atomos_config::threats::fetched(&config).expect("fetched");
     for feed in fetched.feeds {
-        assert!(never_refused(feed.host()), "{feed}");
+        assert!(
+            never_refused(feed.host().expect("a feed of the catalogue")),
+            "{feed}"
+        );
     }
     for server in atomos_config::choices::TIME_SERVERS {
         assert!(never_refused(server), "{server}");
@@ -1205,4 +1208,179 @@ fn every_shown_feed_line_is_the_one_validate_proposes() {
     // The page's example, the reference, the examples and the fixtures.
     assert!(shown >= 20, "the shown lines are read: {shown}");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The project's `threats` with Feodo Tracker and the organisation's own
+/// TAXII 2.1 collection, its credentials in the vault (roadmap M5.175).
+const COLLECTING: &str = "threats:\n  - feed: feodo\n  - collection: \
+                          https://cti.partner.example.net/taxii2/api1/collections/\
+                          91a7b528-80eb-42ed-a74d-c6fbd5a26116/\n    key: vault:cti\n";
+
+#[test]
+fn the_organisation_s_collection_is_taken_where_the_project_declares_it() {
+    let club = of_the_club(COLLECTING, "passphrase", "").expect("assembled");
+    // Refused by the resolver after the catalogue's feeds, and dropped by
+    // the firewall of a machine that forwards.
+    assert_eq!(
+        of(&club).expect("protected").feeds,
+        [Feed::Feodo, Feed::Collection]
+    );
+    let fetched = atomos_config::threats::fetched(&club).expect("fetched");
+    assert_eq!(
+        fetched
+            .collection
+            .as_ref()
+            .map(atomos_feeds::collection::Collection::id),
+        Some("91a7b528-80eb-42ed-a74d-c6fbd5a26116")
+    );
+    // Its server's name never refused, whatever a feed lists.
+    assert!(
+        fetched
+            .passed
+            .iter()
+            .any(|passed| passed.name == "cti.partner.example.net"
+                && passed.why == "where the project's TAXII 2.1 collection is fetched from"),
+        "{:?}",
+        fetched.passed
+    );
+    // Its credentials a vault reference, given the fetcher.
+    assert_eq!(
+        atomos_config::threats::key_of(&club, Feed::Collection).map(|key| key.value.entry()),
+        Some("cti")
+    );
+    assert_eq!(
+        atomos_config::schema::threats::comment(Feed::Collection),
+        "the project's TAXII 2.1 collection, the organisation's own: the addresses, networks, \
+         domains and URLs' hosts of the indicators its organisation shares"
+    );
+    // Off where the project does not declare it: no project has it by
+    // default.
+    let free = of_the_club("threats:\n  - feed: feodo\n", "passphrase", "").expect("assembled");
+    assert_eq!(atomos_config::threats::collection(&free), None);
+    assert_eq!(of(&free).expect("protected").feeds, [Feed::Feodo]);
+    // Its credentials in a vault a TPM opens, which opens at boot as every
+    // vault does (decision 0258): taken alike, as abuse.ch's keyed feeds are.
+    let sealed = of_the_club(COLLECTING, "tpm", "").expect("assembled");
+    assert_eq!(
+        of(&sealed).expect("protected").feeds,
+        [Feed::Feodo, Feed::Collection]
+    );
+    // A server named by its address: never dropped by any feed's list.
+    let addressed = of_the_club(
+        &COLLECTING.replace("cti.partner.example.net", "203.0.113.20:8443"),
+        "passphrase",
+        "",
+    )
+    .expect("assembled");
+    assert!(
+        atomos_config::threats::needed(&addressed)
+            .iter()
+            .any(|needed| needed.address.to_string() == "203.0.113.20"
+                && needed.what == "the server of the project's collection")
+    );
+    // The world serves it at its URL: its line names the URL, every other
+    // feed's a `-` there.
+    let world = atomos_config::expectations::wire::world(&club);
+    assert!(world.contains("\nfeed\tfeodo\t-\t-\n"), "{world}");
+    assert!(
+        world.contains(
+            "\nfeed\tcollection\tcti\thttps://cti.partner.example.net/taxii2/api1/collections/\
+             91a7b528-80eb-42ed-a74d-c6fbd5a26116/\n"
+        ),
+        "{world}"
+    );
+    // Claimed of the running machine as every feed: its canary refused,
+    // its version said, and the fetcher told of it at its entry's key.
+    let claims = derive(&club);
+    for id in ["dns:threats/collection", "dns:threats/collection/version"] {
+        assert!(claims.iter().any(|claim| claim.id == id), "{id}");
+    }
+    let told = claims
+        .iter()
+        .find(|claim| claim.id == "dns:threats/fetched/collection")
+        .expect("claimed");
+    // At the line of the project that names the collection's URL.
+    let located = club_project(COLLECTING)
+        .lines()
+        .position(|line| line.starts_with("  - collection: "))
+        .and_then(|index| u64::try_from(index + 1).ok());
+    assert!(located.is_some());
+    assert_eq!(
+        (told.origin.field.as_str(), told.origin.line),
+        ("threats.collection", located)
+    );
+}
+
+#[test]
+fn a_collection_is_one_its_url_names_with_its_credentials_and_one_kind_an_entry() {
+    let refused = |threats: &str| match of_the_club(threats, "passphrase", "") {
+        Err(Error::Invalid(invalid)) => *invalid,
+        other => panic!("{threats}: {other:?}"),
+    };
+    let url = "https://cti.example.org/taxii2/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/";
+    for (threats, field, line, says) in [
+        (
+            format!("threats:\n  - collection: {url}\n"),
+            "threats.key",
+            4,
+            "credentials, and none are named",
+        ),
+        (
+            "threats:\n  - collection: http://cti.example.org/collections/x/\n    key: vault:cti\n"
+                .to_owned(),
+            "threats.collection",
+            4,
+            "it is not of HTTPS",
+        ),
+        (
+            format!(
+                "threats:\n  - collection: {url}\n    key: vault:cti\n  - collection: {url}\n    \
+                 key: vault:cti\n"
+            ),
+            "threats.collection",
+            6,
+            "a second collection, the first at line 4",
+        ),
+        (
+            format!("threats:\n  - feed: feodo\n    collection: {url}\n"),
+            "threats.collection",
+            5,
+            "a feed and a collection in one entry, the feed at line 4",
+        ),
+        (
+            "threats:\n  - key: vault:cti\n".to_owned(),
+            "threats.feed",
+            4,
+            "an entry that names no feed",
+        ),
+        (
+            "threats:\n  - key: vault:cti\n".to_owned(),
+            "threats.feed",
+            4,
+            "a key alone",
+        ),
+        (
+            "threats:\n  - {}\n".to_owned(),
+            "threats.feed",
+            4,
+            "an empty entry",
+        ),
+        (
+            "threats:\n  - feed: collection\n".to_owned(),
+            "threats.feed",
+            4,
+            "the organisation's own TAXII 2.1 collection is a `collection`, by its URL",
+        ),
+    ] {
+        let invalid = refused(&threats);
+        assert_eq!(
+            (invalid.field.as_str(), invalid.location.line),
+            (field, line),
+            "{threats}: {invalid:?}"
+        );
+        assert!(
+            invalid.to_string().contains(says),
+            "{threats}: {says:?} not in {invalid}"
+        );
+    }
 }

@@ -513,7 +513,11 @@ fn fetched_by(out: &mut String, config: &Config) {
     };
     for feed in fetched.feeds {
         let entry = crate::threats::key_of(config, feed).map_or("-", |key| key.value.entry());
-        world_line(out, Kind::Feed, &[feed.word(), entry]);
+        let collection = match (&fetched.collection, feed) {
+            (Some(collection), atomos_feeds::feed::Feed::Collection) => collection.url(),
+            _ => "-",
+        };
+        world_line(out, Kind::Feed, &[feed.word(), entry, collection]);
     }
 }
 
@@ -558,15 +562,16 @@ fn shipped_to(out: &mut String, config: &Config) {
     }
 }
 
-/// A `feed` line's fields, at `line`: the feed its word names, and the vault
-/// entry or `-`.
-fn fed_read(line: usize, word: &str, entry: &str) -> Result<Fed, Error> {
+/// A `feed` line's fields, at `line`: the feed its word names, the vault
+/// entry or `-`, and the project's collection's URL or `-`.
+fn fed_read(line: usize, word: &str, entry: &str, collection: &str) -> Result<Fed, Error> {
     Ok(Fed {
         feed: word.parse().map_err(|_| Error::Feed {
             line,
             word: word.to_owned(),
         })?,
         entry: (entry != "-").then(|| entry.to_owned()),
+        collection: (collection != "-").then(|| collection.to_owned()),
     })
 }
 
@@ -1763,6 +1768,7 @@ mod tests {
                 feeds: vec![super::Fed {
                     feed: atomos_feeds::feed::Feed::Feodo,
                     entry: None,
+                    collection: None,
                 }],
                 hub: None,
                 telemetry: None,
@@ -1795,14 +1801,7 @@ mod tests {
         assert!(super::world_read("clock").is_err());
         assert!(super::world_read("time\tnow").is_err());
         assert_eq!(
-            super::world_read("feed\turlhaus\tabuse-ch").map(|read| read.feeds),
-            Ok(vec![super::Fed {
-                feed: atomos_feeds::feed::Feed::Urlhaus,
-                entry: Some("abuse-ch".to_owned()),
-            }])
-        );
-        assert_eq!(
-            super::world_read("feed\tspamhaus\t-"),
+            super::world_read("feed\tspamhaus\t-\t-"),
             Err(super::Error::Feed {
                 line: 1,
                 word: "spamhaus".to_owned(),
@@ -1811,8 +1810,61 @@ mod tests {
     }
 
     #[test]
+    fn a_collection_s_feed_line_names_its_url_and_the_world_serves_it_there() {
+        // Roadmap M5.175: the third field the collection's URL, `-` for every
+        // other feed.
+        assert_eq!(
+            super::world_read("feed\turlhaus\tabuse-ch\t-").map(|read| read.feeds),
+            Ok(vec![super::Fed {
+                feed: atomos_feeds::feed::Feed::Urlhaus,
+                entry: Some("abuse-ch".to_owned()),
+                collection: None,
+            }])
+        );
+        let url =
+            "https://cti.example:8443/taxii2/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/";
+        let read = super::world_read(&format!("feed\tcollection\tcti\t{url}"))
+            .map(|read| read.feeds)
+            .expect("read");
+        assert_eq!(
+            read,
+            [super::Fed {
+                feed: atomos_feeds::feed::Feed::Collection,
+                entry: Some("cti".to_owned()),
+                collection: Some(url.to_owned()),
+            }]
+        );
+        // Served at its host and port, its first page the world's list.
+        assert_eq!(read[0].host(), "cti.example");
+        assert_eq!(
+            super::Fed {
+                feed: atomos_feeds::feed::Feed::Drop,
+                entry: None,
+                collection: None,
+            }
+            .host(),
+            "www.spamhaus.org"
+        );
+        let page = read[0].page("");
+        assert!(
+            page.starts_with(
+                "page\tcti.example\t8443\t/taxii2/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/\
+                 objects/?match%5Btype%5D=indicator\t200\t{"
+            ),
+            "{page}"
+        );
+    }
+
+    #[test]
     fn the_world_serves_spamhaus_s_list_as_a_page_and_db_ip_s_packed_database_as_nothing_there() {
-        let page = |feed| super::Fed { feed, entry: None }.page("");
+        let page = |feed| {
+            super::Fed {
+                feed,
+                entry: None,
+                collection: None,
+            }
+            .page("")
+        };
         let drop = page(atomos_feeds::feed::Feed::Drop);
         assert!(drop.contains("www.spamhaus.org"), "{drop}");
         assert!(drop.contains("/drop/drop.txt\t200\t"), "{drop}");

@@ -167,9 +167,27 @@ pub struct Fed {
     pub feed: atomos_feeds::feed::Feed,
     /// The vault entry its key is in, where it needs one -- never the key.
     pub entry: Option<String>,
+    /// The project's collection's URL, where the feed is the collection
+    /// ([`atomos_feeds::collection`]): the world serves its first page there.
+    pub collection: Option<String>,
 }
 
 impl Fed {
+    /// The host the world serves it at: the feed's, or the collection's
+    /// URL's.
+    #[must_use]
+    pub fn host(&self) -> String {
+        self.feed.host().map_or_else(
+            || {
+                self.collection
+                    .as_deref()
+                    .and_then(|url| atomos_feeds::collection::read(url).ok())
+                    .map_or_default(|collection| collection.host().to_owned())
+            },
+            str::to_owned,
+        )
+    }
+
     /// Its page as the world serves it, a `page` line: at the feed's host
     /// and path -- `key` in it where the feed needs one -- answering the
     /// world's list in the feed's format ([`crate::expectations::world::listed`]). DB-IP's
@@ -178,11 +196,38 @@ impl Fed {
     /// at every month's address. The fetcher reached it, and does not ask
     /// it again within minutes, as a host that never answered would be
     /// (decision 0089); the sets of countries hold by the image's floor.
+    ///
+    /// The project's collection is served at its URL's host and port, its
+    /// first page of indicators ([`atomos_feeds::collection::Collection::objects`])
+    /// one envelope of the world's list; the world asks no credentials.
     #[must_use]
     pub fn page(&self, key: &str) -> String {
-        let host = self.feed.host();
-        // Every feed has an address ([`atomos_feeds::feed::Feed::urls`]);
-        // DB-IP's first is a month's.
+        if let Some(collection) = self
+            .collection
+            .as_deref()
+            .and_then(|url| atomos_feeds::collection::read(url).ok())
+        {
+            let objects = collection.objects(None);
+            let rest = objects.strip_prefix("https://").unwrap_or(&objects);
+            let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+            let port = authority.rsplit_once(':').map_or("443", |(_, port)| port);
+            let mut out = String::new();
+            line(
+                &mut out,
+                &[
+                    "page",
+                    collection.host(),
+                    port,
+                    path,
+                    "200",
+                    &super::super::world::listed(self.feed),
+                ],
+            );
+            return out;
+        }
+        let host = self.feed.host().unwrap_or_default();
+        // Every feed of the catalogue has an address
+        // ([`atomos_feeds::feed::Feed::urls`]); DB-IP's first is a month's.
         let url = self
             .feed
             .urls(key, 0)
@@ -401,8 +446,9 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     [protocol, server, domain, account, entry, from],
                 )?);
             }
-            (Kind::Feed, [word, entry]) => {
-                read.feeds.push(fed_read(index + 1, word, entry)?);
+            (Kind::Feed, [word, entry, collection]) => {
+                read.feeds
+                    .push(fed_read(index + 1, word, entry, collection)?);
             }
             (Kind::Hub, [name, pulled]) => {
                 read.hub = Some(Pulling {
