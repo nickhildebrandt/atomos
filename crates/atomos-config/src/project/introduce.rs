@@ -134,12 +134,13 @@ pub struct NamedBy {
 }
 
 impl Trust {
-    /// Where the root is put, as Debian's `ca-certificates` takes a local
-    /// authority from.
+    /// Where the root is put, among the machine's own authorities, where
+    /// Debian's `ca-certificates` takes a local one from.
     pub const FILE: &'static str = "/usr/local/share/ca-certificates/atomos-instance.crt";
 
-    /// The bundle every client reads the authorities from, which
-    /// `update-ca-certificates` makes.
+    /// The bundle every client reads the authorities from, which the trust
+    /// module writes with the root in it, as Debian's
+    /// `update-ca-certificates` would.
     pub const BUNDLE: &'static str = "/etc/ssl/certs/ca-certificates.crt";
 
     /// How many days before the root ends `trust:root_lasts` fails: the day
