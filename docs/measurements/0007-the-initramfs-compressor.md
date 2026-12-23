@@ -6,6 +6,13 @@ where the archive holds real files. Here it holds one 166 MB squashfs that was
 already compressed at level 15. What does compressing it again buy?
 **Answer:** **0.67 % of the image, for twenty-eight seconds of every build.**
 The archive is written uncompressed.
+**Amended 2026-12-22:** since [decision
+0061](../decisions/0061-the-system-on-partitions-of-its-own.md) the archive
+no longer holds the squashfs, only `atomos-init`, the disk drivers and the
+rescue shell. [Measurement 0196](0196-the-system-read-from-its-slot.md)
+measured it again in booted machines: compressed with zstd it makes the UKI
+3.3 MB smaller (7.6 to 15.9 %), costs 1.3 to 2.6 s of every build and gains
+no boot time measurable. Uncompressed stays.
 
 ---
 

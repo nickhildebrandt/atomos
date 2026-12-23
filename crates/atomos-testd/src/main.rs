@@ -32,7 +32,9 @@
 //! `send-syn`, `watch-segments` and `flood-syns` ([`probe::forged`]). And
 //! on the machine itself it runs the ingress program in a process of its
 //! own as `xdp-stopped`, which it stops and continues as the runs go on
-//! (`xdp-verdicts`).
+//! (`xdp-verdicts`). And, run by an operator's test of a measurement's, it
+//! times what reading the system from its slot costs, as `read-cost`
+//! ([`read_cost`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -60,6 +62,7 @@ mod page;
 mod probe;
 mod provider;
 mod radios;
+mod read_cost;
 mod settling;
 mod systemd;
 mod tls;
@@ -299,6 +302,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
                 &mut std::io::stdout(),
             ),
         ),
+        // What reading the system from its slot costs, for a measurement
+        // (measurement 0196).
+        Some("read-cost") => read_cost::read_cost(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
@@ -781,6 +787,7 @@ mod tests {
             "flood-discoveries",
             "xdp-stopped",
             "horizon",
+            "read-cost",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),

@@ -30,6 +30,17 @@ packs to 5.0 GiB, 6.5 GiB on the most pessimistic ratio, 6.8 with every
 recommended package); verity **256 MiB** (130 MiB for a full slot with two
 roots of parity; room for five); a boot disk **17.5 GiB** (17,922 MiB)
 without a pool, 18,050 MiB with the smallest one.
+**Amended 2026-12-22:** the hashing in the 130 microseconds a squashfs
+miss costs here, and so the "30 times cheaper" comparison with EROFS, was
+timed with the kernel's `sha256-ni`; the machines did not use it. Their
+initramfs did not carry the SHA-NI driver, so dm-verity took
+`sha256-generic` -- [measurement
+0196](0196-the-system-read-from-its-slot.md#dm-veritys-hash-and-fec), which
+read a booted machine's slot: a median miss of about 570 microseconds at
+128 KiB on a loaded build VM, 10 to 26 % less with the driver loaded first.
+Since roadmap M15.87, `atomos-init` loads the best SHA-256 driver the
+processor has before dm-verity's table. The sizes and the choice of
+squashfs stand.
 
 ---
 
