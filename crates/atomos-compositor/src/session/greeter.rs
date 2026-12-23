@@ -10,6 +10,7 @@ use std::path::Path;
 
 use atomos_journal::Priority;
 use atomos_syscall::process::ChildStatus;
+use atomos_wayland::clients::Unserved;
 
 use super::{Screen, Session, SessionLocations};
 use crate::input::bindings::Keys;
@@ -40,7 +41,7 @@ impl<S: Screen> Session<S> {
         // Where it cannot be started, the near end's peer is gone and the
         // client is let go as any whose peer closed.
         let started = UnixStream::pair().and_then(|(near, far)| {
-            self.serve_greeter(near)?;
+            self.serve_greeter(near).map_err(io::Error::other)?;
             Greeter::start(program, login, far, std::env::vars_os(), locations)
         });
         match started {
@@ -74,8 +75,9 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// Where the client cannot be served.
-    pub fn serve_greeter(&mut self, stream: UnixStream) -> Result<(), io::Error> {
+    /// [`Unserved`]: past a bound of the connections, or when the stream
+    /// cannot be duplicated or made non-blocking.
+    pub fn serve_greeter(&mut self, stream: UnixStream) -> Result<(), Unserved> {
         self.input.set_keys(Keys::Greeter);
         // Served before its program starts, which is handed the other end:
         // no process is named for it yet, so a greeter that stops answering

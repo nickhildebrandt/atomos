@@ -201,7 +201,9 @@ fn served(
             Generic::new(socket),
             move |(), session: &mut Session<Headless>| {
                 if let Ok((stream, _)) = accepting.accept() {
-                    session.serve_greeter(stream)?;
+                    session
+                        .serve_greeter(stream)
+                        .map_err(std::io::Error::other)?;
                 }
                 Ok(PostAction::Continue)
             },
