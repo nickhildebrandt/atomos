@@ -22,23 +22,31 @@
 //!   name, through `atomos_peer::unit::app_named`: an app read is named
 //!   by a unit's name beginning `app-`, and an app's ID read is read back
 //!   from the unit the image would name for it;
-//! - `5`: the rest as a D-Bus message, through `request::read`: every
-//!   message read is a request or a refusal by one of the four errors'
-//!   names, and a method's request is the member the message names.
+//! - `5`: the rest as a D-Bus message, through `call::read`: every
+//!   message read is a call or a refusal by one of the four errors' names,
+//!   a method's call is the member the message names, and a call of a
+//!   request's or a session's object is one at a path below its root;
+//! - `6`: the rest as a call's options, an `a{sv}` in either byte order,
+//!   through `handle::token` for a request's and a session's option and
+//!   `HandleToken::read` below it: a token read is an element of an object path
+//!   of at most `TOKEN_LENGTH` bytes, and a refusal is invalid arguments.
 //!
 //! The databases and the profile are the person's -- any app of theirs
 //! that writes dconf --, the schemas the image's, the group file the
 //! kernel's, whose path any process of the person's names in part, and the
-//! calls any client's on the person's bus.
+//! calls and their options any client's on the person's bus.
 
 use atomos_dbus::marshalling::{self, Endianness};
 use atomos_dbus::message::Message;
+use atomos_dbus::names::ObjectPath;
+use atomos_dbus::signature::Type;
 use atomos_dbus::value::Value;
 use atomos_peer::unit;
+use atomos_portal::call::{self, Call, Method, RequestMethod, SessionMethod};
 use atomos_portal::dconf::{Profile, Source};
-use atomos_portal::request::{self, Request};
+use atomos_portal::handle::{self, TOKEN_LENGTH};
 use atomos_portal::settings::SCHEMAS;
-use atomos_portal::{gvariant, gvdb, schemas};
+use atomos_portal::{gvariant, gvdb, request, schemas, session};
 
 /// The rest as a variant, in both byte orders.
 fn variant(rest: &[u8]) {
@@ -193,24 +201,97 @@ fn call(rest: &[u8]) {
         .member()
         .map(ToString::to_string)
         .unwrap_or_default();
-    match request::read(&message) {
-        Request::Refused(name, _) => assert!(
+    let below = |path: &str, root: &str| {
+        path.strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with('/') && rest.matches('/').count() == 2)
+    };
+    match call::read(&message) {
+        Call::Refused(name, _) => assert!(
             [
-                request::UNKNOWN_OBJECT,
-                request::UNKNOWN_INTERFACE,
-                request::UNKNOWN_METHOD,
-                request::INVALID_ARGS
+                call::UNKNOWN_OBJECT,
+                call::UNKNOWN_INTERFACE,
+                call::UNKNOWN_METHOD,
+                call::INVALID_ARGS
             ]
             .contains(&name),
             "a refusal by another name: {name}"
         ),
-        Request::Introspect => assert_eq!(member, "Introspect"),
-        Request::Get { .. } => assert_eq!(member, "Get"),
-        Request::GetAll { .. } => assert_eq!(member, "GetAll"),
-        Request::Set => assert_eq!(member, "Set"),
-        Request::ReadAll { .. } => assert_eq!(member, "ReadAll"),
-        Request::ReadOne { old, .. } => assert_eq!(member, if old { "Read" } else { "ReadOne" }),
-        Request::TrashFile { .. } => assert_eq!(member, "TrashFile"),
+        Call::Portal(method) => assert_eq!(
+            member,
+            match method {
+                Method::Introspect => "Introspect",
+                Method::Get { .. } => "Get",
+                Method::GetAll { .. } => "GetAll",
+                Method::Set => "Set",
+                Method::ReadAll { .. } => "ReadAll",
+                Method::ReadOne { old: true, .. } => "Read",
+                Method::ReadOne { old: false, .. } => "ReadOne",
+                Method::TrashFile { .. } => "TrashFile",
+            }
+        ),
+        Call::Request(path, method) => {
+            assert!(below(&path, request::ROOT), "a request's call at {path}");
+            assert_eq!(
+                member,
+                match method {
+                    RequestMethod::Introspect => "Introspect",
+                    RequestMethod::Close => "Close",
+                }
+            );
+        }
+        Call::Session(path, method) => {
+            assert!(below(&path, session::ROOT), "a session's call at {path}");
+            assert_eq!(
+                member,
+                match method {
+                    SessionMethod::Introspect => "Introspect",
+                    SessionMethod::Get { .. } => "Get",
+                    SessionMethod::GetAll { .. } => "GetAll",
+                    SessionMethod::Set => "Set",
+                    SessionMethod::Close => "Close",
+                }
+            );
+        }
+    }
+}
+
+/// The rest as a call's options.
+fn options(rest: &[u8]) {
+    let dictionary = Type::Array(Box::new(Type::DictEntry(
+        Box::new(Type::String),
+        Box::new(Type::Variant),
+    )));
+    for order in [Endianness::Little, Endianness::Big] {
+        let Ok(values) = marshalling::decode(rest, std::slice::from_ref(&dictionary), order, 0)
+        else {
+            continue;
+        };
+        let [Value::Array(options)] = values.as_slice() else {
+            panic!("an a{{sv}} read as {values:?}");
+        };
+        for key in [request::TOKEN, session::TOKEN] {
+            match handle::token(options, key) {
+                Ok(Some(token)) => {
+                    let token = token.to_string();
+                    assert!(
+                        !token.is_empty() && token.len() <= TOKEN_LENGTH,
+                        "a token of {} bytes",
+                        token.len()
+                    );
+                    assert!(
+                        !token.contains('/') && ObjectPath::read(&format!("/{token}")).is_ok(),
+                        "a token no element of a path: {token:?}"
+                    );
+                }
+                Ok(None) => assert!(options.entry(key).is_none(), "a token named and not read"),
+                Err(error) => assert_eq!(
+                    error.refusal(),
+                    call::INVALID_ARGS,
+                    "{}",
+                    atomos_error::said(&error)
+                ),
+            }
+        }
     }
 }
 
@@ -219,7 +300,7 @@ fn exercise(data: &[u8]) {
     let Some((&selector, rest)) = data.split_first() else {
         return;
     };
-    match selector % 6 {
+    match selector % 7 {
         0 => variant(rest),
         1 => database(rest),
         2 => profile(rest),
@@ -228,7 +309,8 @@ fn exercise(data: &[u8]) {
             group(rest);
             unit_name(rest);
         }
-        _ => call(rest),
+        5 => call(rest),
+        _ => options(rest),
     }
 }
 
