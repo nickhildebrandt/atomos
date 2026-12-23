@@ -1125,11 +1125,22 @@ fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
     placed.first().copied().unwrap_or_default()
 }
 
-/// Say what a build made: the summary, why its steps ran and the material it
-/// kept. Its warnings are the command's to say, at the end of everything.
+/// Say what a build made: its [`tables`], and after them its notes. Its
+/// warnings are the command's to say, at the end of everything.
 fn told(output: &Output, done: &Done<'_>, route: &Route) {
+    let Done { path, read, .. } = done;
+    for said in tables(done, route) {
+        output.summary(&said);
+    }
+    read.noted(path, output);
+}
+
+/// The tables a build ends with, in the order they are said: what it stood
+/// on, did, made and decided; why its steps ran and what it changed in the
+/// lock list, where it did; the key material it kept, where it made any;
+/// and last what the image needs of a machine's hardware (STD-DOC-17).
+fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
     let Done {
-        path,
         display,
         named,
         read,
@@ -1139,19 +1150,35 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
         written,
         why,
         lock,
+        ..
     } = done;
     let mut said = summary(display, named, read, built, kept_in, route);
     crate::derived::told(derived, &mut said);
-    output.summary(&said);
-    // Why its steps ran, and what it changed in the lock list.
-    for further in [why, lock].into_iter().flatten() {
-        output.summary(further);
-    }
+    let mut tables = vec![said];
+    tables.extend([why, lock].into_iter().flatten().cloned());
     if !built.material.is_empty() {
-        output.summary(&kept(kept_in, &built.material, written));
+        tables.push(kept(kept_in, &built.material, written));
     }
-    read.noted(path, output);
+    tables.push(needs(&built.manifest.requirements));
+    tables
 }
+
+/// What the image needs of a machine's hardware, at its minimum and where
+/// it recommends more: the profile its record carries and its manifest
+/// signs (Q-289, Q-318), each row as `atomos-hardware` says it, the one
+/// source the installer, every update and `atomos doctor` hold a machine
+/// to.
+fn needs(requirements: &atomos_hardware::requirements::Requirements) -> Summary {
+    let mut summary = Summary::new(NEEDS);
+    for row in requirements.rows() {
+        summary.row(row);
+    }
+    summary
+}
+
+/// The title of the table of what the image needs of a machine: the
+/// build's last, and `atomos doctor`'s beside what the machine has.
+pub(crate) const NEEDS: &str = "What the image needs";
 
 /// The engine's stages, as steps on the route from `first` on.
 struct Leg<'a> {
@@ -1323,12 +1350,6 @@ fn summary(
     ]);
     summary.row(["Boot image", &sized(built.bytes)]);
     summary.row(["Makeshifts", &makeshifts_said(&built.makeshifts)]);
-    // What the image needs of a machine's hardware, at its minimum and where
-    // it recommends more: the profile the record carries and the manifest
-    // signs (Q-289, Q-318).
-    for row in built.manifest.requirements.rows() {
-        summary.row(row);
-    }
     summary.row([
         "Secure Boot",
         &format!("signed with the db key in {}", kept_in.display()),
@@ -1470,36 +1491,138 @@ mod tests {
         sized, testable, version_asked, why_ran,
     };
 
-    /// The office's gateway's requirements as its build's summary shows
-    /// them in docs/cli.md, of the boot image that transcript shows: held
-    /// here, so that the page moves with the derivation.
+    /// The rows of the table titled `title` in a transcript of the page
+    /// `text`, the first after the line `after` -- each its label and its
+    /// text, a row's text written over several lines joined -- and the
+    /// table's lines' width.
+    fn table(text: &str, after: &str, title: &str) -> (Vec<[String; 2]>, usize) {
+        let opening = format!("\u{250c}\u{2500} {title} ");
+        let mut lines = text
+            .lines()
+            .skip_while(|line| !line.contains(after))
+            .skip_while(|line| !line.starts_with(&opening));
+        let width = lines.next().map_or(0, |line| line.chars().count());
+        let mut rows: Vec<[String; 2]> = Vec::new();
+        for line in lines.take_while(|line| line.starts_with('\u{2502}')) {
+            let inner = line
+                .trim_start_matches('\u{2502}')
+                .trim_end_matches('\u{2502}')
+                .trim_end();
+            let inner = inner.strip_prefix(' ').unwrap_or(inner);
+            match inner.split_once("  ") {
+                Some((label, said)) if !label.trim().is_empty() => {
+                    rows.push([label.to_owned(), said.trim().to_owned()]);
+                }
+                _ => {
+                    if let Some(last) = rows.last_mut() {
+                        last[1] = format!("{} {}", last[1], inner.trim());
+                    }
+                }
+            }
+        }
+        (rows, width)
+    }
+
+    /// The build of the office's gateway docs/cli.md shows ends with what
+    /// its image needs of a machine, as the configuration derives it for
+    /// the boot image that transcript shows (C-DOCS-4): the page held to the
+    /// one source, never to a copy of its numbers.
+    ///
+    /// Verifies: STD-DOC-17, STD-UNI-05.
     #[test]
-    fn the_office_gateway_needs_what_its_summary_shows() {
+    fn the_page_s_build_ends_with_the_requirements_its_configuration_derives() {
+        let page = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/cli.md"),
+        )
+        .expect("docs/cli.md");
+        let gateway = "examples/office/gw01.atomos.yaml";
+        let (built, _) = table(&page, gateway, "Build complete");
+        let uki: u64 = built
+            .iter()
+            .find(|[label, _]| label == "Boot image")
+            .and_then(|[_, said]| {
+                said.split_once('(')?
+                    .1
+                    .strip_suffix(" bytes)")?
+                    .parse()
+                    .ok()
+            })
+            .expect("the transcript's boot image, to the byte");
+        let (shown, width) = table(&page, gateway, super::NEEDS);
         let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/office/atomos.project.yaml");
         let (config, _) = crate::reading::assembled(&project, "gw01").expect("assembled");
         let requirements = atomos_config::requirements::derived(
             &config,
             &atomos_config::requirements::Image {
-                uki: 48_822_936,
+                uki,
                 fixed: atomos_image::disk::BOOT_DISK,
             },
         );
-        let rows: Vec<String> = requirements
-            .rows()
-            .iter()
-            .map(|[name, said]| format!("{name}: {said}"))
-            .collect();
-        assert_eq!(
-            rows,
-            [
-                "Memory: 1280 MiB to boot and run, 140 MiB of it the boot's at its peak",
-                "Processors: 1",
-                "Capabilities: x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot",
-                "Disks: 2 of at least 20.0 GB each",
-                "Network ports: 1",
-            ]
+        assert_eq!(shown, requirements.rows());
+        assert_eq!(width, 100, "the width every table of the page is shown at");
+        assert!(
+            built.iter().all(|[label, _]| label != "Memory"),
+            "said once, in its own table"
         );
+    }
+
+    /// A build's tables end with the hardware its image needs, as the
+    /// record's requirements say it, and say it nowhere else (C-DOCS-4;
+    /// state: a build with key material made and one without).
+    ///
+    /// Verifies: STD-DOC-17.
+    #[test]
+    fn a_build_ends_with_the_hardware_its_image_needs() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-needs-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = directory.path().join("gw.atomos.yaml");
+        std::fs::write(&file, "target: vm\n").expect("a configuration");
+        atomos_config::recommended::write(&file).expect("its choices written");
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let reading = crate::reading::Reading::on(&route);
+        let (display, read) =
+            crate::reading::checked(&crate::reading::Place::File(file.clone()), &route, &reading)
+                .expect("it reads");
+        let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &read.config);
+        let mut built = built();
+        let mut expected = Summary::new(super::NEEDS);
+        for row in built.manifest.requirements.rows() {
+            expected.row(row);
+        }
+        for material in [false, true] {
+            if material {
+                built.material = Material::produced(
+                    &[atomos_engine::material::Want {
+                        name: "ssh-gw".to_owned(),
+                        comment: "gw".to_owned(),
+                        kind: atomos_engine::material::Kind::Ssh,
+                    }],
+                    &atomos_engine::material::Given::new(),
+                )
+                .expect("a key");
+            }
+            let done = super::Done {
+                path: &file,
+                display: &display,
+                named: &named,
+                read: &read,
+                built: &built,
+                kept_in: std::path::Path::new("keys"),
+                derived: &[],
+                written: &[],
+                why: None,
+                lock: None,
+            };
+            let tables = super::tables(&done, &route);
+            // The summary, the key material where it was made, and what a
+            // machine needs last.
+            assert_eq!(tables.len(), 2 + usize::from(material));
+            assert_eq!(tables.last(), Some(&expected));
+            assert!(!format!("{:?}", tables[0]).contains("\"Processors\""));
+        }
     }
 
     #[test]
