@@ -109,6 +109,10 @@ mod devices;
 #[path = "qemu/installer.rs"]
 mod installer;
 
+// PID 1's wait for a USB stick's disk (B4-12): a seam of its own.
+#[path = "qemu/stick.rs"]
+mod stick;
+
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -174,9 +178,10 @@ const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 /// ESP through a mount of its own; efivarfs, through which that guest
 /// writes and reads the firmware's variables; minix, a module every image
 /// blocks and none ships, which the guest that asks the kernel to load it
-/// is refused ([`blocked`]); and PPP's, for the guest that drives it
-/// ([`ppp::FOR_PPP`]).
-const MODULES: [&str; 30] = [
+/// is refused ([`blocked`]); PPP's, for the guest that drives it
+/// ([`ppp::FOR_PPP`]); and a USB stick's drivers, from its xHCI
+/// controller's to SCSI disks', as an image's are.
+const MODULES: [&str; 38] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -207,6 +212,14 @@ const MODULES: [&str; 30] = [
     "drivers/net/ppp/ppp_generic.ko.xz",
     "drivers/net/ppp/pppox.ko.xz",
     "drivers/net/ppp/pppoe.ko.xz",
+    "drivers/usb/common/usb-common.ko.xz",
+    "drivers/usb/core/usbcore.ko.xz",
+    "drivers/usb/host/xhci-hcd.ko.xz",
+    "drivers/usb/host/xhci-pci.ko.xz",
+    "drivers/scsi/scsi_common.ko.xz",
+    "drivers/scsi/scsi_mod.ko.xz",
+    "drivers/usb/storage/usb-storage.ko.xz",
+    "drivers/scsi/sd_mod.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index
@@ -2034,7 +2047,7 @@ proptest::proptest! {
         ),
         disks in proptest::collection::vec(
             (
-                0_u8..5,
+                0_u8..6,
                 proptest::prelude::any::<bool>(),
                 proptest::prelude::any::<bool>(),
                 proptest::prelude::any::<bool>(),

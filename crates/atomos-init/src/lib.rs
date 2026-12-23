@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod arrival;
 pub mod boot;
 pub mod esp;
 pub mod host;
