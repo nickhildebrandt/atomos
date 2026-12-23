@@ -31,7 +31,9 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{PASSAGE, SERVING, as_ada, first_screen_that, the_session_s_apps_run};
+use super::desktop::{
+    PASSAGE, SERVING, app_units, as_ada, first_screen_that, the_session_s_apps_run,
+};
 use super::pooled::as_root;
 
 /// What starts every line that names a part of the readout.
@@ -174,10 +176,7 @@ pub(crate) fn the_person_logs_out_and_back_in(
     at: &Path,
 ) {
     // Every app of the kit open, as a person logs out with her work open.
-    let units: Vec<String> = atomos_config::schema::desktop::APPS
-        .iter()
-        .map(|app| format!("app-{}.service", app.identifier))
-        .collect();
+    let units = app_units();
     as_ada(
         port,
         key,
@@ -506,18 +505,17 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
         ),
         "the compositor did not end the graphical session:\n{compositor}"
     );
-    let apps = atomos_config::schema::desktop::APPS;
+    let apps = app_units();
     assert!(
         lines
             .iter()
             .any(|line| line.starts_with(&format!("its {} client(s) left within ", apps.len()))),
         "the session's apps did not all leave the compositor:\n{compositor}"
     );
-    for app in apps {
+    for unit in apps {
         assert!(
-            person.contains(&format!("Stopped app-{}.service", app.identifier)),
-            "{} was not stopped by its manager:\n{person}",
-            app.program
+            person.contains(&format!("Stopped {unit}")),
+            "{unit} was not stopped by its manager:\n{person}"
         );
     }
     let exited = unit

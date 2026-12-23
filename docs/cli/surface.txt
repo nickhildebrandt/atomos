@@ -74,24 +74,15 @@ atomos brake show
 atomos build
     [CONFIG]
     -o, --output <OUTPUT>
-    --init <INIT>
+    --program <NAME=PATH>...
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
     --keys <KEYS>
     --settings <SETTINGS>
     --fresh
     --test
-    --testd <TESTD>
     --report <FORMAT=FILE>...
     --leave-out <WHAT>...
-    --keyring <KEYRING>
-    --dyndns <DYNDNS>
-    --node <NODE>
-    --pools <POOLS>
-    --update <UPDATE>
-    --threats <THREATS>
-    --ingress <INGRESS>
-    --reflect <REFLECT>
     --manual <MANUAL>
     --desktop <DESKTOP>
     --from-record <RECORD>
@@ -140,15 +131,7 @@ atomos install
     [CONFIG]
     --settings <SETTINGS>  required
     --disk <SERIAL=PATH>...
-    --init <INIT>
-    --keyring <KEYRING>
-    --dyndns <DYNDNS>
-    --node <NODE>
-    --pools <POOLS>
-    --update <UPDATE>
-    --threats <THREATS>
-    --ingress <INGRESS>
-    --reflect <REFLECT>
+    --program <NAME=PATH>...
     --manual <MANUAL>
     --desktop <DESKTOP>
     --cache <CACHE>
@@ -177,15 +160,7 @@ atomos lock
 
 atomos lock update
     [CONFIG]
-    --init <INIT>
-    --keyring <KEYRING>
-    --dyndns <DYNDNS>
-    --node <NODE>
-    --pools <POOLS>
-    --update <UPDATE>
-    --threats <THREATS>
-    --ingress <INGRESS>
-    --reflect <REFLECT>
+    --program <NAME=PATH>...
     --manual <MANUAL>
     --desktop <DESKTOP>
     --cache <CACHE>
@@ -197,15 +172,7 @@ atomos publish
     --port <PORT>  default 7443
     --image <IMAGE>
     --settings <SETTINGS>
-    --init <INIT>
-    --keyring <KEYRING>
-    --dyndns <DYNDNS>
-    --node <NODE>
-    --pools <POOLS>
-    --update <UPDATE>
-    --threats <THREATS>
-    --ingress <INGRESS>
-    --reflect <REFLECT>
+    --program <NAME=PATH>...
     --manual <MANUAL>
     --desktop <DESKTOP>
     --cache <CACHE>
@@ -256,20 +223,11 @@ atomos test
     --memory <MEMORY>
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
-    --init <INIT>
-    --testd <TESTD>
+    --program <NAME=PATH>...
     --report <FORMAT=FILE>...
     --leave-out <WHAT>...
     --unbroken <CLAIMS>...
     --vault <VAULT>
-    --keyring <KEYRING>
-    --dyndns <DYNDNS>
-    --node <NODE>
-    --pools <POOLS>
-    --update <UPDATE>
-    --threats <THREATS>
-    --ingress <INGRESS>
-    --reflect <REFLECT>
     --manual <MANUAL>
     --desktop <DESKTOP>
     --keys <KEYS>

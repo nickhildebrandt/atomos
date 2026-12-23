@@ -1,48 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The programs a release puts beside `atomos`, by the option a command is
-//! told where each is with; which of them each command the tests run is
-//! handed; and the tests' `atomos`, alone in a directory of its own.
+//! The programs a release puts beside `atomos`, as the one table of them
+//! derives them; which of them each command the tests run is handed, by
+//! `--program`; and the tests' `atomos`, alone in a directory of its own.
 
 use std::path::Path;
 
 /// Every program a release puts beside `atomos` -- the Debian package's
-/// `/usr/lib/atomos/`, whose assets are the one list of them
-/// (ci/release-flags.sh's `release_programs`, decision 0069) -- by the
-/// option of the commands that take it. The tests hand every one to every
-/// command they run that takes it ([`COMMANDS`]), so that none looks beside
-/// the tests' own `atomos` -- which finds nothing there ([`alone`]): the
-/// tests' `atomos` is a debug build in `target/debug`, where the effect stage
-/// builds nothing, and whose neighbours, where an earlier build left some,
-/// are not the programs a release ships (2026-12-17). `tests/released.rs`
-/// holds the table to the package's assets and to the command line's grammar.
-pub(crate) const PROGRAMS: [(&str, &str); 10] = [
-    ("init", "atomos-init"),
-    ("testd", "atomos-testd"),
-    ("keyring", "atomos-keyring"),
-    ("dyndns", "atomos-dyndns"),
-    ("node", "atomos-node"),
-    ("pools", "atomos-pools"),
-    ("update", "atomos-update"),
-    ("threats", "atomos-feeds"),
-    ("ingress", "atomos-ingress"),
-    ("reflect", "atomos-reflect"),
-];
+/// `/usr/lib/atomos/` -- by its name, as the one table of programs derives
+/// them ([`atomos_programs::beside`], decision 0264). The tests hand every
+/// one to every command they run that takes it ([`COMMANDS`]), so that none
+/// looks beside the tests' own `atomos` -- which finds nothing there
+/// ([`alone`]): the tests' `atomos` is a debug build in `target/debug`, where
+/// the effect stage builds nothing, and whose neighbours, where an earlier
+/// build left some, are not the programs a release ships (2026-12-17).
+/// `tests/released.rs` holds them to the package's assets and to the command
+/// line's grammar.
+pub(crate) fn programs() -> Vec<&'static str> {
+    atomos_programs::beside()
+        .into_iter()
+        .map(|program| program.name)
+        .collect()
+}
 
-/// A command the tests run that takes the programs of [`PROGRAMS`], and the
-/// one of them, by its option, it is not handed with the rest.
+/// A command the tests run that takes the programs of [`programs`] by
+/// `--program`, and the one of them it is not handed with the rest.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Taking {
     /// The command, as `atomos <command>`.
     pub(crate) command: &'static str,
-    /// The option of a program it is not handed, and why, where there is one.
+    /// The program it is not handed, by its name, and why, where there is
+    /// one.
     pub(crate) apart: Option<(&'static str, Apart)>,
 }
 
 /// Why a command is not handed a program with the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Apart {
-    /// The command takes no such option: what it does needs no such program.
+    /// The command's `--program` refuses it: what it does needs no such
+    /// program.
     NotTaken,
     /// The command takes it, for one case alone, and the test that asks for
     /// that case hands it itself.
@@ -57,7 +53,7 @@ pub(crate) const COMMANDS: [Taking; 4] = [
     // build takes with `--test` alone.
     Taking {
         command: "build",
-        apart: Some(("testd", Apart::HandedByItsTest)),
+        apart: Some((atomos_programs::TESTD.name, Apart::HandedByItsTest)),
     },
     Taking {
         command: "test",
@@ -67,41 +63,28 @@ pub(crate) const COMMANDS: [Taking; 4] = [
     // daemon is laid over it.
     Taking {
         command: "install",
-        apart: Some(("testd", Apart::NotTaken)),
+        apart: Some((atomos_programs::TESTD.name, Apart::NotTaken)),
     },
     Taking {
         command: "publish",
-        apart: Some(("testd", Apart::NotTaken)),
+        apart: Some((atomos_programs::TESTD.name, Apart::NotTaken)),
     },
 ];
 
-/// The programs of [`PROGRAMS`] `atomos <command>` is handed, each by its
-/// option: every one but what [`COMMANDS`] keeps apart.
+/// The programs of [`programs`] `atomos <command>` is handed, each by its
+/// name: every one but what [`COMMANDS`] keeps apart.
 ///
 /// # Panics
 ///
 /// A command [`COMMANDS`] does not name: nothing is filtered by guesswork.
-pub(crate) fn every_program(command: &str) -> Vec<(&'static str, &'static str)> {
+pub(crate) fn every_program(command: &str) -> Vec<&'static str> {
     let taking = COMMANDS
         .iter()
         .find(|taking| taking.command == command)
         .unwrap_or_else(|| panic!("atomos {command} is no command of COMMANDS"));
-    PROGRAMS
+    programs()
         .into_iter()
-        .filter(|(option, _)| taking.apart.is_none_or(|(apart, _)| apart != *option))
-        .collect()
-}
-
-/// The long options `atomos <command>` takes, as its grammar says them.
-pub(crate) fn options(command: &str) -> Vec<String> {
-    use clap::CommandFactory as _;
-
-    atomos_cli::command_line::arguments::Cli::command()
-        .find_subcommand(command)
-        .unwrap_or_else(|| panic!("atomos has no command {command}"))
-        .get_arguments()
-        .filter_map(clap::Arg::get_long)
-        .map(str::to_owned)
+        .filter(|program| taking.apart.is_none_or(|(apart, _)| apart != *program))
         .collect()
 }
 

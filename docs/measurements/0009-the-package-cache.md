@@ -34,7 +34,7 @@ the example and its `motd/` copied into a directory `$S`:
 
 ```sh
 rm -rf $S/cache/steps                      # every run: all seventeen steps run
-$B build $S/office-gateway.atomos.yaml --cache $S/cache --init $INIT --output $S/run.efi
+$B build $S/office-gateway.atomos.yaml --cache $S/cache --program atomos-init=$INIT --output $S/run.efi
 rm -rf $S/cache/packages                   # before runs 3 and 4 only
 ```
 

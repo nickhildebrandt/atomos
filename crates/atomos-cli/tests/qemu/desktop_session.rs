@@ -324,7 +324,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     );
     her_settings_for_the_pictures(&machine, port, &key);
     hostile_clients_end_alone(&machine, port, &key, &at);
-    every_app_draws(&machine, port, &key);
+    every_app_draws(&machine, port, &key, &at.directory("screens"));
     an_alarm_opens_the_clocks(&machine, port, &key);
     acceptance::desktop::the_overview_and_the_switcher(&machine, port, &key);
     text_passes_between_two_apps(&machine, port, &key);

@@ -18,6 +18,11 @@ use atomos_dbus::connection::Connection;
 use atomos_journal::Priority;
 
 fn main() -> ExitCode {
+    // Which atomos made it, its one argument `--version` (decision 0068).
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+        return ExitCode::from(status);
+    }
     let Some(address) = std::env::var_os("DBUS_SESSION_BUS_ADDRESS") else {
         service::say(
             Priority::Error,

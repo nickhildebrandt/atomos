@@ -88,11 +88,11 @@ cargo build --release -p atomos-cli
 cargo build --release --target x86_64-unknown-linux-musl -p atomos-init
 # once, to download the packages
 atomos build examples/office-gateway.atomos.yaml --cache $M/seed --keys $M/keys-seed \
-  --output $M/out/seed --init target/x86_64-unknown-linux-musl/release/atomos-init --yes
+  --output $M/out/seed --program atomos-init=target/x86_64-unknown-linux-musl/release/atomos-init --yes
 # each run: a cache of its own with the packages in it
 mkdir -p $M/run && cp -a $M/seed/packages $M/run/packages
 python3 timed.py run.log $BINARY build examples/office-gateway.atomos.yaml \
-  --cache $M/run --keys $M/keys-run --output $M/out/run --init $INIT --yes
+  --cache $M/run --keys $M/keys-run --output $M/out/run --program atomos-init=$INIT --yes
 grep -E '\[(1[4-9]|2[0-4])/42\]' run.log    # the eleven package steps
 ```
 

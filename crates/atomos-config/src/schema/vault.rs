@@ -58,7 +58,7 @@ pub const RUNTIME_MOUNT: &str = "/var/lib/atomos-keyring/vault";
 pub const CARRIED: &str = "/usr/lib/atomos/vault";
 
 /// Where the image carries the keyring that opens the vault and holds it.
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-keyring";
+pub const PROGRAM: &str = atomos_programs::KEYRING.path;
 
 /// The keyring's unit, which runs [`PROGRAM`] (Q-115): what a unit that
 /// asks it for a secret is ordered after.
