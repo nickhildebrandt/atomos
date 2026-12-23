@@ -1,0 +1,687 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The packet space, cut into atoms, and the classes of packets the
+//! evaluation runs: products of sets of atoms, one set for each
+//! [`Dimension`].
+//!
+//! A dimension is a field of a packet, of its connection, or of what the
+//! routing table says of it. Its values are cut at every boundary a rule,
+//! a set the ruleset fills itself or the plan names -- a prefix's first
+//! address and the one after its last, a port, a protocol -- so that within
+//! an atom no rule and no property tells two values apart: one value of an
+//! atom stands for all of it. Interfaces are atoms by their names, beside
+//! one atom for every interface no name in the ruleset or the plan is, and
+//! one for "no interface" (where a packet leaves by none, as one addressed
+//! to the machine does).
+
+use std::fmt;
+use std::net::{Ipv4Addr, Ipv6Addr};
+
+use crate::rules::{Interval, families, protocols, states};
+
+/// A field of a packet the space is cut along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Dimension {
+    /// The interface it came in on.
+    InputInterface,
+    /// The interface it leaves by.
+    OutputInterface,
+    /// Its address family.
+    Family,
+    /// Its transport protocol.
+    Protocol,
+    /// Its IPv4 source address.
+    Ipv4Source,
+    /// Its IPv4 destination address.
+    Ipv4Destination,
+    /// Its IPv6 source address.
+    Ipv6Source,
+    /// Its IPv6 destination address.
+    Ipv6Destination,
+    /// Its transport source port.
+    SourcePort,
+    /// Its transport destination port: for a protocol with no ports, the
+    /// two bytes `th dport` reads there.
+    DestinationPort,
+    /// The port its connection began to.
+    OriginalDestinationPort,
+    /// Its ICMP or `ICMPv6` type.
+    IcmpType,
+    /// Its TCP flags, `fin` the lowest bit to `urg` the sixth.
+    Flags,
+    /// Its connection's state as the tracker gives it.
+    State,
+    /// Which way of its connection it goes: 0 the original, 1 the reply.
+    Direction,
+    /// Its mark.
+    Mark,
+    /// What its destination address is to the machine ([`destination`]).
+    Destination,
+    /// Whether a route leads back to its source ([`reverse_path`]).
+    ReversePath,
+    /// Whether its source is one of the machine's own addresses: 0 it is,
+    /// 1 it is not.
+    Source,
+    /// Whether it is an IPv4 fragment: 0 whole, 1 a fragment.
+    Fragment,
+}
+
+/// Every dimension, in the order a class holds them.
+pub const DIMENSIONS: [Dimension; 20] = [
+    Dimension::InputInterface,
+    Dimension::OutputInterface,
+    Dimension::Family,
+    Dimension::Protocol,
+    Dimension::Ipv4Source,
+    Dimension::Ipv4Destination,
+    Dimension::Ipv6Source,
+    Dimension::Ipv6Destination,
+    Dimension::SourcePort,
+    Dimension::DestinationPort,
+    Dimension::OriginalDestinationPort,
+    Dimension::IcmpType,
+    Dimension::Flags,
+    Dimension::State,
+    Dimension::Direction,
+    Dimension::Mark,
+    Dimension::Destination,
+    Dimension::ReversePath,
+    Dimension::Source,
+    Dimension::Fragment,
+];
+
+impl Dimension {
+    /// Its place in a class.
+    #[must_use]
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
+    /// Whether its atoms are interfaces' names.
+    #[must_use]
+    pub fn is_named(self) -> bool {
+        matches!(self, Self::InputInterface | Self::OutputInterface)
+    }
+
+    /// The values it may take, as closed intervals, for a numbered one.
+    fn domain(self) -> Vec<Interval> {
+        let up_to = |last: u128| vec![Interval { first: 0, last }];
+        let points = |points: &[u128]| points.iter().map(|point| Interval::of(*point)).collect();
+        match self {
+            Self::InputInterface | Self::OutputInterface => Vec::new(),
+            Self::Family => points(&[families::IPV4, families::IPV6]),
+            Self::Protocol | Self::IcmpType => up_to(255),
+            Self::Ipv4Source | Self::Ipv4Destination | Self::Mark => up_to(u32::MAX.into()),
+            Self::Ipv6Source | Self::Ipv6Destination => up_to(u128::MAX),
+            Self::SourcePort | Self::DestinationPort | Self::OriginalDestinationPort => {
+                up_to(65_535)
+            }
+            Self::Flags => (0..64).map(Interval::of).collect(),
+            Self::State => points(&[
+                states::INVALID,
+                states::ESTABLISHED,
+                states::RELATED,
+                states::NEW,
+                states::UNTRACKED,
+            ]),
+            Self::Direction | Self::Source | Self::Fragment => points(&[0, 1]),
+            Self::Destination => (0..5).map(Interval::of).collect(),
+            Self::ReversePath => (0..3).map(Interval::of).collect(),
+        }
+    }
+}
+
+/// What a packet's destination is to the machine, by the routing table
+/// and the interface it came in on: the routing decision's input, and what
+/// `fib daddr` answers.
+pub mod destination {
+    /// One of the machine's addresses on the interface it came in on.
+    pub const ARRIVAL: u128 = 0;
+    /// One of the machine's addresses on another interface.
+    pub const ELSEWHERE: u128 = 1;
+    /// A broadcast address of the interface.
+    pub const BROADCAST: u128 = 2;
+    /// A multicast address.
+    pub const MULTICAST: u128 = 3;
+    /// An address beyond the machine, which it forwards to.
+    pub const REMOTE: u128 = 4;
+}
+
+/// Whether a route leads back to a packet's source: what `fib saddr ...
+/// oif missing` answers.
+pub mod reverse_path {
+    /// Through the interface it came in on.
+    pub const STRICT: u128 = 0;
+    /// Through another interface alone.
+    pub const LOOSE: u128 = 1;
+    /// Through none.
+    pub const NONE: u128 = 2;
+}
+
+/// The atoms of the space, and what each stands for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Space {
+    /// The names of the interface atoms, the first two standing for "no
+    /// interface" and for "an interface no name here is".
+    names: Vec<String>,
+    /// The atoms of each numbered dimension, in order, each an interval.
+    atoms: Vec<Vec<Interval>>,
+}
+
+/// The atom of "no interface".
+pub const NO_INTERFACE: usize = 0;
+
+/// The atom of an interface no name of the space is.
+pub const UNNAMED_INTERFACE: usize = 1;
+
+/// What the space is cut at: interfaces' names, and for each numbered
+/// dimension the intervals whose ends are boundaries.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Boundaries {
+    /// Interfaces' names.
+    pub names: Vec<String>,
+    /// Intervals of a dimension's numbers.
+    pub intervals: Vec<(Dimension, Interval)>,
+}
+
+impl Space {
+    /// The space cut at `boundaries`.
+    #[must_use]
+    pub fn new(boundaries: &Boundaries) -> Self {
+        let mut names = vec![String::new(), String::new(), "lo".to_owned()];
+        for name in &boundaries.names {
+            if !names[2..].contains(name) {
+                names.push(name.clone());
+            }
+        }
+        let atoms = DIMENSIONS
+            .iter()
+            .map(|dimension| {
+                let mut cuts: Vec<u128> = Vec::new();
+                for (cut, interval) in &boundaries.intervals {
+                    if cut == dimension {
+                        cuts.push(interval.first);
+                        if let Some(after) = interval.last.checked_add(1) {
+                            cuts.push(after);
+                        }
+                    }
+                }
+                cuts.sort_unstable();
+                cuts.dedup();
+                cut_domain(&dimension.domain(), &cuts)
+            })
+            .collect();
+        Self { names, atoms }
+    }
+
+    /// How many atoms `dimension` has.
+    #[must_use]
+    pub fn size(&self, dimension: Dimension) -> usize {
+        if dimension.is_named() {
+            self.names.len()
+        } else {
+            self.atoms[dimension.index()].len()
+        }
+    }
+
+    /// The atom of the interface `name`: its own, or that of every
+    /// interface no name here is.
+    #[must_use]
+    pub fn interface(&self, name: &str) -> usize {
+        self.names[2..]
+            .iter()
+            .position(|known| known == name)
+            .map_or(UNNAMED_INTERFACE, |position| position + 2)
+    }
+
+    /// The name of the interface atom `atom`; `None` for "no interface" and
+    /// for an interface no name is.
+    #[must_use]
+    pub fn name(&self, atom: usize) -> Option<&str> {
+        (atom >= 2).then(|| self.names[atom].as_str())
+    }
+
+    /// The interface the atom `atom` stands for.
+    #[must_use]
+    pub fn interface_at(&self, atom: usize) -> Interface {
+        match self.name(atom) {
+            Some(name) => Interface::Named(name.to_owned()),
+            None if atom == NO_INTERFACE => Interface::None,
+            None => Interface::Unnamed,
+        }
+    }
+
+    /// Every atom of an interface with a name, `lo` among them.
+    #[must_use]
+    pub fn named_interfaces(&self) -> Atoms {
+        let mut atoms = Atoms::none(self.names.len());
+        for atom in 2..self.names.len() {
+            atoms.insert(atom);
+        }
+        atoms
+    }
+
+    /// The atoms of `dimension` that `intervals` cover, each wholly: every
+    /// interval's ends are boundaries of the space, or the atoms an end
+    /// falls in are taken whole.
+    #[must_use]
+    pub fn covering(&self, dimension: Dimension, intervals: &[Interval]) -> Atoms {
+        let atoms = &self.atoms[dimension.index()];
+        let mut covered = Atoms::none(atoms.len());
+        for interval in intervals {
+            for (index, atom) in atoms.iter().enumerate() {
+                if atom.first <= interval.last && interval.first <= atom.last {
+                    covered.insert(index);
+                }
+            }
+        }
+        covered
+    }
+
+    /// The interval atom `atom` of `dimension` stands for.
+    #[must_use]
+    pub fn interval(&self, dimension: Dimension, atom: usize) -> Interval {
+        self.atoms[dimension.index()][atom]
+    }
+
+    /// The class of every packet.
+    #[must_use]
+    pub fn everything(&self) -> Class {
+        Class {
+            dimensions: DIMENSIONS
+                .iter()
+                .map(|dimension| Atoms::all(self.size(*dimension)))
+                .collect(),
+        }
+    }
+}
+
+/// `domain` cut at `cuts`: its intervals, each split where a cut falls
+/// inside it.
+fn cut_domain(domain: &[Interval], cuts: &[u128]) -> Vec<Interval> {
+    let mut atoms = Vec::new();
+    for interval in domain {
+        let mut first = interval.first;
+        for cut in cuts {
+            if *cut > first && *cut <= interval.last {
+                atoms.push(Interval {
+                    first,
+                    last: cut - 1,
+                });
+                first = *cut;
+            }
+        }
+        atoms.push(Interval {
+            first,
+            last: interval.last,
+        });
+    }
+    atoms
+}
+
+/// A set of a dimension's atoms.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Atoms {
+    /// One bit for each atom.
+    words: Vec<u64>,
+    /// How many atoms the dimension has.
+    size: usize,
+}
+
+impl Atoms {
+    /// No atom of a dimension of `size`.
+    #[must_use]
+    pub fn none(size: usize) -> Self {
+        Self {
+            words: vec![0; size.div_ceil(64)],
+            size,
+        }
+    }
+
+    /// Every atom of a dimension of `size`.
+    #[must_use]
+    pub fn all(size: usize) -> Self {
+        let mut atoms = Self::none(size);
+        for atom in 0..size {
+            atoms.insert(atom);
+        }
+        atoms
+    }
+
+    /// The one atom `atom` of a dimension of `size`.
+    #[must_use]
+    pub fn only(size: usize, atom: usize) -> Self {
+        let mut atoms = Self::none(size);
+        atoms.insert(atom);
+        atoms
+    }
+
+    /// `atom` added.
+    pub fn insert(&mut self, atom: usize) {
+        self.words[atom / 64] |= 1 << (atom % 64);
+    }
+
+    /// Whether `atom` is in it.
+    #[must_use]
+    pub fn contains(&self, atom: usize) -> bool {
+        self.words[atom / 64] & (1 << (atom % 64)) != 0
+    }
+
+    /// Whether it holds no atom.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.words.iter().all(|word| *word == 0)
+    }
+
+    /// The atoms in both.
+    #[must_use]
+    pub fn and(&self, other: &Self) -> Self {
+        Self {
+            words: self
+                .words
+                .iter()
+                .zip(&other.words)
+                .map(|(one, two)| one & two)
+                .collect(),
+            size: self.size,
+        }
+    }
+
+    /// The atoms in it and not in `other`.
+    #[must_use]
+    pub fn without(&self, other: &Self) -> Self {
+        Self {
+            words: self
+                .words
+                .iter()
+                .zip(&other.words)
+                .map(|(one, two)| one & !two)
+                .collect(),
+            size: self.size,
+        }
+    }
+
+    /// The atoms of the dimension it is not.
+    #[must_use]
+    pub fn complement(&self) -> Self {
+        Self::all(self.size).without(self)
+    }
+
+    /// Whether every atom of it is in `other`.
+    #[must_use]
+    pub fn is_within(&self, other: &Self) -> bool {
+        self.without(other).is_empty()
+    }
+
+    /// Its atoms, in order.
+    pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.size).filter(|atom| self.contains(*atom))
+    }
+}
+
+/// A class of packets: those whose value of every dimension is in one of
+/// the class's atoms of it -- a product of sets, a cube.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Class {
+    /// The atoms of each dimension, in [`DIMENSIONS`]' order.
+    dimensions: Vec<Atoms>,
+}
+
+impl Class {
+    /// The atoms of `dimension`.
+    #[must_use]
+    pub fn atoms(&self, dimension: Dimension) -> &Atoms {
+        &self.dimensions[dimension.index()]
+    }
+
+    /// The class with `dimension` held to `atoms` of it as well.
+    #[must_use]
+    pub fn narrowed(mut self, dimension: Dimension, atoms: &Atoms) -> Self {
+        let held = self.dimensions[dimension.index()].and(atoms);
+        self.dimensions[dimension.index()] = held;
+        self
+    }
+
+    /// The class with `dimension` made `atoms`, whatever it was: what a
+    /// statement that sets a field does.
+    #[must_use]
+    pub fn set(mut self, dimension: Dimension, atoms: Atoms) -> Self {
+        self.dimensions[dimension.index()] = atoms;
+        self
+    }
+
+    /// Whether it holds no packet.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.dimensions.iter().any(Atoms::is_empty)
+    }
+
+    /// The packets in it and in `other`; `None` where there are none.
+    #[must_use]
+    pub fn and(&self, other: &Self) -> Option<Self> {
+        let class = Self {
+            dimensions: self
+                .dimensions
+                .iter()
+                .zip(&other.dimensions)
+                .map(|(one, two)| one.and(two))
+                .collect(),
+        };
+        (!class.is_empty()).then_some(class)
+    }
+
+    /// The packets in it and not in `other`, as classes no packet is in two
+    /// of.
+    #[must_use]
+    pub fn without(&self, other: &Self) -> Vec<Self> {
+        if self.and(other).is_none() {
+            // An empty class has no piece.
+            return if self.is_empty() {
+                Vec::new()
+            } else {
+                vec![self.clone()]
+            };
+        }
+        let mut pieces = Vec::new();
+        let mut kept = self.clone();
+        for index in 0..DIMENSIONS.len() {
+            let outside = kept.dimensions[index].without(&other.dimensions[index]);
+            if !outside.is_empty() {
+                let mut piece = kept.clone();
+                piece.dimensions[index] = outside;
+                pieces.push(piece);
+            }
+            kept.dimensions[index] = kept.dimensions[index].and(&other.dimensions[index]);
+        }
+        pieces
+    }
+
+    /// The packets in it and in none of `region`'s classes.
+    #[must_use]
+    pub fn without_all(&self, region: &[Self]) -> Vec<Self> {
+        let mut left = vec![self.clone()];
+        for taken in region {
+            left = left.iter().flat_map(|class| class.without(taken)).collect();
+            if left.is_empty() {
+                break;
+            }
+        }
+        left
+    }
+
+    /// Whether every packet of it is in `other`.
+    #[must_use]
+    pub fn is_within(&self, other: &Self) -> bool {
+        self.dimensions
+            .iter()
+            .zip(&other.dimensions)
+            .all(|(one, two)| one.is_within(two))
+    }
+
+    /// One packet of it, which stands for all of it.
+    #[must_use]
+    pub fn packet(&self, space: &Space) -> Packet {
+        let first = |dimension: Dimension| {
+            self.atoms(dimension)
+                .iter()
+                .next()
+                .unwrap_or(UNNAMED_INTERFACE)
+        };
+        let numbers = DIMENSIONS
+            .iter()
+            .map(|dimension| {
+                if dimension.is_named() {
+                    return 0;
+                }
+                let interval = space.interval(*dimension, first(*dimension));
+                // Past the first where the atom has room: a prefix's first
+                // address names the network, not a host on it.
+                if interval.last - interval.first >= 2 {
+                    interval.first + 1
+                } else {
+                    interval.first
+                }
+            })
+            .collect();
+        Packet {
+            input: space.interface_at(first(Dimension::InputInterface)),
+            output: space.interface_at(first(Dimension::OutputInterface)),
+            numbers,
+        }
+    }
+}
+
+/// An interface a packet arrives on or leaves by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Interface {
+    /// None: a packet addressed to the machine leaves by none.
+    None,
+    /// One no name of the ruleset or the plan is.
+    Unnamed,
+    /// One by its name.
+    Named(String),
+}
+
+impl fmt::Display for Interface {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::None => formatter.write_str("none"),
+            Self::Unnamed => formatter.write_str("an interface the plan does not name"),
+            Self::Named(name) => formatter.write_str(name),
+        }
+    }
+}
+
+/// One packet, standing for its class.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Packet {
+    /// The interface it came in on.
+    input: Interface,
+    /// The interface it leaves by.
+    output: Interface,
+    /// Its number of each numbered dimension, in [`DIMENSIONS`]' order; 0
+    /// at the named ones'.
+    numbers: Vec<u128>,
+}
+
+impl Packet {
+    /// Its number of `dimension`, a numbered one; 0 for a named one.
+    #[must_use]
+    pub fn number(&self, dimension: Dimension) -> u128 {
+        self.numbers[dimension.index()]
+    }
+
+    /// The interface it came in on, of [`Dimension::InputInterface`], or
+    /// leaves by, of any other.
+    #[must_use]
+    pub fn interface(&self, dimension: Dimension) -> &Interface {
+        if dimension == Dimension::InputInterface {
+            &self.input
+        } else {
+            &self.output
+        }
+    }
+}
+
+impl fmt::Display for Packet {
+    /// The packet as a person reads it: `tcp from 192.168.10.2 port 1 to
+    /// 10.0.0.1 port 22 (new, flags syn), in on private, out on uplink`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let protocol = self.number(Dimension::Protocol);
+        let ipv4 = self.number(Dimension::Family) == families::IPV4;
+        let address = |dimension: Dimension| -> String {
+            let number = self.number(dimension);
+            if ipv4 {
+                // The space's IPv4 dimensions hold 32-bit numbers alone.
+                Ipv4Addr::from(u32::try_from(number).unwrap_or(u32::MAX)).to_string()
+            } else {
+                Ipv6Addr::from(number).to_string()
+            }
+        };
+        let (source, target) = if ipv4 {
+            (Dimension::Ipv4Source, Dimension::Ipv4Destination)
+        } else {
+            (Dimension::Ipv6Source, Dimension::Ipv6Destination)
+        };
+        let named = match protocol {
+            protocols::TCP => "tcp".to_owned(),
+            protocols::UDP => "udp".to_owned(),
+            protocols::ICMP => "icmp".to_owned(),
+            protocols::ICMPV6 => "icmpv6".to_owned(),
+            other => format!("protocol {other}"),
+        };
+        let ported = matches!(protocol, protocols::TCP | protocols::UDP);
+        let port = |dimension: Dimension| {
+            if ported {
+                format!(" port {}", self.number(dimension))
+            } else {
+                String::new()
+            }
+        };
+        let icmp = if matches!(protocol, protocols::ICMP | protocols::ICMPV6) {
+            format!(" type {}", self.number(Dimension::IcmpType))
+        } else {
+            String::new()
+        };
+        let state = match self.number(Dimension::State) {
+            states::NEW => "new",
+            states::ESTABLISHED => "established",
+            states::RELATED => "related",
+            states::INVALID => "invalid",
+            _ => "untracked",
+        };
+        let tcp_flags = if protocol == protocols::TCP {
+            format!(", flags {}", flags(self.number(Dimension::Flags)))
+        } else {
+            String::new()
+        };
+        let leaving = match self.interface(Dimension::OutputInterface) {
+            Interface::None => String::new(),
+            other => format!(", out on {other}"),
+        };
+        write!(
+            formatter,
+            "{named} from {}{} to {}{}{icmp} ({state}{tcp_flags}), in on {}{leaving}",
+            address(source),
+            port(Dimension::SourcePort),
+            address(target),
+            port(Dimension::DestinationPort),
+            self.interface(Dimension::InputInterface),
+        )
+    }
+}
+
+/// TCP flags as nftables writes them, `syn|ack`; `none` for none.
+fn flags(bits: u128) -> String {
+    let named: Vec<&str> = ["fin", "syn", "rst", "psh", "ack", "urg"]
+        .iter()
+        .enumerate()
+        .filter(|(bit, _)| bits & (1 << bit) != 0)
+        .map(|(_, name)| *name)
+        .collect();
+    if named.is_empty() {
+        "none".to_owned()
+    } else {
+        named.join("|")
+    }
+}

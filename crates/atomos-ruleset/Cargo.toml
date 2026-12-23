@@ -1,0 +1,19 @@
+[package]
+name = "atomos-ruleset"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+atomos-error = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

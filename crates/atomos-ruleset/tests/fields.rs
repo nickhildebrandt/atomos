@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Each field a rule reads, read on its dimension and with what reading it
+//! implies: an IPv6 address only of an IPv6 packet, a TCP port only of a
+//! TCP one -- so that a test of a field a packet does not have never holds
+//! for it, `!=` or not.
+
+use atomos_ruleset::evaluation::{Evaluation, Fate, Included, Load};
+use atomos_ruleset::rules::{self, Interval, families, protocols};
+use atomos_ruleset::space::{Boundaries, Dimension};
+
+/// The classes `rule`, alone in an input chain whose policy accepts,
+/// drops.
+fn dropped(rule: &str) -> (Evaluation, Vec<atomos_ruleset::space::Class>) {
+    let text = format!(
+        "table inet t {{\n\tset e {{ type ether_addr; flags dynamic; }}\n\tchain c {{\n\t\ttype \
+         filter hook input priority 0; policy accept;\n\t\t{rule}\n\t}}\n}}\n"
+    );
+    let ruleset =
+        rules::read(&text).unwrap_or_else(|error| panic!("{rule}: {}", atomos_error::said(&error)));
+    let evaluation = Evaluation::new(
+        &ruleset,
+        &[] as &[(&str, Included<'_>)],
+        &Boundaries::default(),
+    )
+    .unwrap_or_else(|error| panic!("{rule}: {}", atomos_error::said(&error)));
+    let classes = evaluation
+        .arriving(&evaluation.space().everything(), Load::Within)
+        .into_iter()
+        .filter(|outcome| matches!(outcome.fate, Fate::Dropped(_)))
+        .map(|outcome| outcome.class)
+        .collect();
+    (evaluation, classes)
+}
+
+/// A rule, the dimension it reads with the value it reads there, and what
+/// reading it implies of other dimensions.
+type Read = (&'static str, Dimension, u128, &'static [(Dimension, u128)]);
+
+/// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, every field
+/// once with the dimensions it implies. Oracle: specification (nftables
+/// reads `ip6 saddr` of IPv6 alone, `tcp sport` of TCP alone, `icmp type`
+/// of ICMP over IPv4 alone).
+#[test]
+fn each_field_is_read_on_its_dimension_with_what_it_implies() {
+    let cases: [Read; 9] = [
+        (
+            "meta nfproto ipv6 drop",
+            Dimension::Family,
+            families::IPV6,
+            &[],
+        ),
+        (
+            "ip6 saddr ::1 drop",
+            Dimension::Ipv6Source,
+            1,
+            &[(Dimension::Family, families::IPV6)],
+        ),
+        (
+            "ip6 daddr ::2 drop",
+            Dimension::Ipv6Destination,
+            2,
+            &[(Dimension::Family, families::IPV6)],
+        ),
+        (
+            "tcp sport 1 drop",
+            Dimension::SourcePort,
+            1,
+            &[(Dimension::Protocol, protocols::TCP)],
+        ),
+        (
+            "udp sport 2 drop",
+            Dimension::SourcePort,
+            2,
+            &[(Dimension::Protocol, protocols::UDP)],
+        ),
+        (
+            "icmp type echo-request drop",
+            Dimension::IcmpType,
+            8,
+            &[
+                (Dimension::Family, families::IPV4),
+                (Dimension::Protocol, protocols::ICMP),
+            ],
+        ),
+        (
+            "icmpv6 type 1 drop",
+            Dimension::IcmpType,
+            1,
+            &[
+                (Dimension::Family, families::IPV6),
+                (Dimension::Protocol, protocols::ICMPV6),
+            ],
+        ),
+        ("ct direction reply drop", Dimension::Direction, 1, &[]),
+        (
+            "ct original proto-dst 80 drop",
+            Dimension::OriginalDestinationPort,
+            80,
+            &[],
+        ),
+    ];
+    for (rule, dimension, value, implied) in cases {
+        let (evaluation, classes) = dropped(rule);
+        let space = evaluation.space();
+        assert_eq!(classes.len(), 1, "{rule}");
+        let only = |dimension, value| space.covering(dimension, &[Interval::of(value)]);
+        assert_eq!(
+            classes[0].atoms(dimension),
+            &only(dimension, value),
+            "{rule}"
+        );
+        for (dimension, value) in implied {
+            assert_eq!(
+                classes[0].atoms(*dimension),
+                &only(*dimension, *value),
+                "{rule}"
+            );
+        }
+    }
+    // A set keyed by hardware addresses is written for every packet that
+    // arrives: below its limits it matches them all.
+    let (evaluation, classes) = dropped("update @e { ether saddr } drop");
+    let arriving = evaluation.space().everything();
+    assert!(
+        classes.iter().any(|class| class.atoms(Dimension::Family)
+            == arriving.atoms(Dimension::Family)
+            && class.atoms(Dimension::Ipv4Source) == arriving.atoms(Dimension::Ipv4Source)),
+        "{classes:?}"
+    );
+}
