@@ -717,6 +717,23 @@ pub fn remove_framebuffer(card: impl AsFd, framebuffer: FramebufferId) -> Result
     raw::drm::remove_framebuffer(card.as_fd(), framebuffer.0)
 }
 
+/// `DRM_IOCTL_MODE_CLOSEFB` (Linux 6.8): `framebuffer` given up by this
+/// open of the device but left where it is shown. A CRTC that shows it goes
+/// on showing it after this open is closed, until DRM's next master shows
+/// another; it is no framebuffer of this open's any more, so removing or
+/// closing it again is refused. It stays readable to the next master
+/// (`DRM_IOCTL_MODE_GETFB2`): only a frame that shows nobody's content may
+/// be left so -- the handover frame of decision 0269.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOENT`] for no framebuffer of that
+/// ID made on this open of the device; [`Errno::INVAL`] from a kernel
+/// before 6.8, which has no such request.
+pub fn close_framebuffer(card: impl AsFd, framebuffer: FramebufferId) -> Result<(), Errno> {
+    raw::drm::close_framebuffer(card.as_fd(), framebuffer.0)
+}
+
 /// `DRM_IOCTL_PRIME_FD_TO_HANDLE`: the handle, on this open of the device,
 /// of the buffer object the DMA-BUF `buffer` shares -- a buffer another
 /// open of the same GPU, its render node, drew into, made a framebuffer of
@@ -776,13 +793,13 @@ mod tests {
         encoder_of, framebuffer_of, resources,
     };
     use crate::raw::drm::{
-        ADD_FRAMEBUFFER, ATOMIC, Atomic, CREATE_BLOB, CREATE_DUMB, CardResources, CreateBlob,
-        CreateDumb, DESTROY_BLOB, DESTROY_DUMB, DestroyBlob, DestroyDumb, FramebufferCommand,
-        GEM_CLOSE, GET_BLOB, GET_CONNECTOR, GET_ENCODER, GET_OBJECT_PROPERTIES, GET_PLANE,
-        GET_PLANE_RESOURCES, GET_PROPERTY, GET_RESOURCES, GemClose, GetBlob, GetConnector,
-        GetEncoder, GetObjectProperties, GetPlane, GetPlaneResources, GetProperty, ModeInfo,
-        PRIME_FD_TO_HANDLE, PrimeHandle, PropertyEnum, REMOVE_FRAMEBUFFER, SET_CLIENT_CAP,
-        SetClientCap, read_write, write,
+        ADD_FRAMEBUFFER, ATOMIC, Atomic, CLOSE_FRAMEBUFFER, CREATE_BLOB, CREATE_DUMB,
+        CardResources, CloseFramebuffer, CreateBlob, CreateDumb, DESTROY_BLOB, DESTROY_DUMB,
+        DestroyBlob, DestroyDumb, FramebufferCommand, GEM_CLOSE, GET_BLOB, GET_CONNECTOR,
+        GET_ENCODER, GET_OBJECT_PROPERTIES, GET_PLANE, GET_PLANE_RESOURCES, GET_PROPERTY,
+        GET_RESOURCES, GemClose, GetBlob, GetConnector, GetEncoder, GetObjectProperties, GetPlane,
+        GetPlaneResources, GetProperty, ModeInfo, PRIME_FD_TO_HANDLE, PrimeHandle, PropertyEnum,
+        REMOVE_FRAMEBUFFER, SET_CLIENT_CAP, SetClientCap, read_write, write,
     };
 
     /// The kernel's UAPI header the structures are declared in, as Debian's
@@ -895,15 +912,15 @@ mod tests {
 
     mod kernel {
         use super::{
-            ADD_FRAMEBUFFER, ATOMIC, Atomic, BTreeMap, CREATE_BLOB, CREATE_DUMB, CardResources,
-            CreateBlob, CreateDumb, DESTROY_BLOB, DESTROY_DUMB, DestroyBlob, DestroyDumb,
-            EVENT_HEADER, EVENTS_HEADER, FLIP_COMPLETE, FramebufferCommand, GEM_CLOSE, GET_BLOB,
-            GET_CONNECTOR, GET_ENCODER, GET_OBJECT_PROPERTIES, GET_PLANE, GET_PLANE_RESOURCES,
-            GET_PROPERTY, GET_RESOURCES, GemClose, GetBlob, GetConnector, GetEncoder,
-            GetObjectProperties, GetPlane, GetPlaneResources, GetProperty, HEADER, ModeInfo,
-            PRIME_FD_TO_HANDLE, PrimeHandle, PropertyEnum, REMOVE_FRAMEBUFFER, SET_CLIENT_CAP,
-            SetClientCap, VBLANK_EVENT, defined, holds, layout, offset_of, read_write, size_of,
-            size_of_val, uncommented, write,
+            ADD_FRAMEBUFFER, ATOMIC, Atomic, BTreeMap, CLOSE_FRAMEBUFFER, CREATE_BLOB, CREATE_DUMB,
+            CardResources, CloseFramebuffer, CreateBlob, CreateDumb, DESTROY_BLOB, DESTROY_DUMB,
+            DestroyBlob, DestroyDumb, EVENT_HEADER, EVENTS_HEADER, FLIP_COMPLETE,
+            FramebufferCommand, GEM_CLOSE, GET_BLOB, GET_CONNECTOR, GET_ENCODER,
+            GET_OBJECT_PROPERTIES, GET_PLANE, GET_PLANE_RESOURCES, GET_PROPERTY, GET_RESOURCES,
+            GemClose, GetBlob, GetConnector, GetEncoder, GetObjectProperties, GetPlane,
+            GetPlaneResources, GetProperty, HEADER, ModeInfo, PRIME_FD_TO_HANDLE, PrimeHandle,
+            PropertyEnum, REMOVE_FRAMEBUFFER, SET_CLIENT_CAP, SetClientCap, VBLANK_EVENT, defined,
+            holds, layout, offset_of, read_write, size_of, size_of_val, uncommented, write,
         };
 
         #[test]
@@ -1020,6 +1037,21 @@ mod tests {
                 "drm_mode_fb_cmd2",
                 &ours,
                 size_of::<FramebufferCommand>(),
+            );
+        }
+
+        #[test]
+        fn a_framebuffer_closed_is_laid_out_as_the_kernel_s_header_lays_it_out() {
+            let ours = fields!(CloseFramebuffer {
+                "fb_id": fb_id,
+                "pad": pad,
+            });
+            let header = uncommented(HEADER);
+            holds(
+                &header,
+                "drm_mode_closefb",
+                &ours,
+                size_of::<CloseFramebuffer>(),
             );
         }
 
@@ -1225,6 +1257,7 @@ mod tests {
                 ("DRM_IOCTL_MODE_ATOMIC", ATOMIC),
                 ("DRM_IOCTL_MODE_CREATEPROPBLOB", CREATE_BLOB),
                 ("DRM_IOCTL_MODE_DESTROYPROPBLOB", DESTROY_BLOB),
+                ("DRM_IOCTL_MODE_CLOSEFB", CLOSE_FRAMEBUFFER),
                 ("DRM_IOCTL_MODE_CREATE_DUMB", CREATE_DUMB),
                 ("DRM_IOCTL_MODE_DESTROY_DUMB", DESTROY_DUMB),
             ];
@@ -1927,9 +1960,10 @@ mod tests {
         };
         use crate::drm::{
             AtomicRequest, BlobId, ClientCapability, Commit, PlaneId, PropertyId, add_framebuffer,
-            atomic_commit, close_buffer, create_mode_blob, destroy_blob, get_blob, get_connector,
-            get_encoder, get_plane, get_plane_resources, get_properties, get_property,
-            get_resources, import_buffer, imported, remove_framebuffer, set_client_capability,
+            atomic_commit, close_buffer, close_framebuffer, create_mode_blob, destroy_blob,
+            get_blob, get_connector, get_encoder, get_plane, get_plane_resources, get_properties,
+            get_property, get_resources, import_buffer, imported, remove_framebuffer,
+            set_client_capability,
         };
 
         #[test]
@@ -1952,6 +1986,10 @@ mod tests {
             assert_eq!(add_framebuffer(&null, &buffer).err(), not_a_device);
             assert_eq!(
                 remove_framebuffer(&null, FramebufferId(1)).err(),
+                not_a_device
+            );
+            assert_eq!(
+                close_framebuffer(&null, FramebufferId(1)).err(),
                 not_a_device
             );
             assert_eq!(
@@ -2071,9 +2109,10 @@ mod tests {
         use super::{Buffer, Errno, Flip, FramebufferId};
         use crate::drm::{
             AtomicRequest, BlobId, ClientCapability, Commit, ConnectorId, CrtcId, Mode, Object,
-            PlaneId, PropertyId, add_framebuffer, atomic_commit, create_mode_blob, destroy_blob,
-            get_connector, get_encoder, get_plane, get_plane_resources, get_properties,
-            get_property, get_resources, remove_framebuffer, set_client_capability,
+            PlaneId, PropertyId, add_framebuffer, atomic_commit, close_framebuffer,
+            create_mode_blob, destroy_blob, get_connector, get_encoder, get_plane,
+            get_plane_resources, get_properties, get_property, get_resources, remove_framebuffer,
+            set_client_capability,
         };
         use crate::event::{PollFd, PollFlags, poll};
         use crate::raw;
@@ -2347,6 +2386,49 @@ mod tests {
             );
             destroy_blob(&card, other).expect("the other blob destroyed");
             screen.release(&card);
+        }
+
+        #[test]
+        fn a_framebuffer_closed_stays_on_the_screen_after_its_open_is_gone() {
+            // Decision 0294's exact handover: the next holder has the card
+            // open beside the master, which leaves the frame it shows there
+            // and ends. Left open, the frame goes with its open, and the
+            // primary plane shows nothing until the next master's first
+            // commit; closed, the plane shows it still.
+            let _alone = CARD.lock().unwrap_or_else(PoisonError::into_inner);
+            for closed in [false, true] {
+                let master = card();
+                let screen = screen(&master);
+                let next = card();
+                let [(_, shown), (_, other)] = screen.framebuffers;
+                let mode = create_mode_blob(&master, &screen.mode).expect("the mode's blob");
+                atomic_commit(&master, &screen.shown(mode, shown), Commit::Modeset)
+                    .expect("the master's mode set");
+                destroy_blob(&master, mode).expect("the blob destroyed");
+                if closed {
+                    close_framebuffer(&master, shown).expect("closed");
+                    // No framebuffer of the master's open any more.
+                    assert_eq!(remove_framebuffer(&master, shown), Err(Errno::NOENT));
+                    assert_eq!(close_framebuffer(&master, shown), Err(Errno::NOENT));
+                }
+                // Another open's framebuffer is none of its own to close.
+                assert_eq!(close_framebuffer(&next, other), Err(Errno::NOENT));
+                for (handle, _) in screen.framebuffers {
+                    raw::drm::destroy_dumb(master.as_fd(), handle).expect("destroyed");
+                }
+                drop(master);
+                let framebuffer = screen.properties[2]["FB_ID"];
+                let left = get_properties(&next, screen.plane)
+                    .expect("the plane's properties")
+                    .into_iter()
+                    .find(|&(id, _)| id == framebuffer)
+                    .map(|(_, value)| value);
+                if closed {
+                    assert_eq!(left, Some(shown.value()), "the frame left on the screen");
+                } else {
+                    assert_eq!(left, Some(0), "the frame gone with its open");
+                }
+            }
         }
 
         #[test]

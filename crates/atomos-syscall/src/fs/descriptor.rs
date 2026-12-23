@@ -67,6 +67,30 @@ pub fn ioctl_blksszget(device: impl AsFd) -> Result<u32, Errno> {
     raw::fs::ioctl_int(device.as_fd(), raw::fs::IntRequest::BlockSize)
 }
 
+/// `ioctl(FBIOPUT_CON2FBMAP)`, asked of a framebuffer `device`: the
+/// virtual console `console`, numbered from 1, drawn on the framebuffer
+/// numbered `framebuffer`. Where the framebuffer console drew no console
+/// yet -- every one mapped to a framebuffer that does not exist
+/// (`fbcon=map:`) --, it takes every console onto that framebuffer.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a file no framebuffer,
+/// [`Errno::INVAL`] for a console or a framebuffer there is not.
+pub fn ioctl_fbioput_con2fbmap(
+    device: impl AsFd,
+    console: u32,
+    framebuffer: u32,
+) -> Result<(), Errno> {
+    raw::fs::ioctl_fbioput_con2fbmap(
+        device.as_fd(),
+        &raw::fs::ConsoleMap {
+            console,
+            framebuffer,
+        },
+    )
+}
+
 /// `lseek(2)`: the offset moved, and where it is now.
 ///
 /// # Errors
@@ -410,6 +434,20 @@ mod tests {
         );
         let (reader, _writer) = std::io::pipe().expect("a pipe");
         assert!(super::copy_file_range(&reader, &mut source, &to, &mut target, 1).is_err());
+    }
+
+    #[test]
+    fn a_console_is_mapped_only_by_a_framebuffer_device() {
+        // `include/uapi/linux/fb.h`: two `__u32`.
+        assert_eq!(size_of::<crate::raw::fs::ConsoleMap>(), 8);
+        let null = std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/null")
+            .expect("/dev/null");
+        assert_eq!(
+            super::ioctl_fbioput_con2fbmap(&null, 1, 0),
+            Err(Errno::NOTTY)
+        );
     }
 
     #[test]

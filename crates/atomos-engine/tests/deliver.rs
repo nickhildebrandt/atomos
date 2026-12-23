@@ -16,7 +16,8 @@ use atomos_image::uki::{Section, carried};
 use atomos_modulekit::rootfs::Rootfs;
 
 use common::bootable::{
-    CAPABLE, VERSION, bootable, entries_of, held, initrd_of, kernel, moded_entries_of, uki, uki_of,
+    CAPABLE, VERSION, bootable, booted, entries_of, held, initrd_of, kernel, moded_entries_of, uki,
+    uki_of,
 };
 
 #[test]
@@ -1592,7 +1593,7 @@ fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
         &kernel(),
         &common::init(),
         None,
-        (true, named.as_str()),
+        booted(true, named.as_str()),
         deliver::Testable {
             claims: "",
             networks: "",
@@ -1690,7 +1691,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         &kernel(),
         &program,
         Some(b"a rescue shell".as_slice()),
-        (false, verity.as_str()),
+        booted(false, verity.as_str()),
         deliver::Testable {
             claims: "",
             networks: "",
@@ -2481,7 +2482,7 @@ fn uki_around(image: &Rootfs, init: &[u8], rescued: bool) -> Result<Vec<u8>, del
         &kernel(),
         init,
         rescued.then_some(b"a rescue shell".as_slice()),
-        (true, named.as_str()),
+        booted(true, named.as_str()),
         deliver::Testable {
             claims: "the claims\n",
             networks: "the networks\n",

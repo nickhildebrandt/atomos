@@ -110,6 +110,14 @@ Three facts of atomos shape the port:
    - the signal `Changed()`, after which `State` is asked again.
    The persistent layout is the compositor's to keep, per set of monitors,
    as Mutter keeps `monitors.xml`; the Settings write no file of it.
+   **Amended 2026-12-22** ([decision 0294](0294-the-hand-over-between-sessions-compositors.md)
+   point 5, the owner): what the hardware changes only by blanking the
+   screen -- resolution, enabled outputs and their arrangement, bits per
+   colour, output format, HDR, a refresh rate the panel cannot change
+   seamlessly -- is the machine's, kept for every person alike, so that a
+   switch of person never sets a mode; the page changes it as it changes
+   the machine's other settings. Scale, cursor size, colour, brightness
+   and a seamless refresh rate stay each person's.
 3. **The model decides, the program draws.** Every page is a function from
    its owner's state to a view -- groups of rows, each row a value, a
    choice, a toggle group, a link, a notice or a level -- tested without a
