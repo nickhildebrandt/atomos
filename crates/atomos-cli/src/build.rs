@@ -584,12 +584,13 @@ fn ready(
         })?;
     let registry = atomos_modules::registry().context("building the module registry")?;
 
-    // A build that is told to be fresh still keeps what it produces: the point
-    // of it is to distrust what is stored, not to stop storing.
+    // A build that is told to be fresh runs every step again and nothing
+    // more (Q-307): it still keeps what it produces, and takes its
+    // downloads from the cache, held to their signed checksums.
     let root = command.root();
     let (cache, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
         let cache = Caching::opened(command, fresh, &named.record())?;
-        Ok::<_, anyhow::Error>((cache, sandbox_for(root, fresh)?))
+        Ok::<_, anyhow::Error>((cache, sandbox_for(root)?))
     })?;
 
     let keys = signing(&kept_in, &display, asked.new_policy_key, route)?;
@@ -1206,20 +1207,13 @@ impl Progress for Leg<'_> {
 /// filesystem, and that belongs where the operating system may clear it rather
 /// than in whatever directory somebody ran the build from.
 ///
-/// With Debian's packages kept between builds and shared by all of them (§13) —
-/// but not for a build told to be fresh: that is a build that distrusts what is
-/// stored, and it fetches every package again too.
-pub(crate) fn sandbox_for(
-    root: &Path,
-    fresh: bool,
-) -> Result<atomos_engine::sandbox::Sandbox, Error> {
-    let sandbox = atomos_engine::sandbox::Sandbox::new(root.join("sandbox"))
-        .context("preparing the build sandbox")?;
-    Ok(if fresh {
-        sandbox
-    } else {
-        sandbox.with_packages(root.join("packages"))
-    })
+/// With Debian's packages kept between builds and shared by all of them (§13),
+/// a fresh build's too: each is held to the SHA-256 its signed index names
+/// whenever it is handed over, and fetched again where it does not hold
+/// (Q-307).
+pub(crate) fn sandbox_for(root: &Path) -> Result<atomos_engine::sandbox::Sandbox, Error> {
+    atomos_engine::sandbox::Sandbox::new(root.join("sandbox"), root.join("packages"))
+        .context("preparing the build sandbox")
 }
 
 /// Why the steps of `built` that ran did, as the record of the build before,

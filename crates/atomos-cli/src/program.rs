@@ -862,7 +862,8 @@ pub(crate) struct Where<'a> {
 /// them (Q-328).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Inputs<'a> {
-    /// Every step done again and everything fetched again (`--fresh`).
+    /// Every step done again and nothing more (`--fresh`, Q-307): the
+    /// downloads from the cache, held to their signed checksums.
     pub(crate) fresh: bool,
     /// The record of an earlier build whose inputs this build takes.
     pub(crate) record: Option<&'a PathBuf>,
