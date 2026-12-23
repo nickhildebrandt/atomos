@@ -543,6 +543,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/filtering.rs | critical | CONTRIBUTING §12; [0086](../decisions/0086-xdp-and-the-dhcp-limit.md); REQ-FIREWALL-55; REQ-FIREWALL-87; REQ-FIREWALL-88; REQ-FIREWALL-89; REQ-FIREWALL-91; REQ-FIREWALL-93; REQ-FIREWALL-95; REQ-FIREWALL-96 | the firewall's flood and spoofing protection and its table size, derived from the configuration alone; a wrong derivation silently weakens the firewall |
 | crates/atomos-config/src/ingress.rs | critical | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md); REQ-FIREWALL-125; REQ-FIREWALL-135 | where the XDP ingress program is attached and what it does, derived from the networks; a network left out is unfiltered |
 | crates/atomos-config/src/inputs.rs | critical | [0100](../decisions/0100-no-implicit-choices.md); REQ-PERM-33 | refuses a private source without a declared mode |
+| crates/atomos-config/src/ipv6.rs | critical | REQ-FIREWALL-158; REQ-FIREWALL-159 | where IPv6 may be on and what the firewall takes of it there; a network wrongly permitted carries IPv6 the ruleset does not hold |
 | crates/atomos-config/src/lib.rs | major | [0100](../decisions/0100-no-implicit-choices.md) | the crate's surface |
 | crates/atomos-config/src/machine.rs | major | Q-052 | a configuration bound to one machine's sockets; a fault refuses the build |
 | crates/atomos-config/src/makeshift.rs | critical | CONTRIBUTING §3; M4.148 | the closed list of what an image still ships against the owner's hard rule, which only shrinks; a member missed lets a makeshift ship unlisted |

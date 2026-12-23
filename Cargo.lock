@@ -1572,6 +1572,7 @@ dependencies = [
  "atomos-realtime",
  "atomos-reflect",
  "atomos-ruleset",
+ "atomos-syscall",
  "atomos-template",
  "atomos-testkit",
  "atomos-time",
