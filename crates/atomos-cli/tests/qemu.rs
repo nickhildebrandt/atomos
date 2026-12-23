@@ -78,6 +78,10 @@ mod vm_target;
 // and marked good or fallen back from (decisions 0061, 0098; M15.87).
 #[path = "qemu/slotted.rs"]
 mod slotted;
+// What reading the system from its slot costs, a measurement's (measurement
+// 0196).
+#[path = "qemu/slot_reads.rs"]
+mod slot_reads;
 
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]

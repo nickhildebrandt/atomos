@@ -557,3 +557,5 @@ crates/atomos-usb/tests/channel.rs	Duration::from_millis(10 + 12)	ipp-usb's back
 crates/atomos-usb/tests/channel.rs	Duration::from_millis(50)	a deadline handed to the channel under test that packets of no bytes run out, the test's subject
 crates/atomos-usb/src/device.rs	Duration::from_secs(1)	the timeout handed to the soft reset under test, asserted handed whole to its first ask and as the bound of its second
 crates/atomos-usb/src/device.rs	Duration::from_millis(1)	a timeout handed to the soft reset under test that its first ask uses up, so that none is left for a second
+crates/atomos-testd/src/read_cost.rs	Duration::from_millis(1500)	how long the test's machine waits for its target to be active: the bound a target never reached is held to, the test's subject
+crates/atomos-testd/src/read_cost.rs	Duration::from_secs(2)	how long the test's machine gives a program started cold to end: the bound a program that never ends is held to, the test's subject
