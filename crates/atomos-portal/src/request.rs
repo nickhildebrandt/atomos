@@ -1,362 +1,454 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A call to the portal, read: which of its methods it asks, with which
-//! arguments -- or the error the D-Bus specification names for a call it
-//! does not serve. Reading decides nothing the portal's state answers, so
-//! every call any client sends is read here alone, and fuzzed alone
-//! (`read_portal_input`).
+//! The request objects of the portals that wait for a person (the XDG
+//! Desktop Portal specification, `org.freedesktop.portal.Request`): the
+//! one module through which every asking portal answers.
 //!
-//! **What is read.** The object first: only `/org/freedesktop/portal/desktop`
-//! is served. Then the interface, or the one served that has the method
-//! where the call leaves it out, as the D-Bus specification lets it. Then
-//! the arguments, by their decoded values: a call whose body does not read
-//! is refused as arguments that do not fit, never ends the portal.
+//! **What a request is.** A portal whose answer waits for a person -- a
+//! file picked, a location allowed, a screen chosen -- does not keep its
+//! caller's call open: it makes a request object, returns its path at once
+//! and answers later on it, with the signal `Response(u response, a{sv}
+//! results)` ([`Response`]). The caller names the path's last element in
+//! its options (`handle_token`, [`TOKEN`]), so that it follows the signal
+//! before it calls; the path and the token's grammar are [`crate::handle`]'s.
+//!
+//! **What the module does, and what the asking portal does.** An asking
+//! portal [`Requests::open`]s a request for its caller with a value of its
+//! own -- what it waits for -- and replies with the path: the request lives
+//! before the path is returned, by construction. When the person has
+//! answered, the portal [`Requests::respond`]s, which ends the request and
+//! gives back the signal to send, to the caller's unique name alone.
+//! Every call of a request's object the call reader read
+//! ([`crate::call::Call::Request`]) the portal hands to
+//! [`crate::handle::Objects::answer`]: `Close` from the caller ends the
+//! request and gives the portal its value back to end what it waited for,
+//! and no `Response` follows (the specification); from any other connection
+//! the object is not there. When a caller leaves the bus,
+//! [`crate::handle::Objects::departed`] ends every request it held. The
+//! requests are one half of the one [`crate::handle::Objects`] a program
+//! holds, and made nowhere else.
 
-use atomos_dbus::connection::PROPERTIES;
-use atomos_dbus::message::Message;
-use atomos_dbus::signature::Type;
-use atomos_dbus::value::Value;
+use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 
-use crate::{settings, trash};
+use atomos_dbus::message::{self, Message};
+use atomos_dbus::names::ObjectPath;
+use atomos_dbus::value::{Array, Value};
 
-/// The portal's one object.
-pub const PATH: &str = "/org/freedesktop/portal/desktop";
+use crate::call::RequestMethod;
+use crate::caller::Caller;
+use crate::handle::{self, Answered, Error, Handles};
 
-/// The interface of introspection.
-pub const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+/// The interface of a request's object.
+pub const INTERFACE: &str = "org.freedesktop.portal.Request";
 
-/// `org.freedesktop.DBus.Error.UnknownObject`.
-pub const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
-/// `org.freedesktop.DBus.Error.UnknownInterface`.
-pub const UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
-/// `org.freedesktop.DBus.Error.UnknownMethod`.
-pub const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-/// `org.freedesktop.DBus.Error.InvalidArgs`.
-pub const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
+/// The path every request's object lies below.
+pub const ROOT: &str = "/org/freedesktop/portal/desktop/request";
 
-/// The methods of each interface served.
-const METHODS: [(&str, &[&str]); 4] = [
-    (INTROSPECTABLE, &["Introspect"]),
-    (PROPERTIES, &["Get", "GetAll", "Set"]),
-    (settings::INTERFACE, &["ReadAll", "Read", "ReadOne"]),
-    (trash::INTERFACE, &["TrashFile"]),
-];
+/// The option a caller names its request's token by.
+pub const TOKEN: &str = "handle_token";
 
-/// A call, read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Request {
-    /// `Introspectable.Introspect`.
-    Introspect,
-    /// `Properties.Get` of the property `property` of `interface`.
-    Get {
-        /// The interface.
-        interface: String,
-        /// The property.
-        property: String,
-    },
-    /// `Properties.GetAll` of `interface`.
-    GetAll {
-        /// The interface.
-        interface: String,
-    },
-    /// `Properties.Set`, of any property: the portal's are read-only.
-    Set,
-    /// `Settings.ReadAll` of the namespaces `patterns` match.
-    ReadAll {
-        /// The patterns.
-        patterns: Vec<String>,
-    },
-    /// `Settings.Read` (`old`, answered in two variants) or
-    /// `Settings.ReadOne` of `key` in `namespace`.
-    ReadOne {
-        /// The namespace.
-        namespace: String,
-        /// The key.
-        key: String,
-        /// Whether it is the deprecated `Read`.
-        old: bool,
-    },
-    /// `Trash.TrashFile` of the call's descriptor of this index.
-    TrashFile {
-        /// The index.
-        descriptor: u32,
-    },
-    /// A call the portal does not serve: the error's name, and its text.
-    Refused(&'static str, String),
+/// What introspection of a request's object answers.
+pub const INTROSPECTION: &str = include_str!("../data/introspection/request.xml");
+
+/// How a request ended, as `Response` says it to the caller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Response {
+    /// The person answered, and the results say what: `0`.
+    Success,
+    /// The person cancelled: `1`.
+    Cancelled,
+    /// It ended in some other way -- refused, or failed: `2`.
+    Other,
 }
 
-/// The request `call` makes.
-#[must_use]
-pub fn read(call: &Message) -> Request {
-    if call.path().is_none_or(|path| **path != *PATH) {
-        let path = call.path().map_or_else(String::new, ToString::to_string);
-        return Request::Refused(UNKNOWN_OBJECT, format!("there is no object at {path}"));
-    }
-    let member = call.member().map_or_else(String::new, ToString::to_string);
-    let interface = call.interface().map(ToString::to_string);
-    let interface = interface.as_deref().unwrap_or_else(|| implied(&member));
-    let Ok(body) = call.body() else {
-        let text = format!("the arguments of {interface}.{member} do not read");
-        return Request::Refused(INVALID_ARGS, text);
-    };
-    let invalid = || {
-        let text = format!("{interface}.{member} takes no ({})", call.signature());
-        Request::Refused(INVALID_ARGS, text)
-    };
-    match (interface, member.as_str(), body) {
-        (INTROSPECTABLE, "Introspect", []) => Request::Introspect,
-        (PROPERTIES, "Get", [Value::String(interface), Value::String(property)]) => Request::Get {
-            interface: interface.clone(),
-            property: property.clone(),
-        },
-        (PROPERTIES, "GetAll", [Value::String(interface)]) => Request::GetAll {
-            interface: interface.clone(),
-        },
-        (PROPERTIES, "Set", [Value::String(_), Value::String(_), Value::Variant(_)]) => {
-            Request::Set
+impl Response {
+    /// The number the specification gives it.
+    #[must_use]
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::Success => 0,
+            Self::Cancelled => 1,
+            Self::Other => 2,
         }
-        (settings::INTERFACE, "ReadAll", [Value::Array(patterns)]) => {
-            if *patterns.element() == Type::String {
-                let patterns = patterns.items().iter().filter_map(Value::string);
-                Request::ReadAll {
-                    patterns: patterns.map(str::to_owned).collect(),
-                }
-            } else {
-                invalid()
-            }
-        }
-        (
-            settings::INTERFACE,
-            "Read" | "ReadOne",
-            [Value::String(namespace), Value::String(key)],
-        ) => Request::ReadOne {
-            namespace: namespace.clone(),
-            key: key.clone(),
-            old: member == "Read",
-        },
-        (trash::INTERFACE, "TrashFile", [Value::UnixFd(descriptor)]) => Request::TrashFile {
-            descriptor: *descriptor,
-        },
-        (INTROSPECTABLE | PROPERTIES | settings::INTERFACE | trash::INTERFACE, _, _) => {
-            if known(interface, &member) {
-                invalid()
-            } else {
-                let text = format!("{interface} has no method {member}");
-                Request::Refused(UNKNOWN_METHOD, text)
-            }
-        }
-        _ => Request::Refused(
-            UNKNOWN_INTERFACE,
-            format!("the portal serves no {interface}"),
-        ),
     }
 }
 
-/// The interface a call without one means: the one served that has its
-/// method, as the D-Bus specification lets a call leave it out.
-fn implied(member: &str) -> &'static str {
-    METHODS
-        .iter()
-        .find(|(_, methods)| methods.contains(&member))
-        .map_or("", |(interface, _)| interface)
+/// The live requests, each with the value of the asking portal's that
+/// waits on it.
+#[derive(Debug)]
+pub struct Requests<P> {
+    handles: Handles<P>,
 }
 
-/// Whether `interface` has the method `member`.
-fn known(interface: &str, member: &str) -> bool {
-    METHODS
-        .iter()
-        .any(|(name, methods)| *name == interface && methods.contains(&member))
+impl<P> Requests<P> {
+    /// No requests: made only by [`crate::handle::Objects`], the one of each a
+    /// portal holds.
+    #[must_use]
+    pub(crate) const fn new() -> Self {
+        Self {
+            handles: Handles::new(ROOT),
+        }
+    }
+
+    /// A request of `caller`'s, its token from the call's `options` (an
+    /// `a{sv}`), waited on with `purpose`: its path, at which it lives
+    /// before this returns.
+    ///
+    /// # Errors
+    ///
+    /// [`handle::token`]'s for the option, and [`Error::Unnamed`],
+    /// [`Error::Limit`] and [`Error::Live`]; each answered as
+    /// [`Error::refusal`] names.
+    pub fn open(
+        &mut self,
+        caller: Caller,
+        options: &Array,
+        purpose: P,
+    ) -> Result<ObjectPath, Error> {
+        let token = handle::token(options, TOKEN)?;
+        self.handles.open(caller, token, purpose)
+    }
+
+    /// The request at `path` ended as `response` with `results`: the
+    /// signal `Response` to its caller alone, and the portal's value --
+    /// none where it lives no more, closed or its caller gone, when no
+    /// signal is to be sent.
+    ///
+    /// # Errors
+    ///
+    /// Where the signal cannot be written -- a result nested deeper than a
+    /// message holds --, which ends nothing.
+    pub fn respond(
+        &mut self,
+        path: &str,
+        response: Response,
+        results: Vec<(String, Value)>,
+    ) -> Result<Option<(Message, P)>, message::Error> {
+        let Some(owner) = self.handles.owner(path) else {
+            return Ok(None);
+        };
+        let results = Value::Array(Array::variant_dictionary(results));
+        let signal = Message::signal(path, INTERFACE, "Response")
+            .and_then(|signal| signal.with_destination(&owner.name))
+            .and_then(|signal| signal.with_body(vec![response.code().into(), results]))?;
+        // Written once here, so that a signal that cannot be sent ends
+        // nothing: its caller would wait for it for ever.
+        signal.encode(NonZeroU32::MIN)?;
+        Ok(self
+            .handles
+            .remove(path)
+            .map(|(_, purpose)| (signal, purpose)))
+    }
+
+    /// The answer to `call`, read as `method`, on the request's object at
+    /// `path`:
+    /// the object is there only for the connection that made it, and its
+    /// `Close` ends it.
+    ///
+    /// # Errors
+    ///
+    /// Where the answer makes no message: `call` is no method call.
+    pub(crate) fn answer(
+        &mut self,
+        call: &Message,
+        path: &str,
+        method: RequestMethod,
+    ) -> Result<Answered<P>, message::Error> {
+        let sender = call.sender().map_or("", |sender| &**sender);
+        if !self.handles.is_held_by(path, sender) {
+            return Answered::absent(call, path);
+        }
+        match method {
+            RequestMethod::Introspect => Answered::returned(call, vec![INTROSPECTION.into()]),
+            RequestMethod::Close => {
+                let mut answered = Answered::returned(call, Vec::new())?;
+                answered.ended = self.handles.remove(path).map(|(_, purpose)| purpose);
+                Ok(answered)
+            }
+        }
+    }
+
+    /// Every request of the connection `name`, which left the bus, ended:
+    /// the portal's values, in the order of their paths.
+    pub(crate) fn depart(&mut self, name: &str) -> Vec<P> {
+        self.handles.depart(name)
+    }
+
+    /// The unique names of the connections that hold a request: whom the
+    /// portal asks the bus about where it may have missed a departure.
+    #[must_use]
+    pub(crate) fn owners(&self) -> BTreeSet<String> {
+        self.handles.owners()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroU32;
 
-    use atomos_dbus::connection::PROPERTIES;
-    use atomos_dbus::message::Message;
-    use atomos_dbus::signature::Type;
+    use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::value::{Array, Value};
-    use proptest::prelude::*;
 
-    use super::{
-        INVALID_ARGS, PATH, Request, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT, read,
-    };
-    use crate::{settings, trash};
+    use super::{INTERFACE, INTROSPECTION, ROOT, Requests, Response, TOKEN};
+    use crate::call::{self, Call, INVALID_ARGS, RequestMethod, UNKNOWN_OBJECT};
+    use crate::caller::{App, Caller};
+    use crate::handle::Error;
 
-    /// A call of `member` on the portal's object, of `interface` where one
-    /// is named, holding `body`.
-    fn call(interface: Option<&str>, member: &str, body: Vec<Value>) -> Message {
-        let call = Message::method_call(PATH, member).expect("a call");
-        let call = match interface {
-            Some(interface) => call.with_interface(interface).expect("an interface"),
-            None => call,
-        };
-        call.with_body(body).expect("a body")
-    }
-
-    /// The error a request refuses with.
-    fn refusal(request: &Request) -> &str {
-        match request {
-            Request::Refused(name, _) => name,
-            _ => "no refusal",
+    /// The host's caller on the connection `name`.
+    fn host(name: &str) -> Caller {
+        Caller {
+            name: name.to_owned(),
+            app: App::Host,
         }
     }
 
-    #[test]
-    fn every_method_served_is_read_with_its_arguments() {
-        let texts = |items: &[&str]| {
-            let items = items.iter().map(|item| Value::from(*item)).collect();
-            Value::Array(Array::new(Type::String, items).expect("strings"))
+    /// Options naming the token `token`.
+    fn token(token: &str) -> Array {
+        Array::variant_dictionary([(TOKEN.to_owned(), token.into())])
+    }
+
+    /// The call of `method` on the request's object at `path`, as it comes
+    /// from `sender`, read.
+    fn asked(sender: &str, path: &str, member: &str) -> (Message, Call) {
+        let call = Message::method_call(path, member)
+            .and_then(|call| call.with_sender(sender))
+            .expect("a call");
+        let call =
+            Message::read(&call.encode(NonZeroU32::MIN).expect("encoded")).expect("read back");
+        let read = call::read(&call);
+        (call, read)
+    }
+
+    /// The answer of `requests` to `member` on `path` from `sender`.
+    fn answer(
+        requests: &mut Requests<&'static str>,
+        sender: &str,
+        path: &str,
+        member: &str,
+    ) -> (Message, Option<&'static str>) {
+        let (call, read) = asked(sender, path, member);
+        let Call::Request(at, method) = read else {
+            panic!("a request's call, not {read:?}")
         };
-        for (message, request) in [
+        let answered = requests.answer(&call, &at, method).expect("answered");
+        (answered.reply, answered.ended)
+    }
+
+    #[test]
+    fn the_response_codes_are_the_specification_s() {
+        assert_eq!(
+            [Response::Success, Response::Cancelled, Response::Other].map(Response::code),
+            [0, 1, 2]
+        );
+    }
+
+    #[test]
+    fn an_opened_request_lives_at_its_token_s_path_until_it_responds_to_its_caller_alone() {
+        let mut requests = Requests::new();
+        let path = requests
+            .open(host(":1.7"), &token("gtk1"), "pick")
+            .expect("opened");
+        assert_eq!(&*path, "/org/freedesktop/portal/desktop/request/1_7/gtk1");
+        assert_eq!(requests.owners().into_iter().collect::<Vec<_>>(), [":1.7"]);
+        let results = vec![("uris".to_owned(), Value::from("file:///a"))];
+        let (signal, purpose) = requests
+            .respond(&path, Response::Success, results)
+            .expect("a signal")
+            .expect("it lived");
+        assert_eq!(purpose, "pick");
+        assert_eq!(signal.kind(), Kind::Signal);
+        assert_eq!(
+            signal.path().map(ToString::to_string),
+            Some(path.to_string())
+        );
+        assert_eq!(
+            signal.interface().map(ToString::to_string).as_deref(),
+            Some(INTERFACE)
+        );
+        assert_eq!(
+            signal.member().map(ToString::to_string).as_deref(),
+            Some("Response")
+        );
+        assert_eq!(
+            signal.destination().map(ToString::to_string).as_deref(),
+            Some(":1.7")
+        );
+        let body = signal.body().expect("a body");
+        assert_eq!(body[0], Value::Uint32(0));
+        let Value::Array(results) = &body[1] else {
+            panic!("results, not {body:?}")
+        };
+        assert_eq!(
+            results.entry("uris"),
+            Some(&Value::Variant(Box::new("file:///a".into())))
+        );
+        // Responded once: it lives no more, and responds no more.
+        assert!(requests.owners().is_empty());
+        assert!(
+            requests
+                .respond(&path, Response::Other, Vec::new())
+                .expect("nothing to make")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_token_that_breaks_its_grammar_opens_no_request() {
+        let mut requests = Requests::new();
+        for (options, error) in [
+            (token(""), Error::Empty),
+            (token("a-b"), Error::Character('-')),
             (
-                call(Some(super::INTROSPECTABLE), "Introspect", Vec::new()),
-                Request::Introspect,
-            ),
-            (
-                call(Some(PROPERTIES), "Get", vec!["i".into(), "version".into()]),
-                Request::Get {
-                    interface: "i".to_owned(),
-                    property: "version".to_owned(),
+                Array::variant_dictionary([(TOKEN.to_owned(), Value::Uint32(7))]),
+                Error::Kind {
+                    key: TOKEN.to_owned(),
+                    found: "u".to_owned(),
                 },
-            ),
-            (
-                call(Some(PROPERTIES), "GetAll", vec!["i".into()]),
-                Request::GetAll {
-                    interface: "i".to_owned(),
-                },
-            ),
-            (
-                call(
-                    Some(PROPERTIES),
-                    "Set",
-                    vec![
-                        "i".into(),
-                        "p".into(),
-                        Value::Variant(Box::new(1_u32.into())),
-                    ],
-                ),
-                Request::Set,
-            ),
-            (
-                call(
-                    Some(settings::INTERFACE),
-                    "ReadAll",
-                    vec![texts(&["org.gnome.*", ""])],
-                ),
-                Request::ReadAll {
-                    patterns: vec!["org.gnome.*".to_owned(), String::new()],
-                },
-            ),
-            (
-                call(
-                    Some(settings::INTERFACE),
-                    "Read",
-                    vec!["n".into(), "k".into()],
-                ),
-                Request::ReadOne {
-                    namespace: "n".to_owned(),
-                    key: "k".to_owned(),
-                    old: true,
-                },
-            ),
-            // Without its interface: the one served that has the method.
-            (
-                call(None, "ReadOne", vec!["n".into(), "k".into()]),
-                Request::ReadOne {
-                    namespace: "n".to_owned(),
-                    key: "k".to_owned(),
-                    old: false,
-                },
-            ),
-            (
-                call(Some(trash::INTERFACE), "TrashFile", vec![Value::UnixFd(3)]),
-                Request::TrashFile { descriptor: 3 },
             ),
         ] {
-            assert_eq!(read(&message), request);
+            assert_eq!(
+                requests.open(host(":1.7"), &options, ()),
+                Err(error.clone())
+            );
+            assert_eq!(error.refusal(), INVALID_ARGS);
         }
+        assert!(requests.owners().is_empty());
     }
 
     #[test]
-    fn a_call_the_portal_does_not_serve_is_refused_by_the_name_of_why() {
-        let elsewhere = Message::method_call("/elsewhere", "Introspect").expect("a call");
+    fn its_caller_closes_it_and_no_response_follows() {
+        let mut requests = Requests::new();
+        let path = requests
+            .open(host(":1.7"), &token("t9"), "pick")
+            .expect("opened");
+        let (reply, ended) = answer(&mut requests, ":1.7", &path, "Introspect");
+        assert_eq!(reply.kind(), Kind::MethodReturn);
+        assert_eq!(reply.body().expect("a body"), [Value::from(INTROSPECTION)]);
+        assert_eq!(ended, None);
+        let (reply, ended) = answer(&mut requests, ":1.7", &path, "Close");
+        assert_eq!(reply.kind(), Kind::MethodReturn);
         assert_eq!(
-            read(&elsewhere),
-            Request::Refused(
-                UNKNOWN_OBJECT,
-                "there is no object at /elsewhere".to_owned()
-            )
+            reply.destination().map(ToString::to_string).as_deref(),
+            Some(":1.7")
         );
-        let numbers = Value::Array(Array::new(Type::Int32, Vec::new()).expect("numbers"));
-        for (message, name) in [
-            (
-                call(Some(settings::INTERFACE), "ReadOne", vec!["n".into()]),
-                INVALID_ARGS,
-            ),
-            (
-                call(Some(settings::INTERFACE), "ReadAll", vec![numbers]),
-                INVALID_ARGS,
-            ),
-            (
-                call(Some(settings::INTERFACE), "Write", Vec::new()),
-                UNKNOWN_METHOD,
-            ),
-            (
-                call(
-                    Some("org.freedesktop.portal.FileChooser"),
-                    "OpenFile",
-                    Vec::new(),
-                ),
-                UNKNOWN_INTERFACE,
-            ),
-            (call(None, "Nothing", Vec::new()), UNKNOWN_INTERFACE),
-        ] {
-            assert_eq!(refusal(&read(&message)), name, "{message:?}");
-        }
+        assert_eq!(ended, Some("pick"));
+        assert!(
+            requests
+                .respond(&path, Response::Success, Vec::new())
+                .expect("nothing to make")
+                .is_none()
+        );
+        // Closed, it is not there for its caller either.
+        let (reply, ended) = answer(&mut requests, ":1.7", &path, "Close");
         assert_eq!(
-            read(&call(Some(trash::INTERFACE), "TrashFile", vec!["f".into()])),
-            Request::Refused(
-                INVALID_ARGS,
-                "org.freedesktop.portal.Trash.TrashFile takes no (s)".to_owned()
-            )
+            reply.error_name().map(ToString::to_string).as_deref(),
+            Some(UNKNOWN_OBJECT)
+        );
+        assert_eq!(ended, None);
+    }
+
+    #[test]
+    fn another_connection_finds_no_object_at_a_caller_s_request() {
+        let mut requests = Requests::new();
+        let path = requests
+            .open(host(":1.7"), &token("t9"), "pick")
+            .expect("opened");
+        for member in ["Close", "Introspect"] {
+            let (reply, ended) = answer(&mut requests, ":1.8", &path, member);
+            assert_eq!(
+                reply.error_name().map(ToString::to_string).as_deref(),
+                Some(UNKNOWN_OBJECT)
+            );
+            assert_eq!(
+                reply.error_text(),
+                Some(format!("there is no object at {path}").as_str())
+            );
+            assert_eq!(ended, None);
+        }
+        // The same answer as for a path where nothing lives.
+        let (reply, _) = answer(&mut requests, ":1.8", &format!("{ROOT}/1_8/t9"), "Close");
+        assert_eq!(
+            reply.error_name().map(ToString::to_string).as_deref(),
+            Some(UNKNOWN_OBJECT)
+        );
+        // The caller's request is still there, and responds.
+        assert!(
+            requests
+                .respond(&path, Response::Cancelled, Vec::new())
+                .expect("a signal")
+                .is_some()
         );
     }
 
     #[test]
-    fn a_call_whose_arguments_do_not_read_is_refused_as_invalid() {
-        let message = call(
-            Some(settings::INTERFACE),
-            "ReadOne",
-            vec!["QQQQ".into(), "k".into()],
+    fn a_departed_caller_s_requests_end_and_respond_no_more() {
+        let mut requests = Requests::new();
+        let first = requests
+            .open(host(":1.7"), &token("a"), "a")
+            .expect("opened");
+        requests
+            .open(host(":1.7"), &token("b"), "b")
+            .expect("opened");
+        let kept = requests
+            .open(host(":1.8"), &token("a"), "c")
+            .expect("opened");
+        assert_eq!(requests.depart(":1.7"), ["a", "b"]);
+        assert!(
+            requests
+                .respond(&first, Response::Success, Vec::new())
+                .expect("nothing to make")
+                .is_none()
         );
-        let mut bytes = message.encode(NonZeroU32::MIN).expect("encoded");
-        let at = bytes
-            .windows(4)
-            .rposition(|window| window == b"QQQQ")
-            .expect("the text");
-        bytes[at..at + 4].copy_from_slice(&[0xff; 4]);
-        let broken = Message::read(&bytes).expect("its header reads");
-        assert_eq!(
-            read(&broken),
-            Request::Refused(
-                INVALID_ARGS,
-                "the arguments of org.freedesktop.portal.Settings.ReadOne do not read".to_owned()
-            )
+        assert_eq!(requests.owners().into_iter().collect::<Vec<_>>(), [":1.8"]);
+        assert!(
+            requests
+                .respond(&kept, Response::Success, Vec::new())
+                .expect("a signal")
+                .is_some()
         );
     }
 
-    proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        #[test]
-        fn any_message_is_read_or_refused_never_a_panic(bytes in proptest::collection::vec(any::<u8>(), 0..256)) {
-            let mut framed = b"l\x01\x00\x01".to_vec();
-            framed.extend_from_slice(&bytes);
-            for candidate in [&bytes, &framed] {
-                if let Ok(message) = Message::read(candidate) {
-                    let _ = read(&message);
-                }
-            }
+    #[test]
+    fn a_response_that_cannot_be_written_ends_nothing() {
+        let mut requests = Requests::new();
+        let path = requests
+            .open(host(":1.7"), &token("a"), "a")
+            .expect("opened");
+        // Arrays nested past the 64 containers a message may hold.
+        let mut deep = Value::from(1_u32);
+        for _ in 0..70 {
+            deep = Value::Array(Array::new(deep.type_of(), vec![deep]).expect("an array"));
         }
+        assert!(
+            requests
+                .respond(&path, Response::Success, vec![("deep".to_owned(), deep)])
+                .is_err()
+        );
+        assert_eq!(requests.owners().into_iter().collect::<Vec<_>>(), [":1.7"]);
+        assert!(matches!(
+            requests.respond(&path, Response::Success, Vec::new()),
+            Ok(Some((_, "a")))
+        ));
+    }
+
+    #[test]
+    fn a_call_from_no_sender_is_answered_as_absent() {
+        let mut requests = Requests::<()>::new();
+        let path = format!("{ROOT}/1_7/a");
+        let call = Message::method_call(&path, "Close").expect("a call");
+        let call =
+            Message::read(&call.encode(NonZeroU32::MIN).expect("encoded")).expect("read back");
+        let answered = requests
+            .answer(&call, &path, RequestMethod::Close)
+            .expect("answered");
+        assert_eq!(
+            answered
+                .reply
+                .error_name()
+                .map(ToString::to_string)
+                .as_deref(),
+            Some(UNKNOWN_OBJECT)
+        );
     }
 }
