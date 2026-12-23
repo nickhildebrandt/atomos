@@ -354,6 +354,19 @@ pub const REALTIME_UNIT: &str = "atomos-realtime.service";
 /// a systemd update moving a weight needs, as the other ceilings do.
 pub const REALTIME_EXPOSURE: u32 = 15;
 
+/// The unit of a desktop's session manager (decision 0209), which the
+/// desktop module lays for the person its session opens for, run as them in
+/// their account's slice.
+pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
+
+/// The ceiling for [`SESSION_MANAGER_UNIT`], in tenths: a unit of atomos's
+/// own, written through the unit module and so under its baseline, scoring
+/// 0.8 -- the person's account, no capability, local sockets alone, nothing
+/// of the baseline lifted (systemd 257, `systemd-analyze security
+/// --offline`, 2026-12-24). 1.0 leaves the room a systemd update moving a
+/// weight needs, as the other ceilings do.
+pub const SESSION_MANAGER_EXPOSURE: u32 = 10;
+
 /// The ceiling for the disks' watcher, `smartd`, in tenths: Debian's unit
 /// scores 9.4, root with everything root has; the drop-in brings it to 2.2 --
 /// root still, with the two capabilities asking a disk takes and the disks to
@@ -1100,6 +1113,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-time-wait.service"),
     unprofiled("atomos-time-retain-journal.service"),
     unprofiled(REALTIME_UNIT),
+    unprofiled(SESSION_MANAGER_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
@@ -1520,10 +1534,12 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             TELEMETRY_EXPOSURE,
         ));
     }
-    // And the grant of realtime scheduling, wherever a desktop opens a
-    // person's session, as the desktop module lays it there.
+    // And the grant of realtime scheduling and the session manager of the
+    // person the session opens for, wherever a desktop opens a person's
+    // session, as the desktop module lays them there.
     if config.desktop.is_some() {
         daemons.push((REALTIME_UNIT.to_owned(), REALTIME_EXPOSURE));
+        daemons.push((SESSION_MANAGER_UNIT.to_owned(), SESSION_MANAGER_EXPOSURE));
     }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));
