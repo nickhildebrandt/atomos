@@ -713,3 +713,109 @@ fn a_tree_that_refuses_a_program_a_setting_or_the_keyring_s_table_says_which() {
         assert!(told.contains(said), "{in_the_way}: {told}");
     }
 }
+
+/// The calls the backup's programs make of `zfs`, made of the model their
+/// own tests run against, and what OpenZFS answered to them, recorded on a
+/// test's hub (`crates/atomos-cli/data/machines/backup`, whose `keeper`
+/// makes them of OpenZFS as a test of its own).
+const ANSWERS: [&str; 2] = [
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../atomos-cli/data/machines/backup/zfs-answers"
+    ),
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../atomos-cli/data/machines/backup/zfs-answers.txt"
+    ),
+];
+
+/// `zfs-answers`, made of the model of `zfs` (tests/fixtures/backup/zfs)
+/// in a state of the test's own, below a pool `backups`: held to `answers`
+/// where it is given.
+fn zfs_answers(answers: Option<&std::path::Path>) -> std::process::Output {
+    let state = tempfile::Builder::new()
+        .prefix("atomos-zfs-answers-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/backup");
+    let path = format!("{fixtures}:{}", std::env::var("PATH").unwrap_or_default());
+    atomos_testkit::run::command("sh")
+        .arg("-c")
+        .arg("zfs create backups >/dev/null && sh \"$0\" backups/atomos-zfs-answers \"$@\"")
+        .arg(ANSWERS[0])
+        .args(answers)
+        .env("PATH", path)
+        .env("S", state.path())
+        .output()
+        .expect("sh runs")
+}
+
+#[test]
+fn the_model_of_zfs_answers_each_call_the_programs_make_as_openzfs_answered_it() {
+    // Differential oracle (Q-454, decision 0058): the model of `zfs` the
+    // programs' tests run against (tests/fixtures/backup/zfs) answers each
+    // kind of call the programs make -- what it prints, complains of and
+    // ends with, what a pool makes its own said by what it equals -- as
+    // OpenZFS answered the same calls on a test's hub, recorded beside
+    // the calls. A model that drifts from OpenZFS fails here, not on a
+    // machine.
+    let recorded = std::fs::read_to_string(ANSWERS[1]).expect("the answers recorded");
+    let transcript = zfs_answers(None);
+    assert!(
+        transcript.status.success(),
+        "{}",
+        String::from_utf8_lossy(&transcript.stderr)
+    );
+    let answered = String::from_utf8_lossy(&transcript.stdout);
+    let differs = answered
+        .lines()
+        .zip(recorded.lines())
+        .position(|(answered, recorded)| answered != recorded);
+    assert_eq!(
+        (differs, answered.lines().count()),
+        (None, recorded.lines().count()),
+        "the model answered otherwise at line {:?}:\n{}",
+        differs.map(|line| line + 1),
+        answered
+    );
+    // Held to them, it says nothing and ends well.
+    let held = zfs_answers(Some(std::path::Path::new(ANSWERS[1])));
+    assert_eq!(
+        (held.status.code(), held.stdout.len(), held.stderr.len()),
+        (Some(0), 0, 0),
+        "{}",
+        String::from_utf8_lossy(&held.stderr)
+    );
+}
+
+#[test]
+fn zfs_answers_held_to_other_answers_says_the_first_line_that_differs_and_that_alone() {
+    // Technique: error guessing, one recorded line changed. Oracle: the
+    // script's own words -- what a failed `tests:zfs-answers` says is
+    // what testd's claim keeps of it, its first 240 characters, so the
+    // difference comes first and alone: no transcript before it.
+    let recorded = std::fs::read_to_string(ANSWERS[1]).expect("the answers recorded");
+    let changed = recorded.replacen("exit 0", "exit 9", 1);
+    let line = recorded
+        .lines()
+        .position(|line| line == "exit 0")
+        .expect("a call that ended well")
+        + 1;
+    let other = tempfile::NamedTempFile::new().expect("a file of the test's own");
+    std::fs::write(other.path(), changed).expect("written");
+    let held = zfs_answers(Some(other.path()));
+    let complained = String::from_utf8_lossy(&held.stderr);
+    assert_eq!(held.status.code(), Some(1), "{complained}");
+    assert!(
+        held.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&held.stdout)
+    );
+    assert!(
+        complained.starts_with(&format!(
+            "zfs answered otherwise at line {line}:\n  exit 0\nwhere {} says:\n  exit 9\n",
+            other.path().display()
+        )),
+        "{complained}"
+    );
+}

@@ -48,6 +48,7 @@ mod desktop;
 mod dhcp;
 mod disc;
 mod dns;
+mod evidence;
 mod fixtures;
 mod full;
 mod handshake;
@@ -438,6 +439,7 @@ fn round(
         count("elsewhere"),
         count("unbuilt")
     );
+    evidence::said("the round");
     (held, failed)
 }
 

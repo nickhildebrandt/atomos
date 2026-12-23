@@ -106,8 +106,8 @@ use atomos_testkit::timeout::Timeout;
 use acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
     atomos_test, atomos_test_run, atomos_test_told, broke_as_it_should, broken_and_mended,
-    declined_for, held_through_a_degraded_link, held_when_first_told, hung_up, its_mounts_held,
-    names_in, provider_saw, release_tier, tested_elsewhere_it_places_nothing,
+    broken_because, declined_for, held_through_a_degraded_link, held_when_first_told, hung_up,
+    its_mounts_held, names_in, provider_saw, release_tier, tested_elsewhere_it_places_nothing,
     the_prober_held_its_own_claims, zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
@@ -2228,22 +2228,31 @@ fn a_pairwise_variant_holds_every_claim_it_makes() {
 }
 
 #[test]
-fn a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole() {
-    // Q-454 on real ZFS and a real sshd: `files`, its pool encrypted, tested
-    // as its project's test tests it, the prober standing for `keeper`, its
-    // hub -- with the hub's own keys from its vault. Asked to list, the
-    // prober pulls through the machine's endpoint, an sshd run as its own
-    // account whose one program sends raw: the newest snapshot as a step
-    // from the one before's bookmark, and whole. `backup:restorable` takes a
-    // snapshot, fetches the pool back as of one moment from the prober,
-    // holds each dataset to a bookmark of its own and reads every file with
-    // the pool's key; `backup:moment` holds each to the moment marker it
-    // carries. The breaking run asks each claim broken: the stream a fetch
-    // receives with a byte turned, which ZFS refuses; an older snapshot
-    // handed back under the newest's name, whose marker names its own
-    // moment, which the check refuses; a plain send granted to the
-    // endpoint's account, which `send:encrypted` refuses otherwise; and a
-    // snapshot of the journal's sealing key, which nothing may take.
+fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
+    // Q-454 on real ZFS and a real sshd at both ends: the project of a hub,
+    // `keeper`, and the machine it pulls, `files`, its pool encrypted --
+    // each tested with the other booted beside it, nothing standing for
+    // either. Tested, `keeper` pulls `files` through the machine's endpoint
+    // -- an sshd run as its own account whose one program sends raw --
+    // as the account it receives `files` as, which may append and never
+    // roll back: the kernel refuses that account a rollback, its part is
+    // bounded by a quota, and the newest backup it holds is current. Tested,
+    // `files` is pulled by `keeper` as the test goes on, as a hub pulls on
+    // its own clock: `backup:restorable` snapshots, fetches the pool back
+    // from `keeper` as of that moment once `keeper` holds it, holds each
+    // dataset to a bookmark of its own and reads every file with the pool's
+    // key; `backup:moment` holds each to the moment marker it carries.
+    // The breaking runs ask each claim broken: on `keeper`, a pull that
+    // never runs, a receiving account given the powers to roll back and
+    // destroy, which the kernel then lets it use, a part without
+    // a quota, a thinning that never runs and its newest backups made
+    // stale; on `files`, the stream a fetch receives with a byte turned,
+    // which ZFS refuses, the oldest snapshot handed to `keeper` under the
+    // newest's name -- which `keeper` pulls as a generation of its own, and
+    // whose marker names its own moment, which the check refuses -- a plain
+    // send granted to the endpoint's account, which `send:encrypted`
+    // refuses otherwise, and a snapshot of the journal's sealing key,
+    // which nothing may take.
     let at = workspace();
     let project = with_its_vault(
         BACKED_UP,
@@ -2251,32 +2260,89 @@ fn a_machine_is_pulled_raw_by_its_hub_and_restored_from_it_read_whole() {
             "atomos.project.yaml",
             "keeper.atomos.yaml",
             "files.atomos.yaml",
+            "zfs-answers",
+            "zfs-answers.txt",
         ],
         &at.join("backed-up"),
     );
     let (said, passed) = atomos_test_told(
-        &project.join("files.atomos.yaml"),
+        &project,
         &at,
         &["--yes", "--leave-out", "disturbing"],
         &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
-    assert!(said.contains("Test passed"), "{said}");
-    assert!(said.contains("Breaking passed"), "{said}");
+    assert_eq!(said.matches("Test passed").count(), 2, "{said}");
+    assert_eq!(said.matches("Breaking passed").count(), 2, "{said}");
+    for (claim, times) in [
+        // Each machine's own endpoint, the hub's for the machine's fetch.
+        ("backup:endpoint", 2),
+        // The hub's, on `keeper`.
+        ("backup:pulled/files", 1),
+        ("backup:append_only/files", 1),
+        ("backup:bounded/files", 1),
+        ("backup:current/files", 1),
+        ("backup:thinned/backups", 1),
+        // The calls the programs make of `zfs`, made of the hub's OpenZFS
+        // and answered as recorded -- the model held to the same.
+        ("tests:zfs-answers", 1),
+        // The machine's, on `files`.
+        ("backup:snapshotted/data", 1),
+        ("backup:raw_only/data", 1),
+        ("backup:restorable/data", 1),
+        ("backup:moment/data", 1),
+    ] {
+        assert_eq!(
+            held_when_first_told(&said, claim),
+            times,
+            "{claim}:\n{said}"
+        );
+    }
     for claim in [
-        "backup:endpoint",
-        "backup:snapshotted/data",
-        "backup:raw_only/data",
-        "backup:restorable/data",
-        "backup:moment/data",
-        // Its journal sealed, and the sealing key's dataset neither listed
+        // Each journal sealed, and the sealing key's dataset neither listed
         // nor snapshotted nor delegated: broken by a snapshot of it.
         "journal:sealing_key_never_snapshotted",
-        // Nobody runs `lab`, its way out to nothing, and `files` holds a
-        // fixed address on it: told no name server, it asks nobody.
+        // Nobody runs `lab`, its way out to nothing, and each holds a fixed
+        // address on it: told no name server, it asks nobody.
         "dns:the_machine_asks_nobody",
     ] {
-        assert_eq!(held_when_first_told(&said, claim), 1, "{claim}:\n{said}");
+        assert_eq!(held_when_first_told(&said, claim), 2, "{claim}:\n{said}");
+    }
+    // Each breaker broke what its claim is about, as the reason the claim
+    // failed while broken says -- never merely by stalling the hub until a
+    // wait ran out.
+    for (claim, because) in [
+        // The hub's, on `keeper`.
+        (
+            "backup:pulled/files",
+            &["atomos-backup-pull-files.service"][..],
+        ),
+        ("backup:append_only/files", &["may roll back"]),
+        ("backup:bounded/files", &["is bounded by no quota"]),
+        ("backup:current/files", &["was received", "s ago, past"]),
+        (
+            "backup:thinned/backups",
+            &["the thinning left what is past keeping"],
+        ),
+        // The machine's, on `files`: ZFS refuses the stream turned, the
+        // check the older snapshot by its marker, the endpoint's account a
+        // send in the clear.
+        (
+            "backup:snapshotted/data",
+            &["atomos-backup-snapshot-data.service"],
+        ),
+        ("backup:restorable/data", &["was refused"]),
+        ("backup:moment/data", &["as a snapshot of another moment"]),
+        ("backup:raw_only/data", &["in the clear"]),
+    ] {
+        let said_why = broken_because(&said, claim);
+        assert!(
+            !said_why.is_empty()
+                && said_why
+                    .iter()
+                    .all(|why| because.iter().all(|needle| why.contains(needle))),
+            "{claim} failed while broken for another reason than {because:?}: {said_why:?}\n{said}"
+        );
     }
 }
 

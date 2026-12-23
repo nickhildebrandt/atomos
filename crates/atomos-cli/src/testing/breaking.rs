@@ -218,7 +218,7 @@ fn broken_from_a_network(
     Ok(match (broken, again) {
         (_, Some(why)) => Broken::Unmended(format!("it does not hold again: {why}")),
         (None, None) => Broken::Held("it held while it was broken".to_owned()),
-        (Some(_), None) => Broken::Failed,
+        (Some(why), None) => Broken::Failed(why),
     })
 }
 
@@ -286,7 +286,7 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
     summary.row(["Broken", &(claims.len() - none).to_string()]);
     summary.row([
         "Failed and mended",
-        &count(|broken| matches!(broken, Broken::Failed)).to_string(),
+        &count(|broken| matches!(broken, Broken::Failed(_))).to_string(),
     ]);
     summary.row(["Held while broken", &held.to_string()]);
     summary.row(["Not mended", &unmended.to_string()]);
@@ -296,7 +296,7 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
             "Held while broken, or not mended",
             (|broken: &Broken| match broken {
                 Broken::Held(why) | Broken::Unmended(why) => Some(why.as_str()),
-                Broken::Failed | Broken::None(_) => None,
+                Broken::Failed(_) | Broken::None(_) => None,
             }) as fn(&Broken) -> Option<&str>,
         ),
         ("Not broken", |broken: &Broken| match broken {

@@ -170,8 +170,9 @@ fn one(line: &str, prefix: &str) -> Option<(String, String, Said)> {
 /// asked again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Broken {
-    /// It failed while broken and held again once mended: as it should.
-    Failed,
+    /// It failed while broken, for this reason -- none where the line said
+    /// none -- and held again once mended: as it should.
+    Failed(String),
     /// It held while broken, which proves nothing, and that is why.
     Held(String),
     /// It did not hold again once mended, or could not be broken: the
@@ -194,7 +195,7 @@ pub(crate) struct BrokenClaim {
 pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
     let (word, id, origin, why) = parts(line, "TESTD broken ")?;
     let broken = match word {
-        "failed" => Broken::Failed,
+        "failed" => Broken::Failed(why),
         "held" => Broken::Held(why),
         "unmended" => Broken::Unmended(why),
         "none" => Broken::None(why),
@@ -246,7 +247,7 @@ pub(crate) fn held(said: &str, prefix: &str) -> BTreeMap<String, String> {
 /// it: the line [`broken`] reads.
 pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken) -> String {
     let (word, why) = match came {
-        Broken::Failed => ("failed", ""),
+        Broken::Failed(why) => ("failed", why.as_str()),
         Broken::Held(why) => ("held", why.as_str()),
         Broken::Unmended(why) => ("unmended", why.as_str()),
         Broken::None(why) => ("none", why.as_str()),
@@ -772,7 +773,14 @@ mod tests {
                     "hardening:-",
                     Broken::Held("it held while it was broken".to_owned())
                 ),
-                claim("system:hostname/live", "hostname:4", Broken::Failed),
+                claim(
+                    "system:hostname/live",
+                    "hostname:4",
+                    Broken::Failed(
+                        "nothing in the output of hostname matched \"gw01\": broken-by-a-test"
+                            .to_owned()
+                    )
+                ),
                 claim(
                     "system:root/no_password",
                     "(always):-",
@@ -818,7 +826,8 @@ mod tests {
         assert_eq!(done("TESTD mended a:b", "broke", "a:b"), None);
         // Said as the breaking run says it, and read back as it is read.
         for came in [
-            Broken::Failed,
+            Broken::Failed(String::new()),
+            Broken::Failed("nothing in /etc/hostname matched \"gw\"".to_owned()),
             Broken::Held("it held while it was broken".to_owned()),
             Broken::Unmended("it does not hold again: why".to_owned()),
             Broken::None("why not".to_owned()),
@@ -833,5 +842,15 @@ mod tests {
                 })
             );
         }
+        // Why it failed while broken, after a tab as the daemon says it; and
+        // none, the line ending at the origin.
+        assert_eq!(
+            broken_line("a:b", "a:1", &Broken::Failed("a:b found x".to_owned())),
+            "TESTD broken failed a:b [a:1]\ta:b found x"
+        );
+        assert_eq!(
+            broken_line("a:b", "a:1", &Broken::Failed(String::new())),
+            "TESTD broken failed a:b [a:1]"
+        );
     }
 }

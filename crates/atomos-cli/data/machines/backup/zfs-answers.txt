@@ -1,0 +1,264 @@
+$ zfs create -u -o canmount=off -o mountpoint=none ROOT
+exit 0
+$ zfs create -u -o encryption=on -o keyformat=raw -o keylocation=file://WORK/key ROOT/data
+exit 0
+$ zfs create -u ROOT/data/home
+exit 0
+$ zfs create -u ROOT/data/home
+! cannot create 'ROOT/data/home': dataset already exists
+exit 1
+$ zfs create -u ROOT/nothing/below
+! cannot create 'ROOT/nothing/below': parent does not exist
+exit 1
+$ zfs create -u -p ROOT/hub/received/files/data
+exit 0
+$ zfs get -H -o value encryption ROOT/data/home
+> aes-256-gcm
+exit 0
+$ zfs get -H -o value keyformat ROOT/data/home
+> raw
+exit 0
+$ zfs get -H -o value encryptionroot ROOT/data/home
+> ROOT/data
+exit 0
+$ zfs get -H -o value origin ROOT/data/home
+> -
+exit 0
+$ zfs get -H -o value encryption ROOT
+> off
+exit 0
+$ zfs set atomos:restore-moment=atomos-20261222T183000Z ROOT/data
+exit 0
+$ zfs get -H -o value -s local atomos:restore-moment ROOT/data
+> atomos-20261222T183000Z
+exit 0
+$ zfs get -H -o value -s local atomos:restore-moment ROOT/data/home
+exit 0
+$ zfs get -H -p -o property,value -s local all ROOT/data
+> keylocation	file://WORK/key
+> atomos:restore-moment	atomos-20261222T183000Z
+exit 0
+$ zfs inherit atomos:restore-moment ROOT/data
+exit 0
+$ zfs get -H -o value -s local atomos:restore-moment ROOT/data
+exit 0
+$ zfs get -H -o value -s local atomos:restore-moment ROOT/nothing
+! cannot open 'ROOT/nothing': dataset does not exist
+exit 1
+$ zfs get -H -p -o value used ROOT/data
+> SIZE
+exit 0
+$ zfs get -H -p -o value available ROOT/data
+> SIZE
+exit 0
+$ zfs snapshot ROOT/data@atomos-20261222T183000Z ROOT/data/home@atomos-20261222T183000Z
+exit 0
+$ zfs snapshot ROOT/data@atomos-20261222T183000Z
+! cannot create snapshot 'ROOT/data@atomos-20261222T183000Z': dataset already exists
+exit 1
+$ zfs bookmark ROOT/data@atomos-20261222T183000Z ROOT/data#atomos-20261222T183000Z
+exit 0
+$ zfs bookmark ROOT/data@atomos-20261222T183000Z ROOT/data#atomos-20261222T183000Z
+! cannot create bookmark 'ROOT/data#atomos-20261222T183000Z': bookmark exists
+exit 1
+$ zfs set atomos:backup-signed=c2lnbmVk ROOT/data@atomos-20261222T183000Z
+exit 0
+$ zfs list -H -p -o name,guid -t snapshot -s createtxg -d 1 ROOT/data
+> ROOT/data@atomos-20261222T183000Z	#1
+exit 0
+$ zfs list -H -p -o name,guid -t bookmark -s createtxg -d 1 ROOT/data
+> ROOT/data#atomos-20261222T183000Z	#1
+exit 0
+$ zfs list -H -p -o name,guid -t bookmark -d 1 ROOT/data
+> ROOT/data#atomos-20261222T183000Z	#1
+exit 0
+$ zfs list -H -p -o name,guid,atomos:backup-signed -t snapshot -s createtxg ROOT/data ROOT/data/home
+> ROOT/data@atomos-20261222T183000Z	#1	c2lnbmVk
+> ROOT/data/home@atomos-20261222T183000Z	#2	-
+exit 0
+$ zfs get -H -p -o value guid ROOT/data@atomos-20261222T183000Z
+> #1
+exit 0
+$ zfs get -H -p -o value guid ROOT/data#atomos-20261222T183000Z
+> #1
+exit 0
+$ zfs get -H -o value -s local atomos:backup-signed ROOT/data@atomos-20261222T183000Z
+> c2lnbmVk
+exit 0
+$ zfs list -H -o name -t snapshot -d 1 ROOT/data
+> ROOT/data@atomos-20261222T183000Z
+exit 0
+$ zfs list -H -o name -t snapshot -s createtxg -r ROOT/data
+> ROOT/data@atomos-20261222T183000Z
+> ROOT/data/home@atomos-20261222T183000Z
+exit 0
+$ zfs list -H -o name -t snapshot,bookmark -s createtxg -d 1 ROOT/data
+> ROOT/data@atomos-20261222T183000Z
+> ROOT/data#atomos-20261222T183000Z
+exit 0
+$ zfs list -H -p -o name,creation -t snapshot -s createtxg -d 1 ROOT/data
+> ROOT/data@atomos-20261222T183000Z	TIME
+exit 0
+$ zfs list -H -o name -t filesystem -d 1 ROOT
+> ROOT
+> ROOT/data
+> ROOT/hub
+exit 0
+$ zfs list -H -o name -t filesystem -d 2 ROOT
+> ROOT
+> ROOT/data
+> ROOT/data/home
+> ROOT/hub
+> ROOT/hub/received
+exit 0
+$ zfs list -H -o name -t filesystem -d 3 ROOT
+> ROOT
+> ROOT/data
+> ROOT/data/home
+> ROOT/hub
+> ROOT/hub/received
+> ROOT/hub/received/files
+exit 0
+$ zfs list -H -o name -t filesystem -s name -d 1 ROOT/hub/received/files
+> ROOT/hub/received/files
+> ROOT/hub/received/files/data
+exit 0
+$ zfs list -H -o name ROOT/data
+> ROOT/data
+exit 0
+$ zfs list -H -o name ROOT/nothing
+! cannot open 'ROOT/nothing': dataset does not exist
+exit 1
+$ zfs hold atomos-newest ROOT/data@atomos-20261222T183000Z
+exit 0
+$ zfs hold atomos-newest ROOT/data@atomos-20261222T183000Z
+! cannot hold snapshot 'ROOT/data@atomos-20261222T183000Z': tag already exists on this dataset
+exit 1
+$ zfs holds -H ROOT/data@atomos-20261222T183000Z
+> ROOT/data@atomos-20261222T183000Z	atomos-newest	TIME
+exit 0
+$ zfs list -H -o name,userrefs -t snapshot -r ROOT/data
+> ROOT/data@atomos-20261222T183000Z	1
+> ROOT/data/home@atomos-20261222T183000Z	0
+exit 0
+$ zfs destroy ROOT/data@atomos-20261222T183000Z
+! cannot destroy snapshot ROOT/data@atomos-20261222T183000Z: it's being held. Run 'zfs holds -r ROOT/data@atomos-20261222T183000Z' to see holders.
+exit 1
+$ zfs release atomos-newest ROOT/data@atomos-20261222T183000Z
+exit 0
+$ zfs release atomos-newest ROOT/data@atomos-20261222T183000Z
+! cannot release hold from snapshot 'ROOT/data@atomos-20261222T183000Z': no such tag on this dataset
+exit 1
+$ zfs list -H -o name,userrefs -t snapshot -r ROOT/data
+> ROOT/data@atomos-20261222T183000Z	0
+> ROOT/data/home@atomos-20261222T183000Z	0
+exit 0
+$ zfs snapshot ROOT/data@atomos-20261222T190000Z ROOT/data/home@atomos-20261222T190000Z
+exit 0
+$ zfs send -w ROOT/data@atomos-20261222T183000Z | zfs receive -u ROOT/hub/received/files/data/atomos-20261222T183000Z
+sent 0
+exit 0
+$ zfs send -w -i ROOT/data#atomos-20261222T183000Z ROOT/data@atomos-20261222T190000Z | zfs receive -u ROOT/hub/received/files/data/atomos-20261222T183000Z
+sent 0
+exit 0
+$ zfs send -w -i ROOT/data#atomos-20261222T183000Z ROOT/data@atomos-20261222T190000Z | zfs receive -u ROOT/hub/received/files/data/atomos-20261222T183000Z
+sent 0
+! cannot receive: failed to read from stream
+! cannot restore to ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z: destination already exists
+exit 1
+$ zfs send -w -i ROOT/data@atomos-20261222T183000Z ROOT/data@atomos-20261222T190000Z | zfs receive -u ROOT/hub/received/files/data/atomos-20261222T190000Z
+sent 0
+! cannot receive incremental stream: destination 'ROOT/hub/received/files/data/atomos-20261222T190000Z' does not exist
+exit 1
+$ zfs send ROOT/data@atomos-20261222T190000Z | zfs receive -u ROOT/hub/received/files/data/plain
+sent 0
+exit 0
+$ zfs send -w ROOT/data@nothing | zfs receive -u ROOT/hub/received/files/data/none
+! cannot open 'ROOT/data@nothing': dataset does not exist
+sent 1
+! cannot receive: failed to read from stream
+exit 1
+$ zfs list -H -p -o name,guid,createtxg -t all -r ROOT/hub/received/files
+> ROOT/hub/received/files	#3	#4
+> ROOT/hub/received/files/data	#5	#6
+> ROOT/hub/received/files/data/atomos-20261222T183000Z	#7	#8
+> ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T183000Z	#1	#9
+> ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z	#10	#11
+> ROOT/hub/received/files/data/plain	#12	#13
+> ROOT/hub/received/files/data/plain@atomos-20261222T190000Z	#10	#14
+exit 0
+$ zfs get -H -o value encryption ROOT/hub/received/files/data/atomos-20261222T183000Z
+> aes-256-gcm
+exit 0
+$ zfs get -H -o value keyformat ROOT/hub/received/files/data/atomos-20261222T183000Z
+> raw
+exit 0
+$ zfs get -H -o value encryptionroot ROOT/hub/received/files/data/atomos-20261222T183000Z
+> ROOT/hub/received/files/data/atomos-20261222T183000Z
+exit 0
+$ zfs get -H -o value origin ROOT/hub/received/files/data/atomos-20261222T183000Z
+> -
+exit 0
+$ zfs get -H -o property -s received all ROOT/hub/received/files/data/atomos-20261222T183000Z
+exit 0
+$ zfs set atomos:backup-received=1797290000 ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T183000Z
+exit 0
+$ zfs get -H -p -o value -s local atomos:backup-received ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T183000Z
+> 1797290000
+exit 0
+$ zfs get -H -p -o value -s local atomos:backup-received ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z
+exit 0
+$ zfs rename ROOT/hub/received/files/data/atomos-20261222T183000Z ROOT/hub/received/files/data/moved
+exit 0
+$ zfs rename ROOT/data/home ROOT/data
+! cannot rename 'ROOT/data/home': dataset already exists
+exit 1
+$ zfs rename ROOT/nothing ROOT/data/elsewhere
+! cannot open 'ROOT/nothing': dataset does not exist
+exit 1
+$ zfs create -u -p ROOT/parent/child
+exit 0
+$ zfs destroy ROOT/parent
+! cannot destroy 'ROOT/parent': filesystem has children
+! use '-r' to destroy the following datasets:
+! ROOT/parent/child
+exit 1
+$ zfs destroy ROOT/hub/received/files/data/moved@atomos-20261222T183000Z
+exit 0
+$ zfs destroy -r ROOT/hub/received/files/data/moved
+exit 0
+$ zfs destroy ROOT/nothing/below
+! cannot open 'ROOT/nothing/below': dataset does not exist
+exit 1
+$ zfs list -H -o name -t all -r ROOT/hub
+> ROOT/hub
+> ROOT/hub/received
+> ROOT/hub/received/files
+> ROOT/hub/received/files/data
+> ROOT/hub/received/files/data/plain
+> ROOT/hub/received/files/data/plain@atomos-20261222T190000Z
+exit 0
+$ zfs snapshot ROOT/data@atomos-20261222T170000Z
+exit 0
+$ zfs list -H -o name -t snapshot -d 1 ROOT/data
+> ROOT/data@atomos-20261222T183000Z
+> ROOT/data@atomos-20261222T190000Z
+> ROOT/data@atomos-20261222T170000Z
+exit 0
+$ zfs unload-key ROOT/data
+exit 0
+$ zfs get -H -o value keystatus ROOT/data
+> unavailable
+exit 0
+$ zfs get -H -o value keystatus ROOT/data/home
+> unavailable
+exit 0
+$ zfs load-key -L file://WORK/key ROOT/data
+exit 0
+$ zfs load-key -L file://WORK/key ROOT/data
+! Key load error: Key already loaded for 'ROOT/data'.
+exit 255
+$ zfs allow -u root snapshot,hold,release ROOT/data
+exit 0
+$ zfs unallow -r -u root ROOT/data
+exit 0

@@ -10,13 +10,14 @@
 //! or destroy, and thinned. The vault, which opens at boot however it opens,
 //! gives the units their keys.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, quoted, reading};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, quoted, reading};
 use crate::schema::Config;
 use crate::schema::backup::{
     ALLOWED_SIGNERS, Backup, DATASETS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, Holding,
-    MARKED_MOMENT, NAMESPACE, PORT, READ_WHOLE, RECEIVED, RECEIVED_AT, RECEIVES, SENDS, SETTINGS,
-    SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOT_PREFIX, SNAPSHOTS, SNAPSHOTTED, Source, THIN_UNIT,
-    check_unit, fetch_unit, pull_unit, release_unit, snapshot_unit,
+    MARKED_MOMENT, MOMENT, NAMESPACE, NOTHING_TO_FETCH, PORT, PULLED, READ_WHOLE, RECEIVED,
+    RECEIVED_AT, RECEIVES, SENDS, SETTINGS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOT_PREFIX, SNAPSHOTS,
+    SNAPSHOTTED, STAGING, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim,
+    release_unit, snapshot_unit,
 };
 
 /// What the machine's backup claims: as a machine backed up, and as a hub.
@@ -211,10 +212,10 @@ fn raw_only(backup: &Backup, pool: &str) -> Expectation {
 
 /// A pool's newest backups, all of one moment, fetched back from the hub
 /// beside the pool by the restore's own account -- the pool snapshotted
-/// first, twice, a second apart, as a snapshot is named for its second: a
-/// hub that pulls as it is asked then holds a step from the snapshot before
-/// whatever the claims before took; each held to being a snapshot this machine took and read
-/// whole with the key that opens the live dataset -- by root, with no
+/// first, and fetched once the hub holds that moment, which it has pulled
+/// as it pulls on its own clock: a test's hub pulls the machine as often as
+/// the test asks it to; each held to being a snapshot this machine took and
+/// read whole with the key that opens the live dataset -- by root, with no
 /// network, in a mount namespace of its own -- and taken away again: what a
 /// restore is, touching nothing the machine runs on.
 fn restorable(backup: &Backup, pool: &str) -> Expectation {
@@ -243,31 +244,80 @@ fn restorable(backup: &Backup, pool: &str) -> Expectation {
     }
 }
 
-/// The pool snapshotted twice, a second apart, its newest backups fetched
-/// back and checked as [`restorable`] has them, the check saying `said` of
-/// them, and what the fetch left released. What the check said is waited
-/// for in the journal after a cursor taken before it ran, as journald
-/// reads it from the check's stream: a run's invocation is not what its
-/// lines carry once it has ended.
+/// How long a fetch waits for the hub to hold the moment the pool was just
+/// snapshotted at, in seconds: a test's hub pulls the machine every few
+/// seconds once its own claims are answered, which on a loaded host takes
+/// minutes after both machines started.
+const HUB_CATCHES_UP: u32 = 240;
+
+/// The pool snapshotted once, its backups fetched back as of that moment
+/// once the hub holds it -- every fetch the newest moment the hub holds of
+/// every dataset, fetched again until it is the one taken or one taken
+/// after it, as their names say (`YYYYMMDDTHHMMSSZ`, in order as they read:
+/// the pool's own timer may have taken one since), or until
+/// [`HUB_CATCHES_UP`] seconds have passed by the machine's clock; a fetch
+/// that failed otherwise than by finding nothing to fetch yet
+/// ([`NOTHING_TO_FETCH`]) -- its program refused, or the unit failed before
+/// its program ran, which leaves the program's status 0 -- fails at once,
+/// saying why -- and checked as [`restorable`] has them, the check saying
+/// `said` of them, and what the fetch left released. What the check said,
+/// or refused, is waited for in the journal after a cursor taken before it
+/// ran, as journald reads it from the check's stream: a run's invocation is
+/// not what its lines carry once it has ended. Under a `timeout` of its
+/// own, which is how long the daemon gives it.
 fn fetched_and_checked(pool: &str, said: &str) -> Check {
-    let after = format!(
-        "--quiet --output=cat --unit={} --after-cursor=\"$cursor\"",
+    let after =
+        |unit: &str| format!("--quiet --output=cat --unit={unit} --after-cursor=\"$cursor\"");
+    let checked = after(&check_unit(pool));
+    let own_error = format!(
+        "--quiet --output=cat _SYSTEMD_UNIT={} --after-cursor=\"$cursor\" --priority=err",
         check_unit(pool)
     );
-    script(format!(
-        "cursor=$({cursor}) && \
-         systemctl start {snapshot} && sleep 1 && systemctl start {snapshot} && \
-         systemctl start {fetch} && systemctl start {check} && \
+    let fetch = fetch_unit(pool);
+    let text = format!(
+        "cursor=$({cursor}) && systemctl start {snapshot} && \
+         first=$(awk '!/^#/ && $3 == \"pool\" {{ print $1; exit }}' {DATASETS}/{pool}) && \
+         [ -n \"$first\" ] && taken=$(zfs list -H -o name -t snapshot -s createtxg -d 1 \
+         {pool}/$first | sed -n 's/^[^@]*@\\({SNAPSHOT_PREFIX}[0-9TZ]*\\)$/\\1/p' | tail -n 1) && \
+         [ -n \"$taken\" ] && deadline=$(( $(date +%s) + {HUB_CATCHES_UP} )) && \
+         until fetched=$(systemctl start {fetch} 2>/dev/null && zfs get -H -o value -s local \
+         {MOMENT} \
+         {pool}/{STAGING}) && [ -n \"$fetched\" ] && ! [ \"$fetched\" \\< \"$taken\" ]; do \
+         status=\"$(systemctl show --property=Result --value {fetch}) \
+         $(systemctl show --property=ExecMainStatus --value {fetch})\"; \
+         case $status in 'success '*|'exit-code {NOTHING_TO_FETCH}') ;; *) printf 'the fetch of %s \
+         was refused (%s):\\n%s\\n' \"$taken\" \"$status\" \"$({fetched_said} 2>/dev/null | \
+         tail -n 5)\" >&2; exit 1 ;; esac; \
+         [ \"$(date +%s)\" -lt \"$deadline\" ] || {{ printf 'the hub held no backup of {pool} \
+         as of %s within {HUB_CATCHES_UP} s, the newest fetched: %s\\n' \"$taken\" \
+         \"${{fetched:-none}}\" >&2; exit 1; }}; sleep 3; done && \
+         {{ systemctl start {check} 2>/dev/null || {{ {refused} 2>/dev/null; printf 'the check \
+         refused it: %s\\n' \"$({refusal} | head -n 1)\" >&2; exit 1; }}; }} && \
          {{ {said} || {{ printf 'the check said: %s\\n' \"$({read})\" >&2; exit 1; }}; }} && \
          systemctl start {}",
         release_unit(pool),
         cursor = reading::cursor(),
-        said = reading::says(&after, &[&quoted(said)], reading::LATE),
-        read = reading::read(&after),
+        said = reading::says(&checked, &[&quoted(said)], reading::LATE),
+        read = reading::read(&checked),
+        // What the check refused, its error alone, once journald has read
+        // it from the check's stream: its own lines (`_SYSTEMD_UNIT`), never
+        // systemd's word that it failed, which `--unit` matches as well and
+        // which is an error too.
+        refused = reading::says(&own_error, &["''"], reading::LATE),
+        refusal = reading::read(&own_error),
+        fetched_said = reading::read(&after(&fetch)),
         snapshot = snapshot_unit(pool),
-        fetch = fetch_unit(pool),
         check = check_unit(pool),
-    ))
+    );
+    Check::CommandSucceeds {
+        argv: vec![
+            "timeout".to_owned(),
+            (HUB_CATCHES_UP + 3 * reading::LATE + 120).to_string(),
+            "sh".to_owned(),
+            "-c".to_owned(),
+            text,
+        ],
+    }
 }
 
 /// What a pool's backups fetched back are of: each dataset of the pool's
@@ -282,18 +332,29 @@ fn moment(backup: &Backup, pool: &str) -> Expectation {
         .replace("@DATASETS@", DATASETS)
         .replace("@PREFIX@", SNAPSHOT_PREFIX);
     Expectation {
-        // A hub that hands an older backup back under the newest's name: the
-        // prober holds streams, not datasets, so the rename a hub does is
-        // done where ZFS is -- each new snapshot replaced, as soon as it is
-        // taken, by the one before under its name, which is what the hub is
-        // then sent, holds and lists, its GUID one a bookmark has.
+        // A hub that hands an older backup back under the newest's name, as
+        // the machine's own snapshots hand it to the hub: each new snapshot
+        // replaced, as soon as it is taken, by the oldest under its name, and
+        // everything between -- snapshots and bookmarks, the oldest's
+        // bookmark kept -- destroyed, so that the hub, which holds none of
+        // what is left to go on from, pulls it whole as a generation of its
+        // own and then holds and lists it as the newest, its GUID one a
+        // bookmark has. The endpoint is stopped from before the snapshot to
+        // after the replay, however the run ends, so that no pull sends the
+        // new snapshot before it is replaced.
         breaker: Breaker::Commands {
             breaks: format!(
                 "mkdir -p {REPLAYED} /run/systemd/system/{unit}.d && printf '%s\\n' {} > \
-                 {REPLAYED}/replay && printf '%s\\n' '[Service]' {} > {drop_in} && \
+                 {REPLAYED}/replay && printf '%s\\n' '[Service]' {} {} {} > {drop_in} && \
                  systemctl daemon-reload",
                 quoted(&replaying),
+                quoted(&format!(
+                    "ExecStartPre=+/usr/bin/systemctl stop {ENDPOINT_UNIT}"
+                )),
                 quoted(&format!("ExecStartPost=+/bin/sh {REPLAYED}/replay")),
+                quoted(&format!(
+                    "ExecStopPost=+/usr/bin/systemctl start {ENDPOINT_UNIT}"
+                )),
             ),
             mends: format!("rm -f {drop_in} {REPLAYED}/replay && systemctl daemon-reload"),
         },
@@ -310,17 +371,26 @@ const REPLAYED: &str = "/run/atomos-replayed";
 /// The drop-in that runs it after each snapshot of the pool's.
 const REPLAYED_DROP_IN: &str = "atomos-replayed.conf";
 
-/// What replays it: of each dataset of the pool's key, the newest snapshot
-/// of the backup's destroyed and the one before renamed to its name.
-const REPLAYING: &str = r#"set -eu
+/// What replays it: of each dataset of the pool's key, every bookmark of the
+/// backup's but the oldest snapshot's destroyed, every snapshot of the
+/// backup's but the oldest destroyed, and the oldest renamed to the newest's
+/// name.
+const REPLAYING: &str = r##"set -eu
 while read -r name _ key; do
     case $name in '#'*|'') continue ;; esac
     [ "$key" = pool ] || continue
-    set -- $(zfs list -H -o name -t snapshot -s createtxg -d 1 "@POOL@/$name" | grep -F "@@PREFIX@" | tail -n 2)
-    [ "$#" -eq 2 ] || continue
-    zfs destroy "$2"
-    zfs rename "$1" "$2"
-done < @DATASETS@/@POOL@"#;
+    dataset="@POOL@/$name"
+    set -- $(zfs list -H -o name -t snapshot -s createtxg -d 1 "$dataset" | grep -F "@@PREFIX@")
+    [ "$#" -ge 2 ] || continue
+    oldest=$1
+    shift
+    for newest; do :; done
+    for mark in $(zfs list -H -o name -t bookmark -d 1 "$dataset" | grep -F "#@PREFIX@"); do
+        [ "${mark#*#}" = "${oldest#*@}" ] || zfs destroy "$mark"
+    done
+    for snapshot; do zfs destroy "$snapshot"; done
+    zfs rename "$oldest" "$newest"
+done < @DATASETS@/@POOL@"##;
 
 /// Where the breaking run keeps the `ssh` that alters what the hub sends.
 const TAMPERED: &str = "/run/atomos-tampered";
@@ -336,27 +406,35 @@ case "$*" in
     *) exec /usr/bin/ssh "$@" ;;
 esac"#;
 
+/// The powers that would let a receiving account rewrite what a hub holds:
+/// roll a dataset back, destroy a snapshot.
+const REWRITES: &str = "rollback,destroy";
+
 /// What the account a hub receives `source` as may do below that machine's
 /// part of [`RECEIVED`], as `zfs allow` lists it: add, and never roll back
 /// or destroy -- so a machine it pulls, whatever it sends, can append to its
-/// history and never rewrite it -- and nothing at all of another machine's.
+/// history and never rewrite it -- and nothing at all of another machine's;
+/// and as the kernel holds it: a rollback by that account to the newest
+/// snapshot the hub received of the machine, which would change nothing,
+/// refused as one it has no permission for.
 fn append_only(holding: &Holding, source: &Source) -> Expectation {
     let pool = &holding.pool;
     let below = format!("{pool}/{RECEIVED}");
     let part = format!("{below}/{}", source.name);
     let account = &source.account;
     Expectation {
-        // A receive that may roll back, given besides.
+        // The powers to roll back and destroy, given besides.
         breaker: super::dropped_in_sections(
             DELEGATION_UNIT,
             &[(
                 Section::Service,
-                &format!("ExecStartPost=/usr/sbin/zfs allow -u {account} receive {part}"),
+                &format!("ExecStartPost=/usr/sbin/zfs allow -u {account} {REWRITES} {part}"),
             )],
             Some((
                 &format!("systemctl restart {DELEGATION_UNIT}"),
                 &format!(
-                    "zfs unallow -u {account} receive {part}; systemctl restart {DELEGATION_UNIT}"
+                    "zfs unallow -u {account} {REWRITES} {part}; systemctl restart \
+                     {DELEGATION_UNIT}"
                 ),
             )),
         ),
@@ -364,7 +442,12 @@ fn append_only(holding: &Holding, source: &Source) -> Expectation {
         level: Level::Three,
         origin: held(holding),
         check: script(format!(
-            "zfs allow {part} | grep -qE '^[[:space:]]+user {account} {RECEIVES}$' && \
+            "newest=$(zfs list -H -o name -t snapshot -s createtxg -r {part} | tail -n 1) && \
+             [ -n \"$newest\" ] && if refused=$(runuser -u {account} -- zfs rollback \
+             \"$newest\" 2>&1); then echo \"{account} may roll back to $newest\" >&2; exit 1; fi \
+             && case $refused in *'permission denied'*) ;; *) echo \"{account} was refused a \
+             rollback to $newest for another reason: $refused\" >&2; exit 1 ;; esac && \
+             zfs allow {part} | grep -qE '^[[:space:]]+user {account} {RECEIVES}$' && \
              [ \"$(zfs allow {below} | grep -c {account})\" = 0 ] && \
              [ \"$(zfs get -H -o value readonly {below})\" = on ]"
         )),
@@ -385,21 +468,43 @@ fn bounded(holding: &Holding, source: &Source) -> Expectation {
         level: Level::Three,
         origin: held(holding),
         check: script(format!(
-            "quota=$(zfs get -H -p -o value quota {part}) && [ \"$quota\" -gt 0 ] && [ \
-             \"$quota\" -lt \"$(( $(zfs get -H -p -o value used {pool}) + $(zfs get -H -p -o \
-             value available {pool}) ))\" ]",
+            "quota=$(zfs get -H -p -o value quota {part}) && size=$(( $(zfs get -H -p -o \
+             value used {pool}) + $(zfs get -H -p -o value available {pool}) )) && {{ [ \
+             \"$quota\" -gt 0 ] && [ \"$quota\" -lt \"$size\" ] || {{ echo \"{part} is bounded \
+             by no quota below the pool's $size bytes: $quota\" >&2; exit 1; }}; }}",
             pool = holding.pool
         )),
     }
 }
 
-/// What a hub received thinned, by its unit, to its end.
+/// Where below [`RECEIVED`] the thinning claim lays what the thinning must
+/// remove: a machine's part of its own, under a name no machine can have --
+/// a machine's is of `a-z`, `0-9` and `-` alone, as the hub's endpoint
+/// holds its scope to -- so that no machine's backups are ever its.
+const THINNING: &str = "atomos_thinning";
+
+/// What a hub received thinned, by its unit, to its end -- and thinned as
+/// its keeping says, asked of a part of the claim's own below [`RECEIVED`]
+/// ([`THINNING`]): an earlier generation and the current one, a snapshot
+/// each, both received, by the hub's clock, at the epoch's first second.
+/// Once the unit ran, the earlier generation is gone, its snapshot past
+/// keeping and then the generation holding nothing, and the current one's
+/// newest stays, however old: what the next pull continues from. The part
+/// is taken away again however the claim ends; nothing the hub received of
+/// a machine is touched.
 fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
+    let part = format!("{}/{RECEIVED}/{THINNING}/pool/data", holding.pool);
+    let (earlier, current) = (
+        format!("{part}/{SNAPSHOT_PREFIX}1"),
+        format!("{part}/{SNAPSHOT_PREFIX}2"),
+    );
+    let probe = format!("{}/{RECEIVED}/{THINNING}", holding.pool);
     Expectation {
+        // A thinning that runs and removes nothing.
         breaker: super::dropped_in(
             THIN_UNIT,
             Section::Service,
-            "ExecStart=\nExecStart=/bin/false",
+            "ExecStart=\nExecStart=/bin/true",
         ),
         id: format!("backup:thinned/{}", holding.pool),
         level: Level::Three,
@@ -407,25 +512,37 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         // the settings the thinning reads say.
         origin: Origin::in_the_project("backup.keep", Some(backup.keep_at.line)),
         check: script(format!(
-            "grep -qx {} {SETTINGS} && systemctl start {}",
-            quoted(&format!("keep={}", backup.keep)),
-            quoted(THIN_UNIT)
+            "grep -qx {keep} {SETTINGS} && {{ zfs destroy -r {probe} 2>/dev/null || true; }} && \
+             zfs create -u -p {earlier} && zfs create -u {current} && zfs snapshot \
+             {earlier}@{SNAPSHOT_PREFIX}1 {current}@{SNAPSHOT_PREFIX}2 && zfs set \
+             {RECEIVED_AT}=1 {earlier}@{SNAPSHOT_PREFIX}1 {current}@{SNAPSHOT_PREFIX}2 && \
+             systemctl start {thin}; ran=$?; left=$(zfs list -H -o name -t all -r {part} | \
+             tr '\\n' ' '); zfs destroy -r {probe}; [ \"$ran\" = 0 ] || exit 1; case $left in \
+             *{earlier}*) echo \"the thinning left what is past keeping: $left\" >&2; exit 1 ;; \
+             esac; case $left in *{current}@{SNAPSHOT_PREFIX}2*) ;; *) echo \"the thinning took \
+             the newest of the current generation: $left\" >&2; exit 1 ;; esac",
+            keep = quoted(&format!("keep={}", backup.keep)),
+            thin = quoted(THIN_UNIT)
         )),
     }
 }
 
-/// The machine `source` pulled, by the hub's unit, to its end: every one of
-/// its datasets brought up to date below [`RECEIVED`].
+/// The machine `source` pulled, by the hub's unit, to its end: its datasets
+/// brought up to date below [`RECEIVED`], as the run says of each -- a
+/// machine that lists no snapshot yet is not pulled. A test asks it of a hub
+/// it boots beside the machine as often as the hub is to pull it.
 fn pulled(holding: &Holding, source: &str) -> Expectation {
     let unit = pull_unit(source);
     Expectation {
         breaker: super::dropped_in(&unit, Section::Service, "ExecStart=\nExecStart=/bin/false"),
-        id: format!("backup:pulled/{source}"),
+        id: pulled_claim(source),
         level: Level::Four,
         origin: held(holding),
-        check: Check::CommandSucceeds {
-            argv: vec!["systemctl".to_owned(), "start".to_owned(), unit],
-        },
+        check: script(format!(
+            "systemctl start {unit} && run=$(systemctl show --property=InvocationID --value \
+             {unit}) && {}",
+            reading::says(RUN, &[&quoted(PULLED)], reading::LATE)
+        )),
     }
 }
 
@@ -436,11 +553,22 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
 fn current(backup: &Backup, holding: &Holding, source: &str) -> Expectation {
     let below = format!("{}/{RECEIVED}/{source}", holding.pool);
     let seconds = (backup.every + 1) * 86_400;
+    let stale = format!("/run/atomos-stale-{source}");
     Expectation {
-        breaker: Breaker::Unbreakable(
-            Why::Data,
-            "the age of what a hub holds, which only time or a backup destroyed changes",
-        ),
+        // The newest backups made stale: the time the hub received each of
+        // the machine's snapshots set to the epoch's first second, as a hub
+        // that stopped pulling long ago would hold them -- and set back.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "zfs get -H -p -o name,value -s local -r -t snapshot {RECEIVED_AT} {below} > \
+                 {stale} && [ -s {stale} ] && while read -r snapshot _; do zfs set \
+                 {RECEIVED_AT}=1 \"$snapshot\"; done < {stale}"
+            ),
+            mends: format!(
+                "while read -r snapshot received; do zfs set \"{RECEIVED_AT}=$received\" \
+                 \"$snapshot\"; done < {stale} && rm -f {stale}"
+            ),
+        },
         id: format!("backup:current/{source}"),
         level: Level::Three,
         origin: held(holding),
@@ -448,8 +576,10 @@ fn current(backup: &Backup, holding: &Holding, source: &str) -> Expectation {
             "now=$(date +%s) && found=0 && for dataset in $(zfs list -H -o name -t filesystem \
              -d 2 {below} | awk -F/ 'NF == {depth}'); do newest=$(zfs get -H -p -o value -s \
              local -r -t snapshot {RECEIVED_AT} \"$dataset\" | sort -n | tail -n 1); [ -z \
-             \"$newest\" ] && continue; found=1; [ $((now - newest)) -le {seconds} ] || exit 1; \
-             done; [ \"$found\" = 1 ]",
+             \"$newest\" ] && continue; found=1; [ $((now - newest)) -le {seconds} ] || {{ echo \
+             \"the newest backup of $dataset was received $((now - newest)) s ago, past \
+             {seconds}\" >&2; exit 1; }}; done; [ \"$found\" = 1 ] || {{ echo \"the hub holds no \
+             backup of {source}\" >&2; exit 1; }}",
             depth = below.split('/').count() + 2
         )),
     }
