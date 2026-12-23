@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c67bb3921933ff8d5fb6891c99446452ee928529422c55f1429ec7f27d110aa0 # shrinks to value = Map(Map { entries: [(Integer(Integer { negative: false, argument: 0 }), Bool(false)), (Bool(false), Map(Map { entries: [(Bool(false), Float(Float(NaN))), (Bool(true), Bytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))] })), (Float(Float(NaN)), Bool(false))] }), choices = [5], changes = [(4797996975701491635, 0, 2)]
+cc a484fccef98913038e376ed98d0b3af55da326892321fdb86305c541fc212b0f # shrinks to value = Map(Map { entries: [(Integer(Integer { negative: false, argument: 0 }), Map(Map { entries: [(Float(Float(NaN)), Integer(Integer { negative: false, argument: 0 })), (Float(Float(NaN)), Integer(Integer { negative: false, argument: 0 }))] }))] }), choices = [0]
