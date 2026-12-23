@@ -67,7 +67,8 @@ staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-cou
 > systemd 257). The raise's condition that
 > the version is marked good is `atomos-update marked-good`, confined,
 > reading the boot's assessment as `systemd-bless-boot status` does,
-> through the one reader of it (`Esp::assessment`). Below, "the reboot's
+> through the one reader of the boot's state on trial,
+> `atomos_init::esp::trial::Trial::of`, which PID 1 reads it by too. Below, "the reboot's
 > `systemctl reboot --no-block`, and the fallback's", "the fallback
 > unit's condition, `atomos-update trial`", "the reboot, every command of
 > theirs outside the sandbox" and "the writer's

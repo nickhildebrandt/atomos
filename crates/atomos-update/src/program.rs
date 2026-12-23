@@ -430,7 +430,9 @@ fn hardware(machine: &Machine) -> u8 {
 /// first ([`Machine::restart_cleared`]), and where it cannot be, nothing is
 /// decided, 1.
 fn trial(machine: &Machine) -> u8 {
-    use crate::esp::{Esp, Trial};
+    use atomos_init::esp::trial::Trial;
+
+    use crate::esp::Esp;
     if let Err(error) = machine.restart_cleared() {
         say(Priority::Error, uncleared(&error));
         return 1;
@@ -460,7 +462,7 @@ fn trial(machine: &Machine) -> u8 {
             say(Priority::Warning, SAID);
             0
         }
-        Ok(Trial::Uncounted | Trial::Marked) => 0,
+        Ok(Trial::Uncounted | Trial::Good | Trial::Bad | Trial::Renamed) => 0,
         Ok(Trial::Exhausted) => {
             say(
                 Priority::Critical,
@@ -483,47 +485,48 @@ fn trial(machine: &Machine) -> u8 {
 
 /// `marked-good`: whether the version that runs is marked good -- on this
 /// boot, or before it, so that the boot counts no try -- as the Boot Loader
-/// Interface's assessment says it ([`crate::esp::Esp::assessment`]): the
-/// condition the minimum is raised on (decision 0078), read confined. 0
-/// where it is (`good`, `clean`); 1 where it is on trial or marked bad
-/// (`indeterminate`, `bad`), which skips the raise; 255 where it cannot be
-/// said -- the variable or the ESP unread, the file under none of its
-/// names -- at an alert's priority, which fails the raise's unit rather than
-/// skip it: a minimum never raised and nobody told would be no minimum.
+/// Interface's assessment says it, read by the one reader of the boot's
+/// state on trial ([`crate::esp::Esp::trial`]): the condition the minimum is
+/// raised on (decision 0078), read confined. 0 where it is (`good`,
+/// `clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`),
+/// which skips the raise; 255 where it cannot be said -- the variable or the
+/// ESP unread, the file under none of its names -- at an alert's priority,
+/// which fails the raise's unit rather than skip it: a minimum never raised
+/// and nobody told would be no minimum.
 fn marked_good(machine: &Machine) -> u8 {
     let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
-    let assessed = machine
+    let read = machine
         .counted()
         .map_err(|error| atomos_error::said(&error))
         .and_then(|counted| {
-            esp.assessment(counted.as_ref())
-                .map(|assessment| (assessment, counted))
+            esp.trial(counted.as_ref())
+                .map(|trial| (trial, counted))
                 .map_err(|error| atomos_error::said(&error))
         });
-    let (status, said) = marked_good_judged(assessed);
+    let (status, said) = marked_good_judged(read);
     if let Some((priority, line)) = said {
         say(priority, line);
     }
     status
 }
 
-/// What [`marked_good`] ends with where the boot's assessment read as
-/// `assessed` -- the assessment and the file counted in, or why it was not
-/// read -- and what it says, at which priority.
+/// What [`marked_good`] ends with where the boot's state on trial read as
+/// `read` -- the state and the file counted in, or why it was not read --
+/// and what it says, at which priority.
 fn marked_good_judged(
-    assessed: Result<
+    read: Result<
         (
-            crate::esp::Assessment,
+            atomos_init::esp::trial::Trial,
             Option<atomos_init::slot::CountedFile>,
         ),
         String,
     >,
 ) -> (u8, Option<(Priority, String)>) {
-    use crate::esp::Assessment;
-    let why = match assessed {
-        Ok((Assessment::Good | Assessment::Clean, _)) => return (0, None),
-        Ok((Assessment::Indeterminate | Assessment::Bad, _)) => return (1, None),
-        Ok((Assessment::Renamed, counted)) => format!(
+    use atomos_init::esp::trial::Trial;
+    let why = match read {
+        Ok((Trial::Good | Trial::Uncounted, _)) => return (0, None),
+        Ok((Trial::Restarted | Trial::Exhausted | Trial::Bad, _)) => return (1, None),
+        Ok((Trial::Renamed, counted)) => format!(
             "the boot loader counted this boot's try in {}, which the ESP holds under none of \
              the names its assessment gives it",
             counted.map_or_else(String::new, |counted| counted.to_string())
@@ -1587,32 +1590,34 @@ mod tests {
     /// Requirement: decision 0078 -- where whether the version that runs
     /// is marked good cannot be said, the raise's unit fails, said at an
     /// alert's priority, and the minimum is not raised; marked good or not
-    /// counted, it is; on trial or marked bad, it skips, unsaid. Technique:
-    /// equivalence partitioning over the assessment and its two faults.
-    /// Oracle: systemd.service(5) (`ExecCondition=`: 1 to 254 skip, 255
-    /// fails) and sd-daemon(3) (`<1>`, `SD_ALERT`).
+    /// counted, it is; on trial -- a try left or none -- or marked bad, it
+    /// skips, unsaid. Technique: equivalence partitioning over every state
+    /// of the boot on trial and its two faults. Oracle: systemd.service(5)
+    /// (`ExecCondition=`: 1 to 254 skip, 255 fails) and sd-daemon(3)
+    /// (`<1>`, `SD_ALERT`).
     #[test]
     fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
-        use crate::esp::Assessment;
+        use atomos_init::esp::trial::Trial;
         let counted = atomos_init::slot::CountedFile {
             directory: "/EFI/Linux".to_owned(),
             name: "atomos_2+2-1.efi".to_owned(),
         };
-        for (assessment, status) in [
-            (Assessment::Good, 0),
-            (Assessment::Clean, 0),
-            (Assessment::Indeterminate, 1),
-            (Assessment::Bad, 1),
+        for (trial, status) in [
+            (Trial::Good, 0),
+            (Trial::Uncounted, 0),
+            (Trial::Restarted, 1),
+            (Trial::Exhausted, 1),
+            (Trial::Bad, 1),
         ] {
             assert_eq!(
-                marked_good_judged(Ok((assessment, Some(counted.clone())))),
+                marked_good_judged(Ok((trial, Some(counted.clone())))),
                 (status, None)
             );
         }
         let unknown = " whether the version that runs is marked good is not known, so the \
                        minimum is not raised";
         assert_eq!(
-            marked_good_judged(Ok((Assessment::Renamed, Some(counted)))),
+            marked_good_judged(Ok((Trial::Renamed, Some(counted)))),
             (
                 255,
                 Some((
