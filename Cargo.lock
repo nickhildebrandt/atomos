@@ -1009,6 +1009,7 @@ dependencies = [
  "atomos-programs",
  "atomos-recipe",
  "atomos-secret",
+ "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-template",

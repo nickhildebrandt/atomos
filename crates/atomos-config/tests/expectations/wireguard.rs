@@ -310,6 +310,99 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
 }
 
 #[test]
+fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
+    // Q-251, by partition: a network of its own with room for a device of the
+    // test's own -- its address the highest nobody holds -- is claimed to let
+    // a peer in from that address, asked of the kernel as `wg` shows it, and
+    // broken by taking the profile down: mended by starting it again, which
+    // sets the tunnel's peers from the profile, it holds only where the
+    // profile itself names the device. A network of its own with no room,
+    // and a tunnel beside a wire, which no test's own device joins, claim
+    // none.
+    let blocks = |range: &str, vlan: &str| {
+        format!(
+            "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+             vpn\n{vlan}    range: {range}\n    wireguard:\n      peers:\n        - name: \
+             phone\n          address: 10.99.0.2\n          key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+        )
+    };
+    let source = indoc! {"
+        networks:
+          - network: uplink
+          - network: vpn
+            role: provider
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
+    "};
+    let claims = derive(&with_its_tunnel(&blocks("10.99.0.0/24", ""), source));
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "wireguard:test_peer/vpn")
+        .unwrap_or_else(|| panic!("claimed: {claims:?}"));
+    assert_eq!(
+        (&claim.check, claim.level),
+        (
+            &Check::CommandOutputContains {
+                argv: argv(&["wg", "show", "vpn", "allowed-ips"]),
+                needle: "\t10.99.0.254/32\n".to_owned(),
+            },
+            Level::Two
+        )
+    );
+    assert_eq!(
+        claim.breaker,
+        Breaker::Commands {
+            breaks: "nmcli connection down 'vpn'".to_owned(),
+            mends: "nmcli connection up 'vpn'".to_owned(),
+        }
+    );
+    for (range, vlan) in [("10.99.0.0/30", ""), ("10.99.0.0/24", "    vlan: 10\n")] {
+        let claims = claims_on(&blocks(range, vlan), source);
+        assert!(
+            !claims
+                .iter()
+                .any(|claim| claim.id.starts_with("wireguard:test_peer/")),
+            "{range} {vlan:?}: {:?}",
+            claims.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+        );
+    }
+    // One predicate for the claim and the world's line, which the prober is
+    // handed the device by and the test's layer lets it in by: in every
+    // partition, the claim asks of exactly the address the world sets
+    // aside, and there is a claim exactly where it sets one.
+    for (range, vlan) in [
+        ("10.99.0.0/24", ""),
+        ("10.99.0.0/30", ""),
+        ("10.99.0.0/24", "    vlan: 10\n"),
+    ] {
+        let config = with_its_tunnel(&blocks(range, vlan), source);
+        let asked: Vec<String> = derive(&config)
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("wireguard:test_peer/"))
+            .filter_map(|claim| match claim.check {
+                Check::CommandOutputContains { needle, .. } => needle
+                    .strip_prefix('\t')
+                    .and_then(|rest| rest.strip_suffix("/32\n"))
+                    .map(str::to_owned),
+                _ => None,
+            })
+            .collect();
+        let aside: Vec<String> = atomos_config::expectations::wire::world_read(
+            &atomos_config::expectations::wire::world(&config),
+        )
+        .expect("the world it writes")
+        .tunnels
+        .into_iter()
+        .filter_map(|tunnel| tunnel.aside)
+        .collect();
+        assert_eq!(asked, aside, "{range} {vlan:?}");
+    }
+}
+
+#[test]
 fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
     // The port after the vpn's is the office's: moved there, the vpn would
     // fail to listen at all rather than listen where nobody looks, and the
