@@ -9,4 +9,3 @@
 # Exceptions: each row admits an ignore of neither of rule 33's forms.
 # kind: exceptions
 # columns:	path	test	why
-crates/atomos-cli/tests/qemu/clocked.rs	a_machine_whose_battery_died_91_days_after_it_saved_the_time_is_stepped_once	until: 2027-01-31	row: M7.5	journald's MaxRetentionSec=90d vacuums the boot's entries stamped on the raised clock before the 91-day step, and the boot before (measured 2026-12-23: one journal file left, begun at the step); ends when the journal retention block settles keeping across a step (decision 0207, What it does not cover)
