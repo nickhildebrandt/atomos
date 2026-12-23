@@ -13,7 +13,7 @@
 //!   holds the copy against base-passwd's own, so a change is found rather
 //!   than carried.
 //! - **The accounts packages create** when they are installed -- `postgres`,
-//!   `redis`, `_chrony` -- by name and the packages that create them, without
+//!   `redis`, `unbound` -- by name and the packages that create them, without
 //!   an id: one is taken from 100 to 999 at install time and differs between
 //!   machines, so the build resolves it in the image. Written by
 //!   `data/package-accounts.py` from the archive's own files, and written
@@ -90,6 +90,7 @@ pub const ATOMOS: &[&str] = &[
     crate::schema::update::RECEIVE_ACCOUNT,
     crate::schema::kiosk::SCREEN_ACCOUNT,
     crate::schema::time::ACCOUNT,
+    crate::schema::time::SERVER_ACCOUNT,
 ];
 
 /// What the names of a family of service accounts atomos's own modules make
@@ -294,15 +295,16 @@ mod tests {
     #[test]
     fn every_account_atomos_s_modules_make_under_a_fixed_name_is_atomos_s_alone() {
         // The backup's, the account the receiver of pushed versions runs
-        // as, a graphical kiosk's compositor's and the time service's
-        // synchronising process's (decision 0207): each once, and nothing
-        // else.
+        // as, a graphical kiosk's compositor's, and the time service's
+        // synchronising process's (decision 0207) and its server's (roadmap
+        // M5.155): each once, and nothing else.
         let made: Vec<&str> = crate::schema::backup::ACCOUNTS
             .into_iter()
             .chain([
                 crate::schema::update::RECEIVE_ACCOUNT,
                 crate::schema::kiosk::SCREEN_ACCOUNT,
                 crate::schema::time::ACCOUNT,
+                crate::schema::time::SERVER_ACCOUNT,
             ])
             .collect();
         assert_eq!(super::ATOMOS, made);
@@ -310,6 +312,7 @@ mod tests {
         assert!(super::is_atomos("atomos-kiosk-screen"));
         assert!(!super::is_atomos("atomos-receiver"));
         assert!(super::is_atomos("atomos-time"));
+        assert!(super::is_atomos("atomos-time-serve"));
     }
 
     fn users(source: &str) -> Vec<crate::schema::User> {
