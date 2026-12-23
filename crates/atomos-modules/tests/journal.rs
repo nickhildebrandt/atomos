@@ -13,7 +13,7 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use common::files::text;
 use common::sandboxes::Nothing;
-use common::{build, build_config, on};
+use common::{build, build_config, build_on, on};
 
 /// The lines of a file that are settings, comments and blank lines left out.
 fn settings(text: &str) -> Vec<&str> {
@@ -76,6 +76,40 @@ pools:
         path: /var/lib/copies
 ";
 
+/// A project that keeps its security evidence -- the journal among it --
+/// for thirty days.
+const EVIDENCE_30_DAYS: &str = "retention:\n  security_evidence: 30d\n";
+
+#[test]
+fn the_journal_keeps_an_entry_for_the_security_evidence_s_period() {
+    // Decision 0160: the journal is security evidence, kept for that class's
+    // period as the project's `retention` writes it -- the one value, from
+    // its bounds to the recommendation -- on a pool as in memory: the days
+    // the retention keeps it by the clock as set (decision 0295), never
+    // journald's own.
+    for days in [1, 7, 90, 3650] {
+        let blocks = format!("retention:\n  security_evidence: {days}d\n");
+        for machine in ["", WITH_A_POOL] {
+            let image = build_on(&blocks, machine, &Nothing);
+            let retention = text(&image, RETENTION);
+            assert!(
+                retention.contains(&format!("atomos-time retain-journal {days} ")),
+                "{days} days, {}: {retention}",
+                if machine.is_empty() {
+                    "in memory"
+                } else {
+                    "on a pool"
+                },
+            );
+            assert!(
+                settings(&text(&image, CONFIGURATION)).contains(&"MaxRetentionSec=0"),
+                "{days} days: {}",
+                text(&image, CONFIGURATION)
+            );
+        }
+    }
+}
+
 #[test]
 fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
     let image = build("", &Nothing);
@@ -137,7 +171,7 @@ fn each_message_of_the_journal_is_named_apart_from_every_finding() {
 
 #[test]
 fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() {
-    let image = build(&format!("{WITH_A_POOL}journal:\n  keep: 30d\n"), &Nothing);
+    let image = build_on(EVIDENCE_30_DAYS, WITH_A_POOL, &Nothing);
     assert_eq!(
         settings(&text(&image, CONFIGURATION)),
         [
@@ -262,7 +296,7 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
         ("in memory", build("", &Nothing)),
         (
             "on a pool",
-            build(&format!("{WITH_A_POOL}journal:\n  keep: 30d\n"), &Nothing),
+            build_on(EVIDENCE_30_DAYS, WITH_A_POOL, &Nothing),
         ),
     ] {
         let read = said(&drop_ins(&image));
@@ -288,7 +322,7 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
 #[test]
 fn a_file_is_written_for_a_tenth_of_the_days_kept_and_as_many_kept_as_they_need() {
     // The ruling of 2026-12-23 on review 2's decision: MaxFileSec= the
-    // smaller of journald's month and a tenth of journal.keep, so an entry
+    // smaller of journald's month and a tenth of the security evidence's days, so an entry
     // outlives its days by no more than that tenth; and journald's count of
     // files raised to what those days need in a hundred journals -- the
     // system's and each person's -- so that no file goes by its count
@@ -302,11 +336,15 @@ fn a_file_is_written_for_a_tenth_of_the_days_kept_and_as_many_kept_as_they_need(
         (3650, 2_629_800, 12_100),
     ] {
         let configuration = text(
-            &build(&format!("journal:\n  keep: {days}d\n"), &Nothing),
+            &build_on(
+                &format!("retention:\n  security_evidence: {days}d\n"),
+                "",
+                &Nothing,
+            ),
             CONFIGURATION,
         );
         for setting in [
-            "# Kept for journal.keep by the clock as the time service set it, by\n\
+            "# Kept for retention.security_evidence by the clock as the time service set it, by\n\
              # atomos-time-retain-journal: never by the clock as it read when an entry came.\n\
              MaxRetentionSec=0\n"
                 .to_owned(),

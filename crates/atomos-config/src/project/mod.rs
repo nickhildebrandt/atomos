@@ -150,6 +150,11 @@ pub struct Project {
     /// nothing leaves a machine.
     #[serde(default)]
     pub telemetry: Option<Spanned<crate::schema::telemetry::Telemetry>>,
+    /// How long the project keeps each class of the data its machines
+    /// hold (decision 0160): choices, each written where the project keeps
+    /// a kind of data of its class (Q-518).
+    #[serde(default)]
+    pub retention: Option<Spanned<crate::schema::retention::Retention>>,
     /// The firewall's threat protection's switch: removed, and refused
     /// where written ([`crate::schema::removed::ProjectFirewall`]).
     #[serde(default)]
@@ -424,9 +429,11 @@ pub struct MachineFile {
     /// Filesystems that exist already, mounted by their UUID or their label.
     #[serde(default)]
     pub mounts: Vec<crate::schema::mounts::Mount>,
-    /// How long the journal keeps what it is told (Q-136): a choice.
+    /// The journal's block: removed, and refused where written
+    /// ([`crate::schema::removed::Journal`]); the project's `retention`
+    /// says how long the journal keeps (decision 0160).
     #[serde(default)]
-    pub journal: Option<Spanned<crate::schema::journal::Journal>>,
+    pub journal: crate::schema::removed::Removed<crate::schema::removed::Journal>,
     /// The share of the memory left once what the machine runs has its
     /// share that its file cache may take: a choice on a machine with a
     /// pool (Q-518).
@@ -623,6 +630,9 @@ impl Project {
         }
         if let Some(time) = &self.time {
             crate::schema::time::validate(path, time)?;
+        }
+        if let Some(retention) = &self.retention {
+            retention.value.validate(path)?;
         }
         if let Some(threats) = &self.threats {
             crate::schema::threats::validate(path, threats)?;
@@ -1270,14 +1280,16 @@ pub fn alone(path: &str, name: &str, source: &str) -> Result<Config, Error> {
 
 /// The project file [`alone`] reads its machine in: the machine, called
 /// `name`, a single one, at one site of the project's own, on UTC, of one
-/// person -- whoever runs it -- taking what is proprietary as atomos
-/// recommends: atomos's own choices for a machine of no project of a
-/// person's.
+/// person -- whoever runs it -- taking what is proprietary and keeping its
+/// security evidence as atomos recommends: atomos's own choices for a
+/// machine of no project of a person's.
 #[must_use]
 pub fn alone_s(name: &str) -> String {
+    let evidence = crate::schema::retention::Class::SecurityEvidence.recommended();
     format!(
         "name: {name}\nsites:\n  - name: {name}\n    timezone: UTC\n    people: 1\nmachines:\n  \
-         - name: {name}\n    instances: one\nproprietary: true\n"
+         - name: {name}\n    instances: one\nproprietary: true\nretention:\n  security_evidence: \
+         {evidence}d\n"
     )
 }
 
@@ -1428,7 +1440,7 @@ fn assemble_one(
         vault: machine.vault,
         pools: machine.pools,
         mounts: machine.mounts,
-        journal: chosen.journal,
+        retention: chosen.retention,
         file_cache: chosen.file_cache,
         time: project.time.clone(),
         target: chosen.target,
@@ -1736,6 +1748,11 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     };
     take(at(&config.name), "name", "machines.name");
     take(at(&config.proprietary), "proprietary", "proprietary");
+    take(
+        config.retention.security_evidence.at,
+        "retention.security_evidence",
+        "retention.security_evidence",
+    );
     if let Some(threats) = &config.threats {
         take(at(threats), "threats", "threats");
         for threat in &threats.value {
