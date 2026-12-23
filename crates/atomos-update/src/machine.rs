@@ -424,7 +424,7 @@ impl Machine {
     /// The clocks now, as the brake reads them
     /// ([`atomos_brake::clock::Reading`]): the wall clock and the boot's
     /// monotonic clock, `wall` and `boottime` in milliseconds, whether
-    /// chrony set the clock ([`Machine::synchronised`]), and what the
+    /// the clock's keeper set the clock ([`Machine::synchronised`]), and what the
     /// brake's clock unit read of the boot and the TPM's clock
     /// ([`atomos_brake::clock::SENSED`]) -- with whether the TPM said its
     /// clock was safe -- none where it left nothing that reads, and why,
@@ -602,7 +602,7 @@ impl Machine {
         Ok(Runs { version, proof })
     }
 
-    /// Whether chrony set the clock, as the unit each push's writer starts
+    /// Whether the clock's keeper set the clock, as the unit each push's writer starts
     /// after asked it just before, and recorded under
     /// [`atomos_image::floor::PUSH_CLOCK`] (decision 0098): what says the
     /// day the clock gives is today, by which a manifest's thirty days and
@@ -615,7 +615,7 @@ impl Machine {
             .is_file()
     }
 
-    /// Whether chrony set the clock this start, as the unit that reads the
+    /// Whether the clock's keeper set the clock this start, as the unit that reads the
     /// minimum asked it and recorded under
     /// [`atomos_image::floor::DIRECTORY`] ([`atomos_image::floor::SYNCHRONISED`]):
     /// what says the day the clock gives is today, and no firmware's clock
@@ -771,7 +771,7 @@ impl Machine {
     }
 
     /// The minimum version the machine's TPM holds ([`Machine::floor`]), as
-    /// it stands on `today` -- by the clock chrony set, where the writer and
+    /// it stands on `today` -- by the clock its keeper set, where the writer and
     /// the raise judge it.
     ///
     /// # Errors

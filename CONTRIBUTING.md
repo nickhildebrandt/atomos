@@ -566,7 +566,11 @@ hybrid in Debian 13, and the internal CA is P-384 (Q-202) until roadmap
 M4.13 moves it under the signature rule. Two programs in an image speak TLS
 through another library than OpenSSL, against the first rule above: chrony,
 on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
-0066) -- open for the owner's ruling.
+0066) -- open for the owner's ruling. chrony's goes with chrony (the owner's
+R-110 of 2026-12-20): NTS's cipher, AES-SIV-CMAC (EX-5), and its key
+exchange's TLS 1.3, the hybrid offered first and `ntske/1` agreed, are
+OpenSSL's, through `atomos_cryptography::nts` and `tls::NtsClient`, for
+atomos's own time service.
 
 ### Own Rust for control logic, established implementations for cryptographic protocols
 
@@ -794,7 +798,14 @@ questions, records and a transaction signature's framing -- one leaf,
 `atomos-dns`, in place of the six readers multicast DNS, the dynamic DNS
 client, the threat feeds, DHCP's option 119, the test world and the test
 daemon each kept, so that every message the machine reads is held to RFC
-1035's and RFC 9267's bounds by one reader.
+1035's and RFC 9267's bounds by one reader;
+and the owner's R-110 of 2026-12-20, which replaced chrony by ntpd-rs's
+protocol core adopted as a crate of atomos's own, pure --
+[decision 0153](docs/decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md)
+-- and the time service a program of its own on the target, whose process
+that sets the clock holds `CAP_SYS_TIME` alone and is not the one that
+talks to the network --
+[decision 0207](docs/decisions/0207-the-time-service.md).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -831,6 +842,7 @@ can test.
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
+| `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
@@ -845,6 +857,8 @@ can test.
 | `atomos-login` | The login daemon of the atomos Desktop: who may log in at the machine's screen, PAM's verdict on a password for every way in -- the greeter, a lock screen, and root's programs through pam_exec -- each account's wait after failures, and the person's session started |
 | `atomos-password-policy` | The one password policy (decision 0270): NIST SP 800-63B-4's rules for a password a person chooses, its normal form, the shipped list of compromised passwords looked up by fingerprint, and the per-account wait after failed attempts, kept on disk |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
+| `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
+| `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds |
 | `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
@@ -1157,6 +1171,30 @@ inherited from the workspace, each by the crate it is:
   a `Judged` caller; each service's handler takes the one or the other.
   `atomos-testd` depends on it too, to place the machine's processes in
   the units that hold them by the same reader.
+- `atomos-ntp` depends on nothing of this project but
+  `atomos-cryptography`, whose AEAD proves NTS's packets and whose
+  randomness draws their nonces (decision 0153). It is ntp-proto's
+  protocol core adopted -- packets, the key exchange's records, cookies,
+  the sources' filter, selection and the clock's control -- and pure: no
+  process, no socket, no clock read, so that what it decides is tested and
+  fuzzed alone. `atomos-time` is the one crate that depends on it.
+- `atomos-time` depends on `atomos-ntp`, the protocol it keeps time by, on
+  `atomos-cryptography`, whose TLS its key exchange is made over, on
+  `atomos-publicsuffix`, whose reader of the Public Suffix List tells a
+  server's operator, on `atomos-journal` and `atomos-error`, which say
+  what it did and why it failed, on `atomos-syscall` and
+  `atomos-syscall-process`, whose calls set and read the kernel's clock,
+  read the hypervisor's, time a packet's arrival and take the socket
+  systemd hands, on `atomos-peer`, which names the steerer's caller
+  (decision 0216), on `atomos-version` and on `atomos-yaml`, which reads
+  the file the build writes for it (decision 0207). It runs on the target,
+  as the units of the `time` module ask it, and depends on nothing above it -- not the
+  keyring, not the vault, nothing from the build side: a clock is what
+  every certificate and signature beneath them is judged by.
+  `atomos-modules` reads its writer of that file and the places of the
+  machine its units name -- the socket, the status record, the lists it
+  reads (`program::Context::of_the_machine`) -- pure functions and data,
+  so that what the build writes and what the program reads are one format.
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
@@ -1202,8 +1240,9 @@ inherited from the workspace, each by the crate it is:
   crate that speaks DNS reads with one reader and inherits nothing through
   it.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
-  which says a refused option with its causes, and `atomos-dns`, which
-  reads and writes option 119's names. It decides and does
+  which says a refused option with its causes, `atomos-dns`, which
+  reads and writes option 119's names, and `atomos-publicsuffix`, whose
+  suffixes a lease refuses as search domains. It decides and does
   nothing -- no socket, no clock, no randomness of its own (decision 0137)
   --, so that the Network Manager's engines, `atomos-testd`'s DHCP server
   and the installer's probe speak one codec and whoever runs it inherits
@@ -1242,6 +1281,11 @@ inherited from the workspace, each by the crate it is:
   whose `SecretBox` a typed secret is kept in, the one secret type of
   atomos's own (decision 0156). Every tool shows and asks through them,
   and they cannot reach into what they show.
+- `atomos-publicsuffix` depends on nothing of this project. It is the
+  Public Suffix List's one reader, for the DHCP client, which refuses a
+  public suffix as a search domain, and the time service, whose operator
+  is a server's registrable domain (decision 0207): a leaf, so that
+  neither inherits the other through it.
 - `atomos-template` depends on nothing of this project but `atomos-jinja`,
   `atomos-yaml`, whose events say where a printed value landed, and
   `atomos-error` (rule 39 below), and on nothing that can reach a process

@@ -22,8 +22,8 @@ from ([the command line](../cli.md)).
 | `linux-image-amd64`, `systemd-boot-efi` | The kernel, and the stub the UKI is assembled on | [`kernel`](../modules/kernel.md) |
 | `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
 | `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
-| `chrony` | The clock, which TLS, DNSSEC and the journal's times stand on | [`time`](../modules/time.md) |
-| `ca-certificates` | The authorities a time server's certificate is checked against, for NTS | [`time`](../modules/time.md) |
+| `ca-certificates`, `publicsuffix` | The authorities a time server's certificate is checked against, for NTS, and the list an operator is told by, for the time service that keeps the clock TLS, DNSSEC and the journal's times stand on; `chrony` instead of the time service on a machine that serves time to a network | [`time`](../modules/time.md) |
+| `procps` | `sysctl`, which the claims read every kernel setting back with | [`hardening`](../modules/hardening.md) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
 | `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
 | `smartmontools` | `smartd`, which watches every disk that answers SMART, on real hardware | [`health`](../modules/health.md) |
@@ -36,8 +36,9 @@ from ([the command line](../cli.md)).
 ### Accounts
 
 The root's — `root` and those `base-passwd` fixes — and the ones a
-package's script makes for itself, by name: `_chrony` and `messagebus`
-(D-Bus) on every image, and with the block that installs their package `sshd`,
+package's script makes for itself, by name: `messagebus` (D-Bus) on every
+image, `_chrony` on one that serves time, and with the block that installs
+their package `sshd`,
 `unbound`, `_kea`, the groups `netdev` and `pipewire`. atomos writes
 their ids from Debian's own lists, never from the build machine
 ([the accounts Debian makes](accounts.md), [decision
@@ -60,8 +61,11 @@ is found by name meanwhile (Q-232).
 | `/etc/systemd/system-generators/systemd-ssh-generator`, a link to `/dev/null` | systemd's generator that binds `sshd` to vsock and to local sockets of its own, masked: SSH is the `ssh` block's alone, and the generator failed at every boot of a virtual machine without vsock | [`hardening`](../modules/hardening.md#the-generators-no-atomos-machine-runs) |
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |
 | `/etc/sysctl.d/80-atomos-connections.conf`, `/etc/modules-load.d/atomos-conntrack.conf`, and on a machine that carries others' connections `/etc/atomos/connection-share` | The connection tracker's table: 131072 entries, or 6 % of the memory, which `atomos-init` works out at every start into `/etc/sysctl.d/81-atomos-connection-table.conf`; where the machine carries others' connections, an idle one remembered two hours and four minutes; where a port is proxied, no connection taken up in its middle, which the SYN proxy needs, and the receive buffers its window scale is derived from; its module loaded at boot so that they are applied | [`firewall`](../modules/firewall.md) |
-| `/etc/chrony/chrony.conf`, whole | Where the clock comes from — PTB's and Netnod's servers over NTS, or `time.servers` — that nothing unproven sets it, and whom it serves | [`time`](../modules/time.md) |
-| `/etc/chrony/atomos-ptp-kvm.conf`, `/etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.conf` | On a virtual machine's image alone: the hypervisor's clock as chrony's reference clock, and its driver loaded where the hypervisor is KVM | [`time`](../modules/time.md) |
+| `/etc/atomos/time.yaml`; `atomos-time.service`, `atomos-time-steer.socket`, `atomos-time-steer.service` and `atomos-time-wait.service` | On a machine that serves no time: where the clock comes from — the routers of its networks first, then PTB's, Netnod's and TimeNL's servers over NTS, or `time.servers` —, the image's date as the earliest the clock is set to, and the hypervisor's clock on a virtual machine; the synchronising process with no capability, the steerer with `CAP_SYS_TIME` alone, and `time-sync.target` reached once the kernel says the clock is set | [`time`](../modules/time.md) |
+| `/etc/chrony/chrony.conf`, whole | On a machine that serves time to a network instead: where the clock comes from, over NTS, that nothing unproven sets it, and whom it serves | [`time`](../modules/time.md) |
+| `/etc/chrony/atomos-ptp-kvm.conf` | On a virtual machine that serves time: the hypervisor's clock as chrony's reference clock | [`time`](../modules/time.md) |
+| `/etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.conf` | On a virtual machine's image: the hypervisor clock's driver loaded where the hypervisor is KVM | [`time`](../modules/time.md) |
+| `/etc/udev/rules.d/70-atomos-ptp-kvm.rules` | On a virtual machine that serves no time: the hypervisor's clock readable by the time service's group, which Debian leaves root's alone | [`time`](../modules/time.md) |
 | `/etc/systemd/system.conf.d/90-atomos-watchdog.conf` | systemd keeps the hardware watchdog, a minute, where the machine has one | [`health`](../modules/health.md) |
 | `/etc/smartd.conf`, `/etc/default/smartmontools` | What `smartd` watches and when each disk tests itself, and that it keeps waiting where there is no disk | [`health`](../modules/health.md) |
 | `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
@@ -85,8 +89,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | Unit | State | Argued in |
 | --- | --- | --- |
 | `nftables.service` | enabled | [`firewall`](../modules/firewall.md) |
-| `chrony.service` | enabled, under a hardening drop-in | [`time`](../modules/time.md) |
-| `atomos-ptp-kvm.service` | on a virtual machine's image alone, pulled in by chrony: links the hypervisor's clock in where the hypervisor is KVM, and skipped by its own condition anywhere else | [`time`](../modules/time.md) |
+| `atomos-time.service`, `atomos-time-steer.socket`, `atomos-time-wait.service` | enabled, on a machine that serves no time: the synchronising process as the account `atomos-time`, the steerer started by its socket, and the wait that reaches `time-sync.target` where anything can set the clock (a server it reaches, or the hypervisor's) | [`time`](../modules/time.md) |
+| `chrony.service` | enabled, under a hardening drop-in, on a machine that serves time instead | [`time`](../modules/time.md) |
+| `atomos-ptp-kvm.service` | on the image of a virtual machine that serves time alone, pulled in by chrony: links the hypervisor's clock in where the hypervisor is KVM, and skipped by its own condition anywhere else | [`time`](../modules/time.md) |
 | `dbus.service` | as Debian ships and enables it, on every image now | [`bus`](../modules/bus.md) |
 | `smartmontools.service` | enabled, under a hardening drop-in; skipped by its own condition on a virtual machine | [`health`](../modules/health.md) |
 | `atomos-sensors.service` | enabled: the temperatures and fans watched against their limits | [`health`](../modules/health.md) |
@@ -116,6 +121,10 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)),
   and the **host ID**, `/etc/hostid`, made of it at every boot
   ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
+- **`atomos-time`**, as `/usr/lib/atomos/atomos-time`, on every machine:
+  the time service, whose units keep the clock where the machine serves
+  no time, and whose `wait` is how a unit that judges by the clock waits
+  for it to be set ([decision 0207](../decisions/0207-the-time-service.md)).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).
@@ -134,7 +143,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 
 | Block | Also brings | Argued in |
 | --- | --- | --- |
-| `networks` | `network-manager` (and `ppp` for PPPoE), `NetworkManager.service` and `NetworkManager-wait-online.service` enabled — the latter so that a unit asking for `network-online.target` waits for the networks — its drop-ins, `/etc/resolv.conf` pointed at the resolver the role decides; interface names nobody wrote: `<network>_port`, `<network>_vlan` for PPPoE, `<network>-wg` beside a wire | [`networkmanager`](../modules/networkmanager.md), [`networks`](../modules/networks.md) |
+| `networks` | `network-manager` and `iproute2` (and `ppp` for PPPoE), `NetworkManager.service` and `NetworkManager-wait-online.service` enabled — the latter so that a unit asking for `network-online.target` waits for the networks — its drop-ins, `/etc/resolv.conf` pointed at the resolver the role decides; interface names nobody wrote: `<network>_port`, `<network>_vlan` for PPPoE, `<network>-wg` beside a wire | [`networkmanager`](../modules/networkmanager.md), [`networks`](../modules/networks.md) |
 | a `provider` network | Unbound answering DNS on it and Kea DHCP where a range is written, `chrony` serving it the time — the openings for UDP and TCP 53, UDP 123 and UDP 67 with a range, each with a rate per client; the `clients` forwarding (Q-199) | [`unbound`](../modules/unbound.md), [`kea`](../modules/kea.md), [`firewall`](../modules/firewall.md) |
 | `ssh` | `openssh-server`, its units and drop-ins, TCP 22 opened where `reachable_from` says; the host key made at the first boot and kept in the runtime vault where there is a pool | [`ssh`](../modules/ssh.md) |
 | `wireguard` | `wireguard-tools`, UDP 51820 unless written on the public network, loose reverse-path filtering on the tunnel and proxy ARP on the wire beside it | [`wireguard`](../modules/wireguard.md) |

@@ -6,3 +6,6 @@
 # what ends the exception. Held by the contract stage, which fails an ignore
 # of neither form that is not here and an entry whose test has one of the two
 # forms now, or is gone.
+crates/atomos-cli/tests/qemu/clocked.rs	a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_agree	the test world has no NTS server until the timeserver block builds atomos's own (M5.155): no chrony in any image or test (owner, 2026-12-20); the timeserver block runs it and removes this line
+crates/atomos-cli/tests/qemu/clocked.rs	a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_answers	the test world has no NTS server until the timeserver block builds atomos's own (M5.155): no chrony in any image or test (owner, 2026-12-20); the timeserver block runs it and removes this line
+crates/atomos-cli/tests/qemu/clocked.rs	a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them	the test world has no NTS server until the timeserver block builds atomos's own (M5.155): no chrony in any image or test (owner, 2026-12-20); the timeserver block runs it and removes this line

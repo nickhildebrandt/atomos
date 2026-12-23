@@ -5,7 +5,8 @@
 
 //! Sockets: made, bound, connected, listened and accepted on, sent and
 //! received on -- with descriptors beside the bytes, over a Unix socket
-//! (`message`) --; their addresses, options and protocols.
+//! (`message`), and the moment the kernel received a datagram --; their
+//! addresses, options and protocols.
 //!
 //! Every socket made here is closed when the process executes a program
 //! (`SOCK_CLOEXEC`), as the standard library's are: rustix's `socket` left
@@ -307,18 +308,301 @@ pub fn recvfrom(
     Ok((came.min(buffer.len()), came, from))
 }
 
+/// Which way of a socket [`shutdown`] ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Shutdown {
+    /// `SHUT_RD`: nothing more is received -- a listening socket accepts
+    /// no more, and an accept waiting on it ends with [`Errno::INVAL`].
+    Read,
+    /// `SHUT_WR`: nothing more is sent; the peer reads the end of the
+    /// stream.
+    Write,
+    /// `SHUT_RDWR`: both.
+    Both,
+}
+
+impl Shutdown {
+    /// The number `shutdown(2)` takes.
+    const fn raw(self) -> i32 {
+        match self {
+            Self::Read => libc::SHUT_RD,
+            Self::Write => libc::SHUT_WR,
+            Self::Both => libc::SHUT_RDWR,
+        }
+    }
+}
+
+/// `shutdown(2)`: one way of a socket ended, or both, for every descriptor
+/// of it -- unlike a close, which ends nothing while another descriptor or
+/// a thread's call still holds the socket.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOTCONN` for a socket neither connected nor
+/// listening.
+pub fn shutdown(socket: impl AsFd, how: Shutdown) -> Result<(), Errno> {
+    raw::net::shutdown(socket.as_fd(), how.raw())
+}
+
+/// `send(2)`: `data` sent on a connected socket -- a stream's bytes, or
+/// one record of a `SOCK_SEQPACKET` socket, kept whole; how much was. A
+/// peer gone is said as `EPIPE`, never by `SIGPIPE`.
+///
+/// # Errors
+///
+/// What the kernel answered: `EPIPE` where the peer has closed its end.
+pub fn send(socket: impl AsFd, data: &[u8]) -> Result<usize, Errno> {
+    raw::net::send(socket.as_fd(), data)
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 
     use atomos_syscall_process::Errno;
+    use proptest::prelude::{any, prop_assert_eq, proptest};
 
     use super::netlink::SocketAddrNetlink;
     use super::{
-        AddressFamily, RecvFlags, SocketAddrAlg, SocketAddrLink, SocketAddrUnix, SocketType, eth,
-        ipproto,
+        AddressFamily, Received, RecvFlags, Shutdown, SocketAddrAlg, SocketAddrLink,
+        SocketAddrUnix, SocketType, eth, ipproto, sockopt,
     };
+    use crate::time::{ClockId, Timespec};
+
+    /// A control message as the kernel writes one on x86-64: its length,
+    /// which counts the 16 bytes of its header, its level, its type, then
+    /// its data, padded to the next multiple of eight.
+    fn control_message(level: i32, kind: i32, data: &[u8]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&(16 + data.len()).to_ne_bytes());
+        bytes.extend_from_slice(&level.to_ne_bytes());
+        bytes.extend_from_slice(&kind.to_ne_bytes());
+        bytes.extend_from_slice(data);
+        bytes.resize(bytes.len().next_multiple_of(8), 0);
+        bytes
+    }
+
+    /// A `struct timespec`'s bytes.
+    fn timespec(seconds: i64, nanoseconds: i64) -> Vec<u8> {
+        [seconds.to_ne_bytes(), nanoseconds.to_ne_bytes()].concat()
+    }
+
+    #[test]
+    fn a_datagram_carries_the_moment_the_kernel_received_it() {
+        for (family, receiving, sending) in [
+            (
+                AddressFamily::INET,
+                SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+                SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+            ),
+            (
+                AddressFamily::INET6,
+                SocketAddr::from((Ipv6Addr::LOCALHOST, 0)),
+                SocketAddr::from((Ipv6Addr::LOCALHOST, 0)),
+            ),
+        ] {
+            let receiver = super::socket(family, SocketType::DGRAM, None).expect("made");
+            super::bind(&receiver, &receiving).expect("bound");
+            sockopt::set_socket_timestampns(&receiver, true).expect("asked");
+            let at = SocketAddr::try_from(super::getsockname(&receiver).expect("its address"))
+                .expect("IP");
+            let sender = super::socket(family, SocketType::DGRAM, None).expect("made");
+            super::bind(&sender, &sending).expect("bound");
+            let before = crate::time::clock_gettime(ClockId::Realtime).expect("read");
+            assert_eq!(super::sendto(&sender, b"stamped", &at), Ok(7));
+            let mut buffer = [0_u8; 48];
+            let message =
+                super::recvmsg(&receiver, &mut buffer, RecvFlags::empty()).expect("received");
+            let after = crate::time::clock_gettime(ClockId::Realtime).expect("read");
+            assert_eq!((message.length, message.came), (7, 7));
+            assert_eq!(&buffer[..7], b"stamped");
+            assert_eq!(
+                message.from.map(SocketAddr::try_from),
+                Some(Ok(SocketAddr::try_from(
+                    super::getsockname(&sender).expect("its address")
+                )
+                .expect("IP")))
+            );
+            let time = message.time.expect("stamped");
+            assert!(
+                before <= time && time <= after,
+                "{before:?} {time:?} {after:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_socket_not_asked_for_the_moment_says_none_and_a_cut_datagram_is_said() {
+        let receiver = super::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        super::bind(&receiver, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let at = super::getsockname(&receiver).expect("its address");
+        let sender = super::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        let datagram = b"longer than the eight bytes the buffer takes";
+        super::sendto(&sender, datagram, &at).expect("sent");
+        let mut buffer = [0_u8; 8];
+        let message = super::recvmsg(&receiver, &mut buffer, RecvFlags::TRUNC).expect("received");
+        assert_eq!(
+            (message.length, message.came, message.time),
+            (8, datagram.len(), None)
+        );
+        assert_eq!(&buffer, b"longer t");
+        // Asked, then no longer: none again.
+        sockopt::set_socket_timestampns(&receiver, true).expect("asked");
+        sockopt::set_socket_timestampns(&receiver, false).expect("unasked");
+        super::sendto(&sender, b"x", &at).expect("sent");
+        assert_eq!(
+            super::recvmsg(&receiver, &mut buffer, RecvFlags::empty()).map(|got| got.time),
+            Ok(None)
+        );
+        assert_eq!(
+            super::recvmsg(&receiver, &mut buffer, RecvFlags::DONTWAIT).map(|got| got.length),
+            Err(Errno::AGAIN)
+        );
+    }
+
+    #[test]
+    fn records_of_a_sequenced_socket_are_sent_and_received_whole() {
+        // The time service's steerer is asked over such a socket: a
+        // listener, a connection accepted, each record received as one,
+        // one longer than the buffer said cut, and its peer known.
+        let name = format!("atomos-syscall-records-{}", std::process::id());
+        let address = SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short");
+        let listener =
+            super::socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("made");
+        super::bind(&listener, &address).expect("bound");
+        super::listen(&listener, 1).expect("listening");
+        let client = super::socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("made");
+        super::connect(&client, &address).expect("connected");
+        let accepted = super::accept(&listener).expect("accepted");
+        assert_eq!(super::send(&client, b"first"), Ok(5));
+        assert_eq!(super::send(&client, b"second record"), Ok(13));
+        let mut buffer = [0_u8; 8];
+        assert_eq!(
+            super::recv(&accepted, &mut buffer, RecvFlags::TRUNC),
+            Ok((5, 5))
+        );
+        assert_eq!(&buffer[..5], b"first");
+        let received: Received =
+            super::recvmsg(&accepted, &mut buffer, RecvFlags::TRUNC).expect("received");
+        assert_eq!((received.length, received.came), (8, 13));
+        assert_eq!(
+            sockopt::socket_peercred(&accepted).map(|peer| peer.uid),
+            Ok(crate::process::geteuid())
+        );
+        // A peer gone is an error, not a signal. Shut down, not only
+        // closed: a child another test forks in this process holds a copy
+        // of every descriptor until it execs, and a copy would keep the
+        // peer alive; shutting down acts on the socket itself.
+        super::shutdown(&accepted, Shutdown::Both).expect("shut down");
+        drop(accepted);
+        assert_eq!(
+            super::send(&client, b"late"),
+            Err(Errno::from_raw_os_error(libc::EPIPE))
+        );
+    }
+
+    #[test]
+    fn a_listener_shut_ends_an_accept_and_a_stream_shut_for_writing_ends_its_peer_s_reading() {
+        // A listener of each kind the time service and its tests use, an
+        // accept on another thread: shut for reading, the accept ends with
+        // `EINVAL`, whether it was already waiting or came after.
+        let name = format!("atomos-syscall-shut-{}", std::process::id());
+        let unix = SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short");
+        let sequenced =
+            super::socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("made");
+        super::bind(&sequenced, &unix).expect("bound");
+        let streamed = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        super::bind(&streamed, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        for (listener, how) in [(&sequenced, Shutdown::Read), (&streamed, Shutdown::Both)] {
+            super::listen(listener, 1).expect("listening");
+            std::thread::scope(|scope| {
+                let accepting = scope.spawn(|| super::accept(listener).map(drop));
+                super::shutdown(listener, how).expect("shut");
+                assert_eq!(accepting.join().expect("ended"), Err(Errno::INVAL));
+            });
+        }
+        // A connection shut for writing: its peer reads the end, and may
+        // still write back.
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        super::shutdown(&ours, Shutdown::Write).expect("shut");
+        let mut buffer = [0_u8; 4];
+        assert_eq!(
+            super::recv(&theirs, &mut buffer, RecvFlags::empty()),
+            Ok((0, 0))
+        );
+        assert_eq!(super::send(&theirs, b"back"), Ok(4));
+        assert_eq!(
+            super::recv(&ours, &mut buffer, RecvFlags::empty()),
+            Ok((4, 4))
+        );
+        // A socket neither connected nor listening has nothing to shut.
+        let lone = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        assert_eq!(
+            super::shutdown(&lone, Shutdown::Read),
+            Err(Errno::from_raw_os_error(libc::ENOTCONN))
+        );
+    }
+
+    #[test]
+    fn the_moment_is_read_past_other_messages_and_never_past_the_buffer() {
+        let stamp = control_message(libc::SOL_SOCKET, libc::SCM_TIMESTAMPNS, &timespec(17, 42));
+        assert_eq!(
+            super::message::received_at(&stamp),
+            Some(Timespec {
+                tv_sec: 17,
+                tv_nsec: 42
+            })
+        );
+        // Another level's message first, its data not a multiple of eight.
+        let other = control_message(libc::IPPROTO_IP, libc::IP_TTL, &64_i32.to_ne_bytes());
+        assert_eq!(other.len(), 24);
+        let both = [other.clone(), stamp.clone()].concat();
+        assert_eq!(
+            super::message::received_at(&both).map(|time| time.tv_sec),
+            Some(17)
+        );
+        // The socket level's other messages are not the moment.
+        let rights = control_message(libc::SOL_SOCKET, libc::SCM_RIGHTS, &3_i32.to_ne_bytes());
+        assert_eq!(super::message::received_at(&rights), None);
+        // None, a header cut short, a length shorter than its header, one
+        // longer than what is left, a moment's data cut short.
+        assert_eq!(super::message::received_at(&[]), None);
+        assert_eq!(super::message::received_at(&stamp[..10]), None);
+        let mut short = stamp.clone();
+        short[..8].copy_from_slice(&8_usize.to_ne_bytes());
+        assert_eq!(super::message::received_at(&short), None);
+        assert_eq!(super::message::received_at(&stamp[..31]), None);
+        let mut cut = stamp.clone();
+        cut[..8].copy_from_slice(&24_usize.to_ne_bytes());
+        assert_eq!(super::message::received_at(&cut[..24]), None);
+        // A last message whose padding the buffer does not hold ends it.
+        assert_eq!(super::message::received_at(&other[..20]), None);
+        let mut unpadded = other.clone();
+        unpadded[..8].copy_from_slice(&20_usize.to_ne_bytes());
+        assert_eq!(super::message::received_at(&unpadded[..20]), None);
+    }
+
+    proptest! {
+        #[test]
+        fn any_control_messages_are_read_without_a_panic_and_a_moment_after_them_is_found(
+            noise in proptest::collection::vec(any::<u8>(), 0..96),
+            seconds in any::<i64>(),
+            nanoseconds in 0_i64..1_000_000_000,
+        ) {
+            let _ = super::message::received_at(&noise);
+            let level = control_message(libc::IPPROTO_IPV6, libc::IPV6_HOPLIMIT, &noise);
+            let stamp = control_message(
+                libc::SOL_SOCKET,
+                libc::SCM_TIMESTAMPNS,
+                &timespec(seconds, nanoseconds),
+            );
+            prop_assert_eq!(
+                super::message::received_at(&[level, stamp].concat()),
+                Some(Timespec { tv_sec: seconds, tv_nsec: nanoseconds })
+            );
+        }
+    }
 
     #[test]
     fn a_socket_whose_reading_is_shut_reads_what_was_sent_and_refuses_more() {
@@ -575,6 +859,16 @@ mod tests {
         assert_eq!(RecvFlags::DONTWAIT.bits(), net::MSG_DONTWAIT);
         assert_eq!(RecvFlags::TRUNC.bits(), net::MSG_TRUNC);
         assert_eq!(RecvFlags::PEEK.bits(), net::MSG_PEEK);
+        assert_eq!(libc::SO_TIMESTAMPNS.cast_unsigned(), net::SO_TIMESTAMPNS);
+        for (ours, theirs) in [
+            (Shutdown::Read, net::SHUT_RD),
+            (Shutdown::Write, net::SHUT_WR),
+            (Shutdown::Both, net::SHUT_RDWR),
+        ] {
+            assert_eq!(ours.raw().cast_unsigned(), theirs);
+        }
+        assert_eq!(libc::SCM_TIMESTAMPNS.cast_unsigned(), net::SCM_TIMESTAMPNS);
+        assert_eq!(std::mem::size_of::<libc::cmsghdr>(), 16);
         assert_eq!(libc::SOCK_NONBLOCK.cast_unsigned(), kernel::O_NONBLOCK);
         assert_eq!(ipproto::RAW.as_raw(), net::IPPROTO_RAW as u32);
         assert_eq!(

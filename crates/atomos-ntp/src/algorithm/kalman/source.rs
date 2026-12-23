@@ -1,0 +1,1092 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Follows ntp-proto 1.9.0's src/algorithm/kalman/source.rs by the ntpd-rs
+// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0
+// OR MIT (ATTRIBUTION.md).
+
+//! One source's filter: a Kalman filter over its offset and frequency,
+//! started from the mean of its first eight measurements, its noise
+//! estimated from the round trips (a server) or fixed (the hypervisor's
+//! clock), with the poll interval and the wander estimate it adapts.
+//!
+//! The filter and its constants are upstream's, as the paper behind them
+//! sets them out (ntpd-rs's `docs/algorithm`); what atomos changed is that
+//! no source here is periodic -- PPS is not taken -- and that a snapshot
+//! carries whose clock the source reads, which the selection counts.
+
+use std::fmt::Debug;
+
+use super::matrix::{Matrix, Vector};
+use super::{
+    AlgorithmConfiguration, KalmanControllerMessage, KalmanSourceMessage, SourceSnapshot, sqr,
+};
+use crate::algorithm::ObservableSourceTimedata;
+use crate::configuration::{Origin, SourceConfiguration};
+use crate::source::Measurement;
+use crate::time::{NtpDuration, NtpTimestamp, PollInterval, PollIntervalLimits};
+
+/// The state of a filter: its estimate of the offset and the frequency,
+/// their covariance, and the moment they are of.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct KalmanState {
+    /// Offset in seconds, frequency in seconds per second.
+    pub(super) state: Vector<2>,
+    /// Their covariance.
+    pub(super) uncertainty: Matrix<2, 2>,
+    /// The moment the estimate is of.
+    pub(super) time: NtpTimestamp,
+}
+
+/// How a measurement fitted the estimate.
+pub(super) struct MeasurementStatistics {
+    /// The probability of a measurement at least as far from the
+    /// prediction.
+    pub(super) observe_probability: f64,
+    /// How much the measurement moved the estimate, nought to one.
+    pub(super) weight: f64,
+}
+
+impl KalmanState {
+    /// The estimate moved on to `time`, the uncertainty grown by `wander`
+    /// meanwhile; unchanged for a time before its own.
+    #[must_use]
+    pub(super) fn progress_time(&self, time: NtpTimestamp, wander: f64) -> Self {
+        if time.is_before(self.time) {
+            return *self;
+        }
+        let elapsed = (time - self.time).to_seconds();
+        let update = Matrix::new([[1.0, elapsed], [0.0, 1.0]]);
+        let process_noise = Matrix::new([
+            [
+                wander * elapsed * elapsed * elapsed / 3.,
+                wander * elapsed * elapsed / 2.,
+            ],
+            [wander * elapsed * elapsed / 2., wander * elapsed],
+        ]);
+        Self {
+            state: update * self.state,
+            uncertainty: update * self.uncertainty * update.transpose() + process_noise,
+            time,
+        }
+    }
+
+    /// The estimate corrected by `value`, measured through `measurement`
+    /// with `noise`, and how it fitted.
+    #[must_use]
+    pub(super) fn absorb_measurement(
+        &self,
+        measurement: Matrix<1, 2>,
+        value: Vector<1>,
+        noise: Matrix<1, 1>,
+    ) -> (Self, MeasurementStatistics) {
+        let prediction = measurement * self.state;
+        let difference = value - prediction;
+        let difference_covariance =
+            measurement * self.uncertainty * measurement.transpose() + noise;
+        let update_strength =
+            self.uncertainty * measurement.transpose() * difference_covariance.inverse();
+        let observe_probability =
+            chi_1(difference.inner(difference_covariance.inverse() * difference));
+        let weight = 1.0 - noise.determinant() / difference_covariance.determinant();
+        (
+            Self {
+                state: self.state + update_strength * difference,
+                uncertainty: ((Matrix::unit() - update_strength * measurement) * self.uncertainty)
+                    .symmetrise(),
+                time: self.time,
+            },
+            MeasurementStatistics {
+                observe_probability,
+                weight,
+            },
+        )
+    }
+
+    /// The estimate merged with another of the same moment, each weighted
+    /// by the other's uncertainty.
+    #[must_use]
+    pub(super) fn merge(&self, other: &Self) -> Self {
+        let mixer = (self.uncertainty + other.uncertainty).inverse();
+        Self {
+            state: self.state + self.uncertainty * mixer * (other.state - self.state),
+            uncertainty: self.uncertainty * mixer * other.uncertainty,
+            time: self.time,
+        }
+    }
+
+    /// The estimate with the server's own uncertainty, `dispersion`
+    /// seconds, added to its offset's.
+    #[must_use]
+    pub(super) fn add_server_dispersion(&self, dispersion: f64) -> Self {
+        Self {
+            state: self.state,
+            uncertainty: self.uncertainty + Matrix::new([[sqr(dispersion), 0.0], [0.0, 0.0]]),
+            time: self.time,
+        }
+    }
+
+    /// The offset, in seconds.
+    pub(super) const fn offset(&self) -> f64 {
+        self.state.ventry(0)
+    }
+
+    /// The offset's variance.
+    pub(super) const fn offset_variance(&self) -> f64 {
+        self.uncertainty.entry(0, 0)
+    }
+
+    /// The frequency, in seconds per second.
+    pub(super) const fn frequency(&self) -> f64 {
+        self.state.ventry(1)
+    }
+
+    /// The frequency's variance.
+    pub(super) const fn frequency_variance(&self) -> f64 {
+        self.uncertainty.entry(1, 1)
+    }
+
+    /// The estimate after the clock was stepped by `steer` seconds.
+    #[must_use]
+    pub(super) fn process_offset_steering(&self, steer: f64) -> Self {
+        Self {
+            state: self.state - Vector::new_vector([steer, 0.0]),
+            uncertainty: self.uncertainty,
+            time: self.time + NtpDuration::from_seconds(steer),
+        }
+    }
+
+    /// The estimate after the clock's frequency was changed by `steer` at
+    /// `time`.
+    #[must_use]
+    pub(super) fn process_frequency_steering(
+        &self,
+        time: NtpTimestamp,
+        steer: f64,
+        wander: f64,
+    ) -> Self {
+        let mut result = self.progress_time(time, wander);
+        result.state = result.state - Vector::new_vector([0.0, steer]);
+        result
+    }
+}
+
+/// The last eight values of something, for their mean and variance.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct AveragingBuffer {
+    /// The values, a ring.
+    data: [f64; 8],
+    /// Where the next goes.
+    next: usize,
+}
+
+/// The frequency uncertainty a snapshot of a filter still starting up is
+/// given: none at all, in effect.
+const INITIALISATION_FREQUENCY_UNCERTAINTY: f64 = 100.0;
+
+/// The upper tail of the chi-squared distribution of one degree of freedom
+/// at `chi`, by Abramowitz and Stegun's 7.1.26 for the error function.
+fn chi_1(chi: f64) -> f64 {
+    const P: f64 = 0.327_591_1;
+    const A1: f64 = 0.254_829_592;
+    const A2: f64 = -0.284_496_736;
+    const A3: f64 = 1.421_413_741;
+    const A4: f64 = -1.453_152_027;
+    const A5: f64 = 1.061_405_429;
+
+    let x = (chi / 2.).sqrt();
+    let t = 1. / (1. + P * x);
+    (A1 * t + A2 * t * t + A3 * t * t * t + A4 * t * t * t * t + A5 * t * t * t * t * t)
+        * (-(x * x)).exp()
+}
+
+impl AveragingBuffer {
+    /// The mean.
+    fn mean(&self) -> f64 {
+        self.data.iter().sum::<f64>() / 8.0
+    }
+
+    /// The sample variance.
+    fn variance(&self) -> f64 {
+        let mean = self.mean();
+        self.data.iter().map(|value| sqr(value - mean)).sum::<f64>() / 7.0
+    }
+
+    /// `value` kept, the oldest given up.
+    fn update(&mut self, value: f64) {
+        self.data[self.next] = value;
+        self.next = (self.next + 1) % self.data.len();
+    }
+}
+
+/// How noisy a source's measurements are.
+pub(crate) trait MeasurementNoiseEstimator {
+    /// What a measurement's round trip is: a length for a server, nothing
+    /// for a clock read directly.
+    type MeasurementDelay;
+
+    /// A measurement's round trip taken in.
+    fn update(&mut self, delay: Self::MeasurementDelay);
+    /// The variance of a measurement's offset.
+    fn noise_estimate(&self) -> f64;
+    /// Whether the round trip is so long that the measurement is passed
+    /// over.
+    fn is_outlier(&self, delay: Self::MeasurementDelay, threshold: f64) -> bool;
+    /// The round trip as the filter takes it.
+    fn preprocess(&self, delay: Self::MeasurementDelay) -> Self::MeasurementDelay;
+    /// The estimator a filter starting again starts with.
+    fn reset(&self) -> Self;
+    /// The longest round trip of the first `samples`.
+    fn max_roundtrip(&self, samples: usize) -> f64;
+    /// The mean round trip.
+    fn delay_mean(&self) -> f64;
+}
+
+impl MeasurementNoiseEstimator for AveragingBuffer {
+    type MeasurementDelay = NtpDuration;
+
+    fn update(&mut self, delay: NtpDuration) {
+        self.update(delay.to_seconds());
+    }
+
+    fn noise_estimate(&self) -> f64 {
+        self.variance() / 4.
+    }
+
+    fn is_outlier(&self, delay: NtpDuration, threshold: f64) -> bool {
+        (delay.to_seconds() - self.mean()) > threshold * self.variance().sqrt()
+    }
+
+    fn preprocess(&self, delay: NtpDuration) -> NtpDuration {
+        delay.max(MIN_DELAY)
+    }
+
+    fn reset(&self) -> Self {
+        Self::default()
+    }
+
+    fn max_roundtrip(&self, samples: usize) -> f64 {
+        self.data[..samples.min(8)]
+            .iter()
+            .copied()
+            .fold(0.0, f64::max)
+    }
+
+    fn delay_mean(&self) -> f64 {
+        self.mean()
+    }
+}
+
+/// The noise of a clock read directly, the hypervisor's: fixed, as its
+/// driver's precision and accuracy say.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FixedMeasurementNoise {
+    /// The variance of a reading.
+    pub(super) precision: f64,
+    /// How far a reading may be off, in seconds.
+    pub(super) accuracy: f64,
+}
+
+impl MeasurementNoiseEstimator for FixedMeasurementNoise {
+    type MeasurementDelay = ();
+
+    fn update(&mut self, (): ()) {}
+
+    fn noise_estimate(&self) -> f64 {
+        self.precision
+    }
+
+    fn is_outlier(&self, (): (), _threshold: f64) -> bool {
+        false
+    }
+
+    fn preprocess(&self, (): ()) {}
+
+    fn reset(&self) -> Self {
+        *self
+    }
+
+    fn max_roundtrip(&self, _samples: usize) -> f64 {
+        1.0f64.max(self.accuracy)
+    }
+
+    fn delay_mean(&self) -> f64 {
+        4.0 * self.accuracy
+    }
+}
+
+/// A filter's first eight measurements, averaged before the Kalman filter
+/// starts from them.
+#[derive(Debug, Clone)]
+struct InitialSourceFilter<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D>> {
+    /// The noise estimator.
+    noise_estimator: N,
+    /// The offsets so far.
+    initial_offset: AveragingBuffer,
+    /// The last measurement.
+    last_measurement: Option<Measurement<D>>,
+    /// How many there have been.
+    samples: usize,
+}
+
+impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D>>
+    InitialSourceFilter<D, N>
+{
+    /// A filter of no measurement yet.
+    fn new(noise_estimator: N) -> Self {
+        Self {
+            noise_estimator,
+            initial_offset: AveragingBuffer::default(),
+            last_measurement: None,
+            samples: 0,
+        }
+    }
+
+    /// `measurement` taken in.
+    fn update(&mut self, measurement: Measurement<D>) {
+        self.noise_estimator.update(measurement.delay);
+        self.initial_offset.update(measurement.offset.to_seconds());
+        self.samples += 1;
+        self.last_measurement = Some(measurement);
+    }
+
+    /// The offsets after the clock was stepped by `steer` seconds.
+    fn process_offset_steering(&mut self, steer: f64) {
+        for sample in &mut self.initial_offset.data {
+            *sample -= steer;
+        }
+    }
+}
+
+/// A filter past its start: the Kalman filter itself.
+#[derive(Debug, Clone)]
+struct SourceFilter<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D>> {
+    /// The estimate.
+    state: KalmanState,
+    /// The clock's wander, the variance its frequency gains a second.
+    clock_wander: f64,
+    /// The noise estimator.
+    noise_estimator: N,
+    /// The measurements' count towards a change of the wander estimate.
+    precision_score: i32,
+    /// Their count towards a change of the poll interval.
+    poll_score: i32,
+    /// The poll interval the filter wants.
+    desired_poll_interval: PollInterval,
+    /// The last measurement taken.
+    last_measurement: Measurement<D>,
+    /// Whether the last measurement was passed over as an outlier, so
+    /// that two in a row are not.
+    previous_was_outlier: bool,
+    /// When the filter last took a measurement.
+    last_iteration: NtpTimestamp,
+}
+
+impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D>> SourceFilter<D, N> {
+    /// `measurement` absorbed, with the probability and weight it had and
+    /// how long since the last one it came, in seconds.
+    fn absorb_measurement(&mut self, measurement: Measurement<D>) -> (f64, f64, f64) {
+        let measurement_interval =
+            (measurement.localtime - self.last_measurement.localtime).to_seconds();
+        let (state, statistics) = self.state.absorb_measurement(
+            Matrix::new([[1., 0.]]),
+            Vector::new_vector([measurement.offset.to_seconds()]),
+            Matrix::new([[self.noise_estimator.noise_estimate()]]),
+        );
+        self.state = state;
+        self.last_measurement = measurement;
+        (
+            statistics.observe_probability,
+            statistics.weight,
+            measurement_interval,
+        )
+    }
+
+    /// The poll interval adapted to how much measurements still teach.
+    fn update_desired_poll(
+        &mut self,
+        source: SourceConfiguration,
+        algorithm: &AlgorithmConfiguration,
+        probability: f64,
+        weight: f64,
+        measurement_interval: f64,
+    ) {
+        let reference = self.desired_poll_interval.as_duration().to_seconds();
+        if weight < algorithm.poll_interval_low_weight && measurement_interval / reference > 0.75 {
+            self.poll_score -= 1;
+        } else if weight > algorithm.poll_interval_high_weight
+            && measurement_interval / reference < 1.4
+        {
+            self.poll_score += 1;
+        } else {
+            self.poll_score -= self.poll_score.signum();
+        }
+        if probability <= algorithm.poll_interval_step_threshold {
+            self.desired_poll_interval = source.poll_interval_limits.min;
+            self.poll_score = 0;
+        } else if self.poll_score <= -algorithm.poll_interval_hysteresis {
+            self.desired_poll_interval =
+                self.desired_poll_interval.inc(source.poll_interval_limits);
+            self.poll_score = 0;
+        } else if self.poll_score >= algorithm.poll_interval_hysteresis {
+            self.desired_poll_interval =
+                self.desired_poll_interval.dec(source.poll_interval_limits);
+            self.poll_score = 0;
+        }
+    }
+
+    /// The wander estimate adapted to how well measurements fit.
+    fn update_wander_estimate(
+        &mut self,
+        algorithm: &AlgorithmConfiguration,
+        probability: f64,
+        weight: f64,
+    ) {
+        if 1. - probability < algorithm.precision_low_probability
+            && weight > algorithm.precision_minimum_weight
+        {
+            self.precision_score -= 1;
+        } else if 1. - probability > algorithm.precision_high_probability {
+            self.precision_score += 1;
+        } else {
+            self.precision_score -= self.precision_score.signum();
+        }
+        if self.precision_score <= -algorithm.precision_hysteresis {
+            self.clock_wander /= 4.0;
+            self.precision_score = 0;
+        } else if self.precision_score >= algorithm.precision_hysteresis {
+            self.clock_wander *= 4.0;
+            self.precision_score = 0;
+        }
+    }
+
+    /// `measurement` taken in; whether it was.
+    fn update(
+        &mut self,
+        source: SourceConfiguration,
+        algorithm: &AlgorithmConfiguration,
+        measurement: Measurement<D>,
+    ) -> bool {
+        // What the server says of itself is current whatever the filter
+        // makes of the measurement.
+        self.last_measurement.root_delay = measurement.root_delay;
+        self.last_measurement.root_dispersion = measurement.root_dispersion;
+        self.last_measurement.stratum = measurement.stratum;
+        self.last_measurement.leap = measurement.leap;
+        if measurement.localtime.is_before(self.state.time) {
+            return false;
+        }
+        self.last_iteration = measurement.localtime;
+        if !self.previous_was_outlier
+            && self
+                .noise_estimator
+                .is_outlier(measurement.delay, algorithm.delay_outlier_threshold)
+        {
+            self.previous_was_outlier = true;
+            return false;
+        }
+        self.previous_was_outlier = false;
+        self.state = self
+            .state
+            .progress_time(measurement.localtime, self.clock_wander);
+        self.noise_estimator.update(measurement.delay);
+        let (probability, weight, interval) = self.absorb_measurement(measurement);
+        self.update_wander_estimate(algorithm, probability, weight);
+        self.update_desired_poll(source, algorithm, probability, weight, interval);
+        true
+    }
+
+    /// The filter after the clock was stepped by `steer` seconds.
+    fn process_offset_steering(&mut self, steer: f64) {
+        self.state = self.state.process_offset_steering(steer);
+        self.last_measurement.offset -= NtpDuration::from_seconds(steer);
+        self.last_measurement.localtime += NtpDuration::from_seconds(steer);
+    }
+
+    /// The filter after the clock's frequency changed by `steer` at `time`.
+    fn process_frequency_steering(&mut self, time: NtpTimestamp, steer: f64) {
+        self.state = self
+            .state
+            .process_frequency_steering(time, steer, self.clock_wander);
+        self.last_measurement.offset += NtpDuration::from_seconds(
+            steer * (time - self.last_measurement.localtime).to_seconds(),
+        );
+    }
+}
+
+/// A filter, starting up or running.
+#[derive(Debug, Clone)]
+enum SourceState<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone> {
+    /// Its first eight measurements.
+    Initial(InitialSourceFilter<D, N>),
+    /// The Kalman filter.
+    Stable(SourceFilter<D, N>),
+}
+
+/// The shortest round trip a measurement is taken to have: 2^-18 s.
+const MIN_DELAY: NtpDuration = NtpDuration::from_exponent(-18);
+
+impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone>
+    SourceState<D, N>
+{
+    /// `measurement` taken in; whether the filter changed.
+    fn update(
+        &mut self,
+        source: SourceConfiguration,
+        algorithm: &AlgorithmConfiguration,
+        mut measurement: Measurement<D>,
+    ) -> bool {
+        match self {
+            Self::Initial(filter) => {
+                measurement.delay = filter.noise_estimator.preprocess(measurement.delay);
+                filter.update(measurement);
+                if filter.samples == 8 {
+                    *self = Self::Stable(SourceFilter {
+                        state: KalmanState {
+                            state: Vector::new_vector([filter.initial_offset.mean(), 0.]),
+                            uncertainty: Matrix::new([
+                                [filter.initial_offset.variance(), 0.],
+                                [0., sqr(algorithm.initial_frequency_uncertainty)],
+                            ]),
+                            time: measurement.localtime,
+                        },
+                        clock_wander: sqr(algorithm.initial_wander),
+                        noise_estimator: filter.noise_estimator.clone(),
+                        precision_score: 0,
+                        poll_score: 0,
+                        desired_poll_interval: source.initial_poll_interval,
+                        last_measurement: measurement,
+                        previous_was_outlier: false,
+                        last_iteration: measurement.localtime,
+                    });
+                }
+                true
+            }
+            Self::Stable(filter) => {
+                measurement.delay = filter.noise_estimator.preprocess(measurement.delay);
+                let localtime_difference =
+                    measurement.localtime - filter.last_measurement.localtime;
+                let monotime_difference = measurement
+                    .monotime
+                    .abs_diff(filter.last_measurement.monotime);
+                if localtime_difference.abs_diff(monotime_difference) > algorithm.meddling_threshold
+                {
+                    // Something else moved the clock: what the filter knew
+                    // is of another clock, and it starts again.
+                    *self = self.restarted();
+                    false
+                } else {
+                    filter.update(source, algorithm, measurement)
+                }
+            }
+        }
+    }
+
+    /// The filter started again: no measurement yet, the noise estimator's
+    /// own start.
+    fn restarted(&self) -> Self {
+        let noise_estimator = match self {
+            Self::Initial(filter) => &filter.noise_estimator,
+            Self::Stable(filter) => &filter.noise_estimator,
+        };
+        Self::Initial(InitialSourceFilter::new(noise_estimator.reset()))
+    }
+
+    /// The filter as the selection sees it; none before a measurement.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "at most eight samples, which a float counts exactly"
+    )]
+    fn snapshot<Index: Copy>(
+        &self,
+        index: Index,
+        origin: Origin,
+        algorithm: &AlgorithmConfiguration,
+    ) -> Option<SourceSnapshot<Index>> {
+        match self {
+            Self::Initial(InitialSourceFilter {
+                noise_estimator,
+                initial_offset,
+                last_measurement: Some(last_measurement),
+                samples,
+            }) => {
+                let max_roundtrip = noise_estimator.max_roundtrip(*samples);
+                Some(SourceSnapshot {
+                    index,
+                    origin,
+                    source_uncertainty: last_measurement.root_dispersion,
+                    source_delay: last_measurement.root_delay,
+                    leap_indicator: last_measurement.leap,
+                    last_update: last_measurement.localtime,
+                    delay: max_roundtrip,
+                    state: KalmanState {
+                        state: Vector::new_vector([
+                            initial_offset.data[..*samples].iter().sum::<f64>() / *samples as f64,
+                            0.0,
+                        ]),
+                        uncertainty: Matrix::new([
+                            [max_roundtrip, 0.0],
+                            [0.0, INITIALISATION_FREQUENCY_UNCERTAINTY],
+                        ]),
+                        time: last_measurement.localtime,
+                    },
+                    wander: algorithm.initial_wander,
+                })
+            }
+            Self::Initial(_) => None,
+            Self::Stable(filter) => Some(SourceSnapshot {
+                index,
+                origin,
+                state: filter.state,
+                wander: filter.clock_wander,
+                delay: filter.noise_estimator.delay_mean(),
+                source_uncertainty: filter.last_measurement.root_dispersion,
+                source_delay: filter.last_measurement.root_delay,
+                leap_indicator: filter.last_measurement.leap,
+                last_update: filter.last_iteration,
+            }),
+        }
+    }
+
+    /// The poll interval the filter wants.
+    const fn desired_poll(&self, limits: PollIntervalLimits) -> PollInterval {
+        match self {
+            Self::Initial(_) => limits.min,
+            Self::Stable(filter) => filter.desired_poll_interval,
+        }
+    }
+}
+
+/// A source's filter, as the controller hands it out and the source holds
+/// it.
+#[derive(Debug, Clone)]
+pub(crate) struct KalmanSourceController<
+    D: Debug + Copy,
+    N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone,
+> {
+    /// The source.
+    index: crate::configuration::SourceId,
+    /// Whose clock it reads.
+    origin: Origin,
+    /// The filter.
+    state: SourceState<D, N>,
+    /// The constants.
+    algorithm: AlgorithmConfiguration,
+    /// How it is asked.
+    source: SourceConfiguration,
+}
+
+/// The filter of a server's source, whose measurements have a round trip.
+pub(crate) type TwoWayKalmanSourceController = KalmanSourceController<NtpDuration, AveragingBuffer>;
+
+/// The filter of a clock read directly, the hypervisor's.
+pub(crate) type OneWayKalmanSourceController = KalmanSourceController<(), FixedMeasurementNoise>;
+
+impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D> + Clone>
+    KalmanSourceController<D, N>
+{
+    /// The filter of `index`, reading `origin`'s clock, with no
+    /// measurement yet.
+    pub(super) fn new(
+        index: crate::configuration::SourceId,
+        origin: Origin,
+        algorithm: AlgorithmConfiguration,
+        source: SourceConfiguration,
+        noise_estimator: N,
+    ) -> Self {
+        Self {
+            index,
+            origin,
+            state: SourceState::Initial(InitialSourceFilter::new(noise_estimator)),
+            algorithm,
+            source,
+        }
+    }
+
+    /// The controller's word to every source taken in: a step or a change
+    /// of the frequency it made.
+    pub(crate) fn handle_message(&mut self, message: &KalmanControllerMessage) {
+        match (message, &mut self.state) {
+            (KalmanControllerMessage::Step { steer }, SourceState::Initial(filter)) => {
+                filter.process_offset_steering(*steer);
+            }
+            (KalmanControllerMessage::Step { steer }, SourceState::Stable(filter)) => {
+                filter.process_offset_steering(*steer);
+            }
+            (KalmanControllerMessage::FrequencyChange { .. }, SourceState::Initial(_)) => {}
+            (
+                KalmanControllerMessage::FrequencyChange { steer, time },
+                SourceState::Stable(filter),
+            ) => {
+                filter.process_frequency_steering(*time, *steer);
+            }
+            (KalmanControllerMessage::Restart, state) => *state = state.restarted(),
+        }
+    }
+
+    /// `measurement` taken in, and what the controller is to learn of it.
+    pub(crate) fn handle_measurement(
+        &mut self,
+        measurement: Measurement<D>,
+    ) -> Option<KalmanSourceMessage> {
+        if self.state.update(self.source, &self.algorithm, measurement) {
+            self.state
+                .snapshot(self.index, self.origin, &self.algorithm)
+                .map(|inner| KalmanSourceMessage { inner })
+        } else {
+            None
+        }
+    }
+
+    /// The poll interval the filter wants.
+    #[must_use]
+    pub(crate) const fn desired_poll_interval(&self) -> PollInterval {
+        self.state.desired_poll(self.source.poll_interval_limits)
+    }
+
+    /// What the filter knows, for the status record.
+    #[must_use]
+    pub(crate) fn observe(&self) -> ObservableSourceTimedata {
+        self.state
+            .snapshot(self.index, self.origin, &self.algorithm)
+            .map_or(
+                ObservableSourceTimedata {
+                    offset: NtpDuration::ZERO,
+                    uncertainty: NtpDuration::MAX,
+                    delay: NtpDuration::MAX,
+                    remote_delay: NtpDuration::MAX,
+                    remote_uncertainty: NtpDuration::MAX,
+                    last_update: NtpTimestamp::default(),
+                },
+                |snapshot| snapshot.observe(),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use proptest::prelude::{prop_assert, proptest};
+
+    use super::KalmanSourceController;
+    use super::{
+        AveragingBuffer, FixedMeasurementNoise, KalmanState, MeasurementNoiseEstimator,
+        SourceState, TwoWayKalmanSourceController, chi_1,
+    };
+    use crate::algorithm::kalman::matrix::{Matrix, Vector};
+    use crate::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
+    use crate::configuration::{Operator, Origin, SourceConfiguration, SourceId};
+    use crate::packet::NtpLeapIndicator;
+    use crate::source::Measurement;
+    use crate::time::{NtpDuration, NtpInstant, NtpTimestamp, PollInterval};
+
+    /// A server's filter, with no measurement yet.
+    fn filter() -> TwoWayKalmanSourceController {
+        KalmanSourceController::new(
+            SourceId(1),
+            Origin::Server(Operator(1)),
+            AlgorithmConfiguration::default(),
+            SourceConfiguration::default(),
+            AveragingBuffer::default(),
+        )
+    }
+
+    /// A measurement `offset` seconds off with a round trip of `delay`,
+    /// `at` seconds after `start` on both clocks.
+    fn measured(start: NtpInstant, at: u32, offset: f64, delay: f64) -> Measurement<NtpDuration> {
+        Measurement {
+            delay: NtpDuration::from_seconds(delay),
+            offset: NtpDuration::from_seconds(offset),
+            localtime: NtpTimestamp::from_seconds_nanoseconds(at, 0),
+            monotime: start + Duration::from_secs(u64::from(at)),
+            stratum: 1,
+            root_delay: NtpDuration::ZERO,
+            root_dispersion: NtpDuration::ZERO,
+            leap: NtpLeapIndicator::NoWarning,
+            precision: -20,
+        }
+    }
+
+    /// The round trips of the first eight measurements: a little apart,
+    /// so that their variance is no nought.
+    fn delay(sample: u32) -> f64 {
+        0.010 + 0.000_1 * f64::from(sample % 4)
+    }
+
+    /// A filter past its first eight measurements of `offset`, sixteen
+    /// seconds apart, and the time of the last.
+    fn started(start: NtpInstant, offset: f64) -> (TwoWayKalmanSourceController, u32) {
+        let mut filter = filter();
+        for sample in 0..8 {
+            assert!(
+                filter
+                    .handle_measurement(measured(start, 16 * sample, offset, delay(sample)))
+                    .is_some()
+            );
+        }
+        assert!(matches!(filter.state, SourceState::Stable(_)));
+        (filter, 16 * 7)
+    }
+
+    #[test]
+    fn the_first_eight_measurements_start_the_filter_from_their_mean() {
+        let start = NtpInstant::now();
+        let mut filter = filter();
+        let limits = SourceConfiguration::default().poll_interval_limits;
+        assert_eq!(filter.observe().uncertainty, NtpDuration::MAX);
+        for sample in 0..7 {
+            let offset = if sample % 2 == 0 { 0.1 } else { 0.2 };
+            let message = filter
+                .handle_measurement(measured(start, 16 * sample, offset, 0.01))
+                .expect("a snapshot from the first");
+            // The mean so far, within the fixed point's resolution.
+            assert!((0.1 - 1e-9..=0.2 + 1e-9).contains(&message.inner.offset()));
+            assert_eq!(filter.desired_poll_interval(), limits.min);
+        }
+        filter.handle_measurement(measured(start, 16 * 7, 0.2, 0.01));
+        let SourceState::Stable(stable) = &filter.state else {
+            panic!("stable after eight");
+        };
+        assert!((stable.state.offset() - 0.15).abs() < 1e-9);
+        assert_eq!(
+            filter.desired_poll_interval(),
+            PollInterval::from_exponent(4)
+        );
+        assert!((filter.observe().offset.to_seconds() - 0.15).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_long_round_trip_is_passed_over_once_and_not_after_a_good_one() {
+        let start = NtpInstant::now();
+        let (mut filter, last) = started(start, 0.0);
+        let long = |at| measured(start, at, 0.0, 1.0);
+        assert!(filter.handle_measurement(long(last + 16)).is_none());
+        // Twice in a row it is taken: the path may have changed.
+        assert!(filter.handle_measurement(long(last + 32)).is_some());
+        // After a good one, a long one is an outlier again; upstream never
+        // forgot the first and took every later one.
+        let (mut filter, last) = started(start, 0.0);
+        assert!(filter.handle_measurement(long(last + 16)).is_none());
+        assert!(
+            filter
+                .handle_measurement(measured(start, last + 32, 0.0, delay(0)))
+                .is_some()
+        );
+        assert!(filter.handle_measurement(long(last + 48)).is_none());
+    }
+
+    #[test]
+    fn a_clock_moved_by_another_starts_the_filter_again() {
+        let start = NtpInstant::now();
+        let (mut filter, last) = started(start, 0.0);
+        let mut moved = measured(start, last + 16, 0.0, delay(0));
+        moved.localtime += NtpDuration::from_seconds(60.0);
+        assert!(filter.handle_measurement(moved).is_none());
+        assert!(matches!(filter.state, SourceState::Initial(_)));
+        assert_eq!(filter.observe().uncertainty, NtpDuration::MAX);
+    }
+
+    #[test]
+    fn a_measurement_from_before_the_estimate_is_not_taken() {
+        let start = NtpInstant::now();
+        let (mut filter, last) = started(start, 0.0);
+        let mut earlier = measured(start, last, 0.0, delay(0));
+        earlier.localtime = NtpTimestamp::from_seconds_nanoseconds(last - 1, 0);
+        earlier.stratum = 2;
+        assert!(filter.handle_measurement(earlier).is_none());
+        let SourceState::Stable(stable) = &filter.state else {
+            panic!("still stable");
+        };
+        // What the server says of itself is current all the same.
+        assert_eq!(stable.last_measurement.stratum, 2);
+    }
+
+    #[test]
+    fn steps_and_frequency_changes_move_the_estimates_with_the_clock() {
+        let start = NtpInstant::now();
+        let mut filter = filter();
+        filter.handle_measurement(measured(start, 0, 0.5, 0.01));
+        filter.handle_message(&KalmanControllerMessage::Step { steer: 0.5 });
+        filter.handle_message(&KalmanControllerMessage::FrequencyChange {
+            steer: 1e-5,
+            time: NtpTimestamp::default(),
+        });
+        assert!(filter.observe().offset.to_seconds().abs() < 1e-6);
+
+        let (mut filter, last) = started(start, 2.0);
+        filter.handle_message(&KalmanControllerMessage::Step { steer: 2.0 });
+        assert!(filter.observe().offset.to_seconds().abs() < 1e-6);
+        let time = NtpTimestamp::from_seconds_nanoseconds(last, 0);
+        filter.handle_message(&KalmanControllerMessage::FrequencyChange { steer: 1e-5, time });
+        let SourceState::Stable(stable) = &filter.state else {
+            panic!("still stable");
+        };
+        assert!((stable.state.frequency() + 1e-5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn measurements_that_teach_little_lengthen_the_poll_and_a_jump_shortens_it() {
+        let start = NtpInstant::now();
+        let (mut filter, mut last) = started(start, 0.0);
+        let first = filter.desired_poll_interval();
+        for sample in 0..400 {
+            let interval = u32::try_from(
+                filter
+                    .desired_poll_interval()
+                    .as_system_duration()
+                    .as_secs(),
+            )
+            .expect("an interval of seconds");
+            last += interval;
+            filter.handle_measurement(measured(start, last, 0.0, delay(sample)));
+        }
+        assert!(
+            filter.desired_poll_interval() > first,
+            "{:?}",
+            filter.desired_poll_interval()
+        );
+        // A measurement far from every estimate: back to the shortest.
+        last += 16;
+        filter.handle_measurement(measured(start, last, 0.2, delay(0)));
+        assert_eq!(
+            filter.desired_poll_interval(),
+            SourceConfiguration::default().poll_interval_limits.min
+        );
+    }
+
+    #[test]
+    fn the_poll_and_wander_scores_move_by_their_hysteresis() {
+        let start = NtpInstant::now();
+        let (mut filter, _) = started(start, 0.0);
+        let algorithm = AlgorithmConfiguration::default();
+        let source = SourceConfiguration::default();
+        let SourceState::Stable(stable) = &mut filter.state else {
+            panic!("stable");
+        };
+        let wander = stable.clock_wander;
+        // Measurements that fit and weigh lower the wander estimate...
+        for _ in 0..16 {
+            stable.update_wander_estimate(&algorithm, 0.9, 0.5);
+        }
+        assert!((stable.clock_wander - wander / 4.0).abs() < f64::EPSILON * wander);
+        // ...ones that do not, raise it...
+        for _ in 0..16 {
+            stable.update_wander_estimate(&algorithm, 0.1, 0.5);
+        }
+        assert!((stable.clock_wander - wander).abs() < f64::EPSILON * wander);
+        // ...and ones in between let the score fall back to nought.
+        stable.update_wander_estimate(&algorithm, 0.1, 0.5);
+        stable.update_wander_estimate(&algorithm, 0.5, 0.0);
+        assert_eq!(stable.precision_score, 0);
+
+        // Heavy measurements at the interval shorten the poll.
+        stable.desired_poll_interval = PollInterval::from_exponent(6);
+        for _ in 0..16 {
+            stable.update_desired_poll(source, &algorithm, 0.5, 0.9, 64.0);
+        }
+        assert_eq!(stable.desired_poll_interval, PollInterval::from_exponent(5));
+        stable.update_desired_poll(source, &algorithm, 0.5, 0.9, 32.0);
+        stable.update_desired_poll(source, &algorithm, 0.5, 0.5, 32.0);
+        assert_eq!(stable.poll_score, 0);
+    }
+
+    #[test]
+    fn the_noise_estimators_say_what_they_hold() {
+        let mut buffer = AveragingBuffer::default();
+        for value in [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0] {
+            MeasurementNoiseEstimator::update(&mut buffer, NtpDuration::from_seconds(value));
+        }
+        assert!((buffer.delay_mean() - 4.5).abs() < 1e-6);
+        assert!((buffer.noise_estimate() - 6.0 / 4.0).abs() < 1e-6);
+        assert!((buffer.max_roundtrip(3) - 3.0).abs() < 1e-6);
+        assert!((buffer.max_roundtrip(20) - 8.0).abs() < 1e-6);
+        assert!(buffer.is_outlier(NtpDuration::from_seconds(30.0), 5.0));
+        assert!(!buffer.is_outlier(NtpDuration::from_seconds(5.0), 5.0));
+        assert_eq!(
+            buffer.preprocess(NtpDuration::ZERO),
+            NtpDuration::from_exponent(-18)
+        );
+        assert_eq!(buffer.reset().data, [0.0; 8]);
+
+        let mut fixed = FixedMeasurementNoise {
+            precision: 1e-12,
+            accuracy: 2.0,
+        };
+        fixed.update(());
+        fixed.preprocess(());
+        assert!((fixed.noise_estimate() - 1e-12).abs() < f64::EPSILON);
+        assert!(!fixed.is_outlier((), 0.0));
+        assert!((fixed.max_roundtrip(8) - 2.0).abs() < f64::EPSILON);
+        assert!((fixed.delay_mean() - 8.0).abs() < f64::EPSILON);
+        assert!((fixed.reset().accuracy - 2.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn the_chi_squared_tail_falls_from_one_to_nought() {
+        assert!((chi_1(0.0) - 1.0).abs() < 1e-6);
+        // The tail at one degree of freedom's 95th percentile.
+        assert!((chi_1(3.841) - 0.05).abs() < 1e-3);
+        assert!(chi_1(100.0) < 1e-20);
+    }
+
+    #[test]
+    fn an_estimate_is_not_moved_back_in_time() {
+        let state = KalmanState {
+            state: Vector::new_vector([1.0, 1e-6]),
+            uncertainty: Matrix::new([[1e-6, 0.0], [0.0, 1e-12]]),
+            time: NtpTimestamp::from_seconds_nanoseconds(100, 0),
+        };
+        let earlier = NtpTimestamp::from_seconds_nanoseconds(50, 0);
+        assert_eq!(state.progress_time(earlier, 1e-8), state);
+        let moved = state.progress_time(NtpTimestamp::from_seconds_nanoseconds(110, 0), 0.0);
+        assert!((moved.offset() - (1.0 + 1e-5)).abs() < 1e-12);
+    }
+
+    proptest! {
+        #[test]
+        fn uncertainty_is_never_negative_and_grows_without_measurements(
+            variance in 0.0..1.0f64,
+            frequency_variance in 0.0..1e-6f64,
+            wander in 0.0..1e-6f64,
+            elapsed in 0u32..100_000,
+            measured in -1.0..1.0f64,
+            noise in 1e-12..1.0f64,
+        ) {
+            let state = KalmanState {
+                state: Vector::new_vector([0.0, 0.0]),
+                uncertainty: Matrix::new([[variance, 0.0], [0.0, frequency_variance]]),
+                time: NtpTimestamp::default(),
+            };
+            let later = state.progress_time(NtpTimestamp::from_seconds_nanoseconds(elapsed, 0), wander);
+            prop_assert!(later.offset_variance() >= state.offset_variance());
+            prop_assert!(later.frequency_variance() >= state.frequency_variance());
+            let (absorbed, statistics) = later.absorb_measurement(
+                Matrix::new([[1.0, 0.0]]),
+                Vector::new_vector([measured]),
+                Matrix::new([[noise]]),
+            );
+            prop_assert!(absorbed.offset_variance() >= 0.0);
+            prop_assert!(absorbed.frequency_variance() >= 0.0);
+            prop_assert!(absorbed.offset_variance() <= later.offset_variance() + 1e-15);
+            prop_assert!((0.0..=1.0).contains(&statistics.weight));
+            prop_assert!((0.0..=1.0 + 1e-9).contains(&statistics.observe_probability));
+        }
+    }
+
+    #[test]
+    fn a_step_in_doubt_starts_the_filter_again_whatever_it_had() {
+        let start = NtpInstant::now();
+        let (mut stable, _) = started(start, 2.0);
+        stable.handle_message(&KalmanControllerMessage::Restart);
+        assert!(matches!(stable.state, SourceState::Initial(_)));
+        assert_eq!(stable.observe().uncertainty, NtpDuration::MAX);
+        let mut starting = filter();
+        starting.handle_measurement(measured(start, 0, 0.5, 0.01));
+        starting.handle_message(&KalmanControllerMessage::Restart);
+        let SourceState::Initial(initial) = &starting.state else {
+            panic!("starting still");
+        };
+        assert_eq!(initial.samples, 0);
+        assert!(initial.last_measurement.is_none());
+    }
+}

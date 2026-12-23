@@ -28,7 +28,9 @@ fn a_service_that_runs_once_and_ends_is_measured_and_not_claimed_running() {
 
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
-    // chrony and smartd on every machine, the keyring where the vault opens
+    // The clock's keeper and smartd on every machine -- chrony where the
+    // machine serves time, the time service's three units elsewhere
+    // (decision 0207) --, the keyring where the vault opens
     // at boot, NetworkManager where there are networks, Unbound where one is
     // served, and Kea and the service naming its leases where one is handed
     // addresses, and the fetcher of the DNS threat feeds and its loader where
@@ -46,10 +48,6 @@ fn every_daemon_is_measured_where_it_runs() {
             })
             .collect()
     };
-    assert_eq!(
-        confined("", ""),
-        ["chrony.service", "smartmontools.service"]
-    );
     assert_eq!(
         confined(HOME, COHERENT),
         [
@@ -101,8 +99,11 @@ fn every_daemon_is_measured_where_it_runs() {
             "networks:\n  - name: lan\n    internet: none\n",
             "networks:\n  - network: lan\n"
         ),
+        // No wait for a clock nothing can set (decision 0207): no server
+        // it reaches, no hypervisor's clock.
         [
-            "chrony.service",
+            "atomos-time-steer.service",
+            "atomos-time.service",
             "smartmontools.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
@@ -136,6 +137,79 @@ fn every_daemon_is_measured_where_it_runs() {
             .any(|expectation| expectation.id == "hardening:running/unbound.service"),
         "and running"
     );
+}
+
+#[test]
+fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
+    // Decision 0207, where the time service keeps the clock: each of its
+    // units under its ceiling, and running -- but the steerer, which
+    // starts once a boot by its socket: stopped, nothing starts it again,
+    // and whether it runs is `time:steerer_alone`'s. The wait for the
+    // clock where anything can set it (a virtual machine reads its
+    // hypervisor's): on a real machine that reaches no server, none.
+    let confined = |blocks: &str, source: &str| -> Vec<String> {
+        claims_on(blocks, source)
+            .into_iter()
+            .filter_map(|expectation| {
+                expectation
+                    .id
+                    .strip_prefix("hardening:confined/")
+                    .map(str::to_owned)
+            })
+            .collect()
+    };
+    assert_eq!(
+        confined("", ""),
+        [
+            "atomos-time-steer.service",
+            "atomos-time.service",
+            "smartmontools.service"
+        ]
+    );
+    assert_eq!(
+        confined("", "target: vm\n"),
+        [
+            "atomos-time-steer.service",
+            "atomos-time.service",
+            "atomos-time-wait.service",
+            "smartmontools.service"
+        ]
+    );
+    let minimal = claims("target: vm\n");
+    let running_on = |unit: &str| {
+        minimal
+            .iter()
+            .any(|expectation| expectation.id == format!("hardening:running/{unit}"))
+    };
+    assert!(running_on("atomos-time.service"));
+    assert!(running_on("atomos-time-wait.service"));
+    assert!(!running_on("atomos-time-steer.service"));
+    let ceiling = |unit: &str| {
+        let Some(Check::CommandSucceeds { argv }) = minimal
+            .iter()
+            .find(|expectation| expectation.id == format!("hardening:confined/{unit}"))
+            .map(|expectation| &expectation.check)
+        else {
+            panic!("{unit} measured");
+        };
+        argv[2].clone()
+    };
+    for (unit, exposure) in [
+        (
+            "atomos-time-steer.service",
+            atomos_config::expectations::TIME_STEERER_EXPOSURE,
+        ),
+        (
+            "atomos-time.service",
+            atomos_config::expectations::TIME_SYNCHRONISER_EXPOSURE,
+        ),
+        (
+            "atomos-time-wait.service",
+            atomos_config::expectations::TIME_WAITER_EXPOSURE,
+        ),
+    ] {
+        assert_eq!(ceiling(unit), format!("--threshold={exposure}"), "{unit}");
+    }
 }
 
 /// The script of the claim that every running service is confined or named,

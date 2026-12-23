@@ -14,32 +14,58 @@
 //! at a time nobody agrees on. It is the kind of fault that produces a dozen
 //! symptoms and no obvious cause.
 //!
+//! ## Two keepers, never both
+//!
+//! **A machine that serves no time keeps its clock with `atomos-time`**, the
+//! time service of atomos's own (decision 0207), and carries no chrony. **A
+//! machine that serves time** -- one that runs a network
+//! ([`atomos_config::schema::time::serves`]), whose clients the DHCP option
+//! points at its clock -- **keeps chrony**, which keeps and serves the clock
+//! there until the time service serves (roadmap M5.155). Never both: two
+//! clients disciplining one clock fight over it, each taking the other's
+//! steps for the clock's own error.
+//!
 //! ## What this module decides, and no caller can
 //!
 //! - **The clock comes from servers that prove who they are** (Q-150): over
-//!   NTS (RFC 8915), from two servers each of PTB's and Netnod's, which keep
-//!   Germany's and Sweden's legal time, or from those `time.servers` names --
-//!   never over plain NTP (Q-243). And
-//!   **nothing that has not proven who it is sets the clock**, whoever adds
-//!   it: `authselectmode require` makes chrony refuse to select such a source.
+//!   NTS (RFC 8915), from the clocks of the machines that run its networks
+//!   first, then from the project's `time.servers` -- never over plain NTP
+//!   (Q-243). And **nothing that has not proven who it is sets the clock**,
+//!   whoever adds it: `atomos-time` speaks NTS alone, and chrony's
+//!   `authselectmode require` refuses to select such a source.
+//! - **The process that talks to the network sets nothing** (decision 0207).
+//!   `atomos-time.service` synchronises -- its own account, the internet,
+//!   no capability at all -- and asks `atomos-time-steer.service` over a
+//!   socket of records that systemd makes, the synchronising account's
+//!   alone, to change the clock. The steerer holds `CAP_SYS_TIME` and
+//!   nothing else, reaches no network, holds every request to the image's
+//!   bounds, and starts once a boot: whether the clock was set this boot
+//!   lives in its process, and another start would grant a step anew
+//!   ([`systemd::Restart::OnceABoot`]). chrony keeps the capability in the
+//!   process that parses NTS from the internet.
+//! - **`time-sync.target` is reached once the kernel says the clock is
+//!   set**, as `systemd.special(7)` has a provider do it:
+//!   `atomos-time-wait.service` pulls the target in, orders itself before
+//!   it and waits, bounded, for the kernel's mark (`atomos-time wait`).
+//! - **The image's date bounds the clock** (Q-244): no step lands before
+//!   the date the build stamps (Q-277), nor past five years after it; a
+//!   certificate is judged at no earlier moment.
 //! - **A virtual machine reads its hypervisor's clock, where that is KVM**
-//!   (round 16, M5.7): the host keeps the guest's clock in its hands anyway,
-//!   so PTP-KVM is chrony's reference clock, preferred and not trusted -- the
-//!   NTS servers still vote, and outvote a host clock far from them. Only the
-//!   running machine knows its hypervisor: a unit started where it is KVM
-//!   links the line in once udev has named the clock, and anywhere else --
-//!   the same image on VMware or Hyper-V -- chrony starts without it, as a
-//!   reference clock it cannot open is one it refuses to start over.
-//!   `authselectmode require` holds for NTP sources alone, so the
-//!   hypervisor's clock stays selectable.
-//! - **The whole of `chrony.conf` is this module's.** Debian's names its pool
-//!   over plain NTP, and the servers each network names by DHCP, over plain NTP
-//!   too, from the directory its NetworkManager script fills: a fragment beside
-//!   it could only add servers, never take those away, and §12a makes a
-//!   configuration file ours to rewrite where that makes the machine smaller
-//!   and more closed. The script still runs, and fills a directory nothing
-//!   reads. The server a network names is asked over NTS once something does
-//!   that at every change of network ([Q-243](../../../docs/QUESTIONS.md)).
+//!   (round 16, M5.7): the host keeps the guest's clock in its hands anyway.
+//!   Only the running machine knows its hypervisor: the driver loads where it
+//!   is KVM, and anywhere else -- the same image on VMware or Hyper-V --
+//!   nothing is read. `atomos-time` reads `/dev/ptp_kvm` once udev has named
+//!   it; chrony through a line a unit links in, as a reference clock it
+//!   cannot open is one it refuses to start over. Either way the NTS
+//!   servers still vote, and outvote a host clock far from them.
+//! - **The whole of `chrony.conf` is this module's**, where chrony runs.
+//!   Debian's names its pool over plain NTP, and the servers each network
+//!   names by DHCP, over plain NTP too, from the directory its
+//!   NetworkManager script fills: a fragment beside it could only add
+//!   servers, never take those away, and §12a makes a configuration file
+//!   ours to rewrite where that makes the machine smaller and more closed.
+//!   The script still runs, and fills a directory nothing reads
+//!   ([Q-243](../../../docs/QUESTIONS.md)).
 //! - **A machine serves time on every network it runs**, as it serves names
 //!   there. Where it hands out addresses, the DHCP option says "the clock is
 //!   here", so here is where the clock has to be; where it does not, a client
@@ -48,40 +74,87 @@
 //!   nothing the hardware has not told us yet
 //!   ([Q-034](../../../docs/QUESTIONS.md)).
 //! - **Nothing else may ask.** A machine that serves no network answers no
-//!   query about the time, because `allow` is what opens it and it is written
-//!   once per served network and nowhere else.
+//!   query about the time: `atomos-time` has no listener at all, and the
+//!   status it keeps is a file ([`atomos_time::status`]).
 //! - **Cut to atomos** (§12e, the module's page): chronyd opens no command
 //!   port -- `chronyc` reaches it over its Unix socket, which root and
 //!   `_chrony` alone can open -- and where it serves, it answers each address
 //!   at chrony's own rate limit.
 //! - **What a test adds is read last**, from `/etc/chrony/conf.d`, empty on a
 //!   machine that ships: the authority the test's world signs its clock with,
-//!   which a test image alone trusts.
+//!   which a test image alone trusts. `atomos-time` is told it as every
+//!   program of atomos's that asks the world over TLS is, in a drop-in of
+//!   the test's over its unit (`SSL_CERT_DIR`).
 
 use std::fmt::Write as _;
 
 use atomos_config::choices::TIME_SERVERS;
 use atomos_config::schema::Config;
 use atomos_config::schema::networks::{Role, subnet};
-use atomos_config::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_UNIT};
+use atomos_config::schema::time::{
+    ACCOUNT, HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_UNIT, PROGRAM, STEERER_UNIT, SYNCHRONISER_UNIT,
+    WAITER_UNIT,
+};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
+use atomos_time::configuration::{Configuration, Hypervisor, Server};
+use atomos_time::program::Context;
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd;
+use crate::systemd::{
+    self, ClockAccess, Device, Directories, Kind, Listening, Network, Restart, Service, User,
+};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "time";
 
-/// What keeps the clock, and serves it.
+/// What keeps the clock, and serves it, on a machine that serves time.
 const PACKAGE: &str = "chrony";
 
 /// The authorities a server's certificate is checked against, which NTS's
-/// handshake needs and chrony does not depend on.
+/// handshake needs and neither keeper depends on.
 const AUTHORITIES: &str = "ca-certificates";
+
+/// Debian's Public Suffix List, which `atomos-time` tells a server's
+/// operator by -- the registrable domain its name lies in, whose servers
+/// count as one vote (decision 0207) -- and refuses to start without.
+const SUFFIXES: &str = "publicsuffix";
+
+/// The step's input that says which keeps the clock: [`CHRONY`] where the
+/// machine serves time, [`TIME_SERVICE`] everywhere else.
+const KEEPER: &str = "keeper";
+
+/// [`KEEPER`]'s word for chrony.
+const CHRONY: &str = "chrony";
+
+/// [`KEEPER`]'s word for the time service, `atomos-time`.
+const TIME_SERVICE: &str = "atomos-time";
+
+/// The directory under `/run` the synchronising process keeps its status
+/// record in, beside the steerer's socket ([`atomos_time::status::FILE`],
+/// [`atomos_time::steering::SOCKET`]).
+const RUNTIME: &str = "atomos-time";
+
+/// The step's input that says whether anything can set the machine's clock
+/// ([`atomos_config::schema::time::settable`]): `true` or `false`.
+const SETTABLE: &str = "settable";
+
+/// How long `atomos-time-wait.service` waits for the kernel to say the
+/// clock is set, in seconds: three minutes, the bound Debian's
+/// `chrony-wait.service` sets its own wait (`TimeoutStartSec=180`). A
+/// machine on a network is set within seconds of its first answers; one
+/// that is not by then is offline or refused, and what is ordered after
+/// `time-sync.target` -- the timers that run on the calendar -- starts
+/// with the clock as it is rather than waiting on.
+const WAITED: &str = "180";
+
+/// The unit's own bound past the program's, as every run is bounded
+/// (decision 0051): the program's three minutes and the time to start it.
+const WAITED_AT_MOST: &str = "200s";
 
 /// The unit that comes with the package.
 const UNIT: &str = "chrony.service";
@@ -155,6 +228,13 @@ const PTP_KVM: &str = "modprobe@ptp_kvm.service";
 /// chrony reads it only through the link the unit makes.
 const REFERENCE_CLOCK: &str = "/etc/chrony/atomos-ptp-kvm.conf";
 
+/// Where udev is told who may read the hypervisor's clock: the time
+/// service's account, by its group. Debian's rule names the device
+/// `/dev/ptp_kvm` and leaves it root's alone (`0600`), which chrony, opening
+/// it as root before it drops privileges, never noticed; the synchronising
+/// process runs as its own account from the start.
+const HYPERVISOR_CLOCK_READERS: &str = "/etc/udev/rules.d/70-atomos-ptp-kvm.rules";
+
 /// What that file says: the reference clock, and why it is preferred and not
 /// trusted.
 const READ_FROM_THE_HYPERVISOR: &str = "\
@@ -207,7 +287,7 @@ impl Module for Time {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).
-        &[systemfile::ID, systemd::ID, apt::ID]
+        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
     }
 
     /// chrony's unit, which this module enables itself.
@@ -226,6 +306,9 @@ impl Module for Time {
             .collect();
 
         let time = config.time.as_ref().map(|time| &time.value);
+        // The clock of the machine that runs a network this one is on, asked
+        // first, where it serves NTS (Q-243).
+        let routers = atomos_config::schema::time::routers(config);
         // The project's servers; none where it names none, and no machine
         // of it reaches the internet (decision 0100).
         let servers: Vec<&str> = time
@@ -233,20 +316,36 @@ impl Module for Time {
             .flat_map(|time| &time.servers)
             .map(|server| server.value.as_str())
             .collect();
-        let summary = if served.is_empty() {
-            "Configure time synchronisation over NTS (chrony)".to_owned()
-        } else {
-            format!(
-                "Configure time synchronisation over NTS (chrony), serving {}",
-                served.join(", ")
+        // A machine that serves no time keeps its clock with the time
+        // service alone (decision 0207).
+        if !atomos_config::schema::time::serves(config) {
+            let step = systemd::Failed::carried(
+                apt::installing(
+                    Step::new(
+                        ID,
+                        "Configure time synchronisation over NTS (atomos-time)",
+                        crate::limits::INSTALLS,
+                    ),
+                    [AUTHORITIES, SUFFIXES],
+                ),
+                config,
             )
-        };
+            .with(KEEPER, TIME_SERVICE)
+            .with("servers", servers.join(" "))
+            .with("routers", routers.join(" "))
+            .with(
+                SETTABLE,
+                atomos_config::schema::time::settable(config).to_string(),
+            );
+            return Ok(vec![as_a_guest(config, step)]);
+        }
+        let summary = format!(
+            "Configure time synchronisation over NTS (chrony), serving {}",
+            served.join(", ")
+        );
         // The names it serves NTS under, where there is a CA to vouch for
         // them (Q-263).
         let nts = atomos_config::schema::time::certified_names(config).unwrap_or_default();
-        // The clock of the machine that runs a network this one is on, asked
-        // first, where it serves NTS (Q-243).
-        let routers = atomos_config::schema::time::routers(config);
         let step = systemd::Failed::carried(
             apt::installing(
                 Step::new(ID, summary, crate::limits::INSTALLS),
@@ -254,28 +353,39 @@ impl Module for Time {
             ),
             config,
         )
+        .with(KEEPER, CHRONY)
         .with("served", served.join(" "))
         .with("servers", servers.join(" "))
         .with("routers", routers.join(" "))
         .with("nts", nts.join(","));
-        // A virtual machine reads its hypervisor's clock, where that is KVM.
-        Ok(vec![
-            if atomos_config::schema::time::reads_the_hypervisor_clock(config) {
-                step.with(HYPERVISOR, KVM)
-            } else {
-                step
-            },
-        ])
+        Ok(vec![as_a_guest(config, step)])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        match step.inputs.get(KEEPER).map(String::as_str) {
+            Some(TIME_SERVICE) => return kept_by_the_time_service(step, build),
+            Some(CHRONY) => {}
+            keeper => {
+                let named = keeper.map_or_else(
+                    || "named nowhere".to_owned(),
+                    |keeper| format!("{keeper:?}"),
+                );
+                return Err(Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "a step whose keeper of the clock is {named}, where the planner names \
+                         {CHRONY} or {TIME_SERVICE}"
+                    ),
+                });
+            }
+        }
         let (Some(served), Some(servers)) = (step.inputs.get("served"), step.inputs.get("servers"))
         else {
             return Err(Error::Unsupported {
                 module: ID,
-                problem: "a step without its served networks or its servers -- not even no \
-                          served network, which is what the planner produces for a machine \
-                          that serves nothing"
+                problem: "a step of chrony without its served networks or its servers -- not \
+                          even none, which is what the planner produces where a project names no \
+                          server"
                     .to_owned(),
             });
         };
@@ -300,25 +410,16 @@ impl Module for Time {
             String::new()
         };
         contents.push_str(&sources(routers, servers));
-        // A machine that serves nothing says so: "this machine answers
-        // nothing about the time" is worth reading, and no line at all is a
-        // question about whether anything was decided.
-        contents.push('\n');
-        if served.trim().is_empty() {
-            contents.push_str("# This machine keeps its own clock and answers nobody about it.\n");
-        } else {
-            contents.push_str("# The networks this machine runs are told the clock is here.\n");
-        }
-        for subnet in served.split(' ').filter(|subnet| !subnet.is_empty()) {
+        // chrony runs where the machine serves time, and serves it on every
+        // network it runs.
+        contents.push_str("\n# The networks this machine runs are told the clock is here.\n");
+        for subnet in names(served) {
             let _ = writeln!(contents, "allow {subnet}");
         }
-        if !served.trim().is_empty() {
-            // Per address: on average one answer every eight seconds, bursts
-            // of eight, which a client that keeps time needs nowhere near; a
-            // broken or hostile one is answered less.
-            contents
-                .push_str("\n# Each client is answered at chrony's own rate limit.\nratelimit\n");
-        }
+        // Per address: on average one answer every eight seconds, bursts of
+        // eight, which a client that keeps time needs nowhere near; a broken
+        // or hostile one is answered less.
+        contents.push_str("\n# Each client is answered at chrony's own rate limit.\nratelimit\n");
         // NTS for the clients that speak it, plain NTP beside it for the
         // devices that do not (Q-263): its keys agreed over TLS, with a
         // certificate the keyring issues at every start for this machine's
@@ -440,22 +541,7 @@ fn served_over_nts(image: &mut atomos_modulekit::rootfs::Rootfs, names: &str) ->
 /// starts as on a real machine: a reference clock it cannot open is one it
 /// refuses to start over.
 fn hypervisor_clock(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<String, Error> {
-    use systemd::{Kind, Restart, Service};
-    systemd::condition(
-        image,
-        &systemd::Conditions {
-            unit: PTP_KVM,
-            because: &[
-                "The hypervisor's clock, which chrony reads on a virtual machine (time):",
-                "its driver loads where the hypervisor is KVM, and is not asked anywhere else,",
-                "where it refuses to load.",
-            ],
-            asked: &[
-                ("ConditionCapability", "CAP_SYS_MODULE"),
-                ("ConditionVirtualization", KVM),
-            ],
-        },
-    )?;
+    driver_where_kvm(image)?;
     systemfile::install(
         image,
         &SystemFile {
@@ -499,6 +585,289 @@ fn hypervisor_clock(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<Stri
     ))
 }
 
+/// The hypervisor's clock's driver, loaded where the hypervisor is KVM and
+/// not asked anywhere else, where it refuses to load: what either keeper of
+/// the clock reads on a virtual machine.
+fn driver_where_kvm(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
+    systemd::condition(
+        image,
+        &systemd::Conditions {
+            unit: PTP_KVM,
+            because: &[
+                "The hypervisor's clock, which the clock's keeper reads on a virtual machine",
+                "(time): its driver loads where the hypervisor is KVM, and is not asked",
+                "anywhere else, where it refuses to load.",
+            ],
+            asked: &[
+                ("ConditionCapability", "CAP_SYS_MODULE"),
+                ("ConditionVirtualization", KVM),
+            ],
+        },
+    )
+}
+
+/// `step`, told it is a virtual machine's where `config` is one: a virtual
+/// machine reads its hypervisor's clock, where that is KVM.
+fn as_a_guest(config: &Config, step: Step) -> Step {
+    if atomos_config::schema::time::reads_the_hypervisor_clock(config) {
+        step.with(HYPERVISOR, KVM)
+    } else {
+        step
+    }
+}
+
+/// The words of a step's input, as the planner wrote them: its caller
+/// names each once whatever its case, as the time service's file may name
+/// a server once (`Configuration::read` refuses one named twice, which
+/// would vote twice).
+fn names(input: &str) -> impl Iterator<Item = &str> {
+    input.split(' ').filter(|name| !name.is_empty())
+}
+
+/// The clock kept by the time service, on a machine that serves no time
+/// (decision 0207): the authorities and the Public Suffix List it reads,
+/// the account it synchronises as, its file -- read back as the program
+/// reads it before the image has it -- and its units: the steerer and the
+/// synchronising one, a check of the boot's assessment (Q-383), always;
+/// the wait for the clock where anything can set it.
+fn kept_by_the_time_service(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    let (Some(servers), Some(routers), Some(settable)) = (
+        step.inputs.get("servers"),
+        step.inputs.get("routers"),
+        step.inputs.get(SETTABLE),
+    ) else {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: "a step of the time service without its servers, its routers or whether \
+                      anything can set the clock -- not even none, which is what the planner \
+                      produces for a machine that asks none"
+                .to_owned(),
+        });
+    };
+    apt::install(build, &Request::of([AUTHORITIES, SUFFIXES])?)?;
+    account::install(build.image, &Account::service(ACCOUNT))?;
+    let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
+    // The routers first, asked from every sixteen seconds on; then the
+    // project's servers, each once.
+    let mut named: Vec<Server> = Vec::new();
+    for (name, nearby) in names(routers)
+        .map(|name| (name, true))
+        .chain(names(servers).map(|name| (name, false)))
+    {
+        if !named
+            .iter()
+            .any(|earlier| earlier.name.eq_ignore_ascii_case(name))
+        {
+            named.push(Server {
+                name: name.to_owned(),
+                nearby,
+            });
+        }
+    }
+    let configuration = Configuration {
+        servers: named,
+        hypervisor: guest.then_some(Hypervisor::Kvm),
+        epoch: image_date(build),
+    };
+    let written = configuration.written();
+    // What the program would refuse at its start, the build refuses now.
+    if let Err(error) = Configuration::read(&written) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the time service would refuse the file this build writes for it: {}",
+                atomos_error::said(&error)
+            ),
+        });
+    }
+    let places = Context::of_the_machine();
+    // The program's own writer heads the file with who wrote it.
+    systemfile::install_value(
+        build.image,
+        &SystemFile {
+            path: places.configuration.display().to_string(),
+            contents: written,
+            because: "the clock's servers and bounds, as atomos-time reads them (time, decision \
+                      0207)"
+                .to_owned(),
+        },
+    )?;
+    if guest {
+        driver_where_kvm(build.image)?;
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: HYPERVISOR_CLOCK_READERS.to_owned(),
+                contents: format!(
+                    "# The hypervisor's clock, which Debian's own rule names /dev/ptp_kvm,\n\
+                     # read by the time service's synchronising process, under its own\n\
+                     # account: its group may read it, and nobody else but root.\n\
+                     SUBSYSTEM==\"ptp\", ATTR{{clock_name}}==\"KVM virtual PTP\", \
+                     GROUP=\"{ACCOUNT}\", MODE=\"0640\"\n"
+                ),
+                because: "who reads the hypervisor's clock (time, decision 0207)".to_owned(),
+            },
+        )?;
+    }
+    systemd::install(build.image, &steerer(&places))?;
+    systemd::install(build.image, &synchroniser(&places, guest))?;
+    // The wait for the clock, where anything can set it: elsewhere it is a
+    // verdict delayed and never changed, `time-sync.target` and every
+    // calendar timer behind it held back at every boot for nothing -- as
+    // the updater asks the kernel once there (`settable`).
+    if settable == "true" {
+        systemd::install(build.image, &waiter())?;
+    }
+    // The clock every certificate, signature and update is judged by
+    // (Q-383): the process that keeps it started, its file read.
+    systemd::boot_critical(
+        build.image,
+        SYNCHRONISER_UNIT,
+        systemd::Failed::declared(step)?,
+    )
+}
+
+/// The image's date (Q-244): the moment the build stamps for now, its
+/// archive's state's (Q-277) -- or, where the build knows no state, the
+/// date trixie was released, before which no image of this atomos was
+/// built.
+fn image_date(build: &Build<'_>) -> i64 {
+    build
+        .sandbox
+        .moment()
+        .and_then(|moment| i64::try_from(moment).ok())
+        .unwrap_or(atomos_config::debian::RELEASED.at)
+}
+
+/// `atomos-time-steer.service`: the one process that sets the clock
+/// (decision 0207), started by its socket's first connection and never
+/// again this boot -- whether the clock was set this boot lives in it, and
+/// one step a boot is all it grants. A user of
+/// the moment: it owns nothing that outlasts it. `CAP_SYS_TIME` and the
+/// clock's calls, nothing else; no network, local sockets alone; its
+/// configuration, for the image's dates. Its socket is the synchronising
+/// account's, `0600`, and it answers that account alone.
+fn steerer(places: &Context) -> Service {
+    Service {
+        kind: Kind::Exec,
+        capabilities: vec![systemd::Capability::SetClock],
+        restart: Restart::OnceABoot,
+        listening: Some(Listening {
+            path: places.socket.display().to_string(),
+            mode: 0o600,
+            owner: Some(ACCOUNT.to_owned()),
+        }),
+        readable: vec![places.configuration.display().to_string()],
+        private_devices: true,
+        // One process, one thread, as the broker that wakes the machine is.
+        limits: systemd::Limits {
+            memory: Some("32M".to_owned()),
+            tasks: Some(2),
+            ..systemd::Limits::default()
+        },
+        ..Service::new(
+            STEERER_UNIT.trim_end_matches(".service"),
+            "Set the clock as the time service asks, within the image's bounds",
+        )
+        .running(&[PROGRAM, "steer"])
+        .reaching(Network::Unix)
+    }
+}
+
+/// `atomos-time.service`: the clock kept over NTS from servers that prove
+/// who they are (decision 0207) -- its own account, which the steerer's
+/// socket belongs to; the internet; no capability, the kernel's discipline
+/// of the clock read and never changed; its configuration and the Public
+/// Suffix List, without which it does not start. Its status record under
+/// `/run`, kept when it stops: the steerer's socket lies beside it, and a
+/// directory taken away with the synchronising process would take the
+/// socket with it. Once the network is up and names can be asked: it reads
+/// the machine's resolvers as it starts. On a virtual machine whose
+/// hypervisor is KVM, the hypervisor's clock too, to read -- once its
+/// driver is loaded.
+fn synchroniser(places: &Context, guest: bool) -> Service {
+    let mut after = vec![
+        "network-online.target".to_owned(),
+        "nss-lookup.target".to_owned(),
+    ];
+    let mut wants = vec!["network-online.target".to_owned()];
+    if guest {
+        after.push(PTP_KVM.to_owned());
+        wants.push(PTP_KVM.to_owned());
+    }
+    Service {
+        kind: Kind::Exec,
+        user: User::Fixed(ACCOUNT.to_owned()),
+        clock: ClockAccess::Read,
+        directories: Directories {
+            runtime: vec![RUNTIME.to_owned()],
+            runtime_preserved: true,
+            ..Directories::default()
+        },
+        readable: vec![
+            places.configuration.display().to_string(),
+            places.suffixes.display().to_string(),
+        ],
+        devices: if guest {
+            vec![Device::PtpClocks]
+        } else {
+            Vec::new()
+        },
+        private_devices: !guest,
+        after,
+        wants,
+        ..Service::new(
+            SYNCHRONISER_UNIT.trim_end_matches(".service"),
+            "Keep the clock over NTS from servers that prove who they are",
+        )
+        .running(&[PROGRAM, "synchronise"])
+        .reaching(Network::Internet)
+        .wanted_by("multi-user.target")
+    }
+}
+
+/// `atomos-time-wait.service`: `time-sync.target`'s provider, as
+/// `systemd.special(7)` has one -- it pulls the target in and orders itself
+/// before it, and is done once the kernel says the clock is set, or after
+/// [`WAITED`] seconds. A user of the moment, no network and no capability;
+/// the kernel's discipline of the clock read.
+///
+/// Waited for by what is ordered after `time-sync.target` alone: none of
+/// systemd's default dependencies, which would hold `multi-user.target`
+/// back as long as it waits, as `systemd-time-wait-sync.service` has none --
+/// and, as that one does, stopped at the machine's stop
+/// (`Conflicts=`/`Before=shutdown.target`), which a default dependency
+/// would otherwise order, so that a stop within its wait ends it there
+/// rather than at the last kill.
+/// And a wait whose time ran out -- a machine offline at its start, or
+/// one nothing can set the clock of -- is said and no failure of the
+/// unit's: a boot's assessment fails on any unit failed, and would send a
+/// version on trial back for the world's doing.
+fn waiter() -> Service {
+    Service {
+        kind: Kind::Standing,
+        restart: Restart::Never,
+        early: true,
+        refused_status: Some(atomos_time::waiting::NOT_YET),
+        clock: ClockAccess::Read,
+        private_devices: true,
+        limits: systemd::Limits {
+            time: Some(WAITED_AT_MOST.to_owned()),
+            ..systemd::Limits::default()
+        },
+        after: vec![SYNCHRONISER_UNIT.to_owned()],
+        before: vec!["time-sync.target".to_owned(), "shutdown.target".to_owned()],
+        wants: vec!["time-sync.target".to_owned()],
+        conflicts: vec!["shutdown.target".to_owned()],
+        ..Service::new(
+            WAITER_UNIT.trim_end_matches(".service"),
+            "Wait until the kernel says the clock is set",
+        )
+        .running(&[PROGRAM, "wait", WAITED])
+        .wanted_by("multi-user.target")
+    }
+}
+
 /// Where the clock comes from and how, and what chrony keeps of it.
 fn sources(routers: &str, servers: &str) -> String {
     let mut out = String::new();
@@ -517,9 +886,10 @@ fn sources(routers: &str, servers: &str) -> String {
         "# No server of the internet: no machine of the project takes its time from\n\
          # there, so its project writes none (time.servers).\n"
     } else if servers == TIME_SERVERS.join(" ") {
-        "# PTB keeps Germany's legal time and Netnod Sweden's: two servers of each, so that\n\
-         # one that lies is outvoted, and an operator whose servers both lie finds no\n\
-         # majority. Each proves who it is with NTS.\n"
+        "# PTB keeps Germany's legal time, Netnod Sweden's and TimeNL carries the\n\
+         # Netherlands': two servers of each, so that one that lies is outvoted, and an\n\
+         # operator whose servers both lie is outvoted by the other two. Each proves who\n\
+         # it is with NTS.\n"
     } else {
         "# The servers time.servers names, each proving who it is with NTS.\n"
     });

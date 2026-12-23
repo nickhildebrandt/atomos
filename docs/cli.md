@@ -454,7 +454,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  150                                                                                │
+│ Expectations  151                                                                                │
 │ Build steps   18                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -500,7 +500,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  328                                                                                │
+│ Expectations  329                                                                                │
 │ Build steps   36                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -521,11 +521,12 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
 │ api.met.no, deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com,             │
-│ feodotracker.abuse.ch, github.com, globalsign.com, lencr.org, letsencrypt.org, nvd.nist.gov,     │
-│ objects.githubusercontent.com, office.example.com, osv-vulnerabilities.storage.googleapis.com,   │
-│ pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de, release-assets.githubusercontent.com, sectigo.com,   │
-│ security-tracker.debian.org, snapshot.debian.org, static.crates.io, static.rust-lang.org,        │
-│ sth1.nts.netnod.se, sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.spamhaus.org            │
+│ feodotracker.abuse.ch, github.com, globalsign.com, lencr.org, letsencrypt.org, ntppool3.time.nl, │
+│ ntppool4.time.nl, nvd.nist.gov, objects.githubusercontent.com, office.example.com,               │
+│ osv-vulnerabilities.storage.googleapis.com, pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de,          │
+│ release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org,                  │
+│ snapshot.debian.org, static.crates.io, static.rust-lang.org, sth1.nts.netnod.se,                 │
+│ sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.spamhaus.org                                │
 │                                               because what the machine and atomos need           │
 │                                               themselves -- its domain, the names it serves and  │
 │                                               reaches, where it takes its updates and its feeds  │
@@ -668,7 +669,8 @@ $ atomos validate examples/ci --plan
 │                                       packages                                                   │
 │ 2.   bus        [..]          2 min   Install the system bus (dbus)                              │
 │ 3.   firewall   [..]          2 min   Configure firewall (nftables): deny everything             │
-│ 4.   health     [..]          2 min   Watch the hardware's health (smartmontools)                │
+│ 4.   hardening  [..]          2 min   Harden kernel settings                                     │
+│ 5.   health     [..]          2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 
@@ -1066,9 +1068,11 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
 │ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
-│              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
-│              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
-│              sth2.nts.netnod.se, over NTS    outvoted                                            │
+│              ptbtime4.ptb.de,                each of PTB's, Netnod's and TimeNL's, which keep or │
+│              sth1.nts.netnod.se,             carry Germany's, Sweden's and the Netherlands'      │
+│              sth2.nts.netnod.se,             legal time, so that an operator that lies is        │
+│              ntppool3.time.nl,               outvoted                                            │
+│              ntppool4.time.nl, over NTS                                                          │
 │ address      192.168.10.1/24 on private      because this machine provides private: its range's  │
 │                                              first host                                          │
 │ address      the PPPoE session's on          because its `pppoe` block dials the session, which  │
@@ -1374,6 +1378,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | --- | --- |
 | `--output`, `-o` | What to name the files, before their endings: the UKI, `gw.efi`, the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, for a machine that takes updates the manifest that proves its version, `gw.update-manifest`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. The UKI's ending is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
+| `--time` | The time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)). Defaults to `atomos-time` beside this program |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The summary's `Cache` row says what each collection freed and under which cap |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
@@ -1487,15 +1492,17 @@ it) and Fedora 43 with SELinux enforcing (6.17): the sandbox's tests and the
 networked package test passed on each, with no AppArmor or SELinux denial.
 RHEL 9 and Arch are what their documentation and their kernels say.
 
-**Where `atomos-init` comes from**, and `atomos-testd`, `atomos-keyring`,
-`atomos-dyndns`, `atomos-node`, `atomos-pools` and `atomos-update` with it. They are this project's own programs, so they cannot
+**Where `atomos-init` comes from**, and `atomos-time`, `atomos-testd`,
+`atomos-keyring`, `atomos-dyndns`, `atomos-node`, `atomos-pools` and
+`atomos-update` with it. They are this project's own programs, so they cannot
 come out of a Debian archive the way the kernel and the EFI stub do. The
 release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
 there; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--init`, `--testd`, `--keyring`, `--dyndns`, `--node`, `--pools` or `--update`. Each is asked for
-only by a configuration that needs it. Each is checked before it is used: a
+and passes `--init`, `--time`, `--testd`, `--keyring`, `--dyndns`, `--node`, `--pools` or `--update`. The init and
+the time service every build reads; each other is asked for only by a
+configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather
 than at boot. They are linked against Debian's libraries, as everything is
 ([decision 0039](decisions/0039-linked-against-debian.md)): the build checks
@@ -1579,7 +1586,7 @@ atomos lock update examples/office
 | --- | --- |
 | `--cache` | Where the images are built, and results kept between builds, as `build`'s |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
-| `--init`, `--keyring`, `--dyndns`, `--node`, `--pools`, `--update` | The programs the images carry, as `build`'s |
+| `--init`, `--time`, `--keyring`, `--dyndns`, `--node`, `--pools`, `--update` | The programs the images carry, as `build`'s |
 
 ## `atomos scan --bill-of-materials <file>`
 
@@ -2208,7 +2215,7 @@ that is removed.
 | `--memory <MiB>` | The image's memory, instead of 3.5 GiB and its UKI twice |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
-| `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
+| `--init <file>`, `--time <file>`, `--testd <file>` | The init and the time service the prober is built with, as every image is, and the daemon laid over it and over the image; beside this program when not said |
 | `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
 | `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `delay`, `loss`, `cables`, `provider`, `air`, `uplink`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
 | `--unbroken <claims>` | Claims the breaking run answers and does not break -- one by its id, or every claim whose id begins so where it ends in `:` or `/` (`firewall:answers/`) -- said among what was not broken, with the flag that said it. For a run that leaves to another the proof that they can fail: the release tier's tests leave `firewall:answers/`, a scan of every port twice for each network, to the gateway's ([measurement 0073](measurements/0073-where-a-breaking-boot-spends-its-time.md)). One that names no claim the image makes is refused, and so is any beside `--leave-out breaking`; given again for each |
@@ -2719,6 +2726,7 @@ before anything is asked: update them by their installer stick.
 | `--image <uki>` | A finished build's UKI, `<machine>.efi`, its record, its system and its verity partition beside it, as `atomos build` wrote them, rather than a build made here |
 | `--settings <file>` | The settings file of the computer that builds, as for [`atomos install`](#atomos-install-config---settings-file); required without `--image` |
 | `--init <program>` | The init that becomes PID 1 inside the image, for a build made here. Defaults to `atomos-init` beside this program |
+| `--time <program>` | The time service every image carries, for a build made here. Defaults to `atomos-time` beside this program |
 | `--keyring <program>` | The keyring that opens the vault at boot, for a build made here. Defaults to `atomos-keyring` beside this program |
 | `--dyndns <program>` | The program that keeps the instance's domain, for a build made here. Defaults to `atomos-dyndns` beside this program |
 | `--node <program>` | The program that ships the machine's journal, for a build made here. Defaults to `atomos-node` beside this program |

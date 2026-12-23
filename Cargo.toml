@@ -55,6 +55,8 @@ members = [
     "crates/atomos-feeds",
     "crates/atomos-ingress",
     "crates/atomos-node",
+    "crates/atomos-ntp",
+    "crates/atomos-time",
     "crates/atomos-hardware",
     "crates/atomos-brake",
     "crates/atomos-replication",
@@ -151,6 +153,7 @@ members = [
     "crates/atomos-hardware-harness",
     "crates/atomos-qr",
     "crates/atomos-microphones",
+    "crates/atomos-publicsuffix",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -394,6 +397,7 @@ atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }
 atomos-dns = { path = "crates/atomos-dns", version = "0.1.0" }
 atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
+atomos-publicsuffix = { path = "crates/atomos-publicsuffix", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
 atomos-frametrace = { path = "crates/atomos-frametrace", version = "0.1.0" }
 atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
@@ -428,6 +432,7 @@ atomos-yaml = { path = "crates/atomos-yaml", version = "0.1.0" }
 atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
 atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-places = { path = "crates/atomos-places", version = "0.1.0" }
+atomos-ntp = { path = "crates/atomos-ntp", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }
@@ -454,6 +459,7 @@ atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }
+atomos-time = { path = "crates/atomos-time", version = "0.1.0" }
 atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }
 atomos-files-thumbnailer = { path = "crates/atomos-files-thumbnailer", version = "0.1.0" }
 atomos-document-scanner-model = { path = "crates/atomos-document-scanner-model", version = "0.1.0" }

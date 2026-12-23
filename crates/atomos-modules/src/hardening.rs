@@ -72,6 +72,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
+use crate::apt::{self, Request};
 use crate::blocklist::BLOCKED;
 use crate::systemfile::{self, SystemFile};
 
@@ -81,6 +82,13 @@ pub const ID: &str = "hardening";
 /// Where the settings go. The number puts them after a distribution's own,
 /// which is where a system's own answer belongs.
 const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
+
+/// The package of `sysctl(8)`, which the claims read each setting back
+/// with (`sysctl -n`) and the breaking tests change one with, on every
+/// machine: installed by the module that makes the settings true, not left
+/// to whichever package happens to depend on it -- chrony did, through
+/// `ucf`, until the time service took its place (decision 0207).
+const PROCPS: &str = "procps";
 
 /// Where the blocklist goes. The number puts it after a distribution's own
 /// files, so a later one cannot quietly undo it.
@@ -223,7 +231,7 @@ impl Module for Hardening {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID]
+        &[systemfile::ID, apt::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -236,16 +244,18 @@ impl Module for Hardening {
             .iter()
             .any(|network| network.role.value == Role::Provider);
 
-        let step = Step::new(
-            ID,
-            if routes {
-                "Harden kernel settings, and enable IP forwarding"
-            } else {
-                "Harden kernel settings"
-            },
-            crate::limits::WRITES,
+        let step = apt::installing(
+            Step::new(
+                ID,
+                if routes {
+                    "Harden kernel settings, and enable IP forwarding"
+                } else {
+                    "Harden kernel settings"
+                },
+                crate::limits::INSTALLS,
+            ),
+            [PROCPS],
         )
-        .reads_nothing()
         .writes(Place::path(SYSCTL))
         .writes(Place::path(BLOCKLIST))
         .writes(Place::path(UDISKS_MOUNT_OPTIONS));
@@ -316,7 +326,7 @@ impl Module for Hardening {
                 Error::tree(ID, format!("masking {link}, which {why}"), source)
             })?;
         }
-        Ok(())
+        apt::install(build, &Request::of([PROCPS])?)
     }
 }
 

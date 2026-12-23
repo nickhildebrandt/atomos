@@ -470,7 +470,7 @@ row of each.
 | `threats.feed` | identity | Refused: the feed, by its word in the catalogue |
 | `threats.key` | fact | none, for a free feed, where it is refused; refused where not written beside a feed published under a key |
 | `time` | part | choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere |
-| `time.servers` | choice | choice-not-written: where a machine of the project reaches the internet; PTB's and Netnod's, over NTS, are recommended |
+| `time.servers` | choice | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended |
 | `use` | removed | none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100) |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |

@@ -25,7 +25,8 @@ use crate::sbom::crates::Lists;
 /// take, each laid by the build where it takes it: the pools' checker, the
 /// updater, the feeds' fetcher, the XDP program's loader, and the vault's
 /// keyring with the two programs it gives their secrets.
-const PROGRAMS: [&str; 7] = [
+const PROGRAMS: [&str; 8] = [
+    atomos_config::schema::time::PROGRAM,
     atomos_config::schema::storage::CHECKER,
     atomos_config::schema::update::PROGRAM,
     atomos_config::threats::PROGRAM,
@@ -141,6 +142,8 @@ mod tests {
     const INIT: &str = "bb54068aea85faa7e487530083366be9962390af822e4c71ef1aca7033c83e66";
     /// Of `pools`.
     const POOLS: &str = "ab92f3d518a594b55b82981e23968dd78073e73ba91f434a5c6910a736d1d620";
+    /// Of `time`.
+    const TIME: &str = "336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e";
     /// Of `keyring`.
     const KEYRING: &str = "90c4c719963bee4ce4828c58f4b9ed567b0776971f046d058d6e9f090e1d431f";
     /// Of `\x7fELF object`.
@@ -183,9 +186,10 @@ mod tests {
             .unwrap_or_else(|| panic!("{name} is not named"))
     }
 
-    /// A tree fitted out as a build with a desktop session fits it: two
-    /// programs of `/usr/lib/atomos`, the XDP object, the atomos Desktop and
-    /// the atomos Manual; and the desktop and the manual it was handed.
+    /// A tree fitted out as a build with a desktop session fits it: three
+    /// programs of `/usr/lib/atomos` (the time service's, which every image
+    /// holds, among them), the XDP object, the atomos Desktop and the atomos
+    /// Manual; and the desktop and the manual it was handed.
     fn fitted() -> (Rootfs, Desktop, Manual, [tempfile::TempDir; 2]) {
         let config = atomos_config::recommended::alone(
             "gw.atomos.yaml",
@@ -195,6 +199,7 @@ mod tests {
         .expect("assembles");
         let mut rootfs = Rootfs::new();
         for (place, bytes) in [
+            (atomos_config::schema::time::PROGRAM, &b"time"[..]),
             (atomos_config::schema::storage::CHECKER, &b"pools"[..]),
             (atomos_config::schema::vault::PROGRAM, &b"keyring"[..]),
             (atomos_ingress::xdp::layout::OBJECT, &b"\x7fELF object"[..]),
@@ -233,6 +238,7 @@ mod tests {
             ("/init", INIT)
         );
         for (name, place, sha256) in [
+            ("atomos-time", "/usr/lib/atomos/atomos-time", TIME),
             ("atomos-pools", "/usr/lib/atomos/atomos-pools", POOLS),
             ("atomos-keyring", "/usr/lib/atomos/atomos-keyring", KEYRING),
         ] {
@@ -306,7 +312,7 @@ mod tests {
         );
         assert_eq!(
             laid.len(),
-            1 + 2 + 1 + INTERNAL_PROGRAMS.len() + APPS.len() + 2,
+            1 + 3 + 1 + INTERNAL_PROGRAMS.len() + APPS.len() + 2,
             "{names:?}"
         );
     }

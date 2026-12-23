@@ -12,8 +12,8 @@
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], CHAP's
 //! response a PPPoE line's concentrator dictates ([`chap`]), the Secret
 //! Service API's encrypted transfer of a secret ([`secret_service`]), the
-//! key that signs
-//! SSH's certificates ([`ssh`]), a [`tls`]
+//! key that signs SSH's certificates ([`ssh`]), the cipher a time packet of
+//! NTS is sealed with ([`nts`]), a [`tls`]
 //! client -- or the TLS server a test stands up for one to ask -- and the
 //! socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
@@ -40,6 +40,7 @@ pub mod chap;
 pub mod derive;
 pub mod digest;
 pub mod mac;
+pub mod nts;
 pub mod password;
 pub mod policy;
 pub mod random;

@@ -133,14 +133,35 @@ fn a_system_file_has_the_one_mode_a_system_file_has() {
 }
 
 #[test]
-fn building_twice_gives_the_same_tree() {
+fn building_twice_gives_the_same_tree_or_is_refused() {
     // Nothing accumulates: a second run over the same tree writes the same
-    // bytes rather than appending to what is there.
+    // bytes rather than appending to what is there -- or, where a step makes
+    // an account, is refused by the account module, which takes an account
+    // already there for another's rather than merging the two (§12b): the
+    // time service's, which every machine that serves no time is given
+    // (decision 0207). Every build starts from the base image's layers.
     let mut workspace = Tree::new();
     build_onto(&mut workspace, &common::alone(""));
-    let once = workspace.read("etc/hostname");
-    build_onto(&mut workspace, &common::alone(""));
-    assert_eq!(workspace.read("etc/hostname"), once);
+    let (hostname, passwd) = (workspace.read("etc/hostname"), workspace.read("etc/passwd"));
+    let config = common::alone("");
+    let registry = atomos_modules::registry().expect("the standard library registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let refused = run::run(
+        &plan,
+        &registry,
+        workspace.rootfs(),
+        &common::nothing_to_read(),
+        &common::sandboxes::Nothing,
+        &Cache::none(),
+    )
+    .expect_err("an account is never made twice");
+    let said = format!("{refused:?}");
+    assert!(
+        said.contains("the image already has an account called") && said.contains("atomos-time"),
+        "{said}"
+    );
+    assert_eq!(workspace.read("etc/hostname"), hostname);
+    assert_eq!(workspace.read("etc/passwd"), passwd, "nothing appended");
 }
 
 #[test]

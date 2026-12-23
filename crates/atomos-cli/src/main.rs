@@ -461,6 +461,7 @@ fn tested(
         cache,
         cache_size,
         init,
+        time,
         testd,
         report,
         leave_out,
@@ -496,6 +497,7 @@ fn tested(
         building: Where {
             output: None,
             init: init.as_ref(),
+            time: time.as_ref(),
             keyring: keyring.as_ref(),
             dyndns: dyndns.as_ref(),
             node: node.as_ref(),
@@ -718,6 +720,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         config,
         output: named,
         init,
+        time,
         cache,
         cache_size,
         keys,
@@ -767,6 +770,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
             &Where {
                 output: named.as_ref(),
                 init: init.as_ref(),
+                time: time.as_ref(),
                 keyring: keyring.as_ref(),
                 dyndns: dyndns.as_ref(),
                 node: node.as_ref(),
@@ -809,6 +813,8 @@ struct Where<'a> {
     output: Option<&'a PathBuf>,
     /// The init that becomes PID 1.
     init: Option<&'a PathBuf>,
+    /// The time service every image carries.
+    time: Option<&'a PathBuf>,
     /// The keyring that opens the vault at boot.
     keyring: Option<&'a PathBuf>,
     /// The program that keeps the domain.
@@ -1012,6 +1018,10 @@ fn option_of(program: &str) -> Option<String> {
 
 /// What a release calls the program that becomes PID 1.
 const INIT: &str = "atomos-init";
+
+/// And the time service every image carries, which keeps its clock and
+/// says when it is set (decision 0207).
+const TIME: &str = "atomos-time";
 
 /// And the one that answers a test image's claims.
 const TESTD: &str = "atomos-testd";

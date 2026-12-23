@@ -12,7 +12,7 @@
 //! | `atomos-update newer` | nothing on a machine today: the same way's writer instance, as its second `ExecCondition=` | exits 0 where a newer version is signed for the machine and the velocity brake passed it -- said as a warning where its acts reach half a limit -- or one is written and in place, never started, the version that runs not yet ranked below it -- the write's last step cut short -- which `write` then finishes; 1 where there is none, where the version that runs is on trial, where the newest one's writing failed and it waits to be tried again, where it is written already and another version was started over it, where the update address could not be reached or handed a file over in part -- a warning, tried again at the next pass -- where the manifest is past its day, a warning too, or where the velocity brake blocked the newest version -- said at the highest priority with how to release it, at every pass until an approval names it; and 255 where the manifest is refused otherwise, or the brake could not judge it |
 //! | `atomos-update write <slot>` | nothing on a machine today: the same way's writer instance | writes it into `<slot>`, which has to be the free one -- or ranks the version that runs below the one written there -- 0; 1 where nothing was written |
 //! | `atomos-update fetch` | nothing on a machine today: the same way's fetcher, once for each question | reads the question on its standard input, fetches the file onto its standard output; 1 where it could not |
-//! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter and chrony was asked whether it set the clock -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock chrony set, said at the highest priority and not enforced; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the manifest beside the UKI of the version that runs refuses it -- or none is there and the minimum is anchored, a proven version having raised it -- or the version is of an earlier day: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and chrony did not set the clock: 1, said at the highest priority. No manifest there and the minimum not anchored -- taken away before the first boot was marked good --: its name held to the minimum instead, said at the highest priority (decision 0078) |
+//! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter and the kernel was asked whether the clock is set -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the manifest beside the UKI of the version that runs refuses it -- or none is there and the minimum is anchored, a proven version having raised it -- or the version is of an earlier day: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and the clock's keeper did not set the clock: 1, said at the highest priority. No manifest there and the minimum not anchored -- taken away before the first boot was marked good --: its name held to the minimum instead, said at the highest priority (decision 0078) |
 //! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | says on its standard output the count the counter is raised to, the day of the version that runs as the manifest beside its UKI proves it, 0 -- the count it has where no manifest is there and the minimum is not anchored, said at the highest priority; 1 where it is raised to none: for a version the manifest refuses, or none proves once the minimum is anchored, of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start |
 //! | `atomos-update trial` | the unit that starts the machine again, as its `ExecCondition=`, outside the sandbox | exits 0 where the boot that runs is counted, not marked since, and a version's UKI on the ESP keeps a try; 1 where it is not counted or marked, and 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left; 255 where the ESP or the firmware's variable does not read |
 //! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the fetcher -- and says its verdict on the connection last: 0 where it wrote, said as a warning where its acts reach half a limit; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial; 1 where writing failed |
@@ -878,10 +878,10 @@ fn slot_of(machine: &Machine, device: &str, output: &mut dyn Write) -> u8 {
 
 /// `floor held`: the minimum version the TPM holds, said, and the version
 /// that runs held to it -- the check `boot-complete.target` waits for
-/// (decision 0078) -- by the clock, `today`, where chrony set it
+/// (decision 0078) -- by the clock, `today`, where its keeper set it
 /// ([`Machine::synchronised`]). A minimum ahead of the clock is said at the
 /// highest priority, and never fails the check; a version below the
-/// minimum with no clock chrony set fails it, said at the highest priority.
+/// minimum with no clock its keeper set fails it, said at the highest priority.
 /// The version that runs is the one the manifest beside its UKI proves
 /// ([`Machine::runs`]): one the manifest refuses, or none there once the
 /// minimum is anchored, fails the check -- on trial the machine falls back;
@@ -1051,7 +1051,7 @@ impl std::fmt::Display for Refuted<'_> {
 /// beside the minimum raised to the day of the version that runs, marked
 /// good and proven by the manifest beside its UKI -- where it is of a later
 /// day than the record, or the record is none or lost as the TPM said it,
-/// and not of a day after tomorrow by the clock chrony set -- left for the
+/// and not of a day after tomorrow by the clock its keeper set -- left for the
 /// unit's commands to write into the TPM
 /// ([`atomos_image::floor::proven::record_commands`]), whatever the counter
 /// does: what holds a version beside the minimum and in its place while it
@@ -1328,14 +1328,15 @@ pub fn take(
     status
 }
 
-/// What a push is refused with where chrony did not set the clock when the
-/// clock's unit asked it -- for five minutes, or once where nothing the
+/// What a push is refused with where the clock was not set when the clock's
+/// unit asked the kernel -- for five minutes, or once where nothing the
 /// machine reaches can set it (decision 0098).
-pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who it is -- chrony \
-                               was asked for five minutes after the push arrived, or once where \
+pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who it is -- it was \
+                               waited for five minutes after the push arrived, or asked once where \
                                nothing this machine reaches can set its clock -- and a version's \
                                days and its signer's are judged by it: nothing is judged before \
-                               it is -- chrony's sources, and the network to them, say why";
+                               it is -- `atomos-time status` says why, or chrony's sources on a \
+                               machine that serves time";
 
 /// Whether `error` is a refusal of what was pushed -- nothing written, and
 /// nothing wrong with the machine: what was pushed is not taken, or the

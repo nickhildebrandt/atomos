@@ -264,8 +264,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // The writer's claims last of a push's: each starts a writer, which
     // starts after the raise of the minimum the claims above wait out, and
     // after the clock's unit, answered at once where `updates:units` saw
-    // chrony set the clock -- and where nothing can set it, as the unit
-    // then asks chrony once.
+    // the clock set -- and where nothing can set it, as the unit then asks
+    // the kernel once.
     if pushed {
         claims.extend(pushed::receiver_claims(&origin));
         claims.push(pushed::units(origin.clone(), settable));

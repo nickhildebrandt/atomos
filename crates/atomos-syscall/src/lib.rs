@@ -63,6 +63,7 @@ pub mod pam;
 pub mod path;
 pub mod process;
 pub mod pseudo_terminal;
+pub mod ptp;
 pub mod random;
 mod raw;
 pub mod seccomp;

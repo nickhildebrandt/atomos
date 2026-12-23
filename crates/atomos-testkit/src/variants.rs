@@ -517,7 +517,7 @@ const FACTORS: &[Factor] = &[
             ("recommended", |d| {
                 d.project.push(
                     "time:\n  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, \
-                     sth2.nts.netnod.se]\n"
+                     sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]\n"
                         .into(),
                 );
             }),
