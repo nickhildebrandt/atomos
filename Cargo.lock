@@ -1096,7 +1096,6 @@ dependencies = [
 name = "atomos-forecasts"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
@@ -1323,6 +1322,21 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-ipp"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-https",
+ "atomos-mdns",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]
@@ -1866,6 +1880,7 @@ dependencies = [
 name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-error",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2064,6 +2079,29 @@ version = "0.1.0"
 dependencies = [
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-printd"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-https",
+ "atomos-ipp",
+ "atomos-journal",
+ "atomos-mdns",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]

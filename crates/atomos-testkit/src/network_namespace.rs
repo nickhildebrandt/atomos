@@ -20,7 +20,9 @@
 //! namespace and a network namespace of its own, and in that network:
 //!
 //! - the loopback up, with each resolver's address on it beside
-//!   `127.0.0.1` and `::1`;
+//!   `127.0.0.1` and `::1`, and each address the target names as the
+//!   machine's own ([`run_holding`]) -- an address a machine holds on its
+//!   card on a network, which a program binds and nothing else reaches;
 //! - no other card and no route: a connection to any other address is
 //!   refused by the kernel at once (`ENETUNREACH`), so a test that reaches
 //!   past the machine fails where it does so, every time, and never waits
@@ -161,11 +163,18 @@ pub struct Test {
 /// run by the harness, each failing with the reason where the network could
 /// not be made, never run on the machine's.
 pub fn run(resolvers: &[Resolver], tests: &[Test]) -> ExitCode {
+    run_holding(resolvers, &[], tests)
+}
+
+/// As [`run`], with `own` on the loopback too: addresses of the machine's
+/// own, as a machine on a network holds its card's, which a test takes as
+/// the machine's where no route out names one.
+pub fn run_holding(resolvers: &[Resolver], own: &[IpAddr], tests: &[Test]) -> ExitCode {
     let arguments = Arguments::from_args();
     let entered = if arguments.list {
         Ok(())
     } else {
-        entered(resolvers)
+        entered(resolvers, own)
     };
     let trials = tests
         .iter()
@@ -182,7 +191,8 @@ pub fn run(resolvers: &[Resolver], tests: &[Test]) -> ExitCode {
 }
 
 /// The calling process, which has no other thread yet, given a user and a
-/// network namespace of its own, the loopback up with `resolvers` on it,
+/// network namespace of its own, the loopback up with `resolvers` and `own`
+/// on it -- addresses of the machine's own, on which nothing listens --
 /// and each resolver's stand-in listening on port 53 at its address.
 ///
 /// # Errors
@@ -191,7 +201,7 @@ pub fn run(resolvers: &[Resolver], tests: &[Test]) -> ExitCode {
 /// threads, before anything else is changed; the map of its user or group;
 /// the loopback; an address on it -- one given twice among them -- port
 /// 53 at it, or the capabilities given up.
-pub fn entered(resolvers: &[Resolver]) -> Result<(), Error> {
+pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
     let (user, group) = (
         atomos_syscall::process::geteuid().as_raw(),
         atomos_syscall::process::getegid().as_raw(),
@@ -214,11 +224,15 @@ pub fn entered(resolvers: &[Resolver]) -> Result<(), Error> {
         0,
         "the loopback up",
     )?;
-    for resolver in resolvers {
+    for address in resolvers
+        .iter()
+        .map(|resolver| resolver.address())
+        .chain(own.iter().copied())
+    {
         kernel.requested(
-            RouteNetlinkMessage::NewAddress(on_the_loopback(loopback, resolver.address())),
+            RouteNetlinkMessage::NewAddress(on_the_loopback(loopback, address)),
             NLM_F_CREATE | NLM_F_EXCL,
-            &format!("{} on the loopback", resolver.address()),
+            &format!("{address} on the loopback"),
         )?;
     }
     let mut listening = Vec::with_capacity(resolvers.len());
@@ -662,7 +676,10 @@ mod tests {
     #[test]
     fn a_process_with_threads_is_given_no_network_and_says_why() {
         // libtest's harness runs this test on a thread of its own.
-        let made = entered(&[Resolver::Silent(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53)))]);
+        let made = entered(
+            &[Resolver::Silent(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53)))],
+            &[],
+        );
         assert!(
             matches!(
                 &made,

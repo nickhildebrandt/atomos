@@ -470,6 +470,14 @@ atomos-document-scanner-model = { path = "../crates/atomos-document-scanner-mode
 # The scan service's replies as the Document Scanner reads them
 # (`read_scanner_reply`).
 atomos-scanner-interface = { path = "../crates/atomos-scanner-interface" }
+# IPP's messages, a printer's answers and the printers a browse finds
+# (`read_ipp_message`, `read_ipp_answer`, `read_ipp_advertisement`,
+# decision 0249).
+atomos-ipp = { path = "../crates/atomos-ipp" }
+# What a caller sends the print service, and the device directory's
+# printers and the print rights it is handed (`read_print_request`,
+# `read_print_directory`, decision 0249).
+atomos-printd = { path = "../crates/atomos-printd" }
 # atomos's own YAML reader: its events, its typed reading and its places
 # (`read_yaml`), and the judge the editor's target holds the editor to
 # (`edit`), independent of the editor's model of the text.
@@ -1871,3 +1879,23 @@ path = "targets/decode_pdf_filter.rs"
 [[bin]]
 name = "read_postscript_tokens"
 path = "targets/read_postscript_tokens.rs"
+
+[[bin]]
+name = "read_ipp_message"
+path = "targets/read_ipp_message.rs"
+
+[[bin]]
+name = "read_ipp_answer"
+path = "targets/read_ipp_answer.rs"
+
+[[bin]]
+name = "read_ipp_advertisement"
+path = "targets/read_ipp_advertisement.rs"
+
+[[bin]]
+name = "read_print_request"
+path = "targets/read_print_request.rs"
+
+[[bin]]
+name = "read_print_directory"
+path = "targets/read_print_directory.rs"

@@ -1083,6 +1083,7 @@ at the rates that measurement assumes.
 | crates/atomos-init/src/slot.rs | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); Q-325; REQ-BOOT-66, x66, x67, x68, x104 | what the running machine is told of the slot and version it booted from; a wrong slot or version misleads the updater and its rollback floor |
 | crates/atomos-init/src/sys.rs | critical | [0125](../decisions/0125-atomos-syscall.md); REQ-BOOT-54, x58, x147, x151 | PID 1's system calls and the flags each is made with; a wrong flag mounts the root writable or the verity device unchecked |
 | crates/atomos-init/src/verity.rs | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); REQ-BOOT-49, x49, x50, x51, x52, x53 | the root read through dm-verity as the signed command line names it; a fault mounts a root the build did not make |
+| crates/atomos-ipp/ | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | IPP's one encoding, read from printers and callers on the network, and its client; a fault refuses or misreads a printer or a request, visibly |
 | crates/atomos-jinja/ | major | [0030](../decisions/0030-the-template-engine-is-ours.md); [0017](../decisions/0017-the-whole-template-language.md) | the Jinja2 engine atomos renders with, held to Python's Jinja2; a fault is a refused or visibly wrong render, found by the differential tests |
 | crates/atomos-journal/ | major | [0095](../decisions/0095-journal-verification-in-rust.md); [0200](../decisions/0200-the-ci-in-rust.md) | a journal line's priority, readiness, and the journal's file format |
 | crates/atomos-journal/src/accepting.rs | major | CONTRIBUTING §12d | what a serving loop says and waits after a failed accept |
@@ -1343,6 +1344,7 @@ at the rates that measurement assumes.
 | crates/atomos-pdf-syntax/ | major | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) | PDF's syntax read from bytes anybody may send, within the document's budget; a fault refuses or misreads a document, visibly |
 | crates/atomos-peer/ | major | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | names and judges a caller by its pidfd; every module of it is critical and named below |
 | crates/atomos-peer/Cargo.toml | minor | REQ-PERM-81 | the crate's dependencies |
+| crates/atomos-peer/src/accounts.rs | critical | [0290](../decisions/0290-one-reader-of-the-account-databases.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | names a caller's account by its number, the one reader of the account databases, so an error answers a caller as another person |
 | crates/atomos-peer/src/fdinfo.rs | critical | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-LOGIN-37; REQ-PERM-76; REQ-PERM-77 | says which process a pidfd names, so an error judges another process than the caller |
 | crates/atomos-peer/src/lib.rs | critical | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-PERM-76; REQ-PERM-77; REQ-PERM-80 | the judgement whether a caller is a unit a service lets ask it, so an error admits any caller |
 | crates/atomos-peer/src/logind.rs | critical | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-LOGIN-36; REQ-LOGIN-37; REQ-PERM-68; REQ-PERM-76 | reads whether a person is logged in, so an error admits a caller with no session |
@@ -1421,6 +1423,17 @@ at the rates that measurement assumes.
 | crates/atomos-power/ | major | [0202](../decisions/0202-atomos-s-own-power-service.md); Q-631 | the power profiles written to the hardware; an error leaves a wrong profile, visibly, and the person chooses again |
 | crates/atomos-power/src/seat.rs | major | REQ-PERM-149 | the user in front of the first seat |
 | crates/atomos-pppoe/ | major | [0145](../decisions/0145-the-pppoe-client.md); M21.9 | PPPoE's and PPP's codec and negotiation automaton, of frames from the provider's line outside the trust boundary; a misread frame is dropped |
+| crates/atomos-printd/ | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | the print service; a fault leaves a document unprinted, visibly; its critical modules are named below |
+| crates/atomos-printd/src/directory.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | the printers and the rights the device directory names; a fault leaves a printer unserved, visibly |
+| crates/atomos-printd/src/http.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | a caller's HTTP request read within its bounds, input from outside the service |
+| crates/atomos-printd/src/jobs.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | a job's states and its patience; a fault prints late or not at all, visibly |
+| crates/atomos-printd/src/lib.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | declares the modules |
+| crates/atomos-printd/src/main.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | starts the service |
+| crates/atomos-printd/src/outcome.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | what became of a job, as a person is told |
+| crates/atomos-printd/src/printers.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | reaches a printer only by the key confirmed for it, so an error hands a person's documents to another device |
+| crates/atomos-printd/src/sending.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | sends each job over IPPS by the key confirmed for its printer, so an error hands a person's document to another device |
+| crates/atomos-printd/src/service.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | whose jobs a caller sees and cancels, and to which printer a job goes, so an error shows or ends another person's document |
+| crates/atomos-printd/src/serving.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | the socket's connections, each caller named by the kernel; a fault refuses a caller, visibly |
 | crates/atomos-programs/ | major | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md); M15.101 | the one table of atomos's programs: each program's place, data and needs, and which an image carries; a fault lays a program in the wrong place or leaves it out, visible at the build and in the record |
 | crates/atomos-provider-simulator/ | major | Q-157; [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the provider `atomos test` dials, test code linked into atomos's command line; a failure fails the operator's test visibly |
 | crates/atomos-publicsuffix/ | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0207](../decisions/0207-the-time-service.md) | the Public Suffix List, read once for every crate that judges a domain; its critical module is named |
@@ -1654,6 +1667,8 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/heard.rs | minor | CONTRIBUTING §7 | the log a test listens to |
 | crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
+| crates/atomos-testkit/src/http_device.rs | minor | CONTRIBUTING §7 | a device that answers HTTP in a test's process, the scanner's and the printer's |
+| crates/atomos-testkit/src/ipp.rs | minor | CONTRIBUTING §7 | a printer in a test's process |
 | crates/atomos-testkit/src/ippusb.rs | minor | CONTRIBUTING §7 | an eSCL scanner on IPP over USB in a test's process |
 | crates/atomos-testkit/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
 | crates/atomos-testkit/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |

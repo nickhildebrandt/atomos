@@ -25,53 +25,28 @@
 //! MET's `Expires`: its `Forecast` is `TooMany`, its share of MET's
 //! requests none.
 
-use std::collections::BTreeMap;
-
-use atomos_accounts::{Database, Identity};
-
 /// Where the machine's accounts are.
-pub const PASSWD: &str = "/etc/passwd";
-
-/// The longest name of an account read, in bytes: as long as atomos lets
-/// a name be (the `users` block).
-const LONGEST_NAME: usize = 32;
+pub const PASSWD: &str = atomos_peer::accounts::PASSWD;
 
 /// What separates the number from the name in a person's directory.
 const SEPARATOR: char = '-';
 
-/// The accounts of the machine: each number's name, the first line's that
-/// names the number, as `getpwuid(3)` takes it.
+/// The accounts of the machine, as the one reader of them names them
+/// ([`atomos_peer::accounts`]): each number's name, the first line's that
+/// names the number, as `getpwuid(3)` takes it. Its rule of a name -- a
+/// lower-case letter or `_` first, then lower-case letters, digits, `_`
+/// and `-` -- never names `.`, `..`, a path or a line of NIS's `compat`,
+/// so that each names a directory.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Accounts(BTreeMap<u32, String>);
-
-/// Whether `name` is one a person's directory can be named by: no longer
-/// than [`LONGEST_NAME`], of ASCII letters, digits, `_`, `.` and `-`, and
-/// beginning with neither of the last two -- so that it is never `.` or
-/// `..`, never a path, and never a line of NIS's `compat` (`+`, `-`).
-fn named(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= LONGEST_NAME
-        && !name.starts_with(['.', SEPARATOR])
-        && name
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || "_.-".contains(character))
-}
+pub struct Accounts(atomos_peer::accounts::Accounts);
 
 impl Accounts {
-    /// The accounts `passwd` names, in passwd(5)'s form: a line that is no
-    /// entry of it ([`Database::identities`]), or whose name could name no
-    /// directory -- longer than 32 bytes, of more than ASCII letters,
-    /// digits, `_`, `.` and `-`, or beginning with `.` or `-` -- is passed
-    /// over.
+    /// The accounts `passwd` names, in passwd(5)'s form: a line whose
+    /// number does not read, or whose name is none atomos makes, is
+    /// passed over.
     #[must_use]
     pub fn read(passwd: &str) -> Self {
-        let mut accounts = BTreeMap::new();
-        for Identity { name, id } in Database::Passwd.identities(passwd) {
-            if named(name) {
-                accounts.entry(id).or_insert_with(|| name.to_owned());
-            }
-        }
-        Self(accounts)
+        Self(atomos_peer::accounts::Accounts::read(passwd))
     }
 
     /// The name of the directory of `uid`'s forecasts -- its number and its
@@ -79,7 +54,7 @@ impl Accounts {
     #[must_use]
     pub fn directory(&self, uid: u32) -> Option<String> {
         self.0
-            .get(&uid)
+            .name(uid)
             .map(|name| format!("{uid}{SEPARATOR}{name}"))
     }
 
@@ -146,8 +121,9 @@ mod tests {
         for uid in 1_001..=1_005 {
             assert_eq!(accounts.directory(uid), None, "{uid}");
         }
-        assert_eq!(accounts.directory(104).as_deref(), Some("104-Debian-exim"));
-        assert!(accounts.holds("104-Debian-exim"));
+        // A name atomos makes none of -- upper case -- names no person.
+        assert_eq!(accounts.directory(104), None);
+        assert!(!accounts.holds("104-Debian-exim"));
         assert_eq!(Accounts::read(""), Accounts::default());
     }
 
@@ -170,8 +146,8 @@ mod tests {
         #[test]
         fn a_directory_named_is_one_name_and_its_number_s(passwd in "[ -~\n]{0,400}") {
             let accounts = Accounts::read(&passwd);
-            for uid in accounts.0.keys() {
-                let directory = accounts.directory(*uid).unwrap_or_default();
+            for (uid, _) in accounts.0.iter() {
+                let directory = accounts.directory(uid).unwrap_or_default();
                 prop_assert!(!directory.contains('/'));
                 let prefix = format!("{uid}-");
                 prop_assert!(directory.starts_with(&prefix));

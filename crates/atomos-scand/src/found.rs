@@ -10,16 +10,12 @@
 //!   person confirmed for it stays its key. A device that gives none is
 //!   named by its instance's name, hashed: the name may hold any
 //!   character, and an id holds only those [`is_id`] takes.
-//! - **Its address** is one of the local network's ([`is_local`]): a
-//!   private, shared or link-local IPv4 address, or a unique local IPv6
-//!   one. A record that names another is passed over: a browse is answered
-//!   by anybody on the network, and the service is no way to reach the
-//!   internet -- a public address, which no scanner on the local network
-//!   has -- nor this machine's own services: no address of this machine's
-//!   own ([`is_own`]), loopback or one of its interfaces', which only a
-//!   test's discovery admits. An IPv6 link-local address needs its
-//!   interface named, which an `https` address cannot carry, and is passed
-//!   over too.
+//! - **Its address** is the one `atomos-mdns` decides it is reached at
+//!   ([`atomos_mdns::admission::reachable`], roadmap M12.75): one the
+//!   service's admission takes -- the local network's and never this
+//!   machine's own ([`atomos_mdns::admission::admits`]), which only a
+//!   test's discovery widens --, IPv4 first, never an IPv6 link-local
+//!   one. An instance with no such address is passed over.
 //! - **TLS is preferred** (SC-14): where a device answers under both
 //!   services, `_uscans` is taken. One that answers only under `_uscan` is
 //!   listed, as not secure, so that an app can say why it is not used.
@@ -32,6 +28,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::str::FromStr as _;
 
 use atomos_dns::name::Name;
+use atomos_mdns::admission;
 use atomos_mdns::browse::Instance;
 
 /// The DNS-SD service of eSCL over TLS.
@@ -79,34 +76,6 @@ pub fn is_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b':'))
 }
 
-/// Whether `address` is one of the local network's, as a scanner's is.
-#[must_use]
-pub fn is_local(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(address) => {
-            let [first, second, ..] = address.octets();
-            address.is_private()
-                || address.is_link_local()
-                // The shared address space of carrier-grade NAT, RFC 6598.
-                || (first == 100 && (64..128).contains(&second))
-        }
-        IpAddr::V6(address) => address.is_unique_local(),
-    }
-}
-
-/// Whether `address` is one of this machine's own, at the moment it is
-/// asked: the kernel binds a socket only to an address of its own
-/// interfaces (`EADDRNOTAVAIL` for any other), so a bind to its port 0 is
-/// the kernel's word, with no list of interfaces read and kept. A machine
-/// that lets a program bind any address (`ip_nonlocal_bind`, a socket's
-/// `IP_FREEBIND`, neither of which the service sets) would call every
-/// address its own, and the service would speak to no scanner: it fails
-/// closed.
-#[must_use]
-pub fn is_own(address: IpAddr) -> bool {
-    std::net::UdpSocket::bind((address, 0)).is_ok()
-}
-
 /// The scanners `instances` describe, by their ids, at the addresses
 /// `admits` takes.
 #[must_use]
@@ -138,13 +107,7 @@ fn scanner(instance: &Instance, admits: &dyn Fn(IpAddr) -> bool) -> Option<Scann
     } else {
         return None;
     };
-    let address = instance
-        .addresses
-        .iter()
-        .copied()
-        .filter(|address| admits(*address))
-        // IPv4 first, where a device has both: no interface to name.
-        .min_by_key(|address| (address.is_ipv6(), *address))?;
+    let address = admission::reachable(&instance.addresses, admits)?;
     let resources = instance
         .text
         .value_text("rs")
@@ -224,10 +187,11 @@ mod tests {
     use std::str::FromStr as _;
 
     use atomos_dns::name::Name;
+    use atomos_mdns::admission::is_local;
     use atomos_mdns::browse::Instance;
     use proptest::prelude::{any, proptest};
 
-    use super::{PLAIN, SECURE, Scanner, is_id, is_local, scanners};
+    use super::{PLAIN, SECURE, Scanner, is_id, scanners};
 
     /// An instance of `service` named `instance`, at `addresses`, with the
     /// TXT strings `text`.
@@ -396,51 +360,6 @@ mod tests {
             both.values().next().map(|scanner| scanner.address.ip()),
             Some(LAN)
         );
-    }
-
-    #[test]
-    fn the_local_network_is_its_private_shared_and_link_local_addresses() {
-        for local in [
-            "10.0.0.1",
-            "172.16.0.1",
-            "192.168.0.1",
-            "169.254.1.1",
-            "100.64.0.1",
-            "100.127.255.255",
-            "fd12::1",
-        ] {
-            assert!(is_local(local.parse().expect("an address")), "{local}");
-        }
-        for far in [
-            "8.8.8.8",
-            "100.128.0.1",
-            "100.63.0.1",
-            "fe80::1",
-            "2001:db8::1",
-            "127.0.0.1",
-            "::1",
-        ] {
-            assert!(!is_local(far.parse().expect("an address")), "{far}");
-        }
-    }
-
-    #[test]
-    fn this_machine_s_own_addresses_are_its_own_and_no_other_is() {
-        use super::is_own;
-        assert!(is_own("127.0.0.1".parse().expect("an address")));
-        assert!(
-            is_own("127.0.0.2".parse().expect("an address")),
-            "all of 127/8 is the loopback's"
-        );
-        // The address this machine sends from: a datagram socket connected
-        // sends nothing, and says the source the kernel's route gives it.
-        let probe = std::net::UdpSocket::bind(("0.0.0.0", 0)).expect("a socket");
-        probe.connect(("192.0.2.1", 9)).expect("a route out");
-        let source = probe.local_addr().expect("its address").ip();
-        assert!(is_own(source), "{source}");
-        // Documentation's addresses (RFC 5737, RFC 3849) are nobody's.
-        assert!(!is_own("192.0.2.1".parse().expect("an address")));
-        assert!(!is_own("2001:db8::1".parse().expect("an address")));
     }
 
     #[test]

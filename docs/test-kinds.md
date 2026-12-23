@@ -188,6 +188,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-usb | yes | yes | yes | yes |
 | atomos-portal | yes | yes | yes | yes |
 | atomos-scanner-interface | no -- every module held through its public interface, by the tests of `tests/`: the client against the real scan service and the eSCL simulator, and each reply read | yes | yes | yes |
+| atomos-ipp | yes | yes | yes | yes |
+| atomos-printd | yes | yes | yes | yes |
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-wayland-protocols | yes | yes | no -- what varies is the XML, which the scanner's property tests and fuzz target hold | yes |
 | atomos-wayland-scanner | yes | yes | yes | yes |
