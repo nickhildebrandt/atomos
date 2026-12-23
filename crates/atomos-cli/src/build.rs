@@ -141,6 +141,11 @@ fn built_from(
             asked.ingress,
             booted.ingress.is_some(),
         ),
+        (
+            crate::program::REFLECT,
+            asked.reflect,
+            booted.reflect.is_some(),
+        ),
         (crate::program::KEYRING, asked.keyring, vaulted.is_some()),
         (
             crate::program::DYNDNS,
@@ -2403,14 +2408,16 @@ mod tests {
                 ("crates/my-pools", &list_of("libc")),
                 ("crates/atomos-node", &list_of("prost")),
                 ("crates/atomos-compositor", &list_of("smallvec")),
+                ("crates/atomos-reflect", &list_of("hex")),
             ],
         );
         let path = |name: &str| at.path().join(name);
-        let (init, pools, keyring, node, desktop) = (
+        let (init, pools, keyring, node, reflect, desktop) = (
             path("atomos-init"),
             path("my-pools"),
             path("atomos-keyring"),
             path("atomos-node"),
+            path("atomos-reflect"),
             path("desktop"),
         );
         let asked = crate::program::Where {
@@ -2418,6 +2425,7 @@ mod tests {
             pools: Some(&pools),
             keyring: Some(&keyring),
             node: Some(&node),
+            reflect: Some(&reflect),
             desktop: Some(&desktop),
             ..crate::program::Where::default()
         };
@@ -2480,6 +2488,112 @@ mod tests {
         assert_eq!(
             names(&lists),
             [("atomos-compositor".to_owned(), "smallvec".to_owned())]
+        );
+        // The reflector taken, its list is read as every other program's:
+        // the record names it with its crates (line K's first run on real
+        // machines named it without, 2026-12-23).
+        let reflecting = super::Booted {
+            reflect: Some(Vec::new()),
+            ..booted
+        };
+        let lists = super::built_from(&asked, (&reflecting, false, None)).expect("read");
+        assert_eq!(
+            names(&lists),
+            [
+                ("atomos-init".to_owned(), "thiserror".to_owned()),
+                ("atomos-reflect".to_owned(), "hex".to_owned())
+            ]
+        );
+    }
+
+    /// The programs the Debian package lays beside `atomos` for images, by
+    /// its assets (the one list of them, decision 0069): each file of
+    /// `target/release` it puts into `/usr/lib/atomos/` as data, mode 0644.
+    fn released_for_images() -> Vec<String> {
+        include_str!("../Cargo.toml")
+            .lines()
+            .filter_map(|line| {
+                line.trim()
+                    .strip_prefix("[\"target/release/")?
+                    .strip_suffix("\", \"usr/lib/atomos/\", \"644\"],")
+                    .map(str::to_owned)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
+        // Requirement: the record names each program of atomos's an image
+        // takes with the crates its release listed beside it (roadmap
+        // M4.102) -- atomos-reflect once taken and not read (line K's first
+        // run on real machines, 2026-12-23). Technique: exhaustive over the
+        // package's programs for images, every one taken. Oracle: the
+        // package's assets, an independent list -- but the test daemon,
+        // which a test's own layer lays, never a build.
+        let at = tempfile::tempdir().expect("a directory");
+        let programs = released_for_images();
+        assert!(programs.len() >= 9, "{programs:?}");
+        for program in &programs {
+            put(
+                at.path(),
+                &[(&format!("crates/{program}"), &list_of("libc"))],
+            );
+        }
+        let path = |name: &str| at.path().join(name);
+        let named: Vec<std::path::PathBuf> = [
+            crate::program::INIT,
+            crate::program::POOLS,
+            crate::program::UPDATE,
+            crate::program::THREATS,
+            crate::program::INGRESS,
+            crate::program::REFLECT,
+            crate::program::KEYRING,
+            crate::program::DYNDNS,
+            crate::program::NODE,
+        ]
+        .map(path)
+        .into();
+        let asked = crate::program::Where {
+            init: Some(&named[0]),
+            pools: Some(&named[1]),
+            update: Some(&named[2]),
+            threats: Some(&named[3]),
+            ingress: Some(&named[4]),
+            reflect: Some(&named[5]),
+            keyring: Some(&named[6]),
+            dyndns: Some(&named[7]),
+            node: Some(&named[8]),
+            ..crate::program::Where::default()
+        };
+        let booted = super::Booted {
+            init: Vec::new(),
+            update: Some(Vec::new()),
+            threats: Some(Vec::new()),
+            ingress: Some(Vec::new()),
+            reflect: Some(Vec::new()),
+            manual: None,
+            desktop: None,
+        };
+        let vaulted = super::Carried {
+            programs: super::Programs {
+                keyring: Vec::new(),
+                dyndns: Some(Vec::new()),
+                node: Some(Vec::new()),
+            },
+            vault: String::new(),
+            own: None,
+        };
+        let lists = super::built_from(&asked, (&booted, true, Some(&vaulted))).expect("read");
+        let expected: Vec<&str> = programs
+            .iter()
+            .map(String::as_str)
+            .filter(|program| *program != crate::program::TESTD)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        assert_eq!(
+            lists.keys().map(String::as_str).collect::<Vec<_>>(),
+            expected
         );
     }
 

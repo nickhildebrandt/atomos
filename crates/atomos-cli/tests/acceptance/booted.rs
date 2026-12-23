@@ -55,9 +55,51 @@ pub(crate) fn the_best_sha256_of(flags: &str) -> &'static str {
     }
 }
 
+/// The flags of the processor of each of QEMU's named models a test
+/// starts a machine on, as its `/proc/cpuinfo` lists those
+/// [`the_best_sha256_of`] reads: `Haswell-v2`, the oldest atomos supports
+/// (`atomos_hardware::level::Level::oldest_model`), has AVX2 and BMI2 and
+/// no SHA extensions -- Intel's first with them came years later.
+const MODELS: [(&str, &str); 1] = [(
+    "Haswell-v2",
+    "fpu sse2 ssse3 sse4_1 sse4_2 popcnt avx avx2 bmi2",
+)];
+
+/// The flags of the processor the machine `described` is given, as its
+/// `/proc/cpuinfo` lists them: the host's without the extensions it
+/// withholds where it is given the newest -- KVM's `host` -- and its
+/// model's own ([`MODELS`]) where it names one, never the host's.
+fn the_flags_of(described: &atomos_qemu::machine::Machine) -> String {
+    match described.processor {
+        atomos_qemu::machine::Processor::Newest => the_host_s_flags_without(&described.withheld),
+        atomos_qemu::machine::Processor::Model(model) => MODELS
+            .iter()
+            .find(|(named, _)| *named == model)
+            .map_or_else(
+                || panic!("{model}: write its flags into MODELS"),
+                |(_, flags)| (*flags).to_owned(),
+            ),
+    }
+}
+
+#[test]
+fn the_oldest_processor_hashes_with_the_best_its_model_has_whatever_the_host() {
+    // Requirement: a machine started on a named model is held to its
+    // model's driver, never the host's (roadmap M15.87; the host of the
+    // build machines has SHA-NI, Haswell has none). Technique: example of
+    // the one model a test starts on. Oracle: Linux 6.12's `sha256_ssse3`
+    // order, AVX2's with AVX2 and BMI2.
+    let model = atomos_hardware::level::BASELINE.oldest_model();
+    let described = atomos_qemu::machine::Machine {
+        processor: atomos_qemu::machine::Processor::Model(model),
+        ..atomos_testkit::qemu::described(std::path::Path::new("/nonexistent"))
+    };
+    assert_eq!(the_best_sha256_of(&the_flags_of(&described)), "sha256-avx2");
+}
+
 /// The flags of a machine on KVM with this host's processor given without
 /// the extensions `withheld`, as its `/proc/cpuinfo` would list them.
-pub(crate) fn the_host_s_flags_without(withheld: &[atomos_qemu::machine::Extension]) -> String {
+fn the_host_s_flags_without(withheld: &[atomos_qemu::machine::Extension]) -> String {
     let processor = std::fs::read_to_string("/proc/cpuinfo").expect("the host's processor");
     let flags = processor
         .lines()
@@ -78,12 +120,14 @@ pub(crate) fn the_host_s_flags_without(withheld: &[atomos_qemu::machine::Extensi
         .join(" ")
 }
 
-/// That dm-verity hashes the system with `driver`, as the kernel said when
-/// `atomos-init` loaded its table: the processor's own instructions, whose
-/// module `atomos-init` loaded before it, as it said -- VIA's hash engine's
-/// driver, which every other processor refuses, left unsaid (roadmap
-/// M15.87).
-pub(crate) fn hashed_by(said: &str, driver: &str) {
+/// That dm-verity hashes the system of the machine `described` with the
+/// best driver its processor has ([`the_best_sha256_of`] its flags), as the
+/// kernel said when `atomos-init` loaded its table: the processor's own
+/// instructions, whose module `atomos-init` loaded before it, as it said --
+/// VIA's hash engine's driver, which every other processor refuses, left
+/// unsaid (roadmap M15.87).
+pub(crate) fn hashed_by(said: &str, described: &atomos_qemu::machine::Machine) {
+    let driver = the_best_sha256_of(&the_flags_of(described));
     assert!(
         said.lines().any(|line| line.trim_end().ends_with(
             "atomos-init: the implementations of sha256 in sha256_ssse3 loaded for dm-verity"

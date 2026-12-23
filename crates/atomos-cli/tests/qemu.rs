@@ -163,8 +163,7 @@ use acceptance::atomos_test::{
 };
 use acceptance::booted::{
     beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
-    nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_best_sha256_of,
-    the_host_s_flags_without, the_system_came_up,
+    nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, after_staging, around, build_for_with_its_compositor,
@@ -245,16 +244,13 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
     // Its vault opened by its TPM (decision 0258): handed what the test's
     // stand-in for atomos Setup seals at the first start, which starts the
     // machine again.
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), at),
-        at,
-        &machine::Machine {
-            processor,
-            disks: beside_its_own(&disk, &members),
-            credentials: vec![flagship_staged(at)],
-            ..described(at)
-        },
-    );
+    let description = machine::Machine {
+        processor,
+        disks: beside_its_own(&disk, &members),
+        credentials: vec![flagship_staged(at)],
+        ..described(at)
+    };
+    let machine = Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &description);
     // Long enough for firmware to read a hundred and eighty megabytes off an
     // emulated disk and for systemd to finish, twice -- the start the
     // stand-in stages in, and the one after; short enough that a hang is a
@@ -272,8 +268,8 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
     it_handed_over(said);
     the_system_came_up(said);
     // Its system hashed by the processor's own instructions (roadmap
-    // M15.87): the host's, as KVM gives them.
-    hashed_by(said, the_best_sha256_of(&the_host_s_flags_without(&[])));
+    // M15.87): the host's, as KVM gives them, or its model's.
+    hashed_by(said, &description);
     // At its first start, the one the stand-in staged in.
     assert!(
         started.contains("creating the pool system on mirror "),

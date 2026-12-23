@@ -1564,8 +1564,13 @@ mod tests {
         );
         let project = Path::new(OFFICE).join("atomos.project.yaml");
         let (router, _) = crate::reading::assembled(&project, "gw01").expect("the router");
-        assert_eq!(served(&router), ["private"]);
-        assert_eq!(served_addresses(&router), [address(ROUTER)]);
+        // Every network it serves, its administrators' among them: the
+        // comment offers each, and the person keeps those the name is for.
+        assert_eq!(served(&router), ["private", "admin"]);
+        assert_eq!(
+            served_addresses(&router),
+            [address(ROUTER), address("192.168.11.1")]
+        );
         let (server, _) = crate::reading::assembled(&project, "files").expect("the server");
         assert_eq!(served(&server), Vec::<String>::new());
         assert_eq!(served_addresses(&server), Vec::<Ipv4Addr>::new());
@@ -1671,7 +1676,7 @@ mod tests {
             lines.as_deref(),
             Some(
                 "dns:\n  allowances:\n    - name: c2.example.net\n      because: <why it is \
-                 safe>\n      # networks: [private]   -- for their clients alone\n"
+                 safe>\n      # networks: [private, admin]   -- for their clients alone\n"
             )
         );
     }

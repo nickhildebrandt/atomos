@@ -12,7 +12,6 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, hashed_by, it_handed_over, tail, the_best_sha256_of,
-    the_host_s_flags_without,
 };
 use crate::acceptance::building::enrolled_firmware;
 use crate::acceptance::slots::{
@@ -59,19 +58,15 @@ fn a_processor_without_sha_extensions_reads_its_system_hashed_by_the_best_it_has
     let withheld = [machine::Extension::Sha];
     let at = workspace();
     let disk = in_its_slot(&at);
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            withheld: withheld.to_vec(),
-            disks: vec![booted_from(&disk)],
-            ..described(&at)
-        },
-    );
+    let description = machine::Machine {
+        withheld: withheld.to_vec(),
+        disks: vec![booted_from(&disk)],
+        ..described(&at)
+    };
+    let machine = Machine::start(&enrolled_firmware(&at.join("keys"), &at), &at, &description);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
-    let best = the_best_sha256_of(&the_host_s_flags_without(&withheld));
-    hashed_by(&said, best);
+    hashed_by(&said, &description);
     every_claim_it_makes_about_itself(&said, &[], 10);
 }
 
