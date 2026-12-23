@@ -222,6 +222,11 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> std::io::Result<Vec<Done>>
     });
     let steps: Vec<usize> = plan.jobs.iter().map(|job| route.add(job.id())).collect();
     route.plan();
+    // The caller's variables as the jobs take them, said before any job
+    // starts: a switch no job is handed is never dropped unsaid (§6a).
+    for line in plan.inputs.said().lines().filter(|line| !line.is_empty()) {
+        setting.output.note(line.trim_start());
+    }
     let mut slots: Vec<Slot> = plan
         .jobs
         .iter()
@@ -355,6 +360,8 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>, plan: &Plan) -> std::io:
         setting
             .environment
             .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .chain(job.handed.iter().copied())
             .fold(program, |program, (name, value)| program.env(name, value))
             .start(&log, Some(setting.jobserver))
             .map(Running::Program)
@@ -371,10 +378,10 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>, plan: &Plan) -> std::io:
                 .arg(job.stage.word())
                 .args(arguments)
                 .current_dir(setting.root)
-                .env("ATOMOS_CI_SKIPS", &slot.skips)
+                .env(crate::inputs::SKIPS, &slot.skips)
                 // The cores the ledger granted it, which a stage whose
                 // checks run side by side runs them on (decision 0144).
-                .env("ATOMOS_CI_JOB_CORES", job.need.cores.to_string()),
+                .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
         ),
         Work::Cargo { arguments } => {
             started(Program::cargo().args(arguments).current_dir(setting.root))

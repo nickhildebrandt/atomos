@@ -5,7 +5,8 @@
 //! 0225, 0252 and 0263): the words a person, a hook, a script or a QEMU
 //! suite hands it, a line each. Whatever they are, `ci`'s is a run, a plan,
 //! the list or the fix -- asked by `--fix` with the lint stage at most --
-//! its arguments the commit stage's alone, or a usage error; `setup`'s is
+//! its arguments the commit stage's alone, a list of gaps written by the
+//! coverage stage named alone and in no tier, or a usage error; `setup`'s is
 //! whether to look and the stages to set up for, never none, or a usage
 //! error; a scope of `--for` names stages or is refused; `frametrace`'s is
 //! a command of the harness whose judges are given a trace at least and
@@ -34,6 +35,15 @@ fn exercise(data: &[u8]) {
             assert!(
                 asked.arguments.is_empty() || asked.stages == [Stage::Commit],
                 "only the commit stage takes arguments: {asked:?}"
+            );
+        }
+        Ok(Command::WriteGaps { .. }) => {
+            assert!(
+                words.iter().any(|word| word == "--write-gaps")
+                    && words.iter().filter(|word| *word == "coverage").count() == 1
+                    && !words.iter().any(|word| word == "--tier"),
+                "the list of gaps is written by the coverage stage named alone, never a gate: \
+                 {words:?}"
             );
         }
         Ok(Command::Fix) => {

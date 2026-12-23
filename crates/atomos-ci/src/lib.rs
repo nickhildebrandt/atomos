@@ -62,6 +62,7 @@ pub mod fold;
 pub mod frametrace;
 pub mod hardware;
 pub mod history;
+pub mod inputs;
 pub mod json;
 pub mod judge;
 pub mod ledger;

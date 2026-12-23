@@ -52,7 +52,8 @@ use atomos_output::{Output, Summary};
 
 use crate::deadline::{self, Bounds};
 use crate::history::{self, Places, Row};
-use crate::machine::{self, Told};
+use crate::inputs::{self, Inputs};
+use crate::machine::{self, Machine, Told};
 use crate::model::{Stage, Tier, kept_word};
 use crate::plan::{self, Asked, Plan};
 use crate::process::{self, Program};
@@ -132,6 +133,9 @@ fn usage() -> String {
          \x20                    the pipeline (CONTRIBUTING.md \u{a7}10)\n\
          \x20 ci --fix [lint]    the lint stage's derive order and import groups mended in the\n\
          \x20                    working tree, then cargo fmt\n\
+         \x20 ci coverage --write-gaps\n\
+         \x20                    the coverage stage, writing ci/coverage-gaps.tsv from what it\n\
+         \x20                    measured, then holding the coverage to it: a person's command\n\
          \x20 judge <history> <tier>, judge --replay <history> <tier>\n\
          \x20                    a run's times judged against a machine's history\n\
          \x20 gating [--ignored] <ignored>\n\
@@ -167,14 +171,11 @@ fn usage() -> String {
          \x20                    the manual, the desktop's tree, the website, the oracles'\n\
          \x20                    packages and the Wayland protocols' code (atomos-manual-build)\n\n\
          {}\n\
-         ATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with\n\
-         ATOMOS_FLAKES_BASE, ATOMOS_FLAKES_ROUNDS, ATOMOS_FLAKES_ROWS: what the flakes stage\n\
-         \x20 compares with (default: main), how many rounds it runs (default: 42), and the rows\n\
-         \x20 of ci/flakes.py its rounds take, by number (default: all six)\n\
-         ATOMOS_CI_CORES: the cores a run may use (default: the machine's, at most CARGO_BUILD_JOBS)\n\
-         ATOMOS_CI_HISTORY: where the times are kept (default: $XDG_STATE_HOME/atomos-ci/<machine>)\n\n\
+         the variables of the caller's a run takes, a job handed no other ATOMOS_*:\n\
+         {}\n\
          exit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n",
-        plan::listed()
+        plan::listed(),
+        crate::inputs::listed()
     )
 }
 
@@ -198,6 +199,15 @@ pub enum Command {
     /// The lint stage's order rules mended in the working tree, then
     /// rustfmt run over it: `--fix`, alone or with the lint stage.
     Fix,
+    /// The coverage stage alone, in no tier, writing the list of gaps it
+    /// judges by ([`plan::gaps_written`]): `coverage --write-gaps`, a
+    /// person's command and no gate's -- run, or planned with `--plan`.
+    WriteGaps {
+        /// `--strict`: a skip is a failure.
+        strict: bool,
+        /// `--plan`: said and not run.
+        planned: bool,
+    },
 }
 
 /// Why a run could not start, or not go on.
@@ -308,6 +318,13 @@ pub enum Misused {
     /// A word `setup` does not take, or takes once.
     #[error("setup takes [--check] [--for <stage>[,...]], not {0}")]
     Setup(String),
+    /// `--write-gaps` with another stage than the coverage stage, or a
+    /// tier: a gate never writes what it judges.
+    #[error(
+        "--write-gaps writes the list of gaps from the coverage stage named alone, and takes no \
+         other stage and no tier: a gate never writes what it judges"
+    )]
+    WriteGaps,
     /// `--fix` with what it does not take.
     #[error(
         "--fix mends the lint stage's order in the working tree, and takes no other stage, tier, --plan or --strict"
@@ -334,6 +351,27 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         return match others.as_slice() {
             [] | ["lint"] => Ok(Command::Fix),
             _ => Err(Misused::Fix),
+        };
+    }
+    // `--write-gaps` stands before the stage or after it too, and asks a
+    // run or a plan of the coverage stage alone, in no tier: `coverage
+    // --write-gaps`.
+    if arguments.iter().any(|word| word == "--write-gaps") {
+        let others: Vec<String> = arguments
+            .iter()
+            .filter(|word| *word != "--write-gaps")
+            .cloned()
+            .collect();
+        return match read_command(&others)? {
+            Command::Run(asked) if writes_gaps(&asked) => Ok(Command::WriteGaps {
+                strict: asked.strict,
+                planned: false,
+            }),
+            Command::Plan(asked) if writes_gaps(&asked) => Ok(Command::WriteGaps {
+                strict: asked.strict,
+                planned: true,
+            }),
+            _ => Err(Misused::WriteGaps),
         };
     }
     let mut asked = Asked::default();
@@ -378,6 +416,12 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     })
 }
 
+/// Whether `asked` may write the list of gaps: the coverage stage named
+/// alone, in no tier -- no gate.
+fn writes_gaps(asked: &Asked) -> bool {
+    asked.stages == [Stage::Coverage] && asked.tier.is_none() && asked.arguments.is_empty()
+}
+
 /// `cargo xtask ci`.
 fn ci(arguments: &[String]) -> ExitCode {
     process::fixed_mask();
@@ -401,34 +445,74 @@ fn ci(arguments: &[String]) -> ExitCode {
             Ok(root) => fix(&root, &output),
             Err(error) => failed(&output, &atomos_error::said(&error)),
         },
-        Command::Plan(asked) => match planned(&asked) {
-            Ok((plan, _)) => {
-                atomos_output::answer(&plan.said());
-                ExitCode::SUCCESS
-            }
-            Err(error) => failed(&output, &atomos_error::said(&error)),
-        },
+        Command::Plan(asked) => said_plan(&output, |machine, inputs| {
+            plan::plan(&asked, machine, inputs)
+        }),
+        Command::WriteGaps {
+            strict,
+            planned: true,
+        } => said_plan(&output, |machine, inputs| {
+            plan::gaps_written(strict, machine, inputs)
+        }),
         Command::Run(asked) => {
-            // A run is the reaper's, which starts the driver beneath it
-            // (crate::reaper); the driver is the one it started.
-            let Some(reaper) = std::env::var_os(process::REAPER) else {
-                return crate::reaper::reaped(arguments);
-            };
-            if let Err(error) = crate::reaper::bound(&reaper.to_string_lossy()) {
-                return failed(&output, &atomos_error::said(&error));
-            }
-            let interrupted = noted();
-            match pipeline(&asked, &output, &interrupted) {
-                Ok(code) => code,
-                Err(error) => match error.signal() {
-                    Some(signal) => {
-                        output.error(&atomos_error::said(&error));
-                        ExitCode::from(u8::try_from(128 + signal).unwrap_or(u8::MAX))
-                    }
-                    None => failed(&output, &atomos_error::said(&error)),
-                },
-            }
+            let hook = asked.stages == [Stage::Commit] && !asked.arguments.is_empty();
+            run(
+                arguments,
+                &output,
+                |machine, inputs| plan::plan(&asked, machine, inputs),
+                hook,
+            )
         }
+        Command::WriteGaps {
+            strict,
+            planned: false,
+        } => run(
+            arguments,
+            &output,
+            |machine, inputs| plan::gaps_written(strict, machine, inputs),
+            false,
+        ),
+    }
+}
+
+/// The plan `planning` makes on this machine, said and not run.
+fn said_plan(output: &Output, planning: impl FnOnce(&Machine, Inputs) -> Plan) -> ExitCode {
+    match planned(planning) {
+        Ok((plan, _)) => {
+            atomos_output::answer(&plan.said());
+            ExitCode::SUCCESS
+        }
+        Err(error) => failed(output, &atomos_error::said(&error)),
+    }
+}
+
+/// A run of the plan `planning` makes, `arguments` its command line --
+/// the commit hook's where `hook`: the reaper's, which starts the driver
+/// beneath it ([`crate::reaper`]); the driver is the one it started.
+fn run(
+    arguments: &[String],
+    output: &Output,
+    planning: impl FnOnce(&Machine, Inputs) -> Plan,
+    hook: bool,
+) -> ExitCode {
+    let Some(reaper) = std::env::var_os(process::REAPER) else {
+        return crate::reaper::reaped(arguments);
+    };
+    if let Err(error) = crate::reaper::bound(&reaper.to_string_lossy()) {
+        return failed(output, &atomos_error::said(&error));
+    }
+    let interrupted = noted();
+    match planned(planning)
+        .and_then(|(plan, root)| pipeline(&plan, &root, hook, output, &interrupted))
+    {
+        Ok(code) => code,
+        Err(error) => match error.signal() {
+            Some(signal) => {
+                output.error(&atomos_error::said(&error));
+                ExitCode::from(u8::try_from(128 + signal).unwrap_or(u8::MAX))
+            }
+            None => failed(output, &atomos_error::said(&error)),
+        },
     }
 }
 
@@ -552,21 +636,24 @@ fn failed(output: &Output, why: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// The plan of `asked` on this machine, and the repository's root.
-fn planned(asked: &Asked) -> Result<(Plan, PathBuf), Error> {
+/// The plan `planning` makes on this machine, of the caller's variables,
+/// and the repository's root.
+fn planned(planning: impl FnOnce(&Machine, Inputs) -> Plan) -> Result<(Plan, PathBuf), Error> {
     let here = std::env::current_dir().map_err(Error::Unplaced)?;
     let root = crate::repository::root(&here)?;
     let machine = machine::measured(&Told::from_environment())?;
-    Ok((plan::plan(asked, &machine), root))
+    Ok((planning(&machine, Inputs::from_environment()), root))
 }
 
-/// A run of the pipeline: its status.
+/// A run of the pipeline, `plan` in the repository at `root` -- the commit
+/// hook's where `hook`: its status.
 fn pipeline(
-    asked: &Asked,
+    plan: &Plan,
+    root: &Path,
+    hook: bool,
     output: &Output,
     interrupted: &Arc<AtomicI32>,
 ) -> Result<ExitCode, Error> {
-    let (plan, root) = planned(asked)?;
     // Every tool the planned jobs need, before any job: never a missing
     // tool found halfway through a run.
     let listed = tools::read_file(&root.join(tools::LIST))?;
@@ -595,41 +682,40 @@ fn pipeline(
         source,
     })?;
     let directory = runs.join(run_name());
-    let hook = asked.stages == [Stage::Commit] && !asked.arguments.is_empty();
     if plan.whole {
-        swept(&root, output)?;
+        swept(root, output)?;
     }
     // Ended when it is dropped, however the run ends, rather than left to
     // the reaper (process::Started).
-    let holder = held(&root, &directory)?;
+    let holder = held(root, &directory)?;
     let mut environment = vec![
-        ("ATOMOS_CI_TIER".to_owned(), plan.tier.word().to_owned()),
-        ("ATOMOS_CI_KEPT".to_owned(), kept_word(plan.kept).to_owned()),
+        (inputs::TIER.to_owned(), plan.tier.word().to_owned()),
+        (inputs::KEPT.to_owned(), kept_word(plan.kept).to_owned()),
         (
             "ATOMOS_CI_HISTORY".to_owned(),
             history.display().to_string(),
         ),
         (
-            "ATOMOS_CI_STRICT".to_owned(),
+            inputs::STRICT.to_owned(),
             if plan.strict { "1" } else { "0" }.to_owned(),
         ),
-        ("ATOMOS_CI_RUN".to_owned(), directory.display().to_string()),
+        (inputs::RUN.to_owned(), directory.display().to_string()),
         ("DBUS_SYSTEM_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
         ("DBUS_SESSION_BUS_ADDRESS".to_owned(), NO_BUS.to_owned()),
     ];
     // The driver's own program, which a stage asks to judge its times; a
     // stage told none refuses to run, as it does outside the driver.
     let driver = std::env::current_exe().unwrap_or_default();
-    environment.push(("ATOMOS_CI_DRIVER".to_owned(), driver.display().to_string()));
+    environment.push((inputs::DRIVER.to_owned(), driver.display().to_string()));
     if !hook {
-        environment.extend(revision(&root)?);
+        environment.extend(revision(root)?);
     }
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
     let done = run::execute(
-        &plan,
+        plan,
         &Setting {
-            root: &root,
+            root,
             directory: &directory,
             environment: &environment,
             jobserver: &jobserver,
@@ -642,10 +728,10 @@ fn pipeline(
     .map_err(Error::Run)?;
     drop(holder);
     let took = began.elapsed();
-    let commit = short_commit(&root);
-    kept(&plan, &done, &history, &commit, took)?;
+    let commit = short_commit(root);
+    kept(plan, &done, &history, &commit, took)?;
     let signal = interrupted.load(Ordering::SeqCst);
-    Ok(summarised(&plan, &done, output, (took, signal), &directory))
+    Ok(summarised(plan, &done, output, (took, signal), &directory))
 }
 
 /// The error of `path`, which could not be made.
@@ -737,6 +823,7 @@ fn held(root: &Path, directory: &Path) -> Result<process::Started, Error> {
 /// it with Git itself, and every cargo the run starts compiles it in.
 fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
     let said = Program::new("python3")
+        .with_the_caller_s_variables()
         .arg("-I")
         .arg(root.join("ci/revision.py"))
         .arg(root)
@@ -1239,6 +1326,7 @@ mod tests {
                 memory: 8 * GIB,
                 key: "builder".to_owned(),
             },
+            crate::inputs::Inputs::default(),
         )
     }
 
@@ -1478,6 +1566,46 @@ mod tests {
                 ..Asked::default()
             }))
         );
+    }
+
+    /// Verifies: REQ-CI-601. Technique: partition (the coverage stage
+    /// named alone, run or planned; with a tier, another stage or none).
+    /// Oracle: specification (a gate never writes what it judges).
+    #[test]
+    fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_in_no_tier() {
+        for (asked, strict) in [
+            (&["coverage", "--write-gaps"][..], false),
+            (&["--write-gaps", "coverage"], false),
+            (&["--strict", "coverage", "--write-gaps"], true),
+        ] {
+            assert_eq!(
+                read(asked),
+                Ok(Command::WriteGaps {
+                    strict,
+                    planned: false
+                }),
+                "{asked:?}"
+            );
+        }
+        assert_eq!(
+            read(&["--plan", "coverage", "--write-gaps"]),
+            Ok(Command::WriteGaps {
+                strict: false,
+                planned: true
+            })
+        );
+        for refused in [
+            &["--write-gaps"][..],
+            &["--write-gaps", "--tier", "feature", "coverage"],
+            &["--tier", "feature", "coverage", "--write-gaps"],
+            &["--write-gaps", "coverage", "affected"],
+            &["--write-gaps", "affected"],
+            &["--write-gaps", "commit", "message"],
+            &["commit", "message", "--write-gaps"],
+            &["--list", "--write-gaps"],
+        ] {
+            assert_eq!(read(refused), Err(Misused::WriteGaps), "{refused:?}");
+        }
     }
 
     #[test]

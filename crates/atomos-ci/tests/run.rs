@@ -104,6 +104,7 @@ fn held(
             memory: 8 * GIB,
             key: "builder".to_owned(),
         },
+        atomos_ci::inputs::Inputs::default(),
     );
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
     let output = Output::new(false);

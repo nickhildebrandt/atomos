@@ -511,6 +511,7 @@ fn outcomes_of_a_run(fixture: &Fixture, stages: &[Stage]) -> Vec<&'static str> {
             memory: 16 * GIB,
             key: "builder".to_owned(),
         },
+        atomos_ci::inputs::Inputs::default(),
     );
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
     let directory: PathBuf = fixture.root().join("run");
