@@ -32,7 +32,9 @@
 //! the QEMU test of the media stack: no claim at boot has a person's
 //! session to ask.
 
-use super::{Breaker, Check, Expectation, HARDENING_DROP_IN, Level, Origin, PathKind};
+use super::{
+    Breaker, Check, Expectation, HARDENING_DROP_IN, Level, Origin, PERSON_UNITS, PathKind,
+};
 use crate::accounts::NO_PERSON;
 use crate::media::{
     Brought, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SOUND_EXPOSURE, SOUND_SOCKETS, SOUND_UNITS,
@@ -40,13 +42,9 @@ use crate::media::{
 };
 use crate::schema::Config;
 
-/// Where the person's service manager reads the machine's user units that
-/// a package's enabling links: `sockets.target.wants`.
-const USER_UNITS: &str = "/etc/systemd/user";
-
-/// Where the image's own user units and their drop-ins are, which the
-/// desktop's modules write and no person changes (decision 0239).
-const IMAGE_USER_UNITS: &str = "/usr/lib/systemd/user";
+/// Where a package's maintainer script enables its user units for every
+/// person (`deb-systemd-helper --user enable`, PipeWire's).
+const ENABLED_USER_UNITS: &str = "/etc/systemd/user";
 
 /// `systemd-analyze security`'s offline measure of the person's unit
 /// `unit`, held under its ceiling: read as a person's service manager reads
@@ -97,7 +95,7 @@ fn conditions(condition: &str, account: &str, breaking: bool) -> String {
         .iter()
         .chain(&SOUND_SOCKETS)
         .map(|unit| {
-            let drop_in = format!("{IMAGE_USER_UNITS}/{unit}.d/{HARDENING_DROP_IN}");
+            let drop_in = format!("{PERSON_UNITS}/{unit}.d/{HARDENING_DROP_IN}");
             let aside = format!("/run/atomos-conditioned-{account}-{unit}.conf");
             if breaking {
                 format!(
@@ -127,12 +125,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::One,
         origin: origin.clone(),
         check: Check::SymlinkTargetEndsWith {
-            path: format!("{USER_UNITS}/sockets.target.wants/pipewire.socket"),
+            path: format!("{ENABLED_USER_UNITS}/sockets.target.wants/pipewire.socket"),
             suffix: "pipewire.socket".to_owned(),
         },
     }];
     for unit in SOUND_UNITS {
-        let drop_in = format!("{IMAGE_USER_UNITS}/{unit}.d/{HARDENING_DROP_IN}");
+        let drop_in = format!("{PERSON_UNITS}/{unit}.d/{HARDENING_DROP_IN}");
         let aside = format!("/run/atomos-broken-{unit}.conf");
         out.push(Expectation {
             // The drop-in moved aside: Debian's unit alone, scored over the

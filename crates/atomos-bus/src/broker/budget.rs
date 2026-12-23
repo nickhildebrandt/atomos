@@ -36,6 +36,8 @@
 
 use std::time::Duration;
 
+use atomos_dbus::connection::REPLY_TIMEOUT;
+
 /// The longest match rule a connection may add, in bytes of its text:
 /// `dbus-daemon`'s `DBUS_MAXIMUM_MATCH_RULE_LENGTH`, which it refuses
 /// longer ones by with `LimitsExceeded` as the bus does, and four times
@@ -107,10 +109,11 @@ impl Limits {
     pub const NAMES: usize = 512;
 
     /// How long a connection may take nothing of an outbox over its budget:
-    /// 25 s, how long libdbus and GDBus wait for a reply by default. A
-    /// client that reads nothing for as long has given up on every call it
-    /// made; one that reads anything in that time is waited for again.
-    pub const STALL: Duration = Duration::from_secs(25);
+    /// 25 s, how long libdbus, GDBus and sd-bus wait for a reply by default
+    /// ([`REPLY_TIMEOUT`]). A client that reads nothing for as long has
+    /// given up on every call it made; one that reads anything in that time
+    /// is waited for again.
+    pub const STALL: Duration = REPLY_TIMEOUT;
 
     /// The match rules a connection may hold on a session bus: 4 096, 19.6
     /// times the most any connection held on the session bus measured, 209
@@ -187,6 +190,7 @@ mod tests {
         assert_eq!(limits.pending_replies, 1024);
         assert_eq!(limits.names, 512);
         assert_eq!(limits.stall, Duration::from_secs(25));
+        assert_eq!(limits.stall, super::REPLY_TIMEOUT);
         assert_eq!(LONGEST_MATCH_RULE, 1024);
         // Above what a desktop's session bus was measured to hold.
         assert!(limits.outbox_bytes > 15 * 530_141);

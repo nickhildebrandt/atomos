@@ -9,6 +9,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_modules::systemd::person;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
@@ -37,8 +38,13 @@ const PORTAL: &str = "[Unit]\n\
      StandardOutput=truncate:%t/atomos-portal.said\n\
      StandardError=inherit\n";
 
-/// Where the portal's unit is.
-const PORTAL_UNIT: &str = "/usr/lib/systemd/user/atomos-portal.service";
+/// Where the portal's unit is: where the image lays every unit of a
+/// person's manager ([`person::DIRECTORY`]), so that the compositor
+/// accepting the stand-in is the compositor accepting a unit laid where
+/// the image's own are -- the portal's once M22.107 lays it.
+fn portal_unit() -> String {
+    format!("{}/atomos-portal.service", person::DIRECTORY)
+}
 
 /// What the compositor says once its privileged interfaces are served.
 const INTERFACES_SERVED: &str =
@@ -165,7 +171,7 @@ pub(crate) fn only_the_portal_takes_a_picture(
         "root",
         port,
         root,
-        &format!("printf '%s' '{PORTAL}' > {PORTAL_UNIT}"),
+        &format!("printf '%s' '{PORTAL}' > {}", portal_unit()),
     );
     assert!(laid, "the portal's unit could not be laid: {said}");
     as_ada(
@@ -196,12 +202,15 @@ pub(crate) fn only_the_portal_takes_a_picture(
     let shadowed = as_ada(
         port,
         key,
-        "mkdir -p ~/.config/systemd/user && \
-         cp /usr/lib/systemd/user/atomos-portal.service ~/.config/systemd/user/ && \
-         systemctl --user daemon-reload && \
-         { systemctl --user start atomos-portal.service; \
-           cat \"$XDG_RUNTIME_DIR/atomos-portal.said\"; } ; \
-         rm ~/.config/systemd/user/atomos-portal.service && systemctl --user daemon-reload",
+        &format!(
+            "mkdir -p ~/.config/systemd/user && \
+             cp {} ~/.config/systemd/user/ && \
+             systemctl --user daemon-reload && \
+             {{ systemctl --user start atomos-portal.service; \
+               cat \"$XDG_RUNTIME_DIR/atomos-portal.said\"; }} ; \
+             rm ~/.config/systemd/user/atomos-portal.service && systemctl --user daemon-reload",
+            portal_unit()
+        ),
         "the portal's unit could not be shadowed",
     );
     println!("a unit file in the home: {shadowed}");
@@ -289,8 +298,13 @@ fn the_portal_s_picture_flashes(
     }
     let (ran, answered) = asking.join().expect("the portal's login");
     println!("the portal's unit: {answered}");
-    assert!(ran, "{answered}");
-    assert!(answered.starts_with("uuh 640 400 "), "{answered}");
+    // Refused, the compositor's journal says why: busctl says only the
+    // error's kind.
+    assert!(
+        ran && answered.starts_with("uuh 640 400 "),
+        "the portal's unit was given no picture: {answered}\nthe compositor said:\n{}",
+        compositor_said(port, root)
+    );
     let (at, flash) = shown
         .iter()
         .max_by(|(_, one), (_, two)| {

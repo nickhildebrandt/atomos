@@ -240,8 +240,11 @@ Every **F** has a test that pins it, in the crate named.
     transient, read from the home or changed by a drop-in there denied, no
     manager denied, a forged answer to the manager's question passed over
     (the bus shown to pass such answers on), a caller that left its unit
-    while the manager was asked refused, and a judgment past 1 s refused,
-    its late answer with it; an area off the screen and a capture
+    while the manager was asked refused, and a judgment past its bound
+    (half a caller's 25 s) refused, naming the answer it waited for, its
+    late answer with it; a manager stalled 1.5 s and answers read late by
+    a loaded turn still judging by what they say, an installed unit's
+    caller served and a shadowed one's refused; an area off the screen and a capture
     too soon refused; one call judged per sender and at most 16 at once;
     the standard errors and introspection; the name held once; a bus that
     ends ending the interfaces in the session's loop, and nothing of them

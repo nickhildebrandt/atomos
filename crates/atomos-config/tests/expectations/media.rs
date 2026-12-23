@@ -319,6 +319,28 @@ fn a_system_account_whose_manager_never_comes_up_fails_after_its_last_asking() {
     );
 }
 
+/// Whether `command`, a breaker's or a mender's, succeeds run with `at` for
+/// the machine's root -- the image's units and `/run` below it -- and the
+/// test's own `systemctl` and `id` of `at` first on the path.
+fn ran_under(at: &std::path::Path, command: &str) -> bool {
+    let command = command
+        .replace("/usr/lib/", &format!("{}/usr/lib/", at.display()))
+        .replace("/run/", &format!("{}/run/", at.display()));
+    atomos_testkit::run::command("sh")
+        .args(["-c", &command])
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                at.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .status()
+        .expect("sh runs")
+        .success()
+}
+
 #[test]
 fn each_breaker_takes_its_condition_out_and_puts_it_back_byte_for_byte() {
     // Run as written against a copy of the drop-ins: only the line of the
@@ -353,24 +375,7 @@ fn each_breaker_takes_its_condition_out_and_puts_it_back_byte_for_byte() {
             "#!/bin/sh\n[ \"$*\" = \"-u daemon\" ] && echo 1 || echo 65534\n",
             0o755,
         );
-        let run = |command: &str| {
-            let command = command
-                .replace("/usr/lib/", &format!("{}/usr/lib/", at.display()))
-                .replace("/run/", &format!("{}/run/", at.display()));
-            atomos_testkit::run::command("sh")
-                .args(["-c", &command])
-                .env(
-                    "PATH",
-                    format!(
-                        "{}:{}",
-                        at.display(),
-                        std::env::var("PATH").unwrap_or_default()
-                    ),
-                )
-                .status()
-                .expect("sh runs")
-                .success()
-        };
+        let run = |command: &str| ran_under(at, command);
         let drop_in = |unit: &str| {
             at.join(format!(
                 "usr/lib/systemd/user/{unit}.d/90-atomos-hardening.conf"

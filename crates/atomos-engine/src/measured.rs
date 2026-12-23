@@ -33,8 +33,8 @@
 //!   before the local file systems, and a drop-in for every unit whose name
 //!   begins `atomos-` -- system and user units alike -- naming the record
 //!   there in `LLVM_PROFILE_FILE` and opening the share to a unit's own
-//!   sandbox. A process a unit starts inherits it. `deliver` writes them,
-//!   where every unit of a test layer is written.
+//!   sandbox. A process a unit starts inherits it. `deliver` writes them
+//!   under `/usr/lib/systemd`, where the image's own units are.
 //!
 //! What is counted is therefore what `atomos-init` runs and what an atomos
 //! unit runs, with what each starts. A program something else starts --

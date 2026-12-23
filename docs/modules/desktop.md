@@ -73,9 +73,14 @@ app's Help opens, and **the browser** it opens in, offline.
   environment of the launcher's
   ([decision 0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md),
   [decision 0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md)).
-  The units are under `/usr/lib/systemd/user`, which only the image
-  writes, so that a service judging an app by its unit takes the unit's
-  file for the image's (rulebook R22.35). Every service manager on the
+  These units, like every unit and drop-in the image lays for a
+  person's service manager, are under `/usr/lib/systemd/user`, which only
+  the image writes: what an image ships is the vendor's, `/etc` is what a
+  machine says of itself, and a service judging an app by its unit takes
+  the unit's file for the image's (rulebook R22.35) -- the compositor
+  judges a privileged caller by a unit read from under `/usr` alone
+  (decision 0219, point 3 and its amendment of 2026-12-22). Every service
+  manager on the
   machine reads that directory (root's at an SSH login, `nobody`'s for a
   probe), so each of these units carries `ConditionUser=` with the
   person's name: no other manager starts the person's apps. The service
