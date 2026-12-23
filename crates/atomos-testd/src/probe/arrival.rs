@@ -20,11 +20,12 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_monotonic::Clock;
+
 use super::crossing::received;
 use super::dhcp::leases;
 use super::{PATIENCE, Side, Stand};
 use crate::answer::output_within;
-use crate::settling::Clock;
 
 /// How often a machine not yet there is looked for again.
 pub(super) const LOOKED_FOR: Duration = Duration::from_secs(1);
@@ -109,10 +110,10 @@ mod tests {
     use std::cell::RefCell;
     use std::net::Ipv4Addr;
 
+    use atomos_monotonic::{Clock as _, Moved};
+
     use super::super::{ARRIVING, Address, Internet, Network, Stand};
     use super::{LOOKED_FOR, Side, arping, arrived, waited};
-    use crate::settling::Clock as _;
-    use crate::settling::tests::Moved;
 
     const MACHINE: Ipv4Addr = Ipv4Addr::new(10, 9, 0, 20);
 

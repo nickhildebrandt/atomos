@@ -40,8 +40,7 @@ use std::time::{Duration, Instant};
 use atomos_etcd::Etcd;
 use atomos_etcd::client::{Client, K3S, Place};
 use atomos_etcd::quorum::kept_without_this;
-
-use crate::settling::Clock;
+use atomos_monotonic::Clock;
 
 /// How long the other voters are waited for to keep the quorum without
 /// this one: a start of k3s, which brings a voter stopped or killed back
@@ -90,7 +89,7 @@ pub(crate) fn kept() -> Result<(), String> {
 /// As [`kept`].
 fn kept_at(place: Place<'_>) -> Result<(), String> {
     let etcd = Client::at(place).map_err(said_whole)?;
-    remembered(&etcd, &crate::settling::Monotonic, &ENDED_SHORT)
+    remembered(&etcd, &atomos_monotonic::Monotonic, &ENDED_SHORT)
 }
 
 /// Whether the other voters keep the quorum without this one, asked as
@@ -123,7 +122,7 @@ fn said_whole(error: atomos_etcd::Error) -> String {
 /// As [`whole`].
 fn whole_at(place: Place<'_>) -> Result<(), String> {
     let etcd = Client::at(place).map_err(said_whole)?;
-    let whole = kept_without_this(&etcd, &Paced(&crate::settling::Monotonic), KEPT_WITHIN)
+    let whole = kept_without_this(&etcd, &Paced(&atomos_monotonic::Monotonic), KEPT_WITHIN)
         .map_err(said_whole);
     let mut ended = ENDED_SHORT.lock().unwrap_or_else(PoisonError::into_inner);
     *ended = ended.filter(|_| whole.is_err());
@@ -170,10 +169,9 @@ mod tests {
     use atomos_etcd::client::K3S;
     use atomos_etcd::quorum::{ANSWERED_WITHIN, LOOKED_AGAIN};
     use atomos_etcd::{Error, Etcd};
+    use atomos_monotonic::{Clock as _, Moved};
 
     use super::{KEPT_WITHIN, remembered};
-    use crate::settling::Clock as _;
-    use crate::settling::tests::Moved;
 
     /// Three voters, this server the first.
     fn three() -> Members {
