@@ -32,7 +32,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{
-    PASSAGE, SERVING, app_units, as_ada, first_screen_that, the_session_s_apps_run,
+    PASSAGE, SERVING, app_units, as_ada, first_screen_that, quoted, the_session_s_apps_run,
 };
 use super::pooled::as_root;
 
@@ -180,7 +180,7 @@ pub(crate) fn the_person_logs_out_and_back_in(
     as_ada(
         port,
         key,
-        &format!("systemctl --user start {}", units.join(" ")),
+        &format!("systemctl --user start {}", quoted(&units)),
         "the apps could not be started",
     );
     the_session_s_apps_run(machine, port, key);
