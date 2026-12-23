@@ -21,7 +21,8 @@ curl -sSfLO https://github.com/openzfs/zfs/releases/download/zfs-2.4.5/zfs-2.4.5
 echo "d67b9492c4457e0825fe9265e5a5fd4d7563b0d0a75ca91e5bcf9674f1d3dfec  zfs-2.4.5.tar.gz" | sha256sum -c
 tar xzf zfs-2.4.5.tar.gz
 cd zfs-2.4.5
-./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var --bindir=/usr/bin \
+./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var \
+    --runstatedir=/run/zfs-zed --bindir=/usr/bin \
     --sbindir=/usr/sbin --libdir=/usr/lib/x86_64-linux-gnu --with-config=user \
     --with-udevdir=/usr/lib/udev --with-mounthelperdir=/usr/sbin \
     --with-systemdunitdir=/usr/lib/systemd/system \

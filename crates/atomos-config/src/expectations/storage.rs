@@ -39,7 +39,7 @@ use crate::schema::Config;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::{
     CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key, Made,
-    Mounted, Pool, RECORD, dataset, key_unit, reserve_unit,
+    Mounted, Pool, RECORD, ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
@@ -701,7 +701,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             ),
             id: "storage:zed_said".to_owned(),
             level: Level::Three,
-            origin,
+            origin: origin.clone(),
             // In the journal under its own name, as it says everything: what
             // it starts with, its version after it.
             check: Check::CommandOutputContains {
@@ -711,10 +711,45 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 needle: ZED_STARTED.to_owned(),
             },
         },
+        zed_runtime(origin),
     ]
     .into_iter()
     .chain(console)
     .collect()
+}
+
+/// `zed`'s process ID and its state where the build of OpenZFS placed them
+/// (`--runstatedir`), in the runtime directory its unit has systemd make:
+/// the process ID file names the process systemd started as the unit's
+/// main one, as systemd says it over D-Bus, and the state file is beside.
+///
+/// The file's first line alone: `zed` writes its number into the file it
+/// finds without truncating it, so one killed before it could remove it
+/// leaves a longer number's tail on the line after.
+fn zed_runtime(origin: Origin) -> Expectation {
+    let pid = format!("/run/{ZED_RUNTIME}/zed.pid");
+    let main = format!("systemctl show --property=MainPID --value {ZED}");
+    Expectation {
+        // Another process's number in its file, for a moment; mended by the
+        // one systemd knows it by.
+        breaker: Breaker::Commands {
+            breaks: format!("printf '1\\n' > {pid}"),
+            mends: format!("{main} > {pid}"),
+        },
+        id: "storage:zed_runtime".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "main=$({main}) && [ \"$main\" -gt 0 ] && read -r named < {pid} && \
+                     [ \"$named\" = \"$main\" ] && [ -f /run/{ZED_RUNTIME}/zed.state ]"
+                ),
+            ],
+        },
+    }
 }
 
 /// What OpenZFS ships for a person at the machine's console, claimed from
