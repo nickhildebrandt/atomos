@@ -13,7 +13,6 @@
 //! network asks it, is its own address there -- the one it was written, or
 //! the lease it was handed, which only the machine itself knows.
 
-use super::operator_tests::answered_otherwise;
 use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
 use crate::schema::Config;
 use crate::schema::networks::Role;
@@ -103,7 +102,7 @@ fn answered(config: &Config) -> Vec<Expectation> {
                         dnssec: false,
                         answered: true,
                     }),
-                    breaker: answered_otherwise(&name, Some(address), false),
+                    breaker: answered_nowhere_in_the_view(on, &name),
                 });
             }
         }
@@ -191,6 +190,24 @@ fn named(config: &Config) -> Vec<Expectation> {
             }
         })
         .collect()
+}
+
+/// How a name this machine answers on `on` is broken: the running resolver
+/// told, through its control socket, that the name is nowhere in `on`'s
+/// view -- which answers whoever asks from `on` before anything else
+/// (`view-first`), and holds the name's record itself ([`crate`]'s
+/// `unbound::serve` writes each record there as well) -- and the zone taken
+/// away again, which leaves the view as it was written. A zone of the
+/// server's alone is never reached from the network. Nothing is read again:
+/// the resolver answers throughout, and the service that tells it the
+/// leases' names, which tells the server alone, leaves the view as the
+/// breaker made it.
+fn answered_nowhere_in_the_view(on: &str, name: &str) -> Breaker {
+    let (view, zone) = (super::quoted(on), super::quoted(&format!("{name}.")));
+    Breaker::Commands {
+        breaks: format!("unbound-control view_local_zone {view} {zone} always_nxdomain"),
+        mends: format!("unbound-control view_local_zone_remove {view} {zone}"),
+    }
 }
 
 /// Every name this machine asks on `on` dropped before it leaves: over

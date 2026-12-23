@@ -86,6 +86,10 @@ mod reproduced;
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]
 mod routed;
+// The names a router answers of its neighbour, broken from its network
+// (round 15, Q-230).
+#[path = "qemu/answered.rs"]
+mod answered;
 // The same router measured in the real world (measurement 0176), behind the
 // `real-world` feature.
 #[path = "qemu/real_world.rs"]

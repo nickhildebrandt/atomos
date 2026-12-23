@@ -372,6 +372,11 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 - `unbound_asks_over_tls_as_the_build_says_or_not_at_all`: the
   [TLS](#over-tls) the build writes, against an upstream of the test's own in
   eight shapes.
+- `a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold`:
+  the router's Unbound across a pair of cards from a client on its network,
+  asked with `dig` for its neighbour's name and whole name: the address,
+  then `NXDOMAIN` while each claim's breaker holds, then the address again
+  once mended.
 - `a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks`: the
   `networks:named` claim, asked across a pair of cards of a router running
   Unbound, broken and mended.
@@ -411,6 +416,19 @@ Breakers that tell the resolver something write
 Unbound; the mend removes it and reloads again. A reload forgets the leases'
 names Unbound was told, and the service that reads Kea's leases tells them
 again within ten seconds.
+
+A name of the project's other machines (`networks:answers/<network>/<name>`)
+is broken where its record is answered from: the network's view, which a
+client on the network is answered from first (`view-first`), and which holds
+the record itself. A zone of the server's alone is never reached from there.
+The breaker tells the running Unbound, through its control socket, that the
+name is nowhere in that view (`unbound-control view_local_zone <network>
+<name>. always_nxdomain`), and the mend takes that zone away again
+(`view_local_zone_remove`), which leaves the view as it was written. Nothing
+is read again: the resolver answers throughout, so a client asking while the
+name is broken is told it does not exist, never left without an answer, and
+the service that tells Unbound the leases' names, which tells the server
+alone, leaves the view as the breaker made it.
 
 **Where they stand today.** The QEMU acceptance test boots the office gateway
 with no network card: Unbound starts, bound to its addresses before they

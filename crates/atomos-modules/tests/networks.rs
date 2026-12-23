@@ -2421,6 +2421,89 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     );
 }
 
+/// The names a router answers of another machine of its project on a
+/// network it runs, as their claims ask them from that network (round 15,
+/// Q-230): the router's Unbound, told what the build tells it, in a network
+/// namespace of its own across a pair of cards from a client on `lan` --
+/// whose questions Unbound answers from `lan`'s view first. Each name asked,
+/// broken by its claim's breaker, asked again, mended and asked once more:
+/// answered with the neighbour's address, then as a name that does not
+/// exist -- an answer, never a resolver gone quiet -- then with it again.
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control and dig, and nsenter and unshare, and the mechanism stage runs it"]
+fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
+    use std::fmt::Write as _;
+
+    use atomos_config::expectations::{Breaker, Check, derive};
+
+    let built = common::built_assembled(common::neighbouring_router());
+    let temporary = scratch("atomos-answered-");
+    let at = temporary.path();
+    laid_out(&built.image, &["etc/unbound/"], at);
+    std::fs::write(
+        at.join("etc/unbound/atomos.d/99-contained.conf"),
+        "server:\n    username: \"\"\n",
+    )
+    .expect("written");
+    let unbound = confined(&built.image, UNBOUND_HARDENING, &at.join("unbound.bpf"));
+    let serving = format!(
+        "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router up \
+         && ({unbound} unbound -d >/dev/null 2>&1 &) && i=0 && until unbound-control status \
+         >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done"
+    );
+    let mut script = format!(
+        "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run && \
+         mkdir /run/unbound && ip link set lo up && ip link add lan type veth peer name router \
+         && namespaced router_namespace unshare --net sleep 600 && ip link set router netns \
+         $router_namespace && nsenter -t $router_namespace -n sh -c '{serving}' && \
+         ip address add 192.168.10.7/24 dev lan && ip link set lan up && sleep 1 && \
+         asked() {{ dig +time=2 +tries=1 @192.168.10.1 \"$1\" A | awk '/ status: / {{ sub(/,.*/, \
+         \"\", $6); printf \"%s \", $6 }} $1 !~ /^;/ && $4 == \"A\" {{ printf \"%s \", $5 }}'; }}",
+        at = at.display(),
+    );
+    let mut names = Vec::new();
+    for claim in derive(&common::neighbouring_router())
+        .into_iter()
+        .filter(|claim| claim.id.starts_with("networks:answers/lan/"))
+    {
+        let Check::Resolves(asked) = &claim.check else {
+            panic!("{}: a name asked: {:?}", claim.id, claim.check);
+        };
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{}: broken by commands: {:?}", claim.id, claim.breaker);
+        };
+        assert_eq!(
+            asked.address.as_deref(),
+            Some("192.168.10.5"),
+            "{}",
+            claim.id
+        );
+        let _ = write!(
+            script,
+            " && echo \"{name} before=$(asked {name})\" && {breaks} && echo \"{name} \
+             broken=$(asked {name})\" && {mends} && echo \"{name} mended=$(asked {name})\"",
+            name = asked.name,
+        );
+        names.push(asked.name.clone());
+    }
+    assert_eq!(names, ["files", "files.office.example.com"]);
+    let (ran, said) = contained(&[], &script);
+    let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
+    assert!(ran, "{said}");
+    assert_eq!(
+        answers,
+        [
+            "files before=NOERROR 192.168.10.5 ",
+            "files broken=NXDOMAIN ",
+            "files mended=NOERROR 192.168.10.5 ",
+            "files.office.example.com before=NOERROR 192.168.10.5 ",
+            "files.office.example.com broken=NXDOMAIN ",
+            "files.office.example.com mended=NOERROR 192.168.10.5 ",
+        ],
+        "{said}"
+    );
+}
+
 // --- bound to one machine ----------------------------------------------
 
 #[test]
