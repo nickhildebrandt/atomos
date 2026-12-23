@@ -1,13 +1,16 @@
 # 0135 -- tar and ZIP are atomos's own
 
-**Date:** 2026-12-20 · **Status:** accepted (the owner, 2026-12-20: tar and
+**Date:** 2026-12-20 · **Status:** amended; accepted (the owner, 2026-12-20:
+tar and
 ZIP written by atomos itself, replacing the `tar` and `zip` crates; deflate
 through Debian's zlib by `flate2`, as [decision 0039](0039-linked-against-debian.md)
 has it) · **Amends:** [0114](0114-the-archive-manager-reads-archives-in-rust.md)'s
 crates, [0007](0007-initial-dependencies.md)'s `tar` · **Paragraphs:** §4,
 §5, §7 · **Measured:**
 [0124](../measurements/0124-the-archive-formats-against-tar-and-zip.md) ·
-**Question:** Q-537 (decided: the owner's Q6 of 2026-12-20)
+**Question:** Q-537 (decided: the owner's Q6 of 2026-12-20) · **Amended
+by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: zlib and libbz2
+their Rust ports and libzstd atomos's build, not Debian's, in M24.18)
 
 ## Context
 

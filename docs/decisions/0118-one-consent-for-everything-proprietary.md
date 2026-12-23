@@ -1,6 +1,7 @@
 # 0118 -- One consent for everything proprietary
 
-**Date:** 2026-12-20 · **Status:** accepted: the consent, what it covers,
+**Date:** 2026-12-20 · **Status:** amended; accepted: the consent, what it
+covers,
 `false` as an acknowledged weakening, `init` asking, by the owner's
 decision of 2026-12-18 (Q-521); the field's name, its recommendation, a
 virtual machine's microcode and the guard on Debian's components the
@@ -8,7 +9,33 @@ builder's readings within it · **Amends:** Q-068 (microcode and firmware
 on every image unasked), [0015](0015-coarse-driver-categories.md) ("all
 four components active on every target, without a decision per
 configuration") · **Paragraphs:** §6a, §11b, §12c · [the
-warning](../warnings/proprietary-left-out.md)
+warning](../warnings/proprietary-left-out.md) · **Amended by:**
+[0300](0300-the-exit-from-debian.md) (2026-12-23: the consent guards
+firmware, microcode and patent-pool codecs by a licence per recipe and file,
+not by Debian's components)
+
+> **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
+> (the owner, voice, 02:06, 02:29). The consent `proprietary`, its warning
+> `proprietary-left-out` and `init`'s question stand. What it guards is
+> redefined, since no Debian component remains once the base is built
+> (stages B2 to B5 of roadmap M24):
+> 1. **Firmware and microcode** are atomos's selections per family from
+>    linux-firmware's tagged releases and from Intel's and AMD's microcode
+>    releases (M24.15); each file is proprietary by its licence, not by
+>    Debian's `non-free-firmware`.
+> 2. **Codecs under patent pools** are build options of atomos's own
+>    recipes -- FFmpeg, GStreamer's sets, Mesa's video drivers, Chromium --
+>    built in only under `proprietary: true` (M24.17, M24.21, M24.23,
+>    M24.24). "Debian's drivers cannot be had without them" is withdrawn:
+>    `false` no longer costs the hardware decoding of royalty-free formats,
+>    and the Mesa residue (M3.77) closes.
+> 3. **Provenance:** a component that no recipe of the base line made and
+>    that no finished binary named by 0300 (point 2) is, is refused.
+> 4. The guard by the archive index's component (Q-521) is replaced by the
+>    licence field of each recipe and each firmware file (M24.21);
+>    "everything comes from official Debian" reads "everything comes from
+>    the official releases atomos builds, or the finished binaries 0300
+>    names".
 
 ## Context
 

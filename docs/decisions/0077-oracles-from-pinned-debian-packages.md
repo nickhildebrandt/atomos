@@ -1,8 +1,20 @@
 # 0077 -- Oracles from pinned Debian packages, laid over the machine's own
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the builder, as
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+builder, as
 the answer to the review of roadmap M5.4 · **Paragraphs:** §3, §7, §12a,
-§13
+§13 · **Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: an
+oracle that must match the image comes from atomos's own build of the
+component)
+
+> **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
+> (the owner, voice, 02:06): an oracle whose version has to be the
+> image's -- this record's own reason -- is taken from atomos's own build
+> of that component at the version the image ships, once the component is
+> a recipe (stages B2 to B4 of roadmap M24); an oracle that need not match
+> the image is any pinned tool of the build host, Debian 13's packages
+> among them. `ci/oracles/packages.lock` keeps only those host tools once
+> the image's components come from recipes.
 
 ## Context
 

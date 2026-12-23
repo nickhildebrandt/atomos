@@ -1,8 +1,45 @@
 # 0056 -- The build sandbox, a central build facility with two caches
 
-**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice (Q-376,
+**Date:** 2026-12-12 · **Status:** amended; accepted 2026-12-12, by voice
+(Q-376,
 Q-377); not built (M15.24-M15.27) · **Paragraphs:** §3, §13, §14 ("The
-build sandbox"), §15
+build sandbox"), §15 · **Amended by:** [0300](0300-the-exit-from-debian.md)
+(2026-12-23: the facility is the base's build system; a release builds
+everything atomos brings)
+
+> **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
+> (the owner, voice, 02:06, 02:37): **a release of atomos builds
+> everything atomos brings; at the person's place nothing of it is
+> compiled**, OpenZFS's module included
+> ([0054](0054-zfs-the-one-filesystem.md) as amended). The facility stays
+> the one mechanism and becomes **the base's build system**:
+> - Every component of atomos's base is a recipe (M24.2): its source the
+>   project's official release, pinned by SHA-256 and verified by the
+>   project's signing key where it signs
+>   ([0024](0024-a-verifier-of-our-own.md)'s verifier), with no patch of
+>   atomos's; its environment atomos's own toolchain recipes (M24.5),
+>   never packages of an archive; its switches as data, each citing the
+>   release's own build file; its outputs declared.
+> - The recipes run in atomos's release build on the two builders of
+>   [0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+>   (M24.4).
+> - Outputs are laid as data from the recipe's declared outputs: owners and
+>   modes from the recipe, accounts by sysusers, no `.deb` and no package
+>   path (M24.3). How they reach a machine is the study artifactformat's.
+>
+> **At the person's build** the facility runs only what the person brings:
+> their own software, built with the tools given, and the compiling steps
+> of their container images. A recipe of atomos's is there a verified hit
+> in atomos's signed artefacts, never a build. **The two caches** stay for
+> the person's own recipes; for atomos's recipes, the release's signed
+> artefacts take the global cache's place.
+>
+> **Superseded** by this: the Context's reason that the ZFS module "cannot
+> be shipped prebuilt with atomos", the Alternatives row that rejected
+> prebuilt artefacts, "an environment made only of packages of the
+> verified archive state" (the toolchain recipe), "packaged as .deb and
+> installed through the package path", and "every C or Go program Debian
+> lacks" (every component is a recipe).
 
 ## Context
 

@@ -5,7 +5,10 @@ Q-367, Q-369 and Q-374 first, Q-368, Q-371 and Q-373 in the read-back round
 of the same day, the version rule refined the same evening; Q-370 the
 builder's, as an implementation detail; not built (M19) · **Supersedes:**
 [0029](0029-a-btrfs-writer-of-our-own.md), and the rejection of ZFS of
-2026-12-06 · **Amended by:** [0063](0063-one-machine-type.md) (2026-12-13):
+2026-12-06 · **Amended by:** [0300](0300-the-exit-from-debian.md)
+(2026-12-23: atomos's own kernel, the newest longterm series compatible with
+ZFS; the module built in the release and shipped finished);
+[0063](0063-one-machine-type.md) (2026-12-13):
 the early key is sealed by the TPM alone, never under a passphrase or the
 hypervisor's credential, and no machine boots over the network, so every
 machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
@@ -37,6 +40,48 @@ machine has an ESP of its own · **Paragraphs:** §3, §12a, §12c, §13, §15
 >   the PIN (Q-585) the early key opens with the TPM and the PIN where the
 >   place is `open`; the passphrase and the hypervisor's credential named
 >   below went already with 0063.
+
+> **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
+> (the owner, voice, 02:06, 02:37, 02:41, 02:43, 04:13). **atomos leaves
+> Debian, and the kernel is atomos's own**, built from kernel.org's
+> official longterm release, unpatched, with atomos's configuration:
+> always the newest longterm series compatible with ZFS, now 7.3.
+> **Nothing atomos brings is compiled at the person's place**: OpenZFS,
+> still its signed upstream release with its series and version chosen per
+> atomos release (Q-371), is built in atomos's release build together with
+> the kernel it belongs to, and **shipped finished beside that kernel**, as
+> Ubuntu ships it; that is settled, and no lawyer is involved.
+>
+> **The module's signature is upstream Linux's, with no patch, no shim and
+> no platform keyring.** The plan (0300, point 7): each release's signer issues an ephemeral module
+> key whose certificate is built into that release's kernel
+> (`CONFIG_SYSTEM_TRUSTED_KEYS`, with `CONFIG_MODULE_SIG_KEY` blank and
+> `CONFIG_MODULE_SIG_ALL` off). The two builders of
+> [0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+> compare the unsigned kernel and modules; once they agree, the signer
+> attaches detached signatures to every module, OpenZFS's included, as the
+> kernel's documentation describes for reproducible builds, and destroys
+> the key, so no key that could load code into a running atomos kernel
+> outlives its release. The kernel loads the modules under
+> `module.sig_enforce=1` and lockdown. No key is at the person's; the
+> operator's Secure Boot keys still sign what the firmware starts (the
+> UKI). Roadmap M24.13 and M24.14.
+>
+> **Superseded** by this: the Context's platform-keyring paragraph and the
+> Consequence "atomos depends on Debian keeping its platform-keyring
+> patch"; "the named exception to §12c's rule" (every module atomos ships
+> is built with its kernel); "built at build time ... cached per kernel",
+> "signs ... under the operator's own Secure Boot keys" and "atomos itself
+> never ships a prebuilt module"; "Debian's kernel stays" and "no
+> backports kernel" (the series is atomos's, by the rule above); the
+> nightly pre-build of trixie's kernel. A kernel point and its module are
+> one release artefact: a kernel point the module does not build for is
+> not released, the line stays on its last kernel, and the release says
+> which fixes it lacks. The alternatives "an own kernel built now" and "a
+> prebuilt module shipped with atomos" are **taken**; "§12a forbids faking
+> a dependency of a Debian package" no longer applies. The measurements
+> below stay as history. Until stage B2 the images carry Debian's kernel
+> and the module built as written below.
 
 ## Context
 

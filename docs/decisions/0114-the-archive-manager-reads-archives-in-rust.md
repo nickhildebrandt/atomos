@@ -9,7 +9,9 @@ replaced the `tar` and `zip` crates; the reconciliation of 2026-12-20
 (parsing in a sandboxed helper; the app a part of Files) · **Paragraphs:**
 §3, §4, rules R22.16 · [porting
 specification](../desktop/ports/file-roller.md) · **Superseded in part by:**
-[0125](0125-atomos-syscall.md)
+[0125](0125-atomos-syscall.md) · **Amended by:**
+[0300](0300-the-exit-from-debian.md) (2026-12-23: libbz2 is its Rust port,
+libbz2-rs, not Debian's, in M24.18)
 
 > **Amended 2026-12-20** (reconciliation R-47 f): three of the owner's
 > decisions of 2026-12-20 overtake the design below, which stays for its

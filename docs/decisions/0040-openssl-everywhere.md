@@ -13,7 +13,9 @@ part:** the cryptography of [0012](0012-the-vault-format.md),
 [0013](0013-generated-key-material.md),
 [0024](0024-a-verifier-of-our-own.md), [0033](0033-the-runtime-vault.md),
 [0037](0037-authenticode.md) and [0038](0038-the-dyndns-program.md) ·
-**Amended by:** [0261](0261-atomos-openssl-the-one-openssl-boundary.md)
+**Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: OpenSSL
+atomos's own build of its 3.5 LTS release, not Debian's, and no GnuTLS, in
+M24.18); [0261](0261-atomos-openssl-the-one-openssl-boundary.md)
 (the `openssl` crate: atomos-openssl the one boundary to OpenSSL)
 
 ## Context
