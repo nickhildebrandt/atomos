@@ -35,9 +35,21 @@
 //! What remains apart is the Unicode version: the letters and numbers are
 //! the crate's (Unicode 16.0), where Python 3.13's are of Unicode 15.1, so a
 //! letter Unicode 16.0 assigned beside a token is a word character here.
-//! And one answer departs on purpose: a long s in a recovery key's body,
-//! which Python's caseless expression lets through and its checksum then
-//! failed on with a `ValueError` that ended the whole scan, makes no key.
+//!
+//! Three answers depart on purpose. A line is counted as an editor counts
+//! it: a line ends at a line feed (`\r\n` included) and nowhere else, for
+//! every finding alike and for the rows of the list, where Python's
+//! `str.splitlines`, and its universal newlines for the list,
+//! also ended one at a carriage return alone, the vertical tab, the form
+//! feed, the information separators U+001C to U+001E, U+0085, U+2028 and
+//! U+2029, and sent whoever read the finding to a line the editor does not
+//! show. Those characters stay white space, so a token or a value beside
+//! one is found as beside a space. Every token of a form on a line is
+//! found, where Python's `search` found the first alone: a line is longer
+//! when fewer characters end it, and a second token on it is no less a
+//! secret. And a long s in a recovery key's body, which Python's caseless
+//! expression lets through and its checksum then failed on with a
+//! `ValueError` that ended the whole scan, makes no key.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
@@ -388,10 +400,11 @@ fn named<'l>(patterns: &Patterns, line: &'l str) -> Vec<(&'l str, &'l str, &'l s
     })
 }
 
-/// The first token of `form` in `line`, as Python's `search` finds it: where
-/// the form is bounded, a word boundary before it, and its body the longest
-/// it can be with a word boundary after it.
-fn token<'t>(patterns: &Patterns, form: &Form, pattern: &Regex, line: &'t str) -> Option<&'t str> {
+/// Every token of `form` in `line`, in order, each as Python's `search`
+/// finds one: where the form is bounded, a word boundary before it, and its
+/// body the longest it can be with a word boundary after it; the next one
+/// searched for from its end.
+fn tokens<'t>(patterns: &Patterns, form: &Form, pattern: &Regex, line: &'t str) -> Vec<&'t str> {
     search(pattern, line, |captures| {
         let whole = captures.get_match();
         if !form.bounded {
@@ -407,8 +420,6 @@ fn token<'t>(patterns: &Patterns, form: &Form, pattern: &Regex, line: &'t str) -
             .find(|end| boundary(patterns, line, *end))
             .map(|end| (end, &line[whole.start()..end]))
     })
-    .into_iter()
-    .next()
 }
 
 /// The recovery keys in `text`: the matches of [`Patterns::recovery`] with
@@ -534,11 +545,12 @@ fn has_utf16_mark(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\xFF\xFE") || bytes.starts_with(b"\xFE\xFF")
 }
 
-/// The text in `bytes`, as Python reads it: UTF-16 where a byte order mark
-/// says so, else UTF-8, and a byte that is neither read as itself (Latin-1)
-/// -- so that a key written into a file that is not text is still found by
-/// its shape.
-fn readable(bytes: &[u8]) -> Cow<'_, str> {
+/// The text the scan reads in `bytes`, as Python reads it: UTF-16 where a
+/// byte order mark says so, else UTF-8, and a byte that is neither read as
+/// itself (Latin-1) -- so that a key written into a file that is not text
+/// is still found by its shape. A [`Suspect`]'s line is a line of it.
+#[must_use]
+pub fn decoded(bytes: &[u8]) -> Cow<'_, str> {
     if let Some(rest) = bytes.strip_prefix(b"\xFF\xFE") {
         return Cow::Owned(utf16(rest, u16::from_le_bytes));
     }
@@ -571,37 +583,16 @@ fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> String {
     text
 }
 
-/// The lines of `text` as Python's `str.splitlines` makes them: split at
-/// `\n`, `\r\n`, `\r`, the vertical tab, the form feed, the file, group and
-/// record separators, the next line and the line and paragraph separators,
-/// and no empty line after the last end.
-fn lines(text: &str) -> Vec<&str> {
-    let mut lines = Vec::new();
-    let mut start = 0;
-    let mut characters = text.char_indices().peekable();
-    while let Some((at, character)) = characters.next() {
-        if !matches!(
-            character,
-            '\n' | '\x0B' | '\x0C' | '\r' | '\x1C'..='\x1E' | '\u{85}' | '\u{2028}' | '\u{2029}'
-        ) {
-            continue;
-        }
-        lines.push(&text[start..at]);
-        start = at + character.len_utf8();
-        if character == '\r' && characters.next_if(|(_, next)| *next == '\n').is_some() {
-            start += 1;
-        }
-    }
-    if start < text.len() {
-        lines.push(&text[start..]);
-    }
-    lines
-}
+/// What ends a line, for every finding alike: the line feed, as an editor
+/// ends one (a `\r` before it is the line's last character, white space).
+/// A text's line `n`, from one, is what stands after its `n - 1`th line
+/// feed and before the next.
+const LINE_END: char = '\n';
 
-/// The lines of a text counted by `\n` alone, as far as the last place
-/// asked about: a text's matches are asked about in order, so each `\n` is
-/// counted once, where counting from the start for each would take time of
-/// the square of a text that holds many.
+/// The lines of a text counted by [`LINE_END`], as far as the last place
+/// asked about: a text's matches are asked about in order, so each line
+/// feed is counted once, where counting from the start for each would take
+/// time of the square of a text that holds many.
 #[derive(Debug, Clone, Copy)]
 struct LineCounter<'t> {
     /// The text.
@@ -628,14 +619,15 @@ impl<'t> LineCounter<'t> {
         if at < self.at {
             *self = Self::new(self.text);
         }
-        self.line += self.text[self.at..at].matches('\n').count();
+        self.line += self.text[self.at..at].matches(LINE_END).count();
         self.at = at;
         self.line
     }
 }
 
 /// What reads as a secret in `bytes`, the content of the file at `path`:
-/// `ci/secrets.py`'s `scan_data`, finding for finding and in its order.
+/// `ci/secrets.py`'s `scan_data`, finding for finding and in its order, but
+/// for the departures the module names.
 #[must_use]
 pub fn scan(path: &str, bytes: &[u8]) -> Vec<Suspect> {
     scanned(&PATTERNS, path, bytes)
@@ -655,7 +647,7 @@ fn scanned(patterns: &Result<Patterns, regex::Error>, path: &str, bytes: &[u8]) 
         });
     }
     match patterns {
-        Ok(patterns) => scan_text(patterns, path, &readable(bytes), binary(bytes), &mut found),
+        Ok(patterns) => scan_text(patterns, path, &decoded(bytes), binary(bytes), &mut found),
         Err(_) => found.push(Suspect {
             line: 0,
             what: "a file the scan could not read: an expression of the secrets scan is refused \
@@ -682,7 +674,7 @@ fn scan_text(
     found: &mut Vec<Suspect>,
 ) {
     let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
-    let first = text.split_once('\n').map_or(text, |(first, _)| first);
+    let first = text.split_once(LINE_END).map_or(text, |(first, _)| first);
     if (name == "vault" || name.ends_with(".vault")) && !VAULT_MAGIC.contains(&first) {
         found.push(Suspect {
             line: 1,
@@ -720,9 +712,9 @@ fn scan_text(
         return;
     }
     let source = path.ends_with(".rs");
-    for (index, line) in lines(text).into_iter().enumerate() {
+    for (index, line) in text.split(LINE_END).enumerate() {
         for (form, pattern) in &forms {
-            if let Some(token) = token(patterns, form, pattern, line) {
+            for token in tokens(patterns, form, pattern, line) {
                 found.push(Suspect {
                     line: index + 1,
                     what: form.what.to_owned(),
@@ -771,14 +763,16 @@ pub fn fingerprint_input(found: &str) -> String {
 /// one; and what is wrong with any of them, a line each as the list's
 /// finding says it, `ci/secrets-allowed.tsv:<line>: <what>`: a row of
 /// another shape, and a row of a path and a digest an earlier row named.
-/// Comments and blank lines are passed over, and the lines end as Python's
-/// universal newlines end them, at `\n`, `\r\n` and `\r`.
+/// Comments and blank lines are passed over, and a line ends where the
+/// scan's lines end, at a line feed, a `\r` before it taken off with it.
 #[must_use]
 pub fn allowed_rows(text: &str) -> (BTreeMap<(String, String), usize>, Vec<String>) {
     let mut rows = BTreeMap::new();
     let mut wrong = Vec::new();
-    let ended = text.replace("\r\n", "\n").replace('\r', "\n");
-    for (index, line) in ended.split('\n').enumerate() {
+    let lines = text
+        .split(LINE_END)
+        .map(|line| line.strip_suffix('\r').unwrap_or(line));
+    for (index, line) in lines.enumerate() {
         let number = index + 1;
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -826,8 +820,8 @@ mod tests {
 
     use super::{
         BECH32, BECH32M_CONSTANT, FORMS, Form, PATTERNS, Patterns, RECOVERY_HRP, SPACE, Suspect,
-        allowed_rows, binary, entropy, expanded, fingerprint_input, is_space, is_word, lines,
-        polymod, random_enough, readable, scan, scanned,
+        allowed_rows, binary, decoded, entropy, expanded, fingerprint_input, is_space, is_word,
+        polymod, random_enough, scan, scanned,
     };
 
     /// The scan's expressions, which compile.
@@ -907,6 +901,24 @@ mod tests {
             .into_iter()
             .map(|suspect| suspect.what)
             .collect()
+    }
+
+    /// Whether what `suspect` found begins on its line of `text`: the line
+    /// one of the text's, counted from one by its line feeds, and the found
+    /// text standing in the text from a place on that line.
+    fn begins_on_its_line(text: &str, suspect: &Suspect) -> bool {
+        let starts: Vec<usize> = std::iter::once(0)
+            .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+            .collect();
+        suspect
+            .line
+            .checked_sub(1)
+            .and_then(|index| starts.get(index))
+            .is_some_and(|start| {
+                let rest = &text[*start..];
+                let length = rest.find('\n').unwrap_or(rest.len());
+                rest.find(&suspect.found).is_some_and(|at| at <= length)
+            })
     }
 
     /// What the scan found in `text` at `path`: `(line, found)` each.
@@ -1056,8 +1068,8 @@ mod tests {
 
     #[test]
     fn what_is_found_is_the_matched_text_on_its_line() {
-        // Oracle: ci/secrets.py's scan_text, line by `\n` for the
-        // expressions over the whole text, by `splitlines` for the rest.
+        // Oracle: the line an editor shows, counted by line feeds alone for
+        // the expressions over the whole text and for those of a line.
         let text = format!("first\n\n{}", key());
         assert_eq!(
             found("a.pem", &text),
@@ -1084,7 +1096,7 @@ mod tests {
             ]
         );
         let text = format!("a\x0Bb\u{2028}c\r\npassword=\"{}\"", password());
-        assert_eq!(found("app.txt", &text), [(4, password())]);
+        assert_eq!(found("app.txt", &text), [(2, password())]);
         let whole = "secret\tnot sealed";
         assert_eq!(found("vault", whole), [(1, whole.to_owned())]);
         assert_eq!(found("dir/vault", "atomos runtime vault\n"), []);
@@ -1234,8 +1246,11 @@ mod tests {
             assert_eq!(found("t.txt", &text), [(1, value)], "{text:?}");
         }
         assert_eq!(found("t.txt", &format!("password= ' {secret}")), []);
-        // The file separator ends the line, as splitlines ends it.
-        assert_eq!(found("t.txt", &format!("password=\x1C{secret}")), []);
+        // The file separator is white space, as a space is.
+        assert_eq!(
+            found("t.txt", &format!("password=\x1C{secret}")),
+            [(1, secret.clone())]
+        );
         assert_eq!(found("t.txt", "password=Zq8#vR2!mXp"), []);
     }
 
@@ -1269,11 +1284,12 @@ mod tests {
         assert_eq!(found("t.txt", &github), []);
         let github = ["github", "_pat_", &"A".repeat(60), "-"].concat();
         assert_eq!(found("t.txt", &github), [(1, github[..71].to_owned())]);
-        // The first token of a form a line: the second is not searched.
+        // Every token of a form on a line, each where a boundary stands
+        // before it: the first, after a word character, is none.
         let aws = ["AS", "IA", "ABCDEFGHIJKLMNOP"].concat();
         assert_eq!(
             found("t.txt", &format!("x{aws} {aws} {aws}")),
-            [(1, aws.clone())]
+            [(1, aws.clone()), (1, aws.clone())]
         );
         let age = ["AGE-SECRET", "-KEY-1", &"Q".repeat(58)].concat();
         assert_eq!(found("t.txt", &format!("x{age}Q")), [(1, age.clone())]);
@@ -1416,7 +1432,7 @@ mod tests {
     #[test]
     fn bytes_are_read_as_python_reads_them() {
         // Partition by encoding and every fault of UTF-16, oracle:
-        // Python's `bytes.decode` as readable() calls it.
+        // Python's `bytes.decode` as ci/secrets.py's readable called it.
         let replacement = "\u{FFFD}";
         for (bytes, text) in [
             (&b"\xFF\xFE"[..], String::new()),
@@ -1442,21 +1458,75 @@ mod tests {
             (b"\xED\xA0\x80", "\u{ED}\u{A0}\u{80}".to_owned()),
             ("\u{E9}".as_bytes(), "\u{E9}".to_owned()),
         ] {
-            assert_eq!(readable(bytes), text, "{bytes:?}");
+            assert_eq!(decoded(bytes), text, "{bytes:?}");
         }
     }
 
+    /// Verifies: REQ-CI-26. Technique: partition. Oracle: specification.
     #[test]
-    fn lines_end_where_python_s_splitlines_ends_them() {
-        // Partition of the line ends, oracle: Python's str.splitlines.
-        assert_eq!(lines(""), Vec::<&str>::new());
-        assert_eq!(lines("\n"), [""]);
-        assert_eq!(lines("a\n"), ["a"]);
-        assert_eq!(lines("a\r\nb\rc\n\nd"), ["a", "b", "c", "", "d"]);
-        assert_eq!(lines("a\r\rb"), ["a", "", "b"]);
+    fn a_line_ends_at_a_line_feed_and_nowhere_else() {
+        // Partition of the characters a Unicode line splitter ends a line
+        // at (each, then `\r\n` and `\n`), oracle: the line an editor
+        // shows, one more than the line feeds before the finding.
+        let aws = ["AK", "IA", "IOSFODNN7EXAMPLE"].concat();
+        let github = github_token();
+        for between in [
+            "\x0B", "\x0C", "\r", "\x1C", "\x1D", "\x1E", "\u{85}", "\u{2028}", "\u{2029}",
+        ] {
+            // Both tokens kept, on the one line, in the order of the forms:
+            // a character that ends no line is white space beside a token,
+            // as a space is.
+            let text = format!("{aws}{between}{github}");
+            assert_eq!(
+                found("t.txt", &text),
+                [(1, github.clone()), (1, aws.clone())],
+                "{text:?}"
+            );
+            let text = format!("x\n{between}{between}{aws}{between}{aws}\n");
+            assert_eq!(
+                found("t.txt", &text),
+                [(2, aws.clone()), (2, aws.clone())],
+                "{text:?}"
+            );
+        }
+        let text = format!("a\r\nb\n\r\n{aws}\r\n");
+        assert_eq!(found("t.txt", &text), [(4, aws.clone())]);
+        // The scan_secrets fuzz target's crash found in QA's pre-check: a
+        // line feed after 35 record separators, the key before it on the
+        // file's first line.
+        let crash = concat!(
+            "\x1EAKIAIHVA",
+            "\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E",
+            "\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1E\x1EA",
+            "\x1E\x1E\x1EAK",
+            "IAIHVATQVATEAATAAA\n"
+        );
+        assert_eq!(crash.matches('\x1E').count(), 35);
         assert_eq!(
-            lines("1\x0B2\x0C3\x1C4\x1D5\x1E6\u{85}7\u{2028}8\u{2029}9\x1F0"),
-            ["1", "2", "3", "4", "5", "6", "7", "8", "9\x1F0"]
+            scan("crates/a/src/lib.rs", crash.as_bytes()),
+            [Suspect {
+                line: 1,
+                what: "an AWS access key".to_owned(),
+                found: ["AK", "IAIHVATQVATEAATAAA"].concat(),
+            }]
+        );
+        // The same in UTF-16: its line feeds are counted in the text read.
+        let marked = utf16_le(&format!("\u{2028}\n\x0B{aws}"));
+        assert_eq!(
+            scan("t.txt", &marked),
+            [Suspect {
+                line: 2,
+                what: "an AWS access key".to_owned(),
+                found: aws.clone(),
+            }]
+        );
+        // A value after a former line end is still found: the white space
+        // after `:` runs on to it, so it is the value given to the first
+        // name, the second name with it.
+        let secret = password();
+        assert_eq!(
+            found("t.txt", &format!("token:\x0Bpassword={secret}")),
+            [(1, format!("password={secret}"))]
         );
     }
 
@@ -1497,12 +1567,13 @@ mod tests {
 
     #[test]
     fn the_list_s_rows_are_read_and_its_wrong_rows_said_by_line() {
-        // Partition of rows, oracle: ci/secrets.py's allowed_rows.
+        // Partition of rows, oracle: the specification of allowed_rows, a
+        // row a line, a line ended by a line feed alone.
         let text = concat!(
             "# a comment\n",
             "\n",
             "a.rs\t5d41402abc4b2a76\twhy\r\n",
-            "b.rs\t0123456789ABCDEF\twhy\r",
+            "b.rs\t0123456789ABCDEF\twhy\r\n",
             "c.rs\t5d41402abc4b2a76\n",
             "d.rs\t5d41402abc4b2a76\t \t\n",
             "e.rs\t0123456789abcde\twhy\n",
@@ -1510,6 +1581,9 @@ mod tests {
             "a.rs\t5d41402abc4b2a76\tagain\n",
             "a.rs\tfedcba9876543210\tanother\n",
             "g.rs\t0123456789abcdeg\twhy\n",
+            // A carriage return alone ends no line: one row of five fields.
+            "h.rs\t5d41402abc4b2a76\twhy\rh.rs\tfedcba9876543210\twhy\n",
+            "\r\n",
             "\t5d41402abc4b2a76\ta row that names no file",
         );
         let (rows, wrong) = allowed_rows(text);
@@ -1532,6 +1606,7 @@ mod tests {
                 "ci/secrets-allowed.tsv:9: the row of line 3 again; remove it".to_owned(),
                 format!("ci/secrets-allowed.tsv:11: {shape}"),
                 format!("ci/secrets-allowed.tsv:12: {shape}"),
+                format!("ci/secrets-allowed.tsv:14: {shape}"),
             ]
         );
         assert_eq!(allowed_rows(""), (BTreeMap::new(), Vec::new()));
@@ -1580,11 +1655,11 @@ mod tests {
             path in "[a-z/.]{0,12}(\\.rs|\\.vault|/vault|)",
         ) {
             // Property, oracle: the invariant that the scan answers every
-            // input and places a suspect within the text it read.
-            let text = readable(&bytes);
-            let bound = lines(&text).len().max(text.matches('\n').count() + 1);
+            // input and that what it found begins on the line it names, a
+            // line of the text it read as an editor counts them.
+            let text = decoded(&bytes);
             for suspect in scan(&path, &bytes) {
-                prop_assert!(suspect.line <= bound, "{suspect:?} of {bound}");
+                prop_assert!(begins_on_its_line(&text, &suspect), "{suspect:?} in {text:?}");
                 prop_assert!(!suspect.found.is_empty() || suspect.line == 1);
             }
         }
@@ -1598,7 +1673,7 @@ mod tests {
             // white space is found whatever text surrounds it.
             let token = github_token();
             let text = format!("{before} {token} {after}");
-            let line = lines(&format!("{before} ")).len().max(1);
+            let line = before.matches('\n').count() + 1;
             let suspects = scan("t.txt", text.as_bytes());
             prop_assert!(
                 suspects.iter().any(|suspect| suspect.line == line && suspect.found == token),

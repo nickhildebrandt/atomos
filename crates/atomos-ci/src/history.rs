@@ -112,13 +112,13 @@ impl Row {
 
 /// The rows of a history's bytes, in order, as written. A line that is
 /// not six fields, or whose seconds are no number, says nothing of how
-/// long anything takes: it is passed over, not read as a run. Lines end as
-/// Python's universal newlines end them, as the judge the pipeline had
-/// read them: a carriage return, a line feed, or the two.
+/// long anything takes: it is passed over, not read as a run. A line ends
+/// at a line feed, a carriage return before it taken off with it.
 #[must_use]
 pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
     bytes
-        .split(|byte| matches!(byte, b'\n' | b'\r'))
+        .split(|byte| *byte == b'\n')
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
         .filter_map(|line| {
             let fields: Vec<&[u8]> = line.split(|byte| *byte == b'\t').collect();
             let [when, tier, commit, seconds, result, name] = fields.as_slice() else {
@@ -318,14 +318,19 @@ mod tests {
                     2\tcommit\ta\t1.5\tok\n\
                     3\tcommit\ta\tlong\tok\tlint\n\
                     4\tcommit\ta\t 2.5 \tok\tlint\r\n\
-                    5\tcommit\ta\t3\tok\tdocs\r\
-                    6\tcommit\ta\t1e1\tok\tdocs";
+                    5\tcommit\ta\t3\tok\tdocs\r\n\
+                    6\tcommit\ta\t1e1\tok\tdocs\r\
+                    7\tcommit\ta\t1\tok\tdocs\n\
+                    8\tcommit\ta\t4\tok\tdocs";
         let read = rows(text);
         let said: Vec<(&str, f64)> = read
             .iter()
             .map(|row| (row.when.as_str(), row.seconds))
             .collect();
-        assert_eq!(said, [("4", 2.5), ("5", 3.0), ("6", 10.0)]);
+        // A carriage return alone ends no line: rows 6 and 7 are one line
+        // of eleven fields, passed over.
+        assert_eq!(said, [("4", 2.5), ("5", 3.0), ("8", 4.0)]);
+        assert_eq!(read[1].name, "docs");
     }
 
     // Requirement: a name is the bytes it was kept with, whatever they are
