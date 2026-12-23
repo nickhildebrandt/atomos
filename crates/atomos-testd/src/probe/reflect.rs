@@ -1004,7 +1004,7 @@ fn another_device(
                 "add",
                 &format!("{other}/{prefix}"),
                 "dev",
-                client.card(),
+                "wire",
             ])
             .map(|_| other)
         }

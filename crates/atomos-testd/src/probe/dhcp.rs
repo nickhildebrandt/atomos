@@ -322,11 +322,6 @@ impl Client {
     pub(super) fn namespace(&self) -> &str {
         &self.namespace
     }
-
-    /// Its card, in its namespace.
-    pub(super) fn card(&self) -> &str {
-        &self.card
-    }
 }
 
 /// The client asking from `hardware`, beside the wire in `namespace`, made
