@@ -745,8 +745,15 @@ pub(crate) mod tests {
             )
             .expect("assembles")
         };
+        // The theme's cache as Debian's trigger left it: taken away on a
+        // kiosk too, as on every image that shows the desktop, so that an
+        // icon laid into the theme later is never hidden behind it.
         let mut rootfs = Rootfs::new();
+        rootfs
+            .write(&format!("/{ICON_CACHE}"), b"cache", 0o644)
+            .expect("written");
         written(&kiosk("graphical"), &mut rootfs, Some(&desktop)).expect("written");
+        assert!(!rootfs.exists(&format!("/{ICON_CACHE}")));
         let laid: Vec<&String> = rootfs
             .entries()
             .iter()
