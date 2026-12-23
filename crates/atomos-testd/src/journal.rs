@@ -36,11 +36,19 @@
 //!   an operator's test that says `journal:` beside its `command` ([`after`]):
 //!   the cursor taken before the command, the unit's lines after it read
 //!   until one holds `TEXT`.
+//!
+//! And an operator's test of a unit's journal (`journal`, roadmap M3.150) is
+//! a claim of its own kind, answered here ([`about`]): the unit's lines since
+//! the machine started, read whole as `journalctl --unit` reads them, as
+//! JSON so that a line's severity and identifier are its fields, never its
+//! text.
 
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use crate::answer::{Ran, ran_once};
+use atomos_journal::Priority;
+
+use crate::answer::{Answer, Ran, ran_once};
 
 /// How often a journal read is asked at most: once, and twice again where
 /// `journalctl` says it left a file out ([`left_a_file_out`]).
@@ -458,6 +466,202 @@ fn optioned<'a>(rest: &'a [String], usage: &str) -> Result<Optioned<'a>, String>
     Ok((options, None))
 }
 
+/// What a test of a unit's journal asks of a line (`journal`): the unit's,
+/// and -- each where the test says it -- at the severity or more severe, of
+/// the identifier, holding the text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Logged {
+    /// The unit, as `journalctl --unit` takes it.
+    unit: String,
+    /// The severity the line is at, or more severe.
+    severity: Option<Priority>,
+    /// The identifier in its `MESSAGE_ID` field.
+    message_id: Option<String>,
+    /// A text its message holds.
+    contains: Option<String>,
+}
+
+impl Logged {
+    /// What a `journal` claim's fields ask: the unit, the severity's name or
+    /// `-`, the identifier or `-`, and the text where it says one
+    /// (docs/boot/testd.md).
+    fn of(fields: &[&str]) -> Result<Self, String> {
+        let [unit, severity, message_id, contains @ ..] = fields else {
+            return Err(format!(
+                "a journal claim with {} field(s): a unit, a severity, an identifier and a \
+                 text are asked",
+                fields.len()
+            ));
+        };
+        if contains.len() > 1 {
+            return Err("a journal claim with more than one text".to_owned());
+        }
+        let severity = match *severity {
+            "-" => None,
+            name => {
+                Some(Priority::of_word(name).ok_or_else(|| format!("{name:?} is no severity"))?)
+            }
+        };
+        Ok(Self {
+            unit: (*unit).to_owned(),
+            severity,
+            message_id: (*message_id != "-").then(|| (*message_id).to_owned()),
+            contains: contains.first().map(|text| (*text).to_owned()),
+        })
+    }
+
+    /// Whether `entry`, a line of `journalctl --output=json`, is one: its
+    /// `PRIORITY` at the severity's level or below, its `MESSAGE_ID` the
+    /// identifier, its `MESSAGE` holding the text -- a message journald kept
+    /// as bytes that are no UTF-8, written as an array of numbers, read as
+    /// the text they make.
+    fn is(&self, entry: &serde_json::Value) -> bool {
+        let field = |name: &str| entry.get(name);
+        let at = self.severity.is_none_or(|severity| {
+            field("PRIORITY")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|level| level.parse::<u8>().ok())
+                .is_some_and(|level| level <= severity.level())
+        });
+        let identified = self.message_id.as_ref().is_none_or(|identifier| {
+            field("MESSAGE_ID").and_then(serde_json::Value::as_str) == Some(identifier.as_str())
+        });
+        let holding = self.contains.as_ref().is_none_or(|text| {
+            field("MESSAGE")
+                .map(message)
+                .is_some_and(|message| message.contains(text.as_str()))
+        });
+        at && identified && holding
+    }
+}
+
+/// What it asks, as a failure says it: `at err or more severe, holding
+/// "x"`.
+impl std::fmt::Display for Logged {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut parts = Vec::new();
+        parts.extend(
+            self.severity
+                .map(|severity| format!("at {} or more severe", severity.word())),
+        );
+        parts.extend(
+            self.message_id
+                .as_ref()
+                .map(|identifier| format!("of MESSAGE_ID {identifier}")),
+        );
+        parts.extend(
+            self.contains
+                .as_ref()
+                .map(|text| format!("holding {text:?}")),
+        );
+        formatter.write_str(&parts.join(", "))
+    }
+}
+
+/// A message as `journalctl --output=json` writes it: text; the bytes of
+/// one that is no UTF-8, as an array of numbers; or, where an entry holds
+/// the field more than once, an array of those, said a line each.
+fn message(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::String(text) => text.clone(),
+        serde_json::Value::Array(items) if items.iter().all(serde_json::Value::is_number) => {
+            String::from_utf8_lossy(
+                &items
+                    .iter()
+                    .filter_map(|byte| byte.as_u64().and_then(|byte| u8::try_from(byte).ok()))
+                    .collect::<Vec<u8>>(),
+            )
+            .into_owned()
+        }
+        serde_json::Value::Array(values) => {
+            values.iter().map(message).collect::<Vec<_>>().join("\n")
+        }
+        _ => String::new(),
+    }
+}
+
+/// The answer to a claim of a unit's journal, `journal` or `journal-not`
+/// ([`Logged`]), or none for a claim of another kind.
+pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
+    about_by(JOURNALCTL, kind, fields)
+}
+
+/// [`about`], the journal read by the `journalctl` at `journalctl`.
+fn about_by(journalctl: &str, kind: &str, fields: &[&str]) -> Option<Answer> {
+    let logged = match kind {
+        "journal" => true,
+        "journal-not" => false,
+        _ => return None,
+    };
+    Some(match Logged::of(fields) {
+        Ok(asked) => answered(journalctl, &asked, logged),
+        Err(why) => Answer::Failed(why),
+    })
+}
+
+/// Whether the unit logged such a line since the machine started -- or,
+/// not `logged`, none: read whole, as JSON, by `journalctl` at `journalctl`.
+/// A read that left a file out, or failed, answers neither: what it did not
+/// print says nothing.
+fn answered(journalctl: &str, asked: &Logged, logged: bool) -> Answer {
+    let unit = format!("--unit={}", asked.unit);
+    let argv = [
+        journalctl,
+        "--boot",
+        "--quiet",
+        "--all",
+        "--output=json",
+        "--output-fields=MESSAGE,MESSAGE_ID,PRIORITY",
+        unit.as_str(),
+    ];
+    let ran = match read_whole(&argv, crate::answer::PATIENCE, PAUSE) {
+        Ok(ran) => ran,
+        Err(why) => return Answer::Failed(why),
+    };
+    let read = argv.join(" ");
+    if !ran.worked {
+        return Answer::Failed(format!(
+            "{read} exited with {}: {}",
+            ran.status(),
+            crate::answer::shorten(ran.said.trim())
+        ));
+    }
+    if !ran.whole {
+        return Answer::Failed(format!(
+            "{read} left a journal file out in each of its {READS} reads, so what it did not \
+             print says nothing: {}",
+            crate::answer::shorten(ran.complained().trim())
+        ));
+    }
+    let mut entries = 0;
+    let mut found = None;
+    for line in ran.printed.lines().filter(|line| !line.trim().is_empty()) {
+        let Ok(entry) = serde_json::from_str::<serde_json::Value>(line) else {
+            return Answer::Failed(format!(
+                "{read} wrote a line that is no JSON: {}",
+                crate::answer::shorten(line)
+            ));
+        };
+        entries += 1;
+        if found.is_none() && asked.is(&entry) {
+            found = Some(entry.get("MESSAGE").map_or_default(message));
+        }
+    }
+    let what = asked.to_string();
+    match (logged, found) {
+        (true, Some(_)) | (false, None) => Answer::Ok,
+        (true, None) => Answer::Failed(format!(
+            "{} logged no line {what} since the machine started, of {entries} line(s)",
+            asked.unit
+        )),
+        (false, Some(line)) => Answer::Failed(format!(
+            "{} logged a line {what}: {}",
+            asked.unit,
+            crate::answer::shorten(&line)
+        )),
+    }
+}
+
 /// A verb's failure, said on standard error.
 fn refused(verb: &str, why: &str) -> ExitCode {
     eprintln!("{verb}: {why}");
@@ -468,7 +672,8 @@ fn refused(verb: &str, why: &str) -> ExitCode {
 pub(crate) mod tests {
     use std::time::Duration;
 
-    use super::{Line, READS, read_whole};
+    use super::{Line, Logged, READS, answered, read_whole};
+    use crate::answer::Answer;
 
     /// A program at `name` in a directory of its own that counts its runs in
     /// `runs` beside it and, on its `n`th, does what `script` says for `$n`.
@@ -866,5 +1071,190 @@ pub(crate) mod tests {
             let why = asked(words).expect_err("refused");
             assert!(why.contains(refusal), "{words:?}: {why}");
         }
+    }
+
+    /// Three lines of a unit's journal as `journalctl --output=json` writes
+    /// them (journalctl(1), "json"): the oracle of the reading is that
+    /// format, written here as journald 257 writes such entries.
+    const ENTRIES: &str = r#"{"__CURSOR":"s=1","PRIORITY":"6","MESSAGE":"readings: started on 0.0.0.0:8080"}
+{"__CURSOR":"s=2","PRIORITY":"4","MESSAGE":"readings: calibration is old","MESSAGE_ID":"39f53479d3a045ac8e11786248231fbf"}
+{"__CURSOR":"s=3","PRIORITY":"3","MESSAGE":[114,101,97,100,105,110,103,115,58,32,255,32,102,97,105,108,101,100]}
+"#;
+
+    /// What a journal claim with these fields answers of [`ENTRIES`], read
+    /// by a `journalctl` that prints them, turned round where not `logged`.
+    fn of_entries(fields: &[&str], logged: bool) -> Answer {
+        let (_directory, journalctl) =
+            counting("journalctl", &format!("cat <<'EOF'\n{ENTRIES}EOF"));
+        answered(
+            &journalctl,
+            &Logged::of(fields).expect("a claim's fields"),
+            logged,
+        )
+    }
+
+    /// Requirement M3.150 (`journal`), equivalence partitions of each field
+    /// and the severity at each level's boundary: a line at the severity
+    /// asked or more severe is one, a less severe one is not; the
+    /// identifier matches its field, never the text; a text is looked for in
+    /// a message, one of bytes that are no UTF-8 too.
+    #[test]
+    fn a_unit_s_line_is_found_by_its_severity_identifier_and_text() {
+        let holds = |fields: &[&str]| of_entries(fields, true) == Answer::Ok;
+        assert!(holds(&["readings.service", "err", "-"]), "the line at err");
+        assert!(
+            holds(&["readings.service", "warning", "-"]),
+            "err is more severe"
+        );
+        assert!(!holds(&["readings.service", "crit", "-"]), "none at crit");
+        assert!(holds(&[
+            "readings.service",
+            "-",
+            "39f53479d3a045ac8e11786248231fbf"
+        ]));
+        assert!(!holds(&[
+            "readings.service",
+            "-",
+            "00000000000000000000000000000000"
+        ]));
+        assert!(holds(&["readings.service", "-", "-", "started on"]));
+        assert!(
+            holds(&["readings.service", "err", "-", "failed"]),
+            "bytes as text"
+        );
+        assert!(
+            !holds(&["readings.service", "err", "-", "started on"]),
+            "one line, both"
+        );
+        assert!(holds(&[
+            "readings.service",
+            "warning",
+            "39f53479d3a045ac8e11786248231fbf",
+            "calibration"
+        ]));
+    }
+
+    /// Equivalence partition of the turned round claim and the oracle of
+    /// what a failure says: no such line holds; one there fails, quoting
+    /// it; a line asked for and not there fails, saying what was asked and
+    /// how many lines were read.
+    #[test]
+    fn turned_round_no_such_line_holds_and_each_failure_says_what_it_found() {
+        assert_eq!(
+            of_entries(&["readings.service", "crit", "-"], false),
+            Answer::Ok
+        );
+        assert_eq!(
+            of_entries(&["readings.service", "err", "-"], false),
+            Answer::Failed(
+                "readings.service logged a line at err or more severe: readings: \u{fffd} failed"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            of_entries(&["readings.service", "crit", "-", "x"], true),
+            Answer::Failed(
+                "readings.service logged no line at crit or more severe, holding \"x\" since \
+                 the machine started, of 3 line(s)"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// Equivalence partition of a read that is no evidence either way: a
+    /// journalctl that fails, one that left a file out in every read, and
+    /// one that writes what is no JSON each fail the claim, asked or
+    /// turned round.
+    #[test]
+    fn a_read_that_shows_nothing_fails_the_claim_either_way() {
+        for (script, said) in [
+            ("echo broken >&2; exit 1", "exited with exit status: 1"),
+            (
+                "echo 'Journal file /x is truncated, ignoring file.' >&2",
+                "left a journal file out in each of its 3 reads",
+            ),
+            ("echo 'not json'", "wrote a line that is no JSON"),
+        ] {
+            let (_directory, journalctl) = counting("journalctl", script);
+            for logged in [true, false] {
+                let answer = answered(
+                    &journalctl,
+                    &Logged::of(&["u.service", "err", "-"]).expect("fields"),
+                    logged,
+                );
+                assert!(
+                    matches!(&answer, Answer::Failed(why) if why.contains(said)),
+                    "{script}: {answer:?}"
+                );
+            }
+        }
+    }
+
+    /// Equivalence partition of a claim's fields, the oracle the line
+    /// format of docs/boot/testd.md: three or four fields, a severity by its
+    /// name; anything else is the two halves disagreeing, and said.
+    #[test]
+    fn a_journal_claim_s_fields_are_read_as_the_format_says() {
+        assert_eq!(
+            Logged::of(&["u.service", "-", "-", "x"]).map(|asked| asked.to_string()),
+            Ok("holding \"x\"".to_owned())
+        );
+        assert!(Logged::of(&["u.service", "-"]).is_err());
+        assert!(Logged::of(&["u.service", "-", "-", "x", "y"]).is_err());
+        assert_eq!(
+            Logged::of(&["u.service", "error", "-"]),
+            Err("\"error\" is no severity".to_owned())
+        );
+        assert_eq!(super::about("file-equals", &[]), None);
+        assert!(matches!(
+            super::about("journal", &["u.service"]),
+            Some(Answer::Failed(_))
+        ));
+    }
+
+    /// Equivalence partition of a claim's kind, the oracle the line format
+    /// of docs/boot/testd.md: `journal` asks a line, `journal-not` turns it
+    /// round, each read by the `journalctl` it is given; and a `journalctl`
+    /// that cannot be started is no evidence either way.
+    #[test]
+    fn a_journal_claim_is_asked_by_its_kind_and_turned_round_by_its_not() {
+        let (_directory, journalctl) =
+            counting("journalctl", &format!("cat <<'EOF'\n{ENTRIES}EOF"));
+        let fields = ["readings.service", "err", "-"];
+        assert_eq!(
+            super::about_by(&journalctl, "journal", &fields),
+            Some(Answer::Ok)
+        );
+        assert!(matches!(
+            super::about_by(&journalctl, "journal-not", &fields),
+            Some(Answer::Failed(why)) if why.starts_with("readings.service logged a line at err")
+        ));
+        assert_eq!(super::about_by(&journalctl, "http", &fields), None);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let missing = directory.path().join("journalctl");
+        let missing = missing.to_str().expect("a path in UTF-8");
+        for kind in ["journal", "journal-not"] {
+            assert!(
+                matches!(
+                    super::about_by(missing, kind, &fields),
+                    Some(Answer::Failed(_))
+                ),
+                "{kind}"
+            );
+        }
+    }
+
+    /// Equivalence partition of a message's forms in journalctl's JSON
+    /// (systemd.journal-fields(7), "JSON"): text; bytes that are no UTF-8,
+    /// an array of numbers; and a field the entry holds twice, an array of
+    /// either -- each value a line of what the claim reads.
+    #[test]
+    fn a_message_is_read_in_each_form_journalctl_writes_it() {
+        use serde_json::json;
+
+        assert_eq!(super::message(&json!("started")), "started");
+        assert_eq!(super::message(&json!([104, 105, 255])), "hi\u{fffd}");
+        assert_eq!(super::message(&json!(["one", [116, 119, 111]])), "one\ntwo");
+        assert_eq!(super::message(&json!(null)), "");
     }
 }

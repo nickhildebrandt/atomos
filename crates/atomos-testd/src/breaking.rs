@@ -296,9 +296,9 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ),
         (
             kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
-            | "echoed" | "not-echoed" | "http" | "tls" | "tls-audited" | "clocked"
-            | "leased" | "exposed" | "exposed-not" | "encrypted" | "answers-not-for"
-            | "latency"),
+            | "echoed" | "not-echoed" | "http" | "http-node" | "tls" | "tls-audited"
+            | "clocked" | "leased" | "exposed" | "exposed-not" | "encrypted"
+            | "answers-not-for" | "latency"),
             _,
         ) => return network_s(kind, fields),
         // An echo, broken as a port is, by the prober's word for it (Q-255):
@@ -578,14 +578,16 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ),
         // A page and a certificate: what asks for them refused on its way
         // in, at the port each answers on -- where nothing gets through,
-        // nothing is answered.
-        ("http", [network, _, url, ..]) => {
+        // nothing is answered. A node of a page's answer is asked of the
+        // page.
+        ("http" | "http-node", [network, _, url, ..]) => {
             let port = crate::page::Page::of(url)
                 .map(|page| page.port)
                 .ok_or_else(|| format!("{url:?} is no page"))?;
             refused(network, port)?
         }
-        ("tls", [network, _, _, at]) | ("tls-audited", [network, _, _, _, at, _]) => {
+        ("tls", [network, _, _, at] | [network, _, _, at, _])
+        | ("tls-audited", [network, _, _, _, at, _]) => {
             let at = at
                 .parse::<u16>()
                 .map_err(|_| format!("{at:?} is no port"))?;
