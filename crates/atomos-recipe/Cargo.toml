@@ -1,0 +1,37 @@
+[package]
+name = "atomos-recipe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed"
+
+[dependencies]
+# A recipe's key, SHA-256 over its parts framed by their lengths, and a
+# release's pin checked as SHA-256 (the cryptography standard of
+# 2026-12-13).
+atomos-cryptography = { workspace = true }
+# The processor's level every recipe is compiled for: the one baseline of
+# all of atomos (decision 0301).
+atomos-hardware = { workspace = true }
+# A recipe read by the reader the image's configuration is read with, so
+# that every YAML file of the project is one dialect (decision 0282).
+atomos-yaml = { workspace = true }
+# A pin written and read as hexadecimal: the `hex` crate (decision 0053).
+hex = { workspace = true }
+serde = { features = ["derive"], workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# What the three recipes' plans made, read back by the one ELF reader
+# (roadmap M24.2).
+atomos-image = { workspace = true }
+# A recipe's key and compile line held to their properties (§5d rule 41).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
