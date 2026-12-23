@@ -9,11 +9,27 @@ networks the receiver answers on, the class, the receiver's confinement and
 its key's interim standing · built (M9.5) · amended 2026-12-17 by
 [0100](0100-no-implicit-choices.md): `updates.reachable_from` is a choice,
 written where it applies, and the derivation below its recommendation ·
+amended 2026-12-23 (roadmap M4.145, below) ·
 **Paragraphs:** §3, §12b, §12f · **Supersedes in part:**
 [0067](0067-atomos-writes-its-own-updates.md) (`update.from` and `atomos
 release`) · **Amended by:** [0100](0100-no-implicit-choices.md)
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. `atomos-update-clock.service` asks the kernel whether the clock is set (`atomos-time wait`), which the time service's steerer marks only from sources that met the quorum, in place of asking chrony; the rule -- no judgement without a clock set by a source that proved who it is -- stands as written.
+
+> **Amended 2026-12-23** (roadmap M4.145, brief trialconfined, as
+> [0067](0067-atomos-writes-its-own-updates.md) was amended the same day):
+> **the fetcher no longer stays in `atomos-update`.** Its modes `free`,
+> `newer`, `write` and `fetch`, the `Fetcher`, the type of what it fetched
+> and the settings' update address are removed -- no unit started them
+> since this decision. Below, "the fetcher decision 0067 built, which stays
+> in `atomos-update` (`atomos-update write`, `Fetched`), its units written
+> once a machine is given an address" and "the fetcher's units are written
+> in their place" describe what this replaced: the Management Server's
+> machines (M9.2, M9.22) take versions by a fetcher built anew with it,
+> the writer the same for both ways. A push's restart is no longer a
+> template told how the writer ended: the writer leaves a reason where it
+> wrote, and `atomos-update-reboot.service` starts the machine again on it
+> alone (0067's amendment).
 
 ## Context
 
