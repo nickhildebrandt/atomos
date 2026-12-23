@@ -30,9 +30,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_journal::Priority;
+use atomos_ledger::anchor::{self, Anchor as _};
 use atomos_vault::administrator::Day;
 
-use crate::anchor;
 use crate::fetch::{self, Request};
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
 use crate::machine::{Machine, Runs, Sensing, SlotName};
@@ -809,10 +809,7 @@ fn brake(machine: &Machine, shown: Shown, output: &mut dyn Write) -> u8 {
             },
             crate::braked::overview(&ledger, &declared.limits, &sensing.now)
         ),
-        Shown::Anchor => format!(
-            "{}\n",
-            anchor::asked(ledger.anchor(), machine.anchor().ok())
-        ),
+        Shown::Anchor => format!("{}\n", anchor::asked(ledger.anchor(), machine.held().ok())),
     };
     match output.write_all(text.as_bytes()) {
         Ok(()) => 0,

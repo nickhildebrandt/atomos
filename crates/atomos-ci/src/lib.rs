@@ -8,7 +8,7 @@
 //! named become jobs, each with what it needs of the machine. The machine
 //! is measured, never assumed ([`machine`]): its cores, as tokens of one GNU
 //! make jobserver every cargo of the run draws from, and its memory, the
-//! limits of its control group included ([`ledger`]). Before any job, every
+//! limits of its control group included ([`allotment`]). Before any job, every
 //! tool the jobs need is looked at, from the one list of the host's tools
 //! ([`tools`]). The jobs then run side by side, the cheapest first as they
 //! fit, each in a process group of its own ([`process`], the one place a
@@ -72,6 +72,7 @@
 #![warn(missing_docs)]
 
 pub mod adopted;
+pub mod allotment;
 pub mod binding;
 pub mod bless;
 pub mod commits;
@@ -86,7 +87,6 @@ pub mod hardware;
 pub mod history;
 pub mod json;
 pub mod judge;
-pub mod ledger;
 pub mod listing;
 pub mod machine;
 pub mod model;

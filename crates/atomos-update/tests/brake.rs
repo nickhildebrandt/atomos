@@ -17,7 +17,7 @@ use atomos_brake::class::Class;
 use atomos_brake::decision::{Consent, Stage};
 use atomos_brake::ledger::{Block, Cause, Ledger, Outcome, Record};
 use atomos_brake::limits::{Limit, Limits, Scope};
-use atomos_update::anchor::BEGUN;
+use atomos_ledger::anchor::BEGUN;
 use atomos_update::braked::{self, Clocks, Publish};
 use atomos_update::esp;
 use atomos_update::manifest::{Declared, Manifest};

@@ -3,7 +3,10 @@
 **Date:** 2026-12-16 · **Status:** amended; accepted · **Paragraphs:** §3, §4,
 §6a, §12 · **Amended by:** the owner, 2026-12-20 (opening a person's data by
 escrow is a security act under the brake);
-[0161](0161-graded-containment.md)
+[0161](0161-graded-containment.md);
+[0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-23 (the brake's
+ledger onto the one log engine, its anchor's protocol
+`atomos_ledger::anchor`)
 
 > **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
 > - **"The containment engine (F25)"** named below as an executor is
@@ -37,6 +40,21 @@ escrow is a security act under the brake);
 > whoever writes the record holds the counter's authorization already, and
 > reaches with it no more than taking the counter away reaches ("Whoever
 > writes the TPM's indices", below).
+
+> **Amended 2026-12-23** ([decision 0307](0307-atomos-ledger-the-one-log-engine.md);
+> the owner, 2026-12-22 21:53: "one verifier for everything"): **the
+> brake's ledger moves onto the one log engine, `atomos-ledger`.** Its own
+> chain of SHA-256 between lines (below, "A chained ledger per executor")
+> becomes the leaves of a log of that engine -- a decision an entry, the
+> log's checkpoint signed by RFC 10073's composite, its proofs RFC 9162's
+> -- and the brake's executors read their counts from it as from the
+> chain. No reader of the chain's format stays (decision 0082). The move
+> is a later block's; until it lands the chain below stands as written.
+> The anchor's protocol already is the engine's: the module
+> `atomos_ledger::anchor`, its model check
+> `crates/atomos-ledger/tests/anchor.rs`, where 2026-12-22's amendment
+> names `atomos_update::anchor`; the machine's reading of the brake unit's
+> files is its first `Anchor`.
 
 ## Context
 

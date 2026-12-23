@@ -574,7 +574,7 @@ decided. Numbers in brackets are upstream issues.
     not be removed; the next start removes, in the folders of every mark
     it can lock and no living holder of its own process has, the hidden
     names of that mark's token and no other
-    (`atomos_archive_manager_model::ledger`). A stopped operation's hidden
+    (`atomos_archive_manager_model::register`). A stopped operation's hidden
     file is removed at once, and the application is held while any work runs
     (the kit's operations, decision 0140), so that the process never ends
     under it. Closing a window stops every operation of its view, two that

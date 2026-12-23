@@ -28,6 +28,10 @@ atomos-image = { workspace = true }
 # What systemd-boot's variables say, read as PID 1 reads them.
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
+# The protocol of the brake's ledger anchor in the TPM, which the log engine
+# holds for every log it anchors (decision 0097 as amended), and which the
+# machine's reading of the brake unit's files is the brake's instance of.
+atomos-ledger = { workspace = true }
 # The receiver's key, read as systemd hands it (the one credential reader)
 # and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }

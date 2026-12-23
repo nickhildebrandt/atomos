@@ -69,9 +69,9 @@ use atomos_brake::decision::{
 };
 use atomos_brake::ledger::{Acted, Cause, Ledger, Outcome, RECOVERY, Record, signers_said};
 use atomos_brake::limits::{Limits, Scope, Window};
+use atomos_ledger::anchor::{self, Anchor as _};
 use atomos_vault::administrator::{Administrator, Day};
 
-use crate::anchor::{self, Anchor};
 use crate::esp::Esp;
 use crate::fetch::Request;
 use crate::machine::{self, Machine, Sensing};
@@ -358,7 +358,7 @@ pub fn braked(
     let esp = Esp::at(&machine.path(machine::ESP));
     let _alone = esp.locked()?;
     let sensing = machine.reading(trusting.now.wall, trusting.now.boottime);
-    let anchor = machine.anchor();
+    let anchor = machine.held();
     let now = sensing.now;
     let (mut ledger, unread) = esp.ledger(now)?;
     let keeping = Keeping {
@@ -461,7 +461,7 @@ pub fn braked(
 fn epochs(
     ledger: &mut Ledger,
     sensing: &Sensing,
-    anchor: Option<Anchor>,
+    anchor: Option<anchor::Reading>,
     ran: Option<Ran<'_>>,
 ) -> Result<Vec<Cause>, atomos_brake::ledger::Error> {
     let now = sensing.now;
@@ -507,7 +507,7 @@ struct Keeping<'a> {
     /// How many entries the ledger had when it was read.
     length: u64,
     /// What the TPM holds of the anchor, where it answered.
-    anchor: Option<Anchor>,
+    anchor: Option<anchor::Reading>,
     /// Now.
     now: Reading,
     /// The version that runs, where an update wrote it.
@@ -705,9 +705,9 @@ mod tests {
     use atomos_brake::class::Class;
     use atomos_brake::clock::{Boot, Reading};
     use atomos_brake::ledger::{Acted, KEPT, Ledger, Outcome, Record};
+    use atomos_ledger::anchor::{self, BEGUN};
 
     use super::{Keeping, Ran};
-    use crate::anchor::{Anchor, BEGUN};
     use crate::esp::Esp;
 
     const DAY: u64 = 86_400_000;
@@ -767,7 +767,7 @@ mod tests {
         // Compacted: the publish of the version that runs carried forward,
         // the one before it gone; and anchored one count above the TPM's.
         let mut kept = ledger.clone();
-        keeping(Some(Anchor::Counted(4)))
+        keeping(Some(anchor::Reading::Counted(4)))
             .keep(&mut kept)
             .expect("kept");
         let carried: Vec<&Acted> = kept
@@ -792,7 +792,7 @@ mod tests {
         // No counter in the TPM: the ledger asks for it to be begun; the
         // TPM unanswered: nothing anchored.
         let mut begun = ledger.clone();
-        keeping(Some(Anchor::Undefined))
+        keeping(Some(anchor::Reading::Undefined))
             .keep(&mut begun)
             .expect("kept");
         assert_eq!(begun.anchor(), Some(BEGUN));
@@ -803,7 +803,7 @@ mod tests {
         let mut unchanged = ledger.clone();
         Keeping {
             length: ledger.length(),
-            ..keeping(Some(Anchor::Counted(4)))
+            ..keeping(Some(anchor::Reading::Counted(4)))
         }
         .keep(&mut unchanged)
         .expect("kept");

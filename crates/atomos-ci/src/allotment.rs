@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The ledger of what the running jobs hold of the machine: its cores, as
+//! The allotment of what the running jobs hold of the machine: its cores, as
 //! the tokens of one GNU make jobserver, and its memory (decision 0200).
 //!
 //! The driver owns the jobserver, a token for each core the run may use,
@@ -9,7 +9,7 @@
 //! job holds one token, the one a jobserver's client counts as its own
 //! (GNU make's rule for a recipe), and its cargo draws the rest from the
 //! same pool. A job is started where the cores the plan gives it are free
-//! in the ledger and a token has come, its memory fits beside what the
+//! in the allotment and a token has come, its memory fits beside what the
 //! running jobs hold within the machine's less [`RESERVE`], no other job
 //! runs test programs where it does, and no other builds into its build
 //! directory ([`Need::build`]). One job always runs: a job larger than the
@@ -19,7 +19,7 @@ use crate::plan::{Need, RESERVE};
 
 /// What the running jobs hold, against what the machine has.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ledger {
+pub struct Allotment {
     cores: usize,
     memory: u64,
     held_cores: usize,
@@ -29,8 +29,8 @@ pub struct Ledger {
     running: usize,
 }
 
-impl Ledger {
-    /// The ledger of a machine of `cores` and `memory`, nothing held.
+impl Allotment {
+    /// The allotment of a machine of `cores` and `memory`, nothing held.
     #[must_use]
     pub fn new(cores: usize, memory: u64) -> Self {
         Self {
@@ -44,7 +44,7 @@ impl Ledger {
         }
     }
 
-    /// The cores the ledger counts a job of `need` holding: its own, no
+    /// The cores the allotment counts a job of `need` holding: its own, no
     /// more than the machine has.
     #[must_use]
     pub fn counted(&self, need: &Need) -> usize {
@@ -135,7 +135,7 @@ impl Tokens {
 /// The driver's side of the jobserver: tokens asked for on a thread of the
 /// jobserver's own, which waits for each as a cargo gives one back, and
 /// handed to a job once it has all it needs. A cargo the run started draws
-/// its tokens from the same pool, so a core the ledger counts free may be
+/// its tokens from the same pool, so a core the allotment counts free may be
 /// a compiler's for a moment more: the job waits for its token. (The
 /// jobserver crate answers a pipe's `try_acquire` with `Unsupported`; a
 /// thread that blocks is how a pipe is waited on.)
@@ -193,7 +193,7 @@ impl Bank {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Bank, Ledger};
+    use super::{Allotment, Bank};
     use crate::plan::{GIB, Need};
 
     fn need(cores: usize, gibibytes: u64, tests: bool) -> Need {
@@ -214,68 +214,75 @@ mod tests {
 
     #[test]
     fn two_jobs_never_build_into_one_directory_at_once() {
-        let mut ledger = Ledger::new(64, 128 * GIB);
+        let mut allotment = Allotment::new(64, 128 * GIB);
         let clippy = building("target");
-        assert!(ledger.fits(&clippy));
-        ledger.take(&clippy);
+        assert!(allotment.fits(&clippy));
+        allotment.take(&clippy);
         assert!(
-            !ledger.fits(&building("target")),
+            !allotment.fits(&building("target")),
             "a second build into the target directory waits"
         );
-        assert!(ledger.fits(&building("target/llvm-cov-target")));
+        assert!(allotment.fits(&building("target/llvm-cov-target")));
         let plain = need(1, 1, false);
-        assert!(ledger.fits(&plain), "a job that builds nothing");
-        ledger.take(&plain);
+        assert!(allotment.fits(&plain), "a job that builds nothing");
+        allotment.take(&plain);
         let coverage = building("target/llvm-cov-target");
-        ledger.take(&coverage);
-        ledger.give(&plain);
+        allotment.take(&coverage);
+        allotment.give(&plain);
         assert!(
-            !ledger.fits(&building("target")),
+            !allotment.fits(&building("target")),
             "a job that held no directory gives none back"
         );
-        ledger.give(&clippy);
-        assert!(ledger.fits(&building("target")), "given back as it ended");
-        assert!(!ledger.fits(&building("target/llvm-cov-target")));
-        ledger.give(&coverage);
-        assert_eq!(ledger, Ledger::new(64, 128 * GIB));
+        allotment.give(&clippy);
+        assert!(
+            allotment.fits(&building("target")),
+            "given back as it ended"
+        );
+        assert!(!allotment.fits(&building("target/llvm-cov-target")));
+        allotment.give(&coverage);
+        assert_eq!(allotment, Allotment::new(64, 128 * GIB));
     }
 
     #[test]
     fn a_job_fits_by_its_cores_its_memory_and_the_tests_turn() {
-        let mut ledger = Ledger::new(8, 16 * GIB);
-        assert_eq!((ledger.cores(), ledger.memory()), (8, 12 * GIB));
+        let mut allotment = Allotment::new(8, 16 * GIB);
+        assert_eq!((allotment.cores(), allotment.memory()), (8, 12 * GIB));
         let tests = need(1, 8, true);
-        assert!(ledger.fits(&tests));
-        ledger.take(&tests);
+        assert!(allotment.fits(&tests));
+        allotment.take(&tests);
         assert!(
-            !ledger.fits(&need(1, 1, true)),
+            !allotment.fits(&need(1, 1, true)),
             "one job runs test programs at a time"
         );
-        assert!(ledger.fits(&need(7, 4, false)));
-        assert!(!ledger.fits(&need(8, 1, false)), "no core left for it");
-        assert!(!ledger.fits(&need(1, 5, false)), "no memory left for it");
-        ledger.give(&tests);
+        assert!(allotment.fits(&need(7, 4, false)));
+        assert!(!allotment.fits(&need(8, 1, false)), "no core left for it");
+        assert!(!allotment.fits(&need(1, 5, false)), "no memory left for it");
+        allotment.give(&tests);
         assert_eq!(
-            (ledger.running(), ledger.held_cores(), ledger.held_memory()),
+            (
+                allotment.running(),
+                allotment.held_cores(),
+                allotment.held_memory()
+            ),
             (0, 0, 0)
         );
-        assert!(ledger.fits(&need(1, 1, true)));
+        assert!(allotment.fits(&need(1, 1, true)));
     }
 
     #[test]
     fn a_job_larger_than_the_machine_runs_alone() {
-        let mut ledger = Ledger::new(4, 2 * GIB);
+        let mut allotment = Allotment::new(4, 2 * GIB);
         assert_eq!(
-            ledger.memory(),
+            allotment.memory(),
             GIB,
             "half of a small machine kept back at most"
         );
         let whole = need(64, 128, true);
-        assert!(ledger.fits(&whole));
-        assert_eq!(ledger.counted(&whole), 4);
-        ledger.take(&whole);
-        assert!(!ledger.fits(&need(1, 0, false)));
-        assert_eq!(Ledger::new(0, 0).cores(), 1);
+        assert!(allotment.fits(&whole));
+        assert_eq!(allotment.counted(&whole), 4);
+        allotment.take(&whole);
+        assert!(!allotment.fits(&need(1, 0, false)));
+        assert_eq!(Allotment::new(0, 0).cores(), 1);
     }
 
     /// `count` tokens of `bank`, waited for, a minute at most.
@@ -304,7 +311,7 @@ mod tests {
 
     proptest! {
         #[test]
-        fn the_ledger_never_holds_more_than_the_machine_beside_a_running_job(
+        fn the_allotment_never_holds_more_than_the_machine_beside_a_running_job(
             jobs in proptest::collection::vec(
                 (1usize..80, 0u64..200, any::<bool>(), proptest::option::of(proptest::sample::select(vec!["target", "fuzz/target"]))),
                 1..40,
@@ -312,27 +319,27 @@ mod tests {
             cores in 1usize..128,
             memory in 1u64..512,
         ) {
-            let mut ledger = Ledger::new(cores, memory * GIB);
+            let mut allotment = Allotment::new(cores, memory * GIB);
             let mut running: Vec<Need> = Vec::new();
             for (index, (cores, gibibytes, tests, build)) in jobs.into_iter().enumerate() {
                 let job = Need { build, ..need(cores, gibibytes, tests) };
-                if ledger.fits(&job) {
-                    ledger.take(&job);
+                if allotment.fits(&job) {
+                    allotment.take(&job);
                     running.push(job);
                     if running.len() > 1 {
-                        prop_assert!(ledger.held_cores() <= ledger.cores());
-                        prop_assert!(ledger.held_memory() <= ledger.memory());
+                        prop_assert!(allotment.held_cores() <= allotment.cores());
+                        prop_assert!(allotment.held_memory() <= allotment.memory());
                         prop_assert!(running.iter().filter(|job| job.tests).count() <= 1);
                         for build in ["target", "fuzz/target"] {
                             prop_assert!(running.iter().filter(|job| job.build == Some(build)).count() <= 1);
                         }
                     }
                 } else {
-                    prop_assert!(ledger.running() > 0, "a job is refused only beside another");
+                    prop_assert!(allotment.running() > 0, "a job is refused only beside another");
                 }
                 if index % 3 == 2 && !running.is_empty() {
                     let ended = running.remove(0);
-                    ledger.give(&ended);
+                    allotment.give(&ended);
                 }
             }
         }

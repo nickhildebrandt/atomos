@@ -4,7 +4,9 @@
 //! ([`crate::policy::KEY_DERIVATION`]), extract and expand,
 //! with no salt and a label of its own for every use -- `atomos pool
 //! <name>`, `atomos runtime vault` -- so that no two uses of one key ever
-//! give the same bytes (the standard's section 3.1).
+//! give the same bytes (the standard's section 3.1). The bytes a P-384
+//! scalar is reduced from are HKDF-SHA-384's, as the policy's row says,
+//! which [`crate::signature`] takes from here.
 //!
 //! Moved here from the vault and the engine (decision 0074), byte for byte:
 //! a key derives what it derived.
@@ -26,21 +28,29 @@ pub struct Underived {
 ///
 /// [`Underived`], where OpenSSL refused.
 pub fn subkey(from: &[u8], label: &[u8], into: &mut [u8]) -> Result<(), Underived> {
+    hkdf(crate::policy::KEY_DERIVATION.digest, from, label, into)
+        .map_err(|why| Underived { why: why.into() })
+}
+
+/// [`subkey`] over `digest`: the policy's SHA-256 for every key, and
+/// SHA-384 for the bytes a P-384 scalar is reduced from, so that they carry
+/// the curve's 192 bits of strength and more (the standard's section 3.3,
+/// [`crate::signature`]).
+pub(crate) fn hkdf(
+    digest: crate::policy::Digest,
+    from: &[u8],
+    label: &[u8],
+    into: &mut [u8],
+) -> Result<(), atomos_openssl::error::ErrorStack> {
     // RFC 5869's both steps, with no salt -- which is a hash's length of
     // zeros, as the key was derived from the first.
-    atomos_openssl::kdf::hkdf(
-        crate::policy::KEY_DERIVATION.digest.md(),
-        from,
-        None,
-        Some(label),
-        into,
-    )
-    .map_err(|why| Underived { why: why.into() })
+    atomos_openssl::kdf::hkdf(digest.md(), from, None, Some(label), into)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::subkey;
+    use super::{hkdf, subkey};
+    use crate::policy::Digest;
 
     #[test]
     fn rfc_5869_s_case_without_salt_or_label_comes_out() {
@@ -65,6 +75,40 @@ mod tests {
         let mut other = [0u8; 16];
         subkey(&[2; 32], b"gw01\0pooL", &mut other).expect("derived");
         assert_ne!(guid, other);
+    }
+
+    #[test]
+    fn sha_384_s_key_is_the_one_openssl_s_own_command_derives_and_not_sha_256_s() {
+        // `openssl kdf -keylen 56 -kdfopt digest:SHA384 -kdfopt hexkey:<32
+        // bytes of 0x02> -kdfopt info:"atomos composite ecdsa-p384 v1"
+        // -kdfopt mode:EXTRACT_AND_EXPAND HKDF`: the library's command line.
+        let mut wide = [0u8; 56];
+        hkdf(
+            Digest::Sha384,
+            &[2; 32],
+            b"atomos composite ecdsa-p384 v1",
+            &mut wide,
+        )
+        .expect("derived");
+        assert_eq!(
+            hex::encode(wide),
+            "95bf0b44a8414dbcc429b7f6e5ffdf806d4ed330e58fa4ee13d97b526cafac6b\
+             5da67d1239884c5658e331aa4a120aff393f90ea84507078"
+        );
+        let mut narrow = [0u8; 56];
+        subkey(&[2; 32], b"atomos composite ecdsa-p384 v1", &mut narrow).expect("derived");
+        assert_ne!(wide, narrow);
+        // RFC 5869: at most 255 of SHA-384's blocks.
+        assert!(hkdf(Digest::Sha384, &[2; 32], b"label", &mut vec![0; 255 * 48]).is_ok());
+        assert!(
+            hkdf(
+                Digest::Sha384,
+                &[2; 32],
+                b"label",
+                &mut vec![0; 255 * 48 + 1]
+            )
+            .is_err()
+        );
     }
 
     #[test]
