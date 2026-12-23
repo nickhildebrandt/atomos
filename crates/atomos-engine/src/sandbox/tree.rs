@@ -258,6 +258,18 @@ pub(super) enum Leaf<'a> {
 }
 
 /// Files and links, on every core, into directories that are there.
+///
+/// Written by this process while other threads of it may fork -- two
+/// sandboxes of one test process at once -- where §5d rule 36 asks a file
+/// a process starts to be written before it has a thread that forks. No
+/// program is started from this tree but through the overlay laid over it
+/// as its lower layer, the programs' root, and a fork's copy of a
+/// descriptor of a lower layer's file does not make the overlay's file
+/// busy (measurement 0242). A test of this module
+/// (`a_file_of_the_tree_held_open_for_writing_starts_through_the_sandbox_s_overlay`)
+/// holds that on every kernel it runs on, with the overlay's own options,
+/// and fails by name where it no longer does: the leaves are then to be
+/// written by a process of their own.
 pub(super) fn write_leaves(root: &Path, leaves: &[(&String, Leaf<'_>)]) -> Result<(), io::Error> {
     on_every_core(leaves, |(path, leaf)| {
         let target = root.join(path);
@@ -880,5 +892,89 @@ mod tests {
             let said = refused.expect_err("no such namespace").to_string();
             assert!(said.starts_with("/file: "), "{said}");
         }
+    }
+
+    /// The variable naming the tree whose overlay the test below lays in a
+    /// user and mount namespace of its own: set, this test is that process.
+    const HELD_TREE: &str = "ATOMOS_ENGINE_HELD_TREE";
+
+    /// The test that lays the overlay, by its name in this binary.
+    const LAYING: &str =
+        "sandbox::tree::tests::the_overlay_of_a_held_tree_is_laid_only_where_it_is_asked_to";
+
+    #[test]
+    fn the_overlay_of_a_held_tree_is_laid_only_where_it_is_asked_to() {
+        let Some(root) = std::env::var_os(HELD_TREE) else {
+            return;
+        };
+        let root = std::path::PathBuf::from(root);
+        let merged = super::super::lay_the_overlay(&root).expect("the overlay laid");
+        let started = atomos_testkit::run::Run::new(merged.join("program"))
+            .output()
+            .unwrap_or_else(|refused| {
+                panic!(
+                    "this kernel refuses to start, through the sandbox's overlay, a file of \
+                     its lower layer that another process holds open for writing ({}): the \
+                     tree's leaves, written in the build process while its other threads may \
+                     fork, are to be written by a process of their own (write_leaves; \
+                     CONTRIBUTING.md section 5d, rule 36; measurement 0242)",
+                    atomos_error::said(&refused)
+                )
+            });
+        assert!(started.status.success(), "{}", started.status);
+        // Taken down, so that the test's directory can go: the overlay's
+        // work directory is the kernel's, made unreadable to its owner.
+        atomos_syscall::mount::unmount(&merged, atomos_syscall::mount::UnmountFlags::DETACH)
+            .expect("the overlay taken down");
+        std::fs::remove_dir_all(root.join(super::super::OVERLAY))
+            .expect("its work directory removed");
+    }
+
+    #[test]
+    fn a_file_of_the_tree_held_open_for_writing_starts_through_the_sandbox_s_overlay() {
+        // `write_leaves` writes the tree in the build process, whose other
+        // threads may fork meanwhile -- two sandboxes of one test process --
+        // so a fork may still hold one of its files open for writing when a
+        // program of it is started. It starts all the same: a program is
+        // started only through the overlay laid over the tree, and a writer
+        // of a lower layer's file does not make the overlay's file busy
+        // (measurement 0242). Shown by the sandbox's own `lay_the_overlay`,
+        // its options and all, in a user and mount namespace of the test's
+        // own, the file held open for writing by this process meanwhile.
+        let root = tempfile::Builder::new()
+            .prefix("atomos-held-tree-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        std::fs::create_dir(root.path().join(super::super::BASE)).expect("the lower layer");
+        let program = root.path().join(super::super::BASE).join("program");
+        atomos_testkit::executable::write(&program, b"#!/bin/sh\nexit 0\n", 0o755);
+        let held = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&program)
+            .expect("held open for writing");
+        // Held, the file itself is busy: the writer is in force.
+        let refused = atomos_testkit::run::Run::new(&program)
+            .output()
+            .expect_err("busy while it is held");
+        assert!(
+            atomos_error::said(&refused).contains("Text file busy"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let inside = atomos_testkit::run::Run::new("/usr/bin/unshare")
+            .args(["--user", "--map-root-user", "--mount", "--"])
+            .args([std::env::current_exe().expect("this test").into_os_string()])
+            .args(["--exact", LAYING, "--test-threads=1", "--nocapture"])
+            .env(HELD_TREE, root.path())
+            .output()
+            .expect("the inside ran");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&inside.stdout),
+            String::from_utf8_lossy(&inside.stderr)
+        );
+        assert!(inside.status.success(), "{}\n{said}", inside.status);
+        assert!(said.contains("test result: ok. 1 passed"), "{said}");
+        drop(held);
     }
 }
