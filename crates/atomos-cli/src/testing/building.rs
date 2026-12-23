@@ -79,33 +79,114 @@ pub(super) fn prober(
         output.note("another test is building the prober on this cache; waiting for it");
     })?;
     let config = at.join("prober.atomos.yaml");
+    let lock = crate::lock::kept_beside(&config);
     if std::fs::read_to_string(&config).ok().as_deref() != Some(PROBER) {
-        std::fs::write(&config, PROBER).with_context(|| {
-            format!("writing the prober's configuration to {}", config.display())
-        })?;
+        another_prober(&config, &lock)?;
     }
     let named = at.join("prober");
     let cache = own_cache(root, &at)?;
     let keys = own_keys(&config)?;
-    // The prober's build holds this cache too, under the record it writes
-    // beside `named`: its own cache links this one's downloads, which only
-    // this cache's collection takes.
-    let _held = Lease::taken(root, Some(&Anchor::File(at.join("prober.manifest.json"))))
-        .context("opening the cache")?;
-    let made = crate::build::build(
-        &crate::reading::Place::File(config.clone()),
-        &prober_where(&asked.building, &named, &cache, &keys),
-        crate::Inputs::NOW,
-        Wanted::WhatShips,
+    let building = prober_where(&asked.building, &named, &cache, &keys);
+    let made = prober_made(
+        (root, &at),
+        (&config, &lock, &building),
         (output, asked.asking),
-        Afterwards::Untold,
-    )
-    .context("building the prober")?;
+        crate::build::build,
+    )?;
     shared_with(root, &made.record, &made.cached)?;
     let (shipped, system) = crate::slot::read(&made.uki)?;
     // The prober's own tests place no file.
     let fitted = fitted_for_a_test(root, (&made.uki, &shipped), Daemon::of(testd, &[]), false)?;
     under_its_own(system, &fitted, &keys)
+}
+
+/// The prober's one build, by `build`, of its configuration `config` with
+/// its own lock list `lock`, as `building` says. It holds the test's cache
+/// `root` too, under the record it writes beside `at`: its own cache links
+/// this one's downloads, which only this cache's collection takes. And it is
+/// a command of its own on its own cache, collected once it is done -- said
+/// nowhere, as the build is not ([`crate::cache::Commanding`]).
+///
+/// # Errors
+///
+/// Where either cache cannot be opened, and what the build said, as
+/// building the prober.
+fn prober_made<B>(
+    (root, at): (&Path, &Path),
+    (config, lock, building): (&Path, &Path, &Where<'_>),
+    (output, asking): (&Output, &crate::vault::Asking),
+    build: B,
+) -> Result<crate::build::Made>
+where
+    B: FnOnce(
+        &crate::reading::Place,
+        (&Where<'_>, &crate::cache::Commanding),
+        crate::Inputs<'_>,
+        Wanted<'_>,
+        (&Output, &crate::vault::Asking),
+        Afterwards,
+    ) -> Result<crate::build::Made>,
+{
+    let _held = Lease::taken(
+        root,
+        Some(&Anchor::File(at.join("prober.manifest.json"))),
+        None,
+    )
+    .context("opening the cache")?;
+    let place = crate::reading::Place::File(config.to_owned());
+    let held = (std::slice::from_ref(&place), building.cache_size);
+    crate::cache::Commanding::holding(building.cache, held, None, |command| {
+        let inputs = prober_inputs(lock);
+        let asked = (output, asking);
+        build(
+            &place,
+            (building, command),
+            inputs,
+            Wanted::WhatShips,
+            asked,
+            Afterwards::Untold,
+        )
+    })
+    .context("building the prober")
+}
+
+/// What the prober is built from besides its configuration: its own lock
+/// list, `lock`, beside its configuration in the cache -- taken as a
+/// project's is by default, so that the first build resolves what it
+/// installs once and every build after takes the same archive's state and
+/// packages (the owner's rule of 2026-12-09: a build is reproducible from a
+/// lock list). A publication of Debian's leaves its steps in the cache and
+/// a test's inputs what they were; nothing of it is fetched again but what
+/// the lock list names.
+fn prober_inputs(lock: &Path) -> crate::Inputs<'_> {
+    crate::Inputs {
+        fresh: false,
+        record: None,
+        lock: crate::lock::Taken::Own(lock),
+    }
+}
+
+/// Another prober than the one built here before, `config` its
+/// configuration: its lock list, `lock`, taken away, so that the next build
+/// resolves what this one installs against the archive as it is then, and
+/// then its configuration written -- in that order, so that a run stopped
+/// between the two finds the configuration still another and takes the
+/// lock list away again. The lock list is raised so, by an atomos that
+/// brings another prober, or by its being removed -- never by the moment a
+/// test runs at.
+///
+/// # Errors
+///
+/// Where either cannot be taken away or written, naming it.
+fn another_prober(config: &Path, lock: &Path) -> Result<()> {
+    match std::fs::remove_file(lock) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            return Err(error).with_context(|| format!("taking away {}", lock.display()));
+        }
+        _ => {}
+    }
+    std::fs::write(config, PROBER)
+        .with_context(|| format!("writing the prober's configuration to {}", config.display()))
 }
 
 /// The prober whose system is `system`, started from its test image
@@ -343,7 +424,7 @@ pub(super) fn passed(run: &Path) -> Result<()> {
 }
 
 /// The kept runs of the cache at `root` that are two weeks old taken away:
-/// at the end of every build and test, never by a timer.
+/// once a build or test command, after its last build, never by a timer.
 pub(crate) fn expired(root: &Path) {
     kept_runs(root, std::time::SystemTime::now(), None);
 }
@@ -538,8 +619,8 @@ pub(super) fn fitted_for_a_test(
     );
     // Held while the test image is found or made, as a build holds what it
     // uses: a collection beside the test takes nothing it is about to use.
-    let _held =
-        Lease::taken(root, Some(&Anchor::File(image.to_owned()))).context("opening the cache")?;
+    let _held = Lease::taken(root, Some(&Anchor::File(image.to_owned())), None)
+        .context("opening the cache")?;
     if let Some(kept) = kept_for_a_test(root, image, &name)? {
         return Ok(kept);
     }
@@ -1390,6 +1471,164 @@ mod tests {
             (None, None, None, None, None, None, None, None, None, None)
         );
         assert!(!prober.new_policy_key);
+    }
+
+    #[test]
+    fn the_prober_s_build_holds_the_test_s_cache_and_collects_its_own_whatever_became_of_it() {
+        // Technique: state transition over the prober's one build -- one
+        // that fails once it opened its cache, one that goes through, one
+        // whose test's cache cannot be opened. Oracle: decision 0091 as
+        // amended 2026-12-22 (a command collects when it ends, whether its
+        // builds went through or not) and the prober's own lock list (the
+        // owner's rule of 2026-12-09).
+        let temporary = tempfile::tempdir().expect("a directory");
+        let root = temporary.path();
+        let at = root.join("prober");
+        let cache = at.join("cache");
+        std::fs::create_dir_all(&cache).expect("its own cache");
+        let config = at.join("prober.atomos.yaml");
+        let lock = crate::lock::kept_beside(&config);
+        let building = crate::Where {
+            cache: Some(&cache),
+            ..crate::Where::default()
+        };
+        atomos_cache::Store::open(cache.join("steps"))
+            .expect("a store")
+            .put("aabbcc", b"a step's result")
+            .expect("kept");
+        let unused = cache.join("steps/aa/bbcc");
+        std::fs::File::options()
+            .write(true)
+            .open(&unused)
+            .and_then(|file| file.set_modified(std::time::SystemTime::UNIX_EPOCH))
+            .expect("aged");
+        let output = atomos_output::Output::new(false);
+        let asking = crate::vault::Asking::new(true);
+        let (named, listed) = (config.as_path(), lock.as_path());
+        let made = |failing: bool| {
+            move |place: &crate::reading::Place,
+                  (_, command): (&crate::Where<'_>, &crate::cache::Commanding),
+                  inputs: crate::Inputs<'_>,
+                  wanted: crate::Wanted<'_>,
+                  _: (&atomos_output::Output, &crate::vault::Asking),
+                  afterwards: crate::build::Afterwards| {
+                assert_eq!(place.file(), named);
+                assert!(matches!(inputs.lock, crate::lock::Taken::Own(path) if path == listed));
+                assert!(matches!(wanted, crate::Wanted::WhatShips));
+                assert!(matches!(afterwards, crate::build::Afterwards::Untold));
+                // The test's cache held under the prober's record meanwhile.
+                assert_eq!(
+                    std::fs::read_dir(root.join(atomos_cache::lease::DIRECTORY))
+                        .expect("its leases")
+                        .count(),
+                    1
+                );
+                let record = command.root().join("prober.manifest.json");
+                drop(crate::cache::Caching::opened(command, false, &record).expect("opened"));
+                if failing {
+                    anyhow::bail!("the build's own error");
+                }
+                Ok(crate::build::Made {
+                    uki: std::path::PathBuf::from("prober.efi"),
+                    warnings: Vec::new(),
+                    vault: None,
+                    class: None,
+                    lock: None,
+                    record,
+                    cached: std::collections::BTreeSet::new(),
+                    sources: Vec::new(),
+                })
+            }
+        };
+        let refused = super::prober_made(
+            (root, &at),
+            (&config, &lock, &building),
+            (&output, &asking),
+            made(true),
+        )
+        .map(drop)
+        .expect_err("refused");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "building the prober: the build's own error"
+        );
+        assert!(!unused.exists(), "its own cache collected all the same");
+        let built = super::prober_made(
+            (root, &at),
+            (&config, &lock, &building),
+            (&output, &asking),
+            made(false),
+        )
+        .expect("built");
+        assert_eq!(built.uki, std::path::PathBuf::from("prober.efi"));
+        // A test's cache whose leases cannot be kept: refused before the
+        // prober is built.
+        let file = root.join("a file");
+        std::fs::write(&file, "").expect("written");
+        let refused = super::prober_made(
+            (&file, &at),
+            (&config, &lock, &building),
+            (&output, &asking),
+            made(false),
+        )
+        .map(drop)
+        .expect_err("refused");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.starts_with("opening the cache"), "{said}");
+    }
+
+    #[test]
+    fn the_prober_is_built_from_its_own_lock_list_and_another_prober_starts_it_anew() {
+        // Technique: state transition -- the same prober built again, then
+        // another one. Oracle: the owner's rule of 2026-12-09 (a build is
+        // reproducible from a lock list): the prober's lock list, beside
+        // its configuration, is taken by every build of the same prober,
+        // and raised only by another prober (docs/cli.md, `atomos test`).
+        let temporary = tempfile::tempdir().expect("a directory");
+        let config = temporary.path().join("prober.atomos.yaml");
+        let lock = crate::lock::kept_beside(&config);
+        let inputs = super::prober_inputs(&lock);
+        assert!(!inputs.fresh && inputs.record.is_none());
+        assert!(
+            matches!(inputs.lock, crate::lock::Taken::Own(path) if path == lock.as_path()),
+            "its own lock list at {}",
+            lock.display()
+        );
+        // Another prober: its configuration written, and no lock list yet.
+        super::another_prober(&config, &lock).expect("nothing to take away");
+        assert_eq!(
+            std::fs::read_to_string(&config).expect("written"),
+            super::PROBER
+        );
+        std::fs::write(&lock, "the lock list of the prober before\n").expect("written");
+        super::another_prober(&config, &lock).expect("taken away");
+        assert!(!lock.exists(), "the next build resolves it anew");
+        // One that cannot be taken away is said, naming it, and the
+        // configuration is left the other one: the next run takes it away
+        // again.
+        std::fs::write(&config, "the prober before\n").expect("written");
+        std::fs::create_dir(&lock).expect("a directory in its place");
+        let refused = super::another_prober(&config, &lock).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!("taking away {}", lock.display())
+        );
+        assert_eq!(
+            std::fs::read_to_string(&config).expect("there"),
+            "the prober before\n"
+        );
+        // A configuration that cannot be written is said, naming it.
+        std::fs::remove_dir(&lock).expect("taken away");
+        let directory = temporary.path().join("a directory");
+        std::fs::create_dir(&directory).expect("made");
+        let refused = super::another_prober(&directory, &lock).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "writing the prober's configuration to {}",
+                directory.display()
+            )
+        );
     }
 
     #[test]

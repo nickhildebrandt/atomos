@@ -535,9 +535,10 @@ pub enum Command {
     /// Keep the build machine's cache in bounds: where it stands, collected
     /// now, or emptied.
     ///
-    /// Every build does it already at its end: what no image, project or
-    /// record uses any more goes, and past a cap what has gone longest
-    /// unused goes after it -- never what a running build holds.
+    /// Every command that builds does it already, once it ends: what no
+    /// image, project or record uses any more goes, and past a cap what has
+    /// gone longest unused goes after it -- never what a running build
+    /// holds.
     Cache {
         /// What to do.
         #[command(subcommand)]
@@ -1551,9 +1552,10 @@ pub enum Kept {
         cache: Option<PathBuf>,
     },
 
-    /// Collect the cache now, as every build does at its end: what no root
-    /// reaches and was not used within the last hour goes, and past the
-    /// build machine's cap what has gone longest unused goes after it.
+    /// Collect the cache now, as every command that builds does once it
+    /// ends: what no root reaches and was not used within the last hour
+    /// goes, and past the build machine's cap what has gone longest unused
+    /// goes after it.
     Collect {
         /// The cache. Defaults to the user cache.
         #[arg(long)]

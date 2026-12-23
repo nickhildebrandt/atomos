@@ -427,17 +427,6 @@ pub(crate) fn assembled(
     Ok((config, referred))
 }
 
-/// The project the machine at `place` is of, by its file, as the roots of
-/// the cache name it: the path the file is at, every link followed, so
-/// that one project is one wherever it is built from. None for a file
-/// that is no project's machine.
-pub(crate) fn project_of(place: &Place) -> Option<PathBuf> {
-    let Place::Machine { project, .. } = place else {
-        return None;
-    };
-    Some(project_named(project))
-}
-
 /// The project whose file is at `project`, as the cache names it: every
 /// link followed, or where it would be where it is not there.
 pub(crate) fn project_named(project: &Path) -> PathBuf {
@@ -446,14 +435,19 @@ pub(crate) fn project_named(project: &Path) -> PathBuf {
         .unwrap_or_else(|_| project.to_owned())
 }
 
-/// How much of the build machine's cache the project of the machine at
-/// `place` lets what its own builds alone use take, where its file says
-/// (`cache.size`): nothing for a file that is no project's machine.
+/// The project the machine at `place` is of, as the roots of the cache
+/// name it -- the path its file is at, every link followed, so that one
+/// project is one wherever it is built from, and the name the file gives it,
+/// which outlives the checkout -- with how much of the build machine's cache
+/// what its own builds alone use may take, where its file says
+/// (`cache.size`). None for a file that is no project's machine.
 ///
 /// # Errors
 ///
 /// The project's file does not read.
-pub(crate) fn cache_size(place: &Place) -> Result<Option<u64>> {
+pub(crate) fn project_cache(
+    place: &Place,
+) -> Result<Option<(atomos_cache::roots::Project, Option<u64>)>> {
     let Place::Machine { project, .. } = place else {
         return Ok(None);
     };
@@ -461,10 +455,17 @@ pub(crate) fn cache_size(place: &Place) -> Result<Option<u64>> {
     let source = hand_written(project)?;
     let (_, rendered) = resolved(project, &display, &source)?;
     let read = atomos_config::project::read(&display, &rendered)?;
-    Ok(read
+    let size = read
         .cache
         .as_ref()
-        .and_then(atomos_config::schema::cache::Cache::size_bytes))
+        .and_then(atomos_config::schema::cache::Cache::size_bytes);
+    Ok(Some((
+        atomos_cache::roots::Project {
+            file: project_named(project),
+            name: read.name.value,
+        },
+        size,
+    )))
 }
 
 /// Every machine of a project, by its name, assembled: the project read,
@@ -1272,8 +1273,8 @@ mod tests {
     use atomos_config::warnings::{self, Said, Warning};
 
     use super::{
-        Place, Reading, Saying, assembled, backing_up, cache_size, checked, hand_written, linking,
-        named_by_its_file, places, restoring, saying, warned,
+        Place, Reading, Saying, assembled, backing_up, checked, hand_written, linking,
+        named_by_its_file, places, project_cache, restoring, saying, warned,
     };
 
     /// The journal of one write, `id`, under `key`, in `directory`: the
@@ -1388,29 +1389,40 @@ mod tests {
         // so no `cache.size` and no project its roots are of -- the
         // operator's cap alone holds.
         let place = Place::File(PathBuf::from("/nowhere/prober.atomos.yaml"));
-        assert_eq!(cache_size(&place).expect("no project to read"), None);
-        assert_eq!(super::project_of(&place), None);
+        assert_eq!(project_cache(&place).expect("no project to read"), None);
     }
 
     #[test]
     fn a_machine_of_a_project_is_its_project_s_wherever_it_is_built_from() {
         let directory = tempfile::tempdir().expect("a directory");
         let real = std::fs::canonicalize(directory.path()).expect("there");
-        std::fs::write(real.join("atomos.project.yaml"), "name: office\n").expect("written");
+        std::fs::write(
+            real.join("atomos.project.yaml"),
+            "name: office\nmachines:\n  - name: gw\n    instances: one\n",
+        )
+        .expect("written");
         std::os::unix::fs::symlink(&real, real.join("linked")).expect("linked");
         let machine = |project: PathBuf| Place::Machine {
             project,
             name: "gw".to_owned(),
             file: PathBuf::from("gw.atomos.yaml"),
         };
+        // Its file through a link, and its name as the file says it.
         assert_eq!(
-            super::project_of(&machine(real.join("linked/atomos.project.yaml"))),
-            Some(real.join("atomos.project.yaml")),
+            project_cache(&machine(real.join("linked/atomos.project.yaml"))).expect("read"),
+            Some((
+                atomos_cache::roots::Project {
+                    file: real.join("atomos.project.yaml"),
+                    name: "office".to_owned(),
+                },
+                None
+            )),
             "through a link"
         );
-        // One that is not there is where it would be.
+        // One that is not there is where it would be, and does not read.
         let gone = real.join("gone/atomos.project.yaml");
-        assert_eq!(super::project_of(&machine(gone.clone())), Some(gone));
+        assert_eq!(super::project_named(&gone), gone);
+        assert!(project_cache(&machine(gone)).is_err());
         // And a path that is none stays as it is.
         assert_eq!(super::project_named(Path::new("")), PathBuf::new());
     }

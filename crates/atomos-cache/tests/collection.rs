@@ -18,7 +18,7 @@ use atomos_cache::collection::{
     Amount, Bound, Domain, GRACE, Keeping, Layout, Place, Policy, RootStanding, Standing,
 };
 use atomos_cache::lease::Lease;
-use atomos_cache::roots::{Anchor, Registration, Root, Roots};
+use atomos_cache::roots::{Anchor, Project, Registration, Root, Roots};
 use atomos_cache::usage::Reference;
 
 /// The places of the caches these tests collect: a store, and two
@@ -110,14 +110,26 @@ impl Cache {
 }
 
 /// A root of `anchor` -- its file's bytes read as it is registered -- of
-/// `project`'s, reaching `references`.
+/// the project whose file is `project`, named as its directory is, reaching
+/// `references`.
 fn root(anchor: &Anchor, project: Option<&Path>, references: &[(&str, &str)]) -> Root {
     Root {
         anchor: anchor.clone(),
         identity: None,
-        project: project.map(Path::to_owned),
+        project: project.map(|file| Project {
+            file: file.to_owned(),
+            name: named(file),
+        }),
         references: set(references),
     }
+}
+
+/// The name of the project whose file is `file`: its directory's.
+fn named(file: &Path) -> String {
+    file.parent()
+        .and_then(Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned())
+        .expect("a project's file in a directory of its name")
 }
 
 /// A set of references, each a place and a name.
@@ -412,7 +424,10 @@ fn a_record_touched_copied_back_or_kept_elsewhere_keeps_its_root() {
     let roots = Roots::of(cache.path()).all();
     let kept = roots[0].root.as_ref().expect("reads");
     assert_eq!(kept.anchor, Anchor::File(archived));
-    assert_eq!(kept.project.as_deref(), Some(project.as_path()));
+    assert_eq!(
+        kept.project.as_ref().map(|kept| kept.file.as_path()),
+        Some(project.as_path())
+    );
     // A file no root has the bytes of keeps nothing; one that is not there
     // is said.
     let stranger = cache.record("stranger.manifest.json");
@@ -452,7 +467,7 @@ fn a_running_build_holds_what_it_used_and_what_its_root_reaches_even_under_a_cap
     cache.register(&anchor, &[("steps", &planned)], Registration::Replacing);
     // A build of the image under way: its record already replaced, its new
     // root not yet registered.
-    let lease = Lease::taken(cache.path(), Some(&anchor)).expect("taken");
+    let lease = Lease::taken(cache.path(), Some(&anchor), None).expect("taken");
     fs::remove_file(&record).expect("replaced");
     let used = cache.step(&key(3), 1_000, SystemTime::now());
     let collected = cache
@@ -482,6 +497,73 @@ fn a_running_build_holds_what_it_used_and_what_its_root_reaches_even_under_a_cap
         .expect("collected");
     assert_eq!(collected.roots, 1, "once the build is gone, so is the root");
     assert!(!planned_step.exists());
+}
+
+#[test]
+fn a_command_s_project_holds_what_its_earlier_checkouts_reached_wherever_they_were() {
+    // Technique: state transition of a project's roots across checkouts --
+    // built in one, the checkout gone, built again from another -- with and
+    // without the command's lease. Oracle: crate::lease, a command's
+    // project wants every root of that project, dead or not, while it runs
+    // (measurement 0204); a collection without it takes what no live root
+    // reaches.
+    let cache = Cache::new("checkouts");
+    let earlier = cache.path().join("earlier").join("office");
+    fs::create_dir_all(&earlier).expect("a checkout");
+    let (record, project) = (
+        earlier.join("files.manifest.json"),
+        earlier.join("atomos.project.yaml"),
+    );
+    fs::write(&record, "the record of files").expect("written");
+    let (files, others) = (key(1), key(2));
+    let files_step = cache.step(&files, 1_000, long_ago(0));
+    let others_step = cache.step(&others, 1_000, long_ago(0));
+    cache.register_for(
+        &Anchor::File(record.clone()),
+        Some(&project),
+        &[("steps", &files)],
+        Registration::Replacing,
+    );
+    let another = cache.path().join("another").join("lobby");
+    fs::create_dir_all(&another).expect("a checkout");
+    let lobby = another.join("kiosk01.manifest.json");
+    fs::write(&lobby, "the record of kiosk01").expect("written");
+    cache.register_for(
+        &Anchor::File(lobby.clone()),
+        Some(&another.join("atomos.project.yaml")),
+        &[("steps", &others)],
+        Registration::Replacing,
+    );
+    // Both checkouts gone; the office checked out again elsewhere, and its
+    // command under way, under a cap.
+    fs::remove_dir_all(cache.path().join("earlier")).expect("gone");
+    fs::remove_file(&lobby).expect("gone");
+    let command = Lease::taken(cache.path(), None, Some("office")).expect("taken");
+    let under_a_cap = Policy {
+        keeping: Keeping::Reached,
+        cap: Some(10),
+        project: None,
+        grace: Duration::ZERO,
+    };
+    let collected = cache.domain().collect(&under_a_cap).expect("collected");
+    assert!(
+        files_step.exists(),
+        "reached by the root an earlier checkout of the project left"
+    );
+    assert!(!others_step.exists(), "another project's, its root dead");
+    assert_eq!(collected.roots, 1, "the other project's root alone goes");
+    assert_eq!(
+        collected.kept.entries, 1,
+        "over the cap: what is held stays"
+    );
+    // The command done: its project's dead root is nobody's any more.
+    drop(command);
+    let collected = cache
+        .domain()
+        .collect(&Policy::reached(None))
+        .expect("collected");
+    assert_eq!(collected.roots, 1, "the earlier checkout's root goes");
+    assert!(!files_step.exists());
 }
 
 #[test]
@@ -534,7 +616,7 @@ fn an_emptied_cache_keeps_only_what_running_builds_hold() {
         Registration::Replacing,
     );
     let package = cache.file("packages/pool", "aa.deb", 10, long_ago(0));
-    let lease = Lease::taken(cache.path(), None).expect("taken");
+    let lease = Lease::taken(cache.path(), None, None).expect("taken");
     let held = cache.step(&key(2), 10, SystemTime::now());
     aged(&reached, long_ago(0));
     let collected = cache
@@ -703,7 +785,7 @@ fn a_survey_says_what_a_collection_would_take_and_takes_nothing() {
         &[],
         Registration::Replacing,
     );
-    let _lease = Lease::taken(cache.path(), None).expect("taken");
+    let _lease = Lease::taken(cache.path(), None, None).expect("taken");
     let survey = cache.domain().survey(&Policy::reached(None));
     assert_eq!(survey.running, 1);
     let (steps, pool, tests) = (survey.places[0], survey.places[1], survey.places[2]);
@@ -847,7 +929,7 @@ fn a_build_that_begins_during_a_collection_is_robbed_of_nothing_it_uses() {
             assert!(std::time::Instant::now() < deadline, "nothing was taken");
             std::thread::yield_now();
         }
-        let lease = Lease::taken(cache.path(), None).expect("taken");
+        let lease = Lease::taken(cache.path(), None, None).expect("taken");
         let used = store.get(&last).expect("asked");
         let collected = collecting.join().expect("collected").expect("not left");
         drop(lease);
@@ -1141,7 +1223,7 @@ fn a_lease_that_cannot_be_made_leaves_nothing_and_what_is_no_lease_holds_nothing
     let cache = Cache::new("lease-refused");
     // An anchor no path can be made absolute from: refused, and its
     // half-made lease taken away again.
-    let refused = Lease::taken(cache.path(), Some(&Anchor::File(PathBuf::new())));
+    let refused = Lease::taken(cache.path(), Some(&Anchor::File(PathBuf::new())), None);
     assert!(
         matches!(refused, Err(atomos_cache::Error::Unusable { .. })),
         "{:?}",
@@ -1337,7 +1419,7 @@ fn a_build_s_own_collection_takes_what_only_the_record_it_replaced_reached() {
         &[("steps", &old), ("steps", &kept)],
         Registration::Replacing,
     );
-    let lease = Lease::taken(cache.path(), Some(&anchor)).expect("taken");
+    let lease = Lease::taken(cache.path(), Some(&anchor), None).expect("taken");
     // Mid-build: the record before is there, and all it reaches is held.
     let survey = cache.domain().survey(&Policy::reached(None));
     assert_eq!(survey.places[0].1.kept.entries, 2);

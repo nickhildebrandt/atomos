@@ -297,6 +297,13 @@ for each file an operator's test places, `fixture`, the test's claim, the
 path it is placed at, its mode in four octal digits or `-` where the test
 writes none, and its owner -- never its source or what the file holds,
 which `atomos test` lays and the daemon on the machine places ([a test's files](#a-tests-files));
+for each module that holds the machine's screen, `screen` and what shows
+there, `kiosk` or `desktop`, which `atomos test` starts the machine with a
+display adapter for -- the VGA card the acceptance tests start a kiosk and a
+desktop with -- so that the claims about the screen are asked of a machine
+that has one, as it has where it stands; a kiosk that shows a text console
+gets the same card, as one VGA card serves a text console and a graphical
+session alike;
 for each WLAN it joins, `radio`, the network, the name it is broadcast under
 and the vault entry its passphrase is in -- never the passphrase -- whose
 access point [`atomos test`](../cli.md#a-wlan) stands for
