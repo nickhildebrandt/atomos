@@ -24,8 +24,9 @@ fn main() {
     let mut given = given();
     confine();
     work(&mut given);
-    // Its parent closed the channel without ending it, or it was handed no
-    // descriptors to copy: nothing is left to do. A confined helper does
+    // Its parent closed the channel without ending it, or it failed, or it
+    // was handed no descriptors to copy, and it said why: nothing is left
+    // to do. A confined helper does
     // not end by itself (decision 0139) -- its end is a call off its list,
     // and its filter ends it there.
     std::process::exit(0);

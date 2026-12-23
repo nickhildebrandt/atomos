@@ -8,7 +8,8 @@ helper), [0233](0233-one-metadata-reader.md) (one metadata reader, run in
 the decode helper), [0235](0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md)
 (no C decoder reads an untrusted image) · **Amends:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (`clone` for a
-thread; SC-12's kinds, §9)
+thread; SC-12's kinds, §9; 2026-12-23: `fcntl` with `F_GETFD` alone, §9,
+and a helper's last line, §3)
 
 ## Context
 
@@ -52,22 +53,56 @@ loaders, adopted and started through the confinement helper.
    wanted), answered by a refusal, or by the metadata and then the frame's
    header. The readers are total and pure, fuzzed
    (`read_picture_message`) and held by property tests.
-3. **The pixels travel in a memory file the helper writes and seals with
-   all four seals** (`F_SEAL_WRITE`, `GROW`, `SHRINK`, `SEAL`), handed over
-   as the one descriptor beside the header. The client takes it only with
-   the write, grow and shrink seals set and a size of exactly the header's
-   stride times its height. With the write seal checked, no process -- the
-   helper included -- can change a byte of it, and no mapping that could
-   is left, for the kernel refuses the seal while one is: so the program
-   may map it read-only and hand it to GDK as it is, or read it
-   (`Frame::pixels`). A memory file's writes count
-   against `RLIMIT_FSIZE`, so the helper's file-size limit is the largest
-   frame, not nought (the research's §7.2 said nought).
+3. **The pixels travel in a memory file the program makes and seals**
+   *(amended 2026-12-23, below)*: the client makes it empty and open to
+   sealing, and hands it over as the one descriptor beside the request;
+   the helper writes the frame into it from its start (`pwrite(2)`) and
+   then sends the header, with no descriptor. The client then seals it
+   with all four seals (`F_SEAL_WRITE`, `GROW`, `SHRINK`, `SEAL`) and takes
+   it only at a size of exactly the header's stride times its height. With
+   the write seal set, no process -- the helper included -- can change a
+   byte of it, and no mapping that could is left, for the kernel refuses
+   the seal while one is: so the program may map it read-only and hand it
+   to GDK as it is, or read it (`Frame::pixels`). A seal the kernel
+   refuses is the helper's doing -- a writable mapping left, or the seal
+   against seals set first -- and breaks the protocol. A memory file's
+   writes count against `RLIMIT_FSIZE`, so the helper's file-size limit is
+   the largest frame, not nought (the research's §7.2 said nought). A
+   memory the helper cannot write the frame into is refused
+   (`Refusal::Memory`), and the helper stays for the next request.
+
+   *(Amended 2026-12-23, roadmap M0.278, archreview-r37 R37-2.)* §3 first
+   had the helper make the memory, seal it and send it beside the header.
+   A stage of tests ended the helper by its filter (`SIGSYS`) before it
+   answered -- once, its only such red in the 2,203 gate captures kept --
+   and the cause was proven on a build VM: the kernel refuses a
+   descriptor's send (`ETOOMANYREFS`) while the sender's user has more
+   descriptors in flight than the sender's `RLIMIT_NOFILE`, and the helper
+   may open eight. With nine held in flight by another process of the
+   same user, the helper's send of the memory was refused five times in
+   five, its work ended, and its exit -- `exit_group`, off its list, as
+   every end of a confined helper is (decision 0139) -- ended it; with
+   eight, five frames in five came. A stage of tests passing 253
+   descriptors at once, or on a desktop whatever the person's other
+   programs pass at a busy moment, can hold more than eight. The helper
+   therefore hands over no descriptor: the program sends one under its own
+   limit, as every program does, and a send it is refused is said at once
+   rather than waited out. This is the cure this decision's Open section
+   first named for a compromised helper's memory files, taken out of it:
+   `memfd_create` and `sendmsg` left the helper's list (with `recvfrom`,
+   for `recvmsg` and `pwrite64`), so a helper taken over holds no memory
+   file but those its requests brought -- at most five beside its three
+   descriptors, against some sixteen before -- each bounded by its
+   file-size limit. A helper whose work ends says why on its standard
+   error before its filter ends it at its exit. The memory is sealed by
+   the program after the header, not sized before the write: a helper's
+   header may claim any frame up to the largest either way, so sizing
+   first bounds it no tighter, and costs a round trip.
 4. **The client holds every answer to the protocol before a pixel is
    read**: the metadata before the frame and once; the frame's size
    exactly `protocol::fitted` of its stored size into the box, turned
    where the record's orientation transposes; the space the one asked for;
-   one descriptor with a frame and none with anything else. A request is
+   no descriptor with any message. A request is
    never waited to be sent: a helper that leaves its requests unread
    breaches the protocol. A breach, a malformed message, a missed deadline
    or an ended helper ends the helper, and the channel is emptied of what
@@ -175,6 +210,20 @@ loaders, adopted and started through the confinement helper.
    standard library's scoped threads, and end before the frame is handed
    over. Tested: a probe under a list with `clone` makes a thread and is
    ended at a process; under one without, it makes the process.
+
+   *(Amended 2026-12-23, roadmap M0.278.)* The list holds `fcntl` as a
+   margin entry: the standard library, in a build with debug assertions
+   -- the tests' -- checks that a descriptor it closes is open
+   (`F_GETFD`), and the helper built as it ships makes no `fcntl`. The
+   helper lays a restriction on its list, in its code, as every program
+   lays its own (`AllowList::restricted`, roadmap M21.6): `fcntl` runs
+   only with `F_GETFD` as its command, its second argument, and any other
+   ends the helper: a lease or a lock on the person's file, its status
+   flags changed, a descriptor copied. One list and one filter serve every build: a list
+   that differed by build would ship a filter the tests never ran.
+   Tested: under the helper's own layers a probe reads its channel's
+   flags (`F_GETFD`) and is ended at its status flags (`F_GETFL`), which
+   it reads without the filter.
 10. **One new direct dependency**: `moxcms` 0.9.3 (BSD-3-Clause OR
     Apache-2.0; with it `pxfm`), the ICC engine glycin uses, in pure Rust,
     optimised in the development profile with the decoders, so that the
@@ -251,8 +300,15 @@ loaders, adopted and started through the confinement helper.
 - **The helper writing the pixels through a shared mapping.** `mmap` is
   on its list already, for its allocator; but `atomos-syscall` wraps no
   `mmap(2)`, and neither crate may map without it, having no `unsafe` of
-  its own (§3). Written with `write(2)`, the frame costs one copy of a
+  its own (§3). Written with `pwrite(2)`, the frame costs one copy of a
   screen's pixels.
+- **A higher limit of descriptors for the helper** (2026-12-23), so that
+  its send of the memory passes the kernel's bound on descriptors in
+  flight. The bound is the user's, over every process of the person, so
+  any limit only moves the point where the helper's frames fail with
+  what other programs pass; and it would loosen the bound on what a
+  helper taken over holds. The program making the memory removes the
+  send (§3).
 
 ## Amended 2026-12-24
 
@@ -300,19 +356,10 @@ loaders, adopted and started through the confinement helper.
   margin of 7 to 10 ms; it is the decoder's, for its authors or a later
   row.
 
-- **A compromised helper's memory files.** A memory file's pages count
-  against no address space, so a helper taken over by its picture could
-  make memory files of up to the largest frame each -- as many as its
-  descriptors and the kernel's bound on descriptors in flight let it,
-  some sixteen -- and charge them to the program's cgroup. Only a helper
-  already taken over can, and its end frees them. The cure is the
-  program making the frame's memory itself, at the size of the header it
-  has checked, sealed against growing, the helper writing into it and the
-  program sealing it against writes: `memfd_create` leaves the helper's
-  list. A later row.
 - **The person's file in the helper** (closed for the Settings on
-  2026-12-24, above). Descriptor 0 is the picture's own
-  file, so a helper taken over could take a lease or a lock on it
-  (`fcntl` is on its list for the seals). The program handing over a
-  sealed copy in a memory file instead takes the file out of the helper.
-  A later row, with the one above.
+  2026-12-24, above). Descriptor 0 is the picture's own file, read-only.
+  Since 2026-12-23 a helper taken over can take no lease or lock on it:
+  its filter lets `fcntl` run with `F_GETFD` alone (§9). It can still
+  hold the file open as long as it runs; the program handing over a
+  sealed copy in a memory file, as the Settings do, takes the file out of
+  the helper. A later row for the other programs.

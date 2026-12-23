@@ -7,7 +7,8 @@ mechanism, built early; roadmap M12.24) · **Paragraphs:** §3, §5, §7 ·
 SC-13, and the crate's first calls of its own beyond rustix's) · **Settled:**
 [Q-541](../QUESTIONS.md), by the coordinator under the owner's standing
 rules (2026-12-20) · **Amended by:** [0247](0247-the-decode-helper.md)
-(`clone` for a thread, `clone3` answered `ENOSYS`, SC-12's new kinds),
+(`clone` for a thread, `clone3` answered `ENOSYS`, SC-12's new kinds;
+2026-12-23: `fcntl` with `F_GETFD` alone, a helper's last line),
 [0293](0293-the-graphics-device-s-five-rules.md) (SC-12's load of the low
 half of a call's second argument),
 [0254](0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md)
@@ -195,6 +196,20 @@ channel and waits; its parent ends it. Whatever runs at a process's exit
 may open a file -- an instrumented build's profiler writing its counters --
 which the filter would end it for with `SIGSYS` in place of its status.
 
+*(Amended 2026-12-23 by decision 0247, roadmap M0.278.)* A helper whose
+work ends -- its channel failed, or its parent closed it without ending
+it, or its descriptors could not be taken -- says why on its standard
+error, at the journal's priority of an error and with every cause
+(`layers::ended`), before its exit ends it: a `SIGSYS` alone names no
+cause, and the parent learns only the signal. Its list holds `write` for
+that line, a margin entry with that reason, where its trace has none.
+That gives a helper taken over one reach it lacked: its parent's standard
+error, the journal's stream, which it can then write as it likes -- any
+priority, any words, until the journal's rate limit -- as the decode
+helper, whose trace has `write`, always could. Its parent reading the
+line from a pipe of its own and saying it under its own name would take
+that away; a later row.
+
 ### The list, from the trace
 
 A helper's list is a text file compiled into it: a call by its manual
@@ -284,6 +299,8 @@ SC-9:
   of the call's second argument, for `ioctl`'s request, which the kernel
   reads as an `unsigned int`: the compositor's filter against switching
   the consoles.
+  Decision 0247 as amended 2026-12-23 holds `fcntl`'s command by the
+  same load.
 - **SC-13**: an object of the C library's that an `_init` function
   initialises is owned by one value from then on and destroyed once by its
   `Drop`; its error is the number the function returns, never `errno`.

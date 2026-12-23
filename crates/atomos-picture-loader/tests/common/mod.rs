@@ -9,4 +9,5 @@
 )]
 
 pub(crate) mod difference;
+pub(crate) mod frames;
 pub(crate) mod images;

@@ -3,9 +3,11 @@
 //! The decode helper confined: its list of system calls, the trace of its
 //! reference work; what its confinement refuses (decision 0139, rules
 //! R22.52); a JPEG opened through the program's side under the helper's own
-//! confinement, end to end, the helpers it finds by descent exactly those
-//! it started; and the first frame's processor time against its budget
-//! (rule R22.7, measurement 0173).
+//! confinement, end to end, also while the person's other processes hold
+//! more descriptors in flight than the helper may open, and why it hands
+//! over none (decision 0247 §3); the helpers it finds by descent exactly
+//! those it started; and the first frame's processor time against its
+//! budget (rule R22.7, measurement 0173).
 //!
 //! The helper of the trace, the breakers and the budget is this binary
 //! itself, started as the probe: its `main` takes its descriptors as the
@@ -48,18 +50,20 @@ use atomos_picture::protocol::{
 use atomos_picture_loader::decode;
 use atomos_picture_loader::{LIMITS, answer, given, memory, resize, serve, system_calls};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::io::retry_on_intr;
-use atomos_syscall::net::{RecvFlags, recvmsg};
+use atomos_syscall::fs::fcntl_getfl;
+use atomos_syscall::io::{fcntl_getfd, retry_on_intr};
+use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall::process::{ChildStatus, sched_getaffinity, sched_setaffinity};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::run::{Bound, Overrun};
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 use moxcms::ColorProfile;
 
-use common::{difference, images};
+use common::{difference, frames, images};
 
 /// The first argument that makes this binary the probe.
 const PROBE: &str = "probe";
@@ -146,8 +150,20 @@ fn main() {
             the_helpers_found_are_exactly_those_started,
         ),
         Trial::test(
+            "a_frame_is_handed_over_while_the_person_has_more_descriptors_in_flight_than_the_helper_may_open",
+            a_frame_is_handed_over_while_the_person_has_more_descriptors_in_flight_than_the_helper_may_open,
+        ),
+        Trial::test(
+            "the_helper_hands_over_no_descriptor_whose_send_depends_on_the_persons_other_processes",
+            the_helper_hands_over_no_descriptor_whose_send_depends_on_the_persons_other_processes,
+        ),
+        Trial::test(
             "the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over",
             the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over,
+        ),
+        Trial::test(
+            "the_filter_lets_fcntl_run_only_to_read_a_descriptors_own_flags",
+            the_filter_lets_fcntl_run_only_to_read_a_descriptors_own_flags,
         ),
         Trial::test(
             "a_helper_that_does_not_answer_or_ends_early_is_said_as_such",
@@ -186,7 +202,10 @@ fn main() {
 /// own), `traced` (its limits, and a list of every call), or some of
 /// `limits`, `privileges`, `access` and `calls` (its list) -- and what to
 /// do: `work` (the helper's), `ready` (say so), `silent` (nothing, as a
-/// helper that hangs), `open` (a file) or `socket` (a call off the list).
+/// helper that hangs), `open` (a file), `descriptor` (its channel sent
+/// on itself), `flags` (its channel's own flags read, `F_GETFD`), `status`
+/// (its channel's status flags read, `F_GETFL`) or `socket` (a call off
+/// the list).
 /// Never returns: it waits on its channel until it is ended.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
@@ -206,6 +225,25 @@ fn probe(arguments: &[String]) -> ! {
                 Ok(_) => "ok".to_owned(),
                 Err(error) => format!("refused {}", error.raw_os_error().unwrap_or(-1)),
             }),
+            // What it says is the message the descriptor came beside, or
+            // why it was refused.
+            "descriptor" => sendmsg(
+                &given.channel,
+                b"descriptor",
+                &[given.channel.as_fd()],
+                SendFlags::NOSIGNAL,
+            )
+            .err()
+            .map(|error| format!("refused {}", error.raw_os_error())),
+            // What it says is the command run, or why it was refused.
+            "flags" => Some(fcntl_getfd(&given.channel).map_or_else(
+                |error| format!("refused {}", error.raw_os_error()),
+                |_| "flags".to_owned(),
+            )),
+            "status" => Some(fcntl_getfl(&given.channel).map_or_else(
+                |error| format!("refused {}", error.raw_os_error()),
+                |_| "status".to_owned(),
+            )),
             "socket" => Some(match std::net::UdpSocket::bind("127.0.0.1:0") {
                 Ok(_) => "ok".to_owned(),
                 Err(error) => format!("refused {}", error.raw_os_error().unwrap_or(-1)),
@@ -216,8 +254,9 @@ fn probe(arguments: &[String]) -> ! {
     if let Some(said) = said {
         let _ = given.channel.send(said.as_bytes());
     }
+    // It waits as the helper waits for a request, by the call on its list.
     loop {
-        if given.channel.recv(&mut [0; 1]).is_err() {
+        if recvmsg(&given.channel, &mut [0; 1], RecvFlags::empty()).is_err() {
             std::process::exit(0);
         }
     }
@@ -374,7 +413,8 @@ fn run(arguments: &[&str]) -> (Option<String>, ChildStatus) {
 enum Short {
     /// The helper ended first, as `status` says, having used
     /// `processor_nanoseconds` of processor time on all its threads: its
-    /// filter's end, its processor limit's (`SIGXCPU`), or its own.
+    /// filter's end, its processor limit's (`SIGKILL`, soft and hard
+    /// alike), or its own.
     #[error(
         "the helper ended ({status:?}) after {processor_nanoseconds} ns of processor time on all \
          its threads"
@@ -490,6 +530,31 @@ fn answer_on(
     }
 }
 
+/// `request` sent on `channel` as the program sends one, a frame's memory
+/// beside it: the memory, which holds the frame once it is answered.
+fn requested(channel: &UnixDatagram, request: &[u8]) -> std::fs::File {
+    let memory = frames::memory();
+    frames::asked(channel, request, &[&memory]);
+    memory
+}
+
+/// The person's other processes, as one of the test's own: `count`
+/// descriptors sent on a socket of its own and left unread, in flight for
+/// as long as the socket is held.
+fn in_flight(count: usize) -> (UnixDatagram, UnixDatagram, Vec<std::fs::File>) {
+    let (sender, receiver) = UnixDatagram::pair().expect("a pair");
+    let files: Vec<std::fs::File> = (0..count).map(|_| frames::memory()).collect();
+    let descriptors: Vec<BorrowedFd<'_>> = files.iter().map(|file| file.as_fd()).collect();
+    sendmsg(&sender, b"held", &descriptors, SendFlags::NOSIGNAL).expect("in flight");
+    (sender, receiver, files)
+}
+
+/// The descriptors the helper may open: one more in flight refuses its
+/// sends of a descriptor.
+fn descriptors_allowed() -> usize {
+    usize::try_from(LIMITS.descriptors).expect("a count")
+}
+
 /// A test's directory.
 fn directory() -> tempfile::TempDir {
     tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
@@ -569,7 +634,7 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
         let (traced, channel) = started(&["traced", "work"], Some(&picture), trace::traced);
         let mut traced = traced.map_err(|error| atomos_error::said(&error))?;
         for request in requests {
-            channel.send(&request).expect("the request");
+            let _memory = requested(&channel, &request);
             let (answer, short) = answer_on(&channel, traced.helper());
             if answer.is_empty() {
                 return Err(format!("{what}: no answer: {}", said_short(short.as_ref())).into());
@@ -872,6 +937,93 @@ fn a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives() -> Result<(),
     Ok(())
 }
 
+/// The red of 2026-12-23 made on purpose (archreview-r37 R37-2): while the
+/// person's other processes hold more descriptors in flight than the
+/// helper may open -- a stage of tests passing hundreds at once did -- the
+/// kernel refused the helper's send of the frame's memory
+/// (`ETOOMANYREFS`), its work ended, and its exit, a call off its list,
+/// ended it before it answered. The program makes the memory and sends it
+/// under its own limit, so the frame comes.
+fn a_frame_is_handed_over_while_the_person_has_more_descriptors_in_flight_than_the_helper_may_open()
+-> Result<(), Failed> {
+    let directory = directory();
+    let jpeg = images::with_exif(&images::photo_jpeg(1600, 1200), &images::exif(6, "Camera"));
+    let (path, _) = written(directory.path(), "photo.jpg", &jpeg);
+    let held = in_flight(descriptors_allowed() + 1);
+    let mut loader =
+        Loader::start(Path::new(HELPER), &path).map_err(|error| atomos_error::said(&error))?;
+    let request = Request::fitted(300, 400, Colour::Native).expect("a box");
+    let frame = loader
+        .frame(request, Timeout::Answer.duration())
+        .map_err(|error| atomos_error::said(&error))?;
+    if (frame.header().width, frame.header().height) != (400, 300) {
+        return Err(format!("the first frame: {:?}", frame.header()).into());
+    }
+    let whole = loader
+        .frame(Request::whole(Colour::Native), Timeout::Answer.duration())
+        .map_err(|error| atomos_error::said(&error))?;
+    if (whole.header().width, whole.header().height) != (1600, 1200) {
+        return Err(format!("the whole frame: {:?}", whole.header()).into());
+    }
+    drop(held);
+    match loader.end() {
+        Ok(ChildStatus::Killed(Signal::KILL)) => Ok(()),
+        other => Err(format!("the helper ended: {other:?}").into()),
+    }
+}
+
+/// Why the helper hands over no descriptor, and that it cannot: under its
+/// limits a descriptor's send is refused while more are in flight than it
+/// may open, as the kernel bounds a user's descriptors in flight by the
+/// sender's `RLIMIT_NOFILE` -- without them the same send is made -- and
+/// its own list ends it at the send. Nothing is asserted of a send under
+/// its limits with none held: the count is the user's, over every process
+/// of it on the machine.
+fn the_helper_hands_over_no_descriptor_whose_send_depends_on_the_persons_other_processes()
+-> Result<(), Failed> {
+    let refused = format!("refused {}", Errno::TOOMANYREFS.raw_os_error());
+    let held = in_flight(descriptors_allowed() + 1);
+    let (said, _) = run(&["limits", "descriptor"]);
+    if said.as_deref() != Some(refused.as_str()) {
+        return Err(format!("a descriptor sent under the limits, more in flight: {said:?}").into());
+    }
+    // The control: the same send without the limits.
+    let (said, _) = run(&["privileges", "descriptor"]);
+    if said.as_deref() != Some("descriptor") {
+        return Err(format!("a descriptor sent without the limits: {said:?}").into());
+    }
+    drop(held);
+    let (said, ended) = run(&["helper", "descriptor"]);
+    if said.is_some() || ended != ChildStatus::Killed(Signal::SYS) {
+        return Err(
+            format!("a descriptor sent under the helper's list: {said:?}, {ended:?}").into(),
+        );
+    }
+    Ok(())
+}
+
+/// `fcntl` is on the helper's list for the standard library's check, in a
+/// build with debug assertions, that a descriptor it closes is open
+/// (`F_GETFD`): under the helper's own layers it runs with that command,
+/// and any other -- its status flags read, as a lock or a lease on the
+/// person's file would be taken -- ends it. The control: without the
+/// filter the same command runs.
+fn the_filter_lets_fcntl_run_only_to_read_a_descriptors_own_flags() -> Result<(), Failed> {
+    let (said, ended) = run(&["helper", "flags"]);
+    if said.as_deref() != Some("flags") || ended != ChildStatus::Killed(Signal::KILL) {
+        return Err(format!("F_GETFD under the helper's list: {said:?}, {ended:?}").into());
+    }
+    let (said, ended) = run(&["helper", "status"]);
+    if said.is_some() || ended != ChildStatus::Killed(Signal::SYS) {
+        return Err(format!("F_GETFL under the helper's list: {said:?}, {ended:?}").into());
+    }
+    let (said, _) = run(&["limits,privileges,access", "status"]);
+    if said.as_deref() != Some("status") {
+        return Err(format!("F_GETFL without the filter: {said:?}").into());
+    }
+    Ok(())
+}
+
 fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() -> Result<(), Failed>
 {
     let directory = directory();
@@ -903,19 +1055,16 @@ fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() 
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the helper inherits the test's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b)"
-)]
 fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Result<(), Failed> {
     let directory = directory();
     let (_, picture) = written(directory.path(), "picture.png", b"\x89PNG\r\n\x1a\n");
     // Its channel a file, not a socket: its first receive fails, its work
-    // ends, and its exit is a call off its list.
+    // ends, it says why on its standard error -- a pipe of the test's --
+    // and its exit is a call off its list.
     let (_, channel) = written(directory.path(), "channel", b"");
     let environment = environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
-    let standard_error = std::io::stderr();
+    let (mut said, standard_error) = std::io::pipe().expect("a pipe");
     let mut helper = Helper::start(&Program {
         path: Path::new(HELPER),
         arguments: &[],
@@ -927,12 +1076,22 @@ fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Re
         environment: &environment,
     })
     .map_err(|error| atomos_error::said(&error))?;
-    match helper.wait_within(Timeout::Answer.duration()) {
-        Ok(Some(ChildStatus::Killed(Signal::SYS))) => Ok(()),
-        other => {
-            let _ = helper.end();
-            Err(format!("a helper without a channel: {other:?}").into())
-        }
+    drop(standard_error);
+    let ended = helper.wait_within(Timeout::Answer.duration());
+    if !matches!(ended, Ok(Some(ChildStatus::Killed(Signal::SYS)))) {
+        let _ = helper.end();
+        return Err(format!("a helper without a channel: {ended:?}").into());
+    }
+    let mut line = String::new();
+    std::io::Read::read_to_string(&mut said, &mut line).expect("its standard error");
+    let expected = format!(
+        "<3>the decode helper's work ended: {}\n",
+        std::io::Error::from(Errno::NOTSOCK)
+    );
+    if line == expected {
+        Ok(())
+    } else {
+        Err(format!("a helper without a channel said {line:?}, not {expected:?}").into())
     }
 }
 
@@ -1062,11 +1221,11 @@ fn first_frame(path: &Path) -> (u64, Duration, u64) {
     let started = Instant::now();
     let mut probe = Probe::start(&["helper", "work"], Some(&picture));
     let request = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
-    probe.channel.send(&request.bytes()).expect("the request");
+    let _memory = requested(&probe.channel, &request.bytes());
     let (answer, short) = answer_on(&probe.channel, &mut probe.helper);
     let took = started.elapsed();
     assert!(
-        matches!(answer.as_slice(), [(Message::Metadata(_), 0), (Message::Frame(header), 1)]
+        matches!(answer.as_slice(), [(Message::Metadata(_), 0), (Message::Frame(header), 0)]
             if (header.width, header.height) == (2400, 1600)),
         "the first frame: {answer:?}, after {took:?}; {}",
         said_short(short.as_ref())
@@ -1553,8 +1712,8 @@ fn median_of_fifteen<T>(made: &dyn Fn() -> T, body: &dyn Fn(T)) -> u128 {
 /// The helper's work in parts, in this process: the decode at the scale
 /// the frame takes -- a half of the photo -- and whole; the linear resize
 /// to the frame from each; the metadata read; the whole answer, in the
-/// photo's own space and in Display P3; and the frame's memory written and
-/// sealed. The medians of fifteen.
+/// photo's own space and in Display P3; and the frame written into its
+/// memory. The medians of fifteen.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -1595,12 +1754,12 @@ fn the_parts_measured() {
         assert_eq!(answer(photo(), wide).expect("answered").header.width, 2400);
     });
     let frame = vec![0x55; 2400 * 1600 * 3];
-    let written = median_of_fifteen(&nothing, &|()| {
-        drop(memory::sealed(&frame).expect("sealed"));
+    let written = median_of_fifteen(&frames::memory, &|memory| {
+        memory::written(&memory, &frame).expect("written");
     });
     println!(
         "metadata read: {read} ns; answer: {answered} ns; answer in Display P3: {answered_wide} \
-         ns; memory written and sealed: {written} ns"
+         ns; frame written into its memory: {written} ns"
     );
 }
 

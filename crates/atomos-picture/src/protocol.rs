@@ -9,14 +9,24 @@
 //!   or the picture whole ([`Size::Whole`]) -- and the colour space wanted
 //!   ([`Colour`]). The box is the screen's: in the orientation the picture
 //!   is shown in, which the helper, knowing the picture's metadata, turns
-//!   back to the stored pixels' before it fits them.
+//!   back to the stored pixels' before it fits them. Beside it comes one
+//!   descriptor, the frame's memory: a memory file the parent made, empty
+//!   and open to sealing, which the helper writes the frame's pixels into.
 //! - **The answer**, the helper's: either a [`Message::Refused`] with why,
 //!   or a [`Message::Metadata`] -- the record of the one metadata reader
 //!   (decision 0233) written as a fresh EXIF block by that reader's own
 //!   writer -- followed by a [`Message::Frame`], whose [`Header`] says the
-//!   frame's size, memory format and colour space, and which carries the
-//!   pixels beside it as one descriptor: a memory file the helper filled
-//!   and sealed against every change.
+//!   frame's size, memory format and colour space once its pixels are in
+//!   the memory. The parent then seals the memory against every change and
+//!   holds its length to the header ([`crate::client`]).
+//!
+//! The helper hands over no descriptor, only messages. A descriptor's send
+//! is refused (`ETOOMANYREFS`) while its sender's user has more
+//! descriptors in flight than the sender may open (`RLIMIT_NOFILE`), and
+//! the helper may open eight: its sends would be refused whenever the
+//! person's other processes pass more at the moment -- a compositor's
+//! buffers, a bus's descriptors. The parent sends one under its own limit,
+//! as every program does.
 //!
 //! A frame's pixels are as the file stores them: never turned by the
 //! orientation the record names, which the program applies as it shows
@@ -41,7 +51,7 @@ pub const MAGIC: [u8; 4] = *b"ATPI";
 /// The bytes of a request.
 pub const REQUEST_LENGTH: usize = 16;
 
-/// The bytes of a frame's message, without the descriptor beside it.
+/// The bytes of a frame's message.
 pub const FRAME_LENGTH: usize = 29;
 
 /// The bytes of a refusal.
@@ -437,8 +447,8 @@ impl Header {
 /// Why the helper made no frame, as it says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum Refusal {
-    /// The request was not one: the program and the helper do not speak
-    /// alike.
+    /// The request was not one, or came without the one memory beside it:
+    /// the program and the helper do not speak alike.
     #[error("the request was not one")]
     Request,
     /// The picture's file could not be read.
@@ -461,11 +471,15 @@ pub enum Refusal {
     /// for.
     #[error("the picture's colours could not be converted")]
     Colour,
+    /// The frame's pixels could not be written into the memory its request
+    /// brought.
+    #[error("the frame could not be written into its memory")]
+    Memory,
 }
 
 impl Refusal {
     /// Every refusal, in the order of its code.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Request,
         Self::Unreadable,
         Self::TooLarge,
@@ -473,6 +487,7 @@ impl Refusal {
         Self::TooManyPixels,
         Self::Corrupt,
         Self::Colour,
+        Self::Memory,
     ];
 
     /// Its code in a refusal: 1 and up.
@@ -486,6 +501,7 @@ impl Refusal {
             Self::TooManyPixels => 5,
             Self::Corrupt => 6,
             Self::Colour => 7,
+            Self::Memory => 8,
         }
     }
 
@@ -502,7 +518,7 @@ pub enum Message {
     /// The picture's metadata: the record of the one reader, written as a
     /// fresh EXIF block by its writer; empty where the record is.
     Metadata(Vec<u8>),
-    /// A frame's header; its pixels come beside it as a descriptor.
+    /// A frame's header; its pixels are in the memory its request brought.
     Frame(Header),
     /// No frame, and why.
     Refused(Refusal),
