@@ -124,3 +124,12 @@ preparation or compilation at build time.**
   key guarantees.
 - Reversing it means each module's build becoming an exception of its own
   again.
+
+## Noted 2026-12-23: a project's command is no recipe
+
+"A configuration never supplies the commands" keeps binding this
+facility: its recipes' commands are atomos's, fixed in the code. A
+project's own build-time command (decision 0275, point 8) is no recipe of
+it; it runs in the image's build sandbox under an exception of
+CONTRIBUTING §15 of its own, written with roadmap M3.147 ([decision
+0326](0326-a-project-s-build-time-commands.md), point 8).
