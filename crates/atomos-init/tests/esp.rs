@@ -7,6 +7,7 @@ use std::fs::File;
 use std::os::unix::fs::FileExt as _;
 
 use atomos_image::fat;
+use atomos_init::esp::medium::Medium;
 use atomos_init::esp::shared::{Error, Shared};
 
 /// What `program` wrote to its standard output, run with `arguments` --
@@ -35,6 +36,10 @@ const AT: u64 = 1 << 20;
 
 /// The volume's size: an ESP of a gibibyte, as atomos's own.
 const BYTES: u64 = 1 << 30;
+
+/// The most a test reads of a file on a volume it made itself: FAT's
+/// largest, as the test knows every file there.
+const WHOLE: u32 = u32::MAX;
 
 /// A disk of one FAT32 volume at [`AT`] holding another system's files.
 fn a_disk_with_another_system_s_esp() -> (tempfile::TempDir, File) {
@@ -97,31 +102,33 @@ fn a_file_put_on_a_shared_esp_reads_back_and_every_other_file_stays_as_it_was() 
     // Read again from the disk, not from what this one holds.
     let again = Shared::open(&file, AT, BYTES).expect("FAT32");
     assert_eq!(
-        again.file("EFI/ATOMOS/ATOMOS.EFI").expect("read"),
+        again.file("EFI/ATOMOS/ATOMOS.EFI", WHOLE).expect("read"),
         Some(uki.clone())
     );
     assert_eq!(
-        again.file("efi/atomos/machine.id").expect("read"),
+        again.file("efi/atomos/machine.id", WHOLE).expect("read"),
         Some(b"0123\n".to_vec()),
         "found in whichever case, as FAT finds a name"
     );
     assert_eq!(
-        again.file("EFI/ATOMOS/EMPTY").expect("read"),
+        again.file("EFI/ATOMOS/EMPTY", WHOLE).expect("read"),
         Some(Vec::new())
     );
     assert_eq!(
-        again.file("EFI/BOOT/BOOTX64.EFI").expect("read"),
+        again.file("EFI/BOOT/BOOTX64.EFI", WHOLE).expect("read"),
         Some(vec![0x5A; 9000])
     );
     assert_eq!(
-        again.file("EFI/MICROSOF/BOOT/BOOTMGFW.EFI").expect("read"),
+        again
+            .file("EFI/MICROSOF/BOOT/BOOTMGFW.EFI", WHOLE)
+            .expect("read"),
         Some(b"windows boot manager".to_vec())
     );
     // A file replaced by a shorter one, its old clusters given back.
     let mut esp = again;
     esp.put("EFI/ATOMOS/ATOMOS.EFI", b"shorter").expect("put");
     assert_eq!(
-        esp.file("EFI/ATOMOS/ATOMOS.EFI").expect("read"),
+        esp.file("EFI/ATOMOS/ATOMOS.EFI", WHOLE).expect("read"),
         Some(b"shorter".to_vec())
     );
     // The information sector's free count and next free cluster as the
@@ -182,7 +189,7 @@ fn a_file_put_in_place_takes_its_clusters_and_what_it_replaced_is_given_back_or_
     )
     .expect("put in place");
     let again = Shared::open(&file, AT, BYTES).expect("FAT32");
-    let read = |path: &str| again.file(path).expect("read");
+    let read = |path: &str| again.file(path, WHOLE).expect("read");
     assert_eq!(read("EFI/BOOT/BOOTX64.EFI"), Some(vec![2; 9000]));
     assert_eq!(read("EFI/ATOMOS/PREVIOUS.EFI"), Some(vec![0x5A; 9000]));
     assert_eq!(read("EFI/BOOT/BOOTX64.NEW"), None, "its entry taken away");
@@ -214,15 +221,15 @@ fn a_file_put_in_place_takes_its_clusters_and_what_it_replaced_is_given_back_or_
     )
     .expect("nothing displaced");
     assert_eq!(
-        esp.file("EFI/ATOMOS/A.EFI").expect("read"),
+        esp.file("EFI/ATOMOS/A.EFI", WHOLE).expect("read"),
         Some(b"c".to_vec())
     );
     assert_eq!(
-        esp.file("EFI/ATOMOS/B.EFI").expect("read"),
+        esp.file("EFI/ATOMOS/B.EFI", WHOLE).expect("read"),
         Some(b"b".to_vec())
     );
     assert_eq!(
-        esp.file("EFI/ATOMOS/C.EFI").expect("read"),
+        esp.file("EFI/ATOMOS/C.EFI", WHOLE).expect("read"),
         Some(b"d".to_vec())
     );
     // Nothing to put in place, or no directory for it.
@@ -251,7 +258,10 @@ fn a_file_put_in_place_takes_its_clusters_and_what_it_replaced_is_given_back_or_
         esp.put("EFI/ATOMOS/L.NEW", contents).expect("put");
         esp.renamed("EFI/ATOMOS/L.NEW", long, None)
             .expect("put in place");
-        assert_eq!(esp.file(long).expect("read"), Some(contents.to_vec()));
+        assert_eq!(
+            esp.file(long, WHOLE).expect("read"),
+            Some(contents.to_vec())
+        );
     }
     // What is put in place goes under an eight-and-three name first.
     esp.put(long, b"g").expect("put");
@@ -267,7 +277,7 @@ fn a_file_put_in_place_takes_its_clusters_and_what_it_replaced_is_given_back_or_
     // long name, refused as one put in place is.
     let in_use = esp.in_use();
     assert!(esp.removed("EFI/ATOMOS/C.EFI").expect("taken away"));
-    assert_eq!(esp.file("EFI/ATOMOS/C.EFI").expect("read"), None);
+    assert_eq!(esp.file("EFI/ATOMOS/C.EFI", WHOLE).expect("read"), None);
     assert_eq!(esp.in_use(), in_use - 1);
     assert!(!esp.removed("EFI/ATOMOS/C.EFI").expect("not there"));
     assert!(matches!(esp.removed(long), Err(Error::Name { .. })));
@@ -310,7 +320,7 @@ fn nothing_that_is_not_there_is_read_and_no_file_is_taken_for_a_directory() {
         "EFI/BOOT/BOOTX64.EFI/MORE",
         "EFI/BOOT",
     ] {
-        assert_eq!(esp.file(missing).expect("read"), None, "{missing}");
+        assert_eq!(esp.file(missing, WHOLE).expect("read"), None, "{missing}");
     }
     for refused in ["EFI/BOOT/BOOTX64.EFI/MORE", "EFI/BOOT"] {
         let error = esp.put(refused, b"x").expect_err("refused");
@@ -350,11 +360,11 @@ fn a_long_name_is_put_beside_an_alias_of_its_own_and_found_again_in_any_case() {
         .expect("replaced");
     let again = Shared::open(&file, AT, BYTES).expect("FAT32");
     assert_eq!(
-        again.file(first).expect("read").as_deref(),
+        again.file(first, WHOLE).expect("read").as_deref(),
         Some(&b"again"[..])
     );
     assert_eq!(
-        again.file(second).expect("read").as_deref(),
+        again.file(second, WHOLE).expect("read").as_deref(),
         Some(&b"the second"[..])
     );
     // Each under an alias of its own; the directory, which fits
@@ -364,7 +374,10 @@ fn a_long_name_is_put_beside_an_alias_of_its_own_and_found_again_in_any_case() {
     }
     // A long name that is not there is not found, though its alias's stem
     // is another's.
-    assert_eq!(again.file("EFI/Linux/atomos.efi").expect("read"), None);
+    assert_eq!(
+        again.file("EFI/Linux/atomos.efi", WHOLE).expect("read"),
+        None
+    );
 }
 
 #[test]
@@ -385,7 +398,7 @@ fn a_long_name_takes_a_run_of_free_entries_and_a_cluster_where_none_is_long_enou
     esp.put(long, b"long").expect("put");
     let again = Shared::open(&file, AT, BYTES).expect("FAT32");
     assert_eq!(
-        again.file(long).expect("read").as_deref(),
+        again.file(long, WHOLE).expect("read").as_deref(),
         Some(&b"long"[..])
     );
     // The given-back entry is still free, and a short name takes it.
@@ -409,7 +422,7 @@ fn a_directory_grows_by_a_cluster_when_its_entries_are_taken_and_a_given_back_on
     for number in [0, 125, 126, 199] {
         assert_eq!(
             again
-                .file(&format!("EFI/MANY/F{number}.BIN"))
+                .file(&format!("EFI/MANY/F{number}.BIN"), WHOLE)
                 .expect("read"),
             Some(vec![1; 10]),
             "{number}"
@@ -419,7 +432,7 @@ fn a_directory_grows_by_a_cluster_when_its_entries_are_taken_and_a_given_back_on
     let given_back = entry_of(&file, b"F7      BIN");
     file.write_all_at(&[0xE5], given_back).expect("written");
     let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
-    assert_eq!(esp.file("EFI/MANY/F7.BIN").expect("read"), None);
+    assert_eq!(esp.file("EFI/MANY/F7.BIN", WHOLE).expect("read"), None);
     esp.put("EFI/MANY/NEW.BIN", b"new").expect("put");
     assert_eq!(entry_of(&file, b"NEW     BIN"), given_back);
 }
@@ -489,7 +502,7 @@ fn a_chain_that_runs_past_the_volume_loops_or_is_shorter_than_its_file_is_refuse
         file.write_all_at(changed, entry).expect("written");
         Shared::open(&file, AT, BYTES)
             .expect("FAT32")
-            .file("EFI/BOOT/BOOTX64.EFI")
+            .file("EFI/BOOT/BOOTX64.EFI", WHOLE)
     };
     let mut past = original;
     past[20..22].copy_from_slice(&0x0FFFu16.to_le_bytes());
@@ -515,6 +528,109 @@ fn a_chain_that_runs_past_the_volume_loops_or_is_shorter_than_its_file_is_refuse
         "{}",
         atomos_error::said(&error)
     );
+}
+
+/// The disk at `file`, the bytes read from it counted.
+struct Counted<'f> {
+    file: &'f File,
+    read: std::cell::Cell<u64>,
+}
+
+impl Medium for Counted<'_> {
+    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+        self.read.set(self.read.get() + bytes.len() as u64);
+        self.file.load(bytes, at)
+    }
+
+    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+        self.file.store(bytes, at)
+    }
+
+    fn settled(&self) -> std::io::Result<()> {
+        self.file.settled()
+    }
+}
+
+#[test]
+fn a_file_is_read_up_to_its_bound_and_one_its_entry_says_is_larger_is_refused_unread() {
+    // Boundary values of the bound a reader gives, by FAT's specification:
+    // a file's size is its directory entry's DIR_FileSize, 32 bits -- four
+    // gibibytes less a byte at most, whatever its chain holds -- and its
+    // clusters are its chain's, one cluster nowhere twice in it.
+    let (_directory, file) = a_disk_with_another_system_s_esp();
+    let path = "EFI/BOOT/BOOTX64.EFI";
+    let counted = Counted {
+        file: &file,
+        read: std::cell::Cell::new(0),
+    };
+    let volume = Shared::open(&counted, AT, BYTES).expect("FAT32");
+    let read_by = |what: &dyn Fn() -> Result<Option<Vec<u8>>, Error>| {
+        let before = counted.read.get();
+        let result = what();
+        (result, counted.read.get() - before)
+    };
+    // What a look for a name that is not there reads: the directories on
+    // the way, and no file's contents.
+    let (none, directories) = read_by(&|| volume.file("EFI/BOOT/NONE.EFI", WHOLE));
+    assert_eq!(none.expect("read"), None);
+    // At the bound, read whole; a byte below the file's size, refused,
+    // having read no more than the directories.
+    assert_eq!(
+        volume.file(path, 9000).expect("read"),
+        Some(vec![0x5A; 9000])
+    );
+    let (larger, read) = read_by(&|| volume.file(path, 8999));
+    assert!(matches!(
+        larger,
+        Err(Error::Larger {
+            size: 9000,
+            most: 8999
+        })
+    ));
+    assert_eq!(read, directories);
+    // Its entry made to say FAT's largest size over the same short chain: a
+    // reader with a bound refuses it unread, nothing allocated for it.
+    let entry = entry_of(&file, b"BOOTX64 EFI");
+    file.write_all_at(&u32::MAX.to_le_bytes(), entry + 28)
+        .expect("written");
+    let (larger, read) = read_by(&|| volume.file(path, 9000));
+    assert!(matches!(
+        larger,
+        Err(Error::Larger {
+            size: u32::MAX,
+            most: 9000
+        })
+    ));
+    assert_eq!(read, directories);
+    // A reader that takes FAT's largest walks the chain no further than it
+    // goes: shorter than the size said, damaged, and still nothing of it
+    // read.
+    let (short, read) = read_by(&|| volume.file(path, WHOLE));
+    assert!(
+        matches!(&short, Err(Error::Damaged { why }) if why.contains("longer than its chain")),
+        "{short:?}"
+    );
+    assert_eq!(read, directories);
+    // And over a chain whose first cluster names itself: the walk ends
+    // within the volume's own clusters, damaged -- a loop in the table does
+    // not make it longer -- and nothing of it is read.
+    let mut said = [0u8; 32];
+    file.read_exact_at(&mut said, entry).expect("read");
+    let first = u32::from(u16::from_le_bytes([said[26], said[27]]));
+    let mut boot = [0u8; 512];
+    file.read_exact_at(&mut boot, AT).expect("read");
+    let table_at = u64::from(u16::from_le_bytes([boot[14], boot[15]])) * 512;
+    file.write_all_at(&first.to_le_bytes(), AT + table_at + u64::from(first) * 4)
+        .expect("written");
+    let looped = Shared::open(&counted, AT, BYTES).expect("FAT32");
+    let before = counted.read.get();
+    let error = looped.file(path, WHOLE).expect_err("a loop");
+    assert!(
+        error.to_string().contains("comes back on itself"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(counted.read.get() - before, directories);
 }
 
 #[test]
@@ -546,7 +662,7 @@ fn a_directory_longer_than_fat_lets_one_be_is_refused_before_it_is_read() {
     .expect("ended");
     let error = Shared::open(&file, AT, BYTES)
         .expect("FAT32")
-        .file("EFI/BOOT/BOOTX64.EFI")
+        .file("EFI/BOOT/BOOTX64.EFI", WHOLE)
         .expect_err("too long");
     assert!(
         error.to_string().contains("longer than FAT lets one be"),
@@ -596,7 +712,7 @@ fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_who
     let version = "EFI/Linux/atomos_20261209T0130Z+3-0.efi";
     esp.put(version, &uki[..5000]).expect("put");
     assert_eq!(
-        esp.file("EFI/Microsoft/bootmgfw.efi").expect("read"),
+        esp.file("EFI/Microsoft/bootmgfw.efi", WHOLE).expect("read"),
         Some(vec![0x33; 70_000])
     );
     // Put in place as an installation does: the fallback's UKI before kept
@@ -784,8 +900,8 @@ fn a_rename_cut_short_is_found_and_the_name_it_left_forgotten_its_clusters_kept(
     );
     assert!(esp.forgotten("EFI/Linux/DOUBLE").expect("forgotten"));
     assert_eq!(esp.in_use(), in_use, "nothing given back");
-    assert_eq!(esp.file(placed).expect("read"), Some(uki.clone()));
-    assert_eq!(esp.file(staged).expect("read"), None);
+    assert_eq!(esp.file(placed, WHOLE).expect("read"), Some(uki.clone()));
+    assert_eq!(esp.file(staged, WHOLE).expect("read"), None);
     assert_eq!(
         esp.sharing("EFI/Linux").expect("listed"),
         Vec::<Vec<String>>::new()
@@ -835,7 +951,10 @@ fn a_directory_that_names_no_cluster_is_refused_and_an_information_sector_not_on
     file.write_all_at(&boot, AT).expect("written");
     let mut esp = Shared::open(&file, AT, BYTES).expect("FAT32");
     esp.put("EFI/B.BIN", b"b").expect("put");
-    assert_eq!(esp.file("EFI/B.BIN").expect("read"), Some(b"b".to_vec()));
+    assert_eq!(
+        esp.file("EFI/B.BIN", WHOLE).expect("read"),
+        Some(b"b".to_vec())
+    );
     // A directory whose entry names no cluster.
     let entry = entry_of(&file, b"EFI        ");
     file.write_all_at(&[0; 2], entry + 20).expect("written");
@@ -853,7 +972,7 @@ fn a_directory_that_names_no_cluster_is_refused_and_an_information_sector_not_on
 /// laid over what was, in order.
 struct InMemory(std::cell::RefCell<Vec<(u64, Vec<u8>)>>);
 
-impl atomos_init::esp::medium::Medium for InMemory {
+impl Medium for InMemory {
     fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
         bytes.fill(0);
         let end = at.saturating_add(bytes.len() as u64);
@@ -940,7 +1059,7 @@ proptest::proptest! {
         let Ok(mut volume) = Shared::open(&disk, 0, bytes) else {
             return Ok(());
         };
-        let _ = volume.file("EFI/Linux/atomos_20261213T1200Z+3-0.efi");
+        let _ = volume.file("EFI/Linux/atomos_20261213T1200Z+3-0.efi", WHOLE);
         let Ok(sharing) = volume.sharing(atomos_init::esp::BOOT_IMAGES) else {
             return Ok(());
         };

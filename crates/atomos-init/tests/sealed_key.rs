@@ -624,6 +624,10 @@ fn the_fixtures_header_of_the_public_key_is_where_it_is_said_to_be() {
 /// A machine's ID, as the ESP keeps it.
 const OURS: &str = "0123456789abcdef0123456789abcdef";
 
+/// The most a test reads of a file on a volume it made itself: FAT's
+/// largest, as the test knows every file there.
+const WHOLE: u32 = u32::MAX;
+
 /// An ESP of a gibibyte, alone in its file as a partition's device is,
 /// keeping `files`.
 fn an_esp_keeping(files: &[(&str, &[u8])]) -> (tempfile::TempDir, std::path::PathBuf) {
@@ -655,7 +659,7 @@ fn kept_at(path: &Path, name: &str) -> Option<Vec<u8>> {
     let bytes = file.metadata().expect("sized").len();
     atomos_init::esp::shared::Shared::open(&file, 0, bytes)
         .expect("FAT32")
-        .file(name)
+        .file(name, WHOLE)
         .expect("read")
 }
 
@@ -696,12 +700,12 @@ fn the_full_seal_replaces_the_staged_one_on_every_esp_of_the_boot_set_and_on_no_
         &[("EFI/BOOT/BOOTX64.EFI", &b"another system's loader"[..])][..],
     ] {
         let (_kept, other) = an_esp_keeping(theirs);
-        let before = std::fs::read(&other).expect("read");
+        let before = front(&other);
         assert_eq!(
             spread_onto(&other, &VAULT, (OURS, SEALED_SO)).expect("read"),
             Spread::Another
         );
-        assert!(std::fs::read(&other).expect("read") == before, "{theirs:?}");
+        assert!(front(&other) == before, "{theirs:?}");
     }
 }
 
@@ -719,4 +723,168 @@ fn an_esp_that_cannot_be_opened_or_is_no_fat32_is_said_and_left() {
         spread_onto(&zeros, &VAULT, (OURS, SEALED_SO)),
         Err(atomos_init::esp::shared::Error::NotFat32)
     ));
+}
+
+/// What becomes of a file's chain in [`entry_changed`].
+#[derive(Clone, Copy)]
+enum Chain {
+    /// As the writer left it.
+    Kept,
+    /// Its first cluster's entry in the table naming that cluster again.
+    Looped,
+    /// None: the entry's first cluster nought, as only an empty file's is.
+    Cut,
+}
+
+/// The directory entry of the eleven characters `name` on the ESP at
+/// `path` made to say `size` bytes, its chain made `chain`.
+fn entry_changed(path: &Path, name: &[u8; 11], size: u32, chain: Chain) {
+    use std::os::unix::fs::FileExt as _;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .expect("opened");
+    let mut head = vec![0u8; 64 << 20];
+    file.read_exact_at(&mut head, 0).expect("read");
+    let at = head
+        .as_chunks::<32>()
+        .0
+        .iter()
+        .position(|entry| &entry[..11] == name)
+        .expect("the entry is there")
+        * 32;
+    head[at + 28..at + 32].copy_from_slice(&size.to_le_bytes());
+    file.write_all_at(&head[at + 28..at + 32], at as u64 + 28)
+        .expect("written");
+    let first = u32::from(u16::from_le_bytes([head[at + 20], head[at + 21]])) << 16
+        | u32::from(u16::from_le_bytes([head[at + 26], head[at + 27]]));
+    let table_at = u64::from(u16::from_le_bytes([head[14], head[15]])) * 512;
+    match chain {
+        Chain::Kept => {}
+        Chain::Looped => file
+            .write_all_at(&first.to_le_bytes(), table_at + u64::from(first) * 4)
+            .expect("written"),
+        Chain::Cut => {
+            for field in [at + 20, at + 26] {
+                file.write_all_at(&[0, 0], field as u64).expect("written");
+            }
+        }
+    }
+}
+
+/// The front of the ESP at `path`: its tables and its directories, which
+/// every file put on it changes.
+fn front(path: &Path) -> Vec<u8> {
+    use std::os::unix::fs::FileExt as _;
+    let mut front = vec![0u8; 64 << 20];
+    std::fs::File::open(path)
+        .expect("opened")
+        .read_exact_at(&mut front, 0)
+        .expect("read");
+    front
+}
+
+#[test]
+fn another_esp_s_id_and_seal_are_read_no_further_than_their_bounds() {
+    // Boundary values of the two bounds PID 1 reads another ESP with
+    // (decision 0258), held to FAT's specification -- a file is as large
+    // as its directory entry's 32-bit size says, its clusters the first of
+    // its chain that size takes -- and to the bounds named beside each
+    // file's format: a machine ID's 32 characters and newline, and the
+    // largest sealed key. Each case is one a read without the bound
+    // answers otherwise.
+    use atomos_init::esp::{ID_FILE, ID_LONGEST};
+    // Written in capitals, so that atomos's writer gives each its
+    // eight-and-three name alone, the entry found by; read in whichever
+    // case, as FAT finds a name.
+    const ID_PATH: &str = "EFI/ATOMOS/MACHINE.ID";
+    const SEAL_PATH: &str = "EFI/ATOMOS/VAULT/VAULT.TPM";
+    const ID_ENTRY: &[u8; 11] = b"MACHINE ID ";
+    const SEAL_ENTRY: &[u8; 11] = b"VAULT   TPM";
+    assert!(ID_PATH.eq_ignore_ascii_case(ID_FILE) && SEAL_PATH.eq_ignore_ascii_case(VAULT.sealed));
+    let id = format!("{OURS}\n");
+    assert_eq!(id.len(), ID_LONGEST as usize, "the bound is the format's");
+    let spread = |seal: &[u8], changed: &dyn Fn(&Path), full: &[u8]| {
+        let (kept, esp) = an_esp_keeping(&[(ID_PATH, id.as_bytes()), (SEAL_PATH, seal)]);
+        changed(&esp);
+        let before = front(&esp);
+        let spread = spread_onto(&esp, &VAULT, (OURS, full));
+        let unchanged = front(&esp) == before;
+        (kept, esp, spread, unchanged)
+    };
+    let nothing = |_: &Path| {};
+    // An ID whose entry says a byte above its bound, or four gibibytes,
+    // over no chain or its one cluster: refused unread -- where a read
+    // without the bound finds a chain shorter than its file -- and the ESP
+    // another's, left as it was.
+    for (size, chain) in [(ID_LONGEST + 1, Chain::Cut), (u32::MAX, Chain::Kept)] {
+        let (_kept, _esp, result, unchanged) = spread(
+            STAGED,
+            &|esp| entry_changed(esp, ID_ENTRY, size, chain),
+            SEALED_SO,
+        );
+        assert_eq!(result.expect("read"), Spread::Another, "{size}");
+        assert!(unchanged, "{size}");
+    }
+    // At its bound over no chain to hold it: read, and damaged -- said,
+    // and the ESP left.
+    let (_kept, _esp, result, unchanged) = spread(
+        STAGED,
+        &|esp| entry_changed(esp, ID_ENTRY, ID_LONGEST, Chain::Cut),
+        SEALED_SO,
+    );
+    let error = result.expect_err("no chain");
+    assert!(
+        error.to_string().contains("longer than its chain"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(unchanged);
+    // Its cluster naming itself as the next lies past what its size takes,
+    // and is never walked: the ESP is this machine's.
+    let (_kept, esp, result, _) = spread(
+        STAGED,
+        &|esp| entry_changed(esp, ID_ENTRY, ID_LONGEST, Chain::Looped),
+        SEALED_SO,
+    );
+    assert_eq!(result.expect("put"), Spread::Replaced);
+    assert_eq!(kept_at(&esp, VAULT.sealed).as_deref(), Some(SEALED_SO));
+    // A seal at its bound is read whole, and the one there already is left;
+    // a byte above it, the same seal is no sealed key -- unread, and put
+    // there again.
+    for (bytes, then) in [
+        (LARGEST as usize, Spread::Alike),
+        (LARGEST as usize + 1, Spread::Replaced),
+    ] {
+        let seal = vec![0x5A; bytes];
+        let (_kept, esp, result, unchanged) = spread(&seal, &nothing, &seal);
+        assert_eq!(result.expect("spread"), then, "{bytes}");
+        assert_eq!(unchanged, then == Spread::Alike, "{bytes}");
+        assert_eq!(kept_at(&esp, VAULT.sealed), Some(seal), "{bytes}");
+    }
+    // One whose entry says four gibibytes over a short chain: unread, and
+    // replaced.
+    let (_kept, esp, result, _) = spread(
+        STAGED,
+        &|esp| entry_changed(esp, SEAL_ENTRY, u32::MAX, Chain::Kept),
+        SEALED_SO,
+    );
+    assert_eq!(result.expect("put"), Spread::Replaced);
+    assert_eq!(kept_at(&esp, VAULT.sealed).as_deref(), Some(SEALED_SO));
+    // A seal within its bound whose chain comes back on itself among the
+    // clusters its size takes is damaged: said, and the ESP left.
+    let largest = vec![0x5A; LARGEST as usize];
+    let (_kept, _esp, result, unchanged) = spread(
+        &largest,
+        &|esp| entry_changed(esp, SEAL_ENTRY, LARGEST, Chain::Looped),
+        SEALED_SO,
+    );
+    let error = result.expect_err("a loop");
+    assert!(
+        error.to_string().contains("comes back on itself"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(unchanged);
 }

@@ -513,6 +513,12 @@ pub enum Spread {
 /// [`crate::esp::shared::Shared::put`] puts a file: what was there before
 /// is read whole until then.
 ///
+/// PID 1 reads here a volume that may be no one's it knows -- a removable
+/// disk attached at boot among them -- so neither file is read past its
+/// bound, whatever its directory entry says: an ID larger than
+/// [`crate::esp::ID_LONGEST`] is none, and the volume another's; a seal
+/// larger than [`LARGEST`] is no sealed key, and is replaced.
+///
 /// # Errors
 ///
 /// What the volume said: a damaged chain, no room, or the disk.
@@ -521,14 +527,23 @@ pub fn spread(
     kept: &Kept,
     (id, full): (&str, &[u8]),
 ) -> Result<Spread, crate::esp::shared::Error> {
-    let ours = volume
-        .file(crate::esp::ID_FILE)?
-        .and_then(|content| crate::esp::machine_id(&content))
-        .is_some_and(|found| found == id);
+    use crate::esp::shared::Error;
+    let ours = match volume.file(crate::esp::ID_FILE, crate::esp::ID_LONGEST) {
+        Ok(content) => content
+            .and_then(|content| crate::esp::machine_id(&content))
+            .is_some_and(|found| found == id),
+        Err(Error::Larger { .. }) => false,
+        Err(other) => return Err(other),
+    };
     if !ours {
         return Ok(Spread::Another);
     }
-    if volume.file(kept.sealed)?.as_deref() == Some(full) {
+    let alike = match volume.file(kept.sealed, LARGEST) {
+        Ok(content) => content.as_deref() == Some(full),
+        Err(Error::Larger { .. }) => false,
+        Err(other) => return Err(other),
+    };
+    if alike {
         return Ok(Spread::Alike);
     }
     volume.put(kept.sealed, full)?;

@@ -23,6 +23,10 @@ const SECTORS: u32 = 768 * 1024 * 2;
 /// in, as every disk atomos lays out places its ESP.
 const FIRST: u32 = 2048;
 
+/// The most a test reads of a file on a volume it made itself: FAT's
+/// largest, as the test knows every file there.
+const WHOLE: u32 = u32::MAX;
+
 /// An image on disk, for the tools that read one, removed when it goes out of
 /// scope — including when an assertion fails, because a volume is 768 MiB and
 /// a test that leaves one behind per failure fills a disk.
@@ -1076,7 +1080,7 @@ fn a_volume_of_4096_byte_sectors_is_read_and_written_by_atomos_s_own_reader() {
         atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20).expect("FAT32 in 4096");
     assert_eq!(volume.cluster(), 4096);
     assert_eq!(
-        volume.file("EFI/BOOT/BOOTX64.EFI").expect("read"),
+        volume.file("EFI/BOOT/BOOTX64.EFI", WHOLE).expect("read"),
         Some(b"MZ, the loader".to_vec())
     );
     volume
@@ -1087,7 +1091,7 @@ fn a_volume_of_4096_byte_sectors_is_read_and_written_by_atomos_s_own_reader() {
         .expect("written");
     let again = atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20).expect("again");
     assert_eq!(
-        again.file("EFI/ATOMOS/MACHINE.ID").expect("read"),
+        again.file("EFI/ATOMOS/MACHINE.ID", WHOLE).expect("read"),
         Some(b"0123456789abcdef0123456789abcdef\n".to_vec())
     );
     let written = std::fs::read(&*at).expect("read");
@@ -1107,7 +1111,7 @@ fn a_volume_whose_boot_sector_says_another_sector_than_it_was_laid_out_in_is_not
     let at = image_file("misread-4096", &image);
     let file = std::fs::File::open(&*at).expect("opened");
     let read = atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20)
-        .and_then(|volume| volume.file("EFI/BOOT/BOOTX64.EFI"));
+        .and_then(|volume| volume.file("EFI/BOOT/BOOTX64.EFI", WHOLE));
     assert!(
         !matches!(read, Ok(Some(ref contents)) if contents == b"MZ, the loader"),
         "{read:?}"
