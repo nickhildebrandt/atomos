@@ -404,3 +404,103 @@ written).
   (`Subject::app`), remembered only where `Unit::installed` judges the
   unit the image's, and a unit `app_named` reads as an app's is refused as
   a `unit:` or `transient:` subject.
+
+## Amended 2026-12-23: the request and session objects (roadmap M22.98, its first part)
+
+Every portal that waits for a person, or serves a caller over time, answers
+through the XDG Desktop Portal specification's request and session
+objects: the file chooser and opening a link (M22.98's rest), the
+location, the camera, a background app, a USB device and global shortcuts
+(M22.175), the screenshot and the screen cast (M22.44). They are built
+once, before any of them, as one module each that every asking portal
+calls.
+
+- **One reader of every call.** `call::read` (the `request::read` above,
+  renamed: `request` names the request objects now) reads a call of the
+  portal's object, of a request's object or of a session's, each with its
+  own interfaces, and refuses the rest by the D-Bus specification's error
+  names as before. Whether a request or a session lives, and whose it is,
+  is the state's to say, never the reader's.
+- **The path** (`handle`): `<root>/<caller>/<token>`, the caller's unique
+  name without its colon and with each dot an underscore, below
+  `/org/freedesktop/portal/desktop/request` or `.../session`. The token is
+  the caller's `handle_token` or `session_handle_token`: an element of an
+  object path, one to 255 bytes -- the longest name D-Bus allows any of
+  its names --, anything else refused as invalid arguments, a token of
+  another type too. Where a caller names none, the portal issues `t<n>`,
+  counted for that caller alone -- no caller learns from its tokens how
+  many others asked --: never a live path, nor a token issued to that
+  caller before (a token the caller named itself and ended may be issued
+  later: its object is gone, and nothing of it follows); the
+  specification asks for no randomness, since a path is its caller's
+  alone. A unique name with an underscore, which no broker atomos runs
+  gives, is refused: its element would be that of the name with a dot in
+  its place. A token whose path is live is
+  refused (`org.freedesktop.portal.Error.Exists`): the specification
+  promises the caller the path its token makes, which xdg-desktop-portal's
+  path with a random suffix breaks.
+- **Live before it is returned.** `Requests::open` and `Sessions::open`
+  return the path only once the object lives; the asking portal replies
+  with it.
+- **Whose.** A request or a session is bound to its caller: the
+  connection's unique name, and, for a session's use by a portal's method,
+  the app that connection was told as by its pidfd (`caller::Caller`).
+  From any other connection its object is not there, the same answer as
+  for a path nothing lives at (`UnknownObject`), so that no app learns
+  whether another has one open -- where xdg-desktop-portal answers
+  `AccessDenied` and so says that it does. A portal's method that names a
+  session another caller holds, or one told as another app, is refused
+  (`AccessDenied`), as for none. The object's own methods -- `Close`,
+  introspection, `version` -- are its connection's whatever app it is told
+  as now, as xdg-desktop-portal judges them by the sender alone: they
+  grant nothing.
+- **Signals to the caller alone.** `Response(u, a{sv})` (0 success, 1
+  cancelled, 2 ended otherwise) and `Closed(a{sv})` carry the caller's
+  unique name as their destination, which the bus delivers to that
+  connection alone; atomos's broker lets nobody eavesdrop. The signal is
+  made before the object ends.
+- **The caller's `Close`** ends the object and hands the asking portal its
+  value back, to end what it waited for; no `Response` and no `Closed`
+  follow, as the specification says of a request and xdg-desktop-portal
+  does for a session.
+- **The end with its caller.** The bus's `NameOwnerChanged` of a unique
+  name whose new owner is empty, from the bus alone (`handle::departed`;
+  a client's copy is passed over), ends every request and session of that
+  connection (`Objects::departed`); a session survives no reconnection.
+  Where messages were let go while the portal waited for an answer --
+  telling a caller is such a wait --, `Objects::resync` asks the bus about
+  each owner of a live object and ends those gone.
+- **One of each, by construction.** `Requests` and `Sessions` are made
+  only as the two halves of one `handle::Objects<P, S>`, their
+  constructors private to the crate; `P` and `S` are one type each whose
+  cases are the asking portals' values. `Objects` also carries the glue
+  every asking portal needs -- `departed`, `resync`, and `answer` for a
+  call of a request's or a session's object --, so the program and the
+  tests share one implementation of it. Two registries would issue one
+  caller two `t1`s, take one token twice and give it twice its limit;
+  with one, two portals' handles of one caller lie at two paths, and an
+  equal token is refused as live (a test holds both).
+- **A limit nobody switches on:** at most 64 requests and 64 sessions a
+  caller (`LimitsExceeded`), against a client that opens objects without
+  end (CONTRIBUTING §12).
+- **Not yet in the program.** No asking portal is served, so none is made:
+  `service::Portal` comes to own the one `Objects` with the first asking
+  portal -- `handle::follow`, `Objects::departed`, `Objects::resync` and
+  `Objects::answer`, as the tests' asking portal uses them
+  (`tests/common/asking.rs`). Until then a call of a request's or a
+  session's path finds no object, and introspection names neither
+  interface.
+- **What M22.98 still holds:** the FileChooser and OpenURI with
+  OpenDirectory, and the Trash's worker with a deadline, which this
+  decision tied to the request objects. The permission store is not built
+  (decision 0274).
+
+Tests: state transitions of a request (opened, responded, closed by its
+caller, its caller gone) and of a session (opened, used, closed, ended by
+the portal, its caller gone, reconnected), oracle the specification's
+Request and Session pages; the token's boundary (empty, 255 and 256 bytes,
+characters outside `[A-Za-z0-9_]`, another type); breakers on atomos's
+broker -- a second connection following another's request path receives
+no `Response`, its `Close` and a session's method from it are refused, a
+forged departure ends nothing, a session told as another app is refused --
+and `read_portal_input` fuzzing the call reader and the options' tokens.

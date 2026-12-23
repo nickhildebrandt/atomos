@@ -240,8 +240,9 @@ atomos-pools = { path = "../crates/atomos-pools" }
 # (`drive_pooler_engine`).
 atomos-pooler = { path = "../crates/atomos-pooler" }
 # The portal front end's readers of the person's settings: GVariant, GVDB,
-# dconf's profile and the compiled schemas (`read_portal_input`, decision
-# 0227).
+# dconf's profile and the compiled schemas; of a call, and of the tokens in
+# its options that name a request or a session (`read_portal_input`,
+# decision 0227).
 atomos-portal = { path = "../crates/atomos-portal" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
