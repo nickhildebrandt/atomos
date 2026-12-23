@@ -40,6 +40,41 @@ fn red_then_green(format: Format) -> Vec<u8> {
 }
 
 #[test]
+fn an_opaque_colour_of_bytes_is_read_back_as_the_same_bytes() {
+    // Every byte in every channel: a column of a strip 256 pixels wide
+    // each, red rising, green falling and blue red's nibbles swapped --
+    // each a permutation of the bytes -- as a picture of the screen holds
+    // a colour a test looks for.
+    let mut renderer = renderer();
+    let size = Size {
+        width: 256,
+        height: 1,
+    };
+    let mut output = output(&mut renderer, size);
+    let mut frame = renderer.frame(&mut output).expect("a frame");
+    let bytes = |x: u8| [x, u8::MAX - x, x.rotate_left(4)];
+    for x in 0..=u8::MAX {
+        let rect = Rect {
+            x: i32::from(x),
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        frame.fill(rect, Colour::opaque(bytes(x)), &[Rect::of(size)]);
+    }
+    frame.finish().expect("the frame");
+    let pixels = renderer.read(&output, Rect::of(size)).expect("the pixels");
+    for x in 0..=u8::MAX {
+        let [red, green, blue] = bytes(x);
+        assert_eq!(
+            pixel(&pixels, 256, u32::from(x), 0),
+            [red, green, blue, u8::MAX],
+            "at {x}"
+        );
+    }
+}
+
+#[test]
 fn a_filled_rectangle_is_where_it_was_drawn_counted_from_the_top_left() {
     let mut renderer = renderer();
     let size = Size {

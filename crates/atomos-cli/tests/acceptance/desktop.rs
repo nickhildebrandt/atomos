@@ -10,6 +10,7 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_palette::{ACCENT, BACKDROP, BACKGROUND};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::screen::Picture;
@@ -24,10 +25,6 @@ use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
-
-/// What the compositor shows where no window is: `#241f31`, the darkest
-/// colour of GNOME's default background (`atomos_compositor::paint`).
-pub(crate) const BACKGROUND: [u8; 3] = [0x24, 0x1f, 0x31];
 
 /// The longest the compositor may take from the kernel's start to serving
 /// on the machine's screen. Measured: 7.1 s on atomos-build5 (2026-12-21,
@@ -808,12 +805,14 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
     }
 }
 
-/// Every app of the kit, started alone in the session by `ada`'s service
-/// manager, draws its window: the screen, once still, is held to the app's
-/// reference picture. The apps the session started are stopped first, so
-/// that each is alone on the screen.
-pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
-    let units = the_session_s_apps_run(machine, port, key);
+/// Every app of the kit stopped, as a claim that needs the screen to
+/// itself begins, whatever the claims before it left open: the screen,
+/// once still, is the compositor's background alone, and is returned.
+pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Picture {
+    let units: Vec<String> = atomos_config::schema::desktop::APPS
+        .iter()
+        .map(|app| format!("app-{}.service", app.identifier))
+        .collect();
     as_ada(
         port,
         key,
@@ -826,6 +825,16 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
         "the screen is not the compositor's background alone: mostly {:?}",
         empty.commonest()
     );
+    empty
+}
+
+/// Every app of the kit, started alone in the session by `ada`'s service
+/// manager, draws its window: the screen, once still, is held to the app's
+/// reference picture. The apps the session started are stopped first, so
+/// that each is alone on the screen.
+pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
+    let units = the_session_s_apps_run(machine, port, key);
+    every_app_stopped(machine, port, key);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
     for (app, unit) in atomos_config::schema::desktop::APPS.iter().zip(&units) {
         let started = Instant::now();
@@ -991,19 +1000,12 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
     // Every app stopped, so that the screen shows Files and the Text
     // Editor alone. A library no unit of an app may be made to load: the
     // loader's variables are unset in every app's unit (decision 0239).
-    let every: Vec<String> = atomos_config::schema::desktop::APPS
-        .iter()
-        .map(|app| format!("app-{}.service", app.identifier))
-        .collect();
+    every_app_stopped(machine, port, key);
     as_ada(
         port,
         key,
-        &format!(
-            "systemctl --user stop {} && mkdir -p ~/Opened && \
-             printf 'Opened from Files\\n' > ~/Opened/note.txt && \
-             systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
-            every.join(" ")
-        ),
+        "mkdir -p ~/Opened && printf 'Opened from Files\\n' > ~/Opened/note.txt && \
+         systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
         "the note could not be written",
     );
     let state = as_ada(
@@ -1017,7 +1019,6 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
         ["inactive", "inactive"],
         "Files and the Text Editor are not closed"
     );
-    let _ = settled(machine, "the screen before");
     // Files, asked by its name to show the folder, started by the bus.
     as_ada(
         port,
@@ -1238,9 +1239,10 @@ struct Arranged {
 /// above the other with its shadow, and draws both where they were left;
 /// the screen is held to its reference picture -- the one picture of the
 /// desktop the site shows, so that it is never other than what the machine
-/// draws. Every app is stopped before, as [`every_app_draws`] leaves them.
-pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
-    let mut before = settled(machine, "no app on the screen");
+/// draws. Every app is stopped first ([`every_app_stopped`]), whatever the
+/// claims before left open. Answers the screen so held.
+fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
+    let mut before = every_app_stopped(machine, port, key);
     // Each app started, drawn, then dragged by an empty part of its header
     // bar -- the Clocks' between its + button and its tabs, the
     // Calculator's between its back button and its mode -- by as much as
@@ -1312,17 +1314,11 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) {
          ATOMOS_BLESS=1, and keep it where it is meant",
         reference.display()
     );
+    arranged
 }
 
-/// The overview's own colour, `#222226`, which covers the output round its
-/// workspace once the overview is wholly open (`atomos_compositor::desktop::BACKDROP`).
-const BACKDROP: [u8; 3] = [0x22, 0x22, 0x26];
-
-/// The accent, `#3584e4`: the outline of the window highlighted in the
-/// overview (`atomos_compositor::desktop::ACCENT`).
-const ACCENT: [u8; 3] = [0x35, 0x84, 0xe4];
-
-/// The switcher's list, `#2e2e33`, as the compositor draws its popup.
+/// The switcher's list, `#2e2e33`, as the shell's switcher draws it
+/// (`atomos-shell`'s `data/style.css`, `$osd_bg_color`).
 const SWITCHER_LIST: [u8; 3] = [0x2e, 0x2e, 0x33];
 
 /// The longest the overview may take from Super to resting wholly open on
@@ -1376,21 +1372,24 @@ fn course(taken: &[(Duration, f64)]) -> String {
 }
 
 /// The activities overview and the window switcher as a person meets them,
-/// on the two apps [`two_apps_arranged`] left: Super alone opens the
-/// overview, which comes to rest wholly open with no other input to drive
-/// it (the owner's "nothing happens, then the overview appears", 2026-12-22);
-/// the pointer on a window highlights it with its outline; Escape leaves;
-/// Alt held with Tab shows the switcher's popup, which a moment later is
-/// on the screen, and letting Alt go ends it. Switched back and the
-/// pointer returned, the screen is the one it found.
+/// on two windows of the claim's own: it arranges them first
+/// ([`two_apps_arranged`], held to its reference picture), so that they
+/// are on the screen, as the overview's places and the pointer's are
+/// measured for, whatever the claims before it left open. Super alone
+/// opens the overview, which comes to rest wholly open with no other input
+/// to drive it (the owner's "nothing happens, then the overview appears",
+/// 2026-12-22); the pointer on a window highlights it with its outline;
+/// Escape leaves; Alt held with Tab shows the switcher's popup, which a
+/// moment later is on the screen, and letting Alt go ends it. Switched back
+/// and the pointer returned, the screen is the one it found.
 ///
 /// The monitor's pictures are taken some 40 ms apart and the key's press
 /// is QEMU's `sendkey`, held 100 ms before it is let go, which opens the
 /// overview: the course printed shows when the passage began and ended as
 /// the monitor saw it, not each frame -- frame timing is the window tests'
 /// and M22.31's.
-pub(crate) fn the_overview_and_the_switcher(machine: &Machine) {
-    let desktop = settled(machine, "the two apps");
+pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &Path) {
+    let desktop = two_apps_arranged(machine, port, key);
     assert!(
         desktop.share_of(BACKDROP, 2) < 0.01,
         "the overview is not open yet"
@@ -1446,7 +1445,8 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine) {
     );
     the_switcher(machine, &left);
     // The pointer back where [`two_apps_arranged`] left it: the screen is
-    // the one this claim found, for the claims after it.
+    // the one the claim arranged, for the overview and the switcher leave
+    // nothing behind them.
     atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), (1220, 760), SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let found = settled(machine, "the pointer back");

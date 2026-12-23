@@ -129,6 +129,19 @@ impl Colour {
         alpha: 0.0,
     };
 
+    /// The opaque colour whose red, green and blue in sRGB are the bytes
+    /// `[red, green, blue]`, as a screen's picture holds it: each byte over
+    /// 255, which a byte's renderer writes back as the same byte.
+    #[must_use]
+    pub const fn opaque([red, green, blue]: [u8; 3]) -> Self {
+        Self {
+            red: red as f32 / 255.0,
+            green: green as f32 / 255.0,
+            blue: blue as f32 / 255.0,
+            alpha: 1.0,
+        }
+    }
+
     /// The four channels, as a uniform takes them.
     pub(crate) fn channels(self) -> [f32; 4] {
         [self.red, self.green, self.blue, self.alpha]

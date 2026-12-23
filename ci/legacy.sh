@@ -1638,7 +1638,7 @@ check_dependency_direction() {
         # descriptors a file is trashed by, the journal and the version
         # every program has, and an error said whole -- nothing from the
         # build side, no GLib.
-        "atomos-portal: atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-version"
+        "atomos-portal: atomos-dbus atomos-error atomos-journal atomos-palette atomos-peer atomos-syscall atomos-syscall-process atomos-version"
         # A person's own Secret Service (decision 0242): the seal and the
         # API's transfer from the one cryptography crate, the session bus
         # and its own peers' connections through atomos-dbus, the caller
@@ -1867,6 +1867,10 @@ check_dependency_direction() {
         # The desktop's one motion, its duration and curves, which the kit
         # and the compositor both move by (decision 0257): a leaf.
         "atomos-motion:"
+        # The colours drawn without a stylesheet -- libadwaita's accents, the
+        # overview's backdrop, the background -- which the compositor draws
+        # by, the portal tells apps and the tests look for: a leaf.
+        "atomos-palette:"
         # The one launcher of D-Bus activation (decision 0239): GLib and GIO
         # alone, so that the GTK-free alarm service asks the Clocks by it as
         # Files and the test kit ask an app.
@@ -1947,7 +1951,7 @@ check_dependency_direction() {
         "atomos-graphics: atomos-syscall"
         "atomos-event-loop: atomos-syscall atomos-syscall-process"
         "atomos-wayland: atomos-cryptography atomos-event-loop atomos-journal atomos-syscall atomos-error atomos-syscall-process atomos-wayland-protocols"
-        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer atomos-kiosk-options"
+        "atomos-compositor: atomos-event-loop atomos-graphics atomos-journal atomos-motion atomos-palette atomos-wayland atomos-wayland-protocols atomos-syscall atomos-dbus atomos-error atomos-syscall-process atomos-peer atomos-kiosk-options"
         # The Wayland protocols' code, checked in (roadmap M22.74): the
         # generator adopted from wayland-scanner, its pins read as every
         # YAML file of the project is and their XML held to its SHA-256;
