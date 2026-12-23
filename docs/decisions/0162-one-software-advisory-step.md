@@ -3,10 +3,11 @@
 **Date:** 2026-12-20 · **Status:** accepted 2026-12-15 by the owner's voice
 (proposed about 22:20, refined about 22:25, approved about 22:28), recorded
 2026-12-20 by the reconciliation of that day (R-08); not built (roadmap
-M4.82) · **Amends:** [decision 0075](0075-the-vulnerability-scan.md) (the
-scan becomes part of this step), [decision
+M4.82) · **Absorbs:** [decision 0075](0075-the-vulnerability-scan.md) (the
+scan becomes part of this step) · **Amends:** [decision
 0042](0042-the-warnings-catalogue.md) through Q-479's three levels ·
-**Q-row:** Q-567 · **Paragraphs:** §6a, §12c, §13
+**Q-row:** Q-567; [0075](0075-the-vulnerability-scan.md) · **Paragraphs:**
+§6a, §12c, §13
 
 ## Context
 

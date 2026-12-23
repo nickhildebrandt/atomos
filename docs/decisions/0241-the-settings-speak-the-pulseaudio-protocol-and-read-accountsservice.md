@@ -3,7 +3,7 @@
 **Date:** 2026-12-21 · **Status:** accepted (decided in the block of
 roadmap M22.75, M22.78, M22.128 and M22.129 and reported; the
 accountsservice package on the desktop image is a question to the owner,
-below) · amends [decision 0217](0217-atomos-system-settings-and-its-page-to-service-map.md)
+below) · **Amends:** [0217](0217-atomos-system-settings-and-its-page-to-service-map.md)
 · [measurement 0172](../measurements/0172-the-settings-sound-client.md) ·
 Q-593, Q-483, Q-043 · roadmap M22.75, M22.78, M22.128, M22.129
 
@@ -22,8 +22,8 @@ and PipeWire's own `PulseAudio` server (`pipewire-pulse`), one sound stack
 microphones over that protocol (decision 0143). GNOME Settings' Sound
 panel, on GNOME's main branch today, speaks the same protocol through
 `libgvc` and libpulse. The clock is set by the time service alone, over NTS
-(Q-243; chrony today, atomos's own time service of decision 0207 as its
-lane lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
+(Q-243; chrony today, atomos's own time service of roadmap M5.133 as it
+lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
 
 ## Decision
 
@@ -91,7 +91,7 @@ lane lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
    it**: `org.freedesktop.timedate1`'s `NTPSynchronized`, the property
    `timedatectl` reads, asked as the page opens and at each minute's start
    (timedated says no change of it). It is the one signal every time
-   service of atomos sets -- chrony now, decision 0207's service as it
+   service of atomos sets -- chrony now, roadmap M5.133's service as it
    lands, which names the kernel's flag "the signal" -- so the page needs
    no change when the service changes. The row is upstream's "Automatic
    Date & Time", read only, "Synchronised" or "Not synchronised", its line
@@ -134,7 +134,7 @@ lane lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
   shell's rows. Until it is there the Users page says that its service does
   not answer. A question to the owner, with the recommendation to install
   it with the desktop now, confined as M12.1 says.
-- **The time service's own detail.** Decision 0207's service writes each
+- **The time service's own detail.** The service of roadmap M5.133 writes each
   source's part -- its operator, whether it agrees, why it is not reached
   -- to `/run/atomos-time/status`. Once that service is on develop, the
   Date & Time page can show it below the synchronisation: roadmap

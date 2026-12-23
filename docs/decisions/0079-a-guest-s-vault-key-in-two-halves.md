@@ -1,19 +1,21 @@
 # 0079 -- A guest's vault key in two halves, and fencing by the standard means
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
-(Q-430, Q-434, Q-435); not built (roadmap M11.14-M11.17) · **Supersedes:**
-the guest's openers held in its host's vault (roadmap M11.11, the design of
-the owner's F44 of 2026-12-13), and the host factor and the majority-lease
-fencing daemon of the cluster-secrets research · **Amends:**
-[0063](0063-one-machine-type.md) (a guest's vault opens by its vTPM *and*
-the project's half) · **Research:** atomos-coordination
+**Date:** 2026-12-14 · **Status:** superseded; accepted 2026-12-14, by the
+owner's voice (Q-430, Q-434, Q-435); not built (roadmap M11.14-M11.17) ·
+**Supersedes:** the guest's openers held in its host's vault (roadmap
+M11.11, the design of the owner's F44 of 2026-12-13), and the host factor
+and the majority-lease fencing daemon of the cluster-secrets research ·
+**Amends:** [0063](0063-one-machine-type.md) (a guest's vault opens by its
+vTPM *and* the project's half) · **Research:** atomos-coordination
 `research/vm-trust.md`, `research/cluster-secrets.md` (§4.3, §4.4, §4.7,
 §4.14, §7) · **Paragraphs:** §12, §14 · **Not for routers** (the
 coordinator, 2026-12-20, under the owner's F11; [decision
 0128](0128-a-router-pair-shares-its-leases-through-kea.md)): a router is
 always a machine of its own and never a KubeVirt guest of the project's
 cluster, which depends on k3s by definition, so nothing here applies to a
-router
+router · **Superseded by:** reconciliation R-44 (2026-12-20, the owner's F8:
+a guest of atomos's cluster is stateless; Ceph dropped; classical fencing
+removed)
 
 > **Superseded 2026-12-20** (reconciliation R-44; the owner's voice
 > decisions of 2026-12-18 and 2026-12-20, the high-availability research

@@ -1,7 +1,8 @@
 # 0016 — The resolution phase, and the shape of a variable
 
-**Date:** 2026-09-27
-**Status:** accepted; the restriction of a tag to a name is superseded by
+**Date:** 2026-09-27 · **Status:** superseded in part; accepted; the
+restriction of a tag to a name is superseded by
+[0017](0017-the-whole-template-language.md) · **Superseded in part by:**
 [0017](0017-the-whole-template-language.md)
 
 ## Context

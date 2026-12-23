@@ -54,9 +54,9 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `valgrind` | Debian 13's | tests | memcheck, which the graphics crate's foreign calls run under (decision 0113) |
 | `xkb-data` | Debian 13's | tests | XKB's data, which the compositor's keymaps are compiled from (block D-3) |
 | `weston` | Debian 13's | tests | the headless compositor the atomos Desktop's UI tests draw on (decision 0104) |
-| `dbus-daemon` | Debian 13's | tests | Debian's reference broker, the oracle atomos-bus's differential tests hold the broker to (decision 0228); every other test meets atomos's own broker; and the private buses the program behaviour catalogue reads the names a program takes on (decision 0276) |
-| `dbus-bin` | Debian 13's | tests | dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (decision 0276) |
-| `strace` | Debian 13's | tests | what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (decision 0276) |
+| `dbus-daemon` | Debian 13's | tests | Debian's reference broker, the oracle atomos-bus's differential tests hold the broker to (decision 0228); every other test meets atomos's own broker; and the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165) |
+| `dbus-bin` | Debian 13's | tests | dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (roadmap M3.165) |
+| `strace` | Debian 13's | tests | what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165) |
 | `fonts-dejavu-core` | Debian 13's | tests | the one font family the UI tests' reference pictures are drawn in (decision 0104) |
 | `adwaita-icon-theme` | Debian 13's | tests | the icons the UI tests' reference pictures show (decision 0104) |
 | `gettext` | Debian 13's | tests | msgfmt, the oracle of atomos-gettext (decision 0105) |
@@ -119,7 +119,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `cargo-audit` | 0.22.2 | deps | known vulnerabilities (CONTRIBUTING section 4) |
 | `cargo-machete` | 0.9.2 | deps | unused dependencies (CONTRIBUTING section 4) |
 | `cargo-llvm-cov` | 0.9.1 | coverage | every line's coverage (CONTRIBUTING section 7) |
-| `bindgen-cli` | 0.73.2 | tests | bindgen, the version decision 0261 pins, which atomos-graphics' declarations of libgbm are held to, generated from gbm.h in its test (decision 0113) |
+| `bindgen-cli` | 0.73.2 | tests | bindgen, the version roadmap M4.94 pins, which atomos-graphics' declarations of libgbm are held to, generated from gbm.h in its test (decision 0113) |
 | `cargo-afl` | 0.18.2 | fuzz | the fuzz targets, built with AFL's instrumentation (decision 0059) |
 | `cargo-mutants` | 27.1.0 | mutation | the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059) |
 | `cargo-deb` | 3.8.0 | package | the release's Debian package (decision 0069) |

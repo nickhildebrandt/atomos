@@ -6,7 +6,7 @@
 //! graph the real `cargo metadata` says, while cargo-deny, cargo-audit and
 //! cargo-machete are a cargo of the test's, answering as the test wrote it
 //! and noting how it was asked. Technique: scenario tests over the
-//! requirements of CONTRIBUTING §4, §5d rule 4 and §11, decision 0156 and
+//! requirements of CONTRIBUTING §4, §5d rule 47 and §11, decision 0156 and
 //! Q-625's snapshot, one cause each; the oracle is each job's outcome and
 //! log, the arguments the tools were started with, and the locks' bytes,
 //! which no job may change.

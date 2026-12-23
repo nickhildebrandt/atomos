@@ -1,8 +1,8 @@
 # 0011 — `rustix` for the four syscalls the sandbox needs
 
-**Date:** 2026-09-24
-**Status:** accepted
-**Paragraphs:** §3, §4, §15.4, §15.5
+**Date:** 2026-09-24 · **Status:** superseded in part; accepted ·
+**Paragraphs:** §3, §4, §15.4, §15.5 · **Superseded in part by:**
+[0125](0125-atomos-syscall.md)
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

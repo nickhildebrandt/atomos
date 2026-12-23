@@ -1,8 +1,11 @@
 # 0046 -- CycloneDX, and nothing else
 
-**Date:** 2026-12-05 · **Status:** accepted; the image's bill of materials built 2026-12-06 ·
-**Paragraphs:** §13 · [round 16](../planning/round-16.md#security);
-supersedes the format of [0025](0025-each-package-checksummed-and-an-sbom.md)
+**Date:** 2026-12-05 · **Status:** amended; accepted; the image's bill of
+materials built 2026-12-06 · **Paragraphs:** §13 · [round
+16](../planning/round-16.md#security) · **Supersedes in part:**
+[0025](0025-each-package-checksummed-and-an-sbom.md) (its SPDX format) ·
+**Amended by:** [0075](0075-the-vulnerability-scan.md);
+[0119](0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)
 
 ## Context
 

@@ -1,12 +1,14 @@
 # 0087 -- The documentation explains the principles, with diagrams made in its build
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
-(Q-453), a standing rule; the diagram tooling built 2026-12-14 (roadmap
-M14.23) ·
-**Amends:** CONTRIBUTING §8a; [0070](0070-the-manual-built-by-mdbook-as-a-library.md)
-(the build gains a diagram renderer); [0072](0072-snapbox-for-the-manuals-transcripts.md)
-(a transcript's output held by one rule of atomos's own, the brain's too) · **Research:** atomos-coordination
-`research/user-documentation.md` §5.4 · **Paragraphs:** §8, §8a
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+owner's voice (Q-453), a standing rule; the diagram tooling built 2026-12-14
+(roadmap M14.23) · **Amends:** CONTRIBUTING §8a;
+[0070](0070-the-manual-built-by-mdbook-as-a-library.md) (the build gains a
+diagram renderer); [0072](0072-snapbox-for-the-manuals-transcripts.md) (a
+transcript's output held by one rule of atomos's own, the brain's too) ·
+**Research:** atomos-coordination `research/user-documentation.md` §5.4 ·
+**Paragraphs:** §8, §8a · **Amended by:** Q-502 (2026-12-21: one diagram
+tool, Graphviz, with a house theme)
 
 > **Amended 2026-12-21** (the owner, voice, 2026-12-16, Q-502; roadmap
 > M14.38, M14.39): **one diagram tool, Graphviz, with a house theme, and

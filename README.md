@@ -259,7 +259,7 @@ enforces it.
 The pipeline is one program of the workspace's own, run locally ([the CI](docs/ci.md)):
 
 ```sh
-cargo xtask ci                 # stage 1: every commit, nothing compiled
+cargo xtask ci                 # stage 1: every commit, nothing of the product compiled
 cargo xtask ci --tier feature  # stage 2: a finished block
 cargo xtask ci --tier release  # stage 3: everything, the machines booted
 cargo xtask ci --list          # the stages, in execution order

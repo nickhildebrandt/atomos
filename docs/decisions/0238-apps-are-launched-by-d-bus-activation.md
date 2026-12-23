@@ -5,7 +5,8 @@
 `StartTransientUnit`) · **Paragraphs:** §3 · rulebook R22.34, R22.35,
 R22.46 · roadmap M22.3, M22.23, M22.134 · **Builds on:**
 [0216](0216-a-peer-s-identity-by-its-pidfd.md) (a peer's unit, not
-transient, its fragment under `/usr`)
+transient, its fragment under `/usr`) · **Amended by:**
+[0239](0239-every-app-is-activatable-by-its-own-unit.md)
 
 ## Context
 

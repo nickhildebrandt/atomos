@@ -1,7 +1,7 @@
 # 0026 — The accounts Debian makes, carried rather than looked up
 
-**Date:** 2026-10-07
-**Status:** accepted (Q-090)
+**Date:** 2026-10-07 ·
+**Status:** accepted (Q-090) ·
 **Paragraphs:** §3, §6, §12c
 
 ## Context

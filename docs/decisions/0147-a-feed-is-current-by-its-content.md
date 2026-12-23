@@ -1,6 +1,6 @@
 # 0147 -- A feed is current by its content, and OSV's is Debian's archive
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: OSV's live
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20: OSV's live
 archive and a feed's age judged by its content as well as by its fetch,
 the owner's (fleet part 4, 2026-12-18; roadmap M4.74); where each feed's
 content says its moment, the freshness lifetimes and NVD's newest
@@ -9,7 +9,8 @@ publication as its witness, the builder's, within it ·
 (`Debian:13`'s archive) and "a feed is as current as this machine knows
 it" · **Paragraphs:** §6a, §7 · roadmap M4.74 ·
 [measurement 0135](../measurements/0135-how-current-each-feed-is.md) ·
-[the scan](../build/scan.md#how-current-a-feed-is)
+[the scan](../build/scan.md#how-current-a-feed-is) ·
+**Amended by:** [0287](0287-the-crates-of-crates-io-in-the-scan.md)
 
 > **Amended 2026-12-22** by [decision
 > 0287](0287-the-crates-of-crates-io-in-the-scan.md): OSV's archive of

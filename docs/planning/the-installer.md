@@ -6,7 +6,7 @@
 > 0063](../decisions/0063-one-machine-type.md)): the installer image is built
 > like any atomos system -- slots, verity, TPM, Secure Boot -- with the
 > installer role on top, and no machine boots over the network, so the
-> PXE-booted case below is gone. Every boot disk is 20 GB at least
+> PXE-booted case is gone. Every boot disk is 20 GB at least
 > ([the requirements](../requirements.md)).
 >
 > **Changed 2026-12-18** (the owner, voice, the night of 2026-12-18; Q-370
@@ -160,8 +160,8 @@ can do is reachable **without it**, through `atomos` with a settings file, so
 that a pipeline can do the same work ([the live image](the-live-image.md)).
 
 The hostname is one of the things it always asks for, and there is deliberately
-no option to take it from DHCP: only a PXE-booted machine, which has no
-installer, gets its name that way.
+no option to take it from DHCP: a machine's name is part of what it is
+declared to be, never what a network hands it.
 
 **It lays a disk out in the disk's own sectors**, 512 bytes or 4096 (4Kn):
 the table counted in them and the ESP's FAT built in them, from one path
