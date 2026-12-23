@@ -163,8 +163,10 @@ an OpenSSL type on, and an end that is none.
 - §5 has thirty crates; the crate is a leaf every crate but `atomos-init`
   may reach (PID 1 stays free of OpenSSL).
 - `atomos_https::tls` is `atomos_cryptography::tls`; the fuzz target
-  `read_server_hello` reads it there, and `read_https_head` reads
-  `atomos_testd::head::read`.
+  `read_server_hello` read it there (until 2026-12-23, when the group came
+  to be OpenSSL's to name and the reader went: decision
+  [0261](0261-atomos-openssl-the-one-openssl-boundary.md)'s second
+  amendment), and `read_https_head` reads `atomos_testd::head::read`.
 - The standard's Git SHA-1, which `atomos-revision` read from atomos's own
   repository at build time, was EX-7's (a read of what was written), not
   EX-9's (SHA-256 where a format fixes it). Since decision 0068's
