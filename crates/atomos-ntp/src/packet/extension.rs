@@ -9,7 +9,7 @@
 //! authenticator that seals what comes before it and carries the fields
 //! only the two ends may read.
 
-use atomos_cryptography::nts::Key;
+use atomos_cryptography::nts::{Key, TAG};
 
 use super::Error;
 
@@ -24,6 +24,12 @@ const AUTHENTICATOR: u16 = 0x0404;
 
 /// How long a field's header is: its type and its length, two bytes each.
 const HEADER: usize = 4;
+
+/// How long the nonce of an authenticator written here is, as its value
+/// says it: 16 bytes, RFC 8915 section 5.6's least for AES-SIV.
+const NONCE_LENGTH: u16 = 16;
+/// The same, as a length.
+const NONCE: usize = NONCE_LENGTH as usize;
 
 /// The shortest field RFC 7822 allows before an authenticator, and the
 /// shortest of the last field of a packet without one: 16 and 28 bytes
@@ -72,13 +78,23 @@ impl ExtensionField {
     /// a multiple of four bytes and at least `shortest` bytes in all.
     fn write(&self, out: &mut Vec<u8>, shortest: usize) -> Result<(), Error> {
         let (type_id, value) = self.parts();
-        let length = (HEADER + value.len()).max(shortest).next_multiple_of(4);
+        let length = written(value.len(), shortest);
         let written = u16::try_from(length).map_err(|_| Error::Oversized { length })?;
         out.extend_from_slice(&type_id.to_be_bytes());
         out.extend_from_slice(&written.to_be_bytes());
         out.extend_from_slice(&value);
         out.resize(out.len() + length - HEADER - value.len(), 0);
         Ok(())
+    }
+
+    /// How long its value is, without the padding the wire adds.
+    fn value_length(&self) -> usize {
+        match self {
+            Self::UniqueIdentifier(value) | Self::Cookie(value) | Self::Unknown { value, .. } => {
+                value.len()
+            }
+            Self::CookiePlaceholder { length } => usize::from(*length),
+        }
     }
 
     /// The field a raw one is: a placeholder holds zeros alone.
@@ -130,10 +146,10 @@ impl Fields {
             for field in &self.encrypted {
                 field.write(&mut plaintext, 0)?;
             }
-            let nonce = atomos_cryptography::random::public_array::<16>()?;
+            let nonce = atomos_cryptography::random::public_array::<NONCE>()?;
             let sealed = key.seal(&nonce, out, &plaintext)?;
             let mut value = Vec::new();
-            value.extend_from_slice(&16u16.to_be_bytes());
+            value.extend_from_slice(&NONCE_LENGTH.to_be_bytes());
             let sealed_length = u16::try_from(sealed.len()).map_err(|_| Error::Oversized {
                 length: sealed.len(),
             })?;
@@ -159,6 +175,22 @@ impl Fields {
             )?;
         }
         Ok(())
+    }
+
+    /// How long the fields are on the wire where `authenticated` precede an
+    /// authenticator whose secret fields take `secret` bytes as written
+    /// inside it -- each [`written`] with no least length --, and nothing
+    /// follows it: what [`Fields::write`] writes of them, counted without
+    /// sealing anything.
+    pub(super) fn sealed_length(authenticated: &[ExtensionField], secret: usize) -> usize {
+        let before: usize = authenticated
+            .iter()
+            .map(|field| written(field.value_length(), SHORTEST))
+            .sum();
+        // The authenticator's value: the two lengths, the nonce, and the
+        // tag before the ciphertext, which is as long as the plaintext.
+        let value = (4 + NONCE + TAG + secret).next_multiple_of(4);
+        before + written(value, 0)
     }
 
     /// The fields of `packet` after its header of `header` bytes, the
@@ -194,6 +226,13 @@ impl Fields {
         }
         Ok((fields, authentic))
     }
+}
+
+/// How many bytes a field of a value `value` bytes long takes on the wire:
+/// its header and the value, padded with zeros to a multiple of four bytes
+/// and to at least `shortest` in all (RFC 7822 section 7.5.1.4).
+pub(super) fn written(value: usize, shortest: usize) -> usize {
+    (HEADER + value).max(shortest).next_multiple_of(4)
 }
 
 /// The fields an authenticator carries, opened with `key` over
@@ -259,7 +298,7 @@ impl<'a> Raw<'a> {
 mod tests {
     use atomos_cryptography::nts::{Algorithm, Key};
 
-    use super::{AUTHENTICATOR, ExtensionField, Fields};
+    use super::{AUTHENTICATOR, ExtensionField, Fields, written};
     use crate::packet::Error;
 
     fn key() -> Key {
@@ -313,6 +352,32 @@ mod tests {
         let (read, authentic) = Fields::read(&packet, 48, Some(&key())).expect("read");
         assert!(authentic);
         assert_eq!(read, fields);
+    }
+
+    #[test]
+    fn the_length_counted_without_sealing_is_the_length_written() {
+        // The oracle is the writer: every kind of field, each padded.
+        let authenticated = vec![
+            ExtensionField::UniqueIdentifier(vec![9; 32]),
+            ExtensionField::Cookie(vec![1; 5]),
+            ExtensionField::CookiePlaceholder { length: 3 },
+            ExtensionField::Unknown {
+                type_id: 0x1234,
+                value: vec![0; 7],
+            },
+        ];
+        let fields = Fields {
+            authenticated: authenticated.clone(),
+            encrypted: vec![
+                ExtensionField::Cookie(vec![5; 13]),
+                ExtensionField::Cookie(vec![6; 104]),
+            ],
+            ..Fields::default()
+        };
+        let mut out = Vec::new();
+        fields.write(&mut out, Some(&key())).expect("written");
+        let secret = written(13, 0) + written(104, 0);
+        assert_eq!(Fields::sealed_length(&authenticated, secret), out.len());
     }
 
     #[test]

@@ -480,12 +480,12 @@ fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
 }
 
 #[test]
-fn the_world_s_clock_is_trusted_by_either_keeper_of_the_clock_in_a_test_alone() {
+fn the_world_s_clock_is_trusted_by_the_time_service_in_a_test_alone() {
     // Q-150, decision 0207: where the world serves a clock, the time
-    // service is told its authority by a drop-in over its unit, beside the
-    // machine's own -- the file the image ships the same, tested or not --
-    // and chrony, on a machine that serves time, in its own directory; a
-    // world with no clock tells the time service nothing.
+    // service -- every machine's keeper of its clock, one that serves time
+    // as well -- is told its authority by a drop-in over its unit, beside
+    // the machine's own, the file the image ships the same, tested or not;
+    // a world with no clock tells the time service nothing.
     let image = bootable(CAPABLE);
     let layer = |world: &str| {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
@@ -505,8 +505,6 @@ fn the_world_s_clock_is_trusted_by_either_keeper_of_the_clock_in_a_test_alone() 
         "the authority the world's clock is certified by",
         "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
         "usr/lib/atomos/test-world/authority.pem",
-        "etc/chrony/conf.d/90-atomos-test-world.conf",
-        "ntstrustedcerts /etc/chrony/atomos-test-world.pem\n",
     ] {
         assert!(clocked.contains(said), "{said}");
     }

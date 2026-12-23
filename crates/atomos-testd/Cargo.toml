@@ -50,6 +50,11 @@ atomos-journal = { workspace = true }
 # read by the one reader the configuration is checked with (decision 0288).
 atomos-jsonpath = { workspace = true }
 atomos-mounts = { workspace = true }
+# NTS's key exchange records and NTP's packets, which the daemon's own
+# client composes to ask a clock of the machine's as a device does
+# (`nts-time`), apart from the time service's synchroniser: adopted from
+# ntp-proto (decision 0153).
+atomos-ntp = { workspace = true }
 # A process of the machine's own placed in the unit that holds it by the one
 # reader of its control group, by its pidfd (decision 0216 amended
 # 2026-12-22): `bpf-unheld`, that no process of atomos's units holds a right
@@ -67,7 +72,10 @@ atomos-secret = { workspace = true }
 # and `SIGCONT` (`xdp-verdicts`), which the standard library cannot send;
 # the DHCP server a breaker runs, bound to its network's card
 # (`SO_BINDTODEVICE`) and sending to the broadcast address; and the kernel's
-# PPP a QEMU test has it drive (`attach-ppp`, roadmap M21.7).
+# PPP a QEMU test has it drive (`attach-ppp`, roadmap M21.7);
+# and the prober's clock kept to the true one (decision 0132): the
+# hypervisor's PTP clock read (`PTP_SYS_OFFSET`), the wall clock set
+# (`clock_settime(2)`) and marked synchronised (`clock_adjtime(2)`).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The world file the prober is handed and the line the claims are written
@@ -75,6 +83,11 @@ atomos-syscall-process = { workspace = true }
 # definition with the build that writes them; and the slice the test's own
 # units run in, which the build places them in (§5d rule 28).
 atomos-test-world = { workspace = true }
+# The record the world's time servers -- `atomos-time serve` itself --
+# answer from, written in the time service's own format (decision 0132):
+# its one definition, a leaf, as a program's library is no other
+# program's dependency (§5d rule 4).
+atomos-time-record = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
@@ -113,6 +126,13 @@ atomos-reflect = { workspace = true }
 # Debian's programs the oracles ask, laid over the machine's (decision 0077),
 # and a server an oracle starts, on a port proven its own.
 atomos-testkit = { workspace = true }
+# The oracle of the daemon's own NTS client (src/nts.rs): the time
+# service's server itself, `atomos-time serve`'s function handed its
+# sockets and key directly -- the program takes both from systemd alone
+# (`LISTEN_FDS`, `$CREDENTIALS_DIRECTORY`), which no test can stand for
+# without being a service manager. A development dependency alone: the
+# daemon links nothing of it.
+atomos-time = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

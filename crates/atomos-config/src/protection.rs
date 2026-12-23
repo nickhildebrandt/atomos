@@ -228,14 +228,14 @@ impl Layer {
                 "dns:refuses_forgeries",
                 "dns:refuses_rebinding",
             ],
-            // chrony's own refusal of a source without NTS where it keeps
-            // the clock; where the time service does, which speaks NTS
-            // alone, that nothing else can set it (decision 0207).
+            // The time service speaks NTS alone: that nothing else can set
+            // the clock (decision 0207), and where it serves, the clock it
+            // serves over NTS.
             Self::Nts => &[
-                "time:authenticated",
                 "time:steerer_alone",
                 "time:nts",
                 "time:nts_given",
+                "time:nts_served",
             ],
             Self::Ids | Self::MandatoryAccessControl => &[],
         }
