@@ -43,7 +43,7 @@ fn a_service_that_answers_on_the_network_is_handed_sockets_open_to_its_networks_
         description: "A thing that answers 100%".to_owned(),
         ..answering_on_two_networks()
     };
-    systemd::install(&mut rootfs, &service).expect("installed");
+    systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service).expect("installed");
     let socket = read(&rootfs, "/etc/systemd/system/thing.socket");
     assert!(
         socket.ends_with(
@@ -120,7 +120,7 @@ fn sockets_on_the_network_a_unit_cannot_say_as_given_are_refused() {
             "\"192.168.10.1\" is not a network its sockets take packets from",
         ),
     ] {
-        let refused = systemd::install(&mut Rootfs::new(), &service)
+        let refused = systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &service)
             .expect_err("refused")
             .to_string();
         assert!(refused.contains(said), "{said:?}: {refused}");

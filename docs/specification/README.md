@@ -1241,6 +1241,7 @@ at the rates that measurement assumes.
 | crates/atomos-modulekit/src/migration/ | critical | M16.1; REQ-MIGRATIONS-2; REQ-MIGRATIONS-3; REQ-MIGRATIONS-4; REQ-MIGRATIONS-5; REQ-MIGRATIONS-9; REQ-MIGRATIONS-13; REQ-MIGRATIONS-14; REQ-MIGRATIONS-19 | what a module declares of the state it keeps and the rules over every declaration of a build; a migration admitted that its rules refuse loses or corrupts that state |
 | crates/atomos-modulekit/src/module.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | what a module is and what the engine may ask of it |
 | crates/atomos-modulekit/src/packages.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); Q-084 | what the extractor hands the package module, each package held to the verified index's SHA-256; a fault installs an unverified package |
+| crates/atomos-modulekit/src/preset.rs | critical | Q-398 | systemd's presets read as systemd reads them, and the links `systemctl preset` makes of them; a wrong verdict leaves a package's own unit enabled, its service running unhardened |
 | crates/atomos-modulekit/src/registry.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | the set of modules a build may use, in order |
 | crates/atomos-modulekit/src/rootfs.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); CONTRIBUTING §12b; REQ-PERM-41; REQ-PERM-153 | the image's tree as data with each path's mode, owner and attributes; a lost owner or mode ships a file with rights it should not have |
 | crates/atomos-modulekit/src/sandbox.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | a module's view of the sandbox; what a sandbox is belongs to the engine |
@@ -1284,7 +1285,6 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/networkmanager.rs | major | [0032](../decisions/0032-networkmanager-asks-the-keyring.md); [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | the network backend's package, service and settings |
 | crates/atomos-modules/src/networks.rs | major | CONTRIBUTING §5b | what the machine serves on each network |
 | crates/atomos-modules/src/nss.rs | major | Q-232 | systemd's made-up accounts found by name |
-| crates/atomos-modules/src/package_units.rs | critical | Q-398 | takes back every unit a maintainer script enabled; a unit left enabled runs a package's service unhardened |
 | crates/atomos-modules/src/packages.rs | major | CONTRIBUTING §5b | the list of packages a system needs |
 | crates/atomos-modules/src/reflect.rs | major | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) | the reflector's unit and its table on a machine; a fault leaves announcements unreflected, visibly |
 | crates/atomos-modules/src/services.rs | major | M3.22; Q-314 | an operator's native service written through the unit module's hardening |
@@ -1295,6 +1295,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/systemd/ | critical | CONTRIBUTING §5a; CONTRIBUTING §12; [0065](../decisions/0065-the-signed-pcr-policy.md) | the one writer of every unit and drop-in with its hardening, escaping and TPM sealing; a word escaped wrong or a baseline missed runs a service as it must not |
 | crates/atomos-modules/src/systemd/drop_ins.rs | critical | REQ-UPDATE-57; REQ-UPDATE-58; REQ-UPDATE-59; REQ-UPDATE-60 | a check made a requirement of `boot-complete.target`, ordered before it and falling back |
 | crates/atomos-modules/src/systemd/mod.rs | critical | REQ-PERM-16; REQ-PERM-17; REQ-PERM-20; REQ-PERM-21; REQ-PERM-22; REQ-PERM-23; REQ-PERM-24; REQ-PERM-52; REQ-PERM-53 | the one writer of units: the user, root's cases, capabilities and devices of every service |
+| crates/atomos-modules/src/systemd/presets.rs | critical | Q-398 | the image's preset: every unit atomos starts decided once under the module that asked, every other disabled; a unit left enabled runs a package's service unhardened |
 | crates/atomos-modules/src/systemd/sealing.rs | critical | REQ-BOOT-121 | the barrier on `systemd-pcrphase-sysinit.service` |
 | crates/atomos-modules/src/systemd/targets.rs | critical | REQ-BOOT-99 | the one writer of the target's directives |
 | crates/atomos-modules/src/systemfile.rs | critical | CONTRIBUTING §5a; CONTRIBUTING §12b; REQ-PERM-38 | the one place a file in /etc is written, with its owner and mode; a fault ships a configuration file with wrong rights |

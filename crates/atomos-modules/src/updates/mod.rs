@@ -43,10 +43,10 @@
 //!   version whose three tries all end before that is sorted last, and the
 //!   machine starts the one before (`updates:blessed`).
 //!
-//! What a package's script enabled and this module does not want stays
-//! taken back (Q-398): `systemd-boot-update.service` above all, which would
-//! put the package's unsigned systemd-boot onto an ESP whose loader the
-//! build signed.
+//! What a package's script enabled and this module does not want, the
+//! image's preset disables (Q-398): `systemd-boot-update.service` above all,
+//! which would put the package's unsigned systemd-boot onto an ESP whose
+//! loader the build signed.
 //!
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 //! [decision 0067]: ../../../docs/decisions/0067-atomos-writes-its-own-updates.md
@@ -202,7 +202,9 @@ impl Module for Updates {
         // What the step declared it installs: the updater's libraries
         // beside systemd-boot where the machine takes updates.
         apt::install(build, &Request::declared(step)?)?;
-        systemd::boot_critical(build.image, CHECK, Failed::declared(step)?)?;
+        // Decided here, as its unit asks: required by `boot-complete.target`.
+        systemd::presets::enable(build.image, ID, CHECK)?;
+        systemd::boot_critical(build.image, ID, CHECK, Failed::declared(step)?)?;
         let (Some(settings), Some(administrators), Some(brake)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
@@ -309,12 +311,12 @@ fn units_step(config: &Config, published: &Published) -> Step {
 fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(), Error> {
     let settable = step.inputs.get(SETTABLE).map(String::as_str) == Some("settable");
     for service in units::services(pushed, settable) {
-        systemd::install(build.image, &service)?;
+        systemd::install(build.image, ID, &service)?;
     }
-    systemd::deadline(build.image, &units::fallback_deadline())?;
+    systemd::deadline(build.image, ID, &units::fallback_deadline())?;
     // Its first verdict stands: a version below the minimum stays below it,
     // and a restart would wait for the clock again, past any start limit.
-    systemd::boot_verdict(build.image, FLOOR, Failed::declared(step)?)?;
+    systemd::boot_verdict(build.image, ID, FLOOR, Failed::declared(step)?)?;
     systemd::carried(
         build.image,
         &Carried {

@@ -58,7 +58,10 @@
 //! is at -- a package nobody asked for, a file never copied in -- is a service
 //! that fails every time it is started, said by nothing until the machine
 //! boots. A module writes its unit before every package is in, and a `files:`
-//! copy may bring the program after it; here everything is in.
+//! copy may bring the program after it; here everything is in. The same of a
+//! package's service the image enables -- by its preset, a link written for
+//! this machine naming it: a program dpkg did not unpack, or one the package
+//! tooling went with (Q-402), is not there either.
 //!
 //! **An owner the image does not define** (M15.6). Every file belongs to root
 //! or to an account and a group `/etc/passwd` and `/etc/group` define: an id
@@ -891,11 +894,15 @@ fn no_unit_in_a_packaged_ones_place(image: &Rootfs) -> Result<(), Carries> {
     Ok(())
 }
 
-/// The sixth rule: every service written for this machine, and every
-/// drop-in over one, starts programs the image has -- found through every
-/// link on the way, as the kernel finds them, a file that may be run.
+/// The sixth rule: every service written for this machine, every drop-in
+/// over one, and every service a package shipped that the image enables --
+/// a link written for this machine names it, or the timer, socket or path
+/// unit that starts it, as the image's preset made it -- starts programs
+/// the image has: found through every link on the way, as
+/// the kernel finds them, a file that may be run.
 fn every_service_starts_what_the_image_has(image: &Rootfs) -> Result<(), Carries> {
     let entries = image.entries();
+    let mut enabled = std::collections::BTreeSet::new();
     for (path, entry) in entries {
         let Some(name) = path.strip_prefix(WRITTEN) else {
             continue;
@@ -910,36 +917,105 @@ fn every_service_starts_what_the_image_has(image: &Rootfs) -> Result<(), Carries
                         .is_some_and(|extension| extension == "conf")
             }
         };
-        let Content::File(contents) = &entry.content else {
-            continue;
-        };
-        if !a_service {
-            continue;
+        match &entry.content {
+            Content::File(contents) if a_service => {
+                starts_what_the_image_has(entries, path, contents)?;
+            }
+            Content::Symlink(target) => enabled.extend(started_by_link(entries, target)),
+            _ => {}
         }
-        let text = String::from_utf8_lossy(contents);
-        // A line only the machine decides is not this rule's to judge.
-        let (started, _) = crate::edges::started(entries, path, &text);
-        for crate::edges::Started { program, found, .. } in started {
-            let why = match found.and_then(|at| crate::deliver::followed(entries, &at)) {
-                // By its name, where every file of it is one no one may run.
-                None if !program.contains('/')
-                    && !crate::edges::files(entries, &program, crate::units::SEARCHED)
-                        .is_empty() =>
-                {
-                    "which is not executable"
-                }
-                None => "which the image does not have",
-                Some((at, ..)) if entries.get(&at).is_some_and(|it| it.mode & 0o111 == 0) => {
-                    "which is not executable"
-                }
-                Some(_) => continue,
+    }
+    for path in &enabled {
+        if let Some(Content::File(contents)) = entries.get(path).map(|entry| &entry.content) {
+            starts_what_the_image_has(entries, path, contents)?;
+        }
+    }
+    Ok(())
+}
+
+/// The package's service a link written for this machine starts, as the
+/// image keys its file: the service it points at, or the one the timer,
+/// socket or path unit it points at starts -- its `Unit=`, or the service
+/// of its own name (`<name>@.service` for a socket that accepts). None for
+/// a mask, or a service of this machine's own, which is asked as a file.
+fn started_by_link(
+    entries: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    target: &str,
+) -> Option<String> {
+    let name = target.rsplit('/').next()?;
+    let file = if target.starts_with('/') {
+        target.trim_start_matches('/').to_owned()
+    } else {
+        format!("{WRITTEN}{name}")
+    };
+    let (stem, kind) = name.rsplit_once('.')?;
+    let service = match kind {
+        "service" if file.starts_with(SHIPPED) => name.to_owned(),
+        "timer" | "socket" | "path" => {
+            let Some(Content::File(contents)) = entries.get(&file).map(|entry| &entry.content)
+            else {
+                return None;
             };
-            return Err(Carries::Unstartable {
-                unit: format!("/{path}"),
-                program,
-                why,
-            });
+            let text = String::from_utf8_lossy(contents);
+            let said = |key: &str| {
+                text.lines()
+                    .filter_map(|line| line.trim().strip_prefix(key))
+                    .next_back()
+                    .map(str::trim)
+                    .map(str::to_owned)
+            };
+            // What it starts: a socket's `Service=`, a timer's or a path
+            // unit's `Unit=` (systemd.socket(5), systemd.timer(5),
+            // systemd.path(5)), or the unit of its own name.
+            said(if kind == "socket" {
+                "Service="
+            } else {
+                "Unit="
+            })
+            .unwrap_or_else(|| {
+                if kind == "socket"
+                    && said("Accept=").is_some_and(|value| crate::units::yes(&value))
+                {
+                    format!("{stem}@.service")
+                } else {
+                    format!("{stem}.service")
+                }
+            })
         }
+        _ => return None,
+    };
+    Some(format!("{SHIPPED}{service}"))
+}
+
+/// That each program the unit or drop-in at `path`, of `contents`, starts is
+/// in the image, and may be run.
+fn starts_what_the_image_has(
+    entries: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    path: &str,
+    contents: &[u8],
+) -> Result<(), Carries> {
+    let text = String::from_utf8_lossy(contents);
+    // A line only the machine decides is not this rule's to judge.
+    let (started, _) = crate::edges::started(entries, path, &text);
+    for crate::edges::Started { program, found, .. } in started {
+        let why = match found.and_then(|at| crate::deliver::followed(entries, &at)) {
+            // By its name, where every file of it is one no one may run.
+            None if !program.contains('/')
+                && !crate::edges::files(entries, &program, crate::units::SEARCHED).is_empty() =>
+            {
+                "which is not executable"
+            }
+            None => "which the image does not have",
+            Some((at, ..)) if entries.get(&at).is_some_and(|it| it.mode & 0o111 == 0) => {
+                "which is not executable"
+            }
+            Some(_) => continue,
+        };
+        return Err(Carries::Unstartable {
+            unit: format!("/{path}"),
+            program,
+            why,
+        });
     }
     Ok(())
 }

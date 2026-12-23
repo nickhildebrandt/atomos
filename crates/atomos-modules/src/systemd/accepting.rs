@@ -316,7 +316,7 @@ mod tests {
             (accepting(at_a_path()), "StandardOutput=journal\n"),
         ] {
             let mut rootfs = Rootfs::new();
-            install(&mut rootfs, &service).expect("installed");
+            install(&mut rootfs, crate::systemd::ID, &service).expect("installed");
             assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
             let unit = body(&rootfs, "/etc/systemd/system/thing@.service");
             assert!(unit.contains("\nStandardInput=socket\n"), "{unit}");
@@ -338,6 +338,7 @@ mod tests {
                     Place::path("/etc/systemd/system/thing@.service"),
                     Place::path("/etc/systemd/system/thing.socket"),
                     Place::path("/etc/systemd/system/sockets.target.wants/thing.socket"),
+                    Place::path(crate::systemd::presets::PRESET),
                 ]
             );
         }
@@ -382,7 +383,7 @@ mod tests {
             (wanted, "no target can want it"),
         ] {
             let mut rootfs = Rootfs::new();
-            let said = install(&mut rootfs, &service)
+            let said = install(&mut rootfs, crate::systemd::ID, &service)
                 .expect_err("refused")
                 .to_string();
             assert!(
@@ -405,7 +406,7 @@ mod tests {
             ..accepting(at_a_port())
         };
         let mut rootfs = Rootfs::new();
-        install(&mut rootfs, &service).expect("installed");
+        install(&mut rootfs, crate::systemd::ID, &service).expect("installed");
         let unit = body(&rootfs, "/etc/systemd/system/thing@.service");
         assert_eq!(unit.matches("StandardError=").count(), 1, "{unit}");
         assert!(unit.contains("StandardError=journal+console\n"), "{unit}");

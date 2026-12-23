@@ -940,3 +940,91 @@ fn a_step_whose_packages_are_all_installed_asks_dpkg_that_none_is_half_installed
         [vec!["/usr/bin/dpkg".to_owned(), "--audit".to_owned()]]
     );
 }
+
+#[test]
+fn a_unit_an_essential_package_enables_is_decided_by_the_preset_as_any_other() {
+    // The root's essential packages are laid as files first, and dpkg then
+    // installs them over the same bytes: their units are among what the
+    // run ships all the same, and the preset applied to them. dpkg's own
+    // timer, which its script enables, does not start; the root's line
+    // keeps its own.
+    use atomos_modulekit::build::Build;
+
+    const UNITS: [(&str, &str); 2] = [
+        ("dpkg-db-backup.timer", "timers.target"),
+        ("fstrim.timer", "timers.target"),
+    ];
+
+    struct Essential;
+    impl Packages for Essential {
+        fn root(&self) -> Result<Root, Refusal> {
+            Chooses.root()
+        }
+        fn resolve(&self, image: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
+            Chooses.resolve(image, names)
+        }
+        fn extract(&self, image: &mut Rootfs, _: &[Chosen]) -> Result<Vec<String>, Refusal> {
+            let mut laid = Vec::new();
+            for (unit, target) in UNITS {
+                let path = format!("usr/lib/systemd/system/{unit}");
+                image
+                    .write(
+                        &format!("/{path}"),
+                        format!("[Timer]\nOnCalendar=daily\n\n[Install]\nWantedBy={target}\n")
+                            .as_bytes(),
+                        0o644,
+                    )
+                    .expect("laid");
+                laid.push(path);
+            }
+            Ok(laid)
+        }
+    }
+    impl Sandbox for Essential {
+        fn packages(&self) -> Option<&dyn Packages> {
+            Some(self)
+        }
+        fn run(
+            &self,
+            image: &mut Rootfs,
+            _: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            // dpkg lists the files as the package's, and the scripts enable
+            // both timers.
+            let listed = UNITS.iter().fold(String::new(), |mut listed, (unit, _)| {
+                listed.push_str("/usr/lib/systemd/system/");
+                listed.push_str(unit);
+                listed.push('\n');
+                listed
+            });
+            image
+                .write(
+                    "/var/lib/dpkg/info/base-files.list",
+                    listed.as_bytes(),
+                    0o644,
+                )
+                .expect("listed");
+            for (unit, target) in UNITS {
+                image
+                    .link(
+                        &format!("/etc/systemd/system/{target}.wants/{unit}"),
+                        &format!("/usr/lib/systemd/system/{unit}"),
+                    )
+                    .expect("enabled");
+            }
+            Ok(())
+        }
+    }
+
+    let mut image = Rootfs::new();
+    atomos_modules::apt::lay(&mut Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &Essential,
+        written: &atomos_modulekit::written::Written::default(),
+    })
+    .expect("laid");
+    assert!(!image.exists("/etc/systemd/system/timers.target.wants/dpkg-db-backup.timer"));
+    assert!(image.exists("/etc/systemd/system/timers.target.wants/fstrim.timer"));
+}

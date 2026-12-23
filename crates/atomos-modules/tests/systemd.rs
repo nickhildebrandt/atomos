@@ -24,6 +24,9 @@ use atomos_scand::found::{Group, Prefix};
 
 use common::units::{PACKAGED_KEYGEN, directives, plain, unit_of};
 
+/// The module the units here are enabled for, as the unit builder's own.
+const BUILDER: &str = atomos_modules::systemd::ID;
+
 /// A recovery as a network's Kea has one.
 const RECOVERY: Recovery = Recovery {
     first: "1s",
@@ -399,6 +402,7 @@ fn what_runs_once_it_is_up_runs_in_order_after_its_program() {
     // where a program's argument ends, is refused.
     let refused = systemd::install(
         &mut Rootfs::new(),
+        BUILDER,
         &Service {
             start_after: vec![vec!["/usr/bin/true".to_owned(), "\0".to_owned()]],
             ..plain()
@@ -464,8 +468,12 @@ fn a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link() {
     // be running a program on a build path, and there is no machine to run it
     // on anyway.
     let mut rootfs = Rootfs::new();
-    systemd::install(&mut rootfs, &plain().wanted_by("multi-user.target"))
-        .expect("a writable tree");
+    systemd::install(
+        &mut rootfs,
+        BUILDER,
+        &plain().wanted_by("multi-user.target"),
+    )
+    .expect("a writable tree");
 
     let unit = rootfs
         .read("/etc/systemd/system/thing.service")
@@ -492,8 +500,8 @@ fn installing_twice_ends_in_the_same_state() {
     // resolve would refuse.
     let mut rootfs = Rootfs::new();
     let service = plain().wanted_by("multi-user.target");
-    systemd::install(&mut rootfs, &service).expect("first");
-    systemd::install(&mut rootfs, &service).expect("second");
+    systemd::install(&mut rootfs, BUILDER, &service).expect("first");
+    systemd::install(&mut rootfs, BUILDER, &service).expect("second");
 
     assert!(matches!(
         rootfs
@@ -567,7 +575,8 @@ fn a_unit_that_cannot_be_written_says_which_unit() {
         .link("/etc/systemd", "../run/systemd")
         .expect("a link");
 
-    let error = systemd::install(&mut blocked, &plain()).expect_err("nothing can be written");
+    let error =
+        systemd::install(&mut blocked, BUILDER, &plain()).expect_err("nothing can be written");
     assert!(
         error.to_string().contains("thing.service"),
         "{}",
@@ -603,6 +612,7 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
     let said = |error: atomos_modulekit::module::Error| error.to_string();
     let error = systemd::install(
         &mut blocked(),
+        BUILDER,
         &Service {
             wanted_by: vec!["multi-user.target".to_owned()],
             ..plain()
@@ -613,14 +623,28 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
         said(error).contains("enabling thing.service for multi-user.target"),
         "the service"
     );
-    let error = systemd::mount(&mut blocked(), &mount_at("/srv")).expect_err("not enabled");
+    let error =
+        systemd::mount(&mut blocked(), BUILDER, &mount_at("/srv")).expect_err("not enabled");
     assert!(said(error).contains("enabling srv.mount"), "the mount");
-    let error = systemd::timer(&mut blocked(), &monthly()).expect_err("not enabled");
+    let error = systemd::timer(&mut blocked(), BUILDER, &monthly()).expect_err("not enabled");
     assert!(said(error).contains("enabling thing.timer"), "the timer");
-    let error = systemd::enable(&mut blocked(), "ssh.service", "multi-user.target")
-        .expect_err("not enabled");
+    // A package's unit, enabled by the image's preset as its own [Install]
+    // section asks.
+    let mut shipped = blocked();
+    shipped
+        .write(
+            "/usr/lib/systemd/system/ssh.service",
+            b"[Install]\nWantedBy=multi-user.target\n",
+            0o644,
+        )
+        .expect("the package's unit");
+    let error =
+        systemd::presets::enable(&mut shipped, "ssh", "ssh.service").expect_err("not enabled");
     assert!(
-        said(error).contains("enabling ssh.service for multi-user.target"),
+        said(error).contains(
+            "linking /etc/systemd/system/multi-user.target.wants/ssh.service to \
+             /usr/lib/systemd/system/ssh.service, as the presets enable ssh.service"
+        ),
         "a package's unit"
     );
 }
@@ -768,32 +792,6 @@ fn the_same_devices_asked_for_twice_are_one_grant() {
         ..plain_service()
     });
     assert_eq!(once, twice);
-}
-
-#[test]
-fn a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_error() {
-    // The other half of enabling, and it exists because Debian's presets enable
-    // a great deal that a machine built rather than administered has no use for
-    // — a daily `apt` upgrade above all.
-    let mut image =
-        Rootfs::seeded(std::collections::BTreeMap::new()).expect("a tree the image can hold");
-
-    assert!(
-        !systemd::disable(&mut image, "apt-daily.timer", "timers.target").expect("nothing to do"),
-        "a unit nothing enabled is not an error to disable"
-    );
-
-    systemd::enable(&mut image, "apt-daily.timer", "timers.target").expect("enabled");
-    assert!(image.exists("/etc/systemd/system/timers.target.wants/apt-daily.timer"));
-
-    assert!(
-        systemd::disable(&mut image, "apt-daily.timer", "timers.target").expect("disabled"),
-        "it says it undid something, which is worth a word in a build log"
-    );
-    assert!(
-        !image.exists("/etc/systemd/system/timers.target.wants/apt-daily.timer"),
-        "what `systemctl disable` does is remove the link, and so does this"
-    );
 }
 
 // --- what systemd reads back (§7) ----------------------------------------
@@ -1031,12 +1029,19 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
         (time("1w"), "\"1w\" is not a span"),
         (time("1 min"), "\"1 min\" is not a span"),
     ] {
-        let mut rootfs = Rootfs::new();
-        let error = systemd::install(&mut rootfs, &service).expect_err("it cannot be said");
-        let said = error.to_string();
-        assert!(said.contains("thing") && said.contains(named), "{said}");
-        assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
+        refused_as_unsayable(&service, named);
     }
+}
+
+/// That `service` is refused, saying its name and `named`, and nothing of it
+/// is written.
+fn refused_as_unsayable(service: &Service, named: &str) {
+    let mut rootfs = Rootfs::new();
+    let said = systemd::install(&mut rootfs, BUILDER, service)
+        .expect_err("it cannot be said")
+        .to_string();
+    assert!(said.contains("thing") && said.contains(named), "{said}");
+    assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
 }
 
 #[test]
@@ -1052,7 +1057,7 @@ fn a_ceiling_on_open_files_that_raises_nothing_is_refused() {
             ..plain()
         };
         let mut rootfs = Rootfs::new();
-        let said = systemd::install(&mut rootfs, &service)
+        let said = systemd::install(&mut rootfs, BUILDER, &service)
             .expect_err("it raises nothing")
             .to_string();
         assert!(
@@ -1071,7 +1076,7 @@ fn a_ceiling_on_open_files_that_raises_nothing_is_refused() {
         },
         ..plain()
     };
-    systemd::install(&mut rootfs, &service).expect("it raises the ceiling");
+    systemd::install(&mut rootfs, BUILDER, &service).expect("it raises the ceiling");
     assert!(unit_of(&service).contains("\nLimitNOFILE=1025\n"));
 }
 
@@ -1974,6 +1979,7 @@ fn kept_in_memory() -> String {
     let mut rootfs = Rootfs::new();
     systemd::in_memory(
         &mut rootfs,
+        BUILDER,
         "/var/lib/atomos-kiosk",
         10,
         "What the kiosk keeps, in memory of its own",
@@ -2028,7 +2034,7 @@ fn a_directory_in_memory_that_cannot_be_said_is_refused() {
         ),
     ] {
         let mut rootfs = Rootfs::new();
-        let said = systemd::in_memory(&mut rootfs, path, share, because)
+        let said = systemd::in_memory(&mut rootfs, BUILDER, path, share, because)
             .expect_err(named)
             .to_string();
         assert!(
@@ -2104,7 +2110,7 @@ fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
         .expect("a directory of the test's own");
     let directory = temporary.path();
     let mut rootfs = Rootfs::new();
-    systemd::mount(&mut rootfs, &mount_at("/srv"))
+    systemd::mount(&mut rootfs, BUILDER, &mount_at("/srv"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let device = "dev-disk-by\\x2dlabel-system.device";
     let drop_ins = directory.join(format!("{device}.d"));
@@ -2199,6 +2205,7 @@ fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
     let mount = "var-lib-kea.mount";
     systemd::dataset(
         &mut rootfs,
+        BUILDER,
         &systemd::Dataset {
             name: "data/atomos-kea".to_owned(),
             path: "/var/lib/kea".to_owned(),
@@ -2377,7 +2384,7 @@ fn a_mount_is_named_as_systemd_names_its_path_and_where_matches_it() {
     ] {
         assert_eq!(escaped_path(path), name, "{path}");
         let mut rootfs = Rootfs::new();
-        systemd::mount(&mut rootfs, &mount_at(path))
+        systemd::mount(&mut rootfs, BUILDER, &mount_at(path))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let unit = String::from_utf8(
             rootfs
@@ -2396,6 +2403,7 @@ fn a_filesystem_of_no_named_type_is_left_to_the_kernel_to_find_out() {
     let mut rootfs = Rootfs::new();
     systemd::mount(
         &mut rootfs,
+        BUILDER,
         &Mount {
             what: "/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b".to_owned(),
             path: "/srv/cache".to_owned(),
@@ -2446,7 +2454,7 @@ fn a_mount_that_cannot_be_said_is_refused_and_nothing_is_written() {
         (with_options(&[""]), "is not one mount option"),
     ] {
         let mut rootfs = Rootfs::new();
-        let said = systemd::mount(&mut rootfs, &mount)
+        let said = systemd::mount(&mut rootfs, BUILDER, &mount)
             .expect_err(why)
             .to_string();
         assert!(said.contains(why), "{said}");
@@ -2472,7 +2480,7 @@ fn a_mount_that_cannot_be_written_says_which() {
                 .write(taken, b"in the way", 0o644)
                 .expect("a file in the way");
         }
-        let said = systemd::mount(&mut rootfs, &mount_at("/srv"))
+        let said = systemd::mount(&mut rootfs, BUILDER, &mount_at("/srv"))
             .expect_err(taken)
             .to_string();
         assert!(said.contains("writing"), "{taken}: {said}");
@@ -2505,7 +2513,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
             continue;
         }
         let mut rootfs = Rootfs::new();
-        systemd::mount(&mut rootfs, &mount_at(path))
+        systemd::mount(&mut rootfs, BUILDER, &mount_at(path))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let file = at.join(&name);
         std::fs::write(
@@ -2532,7 +2540,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
     found.what = "/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b".to_owned();
     found.kind = String::new();
     found.options = Vec::new();
-    systemd::mount(&mut rootfs, &found)
+    systemd::mount(&mut rootfs, BUILDER, &found)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let file = at.join("srv-cache.mount");
     std::fs::write(
@@ -2569,7 +2577,7 @@ fn monthly() -> Timer<'static> {
 #[test]
 fn a_timer_starts_its_service_on_the_calendar_spread_and_persistent() {
     let mut rootfs = Rootfs::new();
-    systemd::timer(&mut rootfs, &monthly()).expect("a writable tree");
+    systemd::timer(&mut rootfs, BUILDER, &monthly()).expect("a writable tree");
     let timer = String::from_utf8(
         rootfs
             .read("/etc/systemd/system/thing.timer")
@@ -2628,7 +2636,7 @@ fn a_timer_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
         },
     ] {
         let mut rootfs = Rootfs::new();
-        let Err(error) = systemd::timer(&mut rootfs, &timer) else {
+        let Err(error) = systemd::timer(&mut rootfs, BUILDER, &timer) else {
             panic!("{timer:?} should be refused");
         };
         assert!(
@@ -2648,7 +2656,8 @@ fn a_timer_that_cannot_be_written_says_which_one() {
     blocked
         .link("/etc/systemd", "../run/systemd")
         .expect("a link");
-    let error = systemd::timer(&mut blocked, &monthly()).expect_err("nothing can be written");
+    let error =
+        systemd::timer(&mut blocked, BUILDER, &monthly()).expect_err("nothing can be written");
     assert!(
         error.to_string().contains("thing.timer"),
         "{}",
@@ -2668,7 +2677,7 @@ fn on_settings() -> Watch<'static> {
 #[test]
 fn a_path_unit_starts_its_service_while_its_request_is_there() {
     let mut rootfs = Rootfs::new();
-    systemd::watch(&mut rootfs, &on_settings()).expect("a writable tree");
+    systemd::watch(&mut rootfs, BUILDER, &on_settings()).expect("a writable tree");
     let unit = String::from_utf8(
         rootfs
             .read("/etc/systemd/system/thing.path")
@@ -2728,7 +2737,7 @@ fn a_path_unit_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
         },
     ] {
         let mut rootfs = Rootfs::new();
-        let Err(error) = systemd::watch(&mut rootfs, &watch) else {
+        let Err(error) = systemd::watch(&mut rootfs, BUILDER, &watch) else {
             panic!("{watch:?} should be refused");
         };
         assert!(
@@ -2748,7 +2757,8 @@ fn a_path_unit_that_cannot_be_written_says_which_one() {
     blocked
         .link("/etc/systemd", "../run/systemd")
         .expect("a link");
-    let error = systemd::watch(&mut blocked, &on_settings()).expect_err("nothing can be written");
+    let error =
+        systemd::watch(&mut blocked, BUILDER, &on_settings()).expect_err("nothing can be written");
     assert!(
         error.to_string().contains("thing.path"),
         "{}",
@@ -2771,8 +2781,8 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
     let mut service = Service::new("thing", "Do the thing").running(&["/usr/bin/true"]);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;
-    systemd::install(&mut rootfs, &service).expect("a writable tree");
-    systemd::timer(&mut rootfs, &monthly()).expect("a writable tree");
+    systemd::install(&mut rootfs, BUILDER, &service).expect("a writable tree");
+    systemd::timer(&mut rootfs, BUILDER, &monthly()).expect("a writable tree");
     for name in ["thing.service", "thing.timer"] {
         let unit = rootfs
             .read(&format!("/etc/systemd/system/{name}"))
@@ -2807,7 +2817,7 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
         Service::new("atomos-early-key", "Load the early key").running(&["/usr/bin/true"]);
     halting.kind = systemd::Kind::Oneshot;
     halting.failing = systemd::Failing::Halts;
-    systemd::install(&mut rootfs, &halting)
+    systemd::install(&mut rootfs, BUILDER, &halting)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unit = String::from_utf8(
         rootfs
@@ -2825,7 +2835,7 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
     // And one that does not, neither.
     let mut plain = Rootfs::new();
     let quiet = Service::new("atomos-quiet", "Do nothing").running(&["/usr/bin/true"]);
-    systemd::install(&mut plain, &quiet)
+    systemd::install(&mut plain, BUILDER, &quiet)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unit = String::from_utf8(
         plain

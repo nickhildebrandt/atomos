@@ -299,11 +299,11 @@ pub trait Module: Sync {
     /// of its own, or one it keeps from running.
     ///
     /// A plain package brings programs, and a service runs only through a
-    /// module: after every install the package facility takes back every
-    /// link a package's script made to start a unit, and a module that runs
-    /// the unit makes its link itself. What this says is which module that
-    /// is -- so that a build that leaves a unit disabled names the module
-    /// that runs it, and says nothing where a module of the build decided.
+    /// module: the image's preset enables what a module runs and disables
+    /// the rest, whatever a package's script enabled. What this says is
+    /// which module runs a unit -- so that a build that leaves a unit
+    /// disabled names the module that runs it, and says nothing where a
+    /// module of the build decided.
     ///
     /// Each entry is a unit's name, `wpa_supplicant.service`; empty for almost
     /// every module.
