@@ -300,6 +300,10 @@ which `atomos test` stands in a disk marked as its member (Q-370, Q-287,
 `partition`, its name and its partition's bytes, which `atomos test` lays
 out on the disk around the image as the installer lays the machine's own
 disk out, marked as its member (decision 0141);
+for a machine held to more than every machine is -- the Management Plane's
+(Q-513) -- `floor`, its memory in bytes and the least bytes its NVMe disk
+holds or `0`, which `atomos test` boots it on
+([the world's disks](#the-worlds-disks));
 for each way out it is on at a fixed address, `gateway`, the network
 and the provider's router that address leaves through (Q-275), which the
 prober stands at as the world;
@@ -339,6 +343,7 @@ clock	sth2.nts.netnod.se
 clock	ntppool3.time.nl
 clock	ntppool4.time.nl
 feed	feodo	-	-
+floor	17179869184	256000000000
 vault	hypervisor
 ```
 
@@ -1505,6 +1510,29 @@ the machine reads it: a member listed twice would make the whole list
 unreadable, so that no pool is created (stage 3 at 6004d425). The `pool` line
 carries the size since that fix; an image built before it is refused, as
 every test builds its own image.
+
+The machine the project's Management Plane runs on is held to 16 GiB of
+memory and an NVMe disk of 256 GB (Q-513, amended by Q-622,
+`atomos_config::requirements::floor`), and once it runs, `atomos-update
+hardware` holds it to what its version needs (`updates:hardware`): booted
+in what its UKI alone needs, on virtio disks alone, it would fail there. The
+world file has a line for a machine held to such a floor, `floor`, its
+memory in bytes and the least bytes its NVMe disk holds, `0` where it needs
+none -- and none for any other machine:
+
+```
+floor	17179869184	256000000000
+```
+
+The prober reads past it. `atomos test` boots the machine in that memory,
+in whole mebibytes, where it is more than its UKI needs (`--memory` still
+says another), and hands it a blank NVMe disk of exactly those bytes after
+every other disk: a sparse file in the run's directory, `<machine>.nvme.raw`,
+answering with the serial number `atomos-test-nvme`, in the first PCI slot
+free, so that no other disk and no card bound to a slot moves. It holds
+nothing, and nothing the machine mounts or makes a pool on is found on it.
+Every machine of the project booted beside the image is given its floor
+the same way.
 
 ## What reading the system costs
 

@@ -73,7 +73,18 @@ pub fn assembled(
     project_source: &str,
     machines: &[(&str, &str, &str)],
 ) -> Result<Vec<Config>, Error> {
-    let mut project = crate::project::read(project_path, project_source)?;
+    let project = crate::project::read(project_path, project_source)?;
+    assembled_in(project, project_path, project_source, machines)
+}
+
+/// [`assembled`], of the project `project` already read from
+/// `project_source`.
+fn assembled_in(
+    mut project: crate::project::Project,
+    project_path: &str,
+    project_source: &str,
+    machines: &[(&str, &str, &str)],
+) -> Result<Vec<Config>, Error> {
     let mut files = Vec::with_capacity(machines.len());
     for (name, path, text) in machines {
         let Some(index) = project
@@ -239,6 +250,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
                 *block.written_mut(class) = days(kept);
             }
         }
+        Fill::Plane(machine) => project.plane = Some(nowhere(machine)),
         Fill::Tunnel(network, peer, tunnel) => {
             if let Some(tunnelled) = project.networks[network].wireguard.as_mut() {
                 tunnelled.value.peers.value[peer].tunnel = Some(nowhere(tunnel));
@@ -334,7 +346,8 @@ pub fn by_name(project_source: &str, files: &[(&str, &str)]) -> Result<Vec<Confi
 ///
 /// As [`assembled`].
 pub fn alone(path: &str, name: &str, source: &str) -> Result<Config, Error> {
-    assembled(
+    assembled_in(
+        crate::project::lone(name)?,
         crate::project::FILE,
         &crate::project::alone_s(name),
         &[(name, path, source)],
@@ -417,8 +430,7 @@ pub fn write(path: &std::path::Path) -> Result<(), std::io::Error> {
             .and_then(|name| name.to_str())
             .and_then(|name| name.strip_suffix(".atomos.yaml"))
             .unwrap_or("machine");
-        let project = crate::project::read(crate::project::FILE, &crate::project::alone_s(name))
-            .map_err(refused)?;
+        let project = crate::project::lone(name).map_err(refused)?;
         let machine =
             crate::project::machine(&display, &std::fs::read_to_string(path)?).map_err(refused)?;
         paths.push(display.clone());
