@@ -76,6 +76,7 @@ shadow:x:42:
 video:x:44:
 kvm:x:993:
 nogroup:x:65534:
+atomos-time:x:823:
 atomos-snapshot:x:893:
 atomos-thin:x:180:
 atomos-restore:x:944:
@@ -90,6 +91,7 @@ shadow:*::
 video:*::
 kvm:*::
 nogroup:*::
+atomos-time:!::
 atomos-snapshot:!::
 atomos-thin:!::
 atomos-restore:!::
@@ -100,6 +102,7 @@ root:x:0:0:root:/root:/bin/bash
 daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-snapshot:x:893:893:atomos-snapshot:/nonexistent:/usr/sbin/nologin
 atomos-thin:x:180:180:atomos-thin:/nonexistent:/usr/sbin/nologin
 atomos-restore:x:944:944:atomos-restore:/nonexistent:/usr/sbin/nologin
@@ -110,6 +113,7 @@ root:*:20714:0:99999:7:::
 daemon:*:20714:0:99999:7:::
 _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
 atomos-snapshot:!:::::::
 atomos-thin:!:::::::
 atomos-restore:!:::::::

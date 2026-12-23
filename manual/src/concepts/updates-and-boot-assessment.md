@@ -212,8 +212,8 @@ one.
   ends first, so `atomos publish` learns of the refusal on its first read,
   and the machine's journal says why.
 - **Nothing is judged by a clock nobody set.** Before each push, the machine
-  asks chrony whether it set the clock from a server that proved who it is,
-  for five minutes at most. If it did not, the push is refused: a version's
+  asks whether its clock is set from a server that proved who it is, for
+  five minutes at most. If it is not, the push is refused: a version's
   thirty days and the administrator's key are judged by that clock.
 
 ## Related

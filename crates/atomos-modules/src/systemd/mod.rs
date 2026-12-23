@@ -38,6 +38,7 @@ mod commands;
 mod drop_ins;
 mod mounts;
 pub mod person;
+mod reaching;
 mod record;
 mod sealing;
 mod session;
@@ -45,6 +46,7 @@ mod targets;
 mod timers;
 mod user;
 
+mod clock;
 mod escaping;
 mod sayable;
 // A package's services of a person's, confined by a drop-in.
@@ -63,12 +65,15 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile};
+use clock::protect_clock_left_out;
 use drop_ins::unloadable;
 use escaping::{command_line, listed, quoted};
+use reaching::families;
 use sayable::{left_behind, unlisted_makeshift, unsayable};
 use session::session_confined;
 
 pub use accepting::{Accepting, Address, Answers};
+pub use clock::ClockAccess;
 pub use commands::{Command, Outside};
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
@@ -77,6 +82,7 @@ pub use drop_ins::{
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
+pub use reaching::Network;
 pub use record::placed_by_the_builder;
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier, unconfigured};
 pub use session::{PersonBus, RENDER_NODES, Screen, Session};
@@ -173,6 +179,9 @@ pub struct Service {
     /// Capabilities it was granted, which is a positive act and never a
     /// default.
     pub capabilities: Vec<Capability>,
+    /// What it may do with the kernel's discipline of the clock, short of
+    /// setting it, which is [`Capability::SetClock`]'s.
+    pub clock: ClockAccess,
     /// Groups it is in besides its own (`SupplementaryGroups=`): what it may
     /// read or reach of another service's, by that service's group -- a
     /// positive act, as a capability is.
@@ -295,7 +304,11 @@ pub struct Service {
     /// ([`Pids`]). Root's is its case's (`Root::shares_processes`).
     pub pids: Pids,
     /// The exit status a run ends with that refused what it was handed and
-    /// said so: no failure of the unit (`SuccessExitStatus=`).
+    /// said so, or whose wait ran out on what is the world's doing and not
+    /// the machine's -- `atomos-time wait`'s 3, a clock no server set within
+    /// it, which a boot's assessment, failing on any unit failed, would
+    /// otherwise count against the version that runs: no failure of the
+    /// unit (`SuccessExitStatus=`).
     pub refused_status: Option<u8>,
     /// How long its start may take, for one whose start is not its run --
     /// a oneshot's is its [`Limits::time`] (`TimeoutStartSec=`).
@@ -314,7 +327,11 @@ pub struct Service {
     /// are mounted from has to be -- a pool imported: none of systemd's
     /// default dependencies, which would order it after them, so that it is
     /// ordered by [`Service::after`] and [`Service::before`] -- but the two
-    /// of them that end it at a shutdown (`Conflicts=` and `Before=shutdown.target`), which it keeps.
+    /// of them that end it at a shutdown (`Conflicts=` and
+    /// `Before=shutdown.target`), which it keeps. The same for a service no
+    /// target it is wanted by may wait for, which those dependencies would
+    /// order after it: the waiter that provides `time-sync.target`, as
+    /// systemd's own `systemd-time-wait-sync`.
     pub early: bool,
     /// What its failing does to the machine.
     pub failing: Failing,
@@ -837,6 +854,15 @@ pub enum Stopped {
 pub enum Restart {
     /// Never. For something that is meant to run once.
     Never,
+    /// Never, and never started a second time in a boot -- by its socket's
+    /// next connection no more than by a restart: one start a boot
+    /// (`StartLimitIntervalSec=infinity`, `StartLimitBurst=1`), which only
+    /// an administrator lifts, by hand (`systemctl reset-failed`). For a
+    /// service whose bounds live in its process and would be granted anew
+    /// by another start -- the time service's steerer, which grants one
+    /// step a boot, before the clock is set, and knows whether it did
+    /// (decision 0207).
+    OnceABoot,
     /// Whenever it stops, however it stopped.
     Always,
     /// Only when it failed.
@@ -904,37 +930,6 @@ pub struct Backoff {
     pub last: &'static str,
 }
 
-/// What a service may reach.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Network {
-    /// Nothing. A network namespace of its own with nothing in it.
-    None,
-    /// Local sockets only: a network namespace of its own, and the sockets
-    /// bound to paths, which are reached across it.
-    Unix,
-    /// The network.
-    Internet,
-    /// The machine's interfaces and no socket at all: the machine's own
-    /// network namespace, whose interfaces a program is attached to, and
-    /// no address family -- what loading a packet filter is (decision
-    /// 0086). A link that attaches it is made by the `bpf` call; netlink's
-    /// way, which outlives the process, is closed.
-    Interfaces,
-    /// The kernel's own view of the network, and nothing of the network
-    /// itself: the machine's network namespace, and netlink alone -- what
-    /// changing the firewall's sets is, with no socket a packet leaves by.
-    Kernel,
-    /// The machine's interfaces down to their frames, over IPv4: the
-    /// machine's network namespace, local sockets, IPv4's, and packet
-    /// sockets -- what a DHCP server is, which answers a client that has no
-    /// address yet on the interface it asked on. No IPv6.
-    Link,
-    /// The network over IPv4 alone: the machine's network namespace, local
-    /// sockets and IPv4's -- what a service of the networks atomos serves
-    /// reaches, which are IPv4 alone (Q-570). No IPv6, and no packet socket.
-    Ipv4,
-}
-
 /// A capability a service was granted.
 ///
 /// A closed list, because a capability nobody thought about is a capability
@@ -953,7 +948,10 @@ pub enum Capability {
     /// Become another user and group: what a daemon that starts as root needs
     /// to drop to its own account.
     SwitchUser,
-    /// Set the clock: what keeping it is.
+    /// Set the clock: what keeping it is. Its unit is written without
+    /// `ProtectClock=`, which would take it away again, and with the calls
+    /// that set the clock (`@clock`), which `@system-service` leaves out;
+    /// the real-time clock's device stays closed to it.
     SetClock,
     /// Read and write files whatever their permissions say, as root does.
     OverridePermissions,
@@ -997,6 +995,12 @@ pub struct Listening {
     /// Who may connect, as a file's mode says it: `0o666` for everyone,
     /// where the service judges each connection itself.
     pub mode: u32,
+    /// The account the socket's file belongs to, and its group
+    /// (`SocketUser=`, `SocketGroup=`): for a socket one service account
+    /// alone may connect to, `0o600` -- the time service's steerer, which
+    /// answers its synchronising process alone (decision 0207). Root's
+    /// where none is named.
+    pub owner: Option<String>,
 }
 
 /// A device a service may reach.
@@ -1030,6 +1034,11 @@ pub enum Device {
     /// write as it imports one, which the kernel holds to the device policy
     /// of the process that asks.
     Disks,
+    /// The PTP hardware clocks, to read: on a virtual machine whose
+    /// hypervisor is KVM, the host's clock, `/dev/ptp_kvm` -- granted by
+    /// its class, as udev names the device only once its driver loaded,
+    /// after systemd read a path it would have been granted by.
+    PtpClocks,
     /// One update slot of the disk the machine started from, by the name
     /// udev links it under ([`atomos_config::schema::update::SLOT_LINKS`]):
     /// its root's partition and its verity's, and nothing else of the disk
@@ -1055,6 +1064,7 @@ impl Device {
             Self::GraphicsCompute => &["/dev/dri/renderD128 rw"],
             Self::Zfs => &["/dev/zfs rw"],
             Self::Disks => &["block-sd rw", "block-virtblk rw", "block-blkext rw"],
+            Self::PtpClocks => &["char-ptp r"],
             Self::SerialLine => &["/dev/ttyS0 rw"],
             Self::Framebuffer => &["/dev/fb0 w"],
             Self::Slot(slot) => {
@@ -1234,6 +1244,7 @@ impl Service {
             network: Network::None,
             netlink: false,
             capabilities: Vec::new(),
+            clock: ClockAccess::Closed,
             groups: Vec::new(),
             devices: Vec::new(),
             refused_calls: Vec::new(),
@@ -1418,30 +1429,9 @@ impl Restart {
         match self {
             // A backoff starts it again on its status alone, which
             // `RestartForceExitStatus=` says beside `Restart=no`.
-            Self::Never | Self::Backing(_) => "no",
+            Self::Never | Self::OnceABoot | Self::Backing(_) => "no",
             Self::Always | Self::Persisting(_) => "always",
             Self::OnFailure | Self::Recovering(_) => "on-failure",
-        }
-    }
-}
-
-impl Network {
-    /// Whether it reaches anything over IP.
-    fn reaches_ip(self) -> bool {
-        matches!(self, Self::Internet | Self::Link | Self::Ipv4)
-    }
-
-    /// The address families a service may open a socket in.
-    fn families(self) -> &'static str {
-        match self {
-            // Nothing at all, said as `none` rather than left out: an absent
-            // directive allows every family, and so would an empty one.
-            Self::None | Self::Interfaces => "none",
-            Self::Unix => "AF_UNIX",
-            Self::Internet => "AF_UNIX AF_INET AF_INET6",
-            Self::Kernel => "AF_NETLINK",
-            Self::Link => "AF_UNIX AF_INET AF_PACKET",
-            Self::Ipv4 => "AF_UNIX AF_INET",
         }
     }
 }
@@ -1498,6 +1488,9 @@ fn what_it_is(out: &mut String, service: &Service) {
         )
     {
         let _ = writeln!(out, "StartLimitIntervalSec=0");
+    }
+    if service.restart == Restart::OnceABoot {
+        let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
     }
     if let Some(template) = &service.then_starts {
         // The instance is named for this unit and its own instance, which
@@ -1658,7 +1651,7 @@ fn what_it_does(out: &mut String, service: &Service) {
         Restart::Recovering(recovery) | Restart::Persisting(recovery) => {
             Some((recovery.first, recovery.steps, recovery.last))
         }
-        Restart::Never | Restart::Always | Restart::OnFailure => None,
+        Restart::Never | Restart::OnceABoot | Restart::Always | Restart::OnFailure => None,
     };
     if let Some((first, steps, last)) = waits {
         let _ = writeln!(out, "RestartSec={first}");
@@ -1862,30 +1855,22 @@ fn session_on_its_console(out: &mut String, session: &Session, group_access: Gro
     let _ = writeln!(out, "UtmpMode=user");
 }
 
-/// The address families a service may open a socket in: what its network
-/// says; for a session on the screen what a compositor needs whatever it
-/// reaches -- a local socket its clients connect to, and netlink, over which
-/// udev says that a screen or a keyboard came or went; and netlink for a
-/// service that asks the kernel over it.
-fn families(service: &Service) -> String {
-    let network = service.network.families();
-    let mut needed = Vec::new();
-    if service.session.is_some() {
-        needed.extend(["AF_UNIX", "AF_NETLINK"]);
-    }
-    if service.netlink {
-        needed.push("AF_NETLINK");
-    }
-    if needed.is_empty() {
-        return network.to_owned();
-    }
-    let mut families: Vec<&str> = network.split(' ').filter(|f| *f != "none").collect();
-    for family in needed {
-        if !families.contains(&family) {
-            families.push(family);
+/// Why the baseline's `directive` is left out of `service`'s unit, if it
+/// is: `ProtectProc=` for one that reads the machine's processes by number,
+/// and `ProtectClock=` for one granted the clock ([`protect_clock_left_out`]).
+fn left_out(service: &Service, directive: &str) -> Option<&'static str> {
+    match directive {
+        // hidepid= hides from a process every one whose capabilities it does
+        // not hold (ptrace's access check, proc(5)); a root case with none
+        // that reads the machine's processes by number would be shown none
+        // of the units that ask it. Its /proc is still the processes alone
+        // (ProcSubset=pid).
+        "ProtectProc" if sees_the_machine_s_processes(service) => {
+            Some("it reads the machine's processes by number, which hidepid= would hide from it.")
         }
+        "ProtectClock" => protect_clock_left_out(service),
+        _ => None,
     }
-    families.join(" ")
 }
 
 /// The part of `[Service]` this project decided, and the caller did not.
@@ -1940,30 +1925,8 @@ fn what_was_decided(out: &mut String, service: &Service) {
         {
             continue;
         }
-        if *directive == "ProtectProc" && sees_the_machine_s_processes(service) {
-            // hidepid= hides from a process every one whose capabilities it
-            // does not hold (ptrace's access check, proc(5)); a root case
-            // with none that reads the machine's processes by number would
-            // be shown none of the units that ask it. Its /proc is still
-            // the processes alone (ProcSubset=pid).
-            let _ = writeln!(
-                out,
-                "# ProtectProc= left out: it reads the machine's processes by number, \
-                 which hidepid= would hide from it."
-            );
-            continue;
-        }
-        if *directive == "ProtectClock" && service.capabilities.contains(&Capability::WakeAlarm) {
-            // systemd's ProtectClock= takes CAP_WAKE_ALARM out of the bounding
-            // set again; what else it does holds without it: the calls that
-            // set the clock are outside @system-service, the real-time
-            // clock's device behind DevicePolicy=closed, and CAP_SYS_TIME
-            // outside the bounding set written above.
-            let _ = writeln!(
-                out,
-                "# ProtectClock= left out: it would take CAP_WAKE_ALARM away again; \
-                 the clock's calls and device stay closed to it."
-            );
+        if let Some(why) = left_out(service, directive) {
+            let _ = writeln!(out, "# {directive}= left out: {why}");
             continue;
         }
         let value = service
@@ -1985,6 +1948,13 @@ fn what_was_decided(out: &mut String, service: &Service) {
                 .filter(|calls| !calls.is_empty())
         {
             let _ = writeln!(out, "SystemCallFilter={}", calls.join(" "));
+        }
+        if *directive == "SystemCallFilter"
+            && (service.clock == ClockAccess::Read
+                || service.capabilities.contains(&Capability::SetClock))
+        {
+            // The clock's calls, which @system-service leaves out.
+            let _ = writeln!(out, "SystemCallFilter=@clock");
         }
         if *directive == "SystemCallFilter" && service.mounting == Mounting::OwnNamespace {
             let _ = writeln!(
@@ -2192,6 +2162,9 @@ fn sees_the_machine_s_processes(service: &Service) -> bool {
 /// one socket of records, its directory everyone's to enter, the socket
 /// handed whole to the one process it starts.
 fn socket_unit(service: &Service, listening: &Listening) -> String {
+    let owned = listening.owner.as_ref().map_or_else(String::new, |owner| {
+        format!("SocketUser={owner}\nSocketGroup={owner}\n")
+    });
     format!(
         "[Unit]\n\
          Description=The socket of: {}\n\
@@ -2199,6 +2172,7 @@ fn socket_unit(service: &Service, listening: &Listening) -> String {
          [Socket]\n\
          ListenSequentialPacket={}\n\
          SocketMode={:04o}\n\
+         {owned}\
          DirectoryMode=0755\n\
          Accept=no\n\
          \n\

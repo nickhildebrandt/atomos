@@ -106,7 +106,8 @@ in `raw`, each under a SAFETY comment that names its preconditions
 - `mount` -- `src/mount/mount_unmount.rs`, `src/mount/types.rs`,
   `src/backend/libc/mount/types.rs`.
 - `net` -- `src/net/socket.rs`, `src/net/send_recv/mod.rs`,
-  `src/net/types.rs` (every socket made close-on-exec).
+  `src/net/types.rs` (every socket made close-on-exec; `recvmsg` with the
+  kernel's receive time read from its control message: atomos's own).
 - `net::address` -- `src/net/addr.rs`, `src/net/socket_addr_any.rs`,
   `src/backend/libc/net/addr.rs`, `src/backend/libc/net/read_sockaddr.rs`,
   `src/backend/libc/net/write_sockaddr.rs` (each address held as the bytes
@@ -126,7 +127,7 @@ in `raw`, each under a SAFETY comment that names its preconditions
   `src/thread/prctl.rs`, `src/thread/id.rs` (`unshare` safe, as no flag
   unshares the descriptor table: atomos's own).
 - `time` -- `src/time/clock.rs`, `src/time/timerfd.rs`, `src/timespec.rs`,
-  `src/clockid.rs`.
+  `src/clockid.rs` (`clock_adjtime`, the wall clock steered: atomos's own).
 - `system` -- `src/system.rs` (`sethostname`; the rest atomos's own).
 - `device_mapper` -- atomos's own, from atomos-init's system calls.
 - `landlock`, `seccomp` with its table of the calls' numbers, and `spawn`
@@ -150,6 +151,8 @@ in `raw`, each under a SAFETY comment that names its preconditions
 - `signal` -- atomos's own: rustix has no `signalfd(2)`; the calls
   atomos-event-loop's source of signals makes, which calloop made through
   nix.
+- `ptp` -- atomos's own: a PTP clock's offset requests, which rustix has
+  not.
 - `raw` -- `src/backend/libc/conv.rs`, `src/backend/libc/fs/syscalls.rs`,
   `src/backend/libc/io/syscalls.rs`, `src/backend/libc/event/syscalls.rs`,
   `src/backend/libc/mount/syscalls.rs`, `src/backend/libc/net/syscalls.rs`,

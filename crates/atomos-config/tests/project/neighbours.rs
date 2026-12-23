@@ -30,9 +30,12 @@ fn a_machine_asks_the_clock_of_the_machine_that_runs_its_network_first() {
             .find(|claim| claim.id == "time:router/lan")
             .expect("claimed");
         assert!(asked.origin.in_project, "{asked:?}");
+        // In the time service's file, as none of them serves time
+        // (decision 0207).
         assert!(
-            matches!(&asked.check, atomos_config::expectations::Check::FileContains { needle, .. }
-                if needle == "\nserver gw.lan.office.example.com iburst nts prefer minpoll 4\n"),
+            matches!(&asked.check, atomos_config::expectations::Check::FileContains { path, needle }
+                if path == "/etc/atomos/time.yaml"
+                    && needle == "\n  - name: gw.lan.office.example.com\n    nearby: true\n"),
             "{asked:?}"
         );
         // And the clock is followed through it, on a network it is on.

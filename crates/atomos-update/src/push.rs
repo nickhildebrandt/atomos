@@ -40,7 +40,7 @@ pub const LONGEST_LINE: u64 = 4096;
 
 /// How long the writer may say nothing before the receiver, and the
 /// administrator's command, give up on it: its unit starts once the clock's
-/// unit asked chrony, five minutes at most, and then asks at once; between
+/// unit asked the kernel, five minutes at most, and then asks at once; between
 /// its questions it reads and writes a file, and a minute of that without a
 /// question is a writer that stopped.
 pub const WRITER_SILENT: Duration = Duration::from_mins(7);

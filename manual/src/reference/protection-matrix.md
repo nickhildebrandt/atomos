@@ -28,7 +28,7 @@ The machine of `crates/atomos-cli/data/machines/neighbours/desk.atomos.yaml`, bo
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `ingress:verdicts` |
 | Encryption | `traffic:encrypted` |
 | DNS validation | does not apply: it runs no resolver; the one of the network it joins validates, which is its router's cell |
-| NTS | `time:authenticated` |
+| NTS | `time:steerer_alone` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Mandatory access control | planned, roadmap row M4.9 |
 
@@ -73,7 +73,7 @@ The machine of `crates/atomos-cli/data/machines/dialing/dialing.atomos.yaml`, bo
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table` |
 | Encryption | `traffic:encrypted` |
 | DNS validation | does not apply: it runs no resolver and asks the one its provider names (Q-053); whether that one validates is the provider's, not atomos's |
-| NTS | `time:authenticated` |
+| NTS | `time:steerer_alone` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Mandatory access control | planned, roadmap row M4.9 |
 
