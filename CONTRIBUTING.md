@@ -2883,7 +2883,12 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     workspace (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
-    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A fixture's
+    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A reference
+    picture that a drawing does not match keeps the drawing, its reference
+    and where they differ in the CI driver's run (`atomos-pictures/` of
+    `ATOMOS_CI_RUN`, `atomos_desktop_testkit::picture::Kept`), which a gate
+    brings home with its evidence: a picture that differs only under a
+    gate's load is read from them, never guessed at. A fixture's
     generator sits beside it as `make-fixtures.*`. A file atomos writes for
     a program of its own to read is made by the writer the product uses,
     never written by hand: a build's record is begun with
@@ -5801,8 +5806,11 @@ where its cores and memory fit beside the running ones and no other job
 runs test programs where it does; one always runs, so a job larger than the
 machine runs alone. What each says is shown in the plan's order, a job's
 lines once those before it have ended, and kept: every run writes
-`target/ci/<run>/` -- the plan, each job's log, and `events.jsonl`, each
-job's start and end and outcome. A failure ends the jobs still running and
+`target/ci/<run>/` -- the plan, each job's log, `events.jsonl`, each
+job's start and end and outcome, and, where a window test's picture
+differed from its reference, `atomos-pictures/` with both and their
+difference (§5d rule 32); a job is given the directory as
+`ATOMOS_CI_RUN`. A failure ends the jobs still running and
 names the one to run again alone. Before the first job the driver checks
 every row of `ci/tools.tsv` the planned stages need -- a package, a cargo
 tool and its version, a program and its version, a device, a setting of

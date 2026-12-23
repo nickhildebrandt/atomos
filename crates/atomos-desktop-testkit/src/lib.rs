@@ -22,8 +22,9 @@
 //! smallest size with nothing GTK [`warnings`] of -- its page of the
 //! [`manual`], its long work's [`operations`] indicator, its [`sidebar`],
 //! the one [`motion`] of every stack and revealer and, in an app of
-//! locations, its path bar ([`location`]); and its [`activation`], by which
-//! every launcher reaches it on the bus. Every app makes them all in one
+//! locations, its path bar ([`location`]); its [`activation`], by which
+//! every launcher reaches it on the bus; and the [`properties`] it
+//! declares, each change of its live objects told once. Every app makes them all in one
 //! call, [`conformance`].
 //!
 //! The harness is only ever a development dependency (§5d rule 3), as
@@ -46,6 +47,7 @@ pub mod menu;
 pub mod motion;
 pub mod operations;
 pub mod picture;
+pub mod properties;
 pub mod session;
 pub mod sidebar;
 pub mod translations;
