@@ -4914,7 +4914,7 @@ coverage_breaker_source() {
 # The arguments cargo builds the programs a release ships with, and the
 # tools a release is made with, the way they ship (ci/release-flags.sh):
 # into RELEASE_ARGUMENTS -- the release's `--config` pairs and a `-p` for
-# each program -- RELEASE_CONFIG, the pairs alone, which release_desktop
+# each program -- RELEASE_CONFIG, the pairs alone, which release_lay
 # builds the desktop's programs of other profiles with, and RELEASE_SHIPPED,
 # release_programs' lines. With
 # `unmapped`, all but the pair of the target's flags, which remaps the
@@ -5057,7 +5057,7 @@ coverage_machines() {
         cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release \
             --message-format=json-render-diagnostics >"$machines/programs.json" || exit
         # The desktop's programs of another profile -- the compositor, which
-        # unwinds -- measured as well, with the arguments release_desktop
+        # unwinds -- measured as well, with the arguments release_lay
         # builds them with below, which finds them built.
         while read -r profile packages; do
             # shellcheck disable=SC2086 # the packages' arguments, a word each
@@ -5076,19 +5076,9 @@ coverage_machines() {
     # Each program built for measuring writes its counters where the run's
     # are: the manual's builder and the tests asked for their names too.
     local -x LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
-    if ! release_manual "$REPO_ROOT" "$build" >>"$said" 2>&1; then
+    if ! release_lay "$REPO_ROOT" "$build" "${RELEASE_CONFIG[@]}" >>"$said" 2>&1; then
         cat -- "$said" >&2
-        fail "the machines' coverage: the atomos Manual could not be built beside the programs"
-        return 1
-    fi
-    if ! release_desktop "$build" "${RELEASE_CONFIG[@]}" >>"$said" 2>&1; then
-        cat -- "$said" >&2
-        fail "the machines' coverage: the atomos Desktop could not be gathered beside the programs"
-        return 1
-    fi
-    if ! release_crates "$REPO_ROOT" "$build" >>"$said" 2>&1; then
-        cat -- "$said" >&2
-        fail "the machines' coverage: the lists of the programs' crates could not be written beside them"
+        fail "the machines' coverage: the lists a release lays could not be laid beside the programs"
         return 1
     fi
     local programs
@@ -5591,27 +5581,16 @@ release_built() {
          cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release; then
         return 1
     fi
-    # The atomos Manual's HTML beside them, where `atomos` takes it from for
-    # an image with a desktop session, as a release lays it (M14.22).
-    if ! release_manual "$REPO_ROOT" "$REPO_ROOT/target"; then
-        fail "$who: the atomos Manual could not be built beside the programs (above)"
-        action "ci/release-flags.sh's release_manual says what failed: Graphviz, or a page of manual/"
-        return 1
-    fi
-    # And the atomos Desktop beside them, which `atomos` lays into an image
-    # with a desktop session, as a release lays it (M12.1): its programs of
-    # another profile built with the same flags, the compositor unwinding.
-    if ! release_desktop "$REPO_ROOT/target" "${RELEASE_CONFIG[@]}"; then
-        fail "$who: the atomos Desktop could not be built and gathered beside the programs (above)"
-        action "ci/release-flags.sh's release_desktop says what failed: cargo's build, a program not built, a catalogue, or GLib's schema compiler"
-        return 1
-    fi
-    # And the list of the crates each program is built from beside them,
-    # which `atomos` names beneath each program in an image's bill of
-    # materials, as a release writes it (M4.102).
-    if ! release_crates "$REPO_ROOT" "$REPO_ROOT/target"; then
-        fail "$who: the lists of the programs' crates could not be written beside them (above)"
-        action "ci/release-flags.sh's release_crates says what failed: cargo tree, or a crate the lock pins no SHA-256 of"
+    # And every list a release lays beside them, as a release lays it
+    # (ci/release-flags.sh's release_lists): the atomos Manual's HTML and
+    # the atomos Desktop, which `atomos` lays into an image with a desktop
+    # session (M14.22, M12.1) -- the desktop's programs of another profile
+    # built with the same flags, the compositor unwinding -- and the crates
+    # each program is built from, which it names beneath each program in an
+    # image's bill of materials (M4.102).
+    if ! release_lay "$REPO_ROOT" "$REPO_ROOT/target" "${RELEASE_CONFIG[@]}"; then
+        fail "$who: the lists a release lays could not be laid beside the programs (above)"
+        action "ci/release-flags.sh's release_lay names the list that failed, and its step what failed in it"
         return 1
     fi
 }
