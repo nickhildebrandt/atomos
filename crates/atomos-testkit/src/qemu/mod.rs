@@ -156,6 +156,7 @@ pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 pub fn described(workspace: &Path) -> machine::Machine {
     machine::Machine {
         accelerator: Accelerator::Kvm,
+        withheld: Vec::new(),
         processors: NonZeroU32::MIN,
         memory: MEMORY,
         identity: Identity::Virtual,

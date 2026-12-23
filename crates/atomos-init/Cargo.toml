@@ -16,6 +16,9 @@ atomos-journal = { workspace = true }
 # execv(3), dup2(2), reboot(2) -- safe to call, and the unsafe code that
 # makes them kept there (decision 0125).
 atomos-syscall = { workspace = true }
+# The kernel's error numbers as atomos-syscall answers them: `ENODEV`, a
+# module written for hardware the machine does not have.
+atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
@@ -30,7 +33,6 @@ thiserror = { workspace = true }
 # What writes the command line this reads the verified root from (decision
 # 0061): one set of words on both sides.
 atomos-image = { workspace = true }
-atomos-syscall-process = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # The kernel command line is a parser boundary (§7): fuzzed through the

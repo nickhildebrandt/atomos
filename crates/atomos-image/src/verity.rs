@@ -61,9 +61,6 @@ const SALT_FIELD: u16 = 32;
 /// The superblock's signature.
 const SIGNATURE: &[u8; 8] = b"verity\0\0";
 
-/// The algorithm, as the superblock names it.
-const ALGORITHM: &[u8] = b"sha256";
-
 /// What could not be made into a verity partition.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -145,10 +142,11 @@ impl Verity {
     #[must_use]
     pub fn cmdline(&self) -> String {
         format!(
-            "roothash={} systemd.verity_root_options=superblock=false,format=1,hash=sha256,\
+            "roothash={} systemd.verity_root_options=superblock=false,format=1,hash={},\
              data-block-size={BLOCK},hash-block-size={BLOCK},data-blocks={},hash-offset={},\
              salt={},fec-offset={},fec-roots={ROOTS}",
             self.root_hash(),
+            atomos_init::verity::HASH,
             self.data_blocks,
             self.hash_offset(),
             hex::encode(self.salt),
@@ -357,7 +355,8 @@ fn superblock(salt: &[u8; SALT], uuid: [u8; 16], data_blocks: u64) -> Vec<u8> {
     block.extend_from_slice(&1u32.to_le_bytes());
     block.extend_from_slice(&uuid);
     let mut algorithm = [0u8; 32];
-    algorithm[..ALGORITHM.len()].copy_from_slice(ALGORITHM);
+    let hash = atomos_init::verity::HASH.as_bytes();
+    algorithm[..hash.len()].copy_from_slice(hash);
     block.extend_from_slice(&algorithm);
     let size = BLOCK_FIELD.to_le_bytes();
     block.extend_from_slice(&size);

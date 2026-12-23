@@ -549,6 +549,20 @@ fn versions() -> [String; 3] {
 }
 
 /// The test image of [`SLOTTED`], built into `at`, and a disk around it
+/// whose slot A holds the system as built. The disk.
+pub(crate) fn in_its_slot(at: &Path) -> PathBuf {
+    let unpushed = Fitted {
+        pushed: false,
+        breaking: false,
+        sealed: false,
+    };
+    let (fitted, _) = version_built(at, "", unpushed, &versions()[0]);
+    let disk = at.join("disk.qcow2");
+    around(&disk, &fitted, b"", Starting::Built(&output(at, "efi")));
+    disk
+}
+
+/// The test image of [`SLOTTED`], built into `at`, and a disk around it
 /// whose slot A holds the system with `spoiled` done to it: the UKI's
 /// command line, signed as it shipped, names the system as built.
 pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) -> PathBuf {

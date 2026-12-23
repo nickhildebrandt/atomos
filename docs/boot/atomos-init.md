@@ -137,6 +137,26 @@ never believed in part, and the superblock on the disk is never read.
    (`efivarfs`): the build's `deliver::DISK_DRIVERS`. Loaded as the ESP's
    are: a driver for each device on the buses a disk can be behind, round
    after round, until the slot is there or fifteen seconds are spent.
+   **First the processor's own SHA-256** (roadmap M15.87): every module
+   `modules.alias` names for `crypto-sha256` or `crypto-sha256-all`, the
+   names the kernel's crypto API asks a module by -- on x86-64
+   `sha256_ssse3`, which registers SHA-NI, AVX2, AVX and SSSE3 as far as
+   the processor runs them, and VIA's `padlock_sha` -- chosen by the build
+   from those declarations, not from a list of names. The kernel's generic
+   SHA-256 is built in, so it never asks for one itself; and dm-verity keeps
+   the driver it finds when its table is loaded for as long as the root is
+   mounted, so a driver loaded later, by udev in the running system, would
+   never hash a block of it. The kernel hands dm-verity the one of the
+   highest priority, and says which (`device-mapper: verity: sha256 using
+   shash "sha256-ni"`), after `atomos-init` said which modules it loaded
+   (`the implementations of sha256 in sha256_ssse3 loaded for dm-verity`).
+   A module for hardware the machine does not have refuses to load with
+   `ENODEV` -- `padlock_sha` on every processor but VIA's and Zhaoxin's --
+   and is left unsaid; any other refusal makes that line a warning naming
+   it; neither is a reason to stop, as the generic driver is there. The
+   slot's top block, hashed over `AF_ALG` after them, takes the same
+   driver. The claim `target:root/hash_driver` holds every booted machine
+   to it.
 2. **The slot**: of each disk's own partition table, each root partition
    and the verity partition that begins where it ends; the one whose verity
    partition's top block -- the block at `hash-offset` -- hashed with the

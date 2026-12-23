@@ -150,6 +150,19 @@ old one, as [A/B updates and boot counting](ab-updates.md) explains.
 - **Corruption is not always an attack.** A failing disk produces the same
   error as a changed block. Forward error correction repairs some of it;
   the rest stops the program, or the machine if the table says so.
+- **The hash's driver is chosen once, when the table is loaded.** The
+  kernel has several implementations of SHA-256 -- a generic one in C, and
+  ones that use the processor's own instructions (SHA-NI, AVX2, AVX,
+  SSSE3) -- and dm-verity takes the one of the highest priority that is
+  registered at the moment its table is loaded, and keeps it for as long
+  as the device lives. Where the generic one is built into the kernel and
+  the faster ones are modules, nothing asks for a module: the kernel's
+  crypto API requests one only when it has no implementation at all. A
+  system that sets dm-verity up before those modules are loaded hashes
+  every block it ever reads with the generic implementation -- on a
+  processor with SHA-NI about three times the work per block -- and a
+  module loaded later changes nothing for that device. The kernel says
+  which it took: `device-mapper: verity: sha256 using shash "sha256-ni"`.
 - **The root hash must be trusted from somewhere.** A root hash on an
   unsigned command line, or a system started with Secure Boot off, makes
   dm-verity check the system against a value the attacker chose.
@@ -168,6 +181,16 @@ old one, as [A/B updates and boot counting](ab-updates.md) explains.
 - `atomos-init`, the initial file system's process 1, sets the verity device
   up itself from the command line's words and finds the slot whose tree
   matches the root hash, on whichever disk it lies.
+- Before it loads the table, `atomos-init` loads every implementation of
+  SHA-256 the initial file system carries -- each module the kernel's
+  `modules.alias` names for the names the crypto API asks by,
+  `crypto-sha256` and `crypto-sha256-all` -- so that dm-verity takes the
+  best one the processor runs, and says which modules it loaded. A module
+  for instructions the processor lacks refuses to load and is passed
+  over; where none loads, the generic implementation, built into the
+  kernel, hashes, and the machine starts all the same. Every machine
+  claims the result (`target:root/hash_driver`): the driver the kernel
+  says dm-verity took is the best one it has.
 - An update writes a new system and its tree into the slot not in use, as
   [Updates and boot assessment](../../concepts/updates-and-boot-assessment.md)
   explains.
