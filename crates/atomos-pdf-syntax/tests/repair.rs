@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The one repair (`xref::repair`): cross-reference data rebuilt by a
+//! scan, each choice made by the same rule and said. The rule's decision
+//! table is tested case by case; its idempotence by property; the damaged
+//! files strand C of the engine's research named (the pdf.js test suite,
+//! Apache-2.0: `poppler-742-0-fuzzed.pdf`, `poppler-937-0-fuzzed.pdf`,
+//! `issue15590.pdf`, `encrypted-attachment.pdf`, in
+//! `tests/fixtures/repair/`) as fixtures.
+
+mod common;
+
+use atomos_pdf_syntax::Error;
+use atomos_pdf_syntax::SecurityHandler;
+use atomos_pdf_syntax::diagnostic::Code;
+use atomos_pdf_syntax::document::Document;
+use atomos_pdf_syntax::object::{Object, ObjectIdentifier};
+use atomos_pdf_syntax::xref::Entry;
+use atomos_testkit::timeout::Timeout;
+use proptest::prelude::{Just, Strategy, prop, prop_oneof, proptest};
+
+use common::{Writer, codes, one_page, open};
+
+fn identifier(number: u32, generation: i32) -> ObjectIdentifier {
+    ObjectIdentifier::new(number, generation)
+}
+
+/// A file without cross-reference data: `body` after the header, then a
+/// trailer naming object 1 as the root.
+fn unindexed(body: impl FnOnce(&mut Writer)) -> Vec<u8> {
+    let mut writer = Writer::new("1.7");
+    body(&mut writer);
+    writer.raw(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
+    writer.finish()
+}
+
+/// Where and of which object the document said `code`, each time.
+fn said(document: &Document, code: Code) -> Vec<(Option<ObjectIdentifier>, Option<u64>)> {
+    document
+        .context()
+        .diagnostics()
+        .kept()
+        .into_iter()
+        .filter(|diagnostic| diagnostic.code == code)
+        .map(|diagnostic| (diagnostic.object, diagnostic.offset))
+        .collect()
+}
+
+/// `offset` as a diagnostic says it.
+fn at(offset: usize) -> Option<u64> {
+    u64::try_from(offset).ok()
+}
+
+fn integer_at(document: &Document, number: u32, generation: i32) -> Option<i64> {
+    document.xref().get::<i64>(identifier(number, generation))
+}
+
+/// Verifies: REQ-PDF-2. Technique: decision table (rule 1: an object
+/// written twice, both parse). Oracle: specification (ISO 32000-2
+/// section 7.5.6: what an update appends replaces what came before).
+#[test]
+fn the_later_of_two_parsing_occurrences_is_chosen_and_said() {
+    let mut second = 0;
+    let data = unindexed(|writer| {
+        one_page(writer);
+        writer.object(4, "1");
+        second = writer.object(4, "2");
+    });
+    let document = open(&data).expect("a file repaired");
+    assert_eq!(integer_at(&document, 4, 0), Some(2));
+    assert_eq!(
+        document.xref().entry(identifier(4, 0)),
+        Some(Entry::Uncompressed(second))
+    );
+    let said = document.context().diagnostics().kept();
+    assert!(
+        said.iter()
+            .any(|diagnostic| diagnostic.code == Code::DuplicateObjectChosen
+                && diagnostic.object == Some(identifier(4, 0))
+                && diagnostic.offset == Some(second as u64))
+    );
+}
+
+/// Verifies: REQ-PDF-2. Technique: decision table (rule 2: the later
+/// occurrence does not parse). Oracle: invariant (only a candidate that
+/// parses is chosen).
+#[test]
+fn an_occurrence_that_does_not_parse_is_never_chosen() {
+    let data = unindexed(|writer| {
+        one_page(writer);
+        writer.object(4, "1");
+        writer.raw(b"4 0 obj\n<< /Broken (\nendobj\n");
+    });
+    let document = open(&data).expect("a file repaired");
+    assert_eq!(integer_at(&document, 4, 0), Some(1));
+}
+
+/// Verifies: REQ-PDF-2. Technique: decision table (rule 3: two
+/// generations of one number). Oracle: specification (ISO 32000-2
+/// section 7.3.10: a number names one object at a time, and an update
+/// that reuses it writes the next generation; the older one reads as
+/// null).
+#[test]
+fn the_later_generation_of_one_number_is_its_object() {
+    let mut later = 0;
+    let data = unindexed(|writer| {
+        one_page(writer);
+        writer.object(4, "1");
+        later = writer.bytes.len();
+        writer.raw(b"4 1 obj\n2\nendobj\n");
+    });
+    let document = open(&data).expect("a file repaired");
+    assert_eq!(integer_at(&document, 4, 0), None);
+    assert_eq!(integer_at(&document, 4, 1), Some(2));
+    let said = document.context().diagnostics().kept();
+    assert!(said.iter().any(|diagnostic| {
+        diagnostic.code == Code::DuplicateObjectChosen
+            && diagnostic.object == Some(identifier(4, 0))
+            && diagnostic.offset == u64::try_from(later).ok()
+    }));
+}
+
+/// Verifies: REQ-PDF-2. Technique: decision table (rules 4 and 5: an
+/// object stream's member against a direct object before it and after
+/// it). Oracle: the repair's rule (the candidate latest in the file; a
+/// member counts at its stream's place).
+#[test]
+fn a_member_and_a_direct_object_are_chosen_by_their_place() {
+    let mut stream = 0;
+    let member_later = unindexed(|writer| {
+        one_page(writer);
+        writer.object(4, "1");
+        stream = writer.object_stream(10, &[(4, "2")]);
+    });
+    let document = open(&member_later).expect("a file repaired");
+    assert_eq!(
+        integer_at(&document, 4, 0),
+        Some(2),
+        "the member after the object"
+    );
+    assert_eq!(
+        document.xref().entry(identifier(4, 0)),
+        Some(Entry::Compressed {
+            stream: 10,
+            member: 0
+        })
+    );
+    assert_eq!(
+        said(&document, Code::DuplicateObjectChosen),
+        [(Some(identifier(4, 0)), at(stream))]
+    );
+    let mut direct = 0;
+    let direct_later = unindexed(|writer| {
+        one_page(writer);
+        writer.object_stream(10, &[(4, "2")]);
+        direct = writer.object(4, "1");
+    });
+    let document = open(&direct_later).expect("a file repaired");
+    assert_eq!(
+        integer_at(&document, 4, 0),
+        Some(1),
+        "the object after the member"
+    );
+    assert_eq!(
+        said(&document, Code::DuplicateObjectChosen),
+        [(Some(identifier(4, 0)), at(direct))]
+    );
+}
+
+/// Verifies: REQ-PDF-2. Technique: decision table (rules 6 to 8: trailer
+/// candidates with a catalogue that has a page tree, one that has none,
+/// and none at all). Oracle: the repair's rule.
+#[test]
+fn the_trailer_is_the_latest_whose_root_has_a_page_tree() {
+    // Rule 6: the newer trailer's root has no page tree; the older one's
+    // has: the older is chosen.
+    let mut writer = Writer::new("1.7");
+    one_page(&mut writer);
+    let older = writer.bytes.len() + b"trailer\n".len();
+    writer.raw(b"trailer\n<< /Root 1 0 R >>\n");
+    writer.object(5, "<< /Type /Catalog /Pages 6 0 R >>");
+    writer.object(6, "(no tree)");
+    writer.raw(b"trailer\n<< /Root 5 0 R >>\n%%EOF\n");
+    let document = open(&writer.finish()).expect("a file repaired");
+    assert_eq!(document.xref().root_id(), identifier(1, 0));
+    assert_eq!(document.page_count(), 1);
+    assert_eq!(
+        said(&document, Code::TrailerChosen),
+        [(Some(identifier(1, 0)), at(older))]
+    );
+
+    // Rule 7: no root has a page tree: the latest whose root is a
+    // dictionary.
+    let mut writer = Writer::new("1.7");
+    writer.object(1, "<< /Type /Catalog /Pages 9 0 R >>");
+    writer.raw(b"trailer\n<< /Root 1 0 R >>\n");
+    writer.object(5, "<< /Type /Catalog /Pages 9 0 R >>");
+    writer.raw(b"trailer\n<< /Root 5 0 R >>\n");
+    writer.raw(b"trailer\n<< /Root 8 0 R >>\n%%EOF\n");
+    let document = open(&writer.finish()).expect("a file repaired");
+    assert_eq!(document.xref().root_id(), identifier(5, 0));
+
+    // Rule 8: no trailer at all: the latest catalogue.
+    let mut writer = Writer::new("1.7");
+    writer.object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    writer.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    writer.object(3, "<< /Type /Page >>");
+    let catalogue = writer.object(7, "<< /Type /Catalog /Pages 2 0 R >>");
+    let document = open(&writer.finish()).expect("a file repaired");
+    assert_eq!(document.xref().root_id(), identifier(7, 0));
+    assert_eq!(document.page_count(), 1);
+    assert_eq!(said(&document, Code::TrailerChosen), []);
+    assert_eq!(
+        said(&document, Code::CatalogueChosen),
+        [(Some(identifier(7, 0)), at(catalogue))]
+    );
+}
+
+/// Verifies: REQ-PDF-8. Technique: error guessing (an encrypted file
+/// whose trailer is followed by a planted one without `/Encrypt`, and
+/// whose trailer is damaged past reading its `/Root`). Oracle:
+/// specification of REQ-PDF-8 (a document any trailer of which names
+/// `/Encrypt` is refused by its handler, whichever trailer the repair
+/// would choose).
+#[test]
+fn a_trailer_naming_encrypt_refuses_the_repaired_document() {
+    let mut writer = Writer::new("1.7");
+    one_page(&mut writer);
+    writer.object(4, "<< /Filter /Standard /V 5 /R 6 >>");
+    writer.raw(b"trailer\n<< /Root 1 0 R /Encrypt 4 0 R >>\n");
+    writer.raw(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
+    assert_eq!(
+        open(&writer.finish()).err(),
+        Some(Error::Encrypted(SecurityHandler::Standard))
+    );
+    let mut writer = Writer::new("1.7");
+    writer.object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    writer.object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+    writer.raw(b"trailer\n<< /Root 9 0 R /Encrypt << /Filter /Adobe.PubSec >> >>\n%%EOF\n");
+    assert_eq!(
+        open(&writer.finish()).err(),
+        Some(Error::Encrypted(SecurityHandler::PublicKey))
+    );
+}
+
+/// Verifies: REQ-PDF-2. Technique: decision table, MC/DC of "a page tree
+/// is `/Type /Pages` or has `/Kids`": each condition alone decides.
+/// Oracle: specification (ISO 32000-2 section 7.7.3.2).
+#[test]
+fn a_page_tree_is_known_by_its_type_or_by_its_kids() {
+    for (pages, chosen) in [
+        ("<< /Type /Pages /Count 0 >>", true),
+        ("<< /Kids [] >>", true),
+        ("<< /Count 0 >>", false),
+    ] {
+        let mut writer = Writer::new("1.7");
+        writer.object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        writer.object(2, pages);
+        writer.raw(b"trailer\n<< /Root 1 0 R >>\n");
+        writer.object(5, "<< /Type /Catalog /Pages 6 0 R >>");
+        writer.object(6, "<< /Count 1 >>");
+        writer.raw(b"trailer\n<< /Root 5 0 R >>\n%%EOF\n");
+        let document = open(&writer.finish()).expect("a file repaired");
+        let expected = if chosen {
+            identifier(1, 0)
+        } else {
+            identifier(5, 0)
+        };
+        assert_eq!(document.xref().root_id(), expected, "{pages}");
+    }
+}
+
+/// Verifies: REQ-PDF-2. Technique: equivalence partitioning. Oracle:
+/// specification (an entry whose offset holds another object is wrong;
+/// the scan's occurrence is read instead, and the wrong entry said).
+#[test]
+fn an_entry_pointing_at_the_wrong_object_is_mended_by_the_scan() {
+    let mut writer = Writer::new("1.7");
+    one_page(&mut writer);
+    writer.object(4, "44");
+    let wrong = writer.offsets[&1];
+    writer.table(
+        &[
+            (0, common::Place::Free),
+            (1, common::Place::Written),
+            (2, common::Place::Written),
+            (3, common::Place::Written),
+            (4, common::Place::At(wrong)),
+        ],
+        "/Size 5 /Root 1 0 R",
+        20,
+    );
+    let document = open(&writer.finish()).expect("a file");
+    assert_eq!(integer_at(&document, 4, 0), Some(44));
+    assert!(document.xref().is_repaired());
+    let kept = codes(&document);
+    assert!(kept.contains(&Code::EntryOffsetWrong));
+    assert!(kept.contains(&Code::CrossReferenceRebuilt));
+}
+
+/// Verifies: REQ-PDF-2, REQ-PDF-9. Technique: fault injection (strand C's
+/// damaged files). Oracle: the reading each file allows, worked out by
+/// hand from its bytes: `issue15590.pdf` has no cross-reference data and
+/// a catalogue whose `/Pages` is an action (no page); `poppler-937-0`
+/// loses the bracket of `/Kids` (read as its one kid) and its page's
+/// `/MediaBox` array never closes, so the page is no object and the tree
+/// yields none (Poppler alone draws it; the consensus gate, M22.194,
+/// judges whether a lexer that closes arrays at `>>` is worth its risk);
+/// `poppler-742-0` has no catalogue at all, which is
+/// refused (its pages are drawn by Poppler alone; the consensus gate,
+/// M22.194, judges it); `encrypted-attachment.pdf` is refused by its
+/// handler (M22.189).
+#[test]
+fn strand_c_s_damaged_files_open_as_far_as_they_allow() {
+    let fixture = |name: &str| {
+        std::fs::read(format!(
+            "{}/tests/fixtures/repair/{name}.pdf",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("a fixture")
+    };
+    let document = open(&fixture("issue15590")).expect("issue15590");
+    assert_eq!(document.page_count(), 0);
+    assert!(codes(&document).contains(&Code::CrossReferenceRebuilt));
+    assert!(codes(&document).contains(&Code::PageTreeRebuilt));
+
+    let document = open(&fixture("poppler-937-0-fuzzed")).expect("poppler-937-0");
+    assert_eq!(document.page_count(), 0);
+    let kept = codes(&document);
+    assert!(kept.contains(&Code::CrossReferenceRebuilt));
+    assert!(kept.contains(&Code::ReferenceUnresolved));
+    assert!(kept.contains(&Code::PageTreeRebuilt));
+
+    assert_eq!(
+        open(&fixture("poppler-742-0-fuzzed")).err(),
+        Some(Error::NoCatalogue)
+    );
+    assert_eq!(
+        open(&fixture("encrypted-attachment")).err(),
+        Some(Error::Encrypted(SecurityHandler::Standard))
+    );
+}
+
+/// Verifies: REQ-PDF-2. Technique: boundary value analysis (a stream
+/// whose `/Length` runs past the file, with no `endstream` or `endobj`
+/// after it). Oracle: the repair's rule (a stream the scan cannot bound
+/// is read on as bytes; the catalogue after it is still found).
+#[test]
+fn a_stream_without_any_end_leaves_the_objects_after_it_found() {
+    let data = unindexed(|writer| {
+        writer.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        writer.object(3, "<< /Type /Page /Parent 2 0 R >>");
+        writer.raw(b"4 0 obj\n<< /Length 999 >>\nstream\ncut off\n");
+        writer.raw(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\n");
+    });
+    let document = open(&data).expect("a file repaired");
+    assert_eq!(document.page_count(), 1);
+    assert!(codes(&document).contains(&Code::CrossReferenceRebuilt));
+}
+
+/// The bodies an object of the property may have: values, and text that
+/// is no object.
+fn bodies() -> impl Strategy<Value = String> {
+    prop_oneof![
+        (-1000_i64..1000).prop_map(|value| value.to_string()),
+        "[a-z]{0,8}".prop_map(|text| format!("({text})")),
+        "[A-Z][a-z]{0,6}".prop_map(|name| format!("<< /{name} 1 >>")),
+        Just(String::from("<< /Broken (")),
+    ]
+}
+
+proptest! {
+    /// Verifies: REQ-PDF-10. Technique: property-based (idempotence).
+    /// Oracle: metamorphic relation: the repair's choices written as a
+    /// cross-reference table read as the same objects without repair, and
+    /// a file whose objects are each written once repairs to the same.
+    #[test]
+    fn writing_down_a_repair_and_repairing_again_changes_nothing(
+        objects in prop::collection::vec((4_u32..12, bodies()), 0..24)
+    ) {
+        let repaired_data = unindexed(|writer| {
+            one_page(writer);
+            for (number, body) in &objects {
+                writer.object(*number, body);
+            }
+        });
+        let repaired = open(&repaired_data).expect("a file repaired");
+        let identifiers = repaired.xref().identifiers();
+        let mut written = Writer::new("1.7");
+        written.bytes.clone_from(&repaired_data);
+        let entries: Vec<(u32, common::Place)> = identifiers
+            .iter()
+            .filter_map(|identifier| match repaired.xref().entry(*identifier) {
+                Some(Entry::Uncompressed(offset)) => {
+                    Some((identifier.number, common::Place::At(offset)))
+                }
+                _ => None,
+            })
+            .collect();
+        written.table(&entries, "/Root 1 0 R", 20);
+        let indexed = open(&written.finish()).expect("the repair written down");
+        assert!(!indexed.xref().is_repaired());
+        assert_eq!(indexed.xref().identifiers(), identifiers.clone());
+        for identifier in &identifiers {
+            let before = repaired.xref().get::<Object<'_>>(*identifier);
+            let after = indexed.xref().get::<Object<'_>>(*identifier);
+            assert_eq!(before, after);
+        }
+        let again = open(&repaired_data).expect("the same file repaired again");
+        assert_eq!(again.xref().identifiers(), identifiers);
+    }
+}
+
+/// Verifies: REQ-PDF-9. Technique: stress testing (a megabyte of object
+/// headers whose bodies never close, strings and dictionaries, each body
+/// running to the end of the file; and one header before a megabyte of
+/// dictionaries that never close). Oracle: the scan's linear bound (each
+/// body is read no further than the next header's `obj`, so the scan of
+/// a megabyte takes well under the half minute of `Timeout::Answer`, in
+/// the reading thread's own time, that an unbounded, quadratic scan would
+/// take hours over).
+#[test]
+fn objects_that_never_close_are_scanned_in_linear_time() {
+    let cases: [(&[u8], &[u8]); 3] = [
+        (b"", b"1 0 obj ( "),
+        (b"", b"1 0 obj << /A [ "),
+        (b"1 0 obj ", b"<< /A "),
+    ];
+    for (head, body) in cases {
+        let mut data = b"%PDF-1.7\n".to_vec();
+        data.extend_from_slice(head);
+        while data.len() < 1 << 20 {
+            data.extend_from_slice(body);
+        }
+        // Counted in the reading thread's own time, which the scan fills
+        // and a loaded machine's run queue does not (§5d rule 45).
+        let (opened, took) = atomos_testkit::own_time::own_time(|| open(&data).err());
+        assert_eq!(opened, Some(Error::NoCatalogue));
+        assert!(took < Timeout::Answer.duration(), "{took:?}");
+    }
+}

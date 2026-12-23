@@ -84,3 +84,11 @@ crates/atomos-desktop-kit/src/colour.rs:color	libadwaita's adw::AccentColor, the
 crates/atomos-desktop-kit/tests/patterns.rs:color	libadwaita's adw::AccentColor and its to_standalone_rgba, and GTK's Widget::color, which the tests read the drawn colours by
 crates/atomos-clocks/src/colour.rs:color	libadwaita's adw::AccentColor, the palette a label colour is drawn from (decision 0267)
 crates/atomos-password-policy/src/normalisation.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, and its trait UnicodeNormalization
+crates/atomos-pdf-syntax/src/object/keys.rs:catalog	ISO 32000-2's name /Catalog, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/object/keys.rs:center	ISO 32000-2's name /CenterWindow, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/object/keys.rs:color	ISO 32000-2's names /Color, /ColorBurn, /ColorDodge and /ColorTransform, which the constants spell as the file writes them
+crates/atomos-pdf-syntax/src/object/keys.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/object/keys.rs:gray	ISO 32000-2's names /DefaultGray and /DeviceGray, which the constants spell as the file writes them
+crates/atomos-pdf-syntax/src/object/keys.rs:linearized	ISO 32000-2's name /Linearized, which the constant spells as the file writes it
+crates/atomos-pdf-syntax/src/filter/predictor.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, read by its constant
+crates/atomos-pdf-syntax/src/xref/repair.rs:catalog	ISO 32000-2's name /Catalog, read by its constant
