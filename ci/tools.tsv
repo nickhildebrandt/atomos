@@ -102,7 +102,7 @@ package	openssh-client	-	mechanism,effect	ssh and ssh-keygen: the admin key's or
 package	ssh-audit	-	tests	the SSH server's algorithms, held to the policy by an oracle
 package	bind9-utils	-	tests	dig and delv, the resolver's oracles
 package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
-package	python3-virt-firmware	-	tests	the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47)
+package	python3-virt-firmware	-	tests,effect	the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47), and Microsoft's Secure Boot certificates of 2011 and 2023 it carries, which the acceptance test of PCR 7 across the 2023 update enrols (archreview-r28 R28-3)
 package	python3-mpmath	-	mechanism	mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs)
 package	protobuf-compiler	-	tests	protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122)
 package	ovmf	-	tests,effect,measurements,readme,bench	the firmware built for Secure Boot every machine a test starts boots on (decision 0063)
