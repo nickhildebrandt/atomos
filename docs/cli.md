@@ -73,7 +73,18 @@ which its images sign their PCR policy with ([decision
 0065](decisions/0065-the-signed-pcr-policy.md)), kept where it is there; each
 key written beside its place and linked in, whole or not at all; and the
 line `.gitignore` needs, added where it does
-not say it yet: the keys directory, whose private halves are in the clear.
+not say it yet: the keys directory, whose private halves are in the clear;
+and the project's `AGENTS.md` ([decision
+0277](decisions/0277-the-project-s-own-tests-and-one-result-record.md) §10):
+what an agent working on the project reads first -- what the project is,
+the commands of its loop, where the manual says more and the limits it
+keeps. It is the same in every project, and the manual's copy of it is the
+one in its tutorial's project
+([`first-image/AGENTS.md`](../manual/listings/get-started/first-image/AGENTS.md)).
+It is written where none is, and added after what a person wrote where
+theirs does not say it yet; one that is a symbolic link, no file or no
+text is left as it is, and the summary says that the loop and the limits
+are not in it.
 The project's file states its one consent for what is proprietary --
 processor microcode, non-free firmware and codecs under patent pools
 ([what is not free](../manual/src/concepts/what-is-not-free.md), Q-521) --
@@ -128,6 +139,7 @@ the same passphrase again:
 │ Secure Boot  db key and certificate made in ./atomos.project.keys/office                         │
 │ PCR policy   pcr-policy.key made in ./atomos.project.keys/office                                 │
 │ .gitignore   /atomos.project.keys/                                                               │
+│ AGENTS.md    written: the loop and the limits for agents                                         │
 ├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ atomos validate           what it describes                                                      │
 │ atomos vault set <entry>  a secret a block names as vault:<entry>                                │

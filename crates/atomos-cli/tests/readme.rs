@@ -2,21 +2,10 @@
 
 //! Every `atomos` command the README shows is one the command line takes
 //! (CONTRIBUTING §8, the owner's of 2026-12-17: the front door kept
-//! current, always), read by the parser the program parses with,
-//! `atomos_cli::command_line::command`, and the README read as the manual's pages are,
-//! by the one reader of their blocks (`common::manual`).
-//!
-//! - **A command of a block** -- a line of a fenced block, read as a shell
-//!   reads it by the one reader of a page's commands
-//!   (`common::command_lines`): its continuations joined, each command of
-//!   it apart (`&&`, `||`, `;`, `|`), `sudo` and a prompt's `$ ` before it
-//!   set aside -- whose program is `atomos` or a path ending in `/atomos`
-//!   is taken by the grammar whole, as a reader would type it: `--help`
-//!   and `--version` answer, and nothing else may be refused.
-//! - **A command in the prose** -- an inline code span that begins with
-//!   `atomos` -- names a command: the grammar takes its words and every
-//!   option it shows, and it may leave out what the command requires, as
-//!   a sentence naming `atomos publish` does.
+//! current, always), each read by the one reader of a Markdown page's
+//! commands, `common::command_lines::shown_on_page` -- a block's typed
+//! whole, the prose's a name -- and held to the parser the program parses
+//! with, `atomos_cli::command_line::command`.
 //! - **The steps a new Debian 13 runs** are the blocks this reader sees
 //!   under a `<!-- debian-13: <step> -->` line, each a `sh` block, and as
 //!   many as the README has such lines: ci/readme.py, which writes them for
@@ -34,10 +23,8 @@ mod common;
 
 use std::path::Path;
 
-use pulldown_cmark::{Event, Parser, Tag, TagEnd};
-
-use common::command_lines::{Shown, refused, shown_in};
-use common::manual::{Block, blocks_of, options};
+use common::command_lines::{Shown, refused, shown_on_page};
+use common::manual::{Block, blocks_of};
 
 /// The README, by the path ci/affected.py reads to run this test again
 /// when it changes.
@@ -49,45 +36,6 @@ const STEP: &str = "debian-13:";
 /// The README's text.
 fn readme() -> String {
     std::fs::read_to_string(README).expect("the README is readable")
-}
-
-/// The line of `text` that `at`, a byte of it, is on.
-fn line_at(text: &str, at: usize) -> usize {
-    text[..at].matches('\n').count() + 1
-}
-
-/// Every `atomos` command `text`, the README, shows: its blocks' and its
-/// prose's.
-fn shown(text: &str) -> Vec<Shown> {
-    let mut found = Vec::new();
-    for block in blocks_of(Path::new("README.md"), text) {
-        let begins: usize = block
-            .at
-            .rsplit(':')
-            .next()
-            .and_then(|line| line.parse().ok())
-            .expect("a block's place ends in its line");
-        found.extend(shown_in(&block.text, "README.md", begins + 1, false));
-    }
-    let mut inside = false;
-    for (event, range) in Parser::new_ext(text, options()).into_offset_iter() {
-        match event {
-            Event::Start(Tag::CodeBlock(_)) => inside = true,
-            Event::End(TagEnd::CodeBlock) => inside = false,
-            Event::Code(span) if !inside => {
-                let words: Vec<String> = span.split_whitespace().map(str::to_owned).collect();
-                if words.first().is_some_and(|word| word == "atomos") {
-                    found.push(Shown {
-                        at: format!("README.md:{}", line_at(text, range.start)),
-                        words,
-                        whole: false,
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
-    found
 }
 
 /// The blocks a new Debian 13 runs, as this reader sees them, and what is
@@ -124,7 +72,7 @@ fn steps(text: &str) -> (Vec<Block>, Vec<String>) {
 #[test]
 fn every_atomos_command_the_readme_shows_is_one_the_command_line_takes() {
     let text = readme();
-    let commands = shown(&text);
+    let commands = shown_on_page("README.md", &text);
     let wrong: Vec<String> = commands.iter().filter_map(refused).collect();
     println!(
         "{} commands of the README held to the grammar, {} of them typed whole",
@@ -152,7 +100,7 @@ fn a_command_is_read_from_blocks_and_prose_alike() {
                 target/release/atomos \\\n    --version\n$ atomos build | tee log\n```\n";
     let words = |line: &str| -> Vec<String> { line.split(' ').map(str::to_owned).collect() };
     assert_eq!(
-        shown(text),
+        shown_on_page("README.md", text),
         [
             Shown {
                 at: "README.md:7".to_owned(),
