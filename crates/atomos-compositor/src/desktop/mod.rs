@@ -95,6 +95,7 @@ use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandl
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::SessionLockState;
+use atomos_wayland::shell::ShellState;
 use atomos_wayland::shm::{self, ShmState};
 use atomos_wayland::text_input::TextInputState;
 use atomos_wayland::viewporter::{self, ViewporterState};
@@ -126,7 +127,7 @@ use pointer::Pointer;
 pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Direction};
 pub use popup::Popup;
-pub use shell::{Classify, OutOfRange, ShellChange, ShellSurface, WindowNumber};
+pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
 pub use window::{Mode, Side, Snap, Window};
 pub use workspace::{MINIMUM as MINIMUM_WORKSPACES, Workspaces};
@@ -309,6 +310,8 @@ pub struct Desktop {
     /// What the window manager holds beyond the windows: the workspaces,
     /// the overview, and what the shell is told.
     management: window::Management,
+    /// `atomos_shell_v1`'s global and what its components were told.
+    shell: ShellState,
     /// A capture's flash over the scene, its area and its colour in the
     /// frame to draw ([`crate::capture::Flash`]).
     flash: Option<(Rect, Colour)>,
@@ -489,6 +492,9 @@ impl Desktop {
             pressed: None,
             pointer: Pointer::new(f64::from(middle.x), f64::from(middle.y), image),
             management: window::Management::default(),
+            // The shell's components' protocol, seen by the roles the
+            // access table gives it alone (`Privilege::Shell`).
+            shell: ShellState::new::<Self>(display),
             flash: None,
             dispatched_us: 0,
             dmabuf: None,
@@ -596,7 +602,7 @@ impl Desktop {
 
     /// Whether something moves at the frame being drawn, or is to start
     /// moving with the next: the overview's passage, a window lifting or
-    /// settling, or the switcher's popup fading out.
+    /// settling, or the switcher's component fading out.
     #[must_use]
     pub fn is_animating(&self) -> bool {
         self.management
@@ -609,7 +615,7 @@ impl Desktop {
 
     /// Where something moves ([`Self::is_animating`]), none while nothing
     /// does: the primary output, which the overview, its windows' lifts
-    /// and the switcher's popup are drawn on, and while the overview's
+    /// and the switcher's component are drawn on, and while the overview's
     /// passage moves, the place of each window it moves to or from its
     /// slot, on whichever monitor that is. Each frame of a head that shows
     /// any of it asks for that head's next, as Clutter's timelines keep
@@ -855,10 +861,10 @@ impl Desktop {
 
     /// The windows shown, bottom to top: the applications' windows of the
     /// workspace shown as they are stacked, or, while the overview shows,
-    /// laid out in it; then the shell's own, and the switcher's popup
-    /// where no component of the shell's shows it. Each window is directly followed by its popups, a child
-    /// above its parent -- as Mutter stacks a popup in its window's layer,
-    /// so that a window above covers its menus too.
+    /// laid out in it; then the shell's own, the switcher's component as
+    /// far as the switch has faded out. Each window is directly followed by
+    /// its popups, a child above its parent -- as Mutter stacks a popup in
+    /// its window's layer, so that a window above covers its menus too.
     pub(crate) fn placed_windows(&self) -> Vec<Placed> {
         let mut placed = Vec::new();
         let progress = self.overview_progress();
@@ -882,15 +888,18 @@ impl Desktop {
             if hidden {
                 continue;
             }
+            let opacity = match part {
+                ShellSurface::Switcher => self.switcher_opacity(),
+                ShellSurface::Overview | ShellSurface::Panel | ShellSurface::Notifications => 1.0,
+            };
             for window in self
                 .windows
                 .iter()
                 .filter(|window| window.part == Some(part))
             {
-                self.place_with_popups(window, &mut placed);
+                self.place_with_popups(window, opacity, &mut placed);
             }
         }
-        self.place_switcher(&mut placed);
         placed
     }
 
@@ -907,12 +916,12 @@ impl Desktop {
             if moving.as_ref() == Some(&window.toplevel.wl_surface().id()) {
                 self.place_snap(placed);
             }
-            self.place_with_popups(window, placed);
+            self.place_with_popups(window, 1.0, placed);
         }
     }
 
-    /// `window` and its popups.
-    fn place_with_popups(&self, window: &Window, placed: &mut Vec<Placed>) {
+    /// `window` and its popups, at `opacity`.
+    fn place_with_popups(&self, window: &Window, opacity: f64, placed: &mut Vec<Placed>) {
         let Some(at) = window.location else {
             return;
         };
@@ -922,14 +931,15 @@ impl Desktop {
             at,
             clip: None,
             into: None,
-            opacity: 1.0,
+            opacity,
         });
-        self.place_popups_of(root, placed);
+        self.place_popups_of(root, opacity, placed);
     }
 
     /// The popups shown over the window or layer surface `root`, oldest
-    /// first, each with its configured geometry, added to `placed`.
-    fn place_popups_of(&self, root: &WlSurface, placed: &mut Vec<Placed>) {
+    /// first, each with its configured geometry, at `root`'s `opacity`,
+    /// added to `placed`.
+    fn place_popups_of(&self, root: &WlSurface, opacity: f64, placed: &mut Vec<Placed>) {
         placed.extend(self.popups.iter().filter_map(|popup| {
             let at = popup.location?;
             (self.window_under(&popup.popup).as_ref() == Some(root)).then(|| Placed::Surface {
@@ -937,7 +947,7 @@ impl Desktop {
                 at,
                 clip: Some(Rectangle::new(at, popup.size)),
                 into: None,
-                opacity: 1.0,
+                opacity,
             })
         }));
     }
@@ -1667,7 +1677,7 @@ impl XdgShellHandler for Desktop {
     }
 
     fn new_toplevel(&mut self, toplevel: ToplevelSurface) {
-        let part = self.part_of(&toplevel);
+        let part = Self::part_of(&toplevel);
         self.windows.push(Window::new(toplevel, part));
     }
 
@@ -1872,6 +1882,7 @@ delegate_security_context!(Desktop);
 delegate_presentation!(Desktop);
 delegate_viewporter!(Desktop);
 delegate_fractional_scale!(Desktop);
+atomos_wayland::delegate_shell!(Desktop);
 
 #[cfg(test)]
 mod tests {

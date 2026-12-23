@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The roles a program of the desktop plays towards the compositor: one
+//! enumeration, read by the compositor -- which privileged globals a
+//! connection of the role sees (`atomos-wayland`'s `access`), and where a
+//! window of the shell's goes -- and by the programs that play them, the
+//! shell's among them, which take their role by its [`ShellRole::word`].
+//!
+//! It stands beside the protocols, and not in either side's crate, because
+//! both sides read it: the compositor serves a role, a client plays one,
+//! and neither depends on the other (the owner, 2026-12-21; roadmap
+//! M22.12).
+
+/// A role a program plays towards the compositor: a component of the
+/// shell, or another program the desktop's privileged globals are given to.
+/// A connection's role is the one it was inserted with, never one it names
+/// (the rulebook's R22.34).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ShellRole {
+    /// The top bar: the clock and its calendar, the quick settings.
+    Panel,
+    /// The activities overview: the search, the dock, the workspaces and
+    /// the windows' captions in the overview the compositor draws.
+    Overview,
+    /// The application switcher of Alt+Tab, a process of its own so that
+    /// it works while the overview's is gone (desktop-quality ST-1).
+    Switcher,
+    /// Notifications, as banners and in their list.
+    Notifications,
+    /// The lock screen, the one client that may lock and unlock the
+    /// session (desktop-quality SE-21).
+    Lock,
+    /// The login screen: one full-screen window, the only client of a
+    /// compositor in greeter mode, which has no public socket.
+    Greeter,
+    /// The sandbox's launcher, which makes each sandboxed app's own socket
+    /// through `wp_security_context_v1` (desktop-quality SE-12).
+    Launcher,
+    /// The input method (decision 0222): it is told what the focused field
+    /// holds, writes into it and types keys for it (desktop-quality SE-17).
+    InputMethod,
+}
+
+impl ShellRole {
+    /// Every role, in the order of the enumeration.
+    pub const ALL: [Self; 8] = [
+        Self::Panel,
+        Self::Overview,
+        Self::Switcher,
+        Self::Notifications,
+        Self::Lock,
+        Self::Greeter,
+        Self::Launcher,
+        Self::InputMethod,
+    ];
+
+    /// The role's word: the argument a program is told its role by, and
+    /// the name its journal lines and units give it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Panel => "panel",
+            Self::Overview => "overview",
+            Self::Switcher => "switcher",
+            Self::Notifications => "notifications",
+            Self::Lock => "lock",
+            Self::Greeter => "greeter",
+            Self::Launcher => "launcher",
+            Self::InputMethod => "input-method",
+        }
+    }
+
+    /// The role whose [`word`](Self::word) `word` is, where one is.
+    #[must_use]
+    pub fn from_word(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|role| role.word() == word)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::ShellRole;
+
+    #[test]
+    fn every_role_is_listed_once_and_read_back_by_its_word() {
+        for role in ShellRole::ALL {
+            assert_eq!(ShellRole::from_word(role.word()), Some(role));
+        }
+        let distinct: BTreeSet<_> = ShellRole::ALL.into_iter().collect();
+        assert_eq!(distinct.len(), ShellRole::ALL.len());
+        let words: BTreeSet<_> = ShellRole::ALL.into_iter().map(ShellRole::word).collect();
+        assert_eq!(words.len(), ShellRole::ALL.len(), "no word names two roles");
+    }
+
+    #[test]
+    fn a_word_of_no_role_names_none() {
+        // Partition: the empty word, a word of another case, a component's
+        // part that is no role, and a role's word with a space.
+        for word in ["", "Panel", "dock", "panel "] {
+            assert_eq!(ShellRole::from_word(word), None, "{word:?}");
+        }
+    }
+}

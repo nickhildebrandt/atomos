@@ -18,7 +18,27 @@
 //! a defect: under AFL its panic hook aborts at the panic itself, and run
 //! from stdin the target panics on the failure the clients said), the
 //! backend never fails in itself, and a client that hangs up leaves the
-//! compositor **no window of its own**.
+//! compositor **no window of its own**. After every dispatch the desktop's
+//! own invariants hold: **a window plays a part of the shell exactly where
+//! its connection was inserted in a role that plays it** (the rulebook's
+//! R22.34: a part by insertion, never by what a client says); **the focus is
+//! on one window the desktop holds, or none**; **every window shown has
+//! a number of its own**, by which `atomos_shell_v1` names it; and **every
+//! surface of a mapped window, popup or layer surface has a role**: the
+//! root its own, each beneath it a subsurface's. What the desktop changed
+//! is told to the shell's components after each dispatch, as the session
+//! tells it (`Desktop::tell_shell`), so that the protocol's own server --
+//! `atomos_shell_v1` bound by a component -- is driven with the windows'
+//! changes as well as with its requests.
+//!
+//! And **a protocol error on `atomos_shell_v1` is the one its specification
+//! names, for a request it names**: `invalid_value`, after a `set_overview`
+//! above 1 or an area of a negative size -- and such a request ends its
+//! client, while every other request of it, whatever its numbers, is
+//! obeyed or ignored. `wayland-backend` posts its
+//! own refusals on `wl_display`, so an error on the shell's object is its
+//! handler's. Where the client sent bytes that may frame a request it did
+//! not make -- raw bytes, a size word replaced -- the error is not judged.
 //!
 //! The input is a run of instructions, each a byte and what it takes:
 //!
@@ -27,7 +47,7 @@
 //! | 0 | a request | a byte choosing the object among those held, a byte choosing the opcode, then each argument |
 //! | 1 | the compositor dispatches, sends what it has, and the client reads it | |
 //! | 2 | a global bound | a byte choosing it among those announced, a byte its version |
-//! | 3 | the client hangs up, and a new one connects: bit 2 set, served in the input method's role (`ShellRole::InputMethod`), which sees the input method's and the virtual keyboard's globals besides the public ones | |
+//! | 3 | the client hangs up, and a new one connects, served as bits 2 to 4 choose among [`ROLES`]: of the public socket, or in a role whose privileged globals it sees besides the public ones -- the input method, the top bar, the overview, the switcher, notifications, the lock screen, the greeter | |
 //!
 //! A request's upper bits make it wrong where the wire's decoder must
 //! refuse it -- `wayland-backend`'s malformed, missing-descriptor,
@@ -59,29 +79,34 @@
 //! compositor dispatches, as a client's library waits for its socket. The
 //! wire is `atomos_testkit::wire`'s, the tests' hostile clients'.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
 use atomos_compositor::cursor;
-use atomos_compositor::desktop::Desktop;
+use atomos_compositor::desktop::{Desktop, ShellSurface};
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_syscall::net::SendFlags;
 use atomos_testkit::wire;
-use atomos_wayland::access::{ClientAccess, ShellRole};
+use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::{Clients, Dropped};
+use atomos_wayland::compositor::{self, Role};
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
+use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
+use atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
 use atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use atomos_wayland_protocols::wayland::server::{
     wl_compositor::WlCompositor, wl_data_device_manager::WlDataDeviceManager, wl_output::WlOutput,
     wl_seat::WlSeat, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
 };
+use atomos_wayland_protocols::wlr_layer_shell::server::zwlr_layer_shell_v1::ZwlrLayerShellV1;
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
 use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface, MessageDesc};
 use wayland_server::{Display, Resource as _};
@@ -175,10 +200,27 @@ fn bindable(name: &str) -> Option<&'static Interface> {
         ZwpTextInputManagerV3::interface(),
         ZwpInputMethodManagerV2::interface(),
         ZwpVirtualKeyboardManagerV1::interface(),
+        ZwlrLayerShellV1::interface(),
+        ExtSessionLockManagerV1::interface(),
+        AtomosShellV1::interface(),
     ]
     .into_iter()
     .find(|interface| interface.name == name)
 }
+
+/// How a client connects, by bits 2 to 4 of its instruction: of the public
+/// socket, or in a role whose privileged globals it is shown (the
+/// launcher's security contexts are `drive_security_context`'s).
+const ROLES: [Option<ShellRole>; 8] = [
+    None,
+    Some(ShellRole::InputMethod),
+    Some(ShellRole::Panel),
+    Some(ShellRole::Overview),
+    Some(ShellRole::Switcher),
+    Some(ShellRole::Notifications),
+    Some(ShellRole::Lock),
+    Some(ShellRole::Greeter),
+];
 
 /// The compositor, and the client the run drives.
 struct Driven {
@@ -186,6 +228,9 @@ struct Driven {
     desktop: Desktop,
     clients: Clients,
     client: Client,
+    /// The role the client of the run was inserted in, `None` for the
+    /// public socket's.
+    role: Option<ShellRole>,
 }
 
 /// The client: its socket, what it holds, and what it heard.
@@ -201,6 +246,15 @@ struct Client {
     last: HashMap<u32, u32>,
     /// What it has to send and has not yet.
     pending: Vec<u8>,
+    /// Whether it sent bytes that may frame a request it did not make:
+    /// raw bytes, or a request whose size word was replaced.
+    unframed: bool,
+    /// Its `atomos_shell_v1` objects it sent a request their
+    /// specification refuses.
+    refusable: HashSet<u32>,
+    /// The protocol error the compositor ended it with, if it did: the
+    /// object's id and the error's code.
+    error: Option<(u32, u32)>,
 }
 
 impl Driven {
@@ -237,6 +291,7 @@ impl Driven {
             desktop,
             clients: Clients::new().expect("the deadline's thread"),
             client: Client::connecting(),
+            role: None,
         };
         driven.connect(None);
         driven
@@ -255,6 +310,7 @@ impl Driven {
             )
             .expect("served");
         self.client = Client::connecting();
+        self.role = role;
         theirs
             .set_nonblocking(true)
             .expect("a socket made non-blocking");
@@ -283,10 +339,131 @@ impl Driven {
                 panic!("a handler failed: {cause}");
             }
         }
+        self.desktop.tell_shell();
         let _flushed = self.display.flush_clients();
         let _callbacks = self.desktop.take_callbacks();
         let _said = self.desktop.take_said();
         self.client.hear();
+        self.hold_invariants();
+        self.hold_the_shell_s_errors();
+    }
+
+    /// The desktop's invariants, whatever was asked of it.
+    fn hold_invariants(&self) {
+        let windows = self.desktop.windows();
+        // A part of the shell by insertion alone: every window is the
+        // client's of the run, which was inserted in `self.role` (a client
+        // that hung up left none), and plays its role's part, as the brief's
+        // one-to-one table has it, whatever the client asked for.
+        let part = match self.role {
+            Some(ShellRole::Panel) => Some(ShellSurface::Panel),
+            Some(ShellRole::Overview) => Some(ShellSurface::Overview),
+            Some(ShellRole::Switcher) => Some(ShellSurface::Switcher),
+            Some(ShellRole::Notifications) => Some(ShellSurface::Notifications),
+            Some(
+                ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod,
+            )
+            | None => None,
+        };
+        for window in windows {
+            assert_eq!(
+                window.part, part,
+                "a window plays a part its connection was not inserted for"
+            );
+        }
+        if let Some(active) = self.desktop.active() {
+            assert!(
+                windows
+                    .iter()
+                    .any(|window| window.toplevel.wl_surface().id() == *active),
+                "the focus is on a window the desktop does not hold"
+            );
+        }
+        let mut numbers: Vec<u32> = windows
+            .iter()
+            .filter(|window| window.location.is_some())
+            .map(|window| window.number.0)
+            .collect();
+        assert!(
+            !numbers.contains(&0),
+            "a window shown has no number for the shell"
+        );
+        numbers.sort_unstable();
+        let shown = numbers.len();
+        numbers.dedup();
+        assert_eq!(numbers.len(), shown, "two windows shown hold one number");
+        // Every surface drawn of what is mapped has a role: the root its
+        // own, every one beneath it a subsurface's.
+        let roots = windows
+            .iter()
+            .filter(|window| window.toplevel.is_mapped())
+            .map(|window| (window.toplevel.wl_surface(), Role::XdgToplevel))
+            .chain(
+                self.desktop
+                    .popups()
+                    .iter()
+                    .filter(|popup| popup.popup.is_mapped())
+                    .map(|popup| (popup.popup.wl_surface(), Role::XdgPopup)),
+            )
+            .chain(
+                self.desktop
+                    .layer_surfaces()
+                    .iter()
+                    .filter(|layer| layer.is_mapped())
+                    .map(|layer| (layer.wl_surface(), Role::LayerSurface)),
+            );
+        for (root, role) in roots {
+            for (surface, _) in compositor::surface_tree(root) {
+                let expected = if surface == *root {
+                    role
+                } else {
+                    Role::Subsurface
+                };
+                assert_eq!(
+                    compositor::role(&surface),
+                    Some(expected),
+                    "a surface drawn has not the role it is drawn in"
+                );
+            }
+        }
+    }
+
+    /// A request `atomos_shell_v1`'s specification refuses ends the client
+    /// that made it: where the client made one, and sent nothing that may
+    /// frame a request it did not make, it was ended by a protocol error.
+    fn hold_the_shell_s_refusals(&self) {
+        if self.client.unframed || self.client.refusable.is_empty() {
+            return;
+        }
+        assert!(
+            self.client.error.is_some(),
+            "atomos_shell_v1 obeyed a request its specification refuses"
+        );
+    }
+
+    /// A protocol error on `atomos_shell_v1` is `invalid_value`, after a
+    /// request its specification refuses: the backend posts its own
+    /// refusals on `wl_display`, so an error on the shell's object is its
+    /// handler's.
+    fn hold_the_shell_s_errors(&self) {
+        let Some((object, code)) = self.client.error else {
+            return;
+        };
+        let shell = self.client.held.iter().any(|(id, interface)| {
+            *id == object && interface.name == AtomosShellV1::interface().name
+        });
+        if !shell || self.client.unframed {
+            return;
+        }
+        assert_eq!(
+            code,
+            u32::from(atomos_shell_v1::Error::InvalidValue),
+            "atomos_shell_v1 ended a component with an error its specification does not name"
+        );
+        assert!(
+            self.client.refusable.contains(&object),
+            "atomos_shell_v1 ended a component that made no request its specification refuses"
+        );
     }
 
     /// What the client queued, sent whole: while its socket takes no more,
@@ -327,9 +504,12 @@ impl Driven {
         }
     }
 
-    /// The client hangs up: nothing of its own stays on the screen.
+    /// The client hangs up: nothing of its own stays on the screen. Before
+    /// it does, what it sent is dispatched, and a request of it the shell's
+    /// specification refuses has ended it.
     fn hang_up(&mut self) {
-        self.send();
+        self.turn();
+        self.hold_the_shell_s_refusals();
         drop(std::mem::replace(&mut self.client, Client::connecting()));
         // Its hang-up read, and its objects destroyed.
         self.turn();
@@ -355,7 +535,7 @@ impl Driven {
                 2 => self.bind(&mut input),
                 _ => {
                     self.hang_up();
-                    self.connect((instruction & 4 != 0).then_some(ShellRole::InputMethod));
+                    self.connect(ROLES[usize::from((instruction >> 2) & 7)]);
                 }
             }
         }
@@ -373,10 +553,12 @@ impl Driven {
         else {
             return;
         };
+        // The version's byte is taken whether or not the global is bound,
+        // so that what follows reads the same.
+        let asked = u32::from(input.byte().unwrap_or(0)) % version.max(1) + 1;
         let Some(typed) = bindable(&interface) else {
             return;
         };
-        let asked = u32::from(input.byte().unwrap_or(0)) % version.max(1) + 1;
         let id = self.client.next;
         self.client.next += 1;
         self.client
@@ -392,6 +574,7 @@ impl Driven {
         if mangling == Mangling::Raw {
             let count = input.byte().unwrap_or(0) % 64;
             let raw: Vec<u8> = (0..count).map(|_| input.byte().unwrap_or(0)).collect();
+            self.client.unframed |= !raw.is_empty();
             self.client.pending.extend(raw);
             return;
         }
@@ -481,7 +664,14 @@ impl Driven {
         let mut bytes = wire::message(object, opcode, &words);
         if mangling == Mangling::Size {
             let size = u32::from(input.byte().unwrap_or(0));
+            let framed = u32::try_from(bytes.len()).expect("a short request");
             bytes.splice(4..8, ((size << 16) | u32::from(opcode)).to_ne_bytes());
+            self.client.unframed |= size != framed;
+        }
+        if interface.name == AtomosShellV1::interface().name
+            && refused_by_the_shell(request, &words)
+        {
+            self.client.refusable.insert(object);
         }
         if files.is_empty() || instruction & 0x20 != 0 {
             self.client.pending.extend(bytes);
@@ -492,6 +682,19 @@ impl Driven {
             self.client.held.retain(|(id, _)| *id != object);
         }
         self.client.held.extend(made);
+    }
+}
+
+/// Whether `atomos_shell_v1`'s specification refuses `request` with
+/// `words`: `set_overview` shown above 1, or `set_overview_areas` with an
+/// area -- the windows' or the strip's, each `x, y, width, height` -- of a
+/// negative width or height.
+fn refused_by_the_shell(request: &MessageDesc, words: &[u32]) -> bool {
+    let negative = |at: usize| words.get(at).is_some_and(|word| word.cast_signed() < 0);
+    match request.name {
+        "set_overview" => words.first().is_some_and(|shown| *shown > 1),
+        "set_overview_areas" => [2, 3, 6, 7].into_iter().any(negative),
+        _ => false,
     }
 }
 
@@ -534,6 +737,9 @@ impl Client {
             globals: Vec::new(),
             last: HashMap::new(),
             pending: Vec::new(),
+            unframed: false,
+            refusable: HashSet::new(),
+            error: None,
         }
     }
 
@@ -549,6 +755,13 @@ impl Client {
         for event in &events {
             if let Some(first) = event.words.first() {
                 self.last.insert(event.object, *first);
+            }
+            // `wl_display.error`: the object, the code, the message.
+            if event.object == 1
+                && event.opcode == 0
+                && let [object, code, ..] = event.words[..]
+            {
+                self.error = Some((object, code));
             }
         }
         self.globals.extend(wire::globals(&events, REGISTRY));

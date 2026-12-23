@@ -23,6 +23,7 @@ use atomos_wayland::seat::{
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::{LockSurface, SessionLockState, SessionLocker};
+use atomos_wayland::shell::{Area, ShellHandler, ShellState};
 use atomos_wayland::shm::ShmState;
 use atomos_wayland::text_input::Sent;
 use atomos_wayland::viewporter::ViewporterState;
@@ -220,6 +221,10 @@ pub(crate) struct Server {
     /// Whether DMA-BUFs are imported at all: where not, none is, and no
     /// refusal is said.
     pub(crate) importing: bool,
+    /// `atomos_shell_v1`'s global, shown by the access table as the
+    /// compositor shows it: its protocol is tested with its own compositor
+    /// (`atomos_shell`).
+    pub(crate) shell: ShellState,
 }
 
 impl Served for Server {
@@ -296,6 +301,7 @@ impl Served for Server {
             dmabufs_destroyed: Vec::new(),
             refusing: None,
             importing: true,
+            shell: ShellState::new::<Self>(handle),
         }
     }
 }
@@ -498,6 +504,32 @@ impl VirtualKeyboardHandler for Server {
 }
 atomos_wayland::delegate_layer_shell!(Server);
 atomos_wayland::delegate_layer_shell!(Quiet);
+atomos_wayland::delegate_shell!(Server);
+
+// The shell's global is only shown and bound here: nothing is asked of it.
+impl ShellHandler for Server {
+    fn shell_state(&mut self) -> &mut ShellState {
+        &mut self.shell
+    }
+
+    fn bound(&mut self) {}
+
+    fn unbound(&mut self) {}
+
+    fn set_overview(&mut self, _shown: bool) {}
+
+    fn activate_application(&mut self, _app_id: &str) {}
+
+    fn activate_window(&mut self, _window: u32) {}
+
+    fn close_window(&mut self, _window: u32) {}
+
+    fn switch_workspace(&mut self, _index: u32) {}
+
+    fn move_window_to_workspace(&mut self, _window: u32, _index: u32) {}
+
+    fn set_overview_areas(&mut self, _windows: Option<Area>, _strip: Option<Area>) {}
+}
 
 impl LayerShellHandler for Server {
     fn layer_shell_state(&mut self) -> &mut LayerShellState {

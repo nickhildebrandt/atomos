@@ -9,8 +9,8 @@
 
 mod common;
 
-use atomos_wayland::access::ShellRole;
 use atomos_wayland::geometry::{Point, Rectangle, Size};
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wlr_layer_shell::client::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };

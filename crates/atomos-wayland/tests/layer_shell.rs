@@ -8,12 +8,13 @@ mod common;
 
 use std::sync::Arc;
 
-use atomos_wayland::access::{Access, SandboxIdentity, ShellRole};
+use atomos_wayland::access::{Access, SandboxIdentity};
 use atomos_wayland::geometry::Size;
 use atomos_wayland::layer_shell::{
     KeyboardInteractivity, LAYER_SHELL_VERSION, Layer, LayerShellHandler, Margins,
 };
 use atomos_wayland::quota;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wlr_layer_shell::client::zwlr_layer_shell_v1::{
     self, ZwlrLayerShellV1,
 };
