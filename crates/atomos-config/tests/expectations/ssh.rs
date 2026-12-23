@@ -479,6 +479,29 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
     );
 }
 
+#[test]
+fn ssh_on_a_way_out_a_route_leads_to_is_claimed_from_the_ipv4_subnet_alone() {
+    // A-6 within F06: IPv6 is never on a network a route of the machine's
+    // leads to, so an inward service there is claimed accepted from its
+    // IPv4 subnet, and over IPv6 from nobody.
+    let project = "domain: home.arpa\nnetworks:\n  - name: home\n    internet: outbound\n    \
+                   range: 192.168.1.0/24\n  - name: private\n    vlan: 20\n    range: \
+                   192.168.10.0/24\n    dhcp: 192.168.10.100-192.168.10.200\n";
+    let machine = "vault:\n  unlock: passphrase\nnetworks:\n  - network: home\n  - network: \
+                   private\n    role: provider\nusers:\n  - name: person\n    service: false\nssh:\n  \
+                   reachable_from: [home]\n  users:\n    - user: person\n      keys:\n        - \
+                   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample person@host\ndns:\n  upstream: \
+                   [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: private\n      \
+                   to: home\n";
+    let claims = claims_on(project, machine);
+    let within: Vec<&str> = claims
+        .iter()
+        .map(|claim| claim.id.as_str())
+        .filter(|id| id.starts_with("firewall:within"))
+        .collect();
+    assert_eq!(within, ["firewall:within/home/tcp/22"]);
+}
+
 /// A machine of `lan` that lets `ada` in by SSH, with `rest` after it.
 fn letting_ada_in(rest: &str) -> atomos_config::schema::Config {
     on(

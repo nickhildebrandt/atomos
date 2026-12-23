@@ -472,3 +472,5 @@ crates/atomos-ci/src/hardware/remote.rs	Duration::from_secs(5)	the connect timeo
 crates/atomos-hardware-harness/src/claims/latency.rs	Duration::from_micros(7)	the phase of each injected motion, a test's input
 crates/atomos-hardware-harness/src/injection.rs	Duration::from_millis(1)	a pause the recording clock counts, the seam's subject
 crates/atomos-hardware-harness/src/pace.rs	Duration::from_millis(2)	the pause whose passing on the wall clock the test measures
+crates/atomos-modules/tests/ipv6.rs	Duration::from_secs(2)	the window the IPv6 oracle listens in for the machine's answer on a wire: its end, nothing arriving within it, is what each unanswered case expects
+crates/atomos-modules/tests/ipv6.rs	Duration::from_millis(100)	a receive's slice of that window on the oracle's packet socket, after which it looks at the window again; nothing fails at it

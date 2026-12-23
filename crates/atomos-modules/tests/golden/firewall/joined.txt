@@ -1,0 +1,242 @@
+== /etc/modules-load.d/atomos-conntrack.conf  file, 0644, 0:0
+# Written by atomos: the connection table is the image's to size, before anything is connected.
+# Changes here are replaced on the next build; change the configuration instead.
+nf_conntrack
+== /etc/nftables.conf  file, 0644, 0:0
+# Written by atomos: §12: the firewall is always on.
+# Changes here are replaced on the next build; change the configuration instead.
+flush ruleset
+
+table inet atomos {
+	# On home: connections from one client, counted per new connection at 300/second burst 50 packets.
+	set service.releases.tcp80.home {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The same over IPv6, counted per address, the network's clients sharing one /64.
+	set service.releases.tcp80.home.6 {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The senders accepted beside service.releases.tcp80.home: full, it refuses.
+	set service.releases.tcp80.home.seen {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The senders accepted beside service.releases.tcp80.home.6: full, it refuses.
+	set service.releases.tcp80.home.6.seen {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The links IPv6 is taken on: those of the networks this machine joins
+	# as a client and somebody else runs (A-6), as written here, and one it
+	# joins at run time on a network nobody named, added while it is on it
+	# by the firewall's owner and nothing else. Empty, IPv6 is taken nowhere.
+	set ipv6.links {
+		type ifname
+		elements = { "home" }
+	}
+
+	# What no sender on the internet has over IPv6: the IANA special-purpose
+	# registry's blocks that are not globally reachable (RFC 6890), and
+	# all but the global unicast space, 2000::/3 (RFC 4291 2.4).
+	set bogons.6 {
+		type ipv6_addr
+		flags interval
+		elements = { ::-64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff, 64:ff9b::1:0:0-1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff, 2001:1::, 2001:1::4-2001:2:ffff:ffff:ffff:ffff:ffff:ffff, 2001:4::-2001:4:111:ffff:ffff:ffff:ffff:ffff, 2001:4:113::-2001:1f:ffff:ffff:ffff:ffff:ffff:ffff, 2001:40::-2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff, 2001:db8::/32, 3fff::/20, 4000::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff }
+	}
+
+	# Each client's forwarded connections, counted (Q-156).
+	set atomos_concurrent {
+		type ipv4_addr
+		size 65535
+		flags dynamic
+	}
+	# Each client's new forwarded connections, a second.
+	set atomos_new {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+		gc-interval 6s
+	}
+
+	chain fragments {
+		# Before the kernel reassembles fragments, which it does at -400:
+		# one addressed to this machine on a network where nothing it runs
+		# or translates needs one, over either family -- over IPv6 one
+		# with a fragment header, whether or not IPv6 is on there.
+		type filter hook prerouting priority -450; policy accept;
+		iifname { "home" } ip frag-off & 0x3fff != 0 fib daddr type local counter drop
+		iifname { "home" } exthdr frag exists fib daddr type local counter drop
+	}
+
+	chain early {
+		# What is dropped before the connection tracker looks at it, so that a
+		# flood of it costs no entry in its table and no lookup: sources no
+		# packet has, TCP flags no stack sends, and a source this machine would
+		# not answer through the interface it came in on.
+		type filter hook prerouting priority raw; policy accept;
+		# The machine talking to itself.
+		iif lo accept
+
+		# IPv6 where this machine joins a network somebody else runs, as a
+		# client (A-6), and nowhere else: what it serves, switches or routes
+		# is IPv4's alone (F06).
+		meta nfproto ipv6 iifname != @ipv6.links counter drop
+
+		# Sources no packet has but on the loopback; and the unspecified
+		# one, but from a client without an address that asks for one.
+		ip saddr { 127.0.0.0/8, 224.0.0.0/3 } counter drop
+		ip saddr 0.0.0.0/8 ip daddr != { 224.0.0.0/24, 255.255.255.255 } counter drop
+
+		# Over IPv6 the unspecified source, but from a neighbour that asks
+		# whether an address is taken, or reports its groups, on the link
+		# (RFC 4861 7.1.1, RFC 3810 5.2.13). The loopback's address and
+		# multicast from a wire the kernel drops as it takes them in.
+		ip6 saddr :: ip6 daddr != ff02::/16 counter drop
+
+		# TCP flags no stack sends.
+		tcp flags & (fin|syn|rst|psh|ack|urg) == 0x0 counter drop
+		tcp flags & (fin|syn) == fin|syn counter drop
+		tcp flags & (syn|rst) == syn|rst counter drop
+		tcp flags & (fin|rst) == fin|rst counter drop
+		tcp flags & (fin|ack) == fin counter drop
+		tcp flags & (psh|ack) == psh counter drop
+		tcp flags & (urg|ack) == urg counter drop
+
+		# A source this machine would not answer through the interface the
+		# packet came in on: strict reverse-path filtering. The unspecified
+		# source, a client asking for an address, the kernel's lookup lets
+		# through itself.
+		meta nfproto ipv4 fib saddr . mark . iif oif missing counter drop
+		# And over IPv6, strict wherever it is on, as no tunnel carries it;
+		# the unspecified source of a neighbour's duplicate address
+		# detection the kernel's lookup lets through itself.
+		meta nfproto ipv6 fib saddr . mark . iif oif missing counter drop
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+
+		# Over IPv6, where it is on: a new conversation from an address no
+		# internet sender has, to one of this machine's that the internet
+		# routes to, is a forgery -- a neighbour's link-local or unique-local
+		# address asks this machine's own of the same kind.
+		ct state new ip6 saddr @bogons.6 ip6 daddr != @bogons.6 counter drop
+
+		# How much one client may have of each of these, before what may be
+		# reached at all is decided below. A ceiling one machine can exhaust
+		# would take the service away from everybody else, so each is counted
+		# per client (§12).
+		iifname "home" tcp dport 80 ct state new update @service.releases.tcp80.home { ip saddr limit rate over 300/second burst 50 packets } drop	# connections from one client
+		iifname "home" tcp dport 80 ct state new update @service.releases.tcp80.home.6 { ip6 saddr limit rate over 300/second burst 50 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
+
+		# A reply to something this machine asked for. nftables has to be
+		# told this; systems that do it invisibly are systems where nobody
+		# knows it is happening.
+		ct state established,related accept
+
+		# A packet that belongs to no conversation and says it does.
+		ct state invalid drop
+
+		# The machine talking to itself, which is most of what a service does
+		# -- and the handshake the SYN proxy has checked, handed on to the
+		# service as the machine's own. The loopback's addresses from anywhere
+		# else were dropped before (early).
+		iif lo accept
+
+		# A packet for an address this machine does not have on the interface
+		# it came in on. Linux answers for all its addresses on every
+		# interface, so without this a guest could reach the resolver on the
+		# private network's address through the guests' interface -- past every
+		# opening below, which is written by interface. Broadcast stays, because
+		# that is how a client without an address asks for one.
+		fib daddr . iif type != { local, broadcast, multicast } drop
+
+		# What a host needs of ICMPv6 where IPv6 is on (RFC 4890 4.4). The
+		# errors of its own conversations -- Packet Too Big among them, which
+		# path MTU discovery is (RFC 8201) -- are related, above; the rest
+		# comes from the link alone, which its hop limit proves.
+		icmpv6 type nd-router-advert ip6 hoplimit 255 ip6 saddr fe80::/10 accept	# a router's advertisement (RFC 4890 4.4.1; RFC 4861 6.1.2)
+		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept	# neighbour discovery (RFC 4890 4.4.1; RFC 4861 7.1.1, 7.1.2)
+		icmpv6 type mld-listener-query ip6 hoplimit 1 ip6 saddr fe80::/10 accept	# a multicast router's query (RFC 4890 4.4.1; RFC 3810 5, 6.2)
+		# Every other ICMPv6 message: an echo, as over IPv4 on a network this
+		# machine does not serve (Q-255), and what a host does not act on. A
+		# redirect (RFC 4890 4.4.4) the tracker found invalid above, as no
+		# conversation begins with one; this holds it too.
+		meta l4proto ipv6-icmp counter drop
+
+		# Nothing else. No ICMP from outside but an echo on a network this
+		# machine serves, and what an existing conversation needs is already
+		# covered above.
+
+		# What may be reached from home, and nothing else.
+		iifname "home" ip saddr 192.168.1.0/24 tcp dport 80 update @service.releases.tcp80.home.seen { ip saddr } accept	# service releases, which this file asked for, from the network's own subnet
+		iifname "home" ip6 saddr fe80::/10 tcp dport 80 update @service.releases.tcp80.home.6.seen { ip6 saddr } accept	# the same, over IPv6, from its link's neighbours
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+
+		ct state established,related accept
+		ct state invalid drop
+
+		# Every client: 8192 forwarded connections at once, a sixteenth of the
+		# connection table, and 256 new ones a second, 1024 at once.
+		ct state new add @atomos_concurrent { ip saddr ct count over 8192 } counter drop
+		ct state new add @atomos_new { ip saddr limit rate over 256/second burst 1024 packets } counter drop
+
+		# Between networks, nothing -- until a route in the configuration
+		# says otherwise, and then only that route.
+	}
+
+	chain output {
+		# Outbound is allowed. What this machine says is its own business;
+		# what reaches it is not.
+		type filter hook output priority filter; policy accept;
+	}
+}
+== /etc/sysctl.d/80-atomos-connections.conf  file, 0644, 0:0
+# Written by atomos: the connection table's size, which every client's ceiling is a share of, and how the SYN proxy has it track (measurements 0051 and 0097).
+# Changes here are replaced on the next build; change the configuration instead.
+net.netfilter.nf_conntrack_max = 131072
+net.netfilter.nf_conntrack_buckets = 131072
+== /etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of NetworkManager.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The firewall is always on (§12): the networks come up once the ruleset
+# is loaded, and not at all when it fails to load.
+[Unit]
+Requires=nftables.service
+After=nftables.service
+== /etc/systemd/system/boot-complete.target.requires/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
+== /etc/systemd/system/nftables.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: nftables.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+StartLimitIntervalSec=1min
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+RestartMode=direct

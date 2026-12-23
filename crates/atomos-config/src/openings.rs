@@ -67,18 +67,15 @@ pub struct Opening {
 /// obscurity, and the firewall already decides who may reach it.
 pub const SSH_PORT: u16 = 22;
 
-/// IPv6's link-local addresses: the neighbours on one link, which no router
-/// forwards. What an opening narrowed to its network's subnet accepts of
-/// IPv6 ([`within`]).
-pub const LINK_LOCAL: &str = "fe80::/10";
-
 /// The subnet an opening on `network` is accepted from, where it is narrowed
 /// to one: on a network the internet is behind and does not reach into
-/// (Q-330), its own IPv4 subnet -- beside [`LINK_LOCAL`], and never an IPv6
-/// address from beyond the link. Behind a router that translates addresses,
-/// IPv4 is shielded and IPv6 often is not, and a machine never relies on
-/// somebody else's firewall alone. `None` on every other network, where the
-/// interface is what an opening is accepted on.
+/// (Q-330), its own IPv4 subnet -- and, where IPv6 is on there
+/// ([`crate::ipv6::permitted`]), its link's IPv6 neighbours
+/// ([`crate::ipv6::LINK_LOCAL`]), never an IPv6 address from beyond the
+/// link. Behind a router that translates addresses, IPv4 is shielded and
+/// IPv6 often is not, and a machine never relies on somebody else's
+/// firewall alone. `None` on every other network, where the interface is
+/// what an opening is accepted on.
 #[must_use]
 pub fn within(config: &Config, network: &str) -> Option<String> {
     config

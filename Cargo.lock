@@ -1268,6 +1268,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-node",
  "atomos-oci",
+ "atomos-syscall",
  "atomos-template",
  "atomos-testkit",
  "atomos-update",

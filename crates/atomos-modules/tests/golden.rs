@@ -414,6 +414,16 @@ fn a_public_server_answers_its_handshakes_through_the_syn_proxy() {
 }
 
 #[test]
+fn a_machine_that_joins_a_network_takes_ipv6_there_as_ipv4() {
+    // RELEASE_PAGE's page on home, a network somebody else runs, which the
+    // machine joins as a client (A-6): the same default deny over IPv6, the
+    // ICMPv6 a host needs, IPv6's bogons, and the page over both families,
+    // narrowed alike.
+    let (project, machine) = common::RELEASE_PAGE;
+    built_on(project, machine).golden("firewall", "firewall/joined");
+}
+
+#[test]
 fn the_office_gateway() {
     // Everything the example declares: a router with a network of its own, an
     // uplink by PPPoE, SSH, accounts, a file copied, packages, the firewall

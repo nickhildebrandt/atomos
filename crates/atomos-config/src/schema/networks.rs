@@ -11,7 +11,10 @@
 //! plugged in and several networks share one physical interface without the
 //! configuration changing shape.
 //!
-//! IPv4 only. IPv6 is not partially supported; it is off.
+//! Every address written here is IPv4: atomos serves, switches and routes
+//! IPv4 alone (F06, Q-570). IPv6 is learnt, never written, and only where
+//! the machine joins a network somebody else runs as a client
+//! ([`crate::ipv6::permitted`], A-6).
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;

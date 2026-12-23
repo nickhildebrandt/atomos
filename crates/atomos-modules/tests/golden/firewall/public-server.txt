@@ -32,15 +32,6 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# The same over IPv6, counted per /64, the least a sender has.
-	set service.releases.tcp80.home.6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 10m
-		gc-interval 1m
-	}
-
 	# What no sender on the internet has: the IANA special-purpose
 	# registry's blocks that are not globally reachable (RFC 6890), and
 	# multicast, which is never a source.
@@ -48,6 +39,23 @@ table inet atomos {
 		type ipv4_addr
 		flags interval
 		elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/29, 192.0.0.8, 192.0.0.11, 192.0.0.12/30, 192.0.0.16/28, 192.0.0.32/27, 192.0.0.64/26, 192.0.0.128/25, 192.0.2.0/24, 192.88.99.2, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 }
+	}
+
+	# The links IPv6 is taken on: those of the networks this machine joins
+	# as a client and somebody else runs (A-6), as written here, and one it
+	# joins at run time on a network nobody named, added while it is on it
+	# by the firewall's owner and nothing else. Empty, IPv6 is taken nowhere.
+	set ipv6.links {
+		type ifname
+	}
+
+	# What no sender on the internet has over IPv6: the IANA special-purpose
+	# registry's blocks that are not globally reachable (RFC 6890), and
+	# all but the global unicast space, 2000::/3 (RFC 4291 2.4).
+	set bogons.6 {
+		type ipv6_addr
+		flags interval
+		elements = { ::-64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff, 64:ff9b::1:0:0-1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff, 2001:1::, 2001:1::4-2001:2:ffff:ffff:ffff:ffff:ffff:ffff, 2001:4::-2001:4:111:ffff:ffff:ffff:ffff:ffff, 2001:4:113::-2001:1f:ffff:ffff:ffff:ffff:ffff:ffff, 2001:40::-2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff, 2001:db8::/32, 3fff::/20, 4000::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff }
 	}
 
 	# The SYN proxy's thresholds, a limit for each port, of the table
@@ -78,10 +86,21 @@ table inet atomos {
 		# The machine talking to itself.
 		iif lo accept
 
+		# IPv6 where this machine joins a network somebody else runs, as a
+		# client (A-6), and nowhere else: what it serves, switches or routes
+		# is IPv4's alone (F06).
+		meta nfproto ipv6 iifname != @ipv6.links counter drop
+
 		# Sources no packet has but on the loopback; and the unspecified
 		# one, but from a client without an address that asks for one.
 		ip saddr { 127.0.0.0/8, 224.0.0.0/3 } counter drop
 		ip saddr 0.0.0.0/8 ip daddr != { 224.0.0.0/24, 255.255.255.255 } counter drop
+
+		# Over IPv6 the unspecified source, but from a neighbour that asks
+		# whether an address is taken, or reports its groups, on the link
+		# (RFC 4861 7.1.1, RFC 3810 5.2.13). The loopback's address and
+		# multicast from a wire the kernel drops as it takes them in.
+		ip6 saddr :: ip6 daddr != ff02::/16 counter drop
 
 		# TCP flags no stack sends.
 		tcp flags & (fin|syn|rst|psh|ack|urg) == 0x0 counter drop
@@ -97,6 +116,10 @@ table inet atomos {
 		# source, a client asking for an address, the kernel's lookup lets
 		# through itself.
 		meta nfproto ipv4 fib saddr . mark . iif oif missing counter drop
+		# And over IPv6, strict wherever it is on, as no tunnel carries it;
+		# the unspecified source of a neighbour's duplicate address
+		# detection the kernel's lookup lets through itself.
+		meta nfproto ipv6 fib saddr . mark . iif oif missing counter drop
 
 		# A SYN, to a port the SYN proxy answers, from a network the internet
 		# reaches into, once they come faster than the port's threshold: kept
@@ -122,6 +145,12 @@ table inet atomos {
 		# -- whose addresses are its neighbours'.
 		iifname "home" ct state { new, untracked } ip saddr @bogons ip daddr != @bogons counter drop
 
+		# Over IPv6, where it is on: a new conversation from an address no
+		# internet sender has, to one of this machine's that the internet
+		# routes to, is a forgery -- a neighbour's link-local or unique-local
+		# address asks this machine's own of the same kind.
+		ct state new ip6 saddr @bogons.6 ip6 daddr != @bogons.6 counter drop
+
 		# The SYN proxy: a handshake answered with a cookie, and the sender's
 		# answer to it checked, before the service or the tracker hears of
 		# it; the checked handshake reaches the service over the loopback.
@@ -135,7 +164,6 @@ table inet atomos {
 		# per client (§12).
 		iif lo tcp dport 80 ct state new fib saddr type != local update @service.releases.tcp80.home { ip saddr limit rate over 300/second burst 50 packets } drop	# connections from one client, once the SYN proxy has checked the handshake
 		iifname "home" tcp dport 80 ct state new update @service.releases.tcp80.home { ip saddr limit rate over 300/second burst 50 packets } drop	# connections from one client
-		iifname "home" tcp dport 80 ct state new update @service.releases.tcp80.home.6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate over 300/second burst 50 packets } drop	# the same over IPv6, per /64, the least a sender has
 
 		# A reply to something this machine asked for. nftables has to be
 		# told this; systems that do it invisibly are systems where nobody
@@ -158,6 +186,19 @@ table inet atomos {
 		# opening below, which is written by interface. Broadcast stays, because
 		# that is how a client without an address asks for one.
 		fib daddr . iif type != { local, broadcast, multicast } drop
+
+		# What a host needs of ICMPv6 where IPv6 is on (RFC 4890 4.4). The
+		# errors of its own conversations -- Packet Too Big among them, which
+		# path MTU discovery is (RFC 8201) -- are related, above; the rest
+		# comes from the link alone, which its hop limit proves.
+		icmpv6 type nd-router-advert ip6 hoplimit 255 ip6 saddr fe80::/10 accept	# a router's advertisement (RFC 4890 4.4.1; RFC 4861 6.1.2)
+		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept	# neighbour discovery (RFC 4890 4.4.1; RFC 4861 7.1.1, 7.1.2)
+		icmpv6 type mld-listener-query ip6 hoplimit 1 ip6 saddr fe80::/10 accept	# a multicast router's query (RFC 4890 4.4.1; RFC 3810 5, 6.2)
+		# Every other ICMPv6 message: an echo, as over IPv4 on a network this
+		# machine does not serve (Q-255), and what a host does not act on. A
+		# redirect (RFC 4890 4.4.4) the tracker found invalid above, as no
+		# conversation begins with one; this holds it too.
+		meta l4proto ipv6-icmp counter drop
 
 		# Nothing else. No ICMP from outside but an echo on a network this
 		# machine serves, and what an existing conversation needs is already
