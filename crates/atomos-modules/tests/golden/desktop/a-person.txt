@@ -220,7 +220,7 @@ Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
 RuntimeDirectory=atomos-desktop
-LimitNOFILE=66560
+LimitNOFILE=154624
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
