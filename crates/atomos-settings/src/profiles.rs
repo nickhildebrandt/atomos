@@ -189,6 +189,24 @@ impl Peer {
             keepalive: false,
         }
     }
+
+    /// Its group of a `WireGuard` profile, after the blank line that sets
+    /// it apart: its key in the group's name, what it may send from, and
+    /// where it is reached and kept open, where it is.
+    fn section(&self) -> String {
+        let mut out = format!(
+            "\n[wireguard-peer.{}]\nallowed-ips={};\n",
+            self.public,
+            self.allowed.join(";")
+        );
+        if let Some(endpoint) = &self.endpoint {
+            let _ = writeln!(out, "endpoint={endpoint}");
+        }
+        if self.keepalive {
+            let _ = writeln!(out, "persistent-keepalive={KEEPALIVE}");
+        }
+        out
+    }
 }
 
 /// The name of the port a `PPPoE` network's session runs over: the network's
@@ -952,18 +970,7 @@ fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
         tunnel.port
     );
     for peer in &tunnel.peers {
-        let _ = write!(
-            contents,
-            "\n[wireguard-peer.{}]\nallowed-ips={};\n",
-            peer.public,
-            peer.allowed.join(";")
-        );
-        if let Some(endpoint) = &peer.endpoint {
-            let _ = writeln!(contents, "endpoint={endpoint}");
-        }
-        if peer.keepalive {
-            let _ = writeln!(contents, "persistent-keepalive={KEEPALIVE}");
-        }
+        contents.push_str(&peer.section());
     }
     let _ = write!(
         contents,
@@ -974,6 +981,25 @@ fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
         path: format!("{KEYFILES}/{interface}.nmconnection"),
         mode: 0o600,
         contents,
+    }
+}
+
+/// The profile of the tunnel `interface`, `written` as [`profiles`] wrote it,
+/// with `peer` let in beside the peers it names: `written` whole, and the
+/// peer's group after it, as every peer's is written -- a keyfile's groups
+/// are read in any order, and NetworkManager sets a `WireGuard` profile's
+/// peers, at every start of it, from the groups it holds. Where it goes and
+/// its mode are those of every keyfile.
+///
+/// What a test image lets the test's own device in by (Q-251): a profile of
+/// the image's, the same byte for byte but for the device's group, which
+/// every start of the profile keeps in the tunnel.
+#[must_use]
+pub fn with_peer(interface: &str, written: &str, peer: &Peer) -> File {
+    File {
+        path: format!("{KEYFILES}/{interface}.nmconnection"),
+        mode: 0o600,
+        contents: format!("{written}{}", peer.section()),
     }
 }
 

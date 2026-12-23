@@ -103,6 +103,9 @@ atomos-secret = { workspace = true }
 # The words of atomos's own namespace in a bill of materials, which the one
 # reader of CycloneDX reads them back by (decision 0281).
 atomos-security-documents = { workspace = true }
+# A tunnel's profile with the test's own device let in, as the writer of
+# every profile writes a peer's group (Q-251).
+atomos-settings = { workspace = true }
 # The build sandbox's namespaces, mounts, capabilities and root, and a
 # file's extended attributes (decision 0125).
 atomos-syscall = { workspace = true }

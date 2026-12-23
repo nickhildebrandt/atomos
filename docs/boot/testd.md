@@ -323,9 +323,13 @@ and every date it judges move with it, and the test dates the world's
 certificates by the same time;
 for each network of the
 machine's own that `WireGuard` makes, `tunnel`, its name, the machine's
-address on it, the port and the address set aside for the test's own device
-there, or `-` where it has no room for one, which the prober stands on as a
-device (Q-159, Q-251); for a domain kept by
+address on it, the port, the address set aside for the test's own device
+there, or `-` where it has no room for one, and, where one is set aside, the
+tunnel's profile as the build bound the machine with it, its keyfile's text,
+or `-`, which the prober stands on as a device (Q-159, Q-251) -- the world
+being a section of every image, a shipped image carries that profile too,
+its peers' public keys and addresses and no key, which a test image's
+`/usr/lib/atomos/world` holds readable by every account; for a domain kept by
 `dyndns`, `dyndns`, the protocol, the server, the domain, the account or the
 key's name, the vault entry the secret is in -- never the secret -- and
 `address_from` or `-`, whose provider the prober stands for (Q-135,
@@ -493,22 +497,24 @@ there until the session is up and carries something.
 ### The test's own devices
 
 Where a network of the machine's own that `WireGuard` makes has an address set
-aside (the world's `tunnel` line), the test's layer lists, in
-`/usr/lib/atomos/test-devices`, the test's own device there (Q-251) -- a line
-each, the network, which names its tunnel's interface too, the device's public
-half and its address:
+aside and the build bound the machine with the tunnel's profile (the world's
+`tunnel` line), the test's layer lays that profile over the image's, at its
+place and mode, byte for byte, with the test's own device's peer group after
+it, set apart by a blank line as every group is (Q-251):
 
 ```
-lab	<the device's public half>	10.98.0.254
+[wireguard-peer.<the device's public half>]
+allowed-ips=10.98.0.254/32;
 ```
 
-The daemon keeps each in its tunnel while it runs, looking every two seconds
-and setting the peer again where it is gone: NetworkManager, bringing a
-tunnel's profile up again as a breaker's mending does, sets the peers the
-profile names and no others. Its key is made from the network's name, the
-same at every run, so a test image is still made once and kept; the prober
-is handed the private half where it stands on the network as that device.
-An image that ships has neither the list nor the daemon.
+NetworkManager sets a tunnel's peers from its profile at every start of it --
+at boot, and wherever a breaker's mending starts the profile again -- so the
+device is in the tunnel whenever the tunnel is, with nothing to keep it there
+(`wireguard:test_peer/<network>` claims it). Its key is made from the
+network's name, the same at every run, so a test image is still made once and
+kept; the prober is handed the private half where it stands on the network as
+that device.
+An image that ships has neither the test's layer nor the daemon.
 
 ### The test's own access points
 

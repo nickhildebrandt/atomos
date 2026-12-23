@@ -1673,11 +1673,6 @@ const WORLD: &str = atomos_test_world::WORLD;
 /// And how each claim is broken where its kind does not say (Q-230).
 const BREAKERS: &str = "/usr/lib/atomos/breakers";
 
-/// The devices of the test's own the daemon keeps in the machine's tunnels
-/// while it runs (Q-251): a line each, the network -- its tunnel's interface
-/// -- the device's public half and its address.
-const TEST_DEVICES: &str = "/usr/lib/atomos/test-devices";
-
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
@@ -1860,29 +1855,37 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
     Ok(out)
 }
 
-/// The devices of the test's own, one on each network of the machine's own
-/// `WireGuard` makes that has room for one (Q-251): what the prober stands
-/// on such a network as where it was handed no file of a device whose pair
-/// the build made -- its key made from the network's name, its address the
-/// one the build set aside. None where the machine has no such network.
+/// The profiles of the machine's tunnels a test image lays over the image's,
+/// each with the test's own device let in (Q-251): on each network of the
+/// machine's own `WireGuard` makes that has room for one and whose profile
+/// the build bound, the profile as the image holds it, byte for byte, and
+/// the device's group after it -- its key made from the network's name, the
+/// same at every run, its address the one the build set aside. What the
+/// prober stands on such a network as where it was handed no file of a
+/// device whose pair the build made. NetworkManager sets a tunnel's peers
+/// from its profile at every start of it, so every start keeps the device,
+/// as it keeps every peer the configuration names. Nothing where the
+/// machine has no such network.
 ///
 /// # Errors
 ///
 /// [`Error::Device`] where OpenSSL could not make a device's key.
-fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
-    use std::fmt::Write as _;
-
+fn the_tests_profiles(world: &str) -> Result<Vec<atomos_settings::File>, Error> {
     let tunnels =
         atomos_config::expectations::wire::world_read(world).map_or_default(|world| world.tunnels);
-    let mut out = String::new();
+    let mut out = Vec::new();
     for tunnel in tunnels {
-        let Some(aside) = tunnel.aside else {
+        let (Some(aside), Some(profile)) = (tunnel.aside, tunnel.profile) else {
             continue;
         };
         let pair = crate::material::WireGuardPair::the_tests(&tunnel.network)?;
-        let _ = writeln!(out, "{}\t{}\t{aside}", tunnel.network, pair.public());
+        out.push(atomos_settings::with_peer(
+            &tunnel.network,
+            &profile,
+            &atomos_settings::Peer::device(pair.public(), &aside),
+        ));
     }
-    Ok((!out.is_empty()).then_some(out))
+    Ok(out)
 }
 
 /// A test's parts: the assertion daemon, the claims it answers and its unit
@@ -1907,8 +1910,8 @@ fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
 /// stands for does not sign with; a machine that runs no resolver reads no
 /// such file, and carries it unread. And the authority the world's clock is certified by, for
 /// the time service, beside every authority the machine trusts (Q-150); and
-/// the test's own devices, which the daemon keeps in the machine's tunnels
-/// (Q-251).
+/// the profiles of the machine's tunnels, each letting the test's own device
+/// in beside the peers it names (Q-251).
 ///
 /// # Errors
 ///
@@ -1975,11 +1978,11 @@ fn test_layer(
     ] {
         layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
     }
-    if let Some(devices) = the_tests_devices(testable.world)? {
+    for profile in the_tests_profiles(testable.world)? {
         layer.add(
-            &format!("{TEST_LAYER}{TEST_DEVICES}"),
-            0o644,
-            Content::File(devices.into_bytes()),
+            &format!("{TEST_LAYER}/{}", profile.path),
+            profile.mode,
+            Content::File(profile.contents.into_bytes()),
         )?;
     }
     let drop_ins = tests_drop_ins(update, testable.claims);
