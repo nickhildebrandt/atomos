@@ -169,8 +169,9 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             // carries private key material, that no snakeoil pair is there,
             // that the kernel lays a helper's Landlock and seccomp layers,
             // that nothing periodic tries to administer the machine, which kernel modules may load, what the
-            // kernel's command line says, and that every running service is
-            // confined or named. Nothing in a sysctl file could say any of
+            // kernel's command line says, that every unit is held under its
+            // exposure ceiling or a debt row, and what AppArmor confines
+            // and refused. Nothing in a sysctl file could say any of
             // them; the machine is asked, the module claims have a test of
             // their own below, the command line's the delivery step's, and
             // the services' script one beside the derivation.
@@ -184,7 +185,8 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 continue;
             }
             if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
-                || rest == "every_daemon_confined_or_named"
+                || rest == "exposure/every_unit_held"
+                || rest.starts_with("apparmor/")
                 || rest == "no_snakeoil"
                 || rest.starts_with("confinement/")
                 || rest.starts_with("not_periodic/")
@@ -879,4 +881,125 @@ fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
     // And the image stays mountable.
     let squashfs = modprobe(&["--dry-run", "--verbose", "squashfs"]);
     assert!(!squashfs.contains("/bin/false"), "{squashfs}");
+}
+
+/// The stand-in image with the groups Debian's packages make as they are
+/// installed, which an example's accounts join -- `kvm` and `render`,
+/// `udev`'s, among them: the stand-in carries no package, and a machine
+/// that joins one of these would otherwise not build in process at all.
+fn with_the_packages_groups() -> Rootfs {
+    let mut image = common::image();
+    for (path, line) in [("/etc/group", "x:{id}:"), ("/etc/gshadow", "*::")] {
+        let mut entry = image.entry(path).expect("the stand-in's").clone();
+        let atomos_modulekit::rootfs::Content::File(text) = &mut entry.content else {
+            panic!("{path} is a file");
+        };
+        for (at, name) in PACKAGES_GROUPS.iter().enumerate() {
+            if !String::from_utf8_lossy(text)
+                .lines()
+                .any(|known| known.starts_with(&format!("{name}:")))
+            {
+                let id = (900 + at).to_string();
+                text.extend(format!("{name}:{}\n", line.replace("{id}", &id)).bytes());
+            }
+        }
+        image.put(path, entry).expect("written");
+    }
+    image
+}
+
+/// The groups [`with_the_packages_groups`] adds: what `udev`, `systemd`
+/// and the desktop's packages make in a Debian image.
+const PACKAGES_GROUPS: &[&str] = &[
+    "kvm",
+    "render",
+    "input",
+    "netdev",
+    "plugdev",
+    "systemd-journal",
+    "lpadmin",
+    "scanner",
+    "bluetooth",
+    "sgx",
+    "tss",
+];
+
+/// Every machine of every example, as `example` names one: its project's
+/// directory and its file.
+fn every_example_machine() -> Vec<String> {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut machines = Vec::new();
+    for project in std::fs::read_dir(&examples).expect("the examples are read") {
+        let project = project.expect("an example").path();
+        let Ok(files) = std::fs::read_dir(&project) else {
+            continue;
+        };
+        for file in files {
+            let name = file.expect("a file").file_name();
+            let name = name.to_string_lossy();
+            if name.ends_with(".atomos.yaml") {
+                let directory = project.file_name().expect("named").to_string_lossy();
+                machines.push(format!("{directory}/{name}"));
+            }
+        }
+    }
+    machines.sort();
+    machines
+}
+
+/// Verifies: STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e). Requirement:
+/// no unit atomos writes is left without an exposure ceiling unnoticed --
+/// the half of `hardening:exposure/every_unit_held` the build already
+/// knows, before any machine runs. Technique: every example's every
+/// machine (the whole population the project ships as a reference).
+/// Oracle: `expectations::holding`, the classification the running
+/// machine's claim embeds -- a unit atomos's modules write under
+/// `/etc/systemd/system`, a file and no template, is under a ceiling,
+/// run as shipped for its reason, or a debt row of `UNHELD`.
+#[test]
+fn every_unit_an_example_s_modules_write_is_held_by_its_ceiling_or_a_debt_row() {
+    let machines = every_example_machine();
+    assert!(machines.len() >= 9, "{machines:?}");
+    let mut unheld = Vec::new();
+    for machine in &machines {
+        let (config, image) = common::example_in(machine, with_the_packages_groups());
+        for (path, entry) in image.entries() {
+            let Some(unit) = path.strip_prefix("etc/systemd/system/") else {
+                continue;
+            };
+            if unit.contains('/')
+                || !unit.ends_with(".service")
+                || unit.ends_with("@.service")
+                || !matches!(entry.content, atomos_modulekit::rootfs::Content::File(_))
+            {
+                continue;
+            }
+            match expectations::holding(&config, unit) {
+                expectations::UnitHolding::Nothing => unheld.push(format!("{machine}: {unit}")),
+                expectations::UnitHolding::Unheld(_)
+                | expectations::UnitHolding::Ceiling(_)
+                | expectations::UnitHolding::AsShipped(_) => {}
+            }
+        }
+    }
+    assert!(
+        unheld.is_empty(),
+        "held by no exposure ceiling and no debt row:\n{}",
+        unheld.join("\n")
+    );
+}
+
+/// Verifies: STD-SEC-77. Requirement: no unit that loads a credential from
+/// a keyring starts before the keyring answers. Technique: every
+/// example's every machine, as above. Oracle: the image audit's twelfth
+/// rule, `audit::every_credential_after_its_giver`, which every build
+/// asks of the finished image -- asked here of what the modules wrote,
+/// so that a module that forgets the order is caught by its own tests.
+#[test]
+fn every_unit_an_example_s_modules_write_is_ordered_after_what_gives_it_a_credential() {
+    for machine in &every_example_machine() {
+        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        atomos_engine::audit::every_credential_after_its_giver(&image)
+            .unwrap_or_else(|error| panic!("{machine}: {}", atomos_error::said(&error)));
+    }
 }

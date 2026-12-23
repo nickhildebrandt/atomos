@@ -12,12 +12,9 @@
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::schema::Config;
 use crate::schema::vault::{
-    CARRIED, OPEN_UNIT, PROGRAM, REFUSED, RUNTIME_DATASET, RUNTIME_MOUNT, SEAL_UNIT, SEALED,
-    STAGED, Unlock,
+    CARRIED, KEYRING_UNIT, OPEN_UNIT, PROGRAM, REFUSED, RUNTIME_DATASET, RUNTIME_MOUNT, SEAL_UNIT,
+    SEALED, STAGED, Unlock,
 };
-
-/// The unit that opens the vault and holds it.
-const KEYRING: &str = "atomos-keyring.service";
 
 /// What `vault:not_opened_halts` asks: the keyring's unit stops the machine
 /// where it fails -- or, on a boot `atomos-init` was told is counted and
@@ -26,13 +23,13 @@ const KEYRING: &str = "atomos-keyring.service";
 fn halts_or_tries_again() -> String {
     use crate::schema::update::ON_TRIAL_NAMED;
     format!(
-        "action=$(systemctl show --property=FailureAction {KEYRING}); \
+        "action=$(systemctl show --property=FailureAction {KEYRING_UNIT}); \
          case \"$action\" in \
          FailureAction=halt) ;; \
-         FailureAction=reboot) [ -e /run/systemd/system/{KEYRING}.d/{ON_TRIAL_NAMED} ] || \
-         {{ echo \"{KEYRING} starts the machine again where the vault does not open, and the \
+         FailureAction=reboot) [ -e /run/systemd/system/{KEYRING_UNIT}.d/{ON_TRIAL_NAMED} ] || \
+         {{ echo \"{KEYRING_UNIT} starts the machine again where the vault does not open, and the \
          version is not on trial\"; exit 1; }};; \
-         *) echo \"{KEYRING} says $action: a vault that does not open does not stop the \
+         *) echo \"{KEYRING_UNIT} says $action: a vault that does not open does not stop the \
          machine\"; exit 1;; \
          esac"
     )
@@ -44,7 +41,7 @@ fn halts_or_tries_again() -> String {
 /// starts ([`halts_or_tries_again`], decision 0067).
 fn not_opened_halts(way: &str, origin: Origin) -> Expectation {
     Expectation {
-        breaker: dropped_in(KEYRING, Section::Unit, "FailureAction=none\n"),
+        breaker: dropped_in(KEYRING_UNIT, Section::Unit, "FailureAction=none\n"),
         id: format!("vault:not_opened_halts/{way}"),
         level: Level::Two,
         origin,
@@ -73,7 +70,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             "systemctl".to_owned(),
             "show".to_owned(),
             format!("--property={property}"),
-            KEYRING.to_owned(),
+            KEYRING_UNIT.to_owned(),
         ],
         needle,
     };
@@ -89,7 +86,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: dropped_in(
-                KEYRING,
+                KEYRING_UNIT,
                 Section::Service,
                 "ExecStart=\nExecStart=/bin/true broken\n",
             ),

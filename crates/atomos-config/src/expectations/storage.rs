@@ -490,7 +490,7 @@ fn early_order(config: &Config) -> String {
          unlocked={}; loaded={}; opened={}; after \"$unlocked\" \"$loaded\"",
         at(EARLY_UNIT, entered),
         at(EARLY_KEY_UNIT, "ExecMainExitTimestampMonotonic"),
-        at("atomos-keyring.service", entered),
+        at(crate::schema::vault::KEYRING_UNIT, entered),
     );
     for mount in &mounted {
         let _ = write!(

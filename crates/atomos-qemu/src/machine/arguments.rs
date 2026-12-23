@@ -9,8 +9,8 @@ use std::path::Path;
 
 use super::{
     Accelerator, BLOCK, Card, Credential, Disk, Error, Format, Forward, HANDED_PATH_LENGTH,
-    HANDED_UNDER, Handed, Identity, Machine, Network, Place, Processor, Reboot, Serial, Slots,
-    Start, Written,
+    HANDED_UNDER, Handed, Identity, Machine, Network, Place, Processor, Reboot, SANDBOX, Serial,
+    Slots, Start, Written,
 };
 use crate::directory::name_in;
 
@@ -58,6 +58,9 @@ impl Machine {
             self.memory_told(),
         ]);
         told.extend(self.firmware()?);
+        // Its system calls filtered ([`SANDBOX`]), before anything a guest
+        // can reach is said.
+        told.extend(["-sandbox", SANDBOX].map(str::to_owned));
         // Nothing QEMU would add by itself, no configuration of the host's
         // own, and no window.
         told.extend(["-nodefaults", "-no-user-config", "-display", "none"].map(str::to_owned));

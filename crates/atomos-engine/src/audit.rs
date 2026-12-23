@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Eleven rules
+//! ## Twelve rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the package
@@ -119,13 +119,21 @@
 //! `TTYPath=`), whoever wrote it. The check of the file refuses a kiosk
 //! beside a desktop session first; this is where an image is held to it,
 //! whatever wrote its units.
+//! **A credential asked for before anything answers** (STD-SEC-77). A unit
+//! given a credential by a keyring -- `LoadCredential=` naming the keyring's
+//! socket, or the early keyring's -- is refused it when it starts before the
+//! keyring answers, and fails: closed, but by a race rather than by design.
+//! Every such service unit, of any writer's, a template among them, with
+//! every drop-in over it, says `After=` the keyring's unit. A unit file is
+//! the same on every machine, so this is asked here, once, of the file --
+//! not of each running machine, where a template is only ever its instances.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
-use atomos_config::schema::vault::{EARLY_GIVE, GIVE};
+use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
 use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
@@ -407,6 +415,24 @@ pub enum Carries {
         other: String,
     },
 
+    /// A unit given a credential by a keyring that is not ordered after it.
+    #[error(
+        "{unit:?} in the finished image loads {credential:?} from {socket}, and is not ordered \
+         after {giver}, which answers there: started beside it, the unit asks before anything \
+         answers, is refused its credential and fails -- closed, but by a race rather than by \
+         design (STD-SEC-77). A unit given a credential by a keyring says After={giver}"
+    )]
+    Unordered {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// The credential.
+        credential: String,
+        /// Where the keyring answers.
+        socket: &'static str,
+        /// The unit of the keyring that answers there.
+        giver: &'static str,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -477,7 +503,47 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     every_service_starts_what_the_image_has(image)?;
     who_the_services_run_as(image)?;
     the_kiosk_logs_in_alone(image)?;
-    every_state_is_classified(image)
+    every_state_is_classified(image)?;
+    every_credential_after_its_giver(image)
+}
+
+/// The keyrings that give a unit its credentials: where each answers, and
+/// the unit that answers there.
+const GIVERS: [(&str, &str); 2] = [(GIVE, KEYRING_UNIT), (EARLY_GIVE, EARLY_UNIT)];
+
+/// The twelfth rule, alone: every service unit of `image` -- of any
+/// writer's, a template among them, with every drop-in over it -- that
+/// loads a credential from a keyring is ordered after the keyring's unit
+/// (STD-SEC-77). What [`fit_to_ship`] asks of the finished image.
+///
+/// Verifies: STD-SEC-77, class C: the build refuses to make an image that
+/// holds such a unit, so no image that ships can.
+///
+/// # Errors
+///
+/// [`Carries::Unordered`], naming the first such unit in the order of their
+/// names.
+pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
+    for unit in &services(image) {
+        let after = unit.unit.listed("After");
+        let unordered = ["LoadCredential", "LoadCredentialEncrypted"]
+            .into_iter()
+            .flat_map(|key| unit.service.assigned(key))
+            .find_map(|value| {
+                let (credential, source) = value.split_once(':')?;
+                let (socket, giver) = GIVERS.into_iter().find(|(socket, _)| source == *socket)?;
+                (!after.iter().any(|name| name == giver)).then(|| Carries::Unordered {
+                    unit: unit.path.clone(),
+                    credential: credential.to_owned(),
+                    socket,
+                    giver,
+                })
+            });
+        if let Some(refusal) = unordered {
+            return Err(refusal);
+        }
+    }
+    Ok(())
 }
 
 /// The kiosk's unit, where the image has it, is the one unit of the image

@@ -375,6 +375,133 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
     ),
 ];
 
+/// What the confinement of a packaged daemon was decided from -- under its
+/// ceiling, or run as its package ships it ([`AS_SHIPPED`]): the module
+/// page whose "Cut to atomos" section reads the package's sources
+/// (CONTRIBUTING §12e), the day that research was last checked, and the day
+/// it is due again, half a year on (§12e's recheck of 183 days). This
+/// crate's tests hold each row to its page's own **Checked:** date, and fail
+/// once the day due has passed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Researched {
+    /// The unit, or a `case` pattern of units, as [`AS_SHIPPED`] names it.
+    pub unit: &'static str,
+    /// The module page that holds the research, from the repository's root.
+    pub page: &'static str,
+    /// The day its sources were last read, `YYYY-MM-DD`: the page's own.
+    pub checked: &'static str,
+    /// The day it is due again: `checked` and 183 days.
+    pub until: &'static str,
+}
+
+/// The dated research of every packaged daemon atomos runs, one row each:
+/// every [`AS_SHIPPED`] pattern, and every unit under a ceiling whose
+/// program a package ships.
+///
+/// Verifies: STD-SEC-34 (a packaged daemon's row cites its dated research,
+/// the recheck its last day), class P.
+pub const RESEARCHED: &[Researched] = &[
+    Researched {
+        unit: "ssh.service",
+        page: "docs/modules/ssh.md",
+        checked: "2026-10-17",
+        until: "2027-04-18",
+    },
+    Researched {
+        unit: "getty@*.service",
+        page: "docs/modules/hardening.md",
+        checked: "2026-10-23",
+        until: "2027-04-24",
+    },
+    Researched {
+        unit: "serial-getty@*.service",
+        page: "docs/modules/hardening.md",
+        checked: "2026-10-23",
+        until: "2027-04-24",
+    },
+    Researched {
+        unit: "dbus.service",
+        page: "docs/modules/hardening.md",
+        checked: "2026-10-23",
+        until: "2027-04-24",
+    },
+    Researched {
+        unit: "systemd-*.service",
+        page: "docs/modules/hardening.md",
+        checked: "2026-10-23",
+        until: "2027-04-24",
+    },
+    Researched {
+        unit: "NetworkManager-dispatcher.service",
+        page: "docs/modules/networkmanager.md",
+        checked: "2026-10-17",
+        until: "2027-04-18",
+    },
+    Researched {
+        unit: "nm-priv-helper.service",
+        page: "docs/modules/networkmanager.md",
+        checked: "2026-10-17",
+        until: "2027-04-18",
+    },
+    Researched {
+        unit: "user@*.service",
+        page: "docs/modules/kiosk.md",
+        checked: "2026-10-17",
+        until: "2027-04-18",
+    },
+    Researched {
+        unit: "chrony.service",
+        page: "docs/modules/time.md",
+        checked: "2026-10-20",
+        until: "2027-04-21",
+    },
+    Researched {
+        unit: "smartmontools.service",
+        page: "docs/modules/health.md",
+        checked: "2026-11-02",
+        until: "2027-05-04",
+    },
+    Researched {
+        unit: "NetworkManager.service",
+        page: "docs/modules/networkmanager.md",
+        checked: "2026-10-17",
+        until: "2027-04-18",
+    },
+    Researched {
+        unit: "wpa_supplicant.service",
+        page: "docs/modules/drivers.md",
+        checked: "2026-10-23",
+        until: "2027-04-24",
+    },
+    Researched {
+        unit: "unbound.service",
+        page: "docs/modules/unbound.md",
+        checked: "2026-12-14",
+        until: "2027-06-15",
+    },
+    Researched {
+        unit: "atomos-kea@*.service",
+        page: "docs/modules/kea.md",
+        checked: "2026-12-20",
+        until: "2027-06-21",
+    },
+    Researched {
+        unit: "zfs-zed.service",
+        page: "docs/modules/storage.md",
+        checked: "2026-12-12",
+        until: "2027-06-13",
+    },
+];
+
+/// The row of [`RESEARCHED`] that holds `unit`, the first whose pattern
+/// matches it.
+#[must_use]
+pub fn researched(unit: &str) -> Option<&'static Researched> {
+    RESEARCHED
+        .iter()
+        .find(|row| pattern_matches(row.unit, unit))
+}
+
 /// No snakeoil pair on the machine (the cryptography standard of
 /// 2026-12-13): neither ssl-cert's key nor its certificate, nor a link that
 /// names the certificate by its hash. The build takes out what ssl-cert's
@@ -479,44 +606,613 @@ const NO_SNAKEOIL: &str = "ssl=\"${1%/}/etc/ssl\"; \
      exit 1; }; \
      [ -z \"$linked\" ] || { echo \"a snakeoil pair, which nothing makes: $linked\"; exit 1; }";
 
-/// Every running service confined, or named in [`AS_SHIPPED`]: asked of
-/// systemd on the running machine, and every one that is neither is named in
-/// the answer.
-fn every_daemon(out: &mut Vec<Expectation>) {
-    let named = AS_SHIPPED
+/// A unit that a standard of the image's hardening does not hold yet: debt
+/// (decision 0279 §5, proposed; CONTRIBUTING §7's temporary exceptions'
+/// form), named with what ends it. The running machine lets it through and
+/// says so (`hardening:exposure/every_unit_held`,
+/// `hardening:apparmor/every_process_profiled`); every field is held by
+/// this crate's tests: the roadmap row exists and is not built,
+/// and `until` is no more than 92 days ahead and has not passed, so that
+/// the row cannot be forgotten -- once the day has passed, that test fails,
+/// in every run of this crate's tests, until the unit is held or the owner
+/// extends the day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Debt {
+    /// The unit, or a `case` pattern of units: `atomos-update-*.service`.
+    pub unit: &'static str,
+    /// Why the standard does not hold it yet.
+    pub reason: &'static str,
+    /// The decision, question or review finding that settles it.
+    pub decision: &'static str,
+    /// The roadmap row whose work ends the debt: `M4.9`.
+    pub row: &'static str,
+    /// Its last day, `YYYY-MM-DD`.
+    pub until: &'static str,
+}
+
+/// The units held by no exposure ceiling yet, each a debt row ([`Debt`]).
+///
+/// What ends them all is one piece of work: the unit builder derives each
+/// unit's ceiling from its typed grants and writes it into the unit
+/// (`X-AtomosExposure=`; the architecture review's round 4, F-B4, briefed as
+/// `unitexposure`), and `hardening:exposure/every_unit_held` reads it there. Until then a
+/// ceiling is a constant of this file, and a unit without one is a row
+/// here, never a silent pass.
+pub const UNHELD: &[Debt] = &[
+    Debt {
+        unit: "atomos-pool-*.service",
+        reason: "the storage module's units that make, import, reserve room on and open a pool: \
+             root with the ZFS device, under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-scrub-*.service",
+        reason: "the storage module's monthly scrub of a pool: under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-trim-*.service",
+        reason: "the storage module's trim of a pool: under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-device-errors-*.service",
+        reason: "the storage module's watcher of a pool's device errors: under the baseline, never \
+             measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-early-key.service",
+        reason: "the storage module's unit that keeps a pool's early key sealed: root, under the \
+             baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-ssh-host-key-*.service",
+        reason: "the ssh module's host key agent and the units that open, seal and lay out its key \
+             (measured 0.8 for the agent by the review, never written)",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-backup-*.service",
+        reason: "the backup module's endpoint, delegation and thinning units: under the baseline, \
+             never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
+        unit: "atomos-restore-*.service",
+        reason: "the backup module's units that fetch a dataset back from its hub, check it and release \
+             it: under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
+        unit: "atomos-ingress-assessment.service",
+        reason: "the ingress module's assessment of the XDP program (measured 1.4 by the review, \
+             never written)",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
+        unit: "atomos-memory-errors.service",
+        reason: "the health module's watcher of memory errors: under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-sensors.service",
+        reason: "the health module's reader of the sensors: under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-ptp-kvm.service",
+        reason: "the time module's hypervisor clock: under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-desktop.service",
+        reason: "the desktop module's session of a desktop: its person's session, under the \
+             baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
+        unit: "atomos-wake.service",
+        reason: "the desktop module's alarm service, which holds CAP_WAKE_ALARM (measured 1.1 by \
+             the review, never written)",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
+        unit: "atomos-kiosk.service",
+        reason: "the kiosk module's session: under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
+        unit: "atomos-kiosk-program.service",
+        reason: "the kiosk module's program, started in the kiosk's session: under the baseline, never \
+             measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
+        unit: "atomos-early-unlock.service",
+        reason: "written by the engine as raw text, with a copy of the baseline of its own (the \
+             review's F-B5), never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-vault-*.service",
+        reason: "the vault's units at boot that lay out its directory, mark it, open it with the TPM and \
+             seal it again: root, under the baseline, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+    Debt {
+        unit: "atomos-ask-password-serial.service",
+        reason: "the vault's passphrase asked on the serial console at boot: under the baseline, never \
+             measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
+        unit: "atomos-update-*.service",
+        reason: "the updater's units, written by the engine as raw text with a copy of the \
+             baseline of their own (the review's F-B5; measured 0.8 for the receiver and 1.1 for a \
+             writer), never written",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
+];
+
+/// What settles every row of [`UNHELD`]: each ceiling derived by the unit
+/// builder from the unit's own grants, never kept by hand.
+const UNMEASURED: &str = "the architecture review's round 4, finding F-B4 (2026-12-22): each \
+     unit's ceiling derived by the unit builder from its grants and written into the unit";
+
+/// How a service unit's exposure is held on a machine
+/// ([`holding`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnitHolding {
+    /// Under a ceiling, in tenths, which its own claim holds it to
+    /// (`hardening:confined/<unit>`, `services:confined/<name>`).
+    Ceiling(u32),
+    /// Run as its package ships it, for the reason [`AS_SHIPPED`] gives
+    /// (Q-091).
+    AsShipped(&'static str),
+    /// A debt row of [`UNHELD`].
+    Unheld(&'static Debt),
+    /// By nothing: the claim fails.
+    Nothing,
+}
+
+/// Every unit a machine of `config` holds under an exposure ceiling, with
+/// the ceiling, in tenths: the daemons atomos confines (the confined units) and
+/// the services the configuration declares (`services:confined/<name>`).
+#[must_use]
+pub fn ceilings(config: &Config) -> Vec<(String, u32)> {
+    let mut out = confined(config);
+    out.extend(
+        config
+            .services
+            .iter()
+            .map(|service| (service.unit(), super::services::SERVICE_EXPOSURE)),
+    );
+    out
+}
+
+/// How `unit` is held on a machine of `config`: by its ceiling, as its
+/// package ships it, by a debt row -- each in that order, as the running
+/// machine asks (`hardening:exposure/every_unit_held`) -- or by nothing.
+#[must_use]
+pub fn holding(config: &Config, unit: &str) -> UnitHolding {
+    if let Some((_, ceiling)) = ceilings(config).into_iter().find(|(held, _)| held == unit) {
+        return UnitHolding::Ceiling(ceiling);
+    }
+    if let Some((_, why)) = AS_SHIPPED
+        .iter()
+        .find(|(pattern, _)| pattern_matches(pattern, unit))
+    {
+        return UnitHolding::AsShipped(why);
+    }
+    UNHELD
+        .iter()
+        .find(|row| pattern_matches(row.unit, unit))
+        .map_or(UnitHolding::Nothing, UnitHolding::Unheld)
+}
+
+/// Whether `unit` is matched by `pattern`, a `case` pattern whose one
+/// special character is `*`, any run of characters -- the patterns of
+/// [`AS_SHIPPED`] and [`UNHELD`], which the running machine reads as
+/// `sh` does.
+#[must_use]
+pub fn pattern_matches(pattern: &str, unit: &str) -> bool {
+    let mut pieces = pattern.split('*');
+    let first = pieces.next().unwrap_or_default();
+    let Some(mut rest) = unit.strip_prefix(first) else {
+        return false;
+    };
+    let pieces: Vec<&str> = pieces.collect();
+    let Some((last, middle)) = pieces.split_last() else {
+        return rest.is_empty();
+    };
+    for piece in middle {
+        match rest.find(piece) {
+            Some(at) => rest = &rest[at + piece.len()..],
+            None => return false,
+        }
+    }
+    rest.len() >= last.len() && rest.ends_with(last)
+}
+
+/// Every service unit of the machine held under its exposure ceiling, run as
+/// its package ships it for a reason written down, or a debt row: asked of
+/// systemd on the running machine, and every unit that is none of them
+/// named in the answer with its score, as every debt row's unit is.
+///
+/// Which units: every service `systemctl` lists as running -- a daemon,
+/// whoever's unit it is -- and every unit atomos wrote, under
+/// `/etc/systemd/system`, where nothing else may write, running or not: a
+/// oneshot of atomos's runs under the same baseline. A template is asked by
+/// its instances, which run. A oneshot of a package's that has ended is not
+/// asked: it ran before anything could reach it, as Debian wrote it. Nor
+/// is a unit of the test's own, which a test image adds in the test's slice
+/// (`atomos_test_world::TEST_SLICE`) and a shipped image never carries: the
+/// daemon that asks the claims and runs their breakers, as root, and the
+/// access points it stands for.
+///
+/// What the score counts: `systemd-analyze security`'s exposure, from 0.0
+/// to 10.0, the weighted sum of about eighty settings of the unit that
+/// leave the process more than it needs -- its user, its capabilities,
+/// its namespaces, the system calls, address families and devices it may
+/// use, what of the file system it sees -- as systemd 257 weighs them. It
+/// measures the confinement systemd lays around the process, not the
+/// program: `sshd`'s own separation of privileges and an `AppArmor` profile
+/// count for nothing in it. The score itself is held per unit, by the
+/// unit's own claim against its ceiling; this claim holds that no unit is
+/// left without one.
+///
+/// A machine whose units systemd cannot list, or cannot say the slice of,
+/// fails it: what could not be asked was not seen to be held.
+///
+/// Verifies: STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e). Class P: every
+/// unit of the machine, read from systemd, classified -- under a ceiling,
+/// whose bound the unit's own claim holds, run as shipped for a reason, or
+/// a debt row -- and none left over.
+fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
+    let held = ceilings(config)
+        .into_iter()
+        .map(|(unit, _)| unit)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let shipped = AS_SHIPPED
         .iter()
         .map(|(pattern, _)| *pattern)
         .collect::<Vec<_>>()
         .join("|");
-    // A unit under /etc/systemd/system is one atomos wrote -- nothing else may
-    // write there -- and carries the baseline; a package's is under /usr.
+    // One arm for each debt row: no row, no arm, and a `case` of none.
+    let debt = UNHELD.iter().fold(String::new(), |mut arms, row| {
+        arms.push_str("\x20 ");
+        arms.push_str(row.unit);
+        arms.push_str(") debt=\"$debt $unit=$score\"; continue ;;\n");
+        arms
+    });
     let script = format!(
-        "unnamed=''\n\
-         for unit in $(systemctl list-units --type=service --state=running --no-legend --plain \
-         | cut -d' ' -f1); do\n\
-         \x20 case \"$unit\" in {named}) continue ;; esac\n\
-         \x20 case \"$(systemctl show --property=FragmentPath --value \"$unit\")\" in \
-         /etc/systemd/system/*) continue ;; esac\n\
-         \x20 case \"$(systemctl show --property=DropInPaths --value \"$unit\")\" in \
-         *90-atomos-hardening.conf*) continue ;; esac\n\
-         \x20 unnamed=\"$unnamed $unit\"\n\
+        "held=' {held} '\n\
+         listed=$(systemctl list-units --type=service --state=running --no-legend --plain) \
+         || exit 2\n\
+         units=$( {{ printf '%s\\n' \"$listed\" | cut -d' ' -f1; for file in \"$0\"/*.service; do \
+         [ -f \"$file\" ] && [ ! -L \"$file\" ] || continue; \
+         case \"${{file##*/}}\" in *@.service) continue ;; esac; echo \"${{file##*/}}\"; \
+         done; }} | sort -u)\n\
+         asked=''\n\
+         for unit in $units; do\n\
+         \x20 case \"$held\" in *\" $unit \"*) continue ;; esac\n\
+         \x20 case \"$unit\" in {shipped}) continue ;; esac\n\
+         \x20 slice=$(systemctl show --property=Slice --value \"$unit\") || exit 2\n\
+         \x20 [ \"$slice\" = {test_slice} ] && continue\n\
+         \x20 asked=\"$asked $unit\"\n\
          done\n\
-         test -z \"$unnamed\" || {{ echo \"neither confined nor named:$unnamed\"; exit 1; }}\n"
+         scores=''\n\
+         [ -z \"$asked\" ] || scores=$(systemd-analyze security --no-pager $asked 2>&1 \
+         | sed -n 's/.*Overall exposure level for \\(.*\\): \\([0-9][0-9.]*\\) .*/\\1=\\2/p')\n\
+         unheld=''; debt=''\n\
+         for unit in $asked; do\n\
+         \x20 score=unscored\n\
+         \x20 for pair in $scores; do\n\
+         \x20   [ \"${{pair%=*}}\" = \"$unit\" ] && score=${{pair##*=}}\n\
+         \x20 done\n\
+         \x20 case \"$unit\" in\n\
+         {debt}\
+         \x20 esac\n\
+         \x20 unheld=\"$unheld $unit=$score\"\n\
+         done\n\
+         test -z \"$unheld\" || echo \"held by no exposure ceiling and named nowhere:$unheld\"\n\
+         test -z \"$debt\" || echo \"held by no ceiling yet, each a debt row of UNHELD:$debt\"\n\
+         test -z \"$unheld\"\n",
+        test_slice = atomos_test_world::TEST_SLICE,
     );
     out.push(Expectation {
-        // A daemon of nobody's: a transient unit, neither confined nor named.
+        // A daemon of nobody's: a transient unit, held by nothing.
         breaker: Breaker::Commands {
             breaks: "systemd-run --quiet --unit=atomos-broken sleep 600".to_owned(),
             mends: "systemctl stop atomos-broken.service".to_owned(),
         },
-        id: "hardening:every_daemon_confined_or_named".to_owned(),
+        id: "hardening:exposure/every_unit_held".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                script,
+                ATOMOS_UNITS.to_owned(),
+            ],
         },
     });
 }
+
+/// Where atomos writes the units of its own, and nothing else may write:
+/// the directory [`every_unit_held`] reads each unit of, as `$0`.
+const ATOMOS_UNITS: &str = "/etc/systemd/system";
+
+/// Why a unit of [`UNPROFILED`] runs without a profile, and what ends it.
+const NO_PROFILE_YET: &str = "atomos generates no AppArmor profile yet, and Debian's profiles \
+                              name programs an atomos server image does not run";
+
+/// The roadmap row whose profiles end every row of [`UNPROFILED`].
+const PROFILES_ROW: &str = "M4.9";
+
+/// The decision that every service runs under a profile.
+const PROFILES_DECIDED: &str = "the owner, 2026-12-06 (AppArmor on every image) and 2026-12-20 \
+                                (classes S and T, Q-576 to Q-579)";
+
+/// A debt row of [`UNPROFILED`]: `unit`, ended by roadmap M4.9's profiles.
+const fn unprofiled(unit: &'static str) -> Debt {
+    Debt {
+        unit,
+        reason: NO_PROFILE_YET,
+        decision: PROFILES_DECIDED,
+        row: PROFILES_ROW,
+        until: "2027-03-22",
+    }
+}
+
+/// The debt rows of `hardening:apparmor/every_process_profiled`, one for
+/// each unit a server image runs whose processes `AppArmor` does not
+/// confine yet: every unit seen running on the flagship (2026-12-22),
+/// every daemon under a ceiling of any configuration, the units of
+/// [`UNHELD`] but the desktop's and the kiosk's, and systemd's that the
+/// claims' own questions start over the bus. A unit that is none of them fails the claim, named; this crate's
+/// tests hold every unit [`holding`] knows to a row here.
+pub const UNPROFILED: &[Debt] = &[
+    unprofiled("atomos-keyring.service"),
+    unprofiled("atomos-feeds.service"),
+    unprofiled("atomos-feeds-load.service"),
+    unprofiled("atomos-feeds-sets.service"),
+    unprofiled("atomos-ingress.service"),
+    unprofiled("atomos-ingress@*.service"),
+    unprofiled("atomos-ingress-clients.service"),
+    unprofiled("atomos-dyndns.service"),
+    unprofiled("atomos-node-journal.service"),
+    unprofiled("atomos-lease-names.service"),
+    unprofiled("atomos-kea@*.service"),
+    unprofiled("chrony.service"),
+    unprofiled("smartmontools.service"),
+    unprofiled("NetworkManager.service"),
+    unprofiled("NetworkManager-dispatcher.service"),
+    unprofiled("nm-priv-helper.service"),
+    unprofiled("wpa_supplicant.service"),
+    unprofiled("unbound.service"),
+    unprofiled("zfs-zed.service"),
+    unprofiled("ssh.service"),
+    unprofiled("getty@*.service"),
+    unprofiled("serial-getty@*.service"),
+    unprofiled("dbus.service"),
+    unprofiled("systemd-journald.service"),
+    unprofiled("systemd-logind.service"),
+    unprofiled("systemd-udevd.service"),
+    unprofiled("systemd-hostnamed.service"),
+    unprofiled("systemd-localed.service"),
+    unprofiled("systemd-timedated.service"),
+    unprofiled("atomos-pool-*.service"),
+    unprofiled("atomos-scrub-*.service"),
+    unprofiled("atomos-trim-*.service"),
+    unprofiled("atomos-device-errors-*.service"),
+    unprofiled("atomos-early-key.service"),
+    unprofiled("atomos-ssh-host-key-*.service"),
+    unprofiled("atomos-backup-*.service"),
+    unprofiled("atomos-restore-*.service"),
+    unprofiled("atomos-ingress-assessment.service"),
+    unprofiled("atomos-memory-errors.service"),
+    unprofiled("atomos-sensors.service"),
+    unprofiled("atomos-ptp-kvm.service"),
+    unprofiled("atomos-early-unlock.service"),
+    unprofiled("atomos-vault-*.service"),
+    unprofiled("atomos-ask-password-serial.service"),
+    unprofiled("atomos-update-*.service"),
+];
+
+/// The debt row of the configuration's own services, each by its name: the
+/// profiles M4.9 generates are generated for them as for every unit.
+pub const UNPROFILED_SERVICES: Debt = unprofiled("<name>.service");
+
+/// Every unit whose processes run without a profile on a machine of
+/// `config` as debt, as `case` patterns, each with its row: [`UNPROFILED`],
+/// and each of the configuration's services.
+#[must_use]
+pub fn unprofiled_on(config: &Config) -> Vec<(String, &'static Debt)> {
+    UNPROFILED
+        .iter()
+        .map(|row| (row.unit.to_owned(), row))
+        .chain(
+            config
+                .services
+                .iter()
+                .map(|service| (service.unit(), &UNPROFILED_SERVICES)),
+        )
+        .collect()
+}
+
+/// That no process of a server image runs outside an enforcing `AppArmor`
+/// profile -- but a unit's whose profile is debt ([`UNPROFILED`]): every
+/// process of every running service, by its control group, its label as
+/// the kernel reports it (`/proc/<pid>/attr/apparmor/current`), which ends
+/// ` (enforce)` for a process an enforcing profile confines; a kernel
+/// without `AppArmor` reports none, and its processes are as unconfined. A
+/// process that ended while it was asked is not asked, nor a unit that
+/// stopped; a running unit without a control group, a process whose
+/// program cannot be read, and a machine whose units cannot be listed fail
+/// it -- what could not be asked was not seen to be confined. Each process
+/// let through is said, with its program; any other fails the claim, said
+/// with its label. A unit of the test's own, in the test's slice, is passed
+/// over, as [`every_unit_held`] passes it over. Services are asked, not a
+/// login's session scope or PID 1's own: a person's processes are the
+/// desktop's half. A desktop's or a kiosk's image is not asked: a kiosk
+/// runs a person's session too -- a browser under a compositor -- and its
+/// half, the trusted session services' profiles and the apps' backstop,
+/// waits for the desktop's confinement question (open since 2026-12-20).
+///
+/// Verifies: STD-SEC-38 (the server half). Class P: what confines each
+/// process, read from the kernel.
+fn every_process_profiled(config: &Config) -> Expectation {
+    // One arm for each debt row's unit.
+    let debt = unprofiled_on(config)
+        .into_iter()
+        .fold(String::new(), |mut arms, (unit, _)| {
+            arms.push_str("\x20   ");
+            arms.push_str(&unit);
+            arms.push_str(") debt=\"$debt $unit:$program\"; continue ;;\n");
+            arms
+        });
+    let script = format!(
+        "listed=$(systemctl list-units --type=service --state=running --no-legend --plain) \
+         || exit 2\n\
+         unprofiled=''; debt=''\n\
+         for unit in $(printf '%s\\n' \"$listed\" | cut -d' ' -f1); do\n\
+         \x20 group=$(systemctl show --property=ControlGroup --value \"$unit\")\n\
+         \x20 case \"$group\" in */{test_slice}/*) continue ;; esac\n\
+         \x20 if [ -z \"$group\" ] || [ ! -d \"$0$group\" ]; then\n\
+         \x20   systemctl is-active --quiet \"$unit\" \
+         && unprofiled=\"$unprofiled $unit(no control group)\"\n\
+         \x20   continue\n\
+         \x20 fi\n\
+         \x20 for pid in $(find \"$0$group\" -name cgroup.procs -exec cat {{}} +); do\n\
+         \x20   program=$(readlink /proc/$pid/exe 2>/dev/null) \
+         || {{ [ -e /proc/$pid ] || continue; program='(unreadable)'; }}\n\
+         \x20   label=$(cat /proc/$pid/attr/apparmor/current 2>/dev/null) \
+         || label='no AppArmor label'\n\
+         \x20   case \"$label\" in *' (enforce)') continue ;; esac\n\
+         \x20   case \"$unit\" in\n\
+         {debt}\
+         \x20   esac\n\
+         \x20   unprofiled=\"$unprofiled $unit:$program($label)\"\n\
+         \x20 done\n\
+         done\n\
+         test -z \"$unprofiled\" || echo \"confined by no AppArmor profile and named \
+         nowhere:$unprofiled\"\n\
+         test -z \"$debt\" || echo \"confined by no AppArmor profile yet, each a debt row of \
+         UNPROFILED ({row}):$debt\"\n\
+         test -z \"$unprofiled\"\n",
+        row = PROFILES_ROW,
+        test_slice = atomos_test_world::TEST_SLICE,
+    );
+    Expectation {
+        // A daemon of nobody's: a transient unit, which no profile confines
+        // and nothing names.
+        breaker: Breaker::Commands {
+            breaks: "systemd-run --quiet --unit=atomos-broken-profile sleep 600".to_owned(),
+            mends: "systemctl stop atomos-broken-profile.service".to_owned(),
+        },
+        id: "hardening:apparmor/every_process_profiled".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                script,
+                CONTROL_GROUPS.to_owned(),
+            ],
+        },
+    }
+}
+
+/// Where the kernel's control groups are, which [`every_process_profiled`]
+/// reads each unit's processes from, as `$0`.
+const CONTROL_GROUPS: &str = "/sys/fs/cgroup";
+
+/// That `AppArmor` refused nothing in this boot: no `apparmor="DENIED"` line
+/// in the journal, kernel and audit messages alike, read whole by the test
+/// daemon ([`super::reading`]). A refusal is a profile
+/// that blocks what a program needs -- which the owner rules out, "no
+/// over-blocking" -- or an attack it stopped, and either is something a
+/// test must not pass over. Asked on every image, desktop or not: whatever
+/// profile refused, the test that saw it fails.
+///
+/// Verifies: STD-SEC-38 (any denial in a VM test fails it). Class S: the
+/// absence of a refusal is the property -- a machine whose profiles refuse
+/// nothing it runs, which no positive reading of the profiles can show.
+fn nothing_denied() -> Expectation {
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::Said,
+            "a refusal is said in this boot's journal, which keeps it until the machine starts \
+             again",
+        ),
+        id: NOTHING_DENIED.to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "journal=$({}) || {{ echo 'the journal could not be read'; exit 2; }}\n\
+                     denied=$(printf '%s\\n' \"$journal\" | grep -F 'apparmor=\"DENIED\"')\n\
+                     test -z \"$denied\" || {{ echo 'AppArmor refused, in this boot:'; \
+                     printf '%s\\n' \"$denied\"; exit 1; }}\n",
+                    super::reading::read("--boot --output=cat --no-pager")
+                ),
+            ],
+        },
+    }
+}
+
+/// The claim that `AppArmor` refused nothing in this boot, which a test
+/// harness asks once more at the end of its run.
+pub const NOTHING_DENIED: &str = "hardening:apparmor/nothing_denied";
 
 /// Where a breaker writes a unit of root's for the machine that runs in the
 /// machine's PID namespace, and takes it away again.
@@ -629,7 +1325,7 @@ fn running(unit: &str) -> Check {
 }
 
 /// The keyring's unit, which runs where there is a vault.
-const KEYRING: &str = "atomos-keyring.service";
+const KEYRING: &str = crate::schema::vault::KEYRING_UNIT;
 
 /// The units held under a ceiling that run once and end: the fetcher of the
 /// threat feeds, started by its timer, and its loaders, the resolver's and
@@ -844,7 +1540,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend([modules(), command_line(), helper_layers()].concat());
 
     out.extend(confinement(config));
-    every_daemon(&mut out);
+    every_unit_held(config, &mut out);
+    out.push(nothing_denied());
+    if config.desktop.is_none() && config.kiosk.is_none() {
+        out.push(every_process_profiled(config));
+    }
     root_in_its_own_pids(&mut out);
 
     out.push(Expectation {
@@ -1115,6 +1815,9 @@ fn sysctl(key: &str) -> Vec<String> {
 ///
 /// And the one that must stay loadable, because the owner said so and because
 /// the image is one: `squashfs`.
+///
+/// Verifies: STD-SEC-37 (`lockdown=integrity` and `module.sig_enforce=1` read
+/// back from the running kernel), class P.
 fn modules() -> Vec<Expectation> {
     let mut out = vec![
         Expectation {
@@ -1439,6 +2142,12 @@ fn kfence() -> [Expectation; 2] {
 
 /// That each word of [`KERNEL_COMMAND_LINE`] is the last of its name on
 /// `/proc/cmdline` ([`LAST_ON_THE_LINE`], decision 0102).
+///
+/// Verifies: STD-SEC-37, class P. That the running line is the image's own,
+/// whole, is `atomos-init`'s to hold, which stops a boot whose line departs
+/// from the copy the signed UKI carries (decision 0102), and the QEMU tests'
+/// of `atomos-testkit` that boot a UKI under Secure Boot and read the line
+/// back.
 fn the_line_as_a_whole() -> Expectation {
     Expectation {
         breaker: Breaker::Unbreakable(
@@ -1559,7 +2268,230 @@ pub const BASELINE_AS_SYSTEMD_SHOWS: &[(&str, &str)] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::A_32_BIT_PROGRAM;
+    use proptest::prelude::*;
+
+    use super::{A_32_BIT_PROGRAM, UNHELD, pattern_matches};
+
+    /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 (the proleptic
+    /// Gregorian calendar, as `date` counts it); none for what is no date.
+    fn day(date: &str) -> Option<i64> {
+        let mut parts = date.splitn(3, '-');
+        let (year, month, day): (i64, i64, i64) = (
+            parts.next()?.parse().ok()?,
+            parts.next()?.parse().ok()?,
+            parts.next()?.parse().ok()?,
+        );
+        if date.len() != 10 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+            return None;
+        }
+        // Howard Hinnant's days_from_civil.
+        let year = if month <= 2 { year - 1 } else { year };
+        let era = year.div_euclid(400);
+        let of_era = year - era * 400;
+        let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+        let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+        Some(era * 146_097 + of_era_days - 719_468)
+    }
+
+    #[test]
+    fn a_day_is_counted_as_the_calendar_counts_it() {
+        // Boundaries: the epoch, a leap day, the turn of a year.
+        assert_eq!(day("1970-01-01"), Some(0));
+        assert_eq!(day("2000-03-01"), Some(11_017));
+        assert_eq!(day("2024-02-29"), Some(19_782));
+        assert_eq!(day("2026-12-31").map(|last| last + 1), day("2027-01-01"));
+        assert_eq!(day("2026-13-01"), None);
+        assert_eq!(day("2026-1-1"), None);
+        assert_eq!(day("soon"), None);
+    }
+
+    /// Verifies: REQ-SEC-1 (decision 0279 §5, proposed; CONTRIBUTING §7's
+    /// temporary exceptions). A debt row says why, what settles it, the row whose
+    /// work ends it, and its last day -- no more than 92 days ahead, and
+    /// not passed. Oracle: the roadmap itself, and the calendar.
+    #[test]
+    fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
+        let today = i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("after 1970")
+                .as_secs()
+                / 86_400,
+        )
+        .expect("a day in range");
+        let roadmap = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/planning/roadmap.md"
+        ))
+        .expect("the roadmap is read");
+        for row in UNHELD
+            .iter()
+            .chain(super::UNPROFILED)
+            .chain([&super::UNPROFILED_SERVICES])
+        {
+            assert!(row.unit.ends_with(".service"), "{row:?}");
+            for said in [row.reason, row.decision] {
+                assert!(said.split(' ').count() > 3, "{row:?}");
+            }
+            let until = day(row.until).unwrap_or_else(|| panic!("no day: {row:?}"));
+            assert!(
+                until >= today,
+                "{}: its last day {} has passed; give it its ceiling, or the owner \
+                 a new day",
+                row.unit,
+                row.until
+            );
+            assert!(until <= today + 92, "{}: more than 92 days ahead", row.unit);
+            let line = roadmap
+                .lines()
+                .find(|line| line.starts_with(&format!("| {} |", row.row)))
+                .unwrap_or_else(|| panic!("{}: no roadmap row {}", row.unit, row.row));
+            let columns: Vec<&str> = line.split('|').map(str::trim).collect();
+            let built: u32 = columns
+                .get(columns.len().saturating_sub(3))
+                .and_then(|built| built.parse().ok())
+                .unwrap_or_else(|| panic!("{}: row {} says no share built", row.unit, row.row));
+            assert!(
+                built < 90,
+                "{}: row {} is built ({built} %), and the debt row still stands",
+                row.unit,
+                row.row
+            );
+        }
+    }
+
+    /// Verifies: STD-SEC-34. Requirement: every packaged daemon's row cites
+    /// its research by the page's own **Checked:** date, and is due again half
+    /// a year on, a day that has not passed. Technique: every row. Oracle: the
+    /// module pages themselves (CONTRIBUTING §12e) and the calendar.
+    #[test]
+    fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
+        let today = i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("after 1970")
+                .as_secs()
+                / 86_400,
+        )
+        .expect("a day in range");
+        for (pattern, _) in super::AS_SHIPPED {
+            assert!(
+                super::RESEARCHED.iter().any(|row| row.unit == *pattern),
+                "{pattern} runs as shipped and cites no research"
+            );
+        }
+        for row in super::RESEARCHED {
+            // The module pages' directory named, so a change to one tests this
+            // (ci/affected.py, roadmap M0.27).
+            let name = row
+                .page
+                .strip_prefix("docs/modules/")
+                .unwrap_or_else(|| panic!("{}: {} is no module page", row.unit, row.page));
+            let page = std::fs::read_to_string(format!(
+                "{}/../../docs/modules/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap_or_else(|why| panic!("{}: {}: {why}", row.unit, row.page));
+            let section: String = page
+                .lines()
+                .skip_while(|line| *line != "## Cut to atomos")
+                .skip(1)
+                .take_while(|line| !line.starts_with("## "))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let said = section
+                .match_indices("**Checked:** ")
+                .filter_map(|(at, marker)| section.get(at + marker.len()..at + marker.len() + 10))
+                .last();
+            assert_eq!(said, Some(row.checked), "{}: {}", row.unit, row.page);
+            let checked = day(row.checked).unwrap_or_else(|| panic!("no day: {row:?}"));
+            assert_eq!(day(row.until), Some(checked + 183), "{row:?}");
+            assert!(
+                checked + 183 >= today,
+                "{}: its research of {} is due again since {}: read {}'s sources again",
+                row.unit,
+                row.checked,
+                row.until,
+                row.page
+            );
+        }
+    }
+
+    /// Verifies: STD-SEC-77 (the confinement half, roadmap M4.9). Requirement:
+    /// every unit that runs unconfined is one debt of the same reason, ended
+    /// by the same row on the same day -- no row of its own extended alone.
+    /// Technique: every row. Oracle: the roadmap's row M4.9, which builds the
+    /// profiles.
+    #[test]
+    fn every_unprofiled_unit_is_ended_by_the_profiles_of_one_row_on_one_day() {
+        let roadmap = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/planning/roadmap.md"
+        ))
+        .expect("the roadmap is read");
+        let row = roadmap
+            .lines()
+            .find(|line| line.starts_with(&format!("| {} |", super::PROFILES_ROW)))
+            .expect("the profiles' row");
+        assert!(row.contains("AppArmor"), "{row}");
+        for debt in super::UNPROFILED
+            .iter()
+            .chain([&super::UNPROFILED_SERVICES])
+        {
+            assert_eq!(*debt, super::unprofiled(debt.unit));
+        }
+    }
+
+    /// Verifies: REQ-SEC-2: the claims' patterns read as `sh` reads them. Technique:
+    /// partition of the patterns -- none, one and two `*`, matched and
+    /// not at each piece. Oracle: POSIX's pattern matching notation.
+    #[test]
+    fn a_pattern_matches_a_unit_by_each_of_its_pieces_in_order() {
+        for (pattern, unit, expected) in [
+            ("dbus.service", "dbus.service", true),
+            ("dbus.service", "dbus.services", false),
+            ("ssh.service", "lighttpd.service", false),
+            ("getty@*.service", "getty@tty1.service", true),
+            ("getty@*.service", "getty@.socket", false),
+            (
+                "atomos-*-*.service",
+                "atomos-pool-create-data.service",
+                true,
+            ),
+            ("atomos-*-*.service", "atomos-sensors.service", false),
+            ("a*b*c", "abc", true),
+            ("a*b*c", "ac", false),
+            ("a*a", "a", false),
+        ] {
+            assert_eq!(
+                pattern_matches(pattern, unit),
+                expected,
+                "{pattern} against {unit}"
+            );
+        }
+    }
+
+    proptest! {
+        // Each case starts `sh`, the oracle: sixty-four cover the patterns'
+        // shapes as the tier's count would, at a fraction of its processes.
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        /// Verifies: REQ-SEC-2: the claims' patterns read as the running machine reads
+        /// them. Technique: a property over generated patterns and names;
+        /// oracle: `sh`'s own `case`, which the machine's script uses.
+        #[test]
+        fn a_pattern_matches_a_unit_as_sh_s_case_does(
+            pattern in "[ab@*]{0,6}",
+            unit in "[ab@]{0,6}",
+        ) {
+            let by_sh = atomos_testkit::run::command("sh")
+                .args(["-c", "case \"$1\" in $2) exit 0 ;; esac; exit 1", "sh", &unit, &pattern])
+                .status()
+                .expect("sh runs")
+                .success();
+            prop_assert_eq!(pattern_matches(&pattern, &unit), by_sh, "{} against {}", pattern, unit);
+        }
+    }
 
     #[test]
     fn the_32_bit_program_is_an_i386_executable_that_only_exits() {

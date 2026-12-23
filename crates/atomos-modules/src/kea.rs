@@ -391,7 +391,7 @@ fn interface_name(name: &str) -> bool {
 }
 
 /// The keyring's unit, which gives a member's Kea its certificate.
-const KEYRING: &str = "atomos-keyring.service";
+const KEYRING: &str = atomos_config::schema::vault::KEYRING_UNIT;
 
 /// The shell a pair member's Kea is started through ([`started`]).
 const SHELL: &str = "/bin/sh";

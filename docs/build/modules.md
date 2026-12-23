@@ -442,3 +442,15 @@ the one place that can ask. What only the machine resolves — a specifier
 (`%h`), a variable — is not asked; nor is a line a shell runs (`|`), whose
 first word may be the shell's own, or a unit a package shipped, which is the
 package's.
+
+**No credential asked for before anything answers.** A unit given a credential
+by a keyring -- `LoadCredential=` or `LoadCredentialEncrypted=` naming the
+keyring's socket, `/run/atomos-keyring/give`, or the early unlock's,
+`/run/atomos-early/give` -- is refused it when it starts before the keyring
+answers, and fails: closed, but by a race rather than by design (STD-SEC-77).
+Every service unit, of any writer's, a template among them, with every
+drop-in over it, says `After=` the unit that answers there --
+`atomos-keyring.service` or `atomos-early-unlock.service` -- in a `[Unit]`
+section, where systemd reads it. A unit file is the same on every machine, so
+this is asked of the file, once, here; the modules' test asks it of every
+example's machines as well.

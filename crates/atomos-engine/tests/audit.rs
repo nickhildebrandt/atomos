@@ -1046,6 +1046,131 @@ fn a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused() {
     assert!(audit::who_the_services_run_as(&elsewhere).is_ok());
 }
 
+/// Verifies: STD-SEC-77. Requirement: a unit that loads a credential from
+/// a keyring starts after the keyring's unit, so the credential is
+/// there when it is asked for (decision 0033). Technique: partition --
+/// by the giver (the keyring, the early unlock, a file), by the setting
+/// (`LoadCredential=`, `LoadCredentialEncrypted=`), by where `After=` is
+/// said (the unit, a drop-in, nowhere, the wrong giver) and by the unit
+/// (a machine's, a template, a package's). Oracle: systemd's own reading
+/// -- `After=` is a list every section of the unit and its drop-ins add
+/// to, and a template is read as each of its instances will be.
+#[test]
+fn a_unit_given_a_credential_by_a_keyring_is_ordered_after_it() {
+    let keyring = "/run/atomos-keyring/give";
+    let early = "/run/atomos-early/give";
+    let ordered =
+        |files: &[(&str, &str)]| audit::every_credential_after_its_giver(&unit_files(files));
+    let site = format!("{WRITTEN}/site.service");
+    let template = format!("{WRITTEN}/site-receive@.service");
+    let packaged = format!("{SHIPPED}/chrony.service");
+    let drop_in = format!("{SHIPPED}/chrony.service.d/50-key.conf");
+    for files in [
+        vec![(
+            site.as_str(),
+            format!(
+                "[Unit]\nAfter=atomos-keyring.service\n[Service]\nLoadCredential=key:{keyring}\n"
+            ),
+        )],
+        vec![(
+            site.as_str(),
+            format!(
+                "[Unit]\nAfter=network.target atomos-early-unlock.service\n\
+                 [Service]\nLoadCredentialEncrypted=key:{early}\n"
+            ),
+        )],
+        vec![(
+            site.as_str(),
+            "[Service]\nLoadCredential=key:/etc/atomos/key\n".to_owned(),
+        )],
+        vec![
+            (
+                packaged.as_str(),
+                "[Unit]\nAfter=network.target\n[Service]\nExecStart=/usr/sbin/chronyd\n".to_owned(),
+            ),
+            (
+                drop_in.as_str(),
+                format!(
+                    "[Unit]\nAfter=atomos-keyring.service\n\
+                     [Service]\nLoadCredential=nts.key:{keyring}\n"
+                ),
+            ),
+        ],
+    ] {
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(path, contents)| (*path, contents.as_str()))
+            .collect();
+        assert!(ordered(&files).is_ok(), "{files:?}");
+    }
+    for (path, contents, giver, socket) in [
+        (
+            site.as_str(),
+            format!("[Service]\nLoadCredential=key:{keyring}\n"),
+            "atomos-keyring.service",
+            keyring,
+        ),
+        (
+            site.as_str(),
+            format!(
+                "[Unit]\nAfter=atomos-keyring.service\n\
+                     [Service]\nLoadCredentialEncrypted=key:{early}\n"
+            ),
+            "atomos-early-unlock.service",
+            early,
+        ),
+        (
+            template.as_str(),
+            format!("[Unit]\nAfter=network.target\n[Service]\nLoadCredential=key:{keyring}\n"),
+            "atomos-keyring.service",
+            keyring,
+        ),
+        // `After=` said in the wrong section is not said.
+        (
+            packaged.as_str(),
+            format!("[Service]\nAfter=atomos-keyring.service\nLoadCredential=key:{keyring}\n"),
+            "atomos-keyring.service",
+            keyring,
+        ),
+    ] {
+        let Err(audit::Carries::Unordered {
+            unit,
+            credential,
+            socket: from,
+            giver: named,
+        }) = ordered(&[(path, contents.as_str())])
+        else {
+            panic!("{contents}: let through");
+        };
+        assert_eq!(
+            (unit.as_str(), credential.as_str(), from, named),
+            (path, "key", socket, giver),
+            "{contents}"
+        );
+    }
+}
+
+/// Verifies: STD-SEC-77. Technique: one case through the whole audit.
+/// Oracle: the refusal's own sentence names the line that ends it, and
+/// the finished image is asked the rule as a module's test asks it.
+#[test]
+fn a_build_refuses_a_unit_given_a_credential_before_its_keyring_and_says_what_orders_it() {
+    let keyring = "/run/atomos-keyring/give";
+    let template = format!("{WRITTEN}/site-receive@.service");
+    let unordered = unit_files(&[(
+        template.as_str(),
+        &format!("[Service]\nUser=site\nLoadCredential=key:{keyring}\n"),
+    )]);
+    let said = audit::every_credential_after_its_giver(&unordered)
+        .expect_err("refused")
+        .to_string();
+    assert!(said.contains("After=atomos-keyring.service"), "{said}");
+    assert!(matches!(
+        audit::fit_to_ship(&unordered),
+        Err(audit::Carries::Unordered { .. })
+    ));
+}
+
 #[test]
 fn a_unit_that_keeps_the_baseline_sees_its_own_processes_alone_or_says_why() {
     // The updater's hardware unit lifted ProcSubset ungranted, and the one

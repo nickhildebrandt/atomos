@@ -16,11 +16,14 @@ pub(crate) const WRITTEN: &str = "etc/systemd/system/";
 pub(crate) const SHIPPED: &str = "usr/lib/systemd/system/";
 
 /// A service unit as systemd loads it: the file that takes precedence, then
-/// every drop-in over it in the order systemd reads them, the `[Service]`
-/// sections' assignments of each, a line continued with a backslash joined.
+/// every drop-in over it in the order systemd reads them, the `[Unit]` and
+/// the `[Service]` sections' assignments of each, a line continued with a
+/// backslash joined.
 pub(crate) struct Loaded {
     /// The unit's file, as the image keys it.
     pub(crate) path: String,
+    /// Each assignment of its `[Unit]` sections, in order.
+    pub(crate) unit: Section,
     /// Each assignment of its `[Service]` sections, in order.
     pub(crate) service: Section,
 }
@@ -217,25 +220,31 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
                     }
                 }
             }
-            let service = Section(
-                text(path)
-                    .into_iter()
-                    .chain(drop_ins.into_values())
-                    .flat_map(|contents| serviced(&contents))
-                    .collect(),
-            );
+            let files: Vec<String> = text(path)
+                .into_iter()
+                .chain(drop_ins.into_values())
+                .collect();
+            let of = |name: &str| {
+                Section(
+                    files
+                        .iter()
+                        .flat_map(|contents| assignments(contents, name))
+                        .collect(),
+                )
+            };
             Loaded {
                 path: format!("/{path}"),
-                service,
+                unit: of("Unit"),
+                service: of("Service"),
             }
         })
         .collect()
 }
 
-/// The assignments of the `[Service]` sections of a unit file or a drop-in,
-/// in order: a comment and a blank line skipped, a line that ends in a
-/// backslash continued on the next.
-fn serviced(contents: &str) -> Vec<(String, String)> {
+/// The assignments of the sections named `section` of a unit file or a
+/// drop-in, in order: a comment and a blank line skipped, a line that ends
+/// in a backslash continued on the next.
+fn assignments(contents: &str, section: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut within = false;
     let mut pending = String::new();
@@ -255,7 +264,7 @@ fn serviced(contents: &str) -> Vec<(String, String)> {
             within = whole
                 .strip_prefix('[')
                 .and_then(|name| name.strip_suffix(']'))
-                == Some("Service");
+                == Some(section);
             continue;
         }
         if within && let Some((key, value)) = whole.split_once('=') {

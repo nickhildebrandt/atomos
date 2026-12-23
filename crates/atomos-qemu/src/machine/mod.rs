@@ -75,6 +75,13 @@
 //! A path that is no UTF-8 is refused ([`Error::NotUnicode`]), never told
 //! with its bytes replaced, as another path.
 //!
+//! ## Under QEMU's own system call filter
+//!
+//! Every machine is told [`SANDBOX`]: QEMU filters its own system calls
+//! before the guest runs, and a QEMU a guest took over starts no program,
+//! becomes no other user and sets no scheduling of the host's. The option
+//! is a word of every golden command line, so no machine starts without it.
+//!
 //! ## Its sockets, by their names in its directory
 //!
 //! A socket's address holds 107 bytes, which the path of a run's directory
@@ -109,6 +116,32 @@ pub const QEMU: &str = "/usr/bin/qemu-system-x86_64";
 
 /// The Debian package that installs [`QEMU`].
 pub const QEMU_PACKAGE: &str = "qemu-system-x86";
+
+/// QEMU's own system call filter, as every machine is told it (roadmap
+/// M9.53; the owner, 2026-12-17: every QEMU that runs a guest runs
+/// unprivileged and under `-sandbox`). A guest is code nobody here vouches
+/// for, and QEMU parses what it says through hundreds of device models; a
+/// flaw in one runs as QEMU. QEMU installs the filter (seccomp, mode 2)
+/// itself, before the guest's first instruction, and every group the option
+/// names is denied:
+///
+/// - `obsolete`: calls no current program makes, each an old way into the
+///   kernel.
+/// - `elevateprivileges`: the `set*id` calls -- a QEMU taken over cannot
+///   become another user, which a hypervisor started by a person never
+///   needs to.
+/// - `spawn`: `fork`, `vfork` and `execve` -- nothing a machine is told
+///   starts a program (no `-netdev tap` script, no SMB server for a user
+///   network), so a QEMU taken over starts none either.
+/// - `resourcecontrol`: the calls that set a process's scheduling, its
+///   priority and the processors it runs on, which nothing here asks of
+///   QEMU and which a QEMU taken over could turn against the host.
+///
+/// Verifies: STD-SEC-46 (the hypervisor's half; follow-ups 2026-12-17, the
+/// W-1 discussion) -- class P, by the golden command lines
+/// (`tests/golden/machine/`) and by the running QEMU's own seccomp mode,
+/// read back by `atomos-testkit`'s QEMU tests.
+pub const SANDBOX: &str = "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny";
 
 /// The first slot of the first bus a device of the machine's is put in, or
 /// bound to: the host bridge has the one before it and the display the
@@ -1029,6 +1062,7 @@ mod tests {
              if=pflash,format=raw,unit=0,readonly=on,file.driver=file,\
              file.filename=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd -drive \
              if=pflash,format=raw,unit=1,file.driver=file,file.filename=/run/m/vars.fd \
+             -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny \
              -nodefaults -no-user-config -display none -chardev \
              file,id=serial,path=/run/m/serial.log -serial chardev:serial -chardev \
              socket,id=monitor,path=qmp.sock,server=on,wait=off -mon \
@@ -1053,6 +1087,24 @@ mod tests {
                 sound: None,
                 measurement: None,
             }
+        );
+    }
+
+    /// Verifies: STD-SEC-46. The one QEMU atomos starts outside this
+    /// description (ci/qemu-command-lines.tsv) is told the same filter,
+    /// word for word. Oracle: the script's own line.
+    #[test]
+    fn the_cloud_rehearsal_s_qemu_is_under_the_same_system_call_filter() {
+        let script = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/cloud-machine.sh"),
+        )
+        .expect("the cloud machine's script");
+        assert!(
+            script.contains(&format!(
+                "qemu-system-x86_64 \\\n            -sandbox {} \\\n",
+                super::SANDBOX
+            )),
+            "{script}"
         );
     }
 

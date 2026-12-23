@@ -4,7 +4,7 @@
 # Each line: <path>, a tab, then why it names them and what ends the
 # exception. Held by the contract stage, which fails a source that names
 # them and is not here, and an entry whose source names them no longer.
-ci/cloud-machine.sh	Boots Debian's cloud image, not an atomos machine, to rehearse the README's and the release's install on a fresh Debian 13 host: no Secure Boot, no TPM, so decision 0063's machine does not apply, and a shell script cannot call the Rust description. Ends when the rehearsal runs on `atomos run` (B4) or on a host of its own.
+ci/cloud-machine.sh	Boots Debian's cloud image, not an atomos machine, to rehearse the README's and the release's install on a fresh Debian 13 host: no Secure Boot, no TPM, so decision 0063's machine does not apply, and a shell script cannot call the Rust description. It runs under the same -sandbox as every machine atomos starts (STD-SEC-46). Ends when the rehearsal runs on `atomos run` (B4) or on a host of its own.
 ci/readme-install.sh	Checks that the program ci/cloud-machine.sh starts is installed, by its name: no option of it. Ends with the cloud machine's exception.
 ci/slots-install.sh	Checks that the program ci/cloud-machine.sh starts is installed, by its name: no option of it. Ends with the cloud machine's exception.
 ci/release-install.sh	Checks that the program ci/cloud-machine.sh starts is installed, by its name: no option of it. Ends with the cloud machine's exception.
