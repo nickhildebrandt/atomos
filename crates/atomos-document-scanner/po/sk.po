@@ -143,6 +143,9 @@ msgstr "Hlavná ponuka"
 msgid "Export"
 msgstr "Exportuje"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

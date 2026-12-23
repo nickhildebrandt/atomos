@@ -215,7 +215,7 @@ privacy menu -- is roadmap **M22.93**, with M22.12's top bar.
 
 | Surface | Widgets | Actions and keys |
 |---|---|---|
-| Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay`, `AdwToolbarView` with a header bar over the viewfinder (the main menu, `primary`, F10), a `GtkStack` of `asking` (`AdwSpinner`), `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (`GtkGraphicsOffload` over a `GtkPicture`, the recording's time, the flash), a bottom bar of the mode toggles (`AdwToggleGroup`), the shutter and the camera's switch | `win.shutter` T, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
+| Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay`, `AdwToolbarView` with a header bar over the viewfinder (the main menu, `primary`, F10), a `GtkStack` of `asking` (`AdwSpinner`), `refused`, `absent`, `failed` (the kit's empty state of kind failed, R23.6) and `camera` (`GtkGraphicsOffload` over a `GtkPicture`, the recording's time, the flash), a bottom bar of the mode toggles (`AdwToggleGroup`), the shutter and the camera's switch | `win.shutter` T, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
 | Shortcuts | the kit's dialog, from the keys table | |
 | About | the kit's dialog | |
 | Help | the manual's page `desktop/camera` | F1 |
@@ -421,3 +421,4 @@ left as upstream has it until it is decided. Issues are
 | Help (R23.11) | none | F1 opens `desktop/camera` | new |
 | About (R23.12) | from the metainfo, with release notes | the kit's dialog | |
 | Window state (R23.13) | `window-width`, `window-height`, `is-maximized` | the kit's keys | |
+| Empty, loading and error states (R23.6) | `AdwStatusPage`s: "Missing Camera Permission", "No Camera Found", "Could not play camera stream" | the views that cannot be shown are the kit's empty state (rulebook R23.6, decision 0267), each of kind failed with `camera-disabled-symbolic` and upstream's words: "Missing Camera Permission", "Allow camera usage in Settings"; "No Camera Found", "Connect a camera device"; "Could not play camera stream", its description the portal's failure where there is one. While the portal is asked, an `AdwSpinner` without words (`asking`) | the waiting spinner is not yet the kit's loading state, which follows a kit operation of the view; it becomes one when asking the portal is such an operation. "Could not play camera stream" is upstream's sentence case, kept for its translations (R9.5) |

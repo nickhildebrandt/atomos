@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::application::Application;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
@@ -117,7 +118,7 @@ pub fn application(scanning: Scanning) -> adw::Application {
         move |_, options| local_options(options, &launch)
     });
     application.connect_activate(move |application| activated(application, &launch, &scanning));
-    application
+    application.upcast()
 }
 
 /// What the options ask before the application starts: the version, or a
@@ -140,7 +141,7 @@ fn local_options(options: &glib::VariantDict, launch: &Launch) -> ControlFlow<gl
 
 /// The window, shown again where it is open; made in the size it last
 /// closed in where it is not.
-fn activated(application: &adw::Application, launch: &Launch, scanning: &Scanning) {
+fn activated(application: &Application, launch: &Launch, scanning: &Scanning) {
     if let Some(window) = application.active_window() {
         window.present();
         return;

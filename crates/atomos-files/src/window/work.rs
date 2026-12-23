@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_kit::journal;
-use atomos_desktop_kit::operations::{Operation, Operations, Scope};
+use atomos_desktop_kit::operations::{Operation, Scope};
 use atomos_files_model::conflict::{self, Appendix};
 use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
@@ -78,7 +78,7 @@ impl Window {
                 Location::Recent => messages::PASTE_INTO_RECENT,
                 _ => messages::PASTE_INTO_TRASH,
             };
-            self.toast(&translated(reason), None);
+            self.toast(&translated(reason));
             return;
         };
         let clipboard = self.clipboard();
@@ -245,7 +245,7 @@ impl Window {
                 };
                 history.record(Record::Trashed(trashed));
                 if let Some(window) = window {
-                    window.toast(&toast, Some((&translated(messages::UNDO), "win.undo")));
+                    window.undoable(&toast);
                 }
             },
         );
@@ -519,14 +519,22 @@ impl Window {
                         }
                         super::actions::enabled(&window);
                         if in_starred && !starred {
-                            window.toast(&toast, None);
+                            window.toast(&toast);
                             window.browser().reload();
                         }
                     }
-                    Some(why) => window.toast(&why, None),
+                    Some(why) => window.toast(&why),
                 }
             }
         ));
+    }
+
+    /// Takes back the last change of the history, where there is one: what
+    /// Ctrl+Z and an Undo toast do.
+    pub(super) fn undo_last(&self) {
+        if let Some(record) = self.history().take_undo() {
+            self.undo(record);
+        }
     }
 
     /// Undoes what was done last. What the undo deletes for good is asked
@@ -631,13 +639,10 @@ impl Window {
         W: FnOnce(&AtomicBool, &mut dyn FnMut(&Progress)) -> Finished<T> + Send + 'static,
         D: FnOnce(Option<Window>, T) + 'static,
     {
-        // A window of Files is shown by Files's application, which the kit
-        // made with its operations.
-        let _ = self
-            .application()
-            .as_ref()
-            .and_then(Operations::of)
-            .map(|operations| self.started(operations.start(title, scope), nothing, work, done));
+        // The work is an operation of the application's, as the window's
+        // reads are.
+        let operation = self.browser().operations().start(title, scope);
+        self.started(operation, nothing, work, done);
     }
 
     /// Runs `work` as [`run`](Self::run) says, as the started `operation`.
@@ -685,7 +690,7 @@ impl Window {
                 Some(why) => {
                     operation.fail(why);
                     if let Some(window) = &window {
-                        window.toast(why, None);
+                        window.toast(why);
                     }
                 }
             }

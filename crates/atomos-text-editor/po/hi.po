@@ -55,7 +55,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -73,8 +73,8 @@ msgstr "दस्तावेज़ बहाल"
 msgid "Unsaved document has been restored."
 msgstr "सहेजे न गए दस्तावेज़ को पुनर्स्थापित कर दिया गया है।"
 
-msgid "Save _As…"
-msgstr "ऐसे सहेजें (_A)…"
+msgid "Save _As"
+msgstr "ऐसे सहेजें (_A)"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "ड्राफ्ट परिवर्तन बहाल"
 msgid "Unsaved changes to the document have been restored."
 msgstr "दस्तावेज़ में सहेजे नहीं गए परिवर्तन पुनर्स्थापित कर दिए गए हैं।"
 
-msgid "_Discard…"
-msgstr "त्यागें (_D)…"
+msgid "_Discard"
+msgstr "त्यागें (_D)"
 
-msgid "_Save…"
-msgstr "सहेजें (_S)…"
+msgid "_Save"
+msgstr "सहेजें (_S)"
 
 msgid "Loading"
 msgstr ""
@@ -243,7 +243,7 @@ msgstr ""
 msgid "Clear Entry"
 msgstr ""
 
-msgid "Open a Document"
+msgid "No Open Documents"
 msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "नई विंडो (_N)"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "सहेजें (_S)"
+msgid "Save _As…"
+msgstr "ऐसे सहेजें (_A)…"
 
 msgid "_Discard Changes…"
 msgstr ""
@@ -586,9 +586,6 @@ msgstr "रद्द करें (_C)"
 
 msgid "_Clear All"
 msgstr ""
-
-msgid "_Discard"
-msgstr "त्यागें (_D)"
 
 msgid "_Discard All"
 msgstr "सभी त्यागें (_D)"

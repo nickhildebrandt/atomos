@@ -143,6 +143,9 @@ msgstr "주 메뉴"
 msgid "Export"
 msgstr "내보내기"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

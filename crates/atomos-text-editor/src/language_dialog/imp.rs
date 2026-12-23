@@ -6,6 +6,7 @@ use std::cell::RefCell;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 
 use super::row::Row;
 
@@ -52,6 +53,7 @@ impl ObjectSubclass for LanguageDialog {
     type ParentType = adw::Dialog;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
         class.bind_template_instance_callbacks();
     }

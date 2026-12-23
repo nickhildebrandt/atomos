@@ -160,7 +160,7 @@ msgid "Search processes and users"
 msgstr "ਪਰੋਸੈਸ ਅਤੇ ਵਰਤੋਂਕਾਰਾਂ ਨੂੰ ਲੱਭੋ"
 
 msgctxt "interface"
-msgid "_End Process…"
+msgid "_End Process"
 msgstr "…ਪਰੋਸੈੱਸ ਸਮਾਪਤ(_E)"
 
 msgid "More Actions"

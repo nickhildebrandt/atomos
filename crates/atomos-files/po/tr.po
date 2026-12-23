@@ -118,8 +118,8 @@ msgstr "Liste Görünümü"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Çöpü _Boşalt…"
+msgid "_Empty Trash"
+msgstr "Çöpü _Boşalt"
 
 msgid "Content View"
 msgstr "İçerik Görünümü"
@@ -317,6 +317,9 @@ msgstr "Yükleniyor…"
 
 msgid "Searching…"
 msgstr "Aranıyor…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "ئىزدەش جەريانى ۋە ئىشلەتكۈچى"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "جەرياننى ئاخىرلاشتۇر(_E)…"
+msgid "_End Process"
+msgstr "جەرياننى ئاخىرلاشتۇر(_E)"
 
 msgid "More Actions"
 msgstr "تېخىمۇ كۆپ مەشغۇلات"

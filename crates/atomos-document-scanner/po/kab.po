@@ -143,6 +143,9 @@ msgstr "Umuɣ agejdan"
 msgid "Export"
 msgstr "Sifeḍ"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

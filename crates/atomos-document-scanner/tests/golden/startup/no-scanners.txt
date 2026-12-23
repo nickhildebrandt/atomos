@@ -6,16 +6,19 @@ Window AtomosDocumentScannerWindow [named]
           Group AdwToastOverlay
             Group AdwViewStack
               TabPanel AdwViewStackPage
-                Group AdwStatusPage [named] [described]
-                  Generic GtkScrolledWindow
-                    Generic GtkViewport
-                      Generic GtkBox
-                        Group AdwClamp
+                Generic GtkBox
+                  Generic AtomosKitEmptyState
+                    Group AdwStatusPage [named] [described]
+                      Generic GtkScrolledWindow
+                        Generic GtkViewport
                           Generic GtkBox
-                            Presentation GtkImage
-                            Label GtkLabel "No Scanners Detected" [named]
-                        Generic GtkBox
-                          Label GtkLabel "Please check your scanner is connected and powered on" [named]
+                            Group AdwClamp
+                              Generic GtkBox
+                                Presentation GtkImage
+                                Label GtkLabel "No Scanners Detected" [named]
+                                Label GtkLabel "Please check your scanner is connected and powered on" [named]
+                            Button GtkButton "_Refresh Device List" [named]
+                              Label GtkLabel "_Refresh Device List" [named]
               TabPanel AdwViewStackPage
           Group GtkRevealer
             Generic GtkWindowHandle

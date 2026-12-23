@@ -2,13 +2,14 @@
 
 //! The browser's subclass.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::operations::{Operation, Operations};
 use atomos_files_model::location::Location;
 
 use super::State;
@@ -92,6 +93,13 @@ pub struct Browser {
     pub(super) monitor: RefCell<Option<gio::FileMonitor>>,
     /// A reading again the monitor asked for, not yet begun.
     pub(super) pending: RefCell<Option<glib::SourceId>>,
+    /// The operations of the application, which every read is one of.
+    #[property(get, set, construct_only)]
+    pub(super) operations: OnceCell<Operations>,
+    /// The operation of the read that runs, while it runs: what the
+    /// view's loading page follows from the read's start.
+    #[property(get)]
+    pub(super) operation: RefCell<Option<Operation>>,
 }
 
 impl Default for Browser {
@@ -129,6 +137,8 @@ impl Default for Browser {
             generation: Cell::new(0),
             monitor: RefCell::default(),
             pending: RefCell::default(),
+            operations: OnceCell::new(),
+            operation: RefCell::default(),
         }
     }
 }

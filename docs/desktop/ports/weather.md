@@ -82,11 +82,21 @@ The service's interface:
   overlay, a toolbar view; in the header bar Refresh at the start (F5,
   Ctrl+R), the Hourly and Daily switcher in the centre -- a switcher bar at
   the bottom below 600sp -- and the primary menu at the end.
-- **Welcome**, with no place kept and no current location: upstream's
-  status page ("Welcome to Weather!", "To get started, select a
-  location.") and its "Search for a city or country" button, which opens
-  the places popover; where the system's zone names a city of the table,
-  that city is offered (D4).
+- **Welcome**, with no place kept and no current location: the kit's
+  empty state in the owner's pattern (R23.6, decision 0267): the app's
+  symbolic icon, "No Places", and "_Add Place", which opens the places
+  popover at itself, as Ctrl+F does (`win.search`); upstream's "Welcome to
+  Weather!", "To get started, select a location." and "Search for a city
+  or country" give way to it. Where the system's zone names a city of
+  the table, that city is offered under it (D5), a second button the
+  empty state does not carry.
+- **Loading**: a place's first forecast is an operation for the view
+  (`Scope::View`, R23.5), "Loading the Forecast": the page shows the
+  kit's loading state following it, which the operations indicator and
+  the dock see too; it ends as the answer comes or fails, and as
+  cancelled where another fetch takes its place, the welcome page shows,
+  or the window goes. Its Cancel shows the place's page as it stands,
+  Refresh asking again.
 - **A place's page**, clamped to 1010 pixels: the places button with the
   place's name, the condition's large icon, the temperature, "Feels like",
   the condition's text, today's high and low; the trends; the Hourly and
@@ -249,6 +259,15 @@ Held to R23 and to upstream main's layout:
   into one; narrow (600sp) moves the switcher to the bottom bar as well.
 - **Search**: the places popover is the app's search; the shell's search
   reaches the app through its provider.
-- **Long work**: a fetch shows in the page it is for (a spinner on Refresh
-  while it runs, bounded by the call's deadline); none outlasts a second
-  in the common case, and the kit's operations indicator is not used.
+- **Long work**: every fetch is an operation for the view (R23.5),
+  "Loading the Forecast", bounded by the call's deadline; a place's first
+  shows on its page as the kit's loading state, a refresh as the spinner
+  on Refresh, the control's own face. The operations indicator sits at
+  the header's end and shows a fetch that outlasts a second.
+- **Empty states** (R23.6, decision 0267): the welcome page is the kit's
+  empty state of no place kept, "No Places" with "_Add Place"; the places
+  popover's "No Results" is the kit's state of a search without results,
+  drawn compact; the loading page is the kit's loading state. A place
+  without a forecast step keeps the parts of a status page set in its
+  page's own scroll (`stepless_page`), as an `AdwStatusPage` scrolls
+  itself.

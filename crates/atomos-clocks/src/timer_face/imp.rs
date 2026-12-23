@@ -7,12 +7,12 @@ use std::cell::{Cell, OnceCell};
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::motion;
+use atomos_desktop_kit::selection::Selection;
 use glib::prelude::*;
 use gtk::prelude::*;
 
 use crate::alarm_service::AlarmService;
 use crate::clock::Clock;
-use crate::selection::Selection;
 
 /// The timer face's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]

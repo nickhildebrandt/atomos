@@ -1648,12 +1648,43 @@ own test.
   its start. The app gives the words; the kit carries no text of its own.
   A button's label is written in title case with its mnemonic and never
   ends in an ellipsis ("Add Alarm", not "Add Alarm…"), the label style of
-  every app, stated here once. Another empty-looking view is an
-  `AdwStatusPage` with a symbolic icon, a heading in title case and a hint
-  that names the first action; a search without results says "No Results"
-  in the list's place; a view that cannot be shown says what failed and
-  what to do. A failed action is a toast, a lasting state a banner, a
-  decision an alert (R13.2).
+  every app, stated here once. Where upstream's button had one, the port's
+  message is upstream's without it, and its translations are upstream's
+  without it, taken by `atomos_gettext`'s ellipsis transform as the
+  catalogues are merged: a departure from R5.4 that each port's
+  interaction review names. Every other view without content is the
+  same widget, of another kind (`empty_state::Kind`; the brief
+  emptystates, archreview-r3 and r10, 2026-12-22), so that no app has a
+  status page of its own:
+  - **empty** -- the shape above; a view a person adds nothing to (a
+    history) has the icon, the title and a hint under it, and no button;
+  - **no results** -- a search that found nothing, in the list's place:
+    the search's icon, "No Results" or upstream's words for it, and never
+    a button;
+  - **failed** -- a view that cannot be shown: what failed as the title,
+    what to do as the hint, and the button that does it where the app has
+    one;
+  - and while the view's content **loads**, in the kind's place: a
+    spinner and the title of the view's operation, no hint, never a
+    button. Loading is long work, so it is R23.5's operation for the view
+    (`Scope::View`), and `EmptyState::follow` -- the one way a state
+    loads; loading is no kind an app could set -- shows it in place: the
+    operations indicator and the dock see the same work by the same
+    words. The operation drives the state: as it ends -- done, failed or
+    cancelled -- the state shows its kind again, with the app's own title
+    and hint, which following never writes over; setting the kind, what
+    the load found, ends it too. A window that loads or writes is given
+    its application's operations as it is made
+    (`application::Application::operations`, which every application
+    the kit makes has): no load of a view runs outside an operation.
+
+  A hint is text, never markup: a name or a reason in it is shown as it
+  is. A state in a popover or a sidebar is `compact`. Two views are not
+  yet on it (roadmap M12.89): the Camera's wait for its device, a
+  spinner until that wait is an operation, and Weather's forecast without
+  a step, whose parts sit in the page's own scroll, where a status page,
+  which scrolls itself, cannot. A failed action is a toast, a lasting
+  state a banner, a decision an alert (R13.2).
 - **R23.7 Adaptive layout: one set of widths.** Every window works at
   360×294 (the HIG's phone size) in every view and mode, and sets that as
   its `width-request` and `height-request` -- no exception (the owner,
@@ -1792,6 +1823,34 @@ own test.
   the dark style). A
   colour is never the only carrier of a meaning (WCAG 2.2, 1.4.1): the
   item keeps its name, and a colour adds to it.
+- **R23.17 Selection and undoable deletion** (the owner, 2026-12-22, the
+  clocks2 brief: several items deleted at once; [decision
+  0267](../decisions/0267-one-overview-shape.md); archreview-r10 C-7). A
+  list whose items a person deletes selects several of them at once in
+  GNOME's selection mode, and deletes them at once with one Undo. The
+  header's toggle (`selection-mode-symbolic`, "Select") or `Ctrl+A`, which
+  selects every item, starts it on the view shown; while it lasts every
+  row shows its check in place of its delete button, the header says
+  "N Selected" in place of its title or view switcher, the header's "+"
+  hides, and an action bar offers Select All and Delete (the `Delete`
+  key). Activating a row toggles its check. Escape, the toggle, another
+  view or a deletion ends it, and nothing stays selected; a view without
+  items does not select, its toggle insensitive. The window takes `Ctrl+A`
+  and `Delete` before a focused list does, and leaves them to an entry
+  that has the focus. A deletion that can be undone happens at once,
+  never behind a confirmation (R23.5, R23.8): one toast counts what went
+  ("3 alarms deleted", a plural of the app's catalogue) and offers Undo
+  while it shows, which puts every item back where it was, unselected; a
+  deletion that cannot be undone asks first (R23.8). A list that is a
+  `GtkListBox` is joined to the kit's `selection::Selection`, its items
+  holding a `selected` property; the toast is the kit's
+  `toast::undoable`, its title text, never markup -- every Undo toast of
+  every app, the Sound Recorder's deletions and Files's trash among
+  them, and no Undo by an action of the window's. The app gives every
+  word -- "N Selected", the buttons, "_Undo", the count -- in its own
+  domain; the kit carries none (decision 0267). A list, column or grid
+  view of GTK's selects through its own `gtk::MultiSelection` (Files, the
+  Archive Manager), with the same keys.
 
 ## What this page adds to CONTRIBUTING
 

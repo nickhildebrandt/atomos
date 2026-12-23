@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use adw::prelude::*;
 use atomos_archive_manager::settings::{self, ListMode, SortMethod, SortType, keys as setting};
 use atomos_archive_manager::window::Window;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_kit::location::{Mode, PathBar};
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
@@ -357,12 +358,23 @@ fn searched() {
         names(&window),
         ["intro.txt", "readme.txt"].map(String::from)
     );
-    // A search that finds nothing says so.
+    // A search that finds nothing says so, in the kit's state of a search
+    // without results.
     let found: adw::ViewStack = part(&window, "found");
     assert_eq!(found.visible_child_name().as_deref(), Some("list"));
     searched_for("nothing of the kind");
     assert_eq!(names(&window), Vec::<String>::new());
     assert_eq!(found.visible_child_name().as_deref(), Some("none"));
+    let none: EmptyState = part(&window, "no_results");
+    assert_eq!(
+        (none.kind(), none.title(), none.description()),
+        (
+            Kind::NoResults,
+            String::from("No Results Found"),
+            String::from("Try a different search.")
+        )
+    );
+    assert!(none.is_drawable(), "the state of no results shows");
     searched_for("txt");
     assert_eq!(found.visible_child_name().as_deref(), Some("list"));
     // Every file's list is searched whole.

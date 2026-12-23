@@ -9,8 +9,13 @@
 //!
 //! Every read runs off the main thread (R12.4) and listens to the flag the
 //! next place, query or reload raises (R12.3); a result that comes back
-//! for a place no longer shown is dropped. A folder shown is watched, and
-//! read again a moment after it changes (R22.4).
+//! for a place no longer shown is dropped. Every read is a look for the
+//! view, an operation of the application's (R23.5, `Scope::View`), which
+//! the operations indicator and the view's loading page show past a second
+//! and whose Cancel raises the read's flag; it ends as the read ends, as it
+//! fails, or as cancelled where the next read takes its place or the window
+//! goes. A folder shown is watched, and read again a moment after it
+//! changes (R22.4).
 
 mod imp;
 
@@ -21,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::operations::{Operation, Operations, Scope};
 use atomos_files_model::listing::{self, Entry, Kind};
 use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
@@ -28,6 +34,7 @@ use atomos_files_model::order::{self, Sorted};
 use atomos_files_model::search::{self, Hit, Query, SearchBounds};
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash::Trash;
+use atomos_gettext::Message;
 
 use crate::item::Item;
 use crate::messages::{self, said, translated};
@@ -62,6 +69,8 @@ pub enum State {
     NoResults,
     /// The place could not be read.
     Failed,
+    /// Its read was cancelled, by its Cancel in the operations indicator.
+    Cancelled,
 }
 
 glib::wrapper! {
@@ -76,11 +85,23 @@ type Read = (PathBuf, Entry, String, String);
 /// Why a place could not be read, in the person's words.
 type Unread = String;
 
+/// A read as it begins: its generation, which a later read's replaces,
+/// and its operation.
+struct Begun {
+    /// The generation of the read.
+    generation: u64,
+    /// The read's operation.
+    operation: Operation,
+}
+
 impl Browser {
-    /// A browser of `home`'s files, showing nothing yet.
+    /// A browser of `home`'s files, showing nothing yet, whose reads are
+    /// operations of `operations`: the application's.
     #[must_use]
-    pub fn new(home: &Path) -> Self {
-        let browser: Self = glib::Object::new();
+    pub fn new(home: &Path, operations: &Operations) -> Self {
+        let browser: Self = glib::Object::builder()
+            .property("operations", operations)
+            .build();
         browser.imp().home.replace(home.to_path_buf());
         browser
     }
@@ -172,7 +193,9 @@ impl Browser {
     /// Goes to `place`, the place shown so far kept in the history.
     pub fn go(&self, place: Location) {
         let imp = self.imp();
-        if *imp.place.borrow() == place && imp.state.get() != State::Failed {
+        if *imp.place.borrow() == place
+            && !matches!(imp.state.get(), State::Failed | State::Cancelled)
+        {
             return;
         }
         let previous = imp.place.replace(place);
@@ -307,7 +330,8 @@ impl Browser {
         }
     }
 
-    /// Reads the place shown again, or searches it where a query is set.
+    /// Reads the place shown again, or searches it where a query is set,
+    /// as an operation in place of the read before.
     pub fn reload(&self) {
         let imp = self.imp();
         imp.cancel.borrow().store(true, Ordering::Relaxed);
@@ -319,21 +343,34 @@ impl Browser {
         self.set_incomplete(false);
         let query = Query::new(&imp.query.borrow());
         let place = self.place();
+        let searching = matches!(place, Location::Folder(_)) && query.is_some();
+        let operation = self.begun(
+            if searching {
+                messages::SEARCHING
+            } else {
+                messages::LOADING
+            },
+            &cancel,
+        );
+        let read = Begun {
+            generation,
+            operation,
+        };
         match (&place, query) {
             (Location::Folder(folder), Some(query)) => {
-                self.searched(folder.clone(), query, cancel, generation);
+                self.searched(folder.clone(), query, cancel, &read);
             }
             (Location::Folder(folder), None) => {
                 let folder = folder.clone();
-                self.read(generation, move || read_folder(&folder, &cancel));
+                self.read(read, move || read_folder(&folder, &cancel));
             }
             (Location::Starred, _) => {
                 let starred = starred_file();
-                self.read(generation, move || read_starred(&starred, &cancel));
+                self.read(read, move || read_starred(&starred, &cancel));
             }
             (Location::Trash, _) => {
                 let trash = Trash::home(&glib::user_data_dir());
-                self.read(generation, move || read_trash(&trash));
+                self.read(read, move || read_trash(&trash));
             }
             (Location::Recent, _) => {
                 let paths: Vec<PathBuf> = gtk::RecentManager::default()
@@ -342,18 +379,22 @@ impl Browser {
                     .filter_map(|info| gio::File::for_uri(&info.uri()).path())
                     .take(RECENT_FILES)
                     .collect();
-                self.read(generation, move || Ok(read_paths(&paths, &cancel)));
+                self.read(read, move || Ok(read_paths(&paths, &cancel)));
             }
         }
     }
 
-    /// Runs `work` off the main thread, and lists what it read where the
-    /// place is still the one it read.
-    fn read<F>(&self, generation: u64, work: F)
+    /// Runs `work` off the main thread as the `read` begun, and lists what
+    /// it read where the place is still the one it read.
+    fn read<F>(&self, read: Begun, work: F)
     where
         F: FnOnce() -> Result<Vec<Read>, Unread> + Send + 'static,
     {
         let starred = starred_file();
+        let Begun {
+            generation,
+            operation,
+        } = read;
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = browser)]
             self,
@@ -365,11 +406,22 @@ impl Browser {
                 if browser.imp().generation.get() != generation {
                     return;
                 }
+                // A read cancelled says so, whatever it found before it
+                // stopped: a folder it could not list to its end is not
+                // shown as empty.
+                if operation.cancellable().is_cancelled() {
+                    browser.stopped_short(&operation);
+                    return;
+                }
                 match read
                     .unwrap_or_else(|_| Err(translated(atomos_files_model::messages::TROUBLE)))
                 {
-                    Ok(read) => browser.listed(&read, true),
+                    Ok(read) => {
+                        browser.ended(&operation, None);
+                        browser.listed(&read, true);
+                    }
                     Err(why) => {
+                        browser.ended(&operation, Some(&why));
                         browser.imp().store.remove_all();
                         browser.set_failure(why);
                         browser.set_state(State::Failed);
@@ -377,6 +429,44 @@ impl Browser {
                 }
             }
         ));
+    }
+
+    /// Starts the operation of the read that begins, titled `title`, whose
+    /// Cancel raises `cancel`; the read before, whose result is dropped,
+    /// ends as cancelled.
+    fn begun(&self, title: Message, cancel: &Arc<AtomicBool>) -> Operation {
+        let imp = self.imp();
+        if let Some(before) = imp.operation.take() {
+            before.cancelled();
+        }
+        let operation = read_operation(&self.operations(), title, cancel);
+        imp.operation.replace(Some(operation.clone()));
+        self.notify_operation();
+        operation
+    }
+
+    /// Ends the read whose `operation` was cancelled -- a listing or a
+    /// search -- as cancelled, whatever it found before it stopped: what
+    /// it could not read to its end is shown neither as empty nor as
+    /// complete.
+    fn stopped_short(&self, operation: &Operation) {
+        self.ended(operation, None);
+        self.imp().store.remove_all();
+        self.set_state(State::Cancelled);
+    }
+
+    /// Ends the read's `operation`: cancelled where it was, failed saying
+    /// `failure` where it failed, else done.
+    fn ended(&self, operation: &Operation, failure: Option<&str>) {
+        self.imp().operation.replace(None);
+        self.notify_operation();
+        if operation.cancellable().is_cancelled() {
+            operation.cancelled();
+        } else if let Some(why) = failure {
+            operation.fail(why);
+        } else {
+            operation.finish();
+        }
     }
 
     /// Lists `read` in place of the items, or after them where it is no
@@ -413,9 +503,11 @@ impl Browser {
         });
     }
 
-    /// Searches `folder` and below it for `query`, its hits listed in
-    /// batches as they are found.
-    fn searched(&self, folder: PathBuf, query: Query, cancel: Arc<AtomicBool>, generation: u64) {
+    /// Searches `folder` and below it for `query` as the `read` begun, its
+    /// hits listed in batches as they are found.
+    fn searched(&self, folder: PathBuf, query: Query, cancel: Arc<AtomicBool>, read: &Begun) {
+        let generation = read.generation;
+        let operation = glib::SendWeakRef::from(read.operation.downgrade());
         let imp = self.imp();
         imp.store.remove_all();
         let bounds = SearchBounds {
@@ -432,10 +524,12 @@ impl Browser {
             let mut batch = Vec::new();
             let sent = |batch: Vec<Read>, done: Option<bool>| {
                 let batch = marked(batch, kept.as_ref());
-                let browser = browser.clone();
+                let (browser, operation) = (browser.clone(), operation.clone());
                 context.invoke(move || {
-                    if let Some(browser) = browser.upgrade() {
-                        browser.found(generation, &batch, done);
+                    if let (Some(browser), Some(operation)) =
+                        (browser.upgrade(), operation.upgrade())
+                    {
+                        browser.found(generation, &operation, &batch, done);
                     }
                 });
             };
@@ -461,14 +555,26 @@ impl Browser {
     }
 
     /// Lists a search's `batch`, where it is still the search shown; at
-    /// its end, `done` says whether its bounds cut it short.
-    fn found(&self, generation: u64, batch: &[(Read, bool)], done: Option<bool>) {
+    /// its end, `done` says whether its bounds cut it short, and a search
+    /// whose `operation` was cancelled ends as a read cancelled does.
+    fn found(
+        &self,
+        generation: u64,
+        operation: &Operation,
+        batch: &[(Read, bool)],
+        done: Option<bool>,
+    ) {
         if self.imp().generation.get() != generation {
             return;
         }
         self.listed(batch, false);
         if let Some(incomplete) = done {
+            if operation.cancellable().is_cancelled() {
+                self.stopped_short(operation);
+                return;
+            }
             self.set_incomplete(incomplete);
+            self.ended(operation, None);
         }
     }
 
@@ -515,9 +621,16 @@ impl Browser {
         imp.pending.replace(Some(source));
     }
 
-    /// Ends the work for the place, and its watch.
-    fn stopped(&self) {
-        self.imp().cancel.borrow().store(true, Ordering::Relaxed);
+    /// Ends the work for the place, its operation as cancelled and what it
+    /// would still find dropped, and its watch: the window goes.
+    pub(crate) fn stopped(&self) {
+        let imp = self.imp();
+        imp.cancel.borrow().store(true, Ordering::Relaxed);
+        imp.generation.set(imp.generation.get() + 1);
+        if let Some(operation) = imp.operation.take() {
+            operation.cancelled();
+            self.notify_operation();
+        }
         self.unwatched();
     }
 
@@ -647,4 +760,16 @@ fn read_trash(trash: &Trash) -> Result<Vec<Read>, Unread> {
             Some((trashed.file, entry, content_type, location))
         })
         .collect())
+}
+
+/// The operation of a read for the view, of `operations`, titled `title`,
+/// whose Cancel raises `cancel`.
+fn read_operation(operations: &Operations, title: Message, cancel: &Arc<AtomicBool>) -> Operation {
+    let operation = operations.start(&translated(title), Scope::View);
+    operation.cancellable().connect_cancelled(glib::clone!(
+        #[strong]
+        cancel,
+        move |_| cancel.store(true, Ordering::Relaxed)
+    ));
+    operation
 }

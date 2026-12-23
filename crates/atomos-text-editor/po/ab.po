@@ -54,7 +54,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -72,7 +72,7 @@ msgstr ""
 msgid "Unsaved document has been restored."
 msgstr ""
 
-msgid "Save _As…"
+msgid "Save _As"
 msgstr ""
 
 msgid "Close"
@@ -84,11 +84,11 @@ msgstr ""
 msgid "Unsaved changes to the document have been restored."
 msgstr ""
 
-msgid "_Discard…"
-msgstr ""
+msgid "_Discard"
+msgstr "_Мап ацәкра"
 
-msgid "_Save…"
-msgstr ""
+msgid "_Save"
+msgstr "_Аиқәырхара"
 
 msgid "Loading"
 msgstr ""
@@ -242,7 +242,7 @@ msgstr ""
 msgid "Clear Entry"
 msgstr ""
 
-msgid "Open a Document"
+msgid "No Open Documents"
 msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
@@ -275,8 +275,8 @@ msgstr "_Аҧенџьыр ҿыц"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Аиқәырхара"
+msgid "Save _As…"
+msgstr ""
 
 msgid "_Discard Changes…"
 msgstr ""
@@ -585,9 +585,6 @@ msgstr "_Аԥыхра"
 
 msgid "_Clear All"
 msgstr ""
-
-msgid "_Discard"
-msgstr "_Мап ацәкра"
 
 msgid "_Discard All"
 msgstr ""

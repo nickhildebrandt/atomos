@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{self, EmptyState};
 use atomos_desktop_testkit::harness::Test;
 use atomos_system_settings::page::Page;
 use atomos_system_settings::sources::Sources;
@@ -23,7 +24,7 @@ use atomos_varlink::message::Reply;
 use super::services::reply;
 use super::{
     Buses, MOMENT, NOW, Place, Service, act, descendants, drawn_and_named, fresh_interface,
-    fresh_settings, nowhere, scratch, settled, texts, until, window_on,
+    fresh_settings, nowhere, part, scratch, settled, texts, until, window_on,
 };
 
 /// The tests of this module.
@@ -140,6 +141,19 @@ pub(crate) fn fed(window: &Window, panel: Panel) -> Page {
         !view.groups.is_empty() || view.status.is_some()
     });
     page
+}
+
+/// The status `page` shows in its groups' place, shown: the kit's empty
+/// state (R23.6), its kind, icon, title and hint.
+fn status_shown(page: &Page) -> (empty_state::Kind, String, String, String) {
+    let state = part::<EmptyState>(page, "status");
+    assert!(state.is_drawable(), "the status is shown");
+    (
+        state.kind(),
+        state.icon_name(),
+        state.title(),
+        state.description(),
+    )
 }
 
 /// The Power page: the battery's level and the three modes, balanced
@@ -392,6 +406,15 @@ fn denied() {
     assert!(texts(&page).iter().any(|text| {
         text == "The service that owns this setting does not let this account read it."
     }));
+    assert_eq!(
+        status_shown(&page),
+        (
+            empty_state::Kind::Failed,
+            Panel::Network.icon().to_owned(),
+            "Network".to_owned(),
+            "The service that owns this setting does not let this account read it.".to_owned()
+        )
+    );
     drawn_and_named(&window, "denied");
     // Asked again after the wait, and refused again: the page stays as it
     // is.
@@ -773,7 +796,8 @@ fn system() {
     window.destroy();
 }
 
-/// Each panel that waits for its service says so where GNOME has it.
+/// Each panel that waits for its service says so where GNOME has it, in
+/// the kit's empty state of the kind failed.
 fn waiting() {
     let directory = scratch("sources-");
     let window = window_on(nowhere(directory.path()));
@@ -787,6 +811,18 @@ fn waiting() {
         );
     }
     window.show_panel(Panel::Bluetooth);
+    let page = window
+        .page(Panel::Bluetooth)
+        .unwrap_or_else(|| panic!("no page of Bluetooth"));
+    assert_eq!(
+        status_shown(&page),
+        (
+            empty_state::Kind::Failed,
+            "org.gnome.Settings-bluetooth-symbolic".to_owned(),
+            "Bluetooth".to_owned(),
+            "This setting is not available yet.".to_owned()
+        )
+    );
     drawn_and_named(&window, "waiting");
     window.destroy();
 }
@@ -804,6 +840,15 @@ fn unreachable() {
         texts(&page)
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
+    );
+    assert_eq!(
+        status_shown(&page),
+        (
+            empty_state::Kind::Failed,
+            Panel::Power.icon().to_owned(),
+            "Power".to_owned(),
+            "The service that owns this setting does not answer.".to_owned()
+        )
     );
     drawn_and_named(&window, "unreachable");
     let _service = Service::start_at(place, |call| match call.method.as_str() {

@@ -143,6 +143,9 @@ msgstr "მთავარი მენიუ"
 msgid "Export"
 msgstr "გატანa"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

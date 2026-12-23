@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::application::Application;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_files_model::location::Location;
@@ -120,7 +121,7 @@ pub fn application(machine: &Machine) -> adw::Application {
     let launch = Rc::new(RefCell::new(Launch::default()));
     let history = History::new();
     let machine = machine.clone();
-    options(&application);
+    options(application.upcast_ref());
     application.connect_handle_local_options(glib::clone!(
         #[strong]
         launch,
@@ -130,7 +131,7 @@ pub fn application(machine: &Machine) -> adw::Application {
         let launch = Rc::clone(&launch);
         let history = history.clone();
         let machine = machine.clone();
-        move |application: &adw::Application, places: Vec<Location>| {
+        move |application: &Application, places: Vec<Location>| {
             let launch = launch.borrow();
             let Some(settings) = launch.settings.as_ref() else {
                 return;
@@ -160,7 +161,7 @@ pub fn application(machine: &Machine) -> adw::Application {
             history,
             #[strong]
             machine,
-            move |application: &adw::Application, _, _| {
+            move |application: &Application, _, _| {
                 let launch = launch.borrow();
                 let Some(settings) = launch.settings.as_ref() else {
                     return;
@@ -185,7 +186,7 @@ pub fn application(machine: &Machine) -> adw::Application {
             history,
             #[strong]
             machine,
-            move |application: &adw::Application, _, parameter| {
+            move |application: &Application, _, parameter| {
                 let launch = launch.borrow();
                 let (Some(settings), Some(text)) = (
                     launch.settings.as_ref(),
@@ -212,12 +213,12 @@ pub fn application(machine: &Machine) -> adw::Application {
     application.connect_startup(|application| {
         let _ = search_provider::registered(
             application.dbus_connection().as_ref(),
-            application,
+            application.upcast_ref(),
             &glib::home_dir(),
         );
     });
     application.connect_shutdown(|_| gio::Settings::sync());
-    application
+    application.upcast()
 }
 
 /// The command line's options, described in the user's language.

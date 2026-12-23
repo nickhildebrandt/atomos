@@ -141,7 +141,7 @@ memory is upstream's "Memory": resident less shared. Memory in use is
   Memory, Disk Read, Disk Write -- sorted by CPU, the largest first; every
   other upstream column but X Server Memory and the four of
   systemd-logind's (section 9) to choose; the search bar under the header;
-  the action bar's **End Process...** and its **More Actions** menu, which
+  the action bar's **End Process** and its **More Actions** menu, which
   is also the rows' context menu (a right click, the Menu key, Shift+F10):
   **Properties** (`win.process-properties`, Alt+Return), **Memory Maps**
   (`win.memory-maps`, Ctrl+M), **Open Files** (`win.open-files`, Ctrl+O),
@@ -481,3 +481,10 @@ Departures from upstream main's layout, each with its reason:
 - **Properties, Memory Maps and Open Files are dialogs** (`AdwDialog`), not
   windows of their own (R23.8), and the properties have no signal buttons
   of their own: the signals stay with the list, where they are confirmed.
+- **The action bar's button is "_End Process"**, not upstream's "_End
+  Process…" (R5.4): the owner's rule of 2026-12-21, no button label ends
+  in an ellipsis (R23.6, decision 0267). Its translations are upstream's
+  without the ellipsis, derived by `atomos_gettext`'s ellipsis transform as
+  the translations test merges a catalogue. The menu's "_End…", "_Force
+  Stop…" and "_Pause…" keep theirs here: the menus lose their ellipsis by
+  the owner's ruling of 2026-12-22 21:50, in the menuellipsis block.

@@ -143,6 +143,9 @@ msgstr "ਮੁੱਖ ਮੇਨੂ"
 msgid "Export"
 msgstr "ਐਕਸਪੋਰਟ"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

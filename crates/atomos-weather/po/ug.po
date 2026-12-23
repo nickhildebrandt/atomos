@@ -64,14 +64,11 @@ msgstr "يېڭىلا"
 msgid "Main Menu"
 msgstr "ئاساسىي تىزىملىك"
 
-msgid "Welcome to Weather!"
-msgstr "ھاۋا رايىغا خۇش كېلىپسىز!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "باشلاش ئۈچۈن ئورۇن تاللىنىدۇ."
-
-msgid "Search for a city or country"
-msgstr "شەھەر ياكى دۆلەت بويىچە ئىزدەيدۇ"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -534,6 +531,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

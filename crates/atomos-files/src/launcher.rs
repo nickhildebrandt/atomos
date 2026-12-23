@@ -34,7 +34,7 @@ pub fn open(window: &Window, item: &Item) {
         } else {
             filled(messages::NO_APP, &[&item.kind()])
         };
-        window.toast(&message, None);
+        window.toast(&message);
         return;
     };
     let file = gio::File::for_path(item.path());
@@ -53,7 +53,7 @@ pub fn open(window: &Window, item: &Item) {
         window,
         async move {
             if open_in(&bus_name, &uris, token.as_deref()).await.is_err() {
-                window.toast(&filled(messages::COULD_NOT_OPEN, &[&name]), None);
+                window.toast(&filled(messages::COULD_NOT_OPEN, &[&name]));
             }
         }
     ));

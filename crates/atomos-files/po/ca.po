@@ -118,8 +118,8 @@ msgstr "Visualització de llista"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Buida la paperera…"
+msgid "_Empty Trash"
+msgstr "_Buida la paperera"
 
 msgid "Content View"
 msgstr "Visualització de contingut"
@@ -325,6 +325,9 @@ msgstr "S'està carregant…"
 
 msgid "Searching…"
 msgstr "S'està cercant…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

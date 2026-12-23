@@ -118,8 +118,8 @@ msgstr "Tampilan Tabel"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Kosongkan Tong Sampah…"
+msgid "_Empty Trash"
+msgstr "_Kosongkan Tong Sampah"
 
 msgid "Content View"
 msgstr "Tampilan Isi"
@@ -332,6 +332,9 @@ msgstr "Memuat…"
 
 msgid "Searching…"
 msgstr "Mencari…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

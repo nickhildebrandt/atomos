@@ -55,7 +55,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -73,8 +73,8 @@ msgstr "कागजात पूर्वावस्थामा ल्या�
 msgid "Unsaved document has been restored."
 msgstr "बचत नगरिएका कागजात पूर्वावस्थामा ल्याइएको छ ।"
 
-msgid "Save _As…"
-msgstr "बचत गर्नुहोस्…"
+msgid "Save _As"
+msgstr "बचत गर्नुहोस्"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "ड्राफ्ट परिवर्तनहरू पूर्व�
 msgid "Unsaved changes to the document have been restored."
 msgstr "कागजातमा बचत नगरिएका परिवर्तनहरू पूर्वावस्थामा ल्याइएको छ ।"
 
-msgid "_Discard…"
-msgstr "छोड्नुहोस्…"
+msgid "_Discard"
+msgstr "छोड्नुहोस्"
 
-msgid "_Save…"
-msgstr "बचत गर्नुहोस्…"
+msgid "_Save"
+msgstr "बचत गर्नुस"
 
 msgid "Loading"
 msgstr ""
@@ -243,7 +243,7 @@ msgstr ""
 msgid "Clear Entry"
 msgstr ""
 
-msgid "Open a Document"
+msgid "No Open Documents"
 msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "नयाँ सञ्झ्याल"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "बचत गर्नुस"
+msgid "Save _As…"
+msgstr "बचत गर्नुहोस्…"
 
 msgid "_Discard Changes…"
 msgstr ""
@@ -586,9 +586,6 @@ msgstr "रद्द गर्नुहोस्"
 
 msgid "_Clear All"
 msgstr ""
-
-msgid "_Discard"
-msgstr "छोड्नुहोस्"
 
 msgid "_Discard All"
 msgstr "सबै छोड्नुहोस्"

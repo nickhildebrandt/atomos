@@ -90,7 +90,8 @@ pub fn translate_from(directory: &Path) {
 /// fed from `sources`.
 #[must_use]
 pub fn application(sources: Sources) -> adw::Application {
-    let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE);
+    let application: adw::Application =
+        program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE).upcast();
     application.add_main_option(
         "version",
         glib::Char::from(0),

@@ -155,8 +155,8 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "പുതിയ ശേഖരം"
+msgid "_Open"
+msgstr ""
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,7 +171,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -642,6 +642,9 @@ msgstr "ഒരു പിശകു് സംഭവിച്ചിരിക്ക�
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "പുതിയ ശേഖരം"
 
 msgid "_Open the Archive"
 msgstr "ശേഖരം തുറക്കുക"

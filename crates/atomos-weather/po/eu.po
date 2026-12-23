@@ -63,14 +63,11 @@ msgstr "Freskatu"
 msgid "Main Menu"
 msgstr "Menu nagusia"
 
-msgid "Welcome to Weather!"
-msgstr "Ongi etorri Eguraldia aplikaziora"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Hasteko, hautatu kokaleku bat."
-
-msgid "Search for a city or country"
-msgstr "Bilatu hiria edo herrialdea"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -531,6 +528,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

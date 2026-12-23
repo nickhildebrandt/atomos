@@ -7,6 +7,8 @@
 	Parts of the Day	new in the port: the name of a day's button that opens its parts, which upstream opened by a click alone
 	Remove Place	new in the port: the places popover's button that removes any place kept (gw#291)
 	No Results	new in the port: the places popover's page where a search finds nothing (R23.6)
+	No Places	new in the port: the title of the welcome page, the empty state of no place kept in the owner's pattern (the rulebook, R23.6; decision 0267), in place of upstream's "Welcome to Weather!"
+	_Add Place	new in the port: the welcome page's button that opens the places search (the rulebook, R23.6; decision 0267), in place of upstream's "Search for a city or country"
 	Trends	new in the port: the name of the list of the forecast's trends, new in the port
 	No Forecast	new in the port: the title of a place's page where MET gives no forecast with a step (R23.6)
 	MET Norway gives no forecast for this place at present. Try again later.	new in the port: the description of a place's page where MET gives no forecast with a step (R23.6)
@@ -112,6 +114,7 @@ rain and snow falling together	Heavy sleet	new in the port's engine (atomos-weat
 	Too many forecasts were asked for. Try again later.	new in the port: the banner where the service serves as much as it may (F11)
 	The forecast service is not working for now. Try again later.	new in the port: the banner where the service could not read or keep its own state, and gives nothing for a while (decision 0206, point 4)
 	This forecast is out of date: no newer one could be fetched	new in the port: the banner over a forecast past its expiry
+	Loading the Forecast	new in the port: the title of a forecast's load, which the loading page and the operations indicator show (the rulebook, R23.5, R23.6), where upstream showed a spinner alone
 	Polar day	new in the port: the sunrise and sunset of a day the sun does not set; upstream showed no times of the sun
 	Polar night	new in the port: the sunrise and sunset of a day the sun does not rise; upstream showed no times of the sun
 	%1$s: %2$s, low %3$s, high %4$s	new in the port: what a screen reader says of a day of the daily view (R11)

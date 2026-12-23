@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "Añadir grabaciones"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "Use el botón <b>Grabar</b> para realizar grabaciones de sonido"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

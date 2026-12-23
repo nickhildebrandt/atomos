@@ -234,38 +234,15 @@
                       </object>
                     </child>
                     <property name="content">
-                      <object class="AdwStatusPage">
-                        <property name="icon-name">de.ts13.atomos.ArchiveManager</property>
+                      <!-- The kit's empty state (the rulebook, R23.6; decision -->
+                      <!-- 0267): its one button opens an archive, as the menu's -->
+                      <!-- Open does; a new archive is the menu's. -->
+                      <object class="AtomosKitEmptyState" id="empty_state">
+                        <property name="icon-name">de.ts13.atomos.ArchiveManager-symbolic</property>
                         <property name="title" translatable="yes">No Archive Opened</property>
                         <property name="description" translatable="yes">Open an archive or create a new one.</property>
-                        <property name="child">
-                          <object class="GtkBox">
-                            <property name="spacing">12</property>
-                            <property name="homogeneous">true</property>
-                            <property name="halign">center</property>
-                            <child>
-                              <object class="GtkButton">
-                                <property name="label" translatable="yes" context="Action">Open</property>
-                                <property name="use-underline">true</property>
-                                <property name="action-name">app.open</property>
-                                <style>
-                                  <class name="pill"/>
-                                  <class name="suggested-action"/>
-                                </style>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkButton">
-                                <property name="label" translatable="yes">New Archive</property>
-                                <property name="use-underline">true</property>
-                                <property name="action-name">app.new</property>
-                                <style>
-                                  <class name="pill"/>
-                                </style>
-                              </object>
-                            </child>
-                          </object>
-                        </property>
+                        <property name="label" translatable="yes">_Open</property>
+                        <property name="action-name">app.open</property>
                       </object>
                     </property>
                   </object>
@@ -354,7 +331,7 @@
                                 <property name="child">
                                   <object class="AdwButtonContent">
                                     <property name="icon-name">folder-download-symbolic</property>
-                                    <property name="label" translatable="yes" context="Action">_Extract…</property>
+                                    <property name="label" translatable="yes" context="Action">_Extract</property>
                                     <property name="use-underline">true</property>
                                   </object>
                                 </property>
@@ -629,8 +606,8 @@
                               <object class="AdwViewStackPage">
                                 <property name="name">none</property>
                                 <property name="child">
-                                  <object class="AdwStatusPage">
-                                    <property name="icon-name">edit-find-symbolic</property>
+                                  <object class="AtomosKitEmptyState" id="no_results">
+                                    <property name="kind">no-results</property>
                                     <property name="title" translatable="yes">No Results Found</property>
                                     <property name="description" translatable="yes">Try a different search.</property>
                                   </object>

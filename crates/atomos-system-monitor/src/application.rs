@@ -115,7 +115,8 @@ pub fn machine(root: &Path) -> Option<Box<dyn Source>> {
 /// its window fed by what `source` makes when it opens.
 #[must_use]
 pub fn application(source: fn() -> Option<Box<dyn Source>>) -> adw::Application {
-    let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE);
+    let application: adw::Application =
+        program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE).upcast();
     let launch = Launch::default();
     let options = [
         ("version", b'v', messages::OPTION_VERSION),

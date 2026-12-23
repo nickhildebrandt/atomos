@@ -55,8 +55,8 @@ msgstr "Aptikti neleistini simboliai"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Kilot koduotės keitimo klaida, todėl buvo naudojamas atsarginis simbolis."
 
-msgid "Change _Encoding…"
-msgstr "Keisti _koduotę…"
+msgid "Change _Encoding"
+msgstr "Keisti _koduotę"
 
 msgid "File Has Changed on Disk"
 msgstr "Failas pakeistas diske"
@@ -73,8 +73,8 @@ msgstr "Dokumentas atkurtas"
 msgid "Unsaved document has been restored."
 msgstr "Neįrašytas dokumentas buvo atkurtas."
 
-msgid "Save _As…"
-msgstr "Įrašyti _taip…"
+msgid "Save _As"
+msgstr "Įrašyti _taip"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "Juodraščio pakeitimai atkurti"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Buvo atkurti neįrašyti dokumento pakeitimai."
 
-msgid "_Discard…"
-msgstr "_Atmesti…"
+msgid "_Discard"
+msgstr "_Atmesti"
 
-msgid "_Save…"
-msgstr "Į_rašyti…"
+msgid "_Save"
+msgstr "Į_rašyti"
 
 msgid "Loading"
 msgstr ""
@@ -243,8 +243,8 @@ msgstr "Atitikti tik _visą žodį"
 msgid "Clear Entry"
 msgstr "Išvalyti lauką"
 
-msgid "Open a Document"
-msgstr "Atverti dokumentą"
+msgid "No Open Documents"
+msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
 msgstr "Sukurkite naują dokumentą (Vald+N) arba atverkite esamą (Vald+O)"
@@ -276,8 +276,8 @@ msgstr "_Naujas langas"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "Į_rašyti"
+msgid "Save _As…"
+msgstr "Įrašyti _taip…"
 
 msgid "_Discard Changes…"
 msgstr "_Atmesti pakeitimus…"
@@ -591,9 +591,6 @@ msgstr "_Atsisakyti"
 
 msgid "_Clear All"
 msgstr "Iš_valyti viską"
-
-msgid "_Discard"
-msgstr "_Atmesti"
 
 msgid "_Discard All"
 msgstr "_Atmesti viską"

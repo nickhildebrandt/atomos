@@ -155,8 +155,8 @@ msgstr "Ulac aɣbar i yeldin"
 msgid "Open an archive or create a new one."
 msgstr "Ldi aɣbar neɣ rnu yiwen n umaynut."
 
-msgid "New Archive"
-msgstr "Aɣbaṛ amaynut"
+msgid "_Open"
+msgstr "Ldi (_O)"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Ssef ifuyla"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "Ssef… (_S)"
+msgid "_Extract"
+msgstr "Ssef (_S)"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -649,6 +649,9 @@ msgstr "Teḍra-d tuccḍa."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Rnu"
+
+msgid "New Archive"
+msgstr "Aɣbaṛ amaynut"
 
 msgid "_Open the Archive"
 msgstr "Ldi aɣbar (_O)"

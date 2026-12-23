@@ -297,7 +297,7 @@ Even a trash in which someone planted links cannot make Files act on a
 file outside it: the class of flaw a crafted USB stick used against GNOME
 Files in 2026.
 
-To empty the trash, open Trash and choose **Empty Trash…** in the banner
+To empty the trash, open Trash and choose **Empty Trash** in the banner
 over its files, or **Empty Trash…** in the menu its background opens on
 a right click; to delete only some files for good, select them in Trash and
 choose **Delete Permanently…** in their menu. Files asks first, as either

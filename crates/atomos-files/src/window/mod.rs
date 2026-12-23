@@ -16,9 +16,12 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::application::Application;
+use atomos_desktop_kit::empty_state::Kind;
 use atomos_desktop_kit::location::Mode;
 use atomos_desktop_kit::motion::{self, Reload};
 use atomos_desktop_kit::operations::DELAY;
+use atomos_desktop_kit::{toast, translation};
 use atomos_files_model::location::{self, Location};
 
 use crate::application::Machine;
@@ -42,7 +45,7 @@ impl Window {
     /// application's undo `history`, reading the files of `machine`.
     #[must_use]
     pub fn new(
-        application: &adw::Application,
+        application: &Application,
         settings: &gio::Settings,
         history: &History,
         machine: &Machine,
@@ -53,7 +56,7 @@ impl Window {
             .property("application", application)
             .property("settings", settings)
             .property("history", history)
-            .property("browser", Browser::new(&home))
+            .property("browser", Browser::new(&home, &application.operations()))
             .build();
         window.imp().thumbnails.set_helper(&machine.thumbnailer);
         window
@@ -138,6 +141,17 @@ impl Window {
             #[weak(rename_to = window)]
             self,
             move |_| window.paged()
+        ));
+        // The loading page follows the read's operation from its start,
+        // and shows it past a second.
+        browser.connect_operation_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |browser| {
+                if let Some(operation) = browser.operation() {
+                    window.imp().loading_page.follow(&operation);
+                }
+            }
         ));
         browser.connect_title_notify(glib::clone!(
             #[weak(rename_to = window)]
@@ -239,11 +253,22 @@ impl Window {
                 imp.loading.replace(Some(source));
             }
             State::Items => imp.pages.set_visible_child_name(view_page(view)),
-            State::Empty | State::NoResults | State::Failed => {
-                let (icon, title, description) = self.emptiness(browser.state());
-                imp.empty_page.set_icon_name(Some(icon));
-                imp.empty_page.set_title(&title);
-                imp.empty_page.set_description(description.as_deref());
+            State::Empty | State::NoResults | State::Failed | State::Cancelled => {
+                let state = browser.state();
+                let (kind, icon, title, description) = self.emptiness(state);
+                let page = &imp.empty_page;
+                page.set_kind(kind);
+                page.set_icon_name(icon);
+                page.set_title(title.as_str());
+                page.set_description(description.as_str());
+                // A read cancelled is read again by the page's one button.
+                let cancelled = state == State::Cancelled;
+                page.set_label(if cancelled {
+                    translated(messages::RELOAD)
+                } else {
+                    String::new()
+                });
+                page.set_action_name(cancelled.then_some("win.reload"));
                 imp.pages.set_visible_child_name("empty");
             }
         }
@@ -251,51 +276,72 @@ impl Window {
     }
 
     /// Shows the loading page, where the read still runs a second after it
-    /// began; what it found so far stays shown where it found anything.
+    /// began: the read's operation, "Loading..." or "Searching...", which
+    /// it follows, as the operations indicator shows it. What it found so
+    /// far stays shown where it found anything.
     fn loaded(&self) {
         let imp = self.imp();
-        let browser = self.browser();
         // The timeout is removed at every change of state: it fires only
         // while the read still runs.
-        if browser.items().n_items() > 0 {
+        if self.browser().items().n_items() > 0 {
             imp.pages
                 .set_visible_child_name(view_page(View::of(&self.settings())));
             return;
         }
-        let searching = !browser.query().is_empty();
-        imp.loading_page.set_title(&translated(if searching {
-            messages::SEARCHING
-        } else {
-            messages::LOADING
-        }));
         imp.pages.set_visible_child_name("loading");
     }
 
-    /// What the page of a place without items shows: its icon, its
-    /// title and what to do.
-    fn emptiness(&self, state: State) -> (&'static str, String, Option<String>) {
+    /// What the page of a place without items shows: the kind of empty
+    /// state, its icon -- the search's for a search, the kit's own -- its
+    /// title and what to do. Only a read cancelled has a button, Reload:
+    /// an empty place has none, as upstream's has none -- the header's New
+    /// Folder and the background's menu add to a place.
+    fn emptiness(&self, state: State) -> (Kind, &'static str, String, String) {
         let browser = self.browser();
         match (state, browser.place()) {
-            (State::NoResults, _) => ("edit-find-symbolic", translated(messages::NO_RESULTS), None),
+            (State::NoResults, _) => (
+                Kind::NoResults,
+                "",
+                translated(messages::NO_RESULTS),
+                String::new(),
+            ),
             (State::Failed, _) => (
+                Kind::Failed,
                 "dialog-error-symbolic",
                 filled(messages::UNABLE_TO_ACCESS, &[&browser.title()]),
-                Some(browser.failure()),
+                browser.failure(),
+            ),
+            // In the kit's word the operations indicator says it by.
+            (State::Cancelled, _) => (
+                Kind::Failed,
+                "process-stop-symbolic",
+                translated(translation::CANCELLED),
+                String::new(),
             ),
             (_, Location::Trash) => (
+                Kind::Empty,
                 "user-trash-symbolic",
                 translated(messages::TRASH_EMPTY),
-                None,
+                String::new(),
             ),
-            (_, Location::Starred) => ("starred-symbolic", translated(messages::NO_STARRED), None),
+            (_, Location::Starred) => (
+                Kind::Empty,
+                "starred-symbolic",
+                translated(messages::NO_STARRED),
+                String::new(),
+            ),
             (_, Location::Recent) => (
+                Kind::Empty,
                 "document-open-recent-symbolic",
                 translated(messages::NO_RECENT),
-                None,
+                String::new(),
             ),
-            (_, Location::Folder(_)) => {
-                ("folder-symbolic", translated(messages::FOLDER_EMPTY), None)
-            }
+            (_, Location::Folder(_)) => (
+                Kind::Empty,
+                "folder-symbolic",
+                translated(messages::FOLDER_EMPTY),
+                String::new(),
+            ),
         }
     }
 
@@ -593,19 +639,38 @@ impl Window {
         }
     }
 
-    /// Shows `text` in a toast, with `action` as its button where it has
-    /// one; a newer toast takes the place of the one shown (R23.5).
-    pub fn toast(&self, text: &str, action: Option<(&str, &str)>) {
-        let imp = self.imp();
-        let toast = adw::Toast::new(text);
-        if let Some((label, name)) = action {
-            toast.set_button_label(Some(label));
-            toast.set_action_name(Some(name));
-        }
-        if let Some(shown) = imp.toast.replace(Some(toast.clone())) {
+    /// Shows `text` in a toast, as text -- a file's name in it is never
+    /// read as markup; a newer toast takes the place of the one shown
+    /// (R23.5).
+    pub fn toast(&self, text: &str) {
+        let toast = adw::Toast::builder().title(text).use_markup(false).build();
+        self.imp().toasts.add_toast(toast.clone());
+        self.replaced(Some(toast));
+    }
+
+    /// Shows `text` in the kit's Undo toast (`toast::undoable`, R23.17),
+    /// whose Undo takes back the last change, as Ctrl+Z does; a newer
+    /// toast takes the place of the one shown (R23.5).
+    pub(super) fn undoable(&self, text: &str) {
+        let toast = toast::undoable(
+            self,
+            text,
+            &translated(messages::UNDO),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move || window.undo_last()
+            ),
+            || (),
+        );
+        self.replaced(toast);
+    }
+
+    /// Makes `toast` the one shown, the one shown before dismissed.
+    fn replaced(&self, toast: Option<adw::Toast>) {
+        if let Some(shown) = self.imp().toast.replace(toast) {
             shown.dismiss();
         }
-        imp.toasts.add_toast(toast);
     }
 
     /// Makes the thumbnails of the items `added` at `position` of `items`.

@@ -143,6 +143,9 @@ msgstr "मुख्य मेनु"
 msgid "Export"
 msgstr "निर्यात गर्नुहोस्"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

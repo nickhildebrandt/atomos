@@ -70,14 +70,11 @@ msgstr "Disegha"
 msgid "Main Menu"
 msgstr "Pennrol"
 
-msgid "Welcome to Weather!"
-msgstr "Dynnargh dhe Gewer!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Rag dalleth, dewisewgh tyller."
-
-msgid "Search for a city or country"
-msgstr "Hwilas cita po bro"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -538,6 +535,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

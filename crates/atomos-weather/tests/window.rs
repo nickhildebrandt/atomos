@@ -20,6 +20,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::application::Application;
 use atomos_desktop_kit::layout as widths;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, layout, picture};
@@ -125,6 +126,14 @@ pub(crate) fn registered() -> adw::Application {
     application
 }
 
+/// The Weather, registered, as the kit made it: what its window is made
+/// of.
+pub(crate) fn made() -> Application {
+    registered()
+        .downcast::<Application>()
+        .unwrap_or_else(|_| panic!("the Weather's application is the kit's"))
+}
+
 /// The settings, reset to their defaults.
 pub(crate) fn fresh_settings() -> gio::Settings {
     let settings = gio::Settings::new(settings::SCHEMA);
@@ -157,7 +166,7 @@ pub(crate) fn window_with(settings: &gio::Settings) -> Window {
 /// A window on `sources` with `settings`, presented, drawn and done with
 /// its first work.
 pub(crate) fn window_on(settings: &gio::Settings, sources: &Sources) -> Window {
-    let window = Window::new(&registered(), settings, sources);
+    let window = Window::new(&made(), settings, sources);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the window's first work", || !window.busy());
     settled();
@@ -193,6 +202,14 @@ pub(crate) fn looks(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), top
     {
         picture::presented(&window).unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
     }
+    drawn_as(widget, topic);
+}
+
+/// Compares a widget's picture, as the last frame drew it, and its
+/// accessibility tree with the goldens of `topic`, and finds no control
+/// unnamed: for a window that never settles while a load turns a spinner
+/// in its header.
+pub(crate) fn drawn_as(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), topic: &str) {
     let drawn = picture::rendered(widget).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "window.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));

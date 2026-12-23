@@ -143,6 +143,9 @@ msgstr "Menu Utama"
 msgid "Export"
 msgstr "Eskpor"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

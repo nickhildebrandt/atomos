@@ -143,6 +143,9 @@ msgstr "Hoofdmenu"
 msgid "Export"
 msgstr "Exporteren"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

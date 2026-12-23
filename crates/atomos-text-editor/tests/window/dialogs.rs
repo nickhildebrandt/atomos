@@ -11,6 +11,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
 use atomos_text_editor::document::Document;
@@ -140,6 +141,34 @@ fn page_shown(dialog: &impl IsA<gtk::Widget>, one: &str) -> Option<String> {
         .find(|stack| stack.child_by_name(one).is_some())
         .and_then(|stack| stack.visible_child_name())
         .map(|name| name.to_string())
+}
+
+/// The kit's empty state a dialog's stack shows, the stack being the one
+/// with a page named `one`.
+fn state_of(dialog: &impl IsA<gtk::Widget>, one: &str) -> EmptyState {
+    of_type::<adw::ViewStack>(dialog)
+        .into_iter()
+        .find(|stack| stack.child_by_name(one).is_some())
+        .and_then(|stack| stack.visible_child())
+        .and_then(|child| child.downcast::<EmptyState>().ok())
+        .unwrap_or_else(|| panic!("the dialog shows no empty state"))
+}
+
+/// The kit's empty state a dialog's stack shows, as [`state_of`] finds
+/// it: its kind, title and hint.
+fn state_shown(dialog: &impl IsA<gtk::Widget>, one: &str) -> (Kind, String, String) {
+    let state = state_of(dialog, one);
+    (state.kind(), state.title(), state.description())
+}
+
+/// The no-results state a search of the encodings or the languages shows
+/// where it finds nothing: the kit's, in upstream's words (R23.6).
+fn no_results() -> (Kind, String, String) {
+    (
+        Kind::NoResults,
+        "No Results Found".to_owned(),
+        "Try a different search".to_owned(),
+    )
 }
 
 /// Enter in a search.
@@ -386,6 +415,8 @@ fn encoding_found() {
     search.set_text("no such encoding");
     assert!(rows.iter().all(|row| !row.is_visible()));
     assert_eq!(page_shown(&dialog, "empty").as_deref(), Some("empty"));
+    assert_eq!(state_shown(&dialog, "empty"), no_results());
+    super::drawn_and_named(&state_of(&dialog, "empty"), "encoding-no-results");
     let before = document.charset();
     entered(&search);
     assert_eq!(document.charset(), before, "Enter chose what is not shown");
@@ -576,6 +607,11 @@ fn language_chosen_is_offered() {
     assert_eq!(
         page_shown(&dialog, "no-search-results-page").as_deref(),
         Some("no-search-results-page")
+    );
+    assert_eq!(state_shown(&dialog, "no-search-results-page"), no_results());
+    super::drawn_and_named(
+        &state_of(&dialog, "no-search-results-page"),
+        "language-no-results",
     );
     entered(&search);
     assert!(

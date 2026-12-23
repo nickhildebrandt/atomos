@@ -55,8 +55,8 @@ msgstr "Érvénytelen karakterek észlelve"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Kódolás-átalakítási hiba történt, ezért egy tartalék karakter lett használva."
 
-msgid "Change _Encoding…"
-msgstr "_Kódolás megváltoztatása…"
+msgid "Change _Encoding"
+msgstr "_Kódolás megváltoztatása"
 
 msgid "File Has Changed on Disk"
 msgstr "A fájl megváltozott a lemezen"
@@ -73,8 +73,8 @@ msgstr "Dokumentum helyreállítva"
 msgid "Unsaved document has been restored."
 msgstr "A mentetlen dokumentum helyre lett állítva."
 
-msgid "Save _As…"
-msgstr "Me_ntés másként…"
+msgid "Save _As"
+msgstr "Me_ntés másként"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "Piszkozat változtatásai helyreállítva"
 msgid "Unsaved changes to the document have been restored."
 msgstr "A dokumentum mentetlen változtatásai helyre lettek állítva."
 
-msgid "_Discard…"
-msgstr "_Elvetés…"
+msgid "_Discard"
+msgstr "_Elvetés"
 
-msgid "_Save…"
-msgstr "_Mentés…"
+msgid "_Save"
+msgstr "M_entés"
 
 msgid "Loading"
 msgstr ""
@@ -243,8 +243,8 @@ msgstr "Illesztés csak teljes _szóra"
 msgid "Clear Entry"
 msgstr "Bejegyzés törlése"
 
-msgid "Open a Document"
-msgstr "Dokumentum megnyitása"
+msgid "No Open Documents"
+msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
 msgstr "Új dokumentum létrehozása (Ctrl+N) vagy egy meglévő megnyitása (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "Új _ablak"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "M_entés"
+msgid "Save _As…"
+msgstr "Me_ntés másként…"
 
 msgid "_Discard Changes…"
 msgstr "Változtatások _elvetése…"
@@ -588,9 +588,6 @@ msgstr "_Mégse"
 
 msgid "_Clear All"
 msgstr "Összes _törlése"
-
-msgid "_Discard"
-msgstr "_Elvetés"
 
 msgid "_Discard All"
 msgstr "Összes _elvetése"

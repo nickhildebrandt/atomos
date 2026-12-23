@@ -14,7 +14,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::operations::Operations;
+use atomos_desktop_kit::operations::{Operation, Operations};
 use atomos_desktop_testkit::activation::{App, tokens};
 use atomos_desktop_testkit::harness::Test;
 use atomos_files::browser::{State, starred_file};
@@ -31,8 +31,8 @@ use atomos_files_model::thumbnail;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    AtHome, act, descendants, dialog, dismissed, enabled, history, image, loaded, names, part,
-    registered, said, scratch, select, settled, toasted, until, went, window_at, window_in,
+    AtHome, act, descendants, dialog, dismissed, enabled, history, image, loaded, made, names,
+    part, said, scratch, select, settled, toasted, until, went, window_at, window_in,
 };
 
 /// The tests of this module.
@@ -77,6 +77,14 @@ pub(crate) fn operation_tests() -> Vec<Test> {
         Test::new("operations_star_and_unstar_files", starred),
         Test::new("operations_that_fail_say_why_in_a_toast", failures),
         Test::new(
+            "operations_say_a_name_in_a_toast_as_it_is_written",
+            named_in_toast,
+        ),
+        Test::new(
+            "operations_trash_is_undone_by_the_kit_s_undo_toast",
+            trash_undone_by_toast,
+        ),
+        Test::new(
             "operations_that_fail_later_say_why_in_a_toast",
             later_failures,
         ),
@@ -105,64 +113,80 @@ pub(crate) fn operation_tests() -> Vec<Test> {
 
 /// The operations of Files's application.
 fn operations() -> Operations {
-    Operations::of(&registered()).unwrap_or_else(|| panic!("no operations"))
+    made().operations()
 }
 
-/// The operations Files's application starts while they are watched: how
-/// many started, and how many of those only read -- a run of
-/// [`Scope::View`](atomos_desktop_kit::operations::Scope::View), which
-/// closing the last window cancels unasked.
+/// The operations Files's application starts while they are watched:
+/// each work of an action a run of
+/// [`Scope::Write`](atomos_desktop_kit::operations::Scope::Write), which
+/// runs on after its window closes, and each run for a view a window's
+/// read of its place -- "Loading…" or "Searching…" (R23.5, R23.6).
 struct Started {
     operations: Operations,
     handler: glib::SignalHandlerId,
-    /// How many ran when last told, how many started, how many of them
-    /// only read.
-    counted: Rc<RefCell<(u32, usize, usize)>>,
+    /// The operations seen running, in the order they started.
+    seen: Rc<RefCell<Vec<Operation>>>,
+    /// How many of them ran before the watch began.
+    before: usize,
 }
 
 impl Started {
     /// Watches the operations from now on.
     fn watched() -> Self {
         let operations = operations();
-        let counted = Rc::new(RefCell::new((operations.count(), 0, 0)));
+        let running = operations.running();
+        let before = running.len();
+        let seen = Rc::new(RefCell::new(running));
         // Told at once as an operation starts, before any of its work is
-        // done: what writes is among the writing then.
+        // done: the one started is the last of those running then.
         let handler = operations.connect_count_notify(glib::clone!(
             #[strong]
-            counted,
+            seen,
             move |operations| {
-                let mut counted = counted.borrow_mut();
-                let count = operations.count();
-                if count > counted.0 {
-                    counted.1 += 1;
-                    if usize::try_from(count).unwrap_or(usize::MAX) > operations.writing().len() {
-                        counted.2 += 1;
-                    }
+                if let Some(newest) = operations.running().last()
+                    && !seen.borrow().contains(newest)
+                {
+                    seen.borrow_mut().push(newest.clone());
                 }
-                counted.0 = count;
             }
         ));
         Self {
             operations,
             handler,
-            counted,
+            seen,
+            before,
         }
     }
 
-    /// Asserts that at least `runs` operations started, and that each was
-    /// of [`Scope::Write`](atomos_desktop_kit::operations::Scope::Write); it
+    /// Asserts that at least `runs` operations that write started, and
+    /// that every other one started was a window's read of its place; it
     /// watches no longer.
     #[track_caller]
     fn all_wrote(self, runs: usize) {
         self.operations.disconnect(self.handler);
-        let (_, started, reading) = *self.counted.borrow();
-        assert!(started >= runs, "{started} operations started, not {runs}");
-        assert_eq!(reading, 0, "{reading} of {started} operations only read");
+        let seen = self.seen.borrow();
+        let started = &seen[self.before..];
+        let (writing, viewing): (Vec<&Operation>, Vec<&Operation>) =
+            started.iter().partition(|operation| operation.writes());
+        assert!(
+            writing.len() >= runs,
+            "{} operations that write started, not {runs}",
+            writing.len()
+        );
+        let reads = ["Loading\u{2026}", "Searching\u{2026}"];
+        for operation in viewing {
+            assert!(
+                reads.contains(&operation.title().as_str()),
+                "{:?} ran for a view, though only a window's read does",
+                operation.title()
+            );
+        }
     }
 }
 
-/// Runs `test`, and asserts that at least `runs` operations started in it,
-/// each of [`Scope::Write`](atomos_desktop_kit::operations::Scope::Write).
+/// Runs `test`, and asserts that at least `runs` operations that write
+/// ([`Scope::Write`](atomos_desktop_kit::operations::Scope::Write)) started
+/// in it, and none for a view but the windows' reads.
 fn all_write(test: fn(), runs: usize) {
     let started = Started::watched();
     test();
@@ -261,6 +285,103 @@ fn answered(window: &Window, id: &str) {
 fn project_with_empty_trash() -> AtHome {
     let _ = std::fs::remove_dir_all(glib::user_data_dir().join("Trash"));
     AtHome::project()
+}
+
+/// R13.2 and R23.5: a toast says a file's name as it is written -- an
+/// ampersand and angle brackets are part of a name, never Pango markup,
+/// which would end the toast's text or change it. Oracle: the name on
+/// disk; technique: boundary value (the markup's reserved characters).
+fn named_in_toast() {
+    let project = project_with_empty_trash();
+    let folder = project.path().to_path_buf();
+    let name = "Tom & Jerry <1>.txt";
+    std::fs::write(folder.join(name), "cartoon")
+        .unwrap_or_else(|error| panic!("{name}: {}", said(&error)));
+    let window = window_in(&folder);
+    listing(&window, name, true);
+    chosen(&window, &[name]);
+    act(&window, "win.trash", None);
+    ended();
+    let words = format!("\u{201c}{name}\u{201d} moved to trash");
+    let overlay: adw::ToastOverlay = descendants(window.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<adw::ToastOverlay>().ok())
+        .unwrap_or_else(|| panic!("no toast overlay"));
+    until(&format!("a toast showing {words:?}"), || {
+        descendants(overlay.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .any(|label| label.text() == words.as_str())
+    });
+    window.destroy();
+}
+
+/// The Undo button of the toast of `window` saying `words`, once it shows.
+#[track_caller]
+fn toast_undo(window: &Window, words: &str) -> gtk::Button {
+    let overlay: adw::ToastOverlay = descendants(window.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<adw::ToastOverlay>().ok())
+        .unwrap_or_else(|| panic!("no toast overlay"));
+    until(&format!("a toast showing {words:?}"), || {
+        descendants(overlay.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .any(|label| label.text() == words)
+    });
+    descendants(overlay.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some("Undo"))
+        .unwrap_or_else(|| panic!("the toast saying {words:?} has no Undo"))
+}
+
+/// R23.17 and R23.5: the trash's toast is the kit's Undo toast
+/// (`toast::undoable`): its Undo -- the toast's own, no action of the
+/// window's -- brings the file back from the trash, as Ctrl+Z does; once
+/// Ctrl+Z took the change back, the toast's Undo takes back nothing more.
+/// Oracle: the rulebook's R23.17; technique: state-transition testing over
+/// the change done, undone by the toast, and undone before it.
+fn trash_undone_by_toast() {
+    let project = project_with_empty_trash();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    listing(&window, "notes.txt", true);
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.trash", None);
+    ended();
+    assert!(!folder.join("notes.txt").exists());
+    let undo = toast_undo(&window, "\u{201c}notes.txt\u{201d} moved to trash");
+    assert_eq!(
+        undo.action_name(),
+        None,
+        "the kit's toast runs its own Undo"
+    );
+    undo.emit_clicked();
+    ended();
+    until("the undo ends", || !window.history().busy());
+    until("the file is back", || folder.join("notes.txt").exists());
+    assert!(!enabled(&window, "win.undo"), "nothing left to undo");
+    until("the toast goes with its Undo", || {
+        !descendants(window.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .any(|button| button.label().as_deref() == Some("Undo"))
+    });
+    // Trashed again and taken back by Ctrl+Z first: the toast's Undo then
+    // has nothing to take back.
+    listing(&window, "notes.txt", true);
+    chosen(&window, &["notes.txt"]);
+    act(&window, "win.trash", None);
+    ended();
+    let undo = toast_undo(&window, "\u{201c}notes.txt\u{201d} moved to trash");
+    undone(&window);
+    assert!(folder.join("notes.txt").exists());
+    undo.emit_clicked();
+    ended();
+    assert!(folder.join("notes.txt").exists());
+    assert!(!enabled(&window, "win.undo"));
+    window.destroy();
 }
 
 /// Copied in the folder and to another, cut to a third: each in its place,
@@ -1058,7 +1179,7 @@ fn cancelled() {
     chosen(&window, &["many"]);
     act(&window, "win.copy", None);
     act(&window, "win.paste", None);
-    until("the copy runs", || operations().holds());
+    until("the copy runs", || !operations().writing().is_empty());
     operations().cancel_all();
     ended();
     assert!(!folder.join("many (Copy)").exists());

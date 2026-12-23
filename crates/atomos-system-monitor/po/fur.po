@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "Cîr procès e utents"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Termine procès…"
+msgid "_End Process"
+msgstr "_Termine procès"
 
 msgid "More Actions"
 msgstr "Altris azions"

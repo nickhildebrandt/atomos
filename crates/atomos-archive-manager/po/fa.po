@@ -155,8 +155,8 @@ msgstr "هیچ بایگانی‌ای گشوده نشده"
 msgid "Open an archive or create a new one."
 msgstr "گشودن یا ایجاد بایگانی‌ها."
 
-msgid "New Archive"
-msgstr "بایگانی جدید"
+msgid "_Open"
+msgstr "گشودن"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "استخراج پرونده‌ها"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_استخراج…"
+msgid "_Extract"
+msgstr "_استخراج"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -656,6 +656,9 @@ msgstr "خطایی رخ داد."
 msgctxt "Window title"
 msgid "Add"
 msgstr "افزودن"
+
+msgid "New Archive"
+msgstr "بایگانی جدید"
 
 msgid "_Open the Archive"
 msgstr "_گشودن بایگانی"

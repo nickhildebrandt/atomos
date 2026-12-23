@@ -55,7 +55,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -73,7 +73,7 @@ msgstr ""
 msgid "Unsaved document has been restored."
 msgstr ""
 
-msgid "Save _As…"
+msgid "Save _As"
 msgstr ""
 
 msgid "Close"
@@ -85,11 +85,11 @@ msgstr ""
 msgid "Unsaved changes to the document have been restored."
 msgstr ""
 
-msgid "_Discard…"
-msgstr ""
+msgid "_Discard"
+msgstr "Ā_kiri"
 
-msgid "_Save…"
-msgstr ""
+msgid "_Save"
+msgstr "_Tiaki"
 
 msgid "Loading"
 msgstr ""
@@ -243,7 +243,7 @@ msgstr ""
 msgid "Clear Entry"
 msgstr "Ūkui"
 
-msgid "Open a Document"
+msgid "No Open Documents"
 msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "Matapihi _Hōu"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Tiaki"
+msgid "Save _As…"
+msgstr ""
 
 msgid "_Discard Changes…"
 msgstr ""
@@ -588,9 +588,6 @@ msgstr "_Whakakore"
 
 msgid "_Clear All"
 msgstr "Ūkuia te _katoa"
-
-msgid "_Discard"
-msgstr "Ā_kiri"
 
 msgid "_Discard All"
 msgstr ""

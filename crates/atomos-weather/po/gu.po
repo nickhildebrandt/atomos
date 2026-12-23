@@ -64,14 +64,11 @@ msgstr "તાજું કરો"
 msgid "Main Menu"
 msgstr "મુખ્ય સૂચિ"
 
-msgid "Welcome to Weather!"
-msgstr "હવામાનમાં તમારું સ્વાગત છે!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "પ્રારંભ કરવા માટે એક સ્થાન પસંદ કરો."
-
-msgid "Search for a city or country"
-msgstr "એક શહેર અથવા દેશ શોધો"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -534,6 +531,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

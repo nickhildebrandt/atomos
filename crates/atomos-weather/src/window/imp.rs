@@ -6,9 +6,12 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::time::Duration;
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
+use atomos_desktop_kit::operations::{Indicator, Operation, Operations};
 use atomos_places::{Coordinates, Place};
 use atomos_weather_model::kept::Kept;
 use glib::prelude::*;
+use gtk::prelude::WidgetExt;
 
 use crate::application::Sources;
 use crate::hourly_graph::HourlyGraph;
@@ -59,12 +62,15 @@ pub struct Window {
     /// is fetched.
     #[template_child]
     pub(super) refresh_stack: TemplateChild<gtk::Stack>,
-    /// The welcome page's search button.
+    /// The welcome page: no place kept.
     #[template_child]
-    pub(super) search_button: TemplateChild<gtk::MenuButton>,
-    /// The welcome page's places popover.
+    pub(super) welcome: TemplateChild<EmptyState>,
+    /// The welcome page's places popover, which points at its button
+    /// (`Window::wire`).
+    pub(super) welcome_popover: PlacesPopover,
+    /// The page of a forecast's first load, which shows its operation.
     #[template_child]
-    pub(super) welcome_popover: TemplateChild<PlacesPopover>,
+    pub(super) loading_page: TemplateChild<EmptyState>,
     /// The place's page's places button.
     #[template_child]
     pub(super) places_button: TemplateChild<gtk::MenuButton>,
@@ -121,6 +127,9 @@ pub struct Window {
     /// The forecast of the place shown.
     #[property(get, nullable)]
     pub(super) report: RefCell<Option<Report>>,
+    /// The application's work, of which each forecast's load is one.
+    #[property(get, set, construct_only)]
+    pub(super) operations: OnceCell<Operations>,
     /// The place the forecast shown is asked for; none on the welcome
     /// page.
     pub(super) target: RefCell<Option<super::Target>>,
@@ -142,6 +151,9 @@ pub struct Window {
     pub(super) offered_place: Cell<Option<&'static Place>>,
     /// The fetch under way.
     pub(super) fetch: RefCell<Option<glib::JoinHandle<()>>>,
+    /// The operation of the fetch under way (R23.5): the forecast's load,
+    /// a look for the view.
+    pub(super) loading: RefCell<Option<Operation>>,
     /// The search for the city of the system's zone.
     pub(super) offering: RefCell<Option<glib::JoinHandle<()>>>,
     /// The refresh planned: at the forecast's expiry, or a retry after a
@@ -174,8 +186,9 @@ impl Default for Window {
             toast_overlay: TemplateChild::default(),
             pages: TemplateChild::default(),
             refresh_stack: TemplateChild::default(),
-            search_button: TemplateChild::default(),
-            welcome_popover: TemplateChild::default(),
+            welcome: TemplateChild::default(),
+            welcome_popover: glib::Object::new(),
+            loading_page: TemplateChild::default(),
             places_button: TemplateChild::default(),
             places_popover: TemplateChild::default(),
             menu_button: TemplateChild::default(),
@@ -195,6 +208,7 @@ impl Default for Window {
             offered: Cell::new(false),
             report: RefCell::default(),
             target: RefCell::default(),
+            operations: OnceCell::new(),
             sources: OnceCell::new(),
             settings: OnceCell::new(),
             interface: OnceCell::new(),
@@ -204,6 +218,7 @@ impl Default for Window {
             current: PlaceItem::current_location(""),
             offered_place: Cell::new(None),
             fetch: RefCell::default(),
+            loading: RefCell::default(),
             offering: RefCell::default(),
             expiry: RefCell::default(),
             planned: Cell::new(None),
@@ -224,6 +239,8 @@ impl ObjectSubclass for Window {
     type ParentType = adw::ApplicationWindow;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
+        Indicator::ensure_type();
         PlacesPopover::ensure_type();
         HourlyGraph::ensure_type();
         Report::ensure_type();
@@ -277,6 +294,7 @@ impl ObjectImpl for Window {
 
     fn dispose(&self) {
         self.obj().stop();
+        self.welcome_popover.unparent();
     }
 }
 

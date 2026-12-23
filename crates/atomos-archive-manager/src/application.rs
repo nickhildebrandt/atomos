@@ -111,10 +111,11 @@ pub fn translate_from(directory: &Path) {
 /// The Archive Manager's application, its options and actions in place.
 #[must_use]
 pub fn application() -> adw::Application {
-    let application = program::application(
+    let application: adw::Application = program::application(
         &PROGRAM,
         gio::ApplicationFlags::NON_UNIQUE | gio::ApplicationFlags::HANDLES_OPEN,
-    );
+    )
+    .upcast();
     let launch = Rc::new(RefCell::new(Launch::default()));
     options(&application);
     application.connect_handle_local_options(glib::clone!(

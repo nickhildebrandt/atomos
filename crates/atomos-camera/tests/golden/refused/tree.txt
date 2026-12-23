@@ -7,15 +7,16 @@ Window AtomosCameraWindow [named]
             Group AdwViewStack
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage
-                Group AdwStatusPage [named] [described]
-                  Generic GtkScrolledWindow
-                    Generic GtkViewport
-                      Generic GtkBox
-                        Group AdwClamp
-                          Generic GtkBox
-                            Presentation GtkImage
-                            Label GtkLabel "Missing Camera Permission" [named]
-                            Label GtkLabel "Allow camera usage in Settings" [named]
+                Generic AtomosKitEmptyState
+                  Group AdwStatusPage [named] [described]
+                    Generic GtkScrolledWindow
+                      Generic GtkViewport
+                        Generic GtkBox
+                          Group AdwClamp
+                            Generic GtkBox
+                              Presentation GtkImage
+                              Label GtkLabel "Missing Camera Permission" [named]
+                              Label GtkLabel "Allow camera usage in Settings" [named]
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage

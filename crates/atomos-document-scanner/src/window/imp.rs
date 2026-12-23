@@ -7,7 +7,9 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::inhibit::Inhibitor;
+use atomos_desktop_kit::operations::{Indicator, Operation, Operations};
 use atomos_document_scanner_model::book::Book;
 use atomos_document_scanner_model::options::ScanType;
 use atomos_document_scanner_model::page::Page;
@@ -43,12 +45,10 @@ pub struct Window {
     /// The status page and the document.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
-    /// The status page.
+    /// The startup page's state: the search for the scanners, none found,
+    /// or ready to scan.
     #[template_child]
-    pub(super) status_page: TemplateChild<adw::StatusPage>,
-    /// The status page's sentence.
-    #[template_child]
-    pub(super) status_label: TemplateChild<gtk::Label>,
+    pub(super) status_page: TemplateChild<EmptyState>,
     /// The scanners' choice and its refresh.
     #[template_child]
     pub(super) device_box: TemplateChild<gtk::Box>,
@@ -63,6 +63,10 @@ pub struct Window {
     /// The window's settings.
     #[property(get, set, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,
+    /// The application's work, of which each search for the scanners is
+    /// one.
+    #[property(get, set, construct_only)]
+    pub(super) operations: OnceCell<Operations>,
     /// Whether a scan runs.
     #[property(get, set = Self::set_scanning, explicit_notify)]
     pub(super) scanning: Cell<bool>,
@@ -90,6 +94,9 @@ pub struct Window {
     pub(super) close_after_save: Cell<bool>,
     /// Whether the browse runs now.
     pub(super) browsing: Cell<bool>,
+    /// The operation of the browse that runs (R23.5): the search for the
+    /// scanners, a look for the startup page.
+    pub(super) searching: RefCell<Option<Operation>>,
     /// The pages last kept in the draft, each with its file's name.
     pub(super) drafted: RefCell<Vec<Drafted>>,
     /// The number the next page file of the draft is tried with.
@@ -114,12 +121,12 @@ impl Default for Window {
             lossy_banner: TemplateChild::default(),
             stack: TemplateChild::default(),
             status_page: TemplateChild::default(),
-            status_label: TemplateChild::default(),
             device_box: TemplateChild::default(),
             device_drop_down: TemplateChild::default(),
             page_list: TemplateChild::default(),
             crop_button: TemplateChild::default(),
             settings: OnceCell::default(),
+            operations: OnceCell::default(),
             scanning: Cell::default(),
             service: RefCell::default(),
             book: RefCell::default(),
@@ -133,6 +140,7 @@ impl Default for Window {
             inhibitor: RefCell::default(),
             close_after_save: Cell::default(),
             browsing: Cell::default(),
+            searching: RefCell::default(),
             drafted: RefCell::default(),
             draft_number: Cell::default(),
             draft_timer: RefCell::default(),
@@ -161,6 +169,8 @@ impl ObjectSubclass for Window {
     type ParentType = adw::ApplicationWindow;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
+        Indicator::ensure_type();
         PageView::ensure_type();
         class.bind_template();
         class.install_action(
@@ -207,6 +217,10 @@ impl ObjectImpl for Window {
     }
 
     fn dispose(&self) {
+        // The search for the scanners ends with the window.
+        if let Some(operation) = self.searching.take() {
+            operation.cancelled();
+        }
         // GTK 4.18 keeps an application window's action group after the
         // window is freed, and forwards its actions' state to it; the
         // settings' action changes with its key from anywhere, so it goes

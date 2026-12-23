@@ -155,8 +155,8 @@ msgstr "Cap d'archiu pas dobèrt"
 msgid "Open an archive or create a new one."
 msgstr "Dorbir un archiu o ne crear un novèl."
 
-msgid "New Archive"
-msgstr "Archiu novèl"
+msgid "_Open"
+msgstr "_Dobrir"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Extraire los fichièrs"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extraire…"
+msgid "_Extract"
+msgstr "_Extraire"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -657,6 +657,9 @@ msgstr "Una error s'es produita."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Apondre"
+
+msgid "New Archive"
+msgstr "Archiu novèl"
 
 msgid "_Open the Archive"
 msgstr "D_obrir l'archiu"

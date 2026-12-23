@@ -1,0 +1,9 @@
+Generic AtomosKitEmptyState
+  Group AdwStatusPage [named] [described]
+    Generic GtkScrolledWindow
+      Generic GtkViewport
+        Generic GtkBox
+          Group AdwClamp
+            Generic GtkBox
+              Presentation GtkImage
+              Label GtkLabel "No Results Found" [named]

@@ -427,8 +427,11 @@ fn languages() -> &'static [Language] {
 /// A catalogue merged with the template, as `msgmerge` merges one: its
 /// header, then the template's messages in their order with their notes,
 /// each with the catalogue's translation of the same context and identifier
-/// where it has one -- marked fuzzy where its plural changed -- and
-/// untranslated, in as many forms as the language has, where not.
+/// where it has one, said in a form at least -- marked fuzzy where its
+/// plural changed --, else
+/// upstream's translation of the message with the ellipsis the port
+/// dropped, without it ([`Catalogue::translations_without_ellipsis`]), and
+/// untranslated, in as many forms as the language has, where neither.
 fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
     let forms = catalogue.plural_forms().unwrap_or(2);
     let header = catalogue
@@ -453,12 +456,19 @@ fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
             let count = if wanted.plural.is_some() { forms } else { 1 };
             (vec![String::new(); count], false)
         };
-        let (translations, fuzzy) = known.map_or_else(untranslated, |message| {
-            (
-                message.translations.clone(),
-                message.fuzzy || message.plural != wanted.plural,
-            )
-        });
+        let derived = || {
+            catalogue
+                .translations_without_ellipsis(wanted)
+                .map_or_else(untranslated, |translations| (translations, false))
+        };
+        let (translations, fuzzy) = known
+            .filter(|message| message.translations.iter().any(|form| !form.is_empty()))
+            .map_or_else(derived, |message| {
+                (
+                    message.translations.clone(),
+                    message.fuzzy || message.plural != wanted.plural,
+                )
+            });
         messages.push(Entry {
             context: wanted.context.clone(),
             identifier: wanted.identifier.clone(),

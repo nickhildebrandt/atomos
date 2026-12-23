@@ -18,6 +18,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::Services;
 use atomos_desktop_testkit::{accessibility, picture};
@@ -338,11 +339,31 @@ pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
     );
 }
 
-/// Without recordings, the empty page: its picture and tree.
+/// Without recordings, the empty page: the kit's empty state in the
+/// owner's pattern (R23.6, decision 0267) -- the app's icon, "No
+/// Recordings" and the button that records, as the header's Record does --,
+/// its picture and tree.
 fn empty_page() {
     let root = scratch("empty-");
     let window = window(&places(root.path()));
     assert_eq!(window.page(), "empty");
+    let empty = part::<EmptyState>(&window, "empty_page");
+    assert_eq!(
+        (
+            empty.kind(),
+            empty.icon_name(),
+            empty.title(),
+            empty.label(),
+            empty.action_name()
+        ),
+        (
+            Kind::Empty,
+            "de.ts13.atomos.SoundRecorder-symbolic".to_owned(),
+            "No Recordings".to_owned(),
+            "Record".to_owned(),
+            Some("recorder.start".to_owned())
+        )
+    );
     assert!(window.header_shown());
     drawn_and_named(&window, "empty");
     window.destroy();

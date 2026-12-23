@@ -155,8 +155,8 @@ msgstr "Arkistoa ei ole avattu"
 msgid "Open an archive or create a new one."
 msgstr "Avaa arkisto tai luo uusi arkisto."
 
-msgid "New Archive"
-msgstr "Uusi arkisto"
+msgid "_Open"
+msgstr "_Avaa"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Pura tiedostot"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Pura…"
+msgid "_Extract"
+msgstr "_Pura"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -653,6 +653,9 @@ msgstr "Tapahtui virhe."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Lisää"
+
+msgid "New Archive"
+msgstr "Uusi arkisto"
 
 msgid "_Open the Archive"
 msgstr "_Avaa arkisto"

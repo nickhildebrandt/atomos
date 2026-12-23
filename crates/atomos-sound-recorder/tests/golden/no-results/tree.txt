@@ -8,15 +8,16 @@ Window AtomosSoundRecorderWindow [named]
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage
-                Group AdwStatusPage [named] [described]
-                  Generic GtkScrolledWindow
-                    Generic GtkViewport
-                      Generic GtkBox
-                        Group AdwClamp
-                          Generic GtkBox
-                            Presentation GtkImage
-                            Label GtkLabel "No Results Found" [named]
-                            Label GtkLabel "Try a different search" [named]
+                Generic AtomosKitEmptyState
+                  Group AdwStatusPage [named] [described]
+                    Generic GtkScrolledWindow
+                      Generic GtkViewport
+                        Generic GtkBox
+                          Group AdwClamp
+                            Generic GtkBox
+                              Presentation GtkImage
+                              Label GtkLabel "No Results Found" [named]
+                              Label GtkLabel "Try a different search" [named]
               TabPanel AdwViewStackPage
           Group GtkRevealer
             Generic GtkWindowHandle

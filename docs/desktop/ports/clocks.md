@@ -63,7 +63,7 @@ planned.
 | src/stopwatch-face.vala (301), -laps-row.vala (92), -lap.vala (34), .ui | stopwatch, laps | model `stopwatch.rs`, `moment.rs`, `export.rs`; app `stopwatch_face/` (the list), `stopwatch_row/`, `stopwatch_page/`, `stopwatch_item/`, `stopwatches.rs` (the file), `lap_item/`, `lap_row/` | F20, F21, F39, D22 |
 | src/timer-item.vala (218) | countdown state machine on a 100 ms poll | model `timer.rs`; app `timer_item/` | F7, F8, F23-F25 |
 | src/timer-face.vala (194), -row.vala (183), -setup.vala (136), -setup-dialog.vala (52), .ui | timers list, setup, dialog | app `timer_face/`, `timer_row/`, `timer_setup/`, `timer_setup_dialog/` | the setup only inside the dialog, which also names, colours and edits a timer (decision 0267) |
-| -- | the one overview: the rows' shape, deletion with Undo, the selection, the label colours, a stopwatch's dialog | app `overview.rs`, `selection/`, `colour.rs`, `stopwatch_setup_dialog/`; the kit's `empty_state/` and `colour.rs`; model `colour.rs` | new in the port (decision 0267, §9.8) |
+| -- | the one overview: the rows' shape, deletion with Undo, the selection, the label colours, a stopwatch's dialog | app `overview.rs`, `colour.rs`, `stopwatch_setup_dialog/`; the kit's `selection/`, `toast.rs` (`undoable`), `empty_state/` and `colour.rs`; model `colour.rs` | new in the port (decision 0267, §9.8) |
 | src/widgets.vala (151) | `ContentStore`, `AmPmToggleButton` | `gio::ListStore` directly; the toggle in `alarm_setup.ui` (a button over a stack, `setup.toggle-period`) | one user, no widget of its own |
 | data/ui/shortcuts-dialog.ui | `AdwShortcutsDialog` (libadwaita 1.8) | app `keys.rs` and the kit's dialog (R7.4) | F27 |
 | data/css/gnome-clocks.css (127) | stylesheet | app `data/style.css` | `.hidden` dropped with the automatic clock |
@@ -519,7 +519,12 @@ is decided. "#N" = <https://gitlab.gnome.org/GNOME/gnome-clocks/-/issues/N>,
 42. **D** Only alarms and world clocks were deleted from their rows, at
     once and for good. Every face deletes from its rows and by GNOME's
     selection mode, in one counted toast whose Undo brings back what it
-    deleted.
+    deleted. The selection -- each row's check, the count, Select All,
+    the items taken out and put back -- and the Undo toast are the kit's,
+    `atomos_desktop_kit::selection` and `toast::undoable`, for every app
+    whose list is a `GtkListBox` (archreview-r10 C-7); the Clocks give
+    them their words ("N Selected", "_Undo", "N alarms deleted"), and the
+    toast's title is text, never markup.
 43. **D** The faces' empty pages differed, and the timers' showed the
     setup. One empty state, the kit's; the quick start inside the add-timer
     dialog; "Add Alarm", "Add World Clock" without upstream's ellipsis,
@@ -591,7 +596,7 @@ The Clocks against the rulebook's §23 and against upstream's main
 | Search (R23.4) | the location dialog's search entry; the world clock list has none | the same | departure: type-to-search on the world clock list (design §2.4) waits for a later step |
 | Long work (R23.5) | none: no work of the Clocks outlasts a second | none | kept |
 | Dialogs (R23.8) | the location, alarm setup, timer setup and stopwatch dialogs, `AdwDialog`s; every deletion offers Undo in its toast | the same, deletions without Undo | fixed (decision 0267) |
-| States (R23.6) | every empty face the kit's empty state, its button opening the "+" button's dialog | a status page per face, the timers' setup | fixed (decision 0267) |
+| States (R23.6) | every empty face the kit's empty state, its button opening the "+" button's dialog; the location dialog's "Perform a Search" the kit's empty state without a button (the search entry above it is the action) and its "No Results Found" the kit's no-results state, in upstream's words | a status page per face, the timers' setup, two status pages in the location dialog | fixed (decision 0267) |
 | Preferences (R23.10) | none: the clock format is the desktop's | none | kept |
 | Help (R23.11) | the kit's `app.help`: the manual's page on the machine, offline | `help:gnome-clocks` in Yelp | fixed (§8) |
 | About (R23.12) | the kit's dialog: atomos and its developer, GNOME Clocks 51.0's developers as its about dialog lists them, its copyright and GPL-2.0-or-later, the port's GPL-3.0-or-later | upstream's own | fixed |

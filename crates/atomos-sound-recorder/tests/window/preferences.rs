@@ -15,7 +15,7 @@ use atomos_sound_recorder::settings::keys;
 use atomos_sound_recorder::window::Window;
 use atomos_sound_recorder_model::microphone::Unavailable;
 
-use super::recording::{finished, started};
+use super::recording::{finished, started, undo_clicked};
 use super::{
     DAY, Plugged, act, asked, descendants, file, fresh_settings, kept_tone, made, names, no_source,
     places, posted, provider, row, said, scratch, settled, silence, three, unreadable, until,
@@ -362,7 +362,7 @@ fn relocated() {
         ["Elsewhere"],
         "the same folder changes nothing"
     );
-    act(&window, "win.undo", Some(&0_u64.to_variant()));
+    undo_clicked(&window, "deleted");
     assert_eq!(names(&window), ["Elsewhere"], "undone where it was");
     assert!(file(&places, "Lecture").exists());
     preferences.close();

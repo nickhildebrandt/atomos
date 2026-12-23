@@ -15,6 +15,7 @@ use atomos_sound_recorder::row::Row;
 use atomos_sound_recorder::waveform::Waveform;
 use atomos_sound_recorder::window::Window;
 
+use super::recording::undo_clicked;
 use super::{
     DAY, act, chmod, file, made, names, part, places, row, said, scratch, settled, three, toasted,
     until, window,
@@ -50,12 +51,17 @@ pub(crate) fn rows_tests() -> Vec<Test> {
             "the_deletions_pending_are_carried_out_as_the_window_closes",
             closed_with_deletions,
         ),
+        Test::new(
+            "a_toast_gone_after_its_deletion_was_carried_out_deletes_nothing_again",
+            carried_out_once,
+        ),
         Test::new("a_recording_is_exported", exported),
     ]
 }
 
-/// Two deletions undone in the order they were made, not the reverse, put
-/// each recording back in its place by time, not at the index it left.
+/// Two deletions undone in the order they were made, not the reverse, each
+/// by its own toast's Undo, put each recording back in its place by time,
+/// not at the index it left.
 fn undone_in_turn() {
     let root = scratch("undone-in-turn-");
     let places = places(root.path());
@@ -64,8 +70,9 @@ fn undone_in_turn() {
     act(&row(&window, "Interview"), "recording.delete", None);
     act(&row(&window, "Recording 1"), "recording.delete", None);
     assert_eq!(names(&window), ["Lecture"]);
-    act(&window, "win.undo", Some(&0_u64.to_variant()));
-    act(&window, "win.undo", Some(&1_u64.to_variant()));
+    undo_clicked(&window, "\"Interview\" deleted");
+    assert_eq!(names(&window), ["Interview", "Lecture"]);
+    undo_clicked(&window, "\"Recording 1\" deleted");
     assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
     window.destroy();
 }
@@ -400,13 +407,9 @@ fn undone() {
     act(&row, "recording.delete", None);
     assert_eq!(names(&window), ["Interview", "Recording 1"]);
     assert!(window.player().recording().is_none(), "its playback stops");
-    toasted(&window, "\"Lecture\" deleted");
-    act(&window, "win.undo", Some(&0_u64.to_variant()));
+    undo_clicked(&window, "\"Lecture\" deleted");
     assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
     assert!(file(&places(root.path()), "Lecture").exists());
-    // An undo of a deletion that is not pending changes nothing.
-    act(&window, "win.undo", Some(&7_u64.to_variant()));
-    assert_eq!(names(&window).len(), 3);
     window.destroy();
 }
 
@@ -444,6 +447,65 @@ fn closed_with_deletions() {
     until("the files are deleted", || {
         std::fs::read_dir(places.recordings()).map_or(0, Iterator::count) == 0
     });
+}
+
+/// What the window's toasts say.
+fn toasts_say(window: &Window) -> Vec<String> {
+    super::descendants(window.toasts().upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .map(|label| label.label().to_string())
+        .collect()
+}
+
+/// A deletion's toast dismissed by its close button after the closing
+/// window carried the deletion out finds it done: the file is deleted
+/// once, and no failure to delete it again is said. Oracle: the deletions
+/// model, whose deletion is carried out or undone once; technique:
+/// state-transition testing over a deletion pending, carried out, and its
+/// toast gone after.
+fn carried_out_once() {
+    let root = scratch("carried-");
+    let places = places(root.path());
+    made(&places, "One", 5, DAY);
+    let window = window(&places);
+    act(&row(&window, "One"), "recording.delete", None);
+    toasted(&window, "\"One\" deleted");
+    // The toast's buttons, in libadwaita's toast widget: its Undo and its
+    // close button.
+    let undo = super::descendants(window.toasts().upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some("Undo"))
+        .unwrap_or_else(|| panic!("no Undo button"));
+    let toast = gtk::glib::Type::from_name("AdwToastWidget")
+        .and_then(|kind| undo.ancestor(kind))
+        .unwrap_or_else(|| panic!("the Undo button is in no toast widget"));
+    let buttons: Vec<gtk::Button> = super::descendants(&toast)
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .filter(|button| button != &undo)
+        .collect();
+    let [close] = buttons.as_slice() else {
+        panic!("the toast has {} buttons besides Undo", buttons.len());
+    };
+    window.close();
+    until("the file is deleted", || !file(&places, "One").exists());
+    // The toast goes after: its deletion is no longer pending.
+    close.emit_clicked();
+    until("the toast is gone", || {
+        toasts_say(&window)
+            .iter()
+            .all(|words| words != "\"One\" deleted")
+    });
+    settled();
+    let said = toasts_say(&window);
+    assert!(
+        said.iter()
+            .all(|words| !words.contains("could not be deleted")),
+        "{said:?}"
+    );
+    assert!(!file(&places, "One").exists());
 }
 
 /// Export copies the recording over what the person chose, with the

@@ -16,6 +16,7 @@
 	Main Menu	the primary menu's tooltip and accessible name as the HIG words it (the rulebook, R23.2); main's catalogues say "Open menu", 43.beta's have no "Main Menu"
 	Search	new in the port, step 4 of the desktop's unification (decision 0143): the search toggle (the rulebook, R23.4); upstream had no search
 	Search recordings	new in the port, step 4 of the desktop's unification (decision 0143): the search entry's placeholder
+	No Recordings	new in the port: the empty page's title in the owner's pattern of every empty state (the rulebook, R23.6; decision 0267), where upstream said "Add Recordings"
 	No Results Found	new in the port, step 4 of the desktop's unification (decision 0143): the search's status page, in the words of GNOME's apps
 	Try a different search	new in the port, step 4 of the desktop's unification (decision 0143): the search's status page, in the words of GNOME's apps
 	The name cannot be empty	new in the port: a name refused with its reason, where upstream only turned the entry red

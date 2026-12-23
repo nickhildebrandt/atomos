@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, picture, translations};
@@ -444,12 +445,38 @@ fn german() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
-/// A window whose last document closed says how to start one.
+/// A window whose last document closed says how to start one, in the
+/// kit's empty state in the owner's pattern (R23.6, decision 0267): the
+/// app's icon, "No Open Documents", upstream's hint and the button that
+/// makes a new document, as Ctrl+N does.
 fn empty() {
     let window = window();
     activate(&window, "win.close-current-page");
     until("the page closing", || window.pages().is_empty());
     assert!(window.visible_page().is_none());
+    let state = of_type::<EmptyState>(&window)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("the window has no empty state"));
+    assert!(state.is_drawable(), "the empty state is shown");
+    assert_eq!(
+        (
+            state.kind(),
+            state.icon_name(),
+            state.title(),
+            state.description(),
+            state.label(),
+            state.action_name()
+        ),
+        (
+            Kind::Empty,
+            "de.ts13.atomos.TextEditor-symbolic".to_owned(),
+            "No Open Documents".to_owned(),
+            "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)".to_owned(),
+            "_New Empty File".to_owned(),
+            Some("session.new-draft".to_owned())
+        )
+    );
     drawn_and_named(&window, "empty");
     activate(&window, "session.new-draft");
     assert_eq!(window.pages().len(), 1);

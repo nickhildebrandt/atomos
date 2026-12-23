@@ -143,6 +143,9 @@ msgstr "Ana Menü"
 msgid "Export"
 msgstr "Dışa Aktar"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

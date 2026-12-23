@@ -3,6 +3,7 @@
 //! The history pane's subclass: its search bar, its pages and its list.
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use gtk::prelude::*;
 
 use crate::history_entry::HistoryEntry;
@@ -33,6 +34,7 @@ impl ObjectSubclass for HistoryView {
 
     fn class_init(class: &mut Self::Class) {
         HistoryEntry::ensure_type();
+        EmptyState::ensure_type();
         class.bind_template();
     }
 

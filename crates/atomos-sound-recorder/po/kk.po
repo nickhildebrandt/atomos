@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "Жазбаларды қосу"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "Дыбыстарды жазып алу үшін <b>Жазып алу</b> батырмасын қолданыңыз"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

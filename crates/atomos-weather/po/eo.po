@@ -65,14 +65,11 @@ msgstr "Aktualigi"
 msgid "Main Menu"
 msgstr "Ĉefa menuo"
 
-msgid "Welcome to Weather!"
-msgstr "Bonvenon al Vetero!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Por komenci, elektu lokon."
-
-msgid "Search for a city or country"
-msgstr "Serĉi urbon aŭ landon"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -538,6 +535,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

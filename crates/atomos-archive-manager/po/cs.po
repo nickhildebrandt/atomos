@@ -155,8 +155,8 @@ msgstr "Není otevřen žádný archiv"
 msgid "Open an archive or create a new one."
 msgstr "Otevřete archiv nebo vytvořte nový."
 
-msgid "New Archive"
-msgstr "Nový archiv"
+msgid "_Open"
+msgstr "_Otevřít"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Rozbalit soubory"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Rozbalit…"
+msgid "_Extract"
+msgstr "_Rozbalit"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -662,6 +662,9 @@ msgstr "Došlo k chybě."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Přidat"
+
+msgid "New Archive"
+msgstr "Nový archiv"
 
 msgid "_Open the Archive"
 msgstr "_Otevřít archiv"

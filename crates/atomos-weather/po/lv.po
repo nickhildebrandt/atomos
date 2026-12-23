@@ -64,14 +64,11 @@ msgstr "Atsvaidzināt"
 msgid "Main Menu"
 msgstr "Galvenā izvēlne"
 
-msgid "Welcome to Weather!"
-msgstr "Laipni lūdzam “Laikapstākļu” lietotnē!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Lai sāktu, izvēlieties atrašanās vietu."
-
-msgid "Search for a city or country"
-msgstr "Meklēt pilsētu vai valsti"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -541,6 +538,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

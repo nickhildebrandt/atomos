@@ -339,7 +339,7 @@
                 <child type="top">
                   <!-- Upstream's trash banner: its button empties the trash. -->
                   <object class="AdwBanner" id="trash_banner">
-                    <property name="button-label" translatable="yes">_Empty Trash…</property>
+                    <property name="button-label" translatable="yes">_Empty Trash</property>
                     <property name="action-name">win.empty-trash</property>
                   </object>
                 </child>
@@ -593,7 +593,10 @@
                       <object class="AdwViewStackPage">
                         <property name="name">empty</property>
                         <property name="child">
-                          <object class="AdwStatusPage" id="empty_page">
+                          <!-- Its kind, icon, title and hint are the place's, set in -->
+                          <!-- code (`Window::emptiness`); Files adds nothing from it: -->
+                          <!-- no button. -->
+                          <object class="AtomosKitEmptyState" id="empty_page">
                             <property name="icon-name">folder-symbolic</property>
                           </object>
                         </property>
@@ -603,14 +606,8 @@
                       <object class="AdwViewStackPage">
                         <property name="name">loading</property>
                         <property name="child">
-                          <object class="AdwStatusPage" id="loading_page">
-                            <property name="child">
-                              <object class="AdwSpinner">
-                                <property name="width-request">32</property>
-                                <property name="height-request">32</property>
-                              </object>
-                            </property>
-                          </object>
+                          <!-- Follows the read's operation (`Window::loaded`). -->
+                          <object class="AtomosKitEmptyState" id="loading_page"/>
                         </property>
                       </object>
                     </child>

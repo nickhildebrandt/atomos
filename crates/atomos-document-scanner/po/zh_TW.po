@@ -143,6 +143,9 @@ msgstr "主選單"
 msgid "Export"
 msgstr "匯出"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

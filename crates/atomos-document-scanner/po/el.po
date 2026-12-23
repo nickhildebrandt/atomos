@@ -143,6 +143,9 @@ msgstr "Κυρίως μενού"
 msgid "Export"
 msgstr "Εξαγωγή"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

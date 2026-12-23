@@ -42,7 +42,6 @@ pub mod places;
 pub mod provider;
 pub mod resources;
 pub mod ringing_panel;
-pub mod selection;
 pub mod settings;
 pub mod sound_chooser;
 pub mod sound_item;

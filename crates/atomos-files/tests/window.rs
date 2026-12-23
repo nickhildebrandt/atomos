@@ -20,6 +20,7 @@ use std::process::ExitCode;
 use std::time::{Instant, SystemTime};
 
 use adw::prelude::*;
+use atomos_desktop_kit::application::Application;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_files::application::Machine;
@@ -144,6 +145,13 @@ fn registered() -> adw::Application {
     application
 }
 
+/// Files, registered, as the kit made it: what its window is made of.
+fn made() -> Application {
+    registered()
+        .downcast::<Application>()
+        .unwrap_or_else(|_| panic!("Files's application is the kit's"))
+}
+
 /// The tests' undo history, emptied.
 fn history() -> History {
     let history = HISTORY.with(Clone::clone);
@@ -166,7 +174,7 @@ fn fresh_settings() -> gio::Settings {
 /// A window of Files at `place`, presented and drawn, its settings fresh;
 /// `prepared` changes them first.
 fn window_at(place: Location, prepared: impl FnOnce(&gio::Settings)) -> Window {
-    let application = registered();
+    let application = made();
     let settings = fresh_settings();
     prepared(&settings);
     let window = Window::new(&application, &settings, &history(), &machine(), place);

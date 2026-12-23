@@ -3,7 +3,8 @@
 <!-- A page of the Settings (decision 0217): GNOME Settings' panel shape (shell/cc-panel.blp -->
 <!-- and each panel's AdwToolbarView with its header bar and AdwPreferencesPage), drawn of -->
 <!-- the model's view -- its groups of rows in the preferences page, or its status in the -->
-<!-- status page where it has nothing else to show. The page code fills both. -->
+<!-- kit's empty state, of the kind failed, where it has nothing else to show (the -->
+<!-- rulebook, R23.6). The page code fills both. -->
 <interface domain="atomos-system-settings">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosSystemSettingsPage" parent="AdwNavigationPage">
@@ -26,7 +27,9 @@
               <object class="AdwViewStackPage">
                 <property name="name">status</property>
                 <property name="child">
-                  <object class="AdwStatusPage" id="status"/>
+                  <object class="AtomosKitEmptyState" id="status">
+                    <property name="kind">failed</property>
+                  </object>
                 </property>
               </object>
             </child>

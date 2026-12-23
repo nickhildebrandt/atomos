@@ -143,6 +143,9 @@ msgstr "Ĉefa menuo"
 msgid "Export"
 msgstr "Elporti"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

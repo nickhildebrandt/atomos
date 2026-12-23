@@ -8,6 +8,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::location::{PathBar, ViewOptions};
 use atomos_desktop_kit::operations::Indicator;
 use atomos_desktop_kit::sidebar::Sidebar;
@@ -123,6 +124,7 @@ impl ObjectSubclass for Window {
 
     fn class_init(class: &mut Self::Class) {
         Item::ensure_type();
+        EmptyState::ensure_type();
         Indicator::ensure_type();
         PathBar::ensure_type();
         Sidebar::ensure_type();

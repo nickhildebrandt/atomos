@@ -709,7 +709,8 @@ fn app_window(
     program: &'static Program,
     content: &gtk::Widget,
 ) -> (adw::Application, adw::ApplicationWindow) {
-    let application = program::application(program, gtk::gio::ApplicationFlags::NON_UNIQUE);
+    let application: adw::Application =
+        program::application(program, gtk::gio::ApplicationFlags::NON_UNIQUE).upcast();
     application
         .register(gtk::gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

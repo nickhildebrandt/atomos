@@ -26,11 +26,11 @@ use atomos_clocks_interface::interface::Call;
 use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{self, State, Timer};
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::selection::{self, Selection};
 use atomos_journal::Priority;
 
 use crate::alarm_service::AlarmService;
 use crate::clock::Clock;
-use crate::selection::Selection;
 use crate::timer_item::TimerItem;
 use crate::timer_row::TimerRow;
 use crate::timer_setup_dialog::TimerSetupDialog;
@@ -253,7 +253,7 @@ impl TimerFace {
 
     /// Deletes the timers selected.
     pub fn delete_selected(&self) {
-        drop(self.delete(&overview::selected(self.timers_store())));
+        drop(self.delete(&selection::selected(self.timers_store())));
     }
 
     /// Whether it selects, and how many of its items are selected.

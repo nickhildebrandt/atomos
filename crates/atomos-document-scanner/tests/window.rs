@@ -18,6 +18,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_desktop_kit::application::Application;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::session::Services;
 use atomos_document_scanner::application;
@@ -167,6 +168,14 @@ pub(crate) fn documents() -> PathBuf {
     DOCUMENTS.get_or_init(documents_named).clone()
 }
 
+/// The Document Scanner, registered, as the kit made it: what its window
+/// is made of.
+pub(crate) fn made() -> Application {
+    registered()
+        .downcast::<Application>()
+        .unwrap_or_else(|_| panic!("the Document Scanner's application is the kit's"))
+}
+
 /// The settings, reset to their defaults.
 pub(crate) fn fresh_settings() -> gio::Settings {
     let settings = gio::Settings::new(SCHEMA);
@@ -187,7 +196,7 @@ pub(crate) fn opened(service: &ScanService) -> Window {
 /// A window of `settings` scanning through `service`, shown, once it waits
 /// for nothing.
 pub(crate) fn opened_with(service: &ScanService, settings: &gio::Settings) -> Window {
-    let window = Window::new(&registered(), settings, Scanning::at(service.socket()));
+    let window = Window::new(&made(), settings, Scanning::at(service.socket()));
     window.present();
     idle(&window);
     window

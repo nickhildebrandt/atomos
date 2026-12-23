@@ -233,7 +233,7 @@ impl Keyboard {
 }
 
 /// The program of the app `widget` is shown in: its window's
-/// application's, where the kit made it ([`application`]); nothing for a
+/// application's, where the kit made it ([`application()`]); nothing for a
 /// widget in no window yet, or in another's.
 #[must_use]
 pub fn of(widget: &impl IsA<gtk::Widget>) -> Option<&'static Program> {
@@ -260,7 +260,7 @@ impl Program {
     /// rulebook, R7.1 and R23.9): quit, close the window or tab, show the
     /// shortcuts, open the manual where it has a key, and show the
     /// preferences where the app has any. The application sets them after
-    /// its table ([`application`]); its table lists them, which the test
+    /// its table ([`application()`]); its table lists them, which the test
     /// kit's key check holds it to.
     #[must_use]
     pub fn common_keys(&self) -> Vec<(&'static str, &'static str)> {
@@ -278,10 +278,12 @@ impl Program {
 /// the keys of its table, the standard group of its primary menu added to
 /// every window it opens before the window is first drawn, and its
 /// stylesheet put on the display when it starts. The program's window is
-/// its own to make, in `activate`.
+/// its own to make, in `activate`, given the application's
+/// [`operations`](Application::operations) where it loads or writes.
 #[must_use]
-pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> adw::Application {
-    let application: adw::Application = Application::new(program, flags).upcast();
+pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> Application {
+    let made = Application::new(program, flags);
+    let application: adw::Application = made.clone().upcast();
     let quit = gio::ActionEntry::builder("quit")
         .activate(|application: &adw::Application, _, _| quit(application))
         .build();
@@ -337,7 +339,7 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
         operations::closing::unshown(application.upcast_ref());
     });
     application.connect_startup(move |_| styled(program));
-    application
+    made
 }
 
 /// Quits as the HIG asks of `app.quit`: every window is closed through its

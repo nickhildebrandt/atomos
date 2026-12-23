@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "Lisää nauhoitteita"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "Napsauta <b>Nauhoita</b> tallentaaksesi ääntä"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

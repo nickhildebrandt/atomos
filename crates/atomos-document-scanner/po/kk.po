@@ -143,6 +143,9 @@ msgstr "Басты мәзір"
 msgid "Export"
 msgstr "Экспорттау"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

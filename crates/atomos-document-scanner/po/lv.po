@@ -143,6 +143,9 @@ msgstr "Galvenā izvēlne"
 msgid "Export"
 msgstr "Eksportēt"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

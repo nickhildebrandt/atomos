@@ -55,7 +55,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -73,8 +73,8 @@ msgstr "Skjal endurheimt"
 msgid "Unsaved document has been restored."
 msgstr "Óvistað skjal hefur verið endurheimt."
 
-msgid "Save _As…"
-msgstr "Vist_a sem..."
+msgid "Save _As"
+msgstr "Vist_a sem"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "Breytingar á drögum endurheimt"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Óvistaðar breytingar á skjalinu hafa verið endurheimtar."
 
-msgid "_Discard…"
-msgstr "_Henda…"
+msgid "_Discard"
+msgstr "_Henda"
 
-msgid "_Save…"
-msgstr "_Vista…"
+msgid "_Save"
+msgstr "_Vista"
 
 msgid "Loading"
 msgstr ""
@@ -243,7 +243,7 @@ msgstr ""
 msgid "Clear Entry"
 msgstr ""
 
-msgid "Open a Document"
+msgid "No Open Documents"
 msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "_Nýr gluggi"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Vista"
+msgid "Save _As…"
+msgstr "Vist_a sem..."
 
 msgid "_Discard Changes…"
 msgstr ""
@@ -586,9 +586,6 @@ msgstr "_Hætta við"
 
 msgid "_Clear All"
 msgstr ""
-
-msgid "_Discard"
-msgstr "_Henda"
 
 msgid "_Discard All"
 msgstr "_Henda öllu"

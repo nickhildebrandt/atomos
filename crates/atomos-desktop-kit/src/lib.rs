@@ -49,7 +49,11 @@
 //!   new data faded in, what goes faded out, a thing moved, a state
 //!   pulsed, a header flashed -- at one duration, on `atomos_motion`'s two
 //!   curves;
-//! - [`toast`]: a toast in the window's own overlay;
+//! - [`selection`]: a list's selection, GNOME's selection mode -- each
+//!   row's check, the count the header shows, Select All, and the items
+//!   selected taken out and put back by Undo;
+//! - [`toast`]: a toast in the window's own overlay, and the Undo toast of
+//!   what was deleted at once;
 //! - [`journal`]: a line for the journal, as every atomos program says one.
 //!
 //! What they carry out is the rulebook's §23, "Interaction patterns".
@@ -67,6 +71,7 @@
 
 pub mod about;
 pub mod accessible;
+pub mod application;
 pub mod colour;
 pub mod empty_state;
 pub mod help;
@@ -80,6 +85,7 @@ pub mod motion;
 pub mod numbers;
 pub mod operations;
 pub mod program;
+pub mod selection;
 pub mod settings;
 pub mod shortcuts;
 pub mod sidebar;
@@ -87,5 +93,4 @@ pub mod toast;
 pub mod translation;
 pub mod window_state;
 
-mod application;
 mod widgets;

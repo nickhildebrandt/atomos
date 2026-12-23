@@ -60,7 +60,8 @@
                   <object class="AdwViewStackPage">
                     <property name="name">refused</property>
                     <property name="child">
-                      <object class="AdwStatusPage">
+                      <object class="AtomosKitEmptyState" id="refused_page">
+                        <property name="kind">failed</property>
                         <property name="icon-name">camera-disabled-symbolic</property>
                         <property name="title" translatable="yes">Missing Camera Permission</property>
                         <property name="description" translatable="yes">Allow camera usage in Settings</property>
@@ -72,7 +73,8 @@
                   <object class="AdwViewStackPage">
                     <property name="name">absent</property>
                     <property name="child">
-                      <object class="AdwStatusPage">
+                      <object class="AtomosKitEmptyState" id="absent_page">
+                        <property name="kind">failed</property>
                         <property name="icon-name">camera-disabled-symbolic</property>
                         <property name="title" translatable="yes">No Camera Found</property>
                         <property name="description" translatable="yes">Connect a camera device</property>
@@ -84,7 +86,8 @@
                   <object class="AdwViewStackPage">
                     <property name="name">failed</property>
                     <property name="child">
-                      <object class="AdwStatusPage" id="failed_page">
+                      <object class="AtomosKitEmptyState" id="failed_page">
+                        <property name="kind">failed</property>
                         <property name="icon-name">camera-disabled-symbolic</property>
                         <property name="title" translatable="yes">Could not play camera stream</property>
                       </object>

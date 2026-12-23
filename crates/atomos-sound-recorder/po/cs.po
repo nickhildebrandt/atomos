@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "Přidání nahrávky"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "Použijte tlačítko <b>Nahrát</b> k vytvoření zvukové nahrávky"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

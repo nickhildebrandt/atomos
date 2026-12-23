@@ -55,13 +55,14 @@
               <object class="AdwViewStackPage">
                 <property name="name">empty</property>
                 <property name="child">
-                  <object class="AdwStatusPage">
+                  <!-- The kit's empty state (the rulebook, R23.6), without a
+                       button: a person adds nothing to the history, solving
+                       does. -->
+                  <object class="AtomosKitEmptyState" id="empty_state">
                     <property name="icon-name">document-open-recent-symbolic</property>
                     <property name="title" translatable="yes">No History</property>
                     <property name="description" translatable="yes">Solved calculations appear here</property>
-                    <style>
-                      <class name="compact"/>
-                    </style>
+                    <property name="compact">true</property>
                   </object>
                 </property>
               </object>
@@ -70,12 +71,10 @@
               <object class="AdwViewStackPage">
                 <property name="name">no-results</property>
                 <property name="child">
-                  <object class="AdwStatusPage">
-                    <property name="icon-name">edit-find-symbolic</property>
+                  <object class="AtomosKitEmptyState" id="no_results">
+                    <property name="kind">no-results</property>
                     <property name="title" translatable="yes">No Results</property>
-                    <style>
-                      <class name="compact"/>
-                    </style>
+                    <property name="compact">true</property>
                   </object>
                 </property>
               </object>

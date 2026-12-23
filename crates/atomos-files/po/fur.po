@@ -118,8 +118,8 @@ msgstr "Viodude a liste"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Disvuede scovacere…"
+msgid "_Empty Trash"
+msgstr "_Disvuede scovacere"
 
 msgid "Content View"
 msgstr "Viodude Contignût"
@@ -321,6 +321,9 @@ msgstr "Daûr a cjamâ…"
 
 msgid "Searching…"
 msgstr "Daûr a cirî…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

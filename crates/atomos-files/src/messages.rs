@@ -85,6 +85,8 @@ pub const NO_RECENT: Message = Message::new("No Recent Files");
 pub const LOADING: Message = Message::new("Loading…");
 /// A search running, past a second.
 pub const SEARCHING: Message = Message::new("Searching…");
+/// The button of a place whose read was cancelled, which reads it again.
+pub const RELOAD: Message = Message::new("_Reload");
 
 /// One file put in the trash, its toast.
 pub const MOVED_TO_TRASH: Message = Message::new("“%s” moved to trash");
@@ -282,6 +284,7 @@ fn states() -> Vec<Message> {
         NO_RECENT,
         LOADING,
         SEARCHING,
+        RELOAD,
     ]
 }
 

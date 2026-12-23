@@ -155,8 +155,8 @@ msgstr "कोई पुरालेख नहीं खोला गया"
 msgid "Open an archive or create a new one."
 msgstr "एक पुरालेख खोलें या नया पुरालेख बनाएं।"
 
-msgid "New Archive"
-msgstr "नया पुरालेख"
+msgid "_Open"
+msgstr "खोलें (_O)"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "फाइलें निष्कर्षित करें"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "निष्कर्षित करें (_E)…"
+msgid "_Extract"
+msgstr "निष्कर्षित करें (_E)"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -654,6 +654,9 @@ msgstr "एक त्रुटि हुई।"
 msgctxt "Window title"
 msgid "Add"
 msgstr "जोड़ें"
+
+msgid "New Archive"
+msgstr "नया पुरालेख"
 
 msgid "_Open the Archive"
 msgstr "पुरालेख खोलें (_O)"

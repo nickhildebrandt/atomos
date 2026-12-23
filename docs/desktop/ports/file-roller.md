@@ -129,9 +129,10 @@ stack of two pages, laid out as the desktop's apps of locations are
 
 - **with no archive**, a page of its own: a header bar with the primary
   menu and, inside it, an operations indicator in its header placement
-  (opening an archive is this page's work), over `AdwStatusPage` "No
-  Archive Opened", "Open an archive or create a new one.", with Open
-  (suggested) and New Archive side by side;
+  (opening an archive is this page's work), over the kit's empty state
+  (R23.6, decision 0267) "No Archive Opened", "Open an archive or create a
+  new one.", with its one button, Open (`app.open`); a new archive is the
+  primary menu's New Archive… and Ctrl+N;
 - **with an archive**, an `AdwOverlaySplitView`:
   - its sidebar the kit's (K9, `AdwSidebar`'s shape, R2.3): the archive
     itself, then the folders at its top under "Folders" -- the hidden ones
@@ -144,7 +145,7 @@ stack of two pages, laid out as the desktop's apps of locations are
     placement at its bottom; shown by default (`view-sidebar`, Q-542),
     toggled by `win.view-sidebar` (F9);
   - its content header: at the start the sidebar's toggle, Back, Forward,
-    **Extract…** (`win.extract-all-by-default`: every entry chosen at
+    **Extract** (`win.extract-all-by-default`: every entry chosen at
     first, the selection offered; labelled, with `folder-download-symbolic`
     for upstream's own `archive-extract-symbolic`, D12) and **Add Files**
     (`list-add-symbolic`, a menu of "Add _Files…" `win.add-files` and "Add
@@ -388,6 +389,11 @@ Upstream has no other tests. The port adds:
 - Messages that go with what is dropped -- every archiver program's output,
   passwords, volumes, the D-Bus service, the package installer, update after
   editing, the add dialog's options -- are not in the template.
+- A button label whose upstream message ends in an ellipsis drops it
+  (R23.6): the port's message, "_Extract" (context `Action`) and the empty
+  state's "_Open", takes upstream's translation of "_Extract…" and
+  "_Open…" without the ellipsis, through `atomos_gettext`'s transform, as
+  the translations test merges a catalogue.
 - Completeness per language, `po/LINGUAS` and `po/untranslated.tsv` are
   the translations test's to hold. At the port: 106 catalogues, 42 of them
   complete but for the port's new messages and so in `po/LINGUAS`, German
@@ -666,15 +672,15 @@ with one (`tests/window/interaction.rs`), and the window is drawn at
 
 | Topic | Now | Against §23 |
 |---|---|---|
-| Header bar | with an archive, the content's header: start, the sidebar's toggle, Back, Forward, **Extract…** (labelled, with its icon) and Add Files (a menu button); centre, the kit's path bar, its root crumb the archive's name; end, from the outside in, the primary menu and the operations indicator (both only while the sidebar is hidden), then the View Options. The sidebar's own header holds the primary menu, its bottom the indicator. With no archive, a header of the empty page's own with the primary menu and an indicator. File Roller's second row -- back, forward, up, home and the "_Location:" entry -- is gone: Back and Forward in the header, up and home as keys (Alt+Up, Alt+Home), the entry the path bar's (D18 overruled) | kept (R23.1); the labelled Extract is the app's single defining action, which R23.1 allows. Up and home have no button, as Files has none |
+| Header bar | with an archive, the content's header: start, the sidebar's toggle, Back, Forward, **Extract** (labelled, with its icon) and Add Files (a menu button); centre, the kit's path bar, its root crumb the archive's name; end, from the outside in, the primary menu and the operations indicator (both only while the sidebar is hidden), then the View Options. The sidebar's own header holds the primary menu, its bottom the indicator. With no archive, a header of the empty page's own with the primary menu and an indicator. File Roller's second row -- back, forward, up, home and the "_Location:" entry -- is gone: Back and Forward in the header, up and home as keys (Alt+Up, Alt+Home), the entry the path bar's (D18 overruled) | kept (R23.1); the labelled Extract is the app's single defining action, which R23.1 allows. Up and home have no button, as Files has none. **Departure** from upstream's words (R5.4): the button is "_Extract", not "_Extract…" -- the owner's rule of 2026-12-21, no button label ends in an ellipsis (R23.6, decision 0267); its translations are upstream's without the ellipsis, derived by `atomos_gettext`'s ellipsis transform |
 | Sidebar | the kit's K9 sidebar: the archive, then the folders at its top under "Folders", the hidden ones filtered out while hidden files are not shown, the folder shown selected; in an `AdwOverlaySplitView`; shown by default (Q-542); collapsed, hidden and in its page mode below 600sp, shown over the list from its toggle or F9 and giving way once a folder is chosen | kept (R2.3, R23.1, R23.7; `sidebar::violations` empty, its page-mode check holding the collapsed sidebar). Upstream's folder tree is given up for `AdwSidebar`'s sections, as GNOME Files' places are sections: deeper folders are reached through the list and the path bar |
 | Primary menu | New Archive…, Open… · Save As…, Test Integrity, Properties · the kit's Keyboard Shortcuts, Help, About Archive Manager: three groups, eight items, every item with an access key, no Quit or Close, no setting; the same menu in each of the window's three primary buttons, one shown at a time | kept (R23.2; `menu::violations` empty). The view items went to the View Options. **Departure** from the design's §5.4: no New Window -- one archive a window, Ctrl+N is New Archive, and Open and New Archive make a window of their own where the window shows an archive -- and no Undo group, which waits for undo of member changes (M12.26) |
 | Keys | one table (`src/keys.rs`) of the kit's type, the kit's common keys in it with the kit's keys (Ctrl+Q, Ctrl+W, Ctrl+?, F1) and F10; Ctrl+N a new archive, Ctrl+O, Ctrl+E, Ctrl+plus, Shift+Ctrl+S, Alt+Return Properties, F2, F9 the sidebar, Ctrl+1 and Ctrl+2 the list's mode, Ctrl+H hidden files, Ctrl+R, Ctrl+L the location, Alt+Left/Right/Up/Home, Ctrl+F the search, Ctrl+A, Shift+Ctrl+A; Delete written out. Escape is the path bar's; the progress bar's Escape went with it | kept: `keys::violations` and `location::violations` are empty |
 | Breakpoints | `max-width: 720sp`, Size, Type, Modified and, where files of many folders are listed, Location fold into a line under each name; `600sp`, the sidebar collapses and hides, Back and Forward go; `400sp`, Extract is its icon alone, Add and the sidebar's toggle go, their keys and Show Sidebar staying. 360 x 294 is the smallest size, and nothing is drawn beyond it | kept (R23.7; `layout::fits` empty). The design's §2.7 gave the app 600sp and 400sp; the columns fold at the two-column width, where content set side by side -- the sidebar beside a list of five columns -- reflows into one, so that no column is cut before the sidebar collapses |
-| Search | the path bar's: Ctrl+F, or typing in the list, turns it into a search entry of the folder shown and below it (the whole archive in the all-files view), each result with its location; Ctrl+L the location entry; Escape returns the crumbs | kept (R23.4). **Departure**: a search that finds nothing shows an empty list, not R23.6's "No Results" status page |
+| Search | the path bar's: Ctrl+F, or typing in the list, turns it into a search entry of the folder shown and below it (the whole archive in the all-files view), each result with its location; Ctrl+L the location entry; Escape returns the crumbs; a search that finds nothing shows the kit's empty state of kind no-results, "No Results Found", "Try a different search." | kept (R23.4, R23.6) |
 | View options | the kit's View Options: Sort by Name, Size, Type or Modification Date, Reversed Order · View All Files, View as a Folder · Show Hidden Files, Show Sidebar; each a stateful action, the sort written when it changes | kept (R23.4). A name starting with a dot below the folder shown is hidden unless Show Hidden Files is on, as in Files; a folder entered is shown whatever its name |
 | Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel; nothing raises the window (F30). Closing a window stops its view's work and lets writes run on, the application held, their end said by the kit's notification; closing the last window while writes run asks Keep Running, Cancel Operations or Back (M12.39), and the writes hold the session's end and sleep off at logind (R23.15). Results are toasts with one action, "Show the Files" and "Open the Archive", where upstream showed dialogs | kept (R23.5, decision 0140; `operations::violations` empty). Not built: a thin `.osd` bar in the view beside the indicator, which R23.5 allows and does not require |
-| Empty state | `AdwStatusPage` "No Archive Opened", "Open an archive or create a new one.", Open (suggested) and New Archive | kept (R23.6); its icon is the app's own, the first empty state's illustration the HIG allows |
+| Empty state | the window's empty and no-results views are the kit's empty state (`atomos_desktop_kit::empty_state`). With no archive: kind empty, the app's symbolic icon, "No Archive Opened", "Open an archive or create a new one.", and one button, "_Open" (`app.open`); a search without results: kind no-results (above) | kept (rulebook R23.6, decision 0267). The empty state has one button by the kit's shape: upstream's New Archive beside Open is gone from the page and stays the primary menu's New Archive… and Ctrl+N. **Departure** from upstream's words (R5.4): the button is "_Open", where the page's Open had no access key and the menu's "_Open…" ends in an ellipsis -- the owner's rule of 2026-12-21, no button label ends in an ellipsis; its translations are the menu's "_Open…" without it, derived by `atomos_gettext`'s ellipsis transform |
 | Help | F1 and the menu's Help open `desktop/archive-manager` of the manual installed on the machine; "The manual is not installed" where it is not | fixed: the port opened an online address before |
 | About | the kit's dialog: File Roller 44.8's developer and documenters as its about dialog lists them (`src/fr-application-menu.c`), its GPL-2.0-or-later beside the port's GPL-3.0-or-later, and the libraries the program links beyond the toolkit: liblzma (`liblzma5`), zlib (`zlib1g`), libbz2 (`libbz2-1.0`), libzstd (`libzstd1`) | kept (R23.12) |
 | Preferences | none | kept: the Archive Manager has no setting a person changes across sessions (R23.10); the compression level stays a hidden key until D15 is decided |

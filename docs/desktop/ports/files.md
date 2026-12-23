@@ -204,19 +204,30 @@ locations are (R23.1, R23.4, R23.5):
   Ctrl+L turns the
   path bar into the location entry, and `/` and `~` open it holding `/` and
   `~/`; Escape returns the crumbs;
-- **empty and failed places** (R23.6) are a status page in the view:
-  "Folder is Empty", "Trash is Empty", "No Starred Files", "No Recent
-  Files", "No Results Found", and for a place that could not be read
-  "Unable to access “%s”" with upstream's "Unable to find the requested
-  file. Please check the spelling and try again." under it (F18). A read
-  that runs past a second shows "Loading…" or "Searching…" (R22.11);
+- **empty and failed places** (R23.6) are the kit's empty state in the
+  view (decision 0267): "Folder is Empty", "Trash is Empty", "No Starred
+  Files", "No Recent Files", each with its place's icon; "No Results
+  Found" as a search without results; and for a place that could not be
+  read, as a failure, "Unable to access “%s”" with upstream's "Unable to
+  find the requested file. Please check the spelling and try again."
+  under it (F18). None has a button: upstream's pages have none, and
+  Files adds nothing from an empty place's page. Every read and search is
+  an operation for the view (`Scope::View`, R23.5), titled "Loading…" or
+  "Searching…": past a second the view shows the kit's loading state
+  following it, which the operations indicator lists too (R22.11); it
+  ends as the read ends or fails, and as cancelled where the next read
+  takes its place, its Cancel stops it, or the window goes. A read or a
+  search the person cancels shows "Cancelled" with "_Reload", never "No
+  Results Found" or a list cut short as if it were whole;
 - **long work** is the kit's: every copy, move, trash, restore, rename,
   new folder, undo and redo runs as an `Operation` of the application,
   shown in the indicator after a second with its progress and Cancel, and
   runs on when its window closes, the application held (decision 0140);
 - **results** are toasts in the overlay, a newer one replacing the one
-  shown: "“%s” moved to trash" or "%d file(s) moved to trash" with "Undo"
-  (`win.undo`), "“%s” unstarred" or "%d file(s) unstarred" in Starred, and
+  shown: "“%s” moved to trash" or "%d file(s) moved to trash" with "Undo",
+  the kit's Undo toast (`toast::undoable`, R23.17), whose Undo takes back
+  the last change as `win.undo` (Ctrl+Z) does, and after Ctrl+Z took the
+  trash back, nothing more; "“%s” unstarred" or "%d file(s) unstarred" in Starred, and
   every failure as "%s: %s" -- what failed and why.
 
 Context menus, on a secondary click, Shift+F10 or the Menu key: on a
@@ -296,8 +307,12 @@ quick preview (space), and the mouse's back and forward buttons.
   "_Delete"): asked before Delete Permanently in the trash and before an
   undo of a copy, which deletes the copies.
 - **Empty Trash?** ("All items in the Trash will be permanently deleted",
-  "Empty _Trash"): asked by the trash's banner button, "_Empty Trash…",
+  "Empty _Trash"): asked by the trash's banner button, "_Empty Trash",
   and by the trash's background menu item, "Empty _Trash…".
+  **Departure** from upstream (R5.4): the banner's button has no ellipsis
+  (the owner's rule of 2026-12-21: no button label ends in an ellipsis);
+  its translations are upstream's, derived by atomos-gettext's ellipsis
+  transform.
 - Everything else is a toast (§3.1); upstream's conflict dialog and its
   load failure dialog are not in this slice (D8, F18).
 
@@ -761,7 +776,7 @@ are the window tests' to hold.
 | Search | the path bar's: Ctrl+F or typing in a view; Escape returns the crumbs; a banner where the search was cut short; "No Results Found" where it found nothing | kept (R23.4, R23.6) |
 | View options | the kit's View Options: upstream's six sorts and Show Hidden Files; the view button beside them, upstream's split button's own half | kept (R23.4). Zoom, Visible Columns and Captions wait for their slice |
 | Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel, running on when its window closes; trash said in a toast with Undo | kept (R23.5, decision 0140). Not built: upstream's "Open Folder" toast after a copy or move |
-| Empty state | a status page per place: folder, trash, Starred, Recent, search, and a place that could not be read | kept (R23.6) |
+| Empty state | the kit's empty state per place: folder, trash, Starred, Recent (empty), search (no results), and a place that could not be read (failed); none with a button. A read or search past a second is the kit's loading state, following its operation, which the indicator lists | kept (R23.6, decision 0267; R23.5). **Departure** (R5.4): the trash banner's "_Empty Trash" has no ellipsis, its translations derived by atomos-gettext's ellipsis transform |
 | Help | F1 and the menu's Help open `desktop/files` of the manual installed on the machine | kept (R23.11) |
 | About | the kit's dialog: GNOME Files 52.alpha, "© 1999–2026 The Files Authors", The GNOME Project as its developers, as its about dialog lists them (`src/nautilus-window.c:1680-1720`), GPL-3.0-or-later; no library of its own beside the desktop's, its thumbnailer's decoders compiled in (decision 0235) | kept (R23.12) |
 | Preferences | none in this slice | kept (R23.10) |

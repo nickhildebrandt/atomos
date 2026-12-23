@@ -13,6 +13,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_camera_model::capture::State;
 use atomos_camera_model::path::Unit;
+use atomos_desktop_kit::empty_state::EmptyState;
 
 use crate::devices::{Devices, Listed};
 use crate::pipeline::Pipeline;
@@ -32,9 +33,10 @@ pub struct Window {
     /// The pages: `asking`, `refused`, `absent`, `failed` and `camera`.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
-    /// The failure's page, whose description says why.
+    /// The failure's page, the kit's state of a view that cannot be shown,
+    /// whose description says why.
     #[template_child]
-    pub(super) failed_page: TemplateChild<adw::StatusPage>,
+    pub(super) failed_page: TemplateChild<EmptyState>,
     /// The viewfinder.
     #[template_child]
     pub(super) viewfinder: TemplateChild<gtk::Picture>,
@@ -106,6 +108,7 @@ impl ObjectSubclass for Window {
     type ParentType = adw::ApplicationWindow;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
         class.install_action("win.shutter", None, |window, _, _| window.shutter());
         class.install_action("win.switch-camera", None, |window, _, _| {

@@ -64,14 +64,11 @@ msgstr "Làm mới"
 msgid "Main Menu"
 msgstr "Menu chính"
 
-msgid "Welcome to Weather!"
-msgstr "Chào mừng bạn đến với Thời tiết!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Để bắt đầu, hãy chọn vị trí."
-
-msgid "Search for a city or country"
-msgstr "Tìm kiếm thành phố hoặc quốc gia"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -523,6 +520,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

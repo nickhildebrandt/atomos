@@ -155,8 +155,8 @@ msgstr "ไม่ได้เปิดไฟล์จัดเก็บใด"
 msgid "Open an archive or create a new one."
 msgstr "เปิดไฟล์จัดเก็บหรือสร้างไฟล์จัดเก็บใหม่"
 
-msgid "New Archive"
-msgstr "ไฟล์จัดเก็บใหม่"
+msgid "_Open"
+msgstr "_เปิด"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "แตกไฟล์"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "แ_ตกออก…"
+msgid "_Extract"
+msgstr "แ_ตกออก"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -650,6 +650,9 @@ msgstr "เกิดข้อผิดพลาด"
 msgctxt "Window title"
 msgid "Add"
 msgstr "เพิ่ม"
+
+msgid "New Archive"
+msgstr "ไฟล์จัดเก็บใหม่"
 
 msgid "_Open the Archive"
 msgstr "_เปิดไฟล์จัดเก็บ"

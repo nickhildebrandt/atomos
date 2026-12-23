@@ -160,7 +160,7 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
+msgid "_Open"
 msgstr ""
 
 msgid "Show Sidebar"
@@ -176,7 +176,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -670,6 +670,9 @@ msgstr ""
 
 msgctxt "Window title"
 msgid "Add"
+msgstr ""
+
+msgid "New Archive"
 msgstr ""
 
 msgid "_Open the Archive"

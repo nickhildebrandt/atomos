@@ -155,8 +155,8 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "Tasglann ùr"
+msgid "_Open"
+msgstr "F_osgail"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,7 +171,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -661,6 +661,9 @@ msgstr "Thachair mearachd."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "Tasglann ùr"
 
 msgid "_Open the Archive"
 msgstr "F_osgail an tasglann"

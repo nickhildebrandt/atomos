@@ -155,8 +155,8 @@ msgstr "אין אף ארכיון פתוח"
 msgid "Open an archive or create a new one."
 msgstr "ניתן לפתוח ארכיון או ליצור ארכיון חדש."
 
-msgid "New Archive"
-msgstr "ארכיון חדש"
+msgid "_Open"
+msgstr "_פתיחה"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "חילוץ קבצים"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_חילוץ…"
+msgid "_Extract"
+msgstr "_חילוץ"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -665,6 +665,9 @@ msgstr "אירעה שגיאה."
 msgctxt "Window title"
 msgid "Add"
 msgstr "הוספה"
+
+msgid "New Archive"
+msgstr "ארכיון חדש"
 
 msgid "_Open the Archive"
 msgstr "פתיחת ה_ארכיון"

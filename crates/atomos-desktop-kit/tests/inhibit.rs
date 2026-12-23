@@ -82,7 +82,7 @@ thread_local! {
     /// The test app: one per process, as GApplication exports one object
     /// per identifier on the bus.
     static APPLICATION: adw::Application =
-        program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE);
+        program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE).upcast();
 }
 
 /// The test app, registered after the fakes started -- GTK looks for the

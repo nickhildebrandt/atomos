@@ -245,7 +245,8 @@ fn deletion_failed() {
 }
 
 /// A deletion undone by its toast's button, the toast gone with it,
-/// deletes nothing.
+/// deletes nothing. The toast is the kit's Undo toast (R23.17,
+/// `toast::undoable`): its Undo is its own, no action of the window's.
 fn undone_kept() {
     let root = scratch("undone-");
     let places = places(root.path());
@@ -253,12 +254,17 @@ fn undone_kept() {
     let window = window(&places);
     act(&row(&window, "Lecture"), "recording.delete", None);
     toasted(&window, "deleted");
-    super::descendants(window.toasts().upcast_ref())
+    let undo = super::descendants(window.toasts().upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
         .find(|button| button.label().as_deref() == Some("Undo"))
-        .unwrap_or_else(|| panic!("no Undo button"))
-        .emit_clicked();
+        .unwrap_or_else(|| panic!("no Undo button"));
+    assert_eq!(
+        undo.action_name(),
+        None,
+        "the kit's toast runs its own Undo"
+    );
+    undo.emit_clicked();
     settled();
     assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
     dismissed(&window);

@@ -39,6 +39,7 @@ use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading::Archive;
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::Services;
@@ -534,11 +535,41 @@ fn dialog_compared(
     );
 }
 
-/// The window with no archive: its picture and its tree.
+/// The window with no archive: the kit's empty state, which opens one, its
+/// icon the app's own symbolic one; its picture and its tree.
 fn empty() {
     let window = window();
     assert!(!window.session().loaded());
     assert_eq!(window.title().as_deref(), Some("Archive Manager"));
+    let start: EmptyState = part(&window, "empty_state");
+    assert_eq!(
+        (
+            start.kind(),
+            start.icon_name(),
+            start.title(),
+            start.description(),
+            start.label(),
+            start.action_name()
+        ),
+        (
+            Kind::Empty,
+            String::from("de.ts13.atomos.ArchiveManager-symbolic"),
+            String::from("No Archive Opened"),
+            String::from("Open an archive or create a new one."),
+            String::from("_Open"),
+            Some(String::from("app.open"))
+        )
+    );
+    assert!(
+        start.button().is_drawable(),
+        "the empty state's button shows"
+    );
+    let theme = gtk::IconTheme::for_display(&WidgetExt::display(&window));
+    assert!(
+        theme.has_icon(&start.icon_name()),
+        "the icon theme finds {}",
+        start.icon_name()
+    );
     compared(&window, "empty");
     assert!(
         !part::<gtk::Widget>(&window, "path_bar").is_mapped(),
@@ -556,7 +587,9 @@ fn pictured() -> Window {
     })
 }
 
-/// A window showing an archive: the folders first, in the sidebar too.
+/// A window showing an archive: the folders first, in the sidebar too, and
+/// the header's Extract button labelled as every button is, without an
+/// ellipsis (the rulebook, R23.6).
 fn opened_archive() {
     let root = scratch("drawn-");
     let path = made(root.path(), "project.tar.gz");
@@ -566,6 +599,14 @@ fn opened_archive() {
     assert_eq!(
         names(&window),
         ["docs", "src", "data.bin", "notes.txt"].map(String::from)
+    );
+    let extract = part::<gtk::Button>(&window, "extract_button")
+        .child()
+        .and_downcast::<adw::ButtonContent>()
+        .unwrap_or_else(|| panic!("the Extract button shows an icon and a label"));
+    assert_eq!(
+        (extract.label(), extract.uses_underline()),
+        (glib::GString::from("_Extract"), true)
     );
     compared(&window, "archive");
     window.destroy();

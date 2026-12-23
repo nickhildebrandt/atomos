@@ -55,8 +55,8 @@ msgstr "Caracteres no válidos detectados"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Hubo un error de conversión de codificación, por lo que se ha usado un carácter de respaldo."
 
-msgid "Change _Encoding…"
-msgstr "Cambiar la codificación…"
+msgid "Change _Encoding"
+msgstr "Cambiar la codificación"
 
 msgid "File Has Changed on Disk"
 msgstr "El archivo ha cambiado en el disco"
@@ -73,8 +73,8 @@ msgstr "Documento restaurado"
 msgid "Unsaved document has been restored."
 msgstr "Se ha restaurado un documento sin guardar."
 
-msgid "Save _As…"
-msgstr "Guardar _como…"
+msgid "Save _As"
+msgstr "Guardar _como"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "Restaurados los cambios del borrador"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Se han restaurado los cambios sin guardar del documento."
 
-msgid "_Discard…"
-msgstr "_Descartar…"
+msgid "_Discard"
+msgstr "_Descartar"
 
-msgid "_Save…"
-msgstr "_Guardar…"
+msgid "_Save"
+msgstr "_Guardar"
 
 msgid "Loading"
 msgstr ""
@@ -243,8 +243,8 @@ msgstr "Coincidir sólo con la palabra _completa"
 msgid "Clear Entry"
 msgstr "Limpiar entrada"
 
-msgid "Open a Document"
-msgstr "Abrir un documento"
+msgid "No Open Documents"
+msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
 msgstr "Crear un documento nuevo (Ctrl+N), o abrir uno ya existente (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "Ventana _nueva"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Guardar"
+msgid "Save _As…"
+msgstr "Guardar _como…"
 
 msgid "_Discard Changes…"
 msgstr "_Descartar cambios…"
@@ -586,9 +586,6 @@ msgstr "_Cancelar"
 
 msgid "_Clear All"
 msgstr "_Limpiar todo"
-
-msgid "_Discard"
-msgstr "_Descartar"
 
 msgid "_Discard All"
 msgstr "_Descartar todo"

@@ -25,8 +25,11 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::application::Application;
+use atomos_desktop_kit::empty_state::Kind as EmptyKind;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
-use atomos_desktop_kit::{journal, window_state};
+use atomos_desktop_kit::operations::{Operation, Scope};
+use atomos_desktop_kit::{journal, translation, window_state};
 use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::book::Every;
 use atomos_document_scanner_model::draft;
@@ -58,16 +61,14 @@ glib::wrapper! {
 }
 
 impl Window {
-    /// A window of `application`, keeping its state in `settings`, scanning
-    /// through `scanning`. The scanners are looked for at once.
+    /// A window of `application`, its searches operations of the
+    /// application's, keeping its state in `settings`, scanning through
+    /// `scanning`. The scanners are looked for at once.
     #[must_use]
-    pub fn new(
-        application: &adw::Application,
-        settings: &gio::Settings,
-        scanning: Scanning,
-    ) -> Self {
+    pub fn new(application: &Application, settings: &gio::Settings, scanning: Scanning) -> Self {
         let window: Self = glib::Object::builder()
             .property("application", application)
+            .property("operations", application.operations())
             .property("settings", settings)
             .build();
         window.imp().service.replace(scanning);
@@ -317,39 +318,101 @@ impl Window {
             .flatten()
     }
 
-    /// Says the status page's `title` and, where there is one, `sentence`.
-    fn status(&self, title: atomos_gettext::Message, sentence: Option<atomos_gettext::Message>) {
-        let imp = self.imp();
-        imp.status_page.set_title(&messages::translated(title));
-        imp.status_label.set_visible(sentence.is_some());
-        if let Some(sentence) = sentence {
-            imp.status_label.set_label(&messages::translated(sentence));
-        }
+    /// Says the startup page's state: of `kind`, its `title` and, where
+    /// there is one, `sentence`; a failure offers the search again as its
+    /// button (`win.refresh-devices`).
+    fn status(
+        &self,
+        kind: EmptyKind,
+        title: atomos_gettext::Message,
+        sentence: Option<atomos_gettext::Message>,
+    ) {
+        let page = &self.imp().status_page;
+        page.set_kind(kind);
+        page.set_title(messages::translated(title).as_str());
+        page.set_description(
+            sentence
+                .map_or_else(String::new, messages::translated)
+                .as_str(),
+        );
+        page.set_action_name((kind == EmptyKind::Failed).then_some("win.refresh-devices"));
     }
 
-    /// Looks for the scanners (upstream's "Refresh Device List").
+    /// Looks for the scanners (upstream's "Refresh Device List"), as an
+    /// operation the startup page follows, unless a search runs already.
     pub fn browse(&self) {
         let imp = self.imp();
         if imp.browsing.replace(true) {
             return;
         }
-        self.status(messages::SEARCHING, None);
         imp.device_box.set_visible(false);
+        let operation = self.searching();
+        imp.searching.replace(Some(operation.clone()));
         let service = self.service();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
             async move {
                 let found = service.scanners().await;
+                // A search cancelled has ended: its answer is nobody's.
+                if operation.cancellable().is_cancelled() {
+                    return;
+                }
                 window.imp().browsing.set(false);
-                window.found(found);
+                window.found(&operation, found);
             }
         ));
     }
 
-    /// Shows the scanners `found`, the one last scanned from chosen again.
-    fn found(&self, found: Result<Vec<Scanner>, service::Error>) {
+    /// Starts the search for scanners as an operation of the application's
+    /// for the startup page, which shows it while it runs, and whose Cancel
+    /// ends the search.
+    fn searching(&self) -> Operation {
+        let operation = self
+            .operations()
+            .start(&messages::translated(messages::SEARCHING), Scope::View);
+        self.imp().status_page.follow(&operation);
+        operation
+            .cancellable()
+            .connect_cancelled_local(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |cancellable| window.browse_cancelled(cancellable)
+            ));
+        operation
+    }
+
+    /// Ends the search whose operation's `cancellable` was cancelled -- by
+    /// its Cancel in the operations indicator, or by the kit as the app's
+    /// last window goes: the page says it was cancelled, in the kit's
+    /// word the indicator says it by, and offers the search again; the
+    /// search's late answer is dropped.
+    fn browse_cancelled(&self, cancellable: &gio::Cancellable) {
         let imp = self.imp();
+        // A Cancel that comes after its search ended is nobody's.
+        let current = imp
+            .searching
+            .borrow_mut()
+            .take_if(|operation| operation.cancellable() == *cancellable);
+        let Some(operation) = current else {
+            return;
+        };
+        operation.cancelled();
+        imp.browsing.set(false);
+        self.status(EmptyKind::Failed, translation::CANCELLED, None);
+        self.update_actions();
+    }
+
+    /// Shows the scanners `found`, the one last scanned from chosen again;
+    /// the search's `operation` ends: done, or failed saying why.
+    fn found(&self, operation: &Operation, found: Result<Vec<Scanner>, service::Error>) {
+        let imp = self.imp();
+        imp.searching.replace(None);
+        match found.as_ref().map_err(service::Error::advice) {
+            Ok(_) => operation.finish(),
+            Err(Some(advice)) => operation.fail(&messages::text(&advice.heading)),
+            Err(None) => operation.cancelled(),
+        }
         let scanners = match found {
             Ok(scanners) => scanners,
             Err(error) => {
@@ -376,11 +439,15 @@ impl Window {
             .set_selected(u32::try_from(index).unwrap_or(0));
         imp.listing.set(false);
         if empty {
-            self.status(messages::NO_SCANNERS, Some(messages::CHECK_SCANNER));
+            self.status(
+                EmptyKind::Failed,
+                messages::NO_SCANNERS,
+                Some(messages::CHECK_SCANNER),
+            );
             self.update_actions();
             return;
         }
-        self.status(messages::READY, None);
+        self.status(EmptyKind::Empty, messages::READY, None);
         imp.device_box.set_visible(true);
         self.device_chosen();
     }

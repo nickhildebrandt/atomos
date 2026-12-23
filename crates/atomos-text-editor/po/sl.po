@@ -55,8 +55,8 @@ msgstr "Zaznani so neveljavni znaki"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Prišlo je do napake pretvarjanja kodnega nabora, zato je bil uporabljen povratni znak."
 
-msgid "Change _Encoding…"
-msgstr "Spremeni _kodiranje ..."
+msgid "Change _Encoding"
+msgstr "Spremeni _kodiranje"
 
 msgid "File Has Changed on Disk"
 msgstr "Datoteka se je spremenila na disku"
@@ -73,8 +73,8 @@ msgstr "Dokument je obnovljen."
 msgid "Unsaved document has been restored."
 msgstr "Neshranjeni dokument je obnovljen."
 
-msgid "Save _As…"
-msgstr "Shrani _kot …"
+msgid "Save _As"
+msgstr "Shrani _kot"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "Osnutek sprememb je obnovljen"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Neshranjene spremembe v dokumentu so obnovljene."
 
-msgid "_Discard…"
-msgstr "_Zavrzi …"
+msgid "_Discard"
+msgstr "_Zavrzi"
 
-msgid "_Save…"
-msgstr "_Shrani …"
+msgid "_Save"
+msgstr "_Shrani"
 
 msgid "Loading"
 msgstr ""
@@ -243,8 +243,8 @@ msgstr "Upoštevaj le _cele besede"
 msgid "Clear Entry"
 msgstr "Počisti vnos"
 
-msgid "Open a Document"
-msgstr "Odprite dokument"
+msgid "No Open Documents"
+msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
 msgstr "Ustvarite nov dokument (krmilka+N) ali odprite obstoječega (krmilka+O)"
@@ -276,8 +276,8 @@ msgstr "_Novo okno"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Shrani"
+msgid "Save _As…"
+msgstr "Shrani _kot …"
 
 msgid "_Discard Changes…"
 msgstr "_Zavrzi spremembe …"
@@ -598,9 +598,6 @@ msgstr "_Prekliči"
 
 msgid "_Clear All"
 msgstr "_Počisti vse"
-
-msgid "_Discard"
-msgstr "_Zavrzi"
 
 msgid "_Discard All"
 msgstr "Zavrzi _vse"

@@ -113,7 +113,8 @@ pub fn translate_from(directory: &Path) {
 /// The Sound Recorder's application, its options and actions in place.
 #[must_use]
 pub fn application() -> adw::Application {
-    let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
+    let application: adw::Application =
+        program::application(&PROGRAM, gio::ApplicationFlags::empty()).upcast();
     let launch = Launch::default();
     application.add_main_option(
         "version",

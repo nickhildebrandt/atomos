@@ -143,6 +143,9 @@ msgstr "Aðalvalmynd"
 msgid "Export"
 msgstr "Flytja út"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

@@ -118,8 +118,8 @@ msgstr "มุมมองแบบรายชื่อ"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "เ_ทขยะ…"
+msgid "_Empty Trash"
+msgstr "เ_ทขยะ"
 
 msgid "Content View"
 msgstr "มุมมองเนื้อหา"
@@ -321,6 +321,9 @@ msgstr "กำลังโหลด…"
 
 msgid "Searching…"
 msgstr "กำลังค้นหา…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

@@ -10,6 +10,8 @@
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
+use atomos_desktop_kit::operations::{Operation, Scope, State};
 use atomos_desktop_kit::{shortcuts, window_state};
 use atomos_desktop_testkit::harness::Test;
 use atomos_places::Coordinates;
@@ -28,8 +30,8 @@ use serde_json::json;
 
 use crate::service::{Answer, fake};
 use crate::{
-    OSLO, act, fresh_settings, in_oslo, now, of_type, part, registered, said, scratch, settled,
-    sources, test, toasted, until, window, window_on, window_with,
+    OSLO, act, drawn_as, fresh_settings, in_oslo, made, now, of_type, part, registered, said,
+    scratch, settled, sources, test, toasted, until, window, window_on, window_with,
 };
 
 /// The tests of the window's behaviour.
@@ -50,6 +52,14 @@ pub(crate) fn behaviour_tests() -> Vec<Test> {
         test("the_shortcuts_dialog_lists_every_key_set", shortcuts_dialog),
         test("every_view_of_the_schema_is_a_page", enumerations),
         test("a_closed_window_is_freed_and_its_fetch_ended", closed),
+        test(
+            "a_forecast_s_load_is_an_operation_the_loading_page_follows",
+            load_operation,
+        ),
+        test(
+            "a_load_cancelled_shows_the_place_and_refresh_asks_again",
+            load_cancelled,
+        ),
         test("a_window_without_its_settings_writes_none", unsettled),
         test("a_place_shown_before_the_first_frame_stays", shown_first),
         test("a_zone_without_a_city_offers_none", no_offer),
@@ -480,7 +490,7 @@ fn location() {
     assert_eq!(window.shown(), Shown::Current);
     window.destroy();
     // A window without an application has no bus to ask the portal on.
-    let lone = atomos_weather::window::Window::new(&registered(), &fresh_settings(), &sources());
+    let lone = atomos_weather::window::Window::new(&made(), &fresh_settings(), &sources());
     lone.set_application(None::<&gtk::Application>);
     settings
         .set_boolean(setting::AUTOMATIC_LOCATION, false)
@@ -638,7 +648,7 @@ fn enumerations() {
 /// ended with it, and nothing of the window's holds it.
 fn closed() {
     fake().answer(Answer::Silent, Answer::CURRENT);
-    let window = Window::new(&registered(), &in_oslo("hourly"), &sources());
+    let window = Window::new(&made(), &in_oslo("hourly"), &sources());
     // Presented, not waited for: the spinner of the fetch never lets the
     // window settle.
     window.present();
@@ -649,12 +659,117 @@ fn closed() {
     until("the window freed", || gone.upgrade().is_none());
     // The last place removed while its forecast is fetched: the welcome
     // page ends the fetch.
-    let window = Window::new(&registered(), &in_oslo("hourly"), &sources());
+    let window = Window::new(&made(), &in_oslo("hourly"), &sources());
     window.present();
     until("the fetch under way", || window.refresh_face() == "spinner");
     window.remove(OSLO);
     assert_eq!(window.page_name().as_deref(), Some("welcome"));
     until("the fetch ended", || !window.busy());
+    window.destroy();
+    fake().answer(Answer::CURRENT, Answer::CURRENT);
+}
+
+/// A forecast's load is an operation for the view (R23.5, R23.6): while it
+/// runs the loading page is the kit's empty state following it -- a
+/// spinner and "Loading the Forecast" -- and the operations indicator
+/// lists it; a load in place of the one that runs ends that one as
+/// cancelled, and a load answered is done. Oracle: the rulebook's R23.5
+/// and R23.6; technique: state-transition testing over the load's running
+/// and ended states.
+fn load_operation() {
+    fake().answer(Answer::Silent, Answer::CURRENT);
+    let window = Window::new(&made(), &in_oslo("hourly"), &sources());
+    // Presented, not waited for: the load never ends unanswered.
+    window.present();
+    until("the fetch under way", || window.refresh_face() == "spinner");
+    assert_eq!(window.page_name().as_deref(), Some("loading"));
+    let loading: EmptyState = part(&window, "loading_page");
+    assert!(
+        loading
+            .status_page()
+            .paintable()
+            .is_some_and(|paintable| paintable.is::<adw::SpinnerPaintable>()),
+        "a spinner while the load runs"
+    );
+    assert_eq!(loading.status_page().title(), "Loading the Forecast");
+    atomos_desktop_testkit::picture::stilled(&loading.status_page());
+    drawn_as(&loading, "loading");
+    let operation = loading
+        .operation()
+        .unwrap_or_else(|| panic!("the load is no operation"));
+    assert_eq!(operation.title(), "Loading the Forecast");
+    assert_eq!(operation.scope(), Scope::View);
+    assert_eq!(operation.state(), State::Running);
+    let operations = made().operations();
+    until("the indicator lists the load", || {
+        operations
+            .model()
+            .iter::<Operation>()
+            .flatten()
+            .any(|shown| shown == operation)
+    });
+    assert_eq!(operation.state(), State::Running);
+    // Asked again, answered: the load before is cancelled, the new one
+    // done.
+    fake().answer(Answer::CURRENT, Answer::CURRENT);
+    window.refresh();
+    assert_eq!(operation.state(), State::Cancelled);
+    let again = loading
+        .operation()
+        .unwrap_or_else(|| panic!("the load is no operation"));
+    assert_eq!(again.state(), State::Running);
+    until("the forecast", || !window.busy());
+    assert_eq!(window.page_name().as_deref(), Some("place"));
+    assert_eq!(again.state(), State::Finished);
+    window.destroy();
+}
+
+/// A load the person cancels in the operations indicator (R23.5) ends
+/// the fetch and shows the place's page as it was -- dashes where nothing
+/// was shown yet, the forecast shown before where there was one -- with
+/// Refresh to ask again; a Cancel that comes after a load ended changes
+/// nothing. Oracle: the rulebook's R23.5 (the work listens to its Cancel);
+/// technique: state-transition testing.
+fn load_cancelled() {
+    fake().answer(Answer::Silent, Answer::CURRENT);
+    let window = Window::new(&made(), &in_oslo("hourly"), &sources());
+    window.present();
+    until("the fetch under way", || window.refresh_face() == "spinner");
+    let loading: EmptyState = part(&window, "loading_page");
+    let first = loading
+        .operation()
+        .unwrap_or_else(|| panic!("the load is no operation"));
+    first.cancel();
+    assert_eq!(first.state(), State::Cancelled);
+    assert_eq!(window.page_name().as_deref(), Some("place"));
+    assert!(window.place_shown());
+    assert_eq!(window.refresh_face(), "icon");
+    assert!(window.report().is_some(), "the place's page, of dashes");
+    // Asked again by Refresh, answered.
+    fake().answer(Answer::CURRENT, Answer::CURRENT);
+    window.refresh();
+    let answered = loading
+        .operation()
+        .unwrap_or_else(|| panic!("the load is no operation"));
+    until("the forecast", || !window.busy());
+    assert_eq!(answered.state(), State::Finished);
+    let shown = window
+        .report()
+        .unwrap_or_else(|| panic!("no forecast shown"));
+    // A Cancel after the load ended is nobody's.
+    answered.cancel();
+    assert_eq!(answered.state(), State::Finished);
+    assert_eq!(window.report(), Some(shown.clone()));
+    // A refresh cancelled keeps the forecast shown.
+    fake().answer(Answer::Silent, Answer::CURRENT);
+    window.refresh();
+    let refreshing = loading
+        .operation()
+        .unwrap_or_else(|| panic!("the load is no operation"));
+    refreshing.cancel();
+    assert_eq!(refreshing.state(), State::Cancelled);
+    assert_eq!(window.page_name().as_deref(), Some("place"));
+    assert_eq!(window.report(), Some(shown));
     window.destroy();
     fake().answer(Answer::CURRENT, Answer::CURRENT);
 }
@@ -665,6 +780,7 @@ fn unsettled() {
     let settings = fresh_settings();
     let window: Window = glib::Object::builder()
         .property("application", registered())
+        .property("operations", made().operations())
         .build();
     window.add(OSLO);
     assert_eq!(window.shown(), Shown::Place(OSLO.to_owned()));
@@ -686,7 +802,7 @@ fn unsettled() {
 fn shown_first() {
     fake().answer(Answer::CURRENT, Answer::CURRENT);
     let settings = in_oslo("hourly");
-    let window = Window::new(&registered(), &settings, &sources());
+    let window = Window::new(&made(), &settings, &sources());
     window.show("NO/Bergen");
     window.present();
     // The window's start has run once it offers the zone's city.

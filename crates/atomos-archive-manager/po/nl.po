@@ -155,8 +155,8 @@ msgstr "Geen archief geopend"
 msgid "Open an archive or create a new one."
 msgstr "Open een archief of maak een nieuw."
 
-msgid "New Archive"
-msgstr "Nieuw archief"
+msgid "_Open"
+msgstr "_Openen"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Bestanden uitpakken"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Uitpakken…"
+msgid "_Extract"
+msgstr "_Uitpakken"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -660,6 +660,9 @@ msgstr "Er is een fout opgetreden."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Toevoegen"
+
+msgid "New Archive"
+msgstr "Nieuw archief"
 
 msgid "_Open the Archive"
 msgstr "Het archief _openen"

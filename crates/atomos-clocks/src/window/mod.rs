@@ -34,6 +34,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_clocks_interface::messages::ALARM;
 use atomos_clocks_model::clock_face::Format;
+use atomos_desktop_kit::selection::{self, Selection};
 use atomos_desktop_kit::window_state;
 
 use crate::alarm_face::AlarmFace;
@@ -43,7 +44,6 @@ use crate::clock::Clock;
 use crate::messages::{self, translated};
 use crate::overview;
 use crate::panel::Panel;
-use crate::selection::Selection;
 use crate::settings::{self, keys};
 use crate::stopwatch_face::StopwatchFace;
 use crate::stopwatch_item::StopwatchItem;
@@ -429,7 +429,7 @@ impl Window {
             self.set_selecting(true);
         }
         if let Some(store) = self.selection_store().filter(|_| self.is_selecting()) {
-            overview::select_all(&store, true);
+            selection::select_all(&store, true);
         }
     }
 

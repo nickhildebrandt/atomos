@@ -55,8 +55,8 @@ msgstr "Открити са неправилни знаци"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Възникна грешка при преобразуването на кодировката, затова е използван резервен знак."
 
-msgid "Change _Encoding…"
-msgstr "Смяна на _кодирането…"
+msgid "Change _Encoding"
+msgstr "Смяна на _кодирането"
 
 msgid "File Has Changed on Disk"
 msgstr "Файлът е променен на диска"
@@ -73,8 +73,8 @@ msgstr "Документът е възстановен"
 msgid "Unsaved document has been restored."
 msgstr "Незапазеният документ е възстановен успешно."
 
-msgid "Save _As…"
-msgstr "Запазване _като…"
+msgid "Save _As"
+msgstr "Запазване _като"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "Незапазените промени са възстановени"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Незапазените промени по документа са възстановени успешно."
 
-msgid "_Discard…"
-msgstr "_Отхвърляне…"
+msgid "_Discard"
+msgstr "_Отхвърляне"
 
-msgid "_Save…"
-msgstr "Запазване…"
+msgid "_Save"
+msgstr "_Запазване"
 
 msgid "Loading"
 msgstr ""
@@ -243,8 +243,8 @@ msgstr "Търсене по _цели думи"
 msgid "Clear Entry"
 msgstr "Изчистване на записа"
 
-msgid "Open a Document"
-msgstr "Отваряне на документ"
+msgid "No Open Documents"
+msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
 msgstr "Създаване на нов документ (Ctrl+N) или отваряне на съществуващ (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "_Нов прозорец"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Запазване"
+msgid "Save _As…"
+msgstr "Запазване _като…"
 
 msgid "_Discard Changes…"
 msgstr "_Отхвърляне на промените…"
@@ -592,9 +592,6 @@ msgstr "_Отказ"
 
 msgid "_Clear All"
 msgstr "_Изчистване на всички"
-
-msgid "_Discard"
-msgstr "_Отхвърляне"
 
 msgid "_Discard All"
 msgstr "_Отхвърляне на всички"

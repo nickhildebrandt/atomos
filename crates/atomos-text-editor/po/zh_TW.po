@@ -55,8 +55,8 @@ msgstr "偵測到無效字元"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "發生編碼轉換錯誤，改使後備字元。"
 
-msgid "Change _Encoding…"
-msgstr "變更編碼(_E)…"
+msgid "Change _Encoding"
+msgstr "變更編碼(_E)"
 
 msgid "File Has Changed on Disk"
 msgstr "硬碟上的檔案已更動"
@@ -73,8 +73,8 @@ msgstr "已還原文件"
 msgid "Unsaved document has been restored."
 msgstr "已還原尚未儲存的文件。"
 
-msgid "Save _As…"
-msgstr "另存為(_A)…"
+msgid "Save _As"
+msgstr "另存為(_A)"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "已還原更動的草稿"
 msgid "Unsaved changes to the document have been restored."
 msgstr "已還原更動過但尚未儲存的文件。"
 
-msgid "_Discard…"
-msgstr "捨棄(_D)…"
+msgid "_Discard"
+msgstr "捨棄(_D)"
 
-msgid "_Save…"
-msgstr "儲存(_S)…"
+msgid "_Save"
+msgstr "儲存(_S)"
 
 msgid "Loading"
 msgstr ""
@@ -243,8 +243,8 @@ msgstr "完全符合(_W)"
 msgid "Clear Entry"
 msgstr "清除輸入"
 
-msgid "Open a Document"
-msgstr "開啟文件"
+msgid "No Open Documents"
+msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
 msgstr "建立新文件 (Ctrl+N)，或開啟既有文件 (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "新視窗(_N)"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "儲存(_S)"
+msgid "Save _As…"
+msgstr "另存為(_A)…"
 
 msgid "_Discard Changes…"
 msgstr "捨棄變更(_D)…"
@@ -584,9 +584,6 @@ msgstr "取消(_C)"
 
 msgid "_Clear All"
 msgstr "全部清除(_C)"
-
-msgid "_Discard"
-msgstr "捨棄(_D)"
 
 msgid "_Discard All"
 msgstr "捨棄全部(_D)"

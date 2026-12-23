@@ -23,6 +23,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::application::Application;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
@@ -171,7 +172,7 @@ pub fn application(sources: &Sources) -> adw::Application {
             let connection = application.dbus_connection();
             let _ = search_provider::registered(
                 connection.as_ref(),
-                application,
+                application.upcast_ref(),
                 &sources,
                 search_provider::Places::system(),
             );
@@ -179,7 +180,7 @@ pub fn application(sources: &Sources) -> adw::Application {
             // that work it out again hold it.
             let _ = date_menu::registered(
                 connection.as_ref(),
-                application,
+                application.upcast_ref(),
                 &sources,
                 search_provider::Places::system(),
             );
@@ -194,7 +195,7 @@ pub fn application(sources: &Sources) -> adw::Application {
         }
     });
     actions(&application, &opened, sources);
-    application
+    application.upcast()
 }
 
 /// What the options ask before the application starts: the version, or a
@@ -226,11 +227,11 @@ pub fn started(registered: Result<(), glib::Error>) {
 /// The Weather's window: the one open, or one made with `settings`; none
 /// before the command line has opened the settings.
 fn window_of(
-    application: &adw::Application,
+    application: &Application,
     settings: Option<&gio::Settings>,
     sources: &Sources,
 ) -> Option<Window> {
-    if let Some(window) = open_window(application) {
+    if let Some(window) = open_window(application.upcast_ref()) {
         return Some(window);
     }
     settings.map(|settings| Window::new(application, settings, sources))
@@ -250,7 +251,7 @@ pub fn open_window(application: &adw::Application) -> Option<Window> {
 /// ([`Found`]); the
 /// places search opened with the shell's text, which upstream dropped (F6).
 fn actions(
-    application: &adw::Application,
+    application: &Application,
     opened: &Rc<RefCell<Option<gio::Settings>>>,
     sources: &Sources,
 ) {
@@ -258,7 +259,7 @@ fn actions(
         .parameter_type(Some(glib::VariantTy::STRING))
         .activate({
             let (opened, sources) = (opened.clone(), sources.clone());
-            move |application: &adw::Application, _, parameter| {
+            move |application: &Application, _, parameter| {
                 let window = window_of(application, opened.borrow().as_ref(), &sources);
                 let found = parameter
                     .and_then(glib::Variant::str)
@@ -277,7 +278,7 @@ fn actions(
         .parameter_type(Some(glib::VariantTy::STRING))
         .activate({
             let (opened, sources) = (opened.clone(), sources.clone());
-            move |application: &adw::Application, _, parameter| {
+            move |application: &Application, _, parameter| {
                 let window = window_of(application, opened.borrow().as_ref(), &sources);
                 if let (Some(window), Some(text)) = (window, parameter.and_then(glib::Variant::str))
                 {

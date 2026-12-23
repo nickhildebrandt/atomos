@@ -6,20 +6,18 @@ Window AtomosArchiveManagerWindow [named]
           Group AdwViewStack
             TabPanel AdwViewStackPage
               Group AdwToolbarView
-                Group AdwStatusPage [named] [described]
-                  Generic GtkScrolledWindow
-                    Generic GtkViewport
-                      Generic GtkBox
-                        Group AdwClamp
-                          Generic GtkBox
-                            Presentation GtkImage
-                            Label GtkLabel "No Archive Opened" [named]
-                            Label GtkLabel "Open an archive or create a new one." [named]
+                Generic AtomosKitEmptyState
+                  Group AdwStatusPage [named] [described]
+                    Generic GtkScrolledWindow
+                      Generic GtkViewport
                         Generic GtkBox
-                          Button GtkButton "Open" [named]
-                            Label GtkLabel "Open" [named]
-                          Button GtkButton "New Archive" [named]
-                            Label GtkLabel "New Archive" [named]
+                          Group AdwClamp
+                            Generic GtkBox
+                              Presentation GtkImage
+                              Label GtkLabel "No Archive Opened" [named]
+                              Label GtkLabel "Open an archive or create a new one." [named]
+                          Button GtkButton "_Open" [named]
+                            Label GtkLabel "_Open" [named]
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox

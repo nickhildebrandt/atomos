@@ -15,8 +15,10 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_kit::location::{Mode, PathBar};
 use atomos_desktop_kit::motion::Transition;
+use atomos_desktop_kit::operations::{Operation, Operations, Scope, State as OperationState};
 use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{layout, motion};
@@ -80,6 +82,22 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
             context_menus,
         ),
         Test::new("browsing_shows_loading_only_past_a_second", loading),
+        Test::new(
+            "browsing_reads_as_an_operation_the_loading_page_follows",
+            read_operation,
+        ),
+        Test::new(
+            "browsing_says_a_read_cancelled_and_reads_it_again",
+            read_cancelled,
+        ),
+        Test::new(
+            "browsing_says_a_search_cancelled_and_searches_it_again",
+            search_cancelled,
+        ),
+        Test::new(
+            "browsing_drops_the_hits_of_a_search_replaced_by_another",
+            search_replaced,
+        ),
         Test::new("browsing_writes_dates_relative_to_now", dates),
         Test::new(
             "browsing_makes_no_thumbnail_where_they_are_off",
@@ -385,9 +403,13 @@ fn search() {
         browser.state() == State::NoResults
     });
     assert_eq!(page(&window), "empty");
-    let empty: adw::StatusPage = part(&window, "empty_page");
+    let empty: EmptyState = part(&window, "empty_page");
+    assert_eq!(empty.kind(), Kind::NoResults);
     assert_eq!(empty.title(), "No Results Found");
-    assert_eq!(empty.icon_name().as_deref(), Some("edit-find-symbolic"));
+    assert_eq!(
+        empty.status_page().icon_name().as_deref(),
+        Some("edit-find-symbolic")
+    );
     // A new place ends the search.
     went(&window, Location::Folder(root.path().to_path_buf()));
     assert_eq!(browser.query(), "");
@@ -483,6 +505,9 @@ fn views_of_many() {
     assert_eq!(window.title().as_deref(), Some("Trash"));
     assert_eq!(names(&window), ["Zebra.txt"]);
     assert!(banner.is_revealed());
+    // Its button empties the trash, its label without upstream's ellipsis
+    // (R23.6).
+    assert_eq!(banner.button_label().as_deref(), Some("_Empty Trash"));
     let item = window
         .browser()
         .items()
@@ -511,27 +536,48 @@ fn emptiness() {
     let root = scratch("empty-");
     let window = window_in(root.path());
     let browser = window.browser();
-    let empty: adw::StatusPage = part(&window, "empty_page");
-    let shown = |state: State, icon: &str, title: &str| {
+    let empty: EmptyState = part(&window, "empty_page");
+    let shown = |state: State, kind: Kind, icon: &str, title: &str| {
         assert_eq!(browser.state(), state, "{title}");
         assert_eq!(page(&window), "empty", "{title}");
-        assert_eq!(empty.icon_name().as_deref(), Some(icon), "{title}");
+        assert_eq!(empty.kind(), kind, "{title}");
+        assert_eq!(
+            empty.status_page().icon_name().as_deref(),
+            Some(icon),
+            "{title}"
+        );
         assert_eq!(empty.title(), title);
     };
-    shown(State::Empty, "folder-symbolic", "Folder is Empty");
+    shown(
+        State::Empty,
+        Kind::Empty,
+        "folder-symbolic",
+        "Folder is Empty",
+    );
     went(&window, Location::Starred);
-    shown(State::Empty, "starred-symbolic", "No Starred Files");
+    shown(
+        State::Empty,
+        Kind::Empty,
+        "starred-symbolic",
+        "No Starred Files",
+    );
     // Whatever another test left in the trash goes first.
     Trash::home(&glib::user_data_dir())
         .empty(&AtomicBool::new(false))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     went(&window, Location::Trash);
-    shown(State::Empty, "user-trash-symbolic", "Trash is Empty");
+    shown(
+        State::Empty,
+        Kind::Empty,
+        "user-trash-symbolic",
+        "Trash is Empty",
+    );
     let recent = gtk::RecentManager::default();
     let _ = recent.purge_items();
     went(&window, Location::Recent);
     shown(
         State::Empty,
+        Kind::Empty,
         "document-open-recent-symbolic",
         "No Recent Files",
     );
@@ -539,6 +585,7 @@ fn emptiness() {
     went(&window, Location::Folder(missing.clone()));
     shown(
         State::Failed,
+        Kind::Failed,
         "dialog-error-symbolic",
         "Unable to access \u{201c}missing\u{201d}",
     );
@@ -548,16 +595,21 @@ fn emptiness() {
     browser.set_show_hidden(false);
     assert_eq!(browser.state(), State::Failed);
     assert_eq!(
-        empty.description().map(String::from),
-        Some(format!(
+        empty.description(),
+        format!(
             "Unable to find \u{201c}{}\u{201d}. Please check the spelling and try again.",
             missing.display()
-        ))
+        )
     );
     // The failed place asked again is read again.
     std::fs::create_dir(&missing).unwrap_or_else(|error| panic!("{}", said(&error)));
     went(&window, Location::Folder(missing.clone()));
-    shown(State::Empty, "folder-symbolic", "Folder is Empty");
+    shown(
+        State::Empty,
+        Kind::Empty,
+        "folder-symbolic",
+        "Folder is Empty",
+    );
     // Starred, from a file that names no file: failed, nothing to do.
     let file = browser::starred_file();
     if let Some(folder) = file.parent() {
@@ -567,6 +619,7 @@ fn emptiness() {
     went(&window, Location::Starred);
     shown(
         State::Failed,
+        Kind::Failed,
         "dialog-error-symbolic",
         "Unable to access \u{201c}Starred\u{201d}",
     );
@@ -941,7 +994,7 @@ fn unread_table() {
         mount_table: gone.path().join("mountinfo"),
     };
     let window = Window::new(
-        &super::registered(),
+        &super::made(),
         &super::fresh_settings(),
         &super::history(),
         &machine,
@@ -1044,14 +1097,14 @@ fn context_menus() {
 fn pages_shown(window: &Window) -> Rc<RefCell<Vec<String>>> {
     let shown = Rc::new(RefCell::new(Vec::new()));
     let pages: adw::ViewStack = part(window, "pages");
-    let loading: adw::StatusPage = part(window, "loading_page");
+    let loading: EmptyState = part(window, "loading_page");
     pages.connect_visible_child_name_notify(glib::clone!(
         #[strong]
         shown,
         move |pages| {
             let name = pages.visible_child_name().map_or_default(String::from);
             let entry = if name == "loading" {
-                format!("loading: {}", loading.title())
+                format!("loading: {}", loading.status_page().title())
             } else {
                 name
             };
@@ -1109,6 +1162,232 @@ fn loading() {
     window.browser().reload();
     window.destroy();
     settled();
+}
+
+/// What the loading page and the operations indicator showed of a read,
+/// as the indicator listed it.
+#[derive(Debug)]
+struct Followed {
+    /// The page the window's stack showed.
+    page: String,
+    /// Whether the loading page showed a spinner.
+    spinning: bool,
+    /// The loading page's title.
+    title: String,
+    /// The operation the loading page followed.
+    operation: Option<Operation>,
+    /// Whether the read's operation still ran.
+    running: bool,
+}
+
+/// A read is an operation for the view (R23.5, R23.6): titled "Loading...",
+/// of [`Scope::View`]; past a second the loading page is the kit's empty
+/// state following it -- a spinner and its title -- while the operations
+/// indicator lists it, and it is done as the read ends. A read in place of
+/// one that runs ends that one as cancelled, and so does the window going.
+/// Oracle: the rulebook's R23.5 and R23.6; technique: state-transition
+/// testing over the read's running and ended states.
+fn read_operation() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let empty = scratch("operation-");
+    let window = window_in(empty.path());
+    let operations = Operations::shown_by(&window).unwrap_or_else(|| panic!("no operations"));
+    let loading: EmptyState = part(&window, "loading_page");
+    let pages: adw::ViewStack = part(&window, "pages");
+    let followed: Rc<RefCell<Option<Followed>>> = Rc::default();
+    let model = operations.model();
+    let handler = model.connect_items_changed(glib::clone!(
+        #[strong]
+        followed,
+        #[strong]
+        loading,
+        #[strong]
+        pages,
+        move |model, position, _, added| {
+            let listed = (position..position + added)
+                .filter_map(|index| model.item(index).and_downcast::<Operation>())
+                .find(|operation| operation.scope() == Scope::View);
+            if let Some(operation) = listed {
+                followed.replace(Some(Followed {
+                    page: pages.visible_child_name().map_or_default(String::from),
+                    spinning: loading
+                        .status_page()
+                        .paintable()
+                        .is_some_and(|paintable| paintable.is::<adw::SpinnerPaintable>()),
+                    title: loading.status_page().title().to_string(),
+                    operation: loading.operation(),
+                    running: operation.running(),
+                }));
+            }
+        }
+    ));
+    window.browser().go(Location::Folder(root.join("docs")));
+    let operation = window
+        .browser()
+        .operation()
+        .unwrap_or_else(|| panic!("the read is no operation"));
+    assert_eq!(operation.scope(), Scope::View);
+    assert_eq!(operation.title(), "Loading\u{2026}");
+    assert_eq!(operation.state(), OperationState::Running);
+    past_the_delay();
+    loaded(&window);
+    model.disconnect(handler);
+    let shown = followed
+        .take()
+        .unwrap_or_else(|| panic!("the indicator never listed the read"));
+    assert_eq!(shown.page, "loading");
+    assert!(shown.spinning, "a spinner while the read runs");
+    assert_eq!(shown.title, "Loading\u{2026}");
+    assert_eq!(shown.operation, Some(operation.clone()));
+    assert!(shown.running, "the indicator listed the read as it ran");
+    assert_eq!(operation.state(), OperationState::Finished);
+    assert_eq!(window.browser().operation(), None);
+    // A read in place of the one that runs.
+    window.browser().reload();
+    let replaced = window
+        .browser()
+        .operation()
+        .unwrap_or_else(|| panic!("the read is no operation"));
+    window.browser().reload();
+    assert_eq!(replaced.state(), OperationState::Cancelled);
+    loaded(&window);
+    // The window going while its read runs.
+    window.browser().reload();
+    let last = window
+        .browser()
+        .operation()
+        .unwrap_or_else(|| panic!("the read is no operation"));
+    window.destroy();
+    drop(window);
+    until("the read ends", || !last.running());
+    assert_eq!(last.state(), OperationState::Cancelled);
+}
+
+/// A read the person cancels in the operations indicator (R23.5) says so
+/// on the page of the place -- the kit's failed state, "Cancelled" as the
+/// indicator says it, and Reload as its one button (R23.6) -- never that
+/// the place is empty; Reload, and going to the place again, read it to
+/// its end. Oracle: the rulebook's R23.6 ("a view that cannot be shown
+/// says what failed and what to do"); technique: state-transition testing.
+fn read_cancelled() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let window = window_in(&root);
+    let empty: EmptyState = part(&window, "empty_page");
+    let pages: adw::ViewStack = part(&window, "pages");
+    let cancelled = |window: &Window| {
+        window.browser().reload();
+        let operation = window
+            .browser()
+            .operation()
+            .unwrap_or_else(|| panic!("the read is no operation"));
+        // The Cancel comes before the read's answer is taken.
+        operation.cancel();
+        until("the read ends", || !operation.running());
+        assert_eq!(operation.state(), OperationState::Cancelled);
+        assert_eq!(window.browser().state(), State::Cancelled);
+    };
+    cancelled(&window);
+    assert_eq!(pages.visible_child_name().as_deref(), Some("empty"));
+    assert_eq!(empty.kind(), Kind::Failed);
+    assert_eq!(empty.title(), "Cancelled");
+    assert_eq!(
+        empty.status_page().icon_name().as_deref(),
+        Some("process-stop-symbolic")
+    );
+    assert!(empty.button().is_visible());
+    assert_eq!(empty.button().label().as_deref(), Some("_Reload"));
+    assert_eq!(empty.button().action_name().as_deref(), Some("win.reload"));
+    assert_eq!(window.browser().items().n_items(), 0);
+    // Its Reload reads the place again, to its end.
+    empty.button().emit_clicked();
+    loaded(&window);
+    assert_eq!(window.browser().state(), State::Items);
+    // Going to the place whose read was cancelled reads it again too.
+    cancelled(&window);
+    window.browser().go(Location::Folder(root.clone()));
+    loaded(&window);
+    assert_eq!(window.browser().state(), State::Items);
+    window.destroy();
+}
+
+/// A search the person cancels in the operations indicator (R23.5) ends as
+/// a read cancelled does: the page says "Cancelled" with Reload as its one
+/// button (R23.6) -- never "No Results Found", nor what it found before it
+/// stopped as if it were all, nor cut short by its bounds; Reload searches
+/// again, to its end. Oracle: decision 0267's amendment ("a search the
+/// person cancels says Cancelled") and R23.6; technique: state-transition
+/// testing over the search's running, cancelled and ended states.
+fn search_cancelled() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let window = window_in(&root);
+    let empty: EmptyState = part(&window, "empty_page");
+    window.browser().set_query("guide");
+    let operation = window
+        .browser()
+        .operation()
+        .unwrap_or_else(|| panic!("the search is no operation"));
+    assert_eq!(operation.title(), "Searching\u{2026}");
+    // The Cancel comes before any of the search's hits is taken.
+    operation.cancel();
+    until("the search ends", || !operation.running());
+    assert_eq!(operation.state(), OperationState::Cancelled);
+    assert_eq!(window.browser().state(), State::Cancelled);
+    assert!(
+        !window.browser().incomplete(),
+        "not cut short by its bounds"
+    );
+    assert_eq!(window.browser().items().n_items(), 0);
+    assert_eq!(window.browser().operation(), None);
+    assert_eq!(page(&window), "empty");
+    assert_eq!(empty.kind(), Kind::Failed);
+    assert_eq!(empty.status_page().title(), "Cancelled");
+    assert_eq!(empty.button().action_name().as_deref(), Some("win.reload"));
+    // Its Reload searches again, to its end: the folder named so is found.
+    empty.button().emit_clicked();
+    loaded(&window);
+    assert_eq!(window.browser().state(), State::Items);
+    assert!(names(&window).iter().any(|name| name == "guide"));
+    window.destroy();
+}
+
+/// A search replaced by another before its hits are taken lists none of
+/// them, though its operation is still held: it ends as cancelled, and only
+/// the second search's hits are shown. Oracle: the browser's rule that what
+/// a read finds for a place no longer shown is dropped; technique:
+/// state-transition testing over a search running and replaced.
+fn search_replaced() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let window = window_in(&root);
+    window.browser().set_query("guide");
+    // Held here, the replaced search's operation still takes its hits.
+    let first = window
+        .browser()
+        .operation()
+        .unwrap_or_else(|| panic!("the search is no operation"));
+    window.browser().set_query("notes");
+    assert_eq!(first.state(), OperationState::Cancelled);
+    loaded(&window);
+    assert_eq!(window.browser().state(), State::Items);
+    let shown = names(&window);
+    assert!(shown.iter().any(|name| name == "notes.txt"), "{shown:?}");
+    assert!(
+        shown
+            .iter()
+            .all(|name| name != "guide" && name != "intro.txt"),
+        "{shown:?}"
+    );
+    settled();
+    assert_eq!(
+        names(&window),
+        shown,
+        "the first search's last batch dropped"
+    );
+    drop(first);
+    window.destroy();
 }
 
 /// With thumbnails off, a picture keeps its type's icon.

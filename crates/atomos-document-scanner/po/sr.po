@@ -143,6 +143,9 @@ msgstr "Главни мени"
 msgid "Export"
 msgstr "Извези"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

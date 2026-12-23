@@ -155,8 +155,8 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "नवीन संग्रह"
+msgid "_Open"
+msgstr "उघडा (_O)"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,7 +171,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -640,6 +640,9 @@ msgstr "त्रुटी आढळली."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "नवीन संग्रह"
 
 msgid "_Open the Archive"
 msgstr "आर्काइव्ह उघडा (_O)"

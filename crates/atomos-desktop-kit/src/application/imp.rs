@@ -10,16 +10,26 @@ use crate::operations::Operations;
 use crate::program::Program;
 
 /// The application's subclass: what it was made of, set once as it is
-/// made.
-#[derive(Debug, Default)]
+/// made, and the work its windows show, there from the start.
+#[derive(Debug)]
 pub struct Application {
     /// The program.
     pub(super) program: OnceCell<&'static Program>,
     /// The work its windows show.
-    pub(super) operations: OnceCell<Operations>,
+    pub(super) operations: Operations,
     /// The session bus connection and the object path GIO exported it at,
     /// once registered there: where the dock is told its progress from.
     pub(super) exported: RefCell<Option<(gio::DBusConnection, String)>>,
+}
+
+impl Default for Application {
+    fn default() -> Self {
+        Self {
+            program: OnceCell::new(),
+            operations: glib::Object::new(),
+            exported: RefCell::default(),
+        }
+    }
 }
 
 #[glib::object_subclass]

@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_testkit::harness::Test;
 use atomos_gettext::Message;
 use atomos_text_editor::application;
@@ -362,13 +363,38 @@ fn draft_folder() {
 
 /// An open popover of no documents shows the empty state, its search off;
 /// with a model it lists the model's documents, and none where the search
-/// matches none; its Up does nothing outside a window.
+/// matches none; its Up does nothing outside a window. Its two empty
+/// states, compact, are drawn and named as their goldens hold them.
 fn popover_alone() {
     let popover = OpenPopover::default();
     let stack: adw::ViewStack = first_of(&popover);
     let entry: gtk::SearchEntry = first_of(&popover);
     assert_eq!(popover.model(), None);
     assert_eq!(stack.visible_child_name().as_deref(), Some("empty"));
+    // The kit's empty state, compact in the popover (R23.6).
+    let state = |stack: &adw::ViewStack| {
+        stack
+            .visible_child()
+            .and_downcast::<EmptyState>()
+            .unwrap_or_else(|| panic!("the page shown is no empty state"))
+    };
+    let shown = |stack: &adw::ViewStack| {
+        let state = state(stack);
+        (state.kind(), state.title(), state.compact())
+    };
+    assert_eq!(
+        shown(&stack),
+        (Kind::Empty, "No Recent Documents".to_owned(), true)
+    );
+    // Shown over a window, to be drawn: popped up by no input event, it
+    // does not hide itself.
+    let host = window();
+    let anchor: gtk::Button = first_of(&host);
+    popover.set_parent(&anchor);
+    popover.set_autohide(false);
+    popover.popup();
+    until("the popover shown", || popover.is_mapped());
+    super::drawn_and_named(&state(&stack), "open-empty");
     assert!(!entry.is_sensitive());
     entry.set_text("lonely");
     assert_eq!(popover.query(), "lonely");
@@ -382,6 +408,11 @@ fn popover_alone() {
     assert_eq!(stack.visible_child_name().as_deref(), Some("recent"));
     entry.set_text("zzqqxx");
     assert_eq!(stack.visible_child_name().as_deref(), Some("no-results"));
+    assert_eq!(
+        shown(&stack),
+        (Kind::NoResults, "No Results Found".to_owned(), true)
+    );
+    super::drawn_and_named(&state(&stack), "open-no-results");
     store.append(&Recent::draft("draft-two", "zzqqxx"));
     assert_eq!(
         stack.visible_child_name().as_deref(),
@@ -391,6 +422,9 @@ fn popover_alone() {
     popover.set_model(None::<&gio::ListModel>);
     store.remove_all();
     assert_eq!(stack.visible_child_name().as_deref(), Some("empty"));
+    popover.popdown();
+    popover.unparent();
+    host.destroy();
     WidgetExt::activate_action(&popover, "open-popover.move-up", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(OpenPopover::new().model(), None);

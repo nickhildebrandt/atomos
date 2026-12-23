@@ -133,7 +133,7 @@ pub fn application(standalone: bool, directory: PathBuf) -> adw::Application {
     if standalone {
         flags |= gio::ApplicationFlags::NON_UNIQUE;
     }
-    let application = program::application(&PROGRAM, flags);
+    let application: adw::Application = program::application(&PROGRAM, flags).upcast();
     options(&application);
     application.connect_handle_local_options(move |application, options| {
         local_options(application, options, standalone, &directory)
@@ -158,7 +158,7 @@ pub fn prepared(
     let flags = gio::ApplicationFlags::HANDLES_COMMAND_LINE
         | gio::ApplicationFlags::HANDLES_OPEN
         | gio::ApplicationFlags::NON_UNIQUE;
-    let application = program::application(&PROGRAM, flags);
+    let application: adw::Application = program::application(&PROGRAM, flags).upcast();
     served(&application, &windows);
     (application, windows)
 }

@@ -17,12 +17,15 @@ mod common;
 mod pictures;
 #[path = "common/waiting.rs"]
 mod waiting;
+#[path = "common/widgets.rs"]
+mod widgets;
 
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::{
     DELAY, Indicator, LINGER, Operation, Operations, Placement, Scope, State, closing, launcher,
@@ -36,6 +39,7 @@ use atomos_desktop_testkit::{accessibility, layout, picture, translations};
 use common::fixture;
 use pictures::golden;
 use waiting::awaited;
+use widgets::descendants;
 
 /// The program the tests make an app of.
 static PROGRAM: Program = Program {
@@ -154,6 +158,10 @@ fn main() -> ExitCode {
             question_german,
         ),
         Test::new("the_question_is_drawn", question_drawn),
+        Test::new(
+            "a_view_s_load_shows_the_loading_state_while_the_indicator_lists_it",
+            view_loading,
+        ),
     ];
     Harness::new(tests)
         .run()
@@ -164,7 +172,7 @@ thread_local! {
     /// The test app: one per process, as GApplication exports one object
     /// per identifier on the bus.
     static APPLICATION: adw::Application =
-        program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE);
+        program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE).upcast();
 }
 
 /// The test app, registered after the fakes started: GTK looks for the
@@ -199,18 +207,6 @@ fn emptied(operations: &Operations) {
         operation.finish();
     }
     awaited("the indicator emptied", || !operations.active());
-}
-
-/// Every widget under `root`, depth first.
-fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
-    let mut found = Vec::new();
-    let mut child = root.first_child();
-    while let Some(widget) = child {
-        child = widget.next_sibling();
-        found.extend(descendants(&widget));
-        found.push(widget);
-    }
-    found
 }
 
 /// The widgets of type `T` under `root`, depth first.
@@ -1474,4 +1470,120 @@ fn question_drawn() {
     writing.finish();
     other.finish();
     emptied(&operations);
+}
+
+/// R23.5 and R23.6 (the brief's addendum, archreview-r10 C-4): a view's
+/// load is one operation for the view, and the view shows the kit's
+/// loading state in its place while it runs -- a spinner and the
+/// operation's title, no hint, no button -- so that the indicator lists
+/// the same work, by the same words. The operation drives the state: as it
+/// ends -- done, failed or cancelled -- the state shows its kind again by
+/// itself, with the app's own title and hint, which following left as they
+/// were. Oracle: the rulebook's two items; technique: state-transition
+/// testing over the operation's running and ended states.
+fn view_loading() {
+    let operations = operations();
+    let indicator = Indicator::new(Placement::Header);
+    let window = window_with(&indicator, 600);
+    let state = glib::Object::builder::<EmptyState>()
+        .property("icon-name", "weather-symbolic")
+        .property("title", "No Places")
+        .property("description", "Add a place to see its weather.")
+        .property("label", "_Add Place")
+        .property("action-name", "win.add")
+        .build();
+    let view = window
+        .content()
+        .and_downcast::<adw::ToolbarView>()
+        .unwrap_or_else(|| panic!("the window shows no toolbar view"));
+    view.set_content(Some(&state));
+    let page = state.status_page();
+    // The kind's own shape, before and after each load.
+    let own = |state: &EmptyState| {
+        let page = state.status_page();
+        assert_eq!(state.operation(), None);
+        assert_eq!(page.paintable(), None);
+        assert_eq!(page.icon_name().as_deref(), Some("weather-symbolic"));
+        assert_eq!(page.title(), "No Places");
+        assert_eq!(
+            page.description().as_deref(),
+            Some("Add a place to see its weather.")
+        );
+        assert!(state.button().is_visible());
+    };
+    own(&state);
+    let operation = operations.start("Loading the Forecast", Scope::View);
+    assert_eq!(operations.running(), std::slice::from_ref(&operation));
+    state.follow(&operation);
+    assert_eq!(state.operation(), Some(operation.clone()));
+    assert_eq!(page.title(), "Loading the Forecast");
+    assert_eq!(page.description().unwrap_or_default(), "");
+    assert!(
+        page.paintable()
+            .is_some_and(|paintable| paintable.is::<adw::SpinnerPaintable>()),
+        "a spinner in the icon's place"
+    );
+    assert_eq!(page.icon_name(), None);
+    assert!(!state.button().is_visible(), "a load has nothing to do");
+    // Following writes none of the app's own words.
+    assert_eq!(
+        (state.title(), state.description()),
+        (
+            "No Places".to_owned(),
+            "Add a place to see its weather.".to_owned()
+        )
+    );
+    // The indicator lists the work the view shows, once it has run a
+    // second, under the title the view shows.
+    awaited("the indicator shown", || indicator.is_visible());
+    let listed: Vec<String> = operations
+        .model()
+        .iter::<Operation>()
+        .flatten()
+        .map(|shown| shown.title())
+        .collect();
+    assert_eq!(listed, ["Loading the Forecast"]);
+    // The load ends: the state shows its kind again by itself.
+    operation.finish();
+    own(&state);
+    // A load that fails ends it alike, and so does one cancelled.
+    let failing = operations.start("Loading Again", Scope::View);
+    state.follow(&failing);
+    assert_eq!(page.title(), "Loading Again");
+    failing.fail("The service did not answer.");
+    own(&state);
+    let cancelled = operations.start("Loading Once More", Scope::View);
+    state.follow(&cancelled);
+    cancelled.cancel();
+    cancelled.cancelled();
+    own(&state);
+    // A load the app ends by what it found: its kind set while it runs.
+    let found = operations.start("Loading at Last", Scope::View);
+    state.follow(&found);
+    state.set_kind(Kind::Failed);
+    assert_eq!(state.operation(), None);
+    assert_eq!(page.title(), "No Places");
+    // The state let it go: its end changes nothing any more.
+    state.set_kind(Kind::Empty);
+    found.finish();
+    own(&state);
+    // A state followed anew lets the operation before go.
+    let first = operations.start("Loading First", Scope::View);
+    let second = operations.start("Loading Second", Scope::View);
+    state.follow(&first);
+    state.follow(&second);
+    first.finish();
+    assert_eq!(state.operation(), Some(second.clone()));
+    assert_eq!(page.title(), "Loading Second");
+    second.finish();
+    own(&state);
+    // An operation that has already ended is never shown as loading.
+    let ended = operations.start("Loading Again", Scope::View);
+    ended.cancelled();
+    assert_eq!(operations.running(), Vec::<Operation>::new());
+    state.follow(&ended);
+    assert_eq!(state.kind(), Kind::Empty);
+    own(&state);
+    emptied(&operations);
+    window.destroy();
 }

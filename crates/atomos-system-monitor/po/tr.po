@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "Süreç ve kullanıcı ara"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Süreci _Sonlandır…"
+msgid "_End Process"
+msgstr "Süreci _Sonlandır"
 
 msgid "More Actions"
 msgstr "Daha Çok İşlem"

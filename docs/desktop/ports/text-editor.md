@@ -234,8 +234,8 @@ noted:
   narrow width, title with the modified mark, the main menu with the zoom
   row), `AdwTabBar` and `AdwTabView`, `AdwOverlaySplitView` with the properties
   panel, `AdwMultiLayoutView` and `AdwBottomSheet` for the narrow layout,
-  the Vim status bar, shown only while Vim's keys are on, and an
-  `AdwStatusPage` when no tab is open. Fullscreen hides the bars through
+  the Vim status bar, shown only while Vim's keys are on, and the kit's
+  empty state when no tab is open. Fullscreen hides the bars through
   `AdwToolbarView`'s reveal properties instead of `EditorFullscreenBox`.
 - **Page** (`page.ui`): the source view in a scrolled window with the map,
   the go-to-line bar (its entry named by its label, item 78), the search
@@ -1059,7 +1059,7 @@ release (R23.14).
 | Smallest size (R23.7) | 360 by 294 | 360 by 294 with one document and with two and the search bar, nothing warned of; pictures at 360 by 294 and at 1280 by 800 (`tests/golden/one-document`, `two-documents`) | Fixed |
 | Search (R23.4) | a find and replace bar in the page | the same, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H | None |
 | Long work (R23.5) | a progress bar over the page while a document loads | the same | The kit's operations indicator does not exist yet (`[pending]` in R23.5); loading and saving become its operations with step 4 |
-| States (R23.6) | a status page when no document is open; info bars for a failed load, a change on disk, restored drafts | the same | None |
+| States (R23.6) | a status page when no document is open ("Open a Document", its hint and the pill "New Empty File"); "No Results Found" status pages in the encoding and language dialogs; info bars for a failed load, a change on disk, restored drafts, with the buttons "Change Encoding…", "Save As…", "Discard…" and "Save…" | the empty, no-results and failed views are the kit's empty state (rulebook R23.6, decision 0267): the window without a document in the owner's pattern, the app's symbolic icon, "No Open Documents", upstream's hint and the button "_New Empty File" that runs `session.new-draft`, as Ctrl+N does; the encoding and language dialogs' "No Results Found" and "Try a different search" the kit's no-results state. The info bars stay, their buttons "Change _Encoding", "Save _As", "_Discard" and "_Save" | Fixed: the title gives way to the owner's pattern ("No Open Documents" is a new message), the pill to the kit's button. The info bars' four button labels drop their ellipsis, a departure from upstream under R5.4 (the owner's rule of 2026-12-21: no button label ends in an ellipsis); their translations are derived from upstream's by atomos-gettext's ellipsis transform, and "_Save" and "_Discard" share the translations of the save-changes alert's buttons, which mean the same. The menu's items keep theirs |
 | Dialogs (R23.8) | save changes as an alert; the language and encoding choosers as dialogs | the same, `AdwAlertDialog` and `AdwDialog`, each fitting 360 | None |
 | Preferences (R23.10) | the style scheme previews, the font, the editor's behaviour and view | the font and the editor's behaviour and view; the sample of the page follows the desktop's scheme | Fixed: the schemes, the recolouring and the grid are gone (section 9) |
 | Help (R23.11) | Help left the menu in 2025; F1 opens the GNOME manual in Yelp | F1 and the menu's Help open the manual's page `desktop/text-editor`, installed with atomos, offline | Fixed |

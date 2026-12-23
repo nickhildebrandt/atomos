@@ -143,6 +143,9 @@ msgstr "Pagrindinis meniu"
 msgid "Export"
 msgstr "Eksportuoti"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

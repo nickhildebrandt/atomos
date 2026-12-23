@@ -31,6 +31,7 @@ use atomos_clocks_model::record;
 use atomos_clocks_model::span;
 use atomos_clocks_model::text::Text;
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::selection::{self, Selection};
 use atomos_journal::Priority;
 use jiff::Timestamp;
 
@@ -39,7 +40,6 @@ use crate::alarm_row::AlarmRow;
 use crate::alarm_service::AlarmService;
 use crate::alarm_setup::AlarmSetup;
 use crate::clock::Clock;
-use crate::selection::Selection;
 use crate::{binding, messages, overview};
 
 glib::wrapper! {
@@ -265,7 +265,7 @@ impl AlarmFace {
 
     /// Deletes the alarms selected.
     pub fn delete_selected(&self) {
-        drop(self.delete(&overview::selected(self.alarms_store())));
+        drop(self.delete(&selection::selected(self.alarms_store())));
     }
 
     /// Whether it selects, and how many of its items are selected.

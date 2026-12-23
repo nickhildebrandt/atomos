@@ -176,3 +176,50 @@ a timer's command at its end (Kclock) -- runs programs from a clock, no.
 - Words in the kit's empty state ("Add" and a noun): every app's catalogue
   would have to be re-blessed for each kit message, and the noun's case
   and gender differ by language.
+
+## Amendment 2026-12-23: every view without content, and the selection, in the kit (emptystates)
+
+The brief emptystates (archreview-r3 R3-9 and r10 C-4, C-7) carried the
+empty state and the selection from the Clocks to every app; the lane's
+choices, not the owner's, but for his rule of 2026-12-21 13:55 that they
+carry out.
+
+- **One widget of three kinds, and a loading form** (`empty_state::Kind`,
+  R23.6): *empty* --
+  the shape above, with no button where a person adds nothing to the view
+  (the Calculator's history); *no results* -- the search's icon, which the
+  kit sets, and never a button; *failed* -- what failed, what to do, and
+  the button that does it where there is one; and while the view loads,
+  a spinner and the title of the view's `Scope::View` operation in the
+  kind's place, given only by `EmptyState::follow` -- loading is no kind
+  an app can set --, so that a view's load is always an operation the
+  indicator and the dock show too (R23.5), never a spinner of a view's
+  own. The operation drives the form: as it ends the state shows its kind
+  again, with the app's own title and hint, which following leaves as they
+  were; and a window is given its application's operations as it is made,
+  every application the kit makes having them, so that no load runs
+  outside one. Every status page of ten apps -- twenty-one, the two hand-made
+  pages of the Text Editor's open popover among them -- and the loading
+  pages of Files, Weather and the Document Scanner moved onto it; no app
+  has an `AdwStatusPage` of its own. A read, a load or a search the
+  person cancels says "Cancelled", the indicator's word, with the button
+  that starts it again. The hint is text, escaped by the kit, never
+  markup.
+- **The words stay upstream's where they fit** (R9.5); where an empty
+  view lists what a person adds, its title says what is not there ("No
+  Recordings", "No Open Documents"), new messages listed in the apps'
+  `po/untranslated.tsv`. A button that had an ellipsis upstream takes
+  upstream's message and translations without it (`atomos_gettext`'s
+  ellipsis transform), an R5.4 departure each port's interaction review
+  names. Menu items are not changed here: the owner's ruling of
+  2026-12-22 21:50 (no ellipsis in menus either) is the menuellipsis
+  block's, which amends this record's menu sentences.
+- **The selection and the Undo toast are the kit's** (`selection`,
+  `toast::undoable`, R23.17), moved from the Clocks unchanged in shape;
+  the Undo label is the app's, as every word of the kit's patterns. Every
+  Undo toast is the kit's -- the Sound Recorder's deletions and Files'
+  trash were ported onto it (the coordinator's ruling of 2026-12-23) --
+  and none undoes through an action of its window's.
+  Files and the Archive Manager select through GTK's
+  `gtk::MultiSelection` (the alternative above), Weather selects nothing;
+  none of the three is ported onto `Selection`.

@@ -19,7 +19,7 @@ use atomos_clocks::world_item::WorldItem;
 use atomos_clocks::world_row::WorldRow;
 use atomos_clocks::world_standalone::WorldStandalone;
 use atomos_clocks_model::TimeZone;
-use atomos_desktop_kit::empty_state::EmptyState;
+use atomos_desktop_kit::empty_state::{self, EmptyState};
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{motion, picture};
@@ -297,12 +297,35 @@ fn opened(window: &Window) -> LocationDialog {
     dialog::<LocationDialog>(window)
 }
 
+/// The kit's empty state the location dialog shows: its kind, title and
+/// hint.
+fn state_shown(dialog: &LocationDialog) -> (empty_state::Kind, String, String) {
+    let stack: adw::ViewStack = descendant(dialog);
+    let state = stack
+        .visible_child()
+        .and_then(|child| child.downcast::<EmptyState>().ok())
+        .unwrap_or_else(|| panic!("the dialog shows no empty state"));
+    (state.kind(), state.title(), state.description())
+}
+
 /// The search shows its empty page, no results, or the results ranked,
-/// twelve at most; the entry searches as it is typed into.
+/// twelve at most; the entry searches as it is typed into. The empty page
+/// and the one without results are the kit's empty state (R23.6), of the
+/// kinds empty and no-results, each drawn and named as its goldens hold
+/// it.
 fn searched() {
     let window = world_window(&clock(), &[BERLIN]);
     let dialog = opened(&window);
     assert_eq!(dialog.page().as_deref(), Some("empty"));
+    assert_eq!(
+        state_shown(&dialog),
+        (
+            empty_state::Kind::Empty,
+            "Perform a Search".to_owned(),
+            "The search results will appear here".to_owned()
+        )
+    );
+    looks(&dialog, "location-search");
     assert_eq!(motion::violations(&dialog), Vec::<String>::new());
     // A search typed over is dropped: only the last one's results show.
     dialog.search("Qxzqxz");
@@ -331,6 +354,15 @@ fn searched() {
     );
     found_for(&dialog, "Qxzqxz");
     assert_eq!(dialog.page().as_deref(), Some("none"));
+    assert_eq!(
+        state_shown(&dialog),
+        (
+            empty_state::Kind::NoResults,
+            "No Results Found".to_owned(),
+            "Try a different search".to_owned()
+        )
+    );
+    looks(&dialog, "location-no-results");
     assert_eq!(dialog.results(), Vec::<LocationItem>::new());
     found_for(&dialog, "");
     assert_eq!(dialog.page().as_deref(), Some("empty"));
@@ -444,6 +476,7 @@ fn added() {
     assert!(
         of_type::<gtk::Button>(&dialog)
             .iter()
+            .filter(|button| button.is_mapped())
             .all(|button| button.label().is_none()),
         "no Cancel, no Add"
     );

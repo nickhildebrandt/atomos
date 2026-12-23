@@ -55,8 +55,8 @@ msgstr "Εντοπίστηκαν μη έγκυροι χαρακτήρες"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Παρουσιάστηκε σφάλμα μετατροπής κωδικοποίησης, οπότε χρησιμοποιήθηκε ένας εφεδρικός χαρακτήρας."
 
-msgid "Change _Encoding…"
-msgstr "Αλλαγή _κωδικοποίησης…"
+msgid "Change _Encoding"
+msgstr "Αλλαγή _κωδικοποίησης"
 
 msgid "File Has Changed on Disk"
 msgstr "Το αρχείο άλλαξε στον δίσκο"
@@ -73,8 +73,8 @@ msgstr "Επαναφέρθηκε το έγγραφο"
 msgid "Unsaved document has been restored."
 msgstr "Έγινε επαναφορά του μη αποθηκευμένου εγγράφου."
 
-msgid "Save _As…"
-msgstr "Αποθή_κευση ως…"
+msgid "Save _As"
+msgstr "Αποθή_κευση ως"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "Επαναφορά αλλαγών προχείρου"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Οι μη αποθηκευμένες αλλαγές στο έγγραφο έχουν αποκατασταθεί."
 
-msgid "_Discard…"
-msgstr "Απόρρι_ψη…"
+msgid "_Discard"
+msgstr "_Απόρριψη"
 
-msgid "_Save…"
-msgstr "_Αποθήκευση…"
+msgid "_Save"
+msgstr "_Αποθήκευση"
 
 msgid "Loading"
 msgstr ""
@@ -243,8 +243,8 @@ msgstr "Ταίριασμα μόνο με ολόκληρη _λέξη"
 msgid "Clear Entry"
 msgstr "Εκκαθάριση εισόδου"
 
-msgid "Open a Document"
-msgstr "Άνοιγμα εγγράφου"
+msgid "No Open Documents"
+msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
 msgstr "Δημιουργήστε ένα νέο έγγραφο (Ctrl+N) ή ανοίξτε ένα υπάρχον (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "_Νέο παράθυρο"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Αποθήκευση"
+msgid "Save _As…"
+msgstr "Αποθή_κευση ως…"
 
 msgid "_Discard Changes…"
 msgstr "_Απόρριψη αλλαγών…"
@@ -591,9 +591,6 @@ msgstr "_Ακύρωση"
 
 msgid "_Clear All"
 msgstr "_Εκκαθάριση όλων"
-
-msgid "_Discard"
-msgstr "_Απόρριψη"
 
 msgid "_Discard All"
 msgstr "_Απόρριψη όλων"

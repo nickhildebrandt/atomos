@@ -84,12 +84,10 @@
               <object class="AdwViewStackPage">
                 <property name="name">none</property>
                 <property name="child">
-                  <object class="AdwStatusPage">
-                    <property name="icon-name">edit-find-symbolic</property>
+                  <object class="AtomosKitEmptyState">
+                    <property name="kind">no-results</property>
                     <property name="title" translatable="yes">No Results</property>
-                    <style>
-                      <class name="compact"/>
-                    </style>
+                    <property name="compact">True</property>
                   </object>
                 </property>
               </object>

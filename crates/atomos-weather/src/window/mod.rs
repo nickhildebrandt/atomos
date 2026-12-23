@@ -15,8 +15,10 @@
 //! of the system's zone the welcome page offers (D4).
 //!
 //! A forecast is asked of the service off the main thread
-//! ([`crate::forecasts::asked`]); a fetch that no longer matters -- the
-//! place changed, the window closed -- is aborted (R12.3). A forecast is
+//! ([`crate::forecasts::asked`]), as an operation of the application's
+//! (R23.5, a look for the view), which the loading page shows while it
+//! runs; a fetch that no longer matters -- the place changed, the window
+//! closed -- is aborted (R12.3), its operation cancelled. A forecast is
 //! asked again when it expires, by one timer at its expiry, never by
 //! polling (R22.4); "Updated ..." is written again each minute while the
 //! window is mapped. The current location is the portal's
@@ -28,6 +30,8 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::application::Application;
+use atomos_desktop_kit::operations::{Operation, Scope};
 use atomos_desktop_kit::{journal, window_state};
 use atomos_journal::Priority;
 use atomos_places::{Coordinates, Place};
@@ -163,16 +167,14 @@ pub fn can_page(
 }
 
 impl Window {
-    /// The window of `application`, its places kept in `settings`, its
-    /// forecasts asked of `sources`' service at `sources`' time.
+    /// The window of `application`, its forecasts' loads operations of
+    /// the application's, its places kept in `settings`, its forecasts
+    /// asked of `sources`' service at `sources`' time.
     #[must_use]
-    pub fn new(
-        application: &adw::Application,
-        settings: &gio::Settings,
-        sources: &Sources,
-    ) -> Self {
+    pub fn new(application: &Application, settings: &gio::Settings, sources: &Sources) -> Self {
         let window: Self = glib::Object::builder()
             .property("application", application)
+            .property("operations", application.operations())
             .build();
         let imp = window.imp();
         let _ = imp.settings.set(settings.clone());
@@ -226,6 +228,13 @@ impl Window {
     fn wire(&self) {
         let imp = self.imp();
         imp.pages.set_visible_child_name("loading");
+        // The welcome page's popover points at its empty state's button,
+        // as it pointed at upstream's menu button.
+        let popover = &imp.welcome_popover;
+        self.bind_property("places", popover, "places")
+            .sync_create()
+            .build();
+        popover.set_parent(&imp.welcome.button());
         let adjustment = imp.hourly_scroller.hadjustment();
         for property in ["value", "upper", "page-size"] {
             adjustment.connect_notify_local(
@@ -334,10 +343,8 @@ impl Window {
     /// the timers and the portal's session (as it is disposed).
     fn stop(&self) {
         let imp = self.imp();
-        for task in [imp.fetch.take(), imp.offering.take()]
-            .into_iter()
-            .flatten()
-        {
+        self.abort_fetch();
+        if let Some(task) = imp.offering.take() {
             task.abort();
         }
         for source in [imp.expiry.take(), imp.ticker.take()].into_iter().flatten() {
@@ -452,9 +459,7 @@ impl Window {
     /// Shows the welcome page.
     fn welcome(&self) {
         let imp = self.imp();
-        if let Some(fetch) = imp.fetch.take() {
-            fetch.abort();
-        }
+        self.abort_fetch();
         imp.shown.replace(Shown::Nothing);
         imp.target.replace(None);
         self.set_report(None);
@@ -503,18 +508,19 @@ impl Window {
         self.imp().location.get()
     }
 
-    /// Asks the service for the forecast of `target`, the place shown; a
-    /// fetch under way is aborted.
+    /// Asks the service for the forecast of `target`, the place shown, as
+    /// the forecast's load, which the loading page follows; a fetch under
+    /// way is aborted.
     fn fetch(&self, target: Target) {
         let imp = self.imp();
-        if let Some(fetch) = imp.fetch.take() {
-            fetch.abort();
-        }
+        self.abort_fetch();
         if let Some(expiry) = imp.expiry.take() {
             expiry.remove();
         }
         imp.planned.set(None);
         self.set_refresh_face("spinner");
+        let operation = self.loading();
+        imp.loading.replace(Some(operation.clone()));
         let service = self.sources().forecasts;
         let task = glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
@@ -522,19 +528,91 @@ impl Window {
             async move {
                 let answer = forecasts::asked(service, Method::Forecast, target.at).await;
                 window.imp().fetch.replace(None);
-                window.received(target, answer);
+                window.received(&operation, target, answer);
             }
         ));
         imp.fetch.replace(Some(task));
     }
 
+    /// Starts the forecast's load as an operation of the application's
+    /// for the view, which the loading page shows while it runs, and whose
+    /// Cancel ends the fetch.
+    fn loading(&self) -> Operation {
+        let operation = self
+            .operations()
+            .start(&translated(messages::LOADING_FORECAST), Scope::View);
+        self.imp().loading_page.follow(&operation);
+        operation
+            .cancellable()
+            .connect_cancelled_local(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |cancellable| window.fetch_cancelled(cancellable)
+            ));
+        operation
+    }
+
+    /// Aborts the fetch under way, and ends its operation as cancelled:
+    /// another takes its place, the welcome page shows, or the window goes.
+    fn abort_fetch(&self) {
+        let imp = self.imp();
+        if let Some(fetch) = imp.fetch.take() {
+            fetch.abort();
+        }
+        if let Some(operation) = imp.loading.take() {
+            operation.cancelled();
+        }
+    }
+
+    /// Ends the fetch whose operation's `cancellable` was cancelled -- by
+    /// its Cancel in the operations indicator, or by the kit as the app's
+    /// last window goes: the place's page shows what it showed, a page of
+    /// em dashes where it showed nothing, and Refresh asks again.
+    fn fetch_cancelled(&self, cancellable: &gio::Cancellable) {
+        let imp = self.imp();
+        // A Cancel that comes after its load ended is nobody's.
+        let current = imp
+            .loading
+            .borrow()
+            .as_ref()
+            .is_some_and(|operation| operation.cancellable() == *cancellable);
+        if !current {
+            return;
+        }
+        self.abort_fetch();
+        self.set_refresh_face("icon");
+        let name = imp
+            .target
+            .borrow()
+            .as_ref()
+            .map(|target| target.name.clone());
+        if let Some(name) = name
+            && self.report().is_none()
+        {
+            self.set_report(Some(Report::empty(name, locale::units())));
+        }
+        imp.pages.set_visible_child_name("place");
+        self.set_place_shown(true);
+    }
+
     /// The service's answer for `target`: its forecast shown, and a refresh
     /// at its expiry; a forecast no longer current under a banner, or why
     /// none came over what was shown, and a retry after a wait that doubles
-    /// with each such answer in a row.
-    fn received(&self, target: Target, answer: Result<Forecast, forecasts::Error>) {
+    /// with each such answer in a row. The forecast's load ends: done, or
+    /// failed saying why.
+    fn received(
+        &self,
+        operation: &Operation,
+        target: Target,
+        answer: Result<Forecast, forecasts::Error>,
+    ) {
         let Target { name, at, zone } = target;
         let imp = self.imp();
+        imp.loading.replace(None);
+        match &answer {
+            Ok(_) => operation.finish(),
+            Err(error) => operation.fail(&translated(messages::failure(error))),
+        }
         self.set_refresh_face("icon");
         let units = locale::units();
         match answer {
@@ -631,7 +709,7 @@ impl Window {
         if self.place_shown() {
             imp.places_popover.get()
         } else {
-            imp.welcome_popover.get()
+            imp.welcome_popover.clone()
         }
     }
 

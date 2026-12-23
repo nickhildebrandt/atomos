@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "Zonte regjistrazions"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "Dopre il pulsant <b>Regjistre</b> par fâ regjistrazions di sun"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

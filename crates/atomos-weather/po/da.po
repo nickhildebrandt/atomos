@@ -64,14 +64,11 @@ msgstr "Opdatér"
 msgid "Main Menu"
 msgstr "Hovedmenu"
 
-msgid "Welcome to Weather!"
-msgstr "Velkommen til Vejr!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Vælg en placering for at komme i gang."
-
-msgid "Search for a city or country"
-msgstr "Søg efter en by eller et land"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -539,6 +536,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

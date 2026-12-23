@@ -55,8 +55,8 @@ msgstr "Boli zistené neplatné znaky"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Vyskytla sa chyba počas konverzie kódovania. Preto bol použitý záložný znak."
 
-msgid "Change _Encoding…"
-msgstr "Zmeniť _kódovanie…"
+msgid "Change _Encoding"
+msgstr "Zmeniť _kódovanie"
 
 msgid "File Has Changed on Disk"
 msgstr "Súbor bol zmenený na disku"
@@ -73,8 +73,8 @@ msgstr "Dokument bol obnovený"
 msgid "Unsaved document has been restored."
 msgstr "Neuložený dokument bol obnovený."
 
-msgid "Save _As…"
-msgstr "Uložiť _ako…"
+msgid "Save _As"
+msgstr "Uložiť _ako"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "Zmeny v koncepte obnovené"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Neuložené zmeny v dokumente boli obnovené."
 
-msgid "_Discard…"
-msgstr "_Zahodiť…"
+msgid "_Discard"
+msgstr "_Zahodiť"
 
-msgid "_Save…"
-msgstr "_Uložiť…"
+msgid "_Save"
+msgstr "_Uložiť"
 
 msgid "Loading"
 msgstr ""
@@ -243,8 +243,8 @@ msgstr "Hľadať iba _celé slová"
 msgid "Clear Entry"
 msgstr "Vymaže pole"
 
-msgid "Open a Document"
-msgstr "Otvoriť dokument"
+msgid "No Open Documents"
+msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
 msgstr "Vytvorenie nového dokumentu (Ctrl+N), alebo otvorenie existujúceho (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "_Nové okno"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Uložiť"
+msgid "Save _As…"
+msgstr "Uložiť _ako…"
 
 msgid "_Discard Changes…"
 msgstr "Zaho_diť zmeny…"
@@ -593,9 +593,6 @@ msgstr "_Zrušiť"
 
 msgid "_Clear All"
 msgstr "_Vymazať všetko"
-
-msgid "_Discard"
-msgstr "_Zahodiť"
 
 msgid "_Discard All"
 msgstr "_Zahodiť všetko"

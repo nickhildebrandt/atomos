@@ -143,6 +143,9 @@ msgstr "תפריט ראשי"
 msgid "Export"
 msgstr "ייצוא"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

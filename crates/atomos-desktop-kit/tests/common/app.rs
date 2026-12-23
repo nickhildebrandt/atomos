@@ -26,8 +26,10 @@ thread_local! {
 /// kit's stylesheet is on the display.
 pub(crate) fn started(program: &'static Program) -> adw::Application {
     let application = APPLICATION.with(|made| {
-        made.get_or_init(|| program::application(program, gio::ApplicationFlags::NON_UNIQUE))
-            .clone()
+        made.get_or_init(|| {
+            program::application(program, gio::ApplicationFlags::NON_UNIQUE).upcast()
+        })
+        .clone()
     });
     application
         .register(gio::Cancellable::NONE)

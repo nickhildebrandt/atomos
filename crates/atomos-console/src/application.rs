@@ -139,7 +139,8 @@ pub fn started(registered: Result<(), glib::Error>) {
 /// in place.
 #[must_use]
 pub fn application(settings: &gio::Settings) -> adw::Application {
-    let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE);
+    let application: adw::Application =
+        program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_COMMAND_LINE).upcast();
     options(&application);
     application.connect_handle_local_options(|_, options| local_options(options));
     application.connect_startup(|_| started(resources::register()));

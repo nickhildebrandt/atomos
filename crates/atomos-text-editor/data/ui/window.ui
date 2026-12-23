@@ -84,22 +84,16 @@
                       <object class="AdwViewStackPage">
                         <property name="name">empty</property>
                         <property name="child">
-                          <object class="AdwStatusPage" id="empty">
-                            <property name="title" translatable="yes">Open a Document</property>
+                          <!-- The window without a document: the kit's empty state in
+                               the owner's pattern (R23.6, decision 0267), the app's
+                               icon, what is not there, and the button that opens a
+                               new document, as Ctrl+N does. -->
+                          <object class="AtomosKitEmptyState" id="empty">
+                            <property name="icon-name">de.ts13.atomos.TextEditor-symbolic</property>
+                            <property name="title" translatable="yes">No Open Documents</property>
                             <property name="description" translatable="yes">Create a new document (Ctrl+N), or open an existing one (Ctrl+O)</property>
-                            <property name="child">
-                              <object class="GtkButton">
-                                <property name="label" translatable="yes">_New Empty File</property>
-                                <property name="use-underline">true</property>
-                                <property name="halign">center</property>
-                                <property name="action-name">session.new-draft</property>
-                                <style>
-                                  <class name="suggested-action"/>
-                                  <class name="large-button"/>
-                                  <class name="pill"/>
-                                </style>
-                              </object>
-                            </property>
+                            <property name="label" translatable="yes">_New Empty File</property>
+                            <property name="action-name">session.new-draft</property>
                           </object>
                         </property>
                       </object>

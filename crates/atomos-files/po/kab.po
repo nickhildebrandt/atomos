@@ -118,7 +118,7 @@ msgstr "Tamuɣli s tebdart"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr "Smir taq_ecwalt"
 
 msgid "Content View"
@@ -323,6 +323,9 @@ msgstr "Yettɛebbi-d…"
 
 msgid "Searching…"
 msgstr "Yettnadi…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

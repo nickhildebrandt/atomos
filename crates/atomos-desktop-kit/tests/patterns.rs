@@ -2,7 +2,8 @@
 
 //! The patterns an app's views are made of, on a headless display: the
 //! empty state -- its icon, title and button, the action the button runs,
-//! the focus it takes, its picture and its accessibility tree -- and the
+//! the focus it takes, its picture and its accessibility tree, and what
+//! each of its kinds shows -- and the
 //! label colours, drawn in libadwaita's standalone form of each accent
 //! colour in the light and the dark style, a title at a contrast of 4.5:1
 //! at least and a swatch at 3:1 against the backgrounds they are drawn on.
@@ -11,6 +12,8 @@
 mod app;
 #[path = "common/pictures.rs"]
 mod pictures;
+#[path = "common/widgets.rs"]
+mod widgets;
 
 use std::cell::Cell;
 use std::process::ExitCode;
@@ -18,7 +21,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::colour::{self, PALETTE};
-use atomos_desktop_kit::empty_state::EmptyState;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind, SEARCH_ICON};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, layout, picture};
@@ -26,6 +29,7 @@ use atomos_error::said;
 
 use app::{drained, eventually, in_window, unwarned};
 use pictures::golden;
+use widgets::descendants;
 
 /// The program the tests make an app of, whose start puts the kit's
 /// stylesheet on the display.
@@ -94,6 +98,22 @@ fn main() -> ExitCode {
             empty_state_drawn,
         ),
         Test::new(
+            "each_kind_shows_its_own_icon_and_a_button_only_where_it_acts",
+            kinds_shown,
+        ),
+        Test::new(
+            "the_kind_and_the_hint_are_written_in_an_interface_definition",
+            kinds_built,
+        ),
+        Test::new(
+            "the_hint_is_shown_as_text_and_never_read_as_markup",
+            hint_as_text,
+        ),
+        Test::new(
+            "a_compact_state_takes_libadwaita_s_compact_style",
+            compact_state,
+        ),
+        Test::new(
             "every_colour_is_drawn_in_libadwaita_s_standalone_form_in_both_styles",
             colours_drawn,
         ),
@@ -127,7 +147,12 @@ fn alarms_state() -> EmptyState {
 }
 
 fn empty_state_shown() {
-    let state = EmptyState::new("timer-symbolic", "No Timers", "_Add Timer", "win.new");
+    let state = glib::Object::builder::<EmptyState>()
+        .property("icon-name", "timer-symbolic")
+        .property("title", "No Timers")
+        .property("label", "_Add Timer")
+        .property("action-name", "win.new")
+        .build();
     let page = state.status_page();
     let button = state.button();
     assert_eq!(page.icon_name().as_deref(), Some("timer-symbolic"));
@@ -229,6 +254,177 @@ fn empty_state_drawn() {
     picture::compare(&drawn, &golden("empty-state", "window.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();
+    unwarned();
+}
+
+/// The kinds of R23.6 (the brief's item 1, decision 0267): an empty view
+/// shows the app's icon and its add button; a search without results the
+/// search's icon and never a button, whatever the app gave; a failed view
+/// what failed, what to do, and the button that mends it where it has one.
+/// Oracle: the rulebook's R23.6; technique: equivalence partitioning over
+/// the three kinds crossed with an action given or not.
+fn kinds_shown() {
+    let state = glib::Object::builder::<EmptyState>()
+        .property("icon-name", "folder-symbolic")
+        .property("title", "No Files")
+        .property("label", "_Add Files")
+        .property("action-name", "win.add")
+        .build();
+    let page = state.status_page();
+    let button = state.button();
+    assert_eq!(state.kind(), Kind::Empty, "the kind an app writes least");
+    assert_eq!(page.icon_name().as_deref(), Some("folder-symbolic"));
+    assert!(button.is_visible());
+    // An empty view a person adds nothing to: no action, no button.
+    state.set_action_name(None::<&str>);
+    assert!(!button.is_visible());
+    state.set_action_name(Some("win.add"));
+    state.set_label("");
+    assert!(!button.is_visible(), "a button without words is not shown");
+    state.set_label("_Add Files");
+    assert!(button.is_visible());
+    // A search without results: the search's icon, whatever the app's is,
+    // and no button, whatever it gave.
+    state.set_kind(Kind::NoResults);
+    assert_eq!(page.icon_name().as_deref(), Some(SEARCH_ICON));
+    assert!(!button.is_visible());
+    state.set_icon_name("user-trash-symbolic");
+    assert_eq!(page.icon_name().as_deref(), Some(SEARCH_ICON));
+    // A failed view: the app's icon again, and its button that mends.
+    state.set_kind(Kind::Failed);
+    assert_eq!(page.icon_name().as_deref(), Some("user-trash-symbolic"));
+    assert!(button.is_visible());
+    for kind in [Kind::Empty, Kind::Failed] {
+        assert!(kind.has_button(), "{kind:?}");
+    }
+    assert!(!Kind::NoResults.has_button());
+    // The two kinds without an add button, set as the state is made.
+    let none = glib::Object::builder::<EmptyState>()
+        .property("kind", Kind::NoResults)
+        .property("title", "No Results")
+        .build();
+    assert_eq!(
+        (none.kind(), none.status_page().title().to_string()),
+        (Kind::NoResults, "No Results".to_owned())
+    );
+    assert_eq!(none.status_page().icon_name().as_deref(), Some(SEARCH_ICON));
+    assert!(!none.button().is_visible());
+    let failed = glib::Object::builder::<EmptyState>()
+        .property("kind", Kind::Failed)
+        .property("icon-name", "camera-disabled-symbolic")
+        .property("title", "No Camera Found")
+        .property("description", "Connect a camera.")
+        .build();
+    let page = failed.status_page();
+    assert_eq!(failed.kind(), Kind::Failed);
+    assert_eq!(
+        page.icon_name().as_deref(),
+        Some("camera-disabled-symbolic")
+    );
+    assert_eq!(page.title(), "No Camera Found");
+    assert_eq!(page.description().as_deref(), Some("Connect a camera."));
+    assert!(!failed.button().is_visible(), "no action given");
+    assert!(!failed.grab_focus(), "nothing to focus without a button");
+    unwarned();
+}
+
+/// An interface definition writes the kind by its nick and the hint as a
+/// property, as the apps' templates do (R23.6).
+fn kinds_built() {
+    EmptyState::ensure_type();
+    let builder = gtk::Builder::from_string(
+        r#"<interface>
+             <object class="AtomosKitEmptyState" id="none">
+               <property name="kind">no-results</property>
+               <property name="title">No Results Found</property>
+               <property name="description">Try a different search</property>
+               <property name="compact">true</property>
+             </object>
+             <object class="AtomosKitEmptyState" id="failed">
+               <property name="kind">failed</property>
+               <property name="icon-name">dialog-error-symbolic</property>
+               <property name="title">Unable to Access the Folder</property>
+             </object>
+           </interface>"#,
+    );
+    let none = builder
+        .object::<EmptyState>("none")
+        .unwrap_or_else(|| panic!("the interface makes the state"));
+    assert_eq!(none.kind(), Kind::NoResults);
+    assert_eq!(none.status_page().icon_name().as_deref(), Some(SEARCH_ICON));
+    assert_eq!(none.description(), "Try a different search");
+    assert_eq!(
+        none.status_page().description().as_deref(),
+        Some("Try a different search")
+    );
+    assert!(none.compact());
+    let failed = builder
+        .object::<EmptyState>("failed")
+        .unwrap_or_else(|| panic!("the interface makes the state"));
+    assert_eq!(failed.kind(), Kind::Failed);
+    assert_eq!(
+        failed.status_page().icon_name().as_deref(),
+        Some("dialog-error-symbolic")
+    );
+    assert_eq!(failed.status_page().title(), "Unable to Access the Folder");
+    unwarned();
+}
+
+/// A hint may hold a name or a reason the app did not write -- a folder's
+/// name, an error's words -- and shows them as they are: Pango markup in
+/// one would end the hint or change it (R13.2's "said as it is").
+fn hint_as_text() {
+    let state = glib::Object::builder::<EmptyState>()
+        .property("kind", Kind::Failed)
+        .property("icon-name", "dialog-error-symbolic")
+        .property("title", "Unable to Access \u{201c}Tom & Jerry\u{201d}")
+        .property(
+            "description",
+            "The folder <b>Tom & Jerry</b> could not be read",
+        )
+        .build();
+    let window = in_window(&PROGRAM, &state, 360, 294);
+    assert_eq!(
+        state.description(),
+        "The folder <b>Tom & Jerry</b> could not be read"
+    );
+    let shown: Vec<String> = descendants(state.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .filter(WidgetExt::is_visible)
+        .map(|label| label.text().to_string())
+        .collect();
+    assert!(
+        shown.contains(&"The folder <b>Tom & Jerry</b> could not be read".to_owned()),
+        "{shown:?}"
+    );
+    // No hint, no line for one: the title alone is shown.
+    state.set_description("");
+    let shown: Vec<String> = descendants(state.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .filter(WidgetExt::is_visible)
+        .map(|label| label.text().to_string())
+        .collect();
+    assert_eq!(shown, ["Unable to Access \u{201c}Tom & Jerry\u{201d}"]);
+    window.destroy();
+    unwarned();
+}
+
+/// A state in a popover, a sidebar or a dialog's list is drawn in
+/// libadwaita's compact style of the status page, and in the full one
+/// again once it is not.
+fn compact_state() {
+    let state = glib::Object::builder::<EmptyState>()
+        .property("kind", Kind::NoResults)
+        .property("title", "No Results")
+        .build();
+    assert!(!state.compact());
+    assert!(!state.status_page().has_css_class("compact"));
+    state.set_compact(true);
+    assert!(state.status_page().has_css_class("compact"));
+    state.set_compact(false);
+    assert!(!state.status_page().has_css_class("compact"));
     unwarned();
 }
 

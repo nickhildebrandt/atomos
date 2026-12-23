@@ -91,15 +91,16 @@ Window AtomosSystemSettingsWindow
                           Group AdwViewStack
                             TabPanel AdwViewStackPage
                             TabPanel AdwViewStackPage
-                              Group AdwStatusPage [named] [described]
-                                Generic GtkScrolledWindow
-                                  Generic GtkViewport
-                                    Generic GtkBox
-                                      Group AdwClamp
-                                        Generic GtkBox
-                                          Presentation GtkImage
-                                          Label GtkLabel "Bluetooth" [named]
-                                          Label GtkLabel "This setting is not available yet." [named]
+                              Generic AtomosKitEmptyState
+                                Group AdwStatusPage [named] [described]
+                                  Generic GtkScrolledWindow
+                                    Generic GtkViewport
+                                      Generic GtkBox
+                                        Group AdwClamp
+                                          Generic GtkBox
+                                            Presentation GtkImage
+                                            Label GtkLabel "Bluetooth" [named]
+                                            Label GtkLabel "This setting is not available yet." [named]
                           Group GtkRevealer
                             Generic GtkWindowHandle
                               Generic GtkBox

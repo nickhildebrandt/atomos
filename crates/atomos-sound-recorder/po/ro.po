@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "Adaugă înregistrări"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "Folosiți butonul <b>Înregistrare</b> pentru a înregistra clipuri audio"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

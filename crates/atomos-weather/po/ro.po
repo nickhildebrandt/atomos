@@ -71,14 +71,11 @@ msgstr "Actualizează"
 msgid "Main Menu"
 msgstr "Opțiuni"
 
-msgid "Welcome to Weather!"
-msgstr "Bun venit în Vremea!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "Pentru a începe, alege o localitate."
-
-msgid "Search for a city or country"
-msgstr "Caută un oraș sau o țară"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -548,6 +545,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

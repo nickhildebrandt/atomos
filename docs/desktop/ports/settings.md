@@ -122,7 +122,14 @@ from outside is read by the model and fuzzed (`fuzz/targets/read_settings_answer
   600 sp and narrower the split view collapses: the sidebar is a page of
   boxed lists, and a panel opens in its place.
 - **A page**: a navigation page whose content is either libadwaita's
-  preferences groups of boxed-list rows, or a status page. System's
+  preferences groups of boxed-list rows, or the model's status in the
+  kit's empty state (rulebook R23.6, decision 0267). Every status the
+  model gives is a panel that cannot be shown -- its service waits for
+  its interface, does not answer, or refuses the account -- so the state
+  is of the kind failed: the panel's icon, its name as the title and the
+  reason under it, without a button. No panel lists items a person adds,
+  and the search is the sidebar's, so a page has no empty or no-results
+  state of its own. System's
   subpages -- Date & Time, Users, About -- open within the content's
   navigation view, with a back button; the sidebar lists them only while
   a search finds them, as upstream does.
@@ -323,7 +330,12 @@ comments were not reachable without an account. Line numbers are
   each page as it closes, so that no reply, timer or signal reaches a
   page of a closed window.
 - **D1** (decision 0217) A page waiting for its owner names it: "This
-  setting is not available yet." *Done* (`waiting::view`).
+  setting is not available yet." *Done* (`waiting::view`), in the kit's
+  empty state of the kind failed, as a service that does not answer or
+  refuses the account (R23.6; the window tests
+  `a_panel_that_waits_says_it_is_not_available_yet`,
+  `a_service_that_does_not_answer_is_said_and_then_followed`,
+  `a_service_that_refuses_the_account_is_said_so`).
 - **D2** The search keeps the sidebar's sections and order while it
   filters; upstream sorts the matches by where the query matched in a
   panel's name (`cc-panel-list.c:405`). Kept for this slice; **open** for

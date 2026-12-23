@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::location::{PathBar, ViewOptions};
 use atomos_desktop_kit::operations::Indicator;
 use atomos_desktop_kit::sidebar::Sidebar;
@@ -79,10 +80,11 @@ pub struct Window {
     pub(super) modified_column: TemplateChild<gtk::ColumnViewColumn>,
     /// The page of a place without items.
     #[template_child]
-    pub(super) empty_page: TemplateChild<adw::StatusPage>,
-    /// The page of a place being read past a second.
+    pub(super) empty_page: TemplateChild<EmptyState>,
+    /// The page of a place being read past a second, which shows the
+    /// read's operation.
     #[template_child]
-    pub(super) loading_page: TemplateChild<adw::StatusPage>,
+    pub(super) loading_page: TemplateChild<EmptyState>,
     /// The context menu of the selection.
     #[template_child]
     pub(super) selection_menu: TemplateChild<gio::MenuModel>,
@@ -146,6 +148,7 @@ impl ObjectSubclass for Window {
 
     fn class_init(class: &mut Self::Class) {
         Item::ensure_type();
+        EmptyState::ensure_type();
         Icon::ensure_type();
         Indicator::ensure_type();
         PathBar::ensure_type();
@@ -171,6 +174,8 @@ impl ObjectImpl for Window {
         if let Some(source) = self.loading.take() {
             source.remove();
         }
+        // The read for the window's view ends with it.
+        self.obj().browser().stopped();
         for (object, handler) in self.connected.take() {
             object.disconnect(handler);
         }

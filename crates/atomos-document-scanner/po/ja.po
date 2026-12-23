@@ -143,6 +143,9 @@ msgstr "メインメニュー"
 msgid "Export"
 msgstr "エクスポート"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

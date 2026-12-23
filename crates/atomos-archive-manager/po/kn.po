@@ -154,8 +154,8 @@ msgstr ""
 msgid "Open an archive or create a new one."
 msgstr ""
 
-msgid "New Archive"
-msgstr "ಹೊಸ ಸಂಗ್ರಹ"
+msgid "_Open"
+msgstr "ತೆರೆ (_O)"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -170,7 +170,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -639,6 +639,9 @@ msgstr "ಒಂದು ದೋಷ ಎದುರಾಗಿದೆ."
 msgctxt "Window title"
 msgid "Add"
 msgstr ""
+
+msgid "New Archive"
+msgstr "ಹೊಸ ಸಂಗ್ರಹ"
 
 msgid "_Open the Archive"
 msgstr "ಆರ್ಕೈವನ್ನು ತೆಗೆ(_O)"

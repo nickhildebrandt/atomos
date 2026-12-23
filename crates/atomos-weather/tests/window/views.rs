@@ -9,6 +9,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
@@ -142,15 +143,33 @@ fn conforms() {
     window.destroy();
 }
 
-/// The welcome page, its offer of Oslo -- the zone's city -- and its
-/// picture; taking the offer keeps and shows Oslo.
+/// The welcome page, the kit's empty state of no place kept (R23.6,
+/// decision 0267), whose button opens the places search at itself, its
+/// offer of Oslo -- the zone's city -- and its picture; taking the offer
+/// keeps and shows Oslo.
 fn welcome_page() {
     let window = welcome();
     assert_eq!(window.page_name().as_deref(), Some("welcome"));
+    let state: EmptyState = part(&window, "welcome");
+    assert_eq!(state.kind(), Kind::Empty);
+    assert_eq!(state.icon_name(), "de.ts13.atomos.Weather-symbolic");
+    assert_eq!(state.title(), "No Places");
+    assert_eq!(state.label(), "_Add Place");
+    assert_eq!(state.action_name().as_deref(), Some("win.search"));
+    assert!(state.button().is_visible());
     assert!(window.offered());
     assert_eq!(window.offer(), "Show Weather for Oslo, Norway");
     assert!(!window.place_shown());
     looks(&window, "welcome");
+    let popover = window.popover();
+    assert_eq!(
+        popover.parent(),
+        Some(state.button().upcast::<gtk::Widget>())
+    );
+    state.button().emit_clicked();
+    until("the places search", || popover.is_visible());
+    popover.popdown();
+    settled();
     window.take_offer();
     until("Oslo's forecast", || !window.busy());
     assert_eq!(window.page_name().as_deref(), Some("place"));
@@ -268,7 +287,8 @@ fn shown(popover: &impl IsA<gtk::Popover>) -> gtk::Widget {
 }
 
 /// The places popover: the current location and Oslo listed, then the
-/// places a search finds, and "No Results".
+/// places a search finds, and "No Results" -- the kit's empty state,
+/// compact -- each drawn and named as its goldens hold it.
 fn popover() {
     let window = hourly();
     let popover = window.popover();
@@ -319,6 +339,14 @@ fn popover() {
     looks(&shown(&popover), "results");
     popover.search("Qqqqzzz");
     assert_eq!(popover.page().as_deref(), Some("none"));
+    let none = of_type::<EmptyState>(&popover)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("no state of a search without results"));
+    assert_eq!(none.kind(), Kind::NoResults);
+    assert_eq!(none.title(), "No Results");
+    assert!(none.compact());
+    looks(&shown(&popover), "none");
     popover.search("  ");
     assert_eq!(popover.page().as_deref(), Some("places"));
     popover.popdown();

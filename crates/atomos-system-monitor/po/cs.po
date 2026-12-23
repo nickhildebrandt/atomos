@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "hledat procesy a uživatele"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "U_končit proces…"
+msgid "_End Process"
+msgstr "U_končit proces"
 
 msgid "More Actions"
 msgstr "Další akce"

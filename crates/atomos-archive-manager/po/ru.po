@@ -155,8 +155,8 @@ msgstr "Отсутствует открытый архив"
 msgid "Open an archive or create a new one."
 msgstr "Откройте существующий архив или создайте новый."
 
-msgid "New Archive"
-msgstr "Новый архив"
+msgid "_Open"
+msgstr "_Открыть"
 
 msgid "Show Sidebar"
 msgstr ""
@@ -171,8 +171,8 @@ msgid "Extract Files"
 msgstr "Извлечь файлы"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Извлечь…"
+msgid "_Extract"
+msgstr "_Извлечь"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -659,6 +659,9 @@ msgstr "Произошла ошибка."
 msgctxt "Window title"
 msgid "Add"
 msgstr "Добавить"
+
+msgid "New Archive"
+msgstr "Новый архив"
 
 msgid "_Open the Archive"
 msgstr "О_ткрыть архив"

@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 
+use atomos_desktop_kit::empty_state::EmptyState;
 use glib::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -62,6 +63,7 @@ impl ObjectSubclass for PlacesPopover {
     type ParentType = gtk::Popover;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
     }
 

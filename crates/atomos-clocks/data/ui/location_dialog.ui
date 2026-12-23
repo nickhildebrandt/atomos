@@ -34,7 +34,9 @@
               <object class="AdwViewStackPage">
                 <property name="name">empty</property>
                 <property name="child">
-                  <object class="AdwStatusPage">
+                  <!-- Nothing searched yet: the search entry above is the
+                       one action, so the state has no button. -->
+                  <object class="AtomosKitEmptyState">
                     <property name="icon-name">edit-find-symbolic</property>
                     <property name="title" translatable="yes">Perform a Search</property>
                     <property name="description" translatable="yes">The search results will appear here</property>
@@ -46,8 +48,8 @@
               <object class="AdwViewStackPage">
                 <property name="name">none</property>
                 <property name="child">
-                  <object class="AdwStatusPage">
-                    <property name="icon-name">edit-find-symbolic</property>
+                  <object class="AtomosKitEmptyState">
+                    <property name="kind">no-results</property>
                     <property name="title" translatable="yes">No Results Found</property>
                     <property name="description" translatable="yes">Try a different search</property>
                   </object>

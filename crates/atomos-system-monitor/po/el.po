@@ -159,8 +159,8 @@ msgid "Search processes and users"
 msgstr "Αναζήτηση διεργασιών και χρηστών"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Τερματισμός διεργασίας…"
+msgid "_End Process"
+msgstr "_Τερματισμός διεργασίας"
 
 msgid "More Actions"
 msgstr "Περισσότερες ενέργειες"

@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "プロセスとユーザーを検索"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "プロセスを終了(_E)…"
+msgid "_End Process"
+msgstr "プロセスを終了(_E)"
 
 msgid "More Actions"
 msgstr "その他のアクション"

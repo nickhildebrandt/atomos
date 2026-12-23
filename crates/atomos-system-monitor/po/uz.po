@@ -159,8 +159,8 @@ msgid "Search processes and users"
 msgstr "Qidiruv jarayonlari va foydalanuvchilarni"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Jarayonni tahrirlash…"
+msgid "_End Process"
+msgstr "_Jarayonni tahrirlash"
 
 msgid "More Actions"
 msgstr "Ko’proq harakatlar"

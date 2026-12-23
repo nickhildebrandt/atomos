@@ -42,10 +42,13 @@
 //! `ATOMOS_BLESS=1 cargo test -p atomos-archive-manager --test translations`
 //! writes the template, merges every catalogue with it -- a translation kept
 //! by its context and identifier, a new message added untranslated, a
-//! message no longer in the template dropped, the header kept -- writes each
-//! in the canonical form `atomos_gettext` writes, and writes `LINGUAS`. The
-//! list of untranslated messages is written by hand: it grows only by
-//! messages new in the port, the app's own or the kit's (R9.5).
+//! message no longer in the template dropped, the header kept, and a
+//! message whose upstream form ended in an ellipsis the port dropped given
+//! upstream's translation without it, through `atomos_gettext`'s
+//! transform -- writes each in the canonical form `atomos_gettext` writes,
+//! and writes `LINGUAS`. The list of untranslated messages is written by
+//! hand: it grows only by messages new in the port, the app's own or the
+//! kit's (R9.5).
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -427,8 +430,11 @@ fn languages() -> &'static [Language] {
 /// A catalogue merged with the template, as `msgmerge` merges one: its
 /// header, then the template's messages in their order with their notes,
 /// each with the catalogue's translation of the same context and identifier
-/// where it has one -- marked fuzzy where its plural changed -- and
-/// untranslated, in as many forms as the language has, where not.
+/// where it has one, said in a form at least -- marked fuzzy where its
+/// plural changed --, else upstream's translation of the message with the
+/// ellipsis the port dropped, without it
+/// ([`Catalogue::translations_without_ellipsis`]), and untranslated, in as
+/// many forms as the language has, where neither.
 fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
     let forms = catalogue.plural_forms().unwrap_or(2);
     let header = catalogue
@@ -453,12 +459,19 @@ fn merged(template: &Catalogue, catalogue: &Catalogue) -> Catalogue {
             let count = if wanted.plural.is_some() { forms } else { 1 };
             (vec![String::new(); count], false)
         };
-        let (translations, fuzzy) = known.map_or_else(untranslated, |message| {
-            (
-                message.translations.clone(),
-                message.fuzzy || message.plural != wanted.plural,
-            )
-        });
+        let derived = || {
+            catalogue
+                .translations_without_ellipsis(wanted)
+                .map_or_else(untranslated, |translations| (translations, false))
+        };
+        let (translations, fuzzy) = known
+            .filter(|message| message.translations.iter().any(|form| !form.is_empty()))
+            .map_or_else(derived, |message| {
+                (
+                    message.translations.clone(),
+                    message.fuzzy || message.plural != wanted.plural,
+                )
+            });
         messages.push(Entry {
             context: wanted.context.clone(),
             identifier: wanted.identifier.clone(),

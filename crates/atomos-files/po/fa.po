@@ -118,8 +118,8 @@ msgstr "نمای سیاهه‌ای"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_خالی کردن زباله‌دان…"
+msgid "_Empty Trash"
+msgstr "_خالی کردن زباله‌دان"
 
 msgid "Content View"
 msgstr "نمای محتویات"
@@ -329,6 +329,9 @@ msgstr "بار کردن…"
 
 msgid "Searching…"
 msgstr "جست‌وجو کردن…"
+
+msgid "_Reload"
+msgstr ""
 
 #. Translators: only one item has been changed and %s is its name.
 msgid "“%s” moved to trash"

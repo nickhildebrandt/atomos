@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::inhibit::Inhibitor;
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_sound_recorder_model::deletions::Deletions;
@@ -123,6 +124,7 @@ impl ObjectSubclass for Window {
     type ParentType = adw::ApplicationWindow;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         RecorderPage::ensure_type();
         class.bind_template();
         for command in Command::ALL {
@@ -135,16 +137,6 @@ impl ObjectSubclass for Window {
             );
         }
         class.install_action("win.search", None, |window, _, _| window.search());
-        class.install_action(
-            "win.undo",
-            Some(glib::VariantTy::UINT64),
-            |window, _, number| {
-                number
-                    .and_then(glib::Variant::get::<u64>)
-                    .iter()
-                    .for_each(|number| window.undo(*number));
-            },
-        );
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {

@@ -55,7 +55,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -73,8 +73,8 @@ msgstr "Dokuments ir atjaunots"
 msgid "Unsaved document has been restored."
 msgstr "Nesaglabātais dokuments tika atjaunots."
 
-msgid "Save _As…"
-msgstr "S_aglabāt kā…"
+msgid "Save _As"
+msgstr "S_aglabāt kā"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "Melnraksta izmaiņas ir atjaunotas"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Dokumentā nesaglabātās izmaiņās tika atjaunotas."
 
-msgid "_Discard…"
-msgstr "Nesa_glabāt…"
+msgid "_Discard"
+msgstr "Nesa_glabāt"
 
-msgid "_Save…"
-msgstr "_Saglabāt…"
+msgid "_Save"
+msgstr "_Saglabāt"
 
 msgid "Loading"
 msgstr ""
@@ -243,7 +243,7 @@ msgstr ""
 msgid "Clear Entry"
 msgstr ""
 
-msgid "Open a Document"
+msgid "No Open Documents"
 msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "Jau_ns logs"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Saglabāt"
+msgid "Save _As…"
+msgstr "S_aglabāt kā…"
 
 msgid "_Discard Changes…"
 msgstr ""
@@ -591,9 +591,6 @@ msgstr "At_celt"
 
 msgid "_Clear All"
 msgstr ""
-
-msgid "_Discard"
-msgstr "Nesa_glabāt"
 
 msgid "_Discard All"
 msgstr "Nesa_glabāt visu"

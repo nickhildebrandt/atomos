@@ -6,7 +6,9 @@
 use std::cell::RefCell;
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_system_settings_model::view::View;
+use glib::prelude::StaticTypeExt;
 
 /// The page's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate)]
@@ -19,9 +21,9 @@ pub struct Page {
     /// Where its groups are.
     #[template_child]
     pub(super) groups: TemplateChild<adw::PreferencesPage>,
-    /// Its status.
+    /// Its status: the kit's empty state, of the kind failed.
     #[template_child]
-    pub(super) status: TemplateChild<adw::StatusPage>,
+    pub(super) status: TemplateChild<EmptyState>,
     /// The view shown.
     pub(super) view: RefCell<View>,
     /// The groups shown, each with the items of its rows.
@@ -42,6 +44,7 @@ impl ObjectSubclass for Page {
     type ParentType = adw::NavigationPage;
 
     fn class_init(class: &mut Self::Class) {
+        EmptyState::ensure_type();
         class.bind_template();
     }
 

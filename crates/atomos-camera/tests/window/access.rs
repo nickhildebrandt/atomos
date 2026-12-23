@@ -7,8 +7,10 @@
 use adw::prelude::*;
 use atomos_camera::devices::Devices;
 use atomos_camera::messages::{self, translated};
+use atomos_camera::window::Window;
 use atomos_camera_model::capture::State;
 use atomos_camera_model::orientation::{Orientation, Rotation};
+use atomos_desktop_kit::empty_state::{EmptyState, Kind};
 use atomos_desktop_testkit::harness::Test;
 
 use super::{
@@ -60,6 +62,30 @@ pub(crate) fn access_tests() -> Vec<Test> {
     ]
 }
 
+/// Asserts that the page `identifier` is the kit's state of a view that
+/// cannot be shown, with the camera's crossed-out icon, `title` and
+/// `description`, and that it is shown.
+#[track_caller]
+fn shown_failure(window: &Window, identifier: &str, title: &str, description: &str) {
+    let page: EmptyState = part(window, identifier);
+    assert_eq!(
+        (
+            page.kind(),
+            page.icon_name(),
+            page.title(),
+            page.description()
+        ),
+        (
+            Kind::Failed,
+            String::from("camera-disabled-symbolic"),
+            String::from(title),
+            String::from(description)
+        ),
+        "{identifier}"
+    );
+    assert!(page.is_drawable(), "{identifier} is shown");
+}
+
 /// The portal grants the front camera: the provider is handed the remote,
 /// and the viewfinder shows the camera, mirrored as a front camera is.
 fn granted() {
@@ -103,6 +129,12 @@ fn refused() {
     );
     assert_eq!(window.state(), State::Refused);
     assert_eq!(window.page(), "refused");
+    shown_failure(
+        &window,
+        "refused_page",
+        "Missing Camera Permission",
+        "Allow camera usage in Settings",
+    );
     // A button follows its action's state: the shutter is insensitive.
     assert!(!part::<gtk::Button>(&window, "shutter").is_sensitive());
     drawn_and_named(&window, "refused");
@@ -116,6 +148,12 @@ fn absent() {
     let window = opened(places(root.path()), &[]);
     until("the cameras are listed", || window.state() == State::Absent);
     assert_eq!(window.page(), "absent");
+    shown_failure(
+        &window,
+        "absent_page",
+        "No Camera Found",
+        "Connect a camera device",
+    );
     drawn_and_named(&window, "absent");
     closed(&window);
 }
@@ -132,10 +170,11 @@ fn portal_failure(answers: Answers, topic: &str) {
     );
     assert_eq!(window.state(), State::Failed);
     assert_eq!(window.page(), "failed");
-    let page: adw::StatusPage = part(&window, "failed_page");
-    assert_eq!(
-        page.description().as_deref(),
-        Some(translated(messages::PORTAL_MISSING).as_str())
+    shown_failure(
+        &window,
+        "failed_page",
+        "Could not play camera stream",
+        &translated(messages::PORTAL_MISSING),
     );
     closed(&window);
 }
@@ -263,6 +302,7 @@ fn stream_failed() {
         );
         until("the stream fails", || window.state() == State::Failed);
         assert_eq!(window.page(), "failed");
+        shown_failure(&window, "failed_page", "Could not play camera stream", "");
         assert!(window.pipeline().is_none());
         if let Some(topic) = topic {
             drawn_and_named(&window, topic);

@@ -65,14 +65,11 @@ msgstr "പുതുക്കുക"
 msgid "Main Menu"
 msgstr ""
 
-msgid "Welcome to Weather!"
-msgstr "_നമസ്കാരം! കാലാവസ്ഥയിലേക്ക് സ്വാഗതം!"
+msgid "No Places"
+msgstr ""
 
-msgid "To get started, select a location."
-msgstr "ആരംഭിക്കാൻ, ഒരു സ്ഥലം തിരഞ്ഞെടുക്കുക."
-
-msgid "Search for a city or country"
-msgstr "ഒരു നഗരം അല്ലെങ്കിൽ രാജ്യത്തിനായി തിരയുക"
+msgid "_Add Place"
+msgstr ""
 
 msgid "Trends"
 msgstr ""
@@ -533,6 +530,9 @@ msgid "The forecast service is not working for now. Try again later."
 msgstr ""
 
 msgid "This forecast is out of date: no newer one could be fetched"
+msgstr ""
+
+msgid "Loading the Forecast"
 msgstr ""
 
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.

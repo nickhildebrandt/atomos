@@ -159,8 +159,8 @@ msgid "Search processes and users"
 msgstr "Pretraži procese i korisnike"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Okončaj proces…"
+msgid "_End Process"
+msgstr "_Okončaj proces"
 
 msgid "More Actions"
 msgstr "Još radnji"

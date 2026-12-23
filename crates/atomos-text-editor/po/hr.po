@@ -55,7 +55,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -73,8 +73,8 @@ msgstr "Dokument je obnovljen"
 msgid "Unsaved document has been restored."
 msgstr "Nespremljeni dokument je obnovljen."
 
-msgid "Save _As…"
-msgstr "_Spremi kao…"
+msgid "Save _As"
+msgstr "_Spremi kao"
 
 msgid "Close"
 msgstr ""
@@ -85,11 +85,11 @@ msgstr "Promjene skice su obnovljene"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Nespremljene promjene u dokumentu su obnovljene."
 
-msgid "_Discard…"
-msgstr "_Odbaci…"
+msgid "_Discard"
+msgstr "_Odbaci"
 
-msgid "_Save…"
-msgstr "_Spremi…"
+msgid "_Save"
+msgstr "_Spremi"
 
 msgid "Loading"
 msgstr ""
@@ -243,7 +243,7 @@ msgstr ""
 msgid "Clear Entry"
 msgstr ""
 
-msgid "Open a Document"
+msgid "No Open Documents"
 msgstr ""
 
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
@@ -276,8 +276,8 @@ msgstr "_Novi prozor"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Spremi"
+msgid "Save _As…"
+msgstr "_Spremi kao…"
 
 msgid "_Discard Changes…"
 msgstr ""
@@ -593,9 +593,6 @@ msgstr "_Odustani"
 
 msgid "_Clear All"
 msgstr ""
-
-msgid "_Discard"
-msgstr "_Odbaci"
 
 msgid "_Discard All"
 msgstr "_Odbaci sve"

@@ -143,6 +143,9 @@ msgstr "Əsas menyu"
 msgid "Export"
 msgstr "İxrac"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

@@ -127,11 +127,8 @@ msgstr ""
 msgid "Search recordings"
 msgstr ""
 
-msgid "Add Recordings"
-msgstr "ჩანაწერების დამატება"
-
-msgid "Use the <b>Record</b> button to make sound recordings"
-msgstr "გამოიყენეთ <b>ჩაწერის</b> ღილაკი, თქვენი ხმოვანი ჩანაწერების შესაქმნელად"
+msgid "No Recordings"
+msgstr ""
 
 msgid "No Results Found"
 msgstr ""

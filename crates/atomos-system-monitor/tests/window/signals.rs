@@ -74,11 +74,17 @@ fn answer(window: &Window, response: &str) {
 }
 
 /// Ending Firefox asks first, in upstream's words, and sends `SIGTERM`
-/// on the person's word.
+/// on the person's word. The action bar's End Process button is labelled as
+/// every button is, without an ellipsis (the rulebook, R23.6).
 fn confirmed() {
     let (window, signals) = signalled();
     window.processes_page().select(0, true);
     assert!(window.processes_page().signallable());
+    let end = end_button(&window);
+    assert_eq!(
+        (end.label().as_deref(), end.uses_underline()),
+        (Some("_End Process"), true)
+    );
     ask(&window, "end");
     let dialog = alert(&window);
     assert_eq!(dialog.heading().as_deref(), Some("End firefox?"));

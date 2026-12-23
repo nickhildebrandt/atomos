@@ -143,6 +143,9 @@ msgstr "Asosiy menyu"
 msgid "Export"
 msgstr "Eksport"
 
+msgid "_Refresh Device List"
+msgstr ""
+
 msgid "Scanner"
 msgstr ""
 

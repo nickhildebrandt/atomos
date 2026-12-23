@@ -4,7 +4,12 @@
 //! (decision 0217). Each group of the view is GNOME's `AdwPreferencesGroup`
 //! holding a boxed list bound to the group's items ([`RowItem`]), each row
 //! made by [`row`] for its kind and bound to its item's properties; a view
-//! with a status shows it in `AdwStatusPage` instead.
+//! with a status shows it in the kit's empty state instead (the rulebook,
+//! R23.6), of the kind failed: every status the model gives is a panel
+//! that cannot be shown -- its service waits for its interface, does not
+//! answer, or refuses the account --, titled by the panel and said why
+//! under it. No panel lists items a person adds, and the search is the
+//! window's, so the kinds empty and no-results have no page here.
 //!
 //! A new view of the same shape as the one shown -- the same groups and
 //! rows by key and kind -- changes the items' values, so that the rows stay
@@ -20,11 +25,13 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::empty_state;
 use atomos_desktop_kit::journal;
 use atomos_desktop_kit::operations::launcher;
 use atomos_journal::Priority;
 use atomos_system_settings_model::panel::Panel;
 use atomos_system_settings_model::sound;
+use atomos_system_settings_model::text::Text;
 use atomos_system_settings_model::view::{Kind, View};
 
 use crate::messages;
@@ -115,10 +122,10 @@ impl Page {
             imp.groups.remove(&group);
         }
         if let Some(status) = &view.status {
-            imp.status.set_icon_name(Some(status.icon));
-            imp.status.set_title(&row_item::markup(&status.title));
-            imp.status
-                .set_description(Some(&row_item::markup(&status.description)));
+            imp.status.set_kind(empty_state::Kind::Failed);
+            imp.status.set_icon_name(status.icon);
+            imp.status.set_title(plain(&status.title));
+            imp.status.set_description(plain(&status.description));
             imp.stack.set_visible_child_name("status");
             return;
         }
@@ -152,6 +159,18 @@ impl Page {
         }
         imp.shown.replace(shown);
         imp.stack.set_visible_child_name("groups");
+    }
+}
+
+/// `text` translated as text, for the empty state, which writes its
+/// words as they are: a message's arguments and a verbatim value filled
+/// unescaped.
+fn plain(text: &Text) -> String {
+    match text {
+        Text::Message(message, arguments) => {
+            atomos_gettext::filled(&messages::translated(*message), arguments)
+        }
+        Text::Verbatim(value) => value.clone(),
     }
 }
 
@@ -535,4 +554,29 @@ fn value_label(item: &glib::Object) -> gtk::Label {
         .sync_create()
         .build();
     label
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_gettext::Message;
+    use atomos_system_settings_model::text::Text;
+
+    use super::plain;
+
+    /// The empty state writes its words as they are (R23.6), so a page's
+    /// status reaches it unescaped: a verbatim value as it is, a message
+    /// with its arguments filled, markup characters kept. Oracle: the
+    /// kit's empty state, which escapes its description itself; technique:
+    /// equivalence partitioning over the two kinds of text.
+    #[test]
+    fn a_status_is_written_as_text_unescaped() {
+        assert_eq!(
+            plain(&Text::verbatim("Ben & Jerry <home>")),
+            "Ben & Jerry <home>"
+        );
+        assert_eq!(
+            plain(&Text::with(Message::new("%s remaining"), &["<1> & 2"])),
+            "<1> & 2 remaining"
+        );
+    }
 }

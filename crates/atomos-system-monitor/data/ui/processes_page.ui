@@ -118,7 +118,7 @@
             <property name="revealed">False</property>
             <child type="start">
               <object class="GtkButton" id="end_button">
-                <property name="label" translatable="yes" context="interface">_End Process…</property>
+                <property name="label" translatable="yes" context="interface">_End Process</property>
                 <property name="use-underline">True</property>
                 <property name="action-name">win.send-signal</property>
                 <property name="action-target">'end'</property>

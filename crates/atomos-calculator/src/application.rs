@@ -160,7 +160,7 @@ pub fn prepared(session: &Session) -> adw::Application {
 
 /// The application of `flags`, its windows kept in `session`.
 fn made(flags: gio::ApplicationFlags, session: Session) -> adw::Application {
-    let application = program::application(&PROGRAM, flags);
+    let application: adw::Application = program::application(&PROGRAM, flags).upcast();
     let launch = Rc::new(Launch {
         settings: OnceCell::new(),
         session,

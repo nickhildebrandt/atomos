@@ -160,8 +160,8 @@ msgid "Search processes and users"
 msgstr "Recercar de processús e utilizaires"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Terminar lo procèssus…"
+msgid "_End Process"
+msgstr "_Terminar lo procèssus"
 
 msgid "More Actions"
 msgstr "Mai d’opcions"
