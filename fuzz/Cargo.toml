@@ -50,8 +50,9 @@ atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
 # A helper's list of the system calls it may make (`read_system_calls`).
 atomos-confinement = { path = "../crates/atomos-confinement" }
 # The repository's rules over a file of the CI's own crates
-# (`check_conformance`) and over the manifests, locks and records the
-# dependency rules read (`check_dependency_rules`), decision 0200.
+# (`check_conformance`), over the manifests, locks and records the
+# dependency rules read (`check_dependency_rules`), decision 0200, and over
+# the program behaviour catalogue (`check_behaviour_catalogue`, decision 0276).
 atomos-conformance = { path = "../crates/atomos-conformance" }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 # A JSON schema as the checker of a bill of materials reads it, and a
@@ -1291,6 +1292,10 @@ path = "targets/check_dependency_rules.rs"
 [[bin]]
 name = "read_deps_inputs"
 path = "targets/read_deps_inputs.rs"
+
+[[bin]]
+name = "check_behaviour_catalogue"
+path = "targets/check_behaviour_catalogue.rs"
 
 [[bin]]
 name = "read_frame_trace"
