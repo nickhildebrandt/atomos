@@ -9,10 +9,12 @@
 //! broker give): a descriptor that names that process whatever reuses its
 //! number. `atomos-peer` reads the unit the process runs in of the person's
 //! own manager, and checks the process is still there
-//! ([`atomos_peer::unit::placed`]). A process of an app runs in the app's
-//! own service, `app-<id>.service` in `app.slice` (decision 0239, roadmap
-//! M22.3): that is [`App::Confined`], the app `<id>`. Anything else in
-//! the apps' slice, and an app's unit anywhere else, is refused
+//! ([`atomos_peer::unit::placed`]). A process of an app runs in a unit of
+//! the app's in `app.slice`, named by systemd's convention -- its own
+//! service, `app-<id>.service` (decision 0239, roadmap M22.3), or an
+//! instance or a scope of the app's ([`Placement::app`]): that is
+//! [`App::Confined`], the app `<id>`. Anything else in the apps' slice,
+//! and an app's unit anywhere else, is refused
 //! ([`Error::Unrecognised`]): it fails closed, never the host. Every
 //! other process of the person -- a terminal's, a unit of the session's --
 //! is [`App::Host`], unconfined and able to do all the person may.
@@ -103,7 +105,7 @@ impl App {
     /// app's own unit, or an app's unit outside it ([`Placement::app`]).
     pub fn of(placement: Option<&Placement>) -> Result<Self, unit::Error> {
         let id = placement.map(Placement::app).transpose()?.flatten();
-        Ok(id.map_or(Self::Host, |id| Self::Confined(id.to_owned())))
+        Ok(id.map_or(Self::Host, |id| Self::Confined(id.to_string())))
     }
 }
 
@@ -213,15 +215,23 @@ mod tests {
         }
     }
 
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// decision 0227 as amended: the unit the image names an app's by, and
+    /// an instance or a scope of the app's named by systemd's convention,
+    /// in the apps' slice, are that app.
     #[test]
-    fn an_app_s_own_unit_in_the_apps_slice_names_the_app() {
-        assert_eq!(
-            App::of(Some(&placed(
-                &["app.slice"],
-                "app-org.gnome.Calculator.service"
-            ))),
-            Ok(App::Confined("org.gnome.Calculator".to_owned()))
-        );
+    fn an_app_s_unit_in_the_apps_slice_names_the_app() {
+        for name in [
+            unit::app_unit("org.gnome.Calculator"),
+            "app-org.gnome.Calculator@2.service".to_owned(),
+            "app-org.gnome.Calculator-2.scope".to_owned(),
+        ] {
+            assert_eq!(
+                App::of(Some(&placed(&["app.slice"], &name))),
+                Ok(App::Confined("org.gnome.Calculator".to_owned())),
+                "{name}"
+            );
+        }
         assert_eq!(App::Confined("org.x".to_owned()).to_string(), "app org.x");
     }
 
@@ -239,12 +249,15 @@ mod tests {
         assert_eq!(App::Host.to_string(), "the host");
     }
 
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// decision 0227: what runs where apps run as no app, and an app's unit
+    /// outside the apps' slice, is refused, never the host.
     #[test]
     fn a_process_where_apps_run_as_no_app_is_refused_never_the_host() {
         for placement in [
-            placed(&["app.slice"], "app-gnome-org.x-12.scope"),
+            placed(&["app.slice"], "run-u7.scope"),
             placed(&["app.slice", "app-org.x.slice"], "run-u7.scope"),
-            placed(&["app.slice"], "app-org.x@1.service"),
+            placed(&["app.slice"], "app-chromium-12.scope"),
             placed(&["session.slice"], "app-org.x.service"),
         ] {
             assert!(

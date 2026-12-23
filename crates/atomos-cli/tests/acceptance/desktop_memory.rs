@@ -38,7 +38,7 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{as_ada, the_session_s_apps_run};
+use super::desktop::{as_ada, quoted, the_session_s_apps_run};
 use super::login::{HeldLogin, logged_in, logged_in_as};
 
 /// What starts every line that names a part of the readout.
@@ -336,10 +336,7 @@ fn the_session_s_processes(port: u16, key: &Path, root: &Path, units: &[String])
     let apps = as_ada(
         port,
         key,
-        &format!(
-            "systemctl --user show --value -p MainPID {}",
-            units.join(" ")
-        ),
+        &format!("systemctl --user show --value -p MainPID {}", quoted(units)),
         "the apps' processes could not be read",
     );
     // systemctl parts each unit's from the next by an empty line.

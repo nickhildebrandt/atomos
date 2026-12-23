@@ -3,7 +3,12 @@
 //! The units the Console and its host service hold each other to (R22.35):
 //! the one named, not transient, its file and every drop-in the image's.
 
-use atomos_console_model::unit::{self, Refusal, Unit};
+use atomos_console_model::unit::{self, Refusal};
+use atomos_peer::unit::Unit;
+
+/// The Console's own unit, as systemd's convention names an app's unit
+/// (`app-<AppID>.service`) and the host service hands it.
+const CONSOLE: &str = "app-de.ts13.atomos.Console.service";
 
 /// The unit `id` as the image installs it, read from `fragment`.
 fn installed(id: &str, fragment: &str) -> Unit {
@@ -24,7 +29,7 @@ fn host() -> Unit {
 
 fn console() -> Unit {
     installed(
-        "app-de.ts13.atomos.Console.service",
+        CONSOLE,
         "/usr/lib/systemd/user/app-de.ts13.atomos.Console.service",
     )
 }
@@ -32,7 +37,7 @@ fn console() -> Unit {
 #[test]
 fn the_image_s_units_are_admitted_each_by_its_name() {
     assert_eq!(unit::host(&host()), Ok(()));
-    assert_eq!(unit::console(&console()), Ok(()));
+    assert_eq!(unit::console(&console(), CONSOLE), Ok(()));
     assert_eq!(
         unit::host(&console()),
         Err(Refusal::Other {
@@ -54,7 +59,7 @@ fn the_image_s_units_are_admitted_each_by_its_name() {
         let mut other = console();
         other.id = id.to_owned();
         assert!(
-            matches!(unit::console(&other), Err(Refusal::Other { .. })),
+            matches!(unit::console(&other, CONSOLE), Err(Refusal::Other { .. })),
             "{id}"
         );
     }
@@ -100,7 +105,7 @@ fn a_unit_the_person_could_have_made_or_changed_is_refused() {
         "the unit \"atomos-console-host.service\" is not the one the image installed"
     );
     assert_eq!(
-        unit::console(&Unit::default()).map_err(|refusal| refusal.to_string()),
+        unit::console(&Unit::default(), CONSOLE).map_err(|refusal| refusal.to_string()),
         Err("the unit \"\" is not the Console's app unit".to_owned())
     );
 }

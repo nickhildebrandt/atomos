@@ -321,6 +321,48 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
     );
 }
 
+/// Verifies: R22.35. Technique: exhaustive. Oracle: relation -- the round
+/// trip through `atomos_peer::unit`, the reader every service that tells an
+/// app by its unit reads the name with (decision 0227): every app's unit and bus file
+/// the desktop image lays, read where apps run, is the app it was laid for,
+/// and each app of the kit has its one.
+#[test]
+fn every_app_s_unit_the_image_lays_is_read_back_as_its_app_and_none_as_another() {
+    use atomos_config::expectations::PERSON_UNITS;
+    use atomos_peer::unit::{APP_SLICE, Placement, app_named};
+
+    let image = build(&desktop(""), &Recording::default());
+    let own = format!("{}/", PERSON_UNITS.trim_start_matches('/'));
+    let mut apps: Vec<String> = image
+        .entries()
+        .keys()
+        .filter_map(|key| key.strip_prefix(&own))
+        .filter(|unit| !unit.contains('/') && app_named(unit).is_some())
+        .map(|unit| {
+            let placed = Placement {
+                slices: vec![APP_SLICE.to_owned()],
+                unit: unit.to_owned(),
+            };
+            let app = placed.app().expect("an app's unit").expect("no host's");
+            // The bus starts the app for its name by that very unit.
+            let bus_file = text(&image, &format!("/usr/share/dbus-1/services/{app}.service"));
+            assert!(
+                bus_file.ends_with(&format!("SystemdService={unit}\n")),
+                "{bus_file}"
+            );
+            app.to_string()
+        })
+        .collect();
+    apps.sort();
+    let mut kit: Vec<String> = atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App)
+        .filter_map(|app| app.identifier.map(str::to_owned))
+        .collect();
+    kit.sort();
+    assert_eq!(apps, kit);
+}
+
 #[test]
 fn what_the_machine_draws_with_is_found_before_each_start_of_the_session_by_an_account_of_its_own()
 {

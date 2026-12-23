@@ -26,18 +26,37 @@
 //! that app, and is held to what the app may -- and grants nothing a
 //! process of the same user could not take anyway.
 //!
-//! **It fails closed.** A process is an app's only in that app's own
-//! unit, `app-<id>.service` directly in [`APP_SLICE`]: the one unit the
-//! image installs per app, which the session and D-Bus activation start
-//! it by (decision 0239), named by the app's desktop file ID without
-//! `.desktop`, which is a D-Bus well-known name ([`names_a_bus`]). Anything
-//! else in the apps' slice -- a scope, a template's instance, a name that
-//! is no well-known name, an app's unit in a slice of its own -- and an
-//! app's unit anywhere else is refused, never read as the host: a
-//! placement not of the form the image makes is no person's own process.
-//! So is a process of the manager in no unit. The form alone is read: a
-//! unit of the person's own named so, which another launcher could make
-//! too, is the app it names -- which restricts, and grants nothing.
+//! **An app's unit is named by systemd's convention.** systemd's "XDG Unit
+//! Naming Convention for Apps" (`docs/DESKTOP_ENVIRONMENTS.md`, systemd
+//! v263) names an app's unit `app-<AppID>[@<RANDOM>].service` or
+//! `app-<AppID>-<RANDOM>.scope`; a `<launcher>-` after `app-` is allowed
+//! for older launchers, which new code sets none of and a parser reads
+//! past; the app ID holds no raw `-`, escaped as a unit name escapes it
+//! (`\x2d`). One function names an app's unit ([`app_unit`]): the image
+//! writes each app's unit by it, and its D-Bus activation names it so
+//! (decision 0239); one names a person's instance of it ([`app_unit_for`],
+//! `app-<AppID>@<uid>.service`, D-20261223-0822). One function reads a unit's name back to the app it
+//! names ([`app_named`]): systemd v263's own reading (`unit_name_to_app_id`,
+//! by which its user manager slices an app's units), every name it takes
+//! and refuses alike.
+//!
+//! **It fails closed.** A process is an app's only in a unit of that
+//! app's, named so, directly in [`APP_SLICE`], whose app ID is the app's
+//! desktop file ID without `.desktop`, a D-Bus well-known name
+//! ([`AppId`], decision 0239): the image's own unit, an instance or a
+//! scope of the app's -- a launcher's, or one the app makes for itself,
+//! as Chromium does where a person's manager answers on the bus. Anything
+//! else in the apps' slice -- a unit named as no app's, an app ID that is
+//! no well-known name, an app's unit in a slice of its own -- and an app's
+//! unit anywhere else is refused, never read as the host: a placement not
+//! of the form apps run in is no person's own process. So is a process of
+//! the manager in no unit. The name alone is read: a unit of the person's
+//! own named so is the app it names, and is held to what the app may. What
+//! the person granted the app for good follows no name: a transient unit
+//! -- `systemd-run --user --scope --unit=app-org.example.Maps-1` -- or one
+//! read from a file the person wrote is the app asked "only this time"
+//! (decision 0274), which [`Unit::installed`], the one judgement of a unit
+//! the image installed, tells.
 //!
 //! **A terminal's shell is the host.** The Console's host service starts
 //! each shell as a unit of its own in the apps' slice, as GNOME Terminal
@@ -53,21 +72,15 @@
 //! the manager's tree, and is refused rather than read as outside it,
 //! which would make an app the host.
 
+use std::fmt::{self, Write as _};
 use std::os::fd::AsFd;
 use std::path::Path;
+use std::str::FromStr;
 
 use crate::Refusal;
 
 /// The slice every app of the person's runs in (roadmap M22.3).
 pub const APP_SLICE: &str = "app.slice";
-
-/// What an app's unit's name begins with: `app-<id>.service`, the one
-/// unit of the app `<id>` (decision 0239). The image names the unit so,
-/// and every service that tells an app by it reads it here.
-pub const APP_PREFIX: &str = "app-";
-
-/// What an app's unit's name ends with ([`APP_PREFIX`]).
-pub const APP_SUFFIX: &str = ".service";
 
 /// What the unit of a shell a terminal starts begins with; 32 lowercase
 /// hexadecimal digits and `.service` follow ([`is_terminal`]).
@@ -96,24 +109,208 @@ pub fn session_part(program: &str, part: &str) -> String {
     format!("{program}-{part}.service")
 }
 
-/// Whether `id` names a bus, as the desktop file ID of an app's unit does
-/// (decision 0239): a D-Bus well-known name -- two elements or more,
-/// separated by `.`, each of ASCII letters, digits, `_` and `-` and none
-/// beginning with a digit, 255 bytes at most (the D-Bus Specification,
-/// "Valid Names").
+/// Bytes of a unit's name at most, and of an app ID (systemd's
+/// `UNIT_NAME_MAX`, less its terminating zero).
+const UNIT_NAME: usize = 255;
+
+/// What every app's unit's name begins with, by systemd's convention.
+const APP: &str = "app-";
+
+/// An app's ID, as every service tells the app by it ([`Placement::app`])
+/// and the image names the app's unit by it ([`app_unit`]): its desktop
+/// file ID without `.desktop`, a D-Bus well-known name (decision 0239) --
+/// two elements or more, separated by `.`, each of ASCII letters, digits,
+/// `_` and `-` and none beginning with a digit (the D-Bus Specification,
+/// "Valid Names"), an app ID systemd takes too -- and short enough that
+/// every name of its unit -- its own ([`app_unit`]) and a person's
+/// instance of it, of the longest user ID ([`app_unit_for`]) -- is a
+/// unit's name, 255 bytes at most, so that [`app_named`] reads each back
+/// to the app. Made
+/// only by [`FromStr`], so that no service tells an app by what is none.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AppId(String);
+
+impl FromStr for AppId {
+    type Err = Error;
+
+    /// The app ID `id` is.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoAppId`] where `id` is no D-Bus well-known name, or a name
+    /// of its unit would be longer than a unit's name may be.
+    fn from_str(id: &str) -> Result<Self, Error> {
+        if id.contains('.') && is_xdg_app_id(id) && app_unit_for(id, u32::MAX).len() <= UNIT_NAME {
+            Ok(Self(id.to_owned()))
+        } else {
+            Err(Error::NoAppId(id.to_owned()))
+        }
+    }
+}
+
+impl AppId {
+    /// The ID itself.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for AppId {
+    /// The ID.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// The name of the own unit of the app `id`, the one the image installs
+/// and D-Bus activation starts (decision 0239): `app-<AppID>.service`, by
+/// systemd's convention for an app's unit that is no template's instance
+/// and no transient one, with no launcher, the ID escaped as systemd
+/// escapes a part of a unit's name (`unit_name_escape`): a leading `.`
+/// and every byte none of a unit's name's (ASCII letters, digits, `:`,
+/// `_`, `.`) -- each `-` of an app's ID -- as `\x` and two lowercase
+/// hexadecimal digits, a `/` as `-`. [`app_named`] reads it
+/// back to `id` where `id` is an app's ID ([`AppId`]), which every app of
+/// the image's is. Total over every text, so that the image's static table
+/// of apps names its units with no error path nothing can take; its tests
+/// hold it to the round trip.
 #[must_use]
-pub fn names_a_bus(id: &str) -> bool {
-    id.len() <= 255
-        && id.split('.').count() >= 2
-        && id.split('.').all(|element| {
-            element
-                .bytes()
-                .next()
-                .is_some_and(|first| !first.is_ascii_digit())
-                && element
+pub fn app_unit(id: &str) -> String {
+    format!("{APP}{}.service", escaped(id))
+}
+
+/// The name of the app `id`'s unit for the person of user ID `uid`, an
+/// instance of the app's template: `app-<AppID>@<uid>.service`, by
+/// systemd's convention for an instance (`app-<AppID>@<RANDOM>.service`),
+/// its instance the person's user ID, the ID escaped as [`app_unit`]
+/// escapes it. The form a person's app runs in as a unit of the system's
+/// manager (`User=`) in the person's own root-owned slice, in place of a
+/// person's manager (the owner, 2026-12-23 08:22, D-20261223-0822; the
+/// brief 12-appunits, whose row is claimed and not yet written, calls
+/// it). [`app_named`] reads it back to `id` as it reads [`app_unit`]'s.
+#[must_use]
+pub fn app_unit_for(id: &str, uid: u32) -> String {
+    format!("{APP}{}@{uid}.service", escaped(id))
+}
+
+/// `part` escaped as systemd escapes a part of a unit's name
+/// (`unit_name_escape`): a leading `.` and every byte that is a `-`, a `\`
+/// or none of a unit's name's (ASCII letters, digits, `:`, `_`, `.`) as
+/// `\x` and two lowercase hexadecimal digits, a `/` as `-` -- of an app's
+/// ID, each `-` as `\x2d`, as the convention asks.
+fn escaped(part: &str) -> String {
+    let mut name = String::with_capacity(part.len());
+    for (index, byte) in part.bytes().enumerate() {
+        if byte == b'/' {
+            name.push('-');
+        } else if (index == 0 && byte == b'.')
+            || !(byte.is_ascii_alphanumeric() || b":_.".contains(&byte))
+        {
+            let _ = write!(name, "\\x{byte:02x}");
+        } else {
+            name.push(char::from(byte));
+        }
+    }
+    name
+}
+
+/// Whether `id` is an app ID as systemd v263 takes one
+/// (`xdg_app_id_is_valid`, after the Desktop Entry Specification's "File
+/// naming"): not empty, of ASCII letters, digits, `.`, `-` and `_`, and,
+/// where it holds a `.`, elements none empty and none beginning with a
+/// digit; an executable's name, with no `.`, may begin with one.
+fn is_xdg_app_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= UNIT_NAME
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b".-_".contains(&byte))
+        && (!id.contains('.')
+            || id.split('.').all(|element| {
+                element
                     .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-        })
+                    .next()
+                    .is_some_and(|first| !first.is_ascii_digit())
+            }))
+}
+
+/// The app a unit's name `unit` names by systemd's convention, as systemd
+/// v263 reads it (`unit_name_to_app_id`): its app ID, unescaped; `None` for
+/// a name the convention does not read as an app's.
+///
+/// - A service `app-[<launcher>-]<AppID>[@<RANDOM>].service`, or a scope
+///   `app-[<launcher>-]<AppID>-<RANDOM>.scope`, whose `<RANDOM>` is not
+///   empty: no other kind of unit, no template (`@` with nothing after
+///   it), no `@` in a scope.
+/// - The name a valid unit's: 255 bytes at most, of ASCII letters, digits
+///   and `:-_.\@`, the `@` not first.
+/// - A launcher, where one is, neither empty nor holding a `-`, and read
+///   past; the app ID holding no raw `-` and not empty.
+/// - The app ID, its `\xNN` escapes undone (none of a zero byte), one
+///   systemd takes (`xdg_app_id_is_valid`).
+#[must_use]
+pub fn app_named(unit: &str) -> Option<String> {
+    let (stem, kind) = unit.rsplit_once('.')?;
+    let scope = match kind {
+        "service" => false,
+        "scope" => true,
+        _ => return None,
+    };
+    if unit.len() > UNIT_NAME
+        || stem.is_empty()
+        || !stem
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b":-_.\\@".contains(&byte))
+    {
+        return None;
+    }
+    let prefix = match stem.split_once('@') {
+        None => stem,
+        Some((prefix, instance)) if !scope && !prefix.is_empty() && !instance.is_empty() => prefix,
+        Some(_) => return None,
+    };
+    let mut escaped = prefix.strip_prefix(APP)?;
+    if scope {
+        let (named, random) = escaped.rsplit_once('-')?;
+        if random.is_empty() {
+            return None;
+        }
+        escaped = named;
+    }
+    if let Some((launcher, rest)) = escaped.split_once('-') {
+        if launcher.is_empty() {
+            return None;
+        }
+        escaped = rest;
+    }
+    if escaped.is_empty() || escaped.contains('-') {
+        return None;
+    }
+    unescaped(escaped).filter(|id| is_xdg_app_id(id))
+}
+
+/// `escaped`, a part of a unit's name, with its `\xNN` escapes undone, as
+/// systemd undoes them (`unit_name_unescape`); `None` where an escape is
+/// cut short, not hexadecimal, or of the zero byte, or the bytes undone
+/// are no text.
+fn unescaped(escaped: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(escaped.len());
+    let mut rest = escaped.as_bytes();
+    while let Some((&byte, after)) = rest.split_first() {
+        if byte == b'\\' {
+            let (digits, beyond) = after.strip_prefix(b"x")?.split_at_checked(2)?;
+            let value = digits.iter().try_fold(0_u32, |value, digit| {
+                Some(value * 16 + char::from(*digit).to_digit(16)?)
+            })?;
+            bytes.push(u8::try_from(value).ok().filter(|decoded| *decoded != 0)?);
+            rest = beyond;
+        } else {
+            bytes.push(byte);
+            rest = after;
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// Whether `unit` is the unit of a shell a terminal started: [`TERMINAL_PREFIX`],
@@ -130,7 +327,8 @@ pub fn is_terminal(unit: &str) -> bool {
         })
 }
 
-/// Why a control group's file says no group.
+/// Why a control group's file says no group, a placement is no app's, or
+/// an app's ID is none.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// No line of the unified hierarchy.
@@ -148,6 +346,13 @@ pub enum Error {
     /// outside the apps' slice.
     #[error("{0} is in the apps' slice or named as an app's unit, and is no app's own unit there")]
     NoApp(String),
+    /// An app's ID that is no D-Bus well-known name ([`AppId`]).
+    #[error(
+        "{0:?} is no app's ID: two or more elements of ASCII letters, digits, `_` and `-`, \
+         separated by `.`, none empty and none beginning with a digit, and every name of its \
+         unit 255 bytes at most"
+    )]
+    NoAppId(String),
 }
 
 /// Where a process runs in a service manager -- a person's own or the
@@ -178,27 +383,24 @@ impl Placement {
         (self.slices == expected).then_some(self.unit.as_str())
     }
 
-    /// The app whose own unit this is -- an `app-<id>.service` directly in
-    /// [`APP_SLICE`] --: its id; `None` for a terminal's shell
-    /// ([`is_terminal`]) and for a unit outside the apps' slice that is
-    /// named as no app's.
+    /// The app whose unit this is -- a unit [`app_named`] reads as the app's,
+    /// directly in [`APP_SLICE`], its app ID an [`AppId`] --: its ID; `None`
+    /// for a terminal's shell ([`is_terminal`]) and for a unit outside the
+    /// apps' slice that is named as no app's.
     ///
     /// # Errors
     ///
-    /// [`Error::NoApp`] for every other unit in the apps' slice, and for an
-    /// app's unit outside it: never the host (fail closed).
-    pub fn app(&self) -> Result<Option<&str>, Error> {
+    /// [`Error::NoApp`] for every other unit in the apps' slice, and for a
+    /// unit named as an app's outside it: never the host (fail closed).
+    pub fn app(&self) -> Result<Option<AppId>, Error> {
         let in_apps = self.slices.first().is_some_and(|slice| slice == APP_SLICE);
-        let named = self
-            .unit
-            .strip_prefix(APP_PREFIX)
-            .and_then(|rest| rest.strip_suffix(APP_SUFFIX))
-            .filter(|id| names_a_bus(id));
+        let named = app_named(&self.unit);
         if is_terminal(&self.unit) || (!in_apps && named.is_none()) {
             return Ok(None);
         }
         named
             .filter(|_| self.slices == [APP_SLICE])
+            .and_then(|id| id.parse().ok())
             .map(Some)
             .ok_or_else(|| {
                 let mut path: Vec<&str> = self.slices.iter().map(String::as_str).collect();
@@ -206,6 +408,57 @@ impl Placement {
                 Error::NoApp(path.join("/"))
             })
     }
+}
+
+/// Where the file of a unit the image installed and each of its drop-ins
+/// are: under `/usr`, which only root writes. A person writes their own
+/// unit files and drop-ins (`~/.config/systemd/user`,
+/// `$XDG_RUNTIME_DIR/systemd`), and a drop-in there could set another
+/// `ExecStart=` on the image's unit.
+pub const UNIT_FILES: &str = "/usr/";
+
+/// A unit as its service manager describes it (`org.freedesktop.systemd1.
+/// Unit`): what tells the image's unit from one made or changed at run
+/// time, which its name cannot.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Unit {
+    /// Its name (`Id`).
+    pub id: String,
+    /// Whether it was made at run time rather than read from a file
+    /// (`Transient`).
+    pub transient: bool,
+    /// The file it was read from (`FragmentPath`): its template's, for an
+    /// instance.
+    pub fragment: String,
+    /// The drop-ins that change it (`DropInPaths`).
+    pub drop_ins: Vec<String>,
+}
+
+impl Unit {
+    /// Whether it is as the image installed it (rulebook R22.35): not
+    /// transient, its file and every drop-in under [`UNIT_FILES`], with no
+    /// part that climbs or stays -- the one judgement by which the Console
+    /// and its host service hold each other's unit, and by which a
+    /// person's grant to an app is remembered for the app's unit
+    /// (`atomos_permissions::subject::Subject::app`, decision 0274). A
+    /// transient unit is made at a call, under any name the caller picks,
+    /// an app's among them; a unit read from a file the person wrote runs
+    /// what the person wrote.
+    #[must_use]
+    pub fn installed(&self) -> bool {
+        !self.transient
+            && the_image_s(&self.fragment)
+            && self.drop_ins.iter().all(|drop_in| the_image_s(drop_in))
+    }
+}
+
+/// Whether `path` is under [`UNIT_FILES`], with no part that climbs or
+/// stays.
+fn the_image_s(path: &str) -> bool {
+    path.strip_prefix(UNIT_FILES).is_some_and(|rest| {
+        rest.split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+    })
 }
 
 /// A process's control group in the unified hierarchy, as its `cgroup`
@@ -428,7 +681,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        APP_SLICE, Error, Placement, TERMINAL_PREFIX, group, is_terminal, names_a_bus, read,
+        APP_SLICE, AppId, Error, Placement, TERMINAL_PREFIX, Unit, app_named, app_unit,
+        app_unit_for, group, is_terminal, is_xdg_app_id, read,
     };
 
     #[test]
@@ -553,27 +807,182 @@ mod tests {
         );
     }
 
+    /// The app ID `text`, which the test holds to be one.
+    fn id(text: &str) -> AppId {
+        text.parse().expect("an app's ID")
+    }
+
+    /// Verifies: R22.35. Technique: syntax. Oracle: reference -- systemd
+    /// v263's own cases of `unit_name_to_app_id` (src/test/test-unit-name.c,
+    /// `TEST(unit_name_to_app_id)`), every one, with the app ID systemd reads
+    /// or its refusal.
     #[test]
-    fn an_app_s_own_unit_in_the_apps_slice_names_the_app() {
+    fn a_unit_s_name_names_the_app_systemd_reads_it_as() {
+        for (unit, expected) in [
+            ("app-org.gnome.Terminal.service", Some("org.gnome.Terminal")),
+            (
+                "app-gnome-org.gnome.Terminal.service",
+                Some("org.gnome.Terminal"),
+            ),
+            (
+                "app-org.gnome.Terminal@1234.service",
+                Some("org.gnome.Terminal"),
+            ),
+            (
+                "app-gnome-org.gnome.Terminal@1234.service",
+                Some("org.gnome.Terminal"),
+            ),
+            (
+                "app-org.example.App\\x2dname.service",
+                Some("org.example.App-name"),
+            ),
+            ("org.gnome.Terminal.service", None),
+            ("gnome-org.gnome.Terminal.service", None),
+            ("app-org-gnome-Terminal.service", None),
+            ("app--.service", None),
+            ("app-launcher-.service", None),
+            ("app--com.example.App.service", None),
+            (
+                "app-org.gnome.Terminal-1234.scope",
+                Some("org.gnome.Terminal"),
+            ),
+            (
+                "app-gnome-org.gnome.Terminal-1234.scope",
+                Some("org.gnome.Terminal"),
+            ),
+            (
+                "app-launcher-org.example.App\\x2dname-1234.scope",
+                Some("org.example.App-name"),
+            ),
+            ("app-org.gnome.Terminal@1234.scope", None),
+            ("app-org.gnome.Terminal.scope", None),
+            ("app-org.gnome.Terminal-.scope", None),
+            ("app-launcher-org-gnome-Terminal-1234.scope", None),
+            ("app--1234.scope", None),
+            ("app-org.gnome.Terminal.slice", None),
+            ("app-launcher-org.example..App-1234.scope", None),
+            ("app-launcher-org.example.App\\x00name-1234.scope", None),
+            ("app-launcher-org.example.App\\x10name-1234.scope", None),
+        ] {
+            assert_eq!(app_named(unit).as_deref(), expected, "{unit}");
+        }
+    }
+
+    /// Verifies: R22.35. Technique: partition. Oracle: reference -- systemd
+    /// v263's own cases of `xdg_app_id_is_valid` (src/test/test-unit-name.c,
+    /// `TEST(xdg_app_id_is_valid)`), every one.
+    #[test]
+    fn an_app_id_is_one_systemd_takes() {
+        for valid in [
+            "com.example.App",
+            "com.example._1App",
+            "com.example.App-Name",
+            "com.example.App_Name",
+            "org.example.domain.App",
+            "org.example.sub.domain.corp.App",
+            "app",
+            "some-app",
+            "some.app",
+            "0ad",
+            "7-zip",
+            "7zip",
+        ] {
+            assert!(is_xdg_app_id(valid), "{valid}");
+        }
+        for invalid in [
+            "",
+            ".",
+            "..",
+            "com..example.App",
+            ".com.example.App",
+            "com.example.App.",
+            "com.example.1App",
+            "org.1example.App",
+            "1com.example.App",
+            "a.1",
+            "com.ex ample.App",
+            "com.example.App@Name",
+            "com.example.App/Name",
+            "com.example.App~",
+            "com.example.App+Name",
+            "com.example.App\nName",
+        ] {
+            assert!(!is_xdg_app_id(invalid), "{invalid:?}");
+        }
+    }
+
+    /// Verifies: R22.35. Technique: syntax. Oracle: specification --
+    /// systemd's convention (`docs/DESKTOP_ENVIRONMENTS.md`, v263) and
+    /// systemd.unit(5)'s unit names: the boundaries the reference's own
+    /// cases leave out.
+    #[test]
+    fn a_name_outside_the_convention_or_a_unit_s_names_no_app() {
+        let longest = format!("app-o.{}.service", "x".repeat(255 - "app-o..service".len()));
+        assert_eq!(longest.len(), 255);
+        assert!(app_named(&longest).is_some());
+        let longer = format!(
+            "app-o.x{}.service",
+            "x".repeat(255 - "app-o.x.service".len() + 1)
+        );
+        for unit in [
+            longer.as_str(),
+            // No kind, another kind, and no stem.
+            "app-org.x",
+            "app-org.x.socket",
+            ".service",
+            // A template, which nothing runs in, and an empty prefix.
+            "app-org.x@.service",
+            "@app-org.x.service",
+            // A character no unit's name has, and an escape cut short or
+            // of no hexadecimal digits.
+            "app-org.x y.service",
+            "app-org.x\\x2.service",
+            "app-org.x\\xg0.service",
+            "app-org.x\\y20.service",
+            // An escape of a byte that is no text, or no app ID's.
+            "app-org.x\\xff.service",
+            "app-org.x\\x2f.service",
+        ] {
+            assert_eq!(app_named(unit), None, "{unit}");
+        }
+        // An instance may hold a second `@`; an escape of a letter is the
+        // letter, as systemd undoes it.
+        assert_eq!(app_named("app-org.x@a@b.service").as_deref(), Some("org.x"));
         assert_eq!(
-            placed(&["app.slice"], "app-org.gnome.Calculator.service").app(),
-            Ok(Some("org.gnome.Calculator"))
+            app_named("app-org.\\x41pp.service").as_deref(),
+            Some("org.App")
         );
         assert_eq!(
-            placed(&["app.slice"], "app-org.example.Sound-Recorder.service").app(),
-            Ok(Some("org.example.Sound-Recorder"))
+            app_named("app-org.\\x2Dx.service").as_deref(),
+            Some("org.-x")
+        );
+        // An escaped `-` is the app ID's, never a separator.
+        assert_eq!(
+            app_named("app-gnome\\x2dorg.x-12.scope").as_deref(),
+            Some("gnome-org.x")
         );
     }
 
+    /// Verifies: R22.35. Technique: partition, boundary. Oracle:
+    /// specification -- the D-Bus Specification's well-known names ("Valid
+    /// Names"), which an app's desktop file ID is (decision 0239), and
+    /// systemd.unit(5)'s 255 bytes of a unit's name, which its unit's is.
     #[test]
-    fn an_app_s_id_is_a_well_known_name() {
-        for id in ["org.x", "de.ts13.atomos.Text-Editor", "org._x.y_2"] {
-            assert!(names_a_bus(id), "{id}");
+    fn an_app_s_id_is_a_well_known_name_its_unit_can_be_named_by() {
+        for valid in ["org.x", "de.ts13.atomos.Text-Editor", "org._x.y_2"] {
+            assert_eq!(id(valid).as_str(), valid);
+            assert_eq!(id(valid).to_string(), valid);
         }
-        let longest = format!("o.{}", "x".repeat(253));
-        assert!(names_a_bus(&longest));
+        // `app-` and `@4294967295.service` around it, each `-` four bytes.
+        let longest = format!("o.{}", "x".repeat(255 - 23 - 2));
+        assert_eq!(app_unit_for(&longest, u32::MAX).len(), 255);
+        assert_eq!(id(&longest).as_str(), longest);
+        let dashed = format!("a.b{}", "-".repeat(57));
+        assert_eq!(app_unit_for(&dashed, u32::MAX).len(), 254);
+        assert_eq!(id(&dashed).as_str(), dashed);
         let longer = format!("{longest}x");
-        for id in [
+        let more_dashed = format!("{dashed}-");
+        for invalid in [
             "",
             "x",
             ".x",
@@ -584,15 +993,179 @@ mod tests {
             "org\\x2dx.y",
             "org.x y",
             longer.as_str(),
+            more_dashed.as_str(),
         ] {
-            assert!(!names_a_bus(id), "{id}");
+            assert_eq!(
+                invalid.parse::<AppId>(),
+                Err(Error::NoAppId(invalid.to_owned())),
+                "{invalid}"
+            );
+        }
+        assert_eq!(
+            Error::NoAppId("x".to_owned()).to_string(),
+            "\"x\" is no app's ID: two or more elements of ASCII letters, digits, `_` and `-`, \
+             separated by `.`, none empty and none beginning with a digit, and every name of its \
+             unit 255 bytes at most"
+        );
+    }
+
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// systemd's convention: the unit of an app that is no template's
+    /// instance and no transient one is `app-<AppID>.service`, with no
+    /// launcher, the app ID's `-` escaped.
+    #[test]
+    fn an_app_s_own_unit_is_named_by_the_convention() {
+        assert_eq!(
+            app_unit("de.ts13.atomos.Clocks"),
+            "app-de.ts13.atomos.Clocks.service"
+        );
+        assert_eq!(
+            app_unit("org.example.Sound-Recorder"),
+            "app-org.example.Sound\\x2dRecorder.service"
+        );
+        // What is no app's ID is escaped as systemd escapes it, and read
+        // back as no app's.
+        assert_eq!(app_unit(".x/y z\\"), "app-\\x2ex-y\\x20z\\x5c.service");
+        assert_eq!(app_named(&app_unit(".x/y z\\")), None);
+    }
+
+    /// Verifies: R22.35. Technique: boundary. Oracle: specification --
+    /// systemd's convention for an instance, `app-<AppID>@<RANDOM>.service`,
+    /// its instance the person's user ID (D-20261223-0822), the app ID
+    /// escaped as in the app's own unit, read back to the app.
+    #[test]
+    fn a_person_s_instance_of_an_app_s_unit_is_named_by_the_convention() {
+        assert_eq!(
+            app_unit_for("de.ts13.atomos.Clocks", 1000),
+            "app-de.ts13.atomos.Clocks@1000.service"
+        );
+        assert_eq!(
+            app_unit_for("org.example.Sound-Recorder", 0),
+            "app-org.example.Sound\\x2dRecorder@0.service"
+        );
+        assert_eq!(
+            app_unit_for("org.x", u32::MAX),
+            "app-org.x@4294967295.service"
+        );
+        for uid in [0, 1000, u32::MAX] {
+            assert_eq!(
+                app_named(&app_unit_for("org.example.Sound-Recorder", uid)).as_deref(),
+                Some("org.example.Sound-Recorder")
+            );
+        }
+        // What is no app's ID is escaped as in the app's own unit, and read
+        // back as no app's.
+        assert_eq!(app_unit_for("x y", 7), "app-x\\x20y@7.service");
+        assert_eq!(app_named(&app_unit_for("x y", 7)), None);
+    }
+
+    /// The image's unit `id`, read from `fragment`, changed by one drop-in
+    /// of the image's.
+    fn described(id: &str, fragment: &str) -> Unit {
+        Unit {
+            id: id.to_owned(),
+            transient: false,
+            fragment: fragment.to_owned(),
+            drop_ins: vec!["/usr/lib/systemd/user/service.d/10-timeout-abort.conf".to_owned()],
         }
     }
 
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// the rulebook: a unit as the image installed it is not transient, its
+    /// file and every drop-in under `/usr`, which only root writes; the
+    /// convention's scope a person makes with `systemd-run --user --scope
+    /// --slice=app.slice --unit=app-org.example.Maps-1` is named as the app
+    /// and is not installed.
+    #[test]
+    fn a_unit_is_installed_only_as_the_image_wrote_it() {
+        let maps = described(
+            "app-org.example.Maps.service",
+            "/usr/lib/systemd/user/app-org.example.Maps.service",
+        );
+        assert!(maps.installed());
+        assert!(
+            Unit {
+                drop_ins: Vec::new(),
+                ..maps.clone()
+            }
+            .installed()
+        );
+        let scope = Unit {
+            id: "app-org.example.Maps-1.scope".to_owned(),
+            transient: true,
+            fragment: String::new(),
+            drop_ins: Vec::new(),
+        };
+        assert_eq!(app_named(&scope.id).as_deref(), Some("org.example.Maps"));
+        assert!(!scope.installed());
+        assert!(
+            !Unit {
+                transient: true,
+                ..maps.clone()
+            }
+            .installed()
+        );
+        for fragment in [
+            "/home/a/.config/systemd/user/app-org.example.Maps.service",
+            "/run/user/1000/systemd/transient/app-org.example.Maps.service",
+            "/usr/../home/a/app-org.example.Maps.service",
+            "/usr/./lib/app-org.example.Maps.service",
+            "/usr//lib/app-org.example.Maps.service",
+            "/usr/",
+            "usr/lib/systemd/user/app-org.example.Maps.service",
+            "",
+        ] {
+            let other = Unit {
+                fragment: fragment.to_owned(),
+                ..maps.clone()
+            };
+            assert!(!other.installed(), "{fragment}");
+        }
+        // A drop-in of the person's can set another ExecStart= on the
+        // image's own unit file.
+        let mut changed = maps;
+        changed.drop_ins.push(
+            "/home/a/.config/systemd/user/app-org.example.Maps.service.d/override.conf".to_owned(),
+        );
+        assert!(!changed.installed());
+    }
+
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// decision 0227 as amended: a unit of the app's in the apps' slice,
+    /// its own, an instance or a scope, a launcher's or none, is the app.
+    #[test]
+    fn an_app_s_unit_in_the_apps_slice_names_the_app() {
+        for (unit, app) in [
+            ("app-org.gnome.Calculator.service", "org.gnome.Calculator"),
+            (
+                "app-org.example.Sound\\x2dRecorder.service",
+                "org.example.Sound-Recorder",
+            ),
+            ("app-org.x@1.service", "org.x"),
+            ("app-gnome-org.x@1.service", "org.x"),
+            (
+                "app-org.chromium.Chromium-2468389.scope",
+                "org.chromium.Chromium",
+            ),
+            ("app-gnome-org.x-12.scope", "org.x"),
+            ("app-org\\x2dx.y.service", "org-x.y"),
+        ] {
+            assert_eq!(
+                placed(&["app.slice"], unit).app(),
+                Ok(Some(id(app))),
+                "{unit}"
+            );
+        }
+    }
+
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// decision 0227 and the Console's host service (roadmap M22.24): a
+    /// terminal's shell is the host, and nothing named almost so is.
     #[test]
     fn a_terminal_s_shell_is_the_host_and_nothing_like_it_is() {
         let shell = format!("{TERMINAL_PREFIX}{}.service", "0a".repeat(16));
         assert!(is_terminal(&shell));
+        assert_eq!(app_named(&shell), None);
         assert_eq!(placed(&["app.slice"], &shell).app(), Ok(None));
         for unlike in [
             format!("{TERMINAL_PREFIX}{}.service", "0A".repeat(16)),
@@ -609,6 +1182,9 @@ mod tests {
         }
     }
 
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// decision 0227: a process outside the apps' slice in a unit named as
+    /// no app's is the host's.
     #[test]
     fn a_unit_outside_the_apps_slice_named_as_no_app_s_is_no_app() {
         for placement in [
@@ -620,20 +1196,16 @@ mod tests {
         }
     }
 
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// decision 0227 as amended: everything else in the apps' slice, and a
+    /// unit named as an app's anywhere else, is refused, never the host.
     #[test]
     fn every_other_unit_in_the_apps_slice_or_named_as_an_app_s_is_refused() {
         for (placement, said) in [
-            (
-                placed(&["app.slice"], "app-gnome-org.x-12.scope"),
-                "app.slice/app-gnome-org.x-12.scope",
-            ),
+            // Named as no app's.
             (
                 placed(&["app.slice", "app-org.x.slice"], "run-u7.scope"),
                 "app.slice/app-org.x.slice/run-u7.scope",
-            ),
-            (
-                placed(&["app.slice"], "app-org.x@1.service"),
-                "app.slice/app-org.x@1.service",
             ),
             (
                 placed(&["app.slice"], "app-org.x@.service"),
@@ -644,29 +1216,27 @@ mod tests {
                 "app.slice/app-.service",
             ),
             (
-                placed(&["app.slice"], "app-x.service"),
-                "app.slice/app-x.service",
-            ),
-            (
-                placed(&["app.slice"], "app-..service"),
-                "app.slice/app-..service",
+                placed(&["app.slice"], "app-org.x.scope"),
+                "app.slice/app-org.x.scope",
             ),
             (
                 placed(&["app.slice"], "app-org..x.service"),
                 "app.slice/app-org..x.service",
             ),
+            // Named as an app's whose app ID is no well-known name.
             (
-                placed(&["app.slice"], "app-org.1x.service"),
-                "app.slice/app-org.1x.service",
+                placed(&["app.slice"], "app-x.service"),
+                "app.slice/app-x.service",
             ),
             (
-                placed(&["app.slice"], "app-org\\x2dx.y.service"),
-                "app.slice/app-org\\x2dx.y.service",
+                placed(&["app.slice"], "app-chromium-12.scope"),
+                "app.slice/app-chromium-12.scope",
             ),
             (
-                placed(&["app.slice"], "app-org.x.scope"),
-                "app.slice/app-org.x.scope",
+                placed(&["app.slice"], "app-org.x-12.service"),
+                "app.slice/app-org.x-12.service",
             ),
+            // An app's unit in a slice of its own, or outside the apps'.
             (
                 placed(&["app.slice", "app-org.x.slice"], "app-org.x.service"),
                 "app.slice/app-org.x.slice/app-org.x.service",
@@ -674,6 +1244,10 @@ mod tests {
             (
                 placed(&["session.slice"], "app-org.x.service"),
                 "session.slice/app-org.x.service",
+            ),
+            (
+                placed(&["session.slice"], "app-chromium-12.scope"),
+                "session.slice/app-chromium-12.scope",
             ),
             (placed(&[], "app-org.x.service"), "app-org.x.service"),
         ] {
@@ -884,22 +1458,72 @@ mod tests {
             prop_assert_eq!(read(&text, uid), Ok(Some(Placement { slices, unit })));
         }
 
+        /// Verifies: R22.35. Technique: property. Oracle: invariant -- what
+        /// runs in the apps' slice is the app its unit's name names there,
+        /// or refused, never the host (decision 0227).
         #[test]
         fn a_unit_in_the_apps_slice_is_its_app_or_refused_never_the_host(
             slices in proptest::collection::vec("[a-z-]{1,8}\\.slice", 0..3),
-            unit in "(app-)?[a-z.@-]{0,12}\\.(service|scope)",
+            unit in "(app-)?([a-z]{1,4}-)?[a-z.@\\\\x2d-]{0,12}\\.(service|scope)",
         ) {
             let mut placement = placed(&["app.slice"], &unit);
             placement.slices.extend(slices);
             match placement.app() {
                 Ok(Some(id)) => {
-                    let own = format!("app-{id}.service");
-                    prop_assert_eq!(&unit, &own);
+                    prop_assert_eq!(app_named(&unit), Some(id.to_string()));
                     prop_assert_eq!(placement.slices, vec![APP_SLICE.to_owned()]);
                 }
                 Ok(None) => prop_assert!(false, "{placement:?} read as the host"),
                 Err(error) => prop_assert!(matches!(error, Error::NoApp(_))),
             }
+        }
+
+        /// Verifies: R22.35. Technique: property. Oracle: relation -- the
+        /// round trip: the unit the image names an app's by, and a person's
+        /// instance of it, are read back to that app, the former in the
+        /// apps' slice, whatever `-` its ID holds.
+        #[test]
+        fn an_app_s_own_unit_is_read_back_to_the_app(
+            elements in proptest::collection::vec("[A-Za-z_][A-Za-z0-9_-]{0,80}", 2..5),
+            uid in proptest::num::u32::ANY,
+        ) {
+            let text = elements.join(".");
+            // Every app's ID is read back from its units; an ID too long
+            // for a name of its unit is none.
+            match text.parse::<AppId>() {
+                Ok(app) => {
+                    let instance = app_unit_for(app.as_str(), uid);
+                    prop_assert_eq!(app_named(&instance), Some(app.to_string()));
+                    let unit = app_unit(app.as_str());
+                    prop_assert_eq!(app_named(&unit), Some(app.to_string()));
+                    prop_assert_eq!(placed(&["app.slice"], &unit).app(), Ok(Some(app)));
+                }
+                Err(error) => {
+                    prop_assert!(
+                        app_unit_for(&text, u32::MAX).len() > 255,
+                        "{}",
+                        atomos_error::said(&error)
+                    );
+                }
+            }
+        }
+
+        /// Verifies: R22.35. Technique: property. Oracle: specification --
+        /// systemd's convention: a launcher is read past, an instance and a
+        /// scope's `<RANDOM>` are no part of the app.
+        #[test]
+        fn every_form_of_the_convention_names_its_app(
+            elements in proptest::collection::vec("[A-Za-z_][A-Za-z0-9_]{0,12}", 2..5),
+            launcher in proptest::option::of("[A-Za-z0-9_.]{1,8}"),
+            random in "[A-Za-z0-9_.:@-]{1,12}",
+        ) {
+            let app = elements.join(".");
+            let launcher = launcher.map_or_else(String::new, |launcher| format!("{launcher}-"));
+            let instance = format!("app-{launcher}{app}@{random}.service");
+            prop_assert_eq!(app_named(&instance), Some(app.clone()));
+            let random = random.replace(['@', '-'], "_");
+            let scope = format!("app-{launcher}{app}-{random}.scope");
+            prop_assert_eq!(app_named(&scope), Some(app));
         }
 
         // Invariant: a group's system unit is its last component, after

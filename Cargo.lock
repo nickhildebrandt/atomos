@@ -721,6 +721,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-peer",
  "atomos-shell-interface",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -761,6 +762,7 @@ name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
  "atomos-namespace",
+ "atomos-peer",
  "hex",
  "proptest",
  "thiserror",

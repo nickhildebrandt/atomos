@@ -1593,7 +1593,16 @@ inherited from the workspace, each by the crate it is:
   the process takes a `Caller`, whose judgment closes the pidfd and leaves
   a `Judged` caller; each service's handler takes the one or the other.
   `atomos-testd` depends on it too, to place the machine's processes in
-  the units that hold them by the same reader.
+  the units that hold them by the same reader. `atomos-modules` reads its
+  writer of an app's unit's name, `unit::app_unit` -- a pure function --
+  so that the unit the image writes and the name every service reads back
+  to the app are one description (decisions 0227 and 0239).
+  `atomos-console-model` and `atomos-console` read its `unit::Unit`, a
+  unit as its manager describes it, and its one judgement of whether the
+  image installed that unit, `Unit::installed` (R22.35) -- pure, over
+  what the manager said -- by which the Console and its host service hold
+  each other's unit and the permission model remembers a grant to an app
+  only for its installed unit (decision 0274).
 - `atomos-ntp` depends on nothing of this project but
   `atomos-cryptography`, whose AEAD proves NTS's packets and whose
   randomness draws their nonces and the server's cookie keys (decision

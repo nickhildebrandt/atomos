@@ -41,8 +41,9 @@
 //! as of any other device. A person grants and denies apps, the person's own
 //! units and programs, and never a service, which the person's word does
 //! not reach, nor a subject nothing names again -- a unit whose name
-//! systemd made up, an unlinked program ([`Subject::remembered`]) --, which
-//! is asked "only this time" alone.
+//! systemd made up, an unlinked program, an app told by a unit the image
+//! did not install ([`Subject::remembered`]) --, which is asked "only this
+//! time" alone and held in no table.
 //!
 //! "Only this time" is never written: it lasts while the app's instance
 //! runs, in the service's memory ([`crate::once`]).
@@ -136,7 +137,8 @@ pub enum Refused {
         origin: Origin,
     },
     /// A subject nothing names again -- a unit whose name systemd made up,
-    /// an unlinked program --, in a person's table.
+    /// an unlinked program, an app told by a unit the image did not
+    /// install --, in a table.
     #[error("{0} is named by nothing that names it again, and is asked only this time: never kept")]
     Unremembered(Subject),
     /// A person's privacy in the project's table of a machine with
@@ -456,7 +458,7 @@ impl Table {
                 origin: self.origin,
             });
         }
-        if self.origin == Origin::Person && !key.subject.remembered() {
+        if !key.subject.remembered() {
             return Err(Refused::Unremembered(key.subject));
         }
         if self.origin == Origin::Project(Machine::WithPersons)
@@ -655,7 +657,8 @@ mod tests {
         assert_eq!(
             atomos_error::said(&error),
             "line 2: \"a\" is no app's id: two or more elements of letters, digits, `_` and \
-             `-`, joined by dots, none beginning with a digit, 255 bytes at most"
+             `-`, joined by dots, none beginning with a digit, and every name of its unit 255 \
+             bytes at most"
         );
         let error = Table::read(b"app:a.b contacts allowed\n", Origin::Person).unwrap_err();
         assert!(matches!(error, Error::Resource { line: 1, .. }));
@@ -766,6 +769,29 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// Verifies: R22.35. Technique: breaker. Oracle: specification --
+    /// decision 0274: an app told by a transient unit of its name is held
+    /// in no table, the project's of a machine without a person no more
+    /// than a person's.
+    #[test]
+    fn an_app_told_by_a_transient_unit_is_kept_in_no_table() {
+        let scope = atomos_peer::unit::Unit {
+            id: "app-org.example.Kiosk-1.scope".to_owned(),
+            transient: true,
+            ..atomos_peer::unit::Unit::default()
+        };
+        let key = Key::new(Subject::app(&scope).unwrap(), Resource::Location, None).unwrap();
+        for origin in [Origin::Person, Origin::Project(Machine::WithoutPerson)] {
+            let mut table = Table::new(origin);
+            assert_eq!(
+                table.set(key.clone(), Answer::Approximate),
+                Err(Refused::Unremembered(key.subject().clone())),
+                "{origin}"
+            );
+            assert_eq!(table.len(), 0);
+        }
     }
 
     #[test]
