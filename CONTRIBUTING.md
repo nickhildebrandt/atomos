@@ -5824,9 +5824,15 @@ on by default**, and only its explicit field turns it off.
 
 The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
 
-- **To the outside, unwarned, only**: SSH (keys only, hardened), HTTPS on 443
-  with 80 as a mere redirect, and WireGuard. Anything else reachable from
-  outside warns loudly.
+- **What the internet reaches is judged by risk** (Q-336, Q-338, amending
+  the rule of 2026-10-18 that only SSH, HTTPS and WireGuard went unwarned):
+  the internet is a network like any other, and only exposure that has no
+  business there -- DHCP, DNS, NTP, databases, administration interfaces --
+  warns, saying why. What it reaches is one list,
+  `atomos_config::openings::internet_reachable`, which the build's summary
+  says (`exposure`), the risk analysis weighs, and the scan from outside
+  holds the running machine to -- each of it a scanner can see answer
+  (`Opening::answers_a_scanner`, which says why the rest cannot be).
 - **Whatever the configuration exposes is encrypted by default**, with a
   certificate of the internal CA where nothing else is chosen, and plaintext is
   redirected to the encrypted port where that can be done. Exempt by protocol:
@@ -5836,7 +5842,30 @@ The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
   (F12).
 - **Security is tested from outside as well as inside**: every port from every
   network, the protocols on them, and the traffic of a test run looked
-  through, on the user's side as on ours.
+  through, on the user's side as on ours. **Enforcement (STD-SEC-52,
+  STD-SEC-59; class P):** `firewall:answers/<network>`, from the prober's
+  namespace on each network -- on one the internet reaches into, the scan
+  from outside -- finds open exactly the openings listed there that a
+  scanner can see answer, every TCP port and the UDP ports a scanner can
+  tell answering asked (SSDP's and NAT-PMP's among them, so that no
+  port-mapping service answers unlisted), made from `internet_reachable`
+  for every configuration (class C), which the ruleset the image loads
+  accepts on a network the internet reaches into, and nothing else (class
+  P, atomos-modules' firewall test);
+  and `traffic:encrypted` classifies every flow of the machine's own in the
+  run's capture of its cards: each is an encrypted or authenticated protocol
+  (TLS, SSH, WireGuard, NTP with NTS), or a row of the table of a link's own
+  protocols that cannot be encrypted
+  (`atomos_config::expectations::traffic::Clear::LINK`, each row with its
+  reason), or a row of the protocols §12 exempts (`Clear::EXEMPT`: names
+  answered by the machine's validating resolver, the time answered to a
+  client that asks without NTS, never setting the machine's own clock; and,
+  as a debt that lapses on its day, names asked of a resolver the capture
+  shows a joined network naming), or a service the operator declares --
+  anything else fails the claim, a question in the clear to a declared
+  upstream among it (STD-SEC-59, Q-634). The classification names the
+  row of everything it lets pass, and the run keeps its verdicts beside the
+  capture.
 
 ### Service to service over a socket
 
@@ -5905,16 +5934,39 @@ feel slow, and a limit that interferes with ordinary use is a limit somebody
 will turn off — which is the one outcome worse than not having it. But there is
 always a ceiling: "no limit" is not a state this project ships.
 
-**They are on by default, everywhere.** A limit is built into each internal
-service and into each template, not offered as a field somebody remembers to
-set. It can be raised, lowered or deliberately switched off for a service that
-needs to be, and it never has to be switched *on*. That is also why there is
-nothing to enforce in the check stage: you cannot obtain a template without a
-rate limit, so there is no configuration for a rule to catch.
+**They are on by default, everywhere, and a limit is part of the service.**
+A limit is built into each internal service and into each template, not
+offered as a field somebody remembers to set, and it never has to be switched
+*on*. It can be raised or lowered where a service's own slice shows it must
+be; it is never switched off (Q-036: a limit always exists). A service
+without a limit is not a state the code can express: every opening a machine
+answers on is an `atomos_config::openings::Opening`, made by one
+constructor, its fields private, whose `limit` is no `Option` -- decided by what the opening is for
+(`Limit::of`, an exhaustive match), with a rate and a burst that are non-zero
+by type.
 
 What a good value is belongs in the documentation of the service it protects,
 with the reasoning: a number in a source file that nobody can argue with is a
-number nobody will dare to change.
+number nobody will dare to change. Each limit carries its reason, and the
+manual's table of them ([rate limits and
+floods](manual/src/concepts/rate-limits-and-floods.md)) is generated from the
+same table the firewall writes its rules from.
+
+**Enforcement (STD-SEC-53; class C, and T for the oracles):** the opening's
+type, which cannot be made without its limit; the firewall, which writes
+nothing but the limit the opening carries; the manual's table, held to
+`openings::table` by a golden test; and a flood oracle for every partition
+of the kinds of opening -- connections, datagrams, requests counted by
+hardware address, WireGuard handshakes begun -- (`atomos-modules --test
+limits`, the mechanism stage): the image's own ruleset loaded where the
+router is, in network namespaces of the test's own, one source flooding an
+opening of each partition past its ceiling is dropped while a second source
+is still answered -- and beside a flood of handshakes a second source's own
+completes through WireGuard and its tunnel's data passes uncounted -- every
+kind of opening (`openings::kinds`, held exhaustive over `Of` by the
+compiler) falls in one of the partitions, and every `firewall:limit` claim
+holds on nft's own listing of the loaded ruleset and fails once its breaker
+has run.
 
 ### Not every service needs the same hardening
 

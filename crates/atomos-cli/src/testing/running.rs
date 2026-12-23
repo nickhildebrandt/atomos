@@ -9,6 +9,7 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_cli::arguments::{LeftOut, Report};
+use atomos_config::expectations::traffic;
 use atomos_config::warnings::{self, Warning};
 use atomos_output::Output;
 
@@ -20,7 +21,7 @@ use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::report::{Answer, Broken};
 use super::{
     Asked, Beside, Boot, Carried, disturbing, enrolling, leaving, plan, prober_doubts_itself,
-    report, stand_in, summary, traffic,
+    report, stand_in, summary,
 };
 
 /// Whether the image is booted again to break what it claims (Q-239): as
@@ -173,7 +174,7 @@ pub(super) fn tested(
 
 /// The claim the run answers itself, of what crossed the wires (round 14's
 /// security scan): neither daemon sees them.
-pub(super) const WIRES: &str = "traffic:encrypted";
+pub(super) const WIRES: &str = traffic::CLAIM;
 
 /// Whether the run keeps every frame of the image's cards, in its first
 /// boot: where the image claims what crosses them is encrypted, the claim is
@@ -198,21 +199,21 @@ fn answered_here(
     if !captured {
         return Ok(BTreeMap::new());
     }
-    let mut machine = Vec::with_capacity(carried.wires.len());
-    let mut captured = traffic::Capture::default();
+    let mut cards = Vec::with_capacity(carried.wires.len());
     for (index, wire) in carried.wires.iter().enumerate() {
-        machine.push(traffic::hardware(&wire.card).map_err(|why| anyhow!(why))?);
         let file = run.join(format!("card{index}.pcap"));
         let capture =
             std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
-        traffic::read(&capture, &mut captured)
-            .map_err(|why| anyhow!("{}: {why}", file.display()))?;
+        cards.push((wire.card.as_str(), capture));
     }
-    let found = traffic::findings(&captured, &machine, &traffic::provided(&carried.networks));
-    let answer = if found.is_empty() {
+    // Every verdict kept beside the captures: what was encrypted, which rows
+    // let what pass in the clear, and what was found.
+    let answered = traffic::answered(&cards, &carried.claims)?;
+    std::fs::write(run.join("traffic.txt"), &answered.record).context("writing traffic.txt")?;
+    let answer = if answered.findings.is_empty() {
         Answer::Held
     } else {
-        Answer::Failed(found.join("; "))
+        Answer::Failed(answered.findings.join("; "))
     };
     Ok(BTreeMap::from([(WIRES.to_owned(), answer)]))
 }

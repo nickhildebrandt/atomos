@@ -1224,7 +1224,9 @@ fn check(check: &Check) -> Vec<String> {
             asking,
             holder: None,
         } => three("name-refused", network, name, asking),
-        Check::WiresEncrypted => vec!["wires-encrypted".to_owned()],
+        Check::WiresEncrypted(declared) => {
+            vec!["wires-encrypted".to_owned(), declared.written()]
+        }
         Check::CommandOutputContains { argv, needle } => {
             listed("command-contains", Some(needle), argv)
         }
@@ -2572,6 +2574,16 @@ mod tests {
         );
     }
 
+    /// A declaration of a machine that answers on no port, asks names over
+    /// TLS and provides no link.
+    fn declaring_nothing() -> crate::expectations::traffic::Declared {
+        crate::expectations::traffic::Declared {
+            answers: Vec::new(),
+            names: crate::expectations::traffic::NamesAsked::OverTls,
+            provides: Vec::new(),
+        }
+    }
+
     /// One of every kind that is about the machine itself.
     fn of_the_machine() -> Vec<Check> {
         vec![
@@ -2640,7 +2652,7 @@ mod tests {
                 unit: String::new(),
                 record: String::new(),
             },
-            Check::WiresEncrypted,
+            Check::WiresEncrypted(declaring_nothing()),
             Check::Apart {
                 network: String::new(),
             },

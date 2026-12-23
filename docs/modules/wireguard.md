@@ -205,15 +205,19 @@ Decided here and not offered:
 
 | Port | Opened on | Limit, per sender |
 | --- | --- | --- |
-| The access's `port`, UDP (51820 unless written) | The exposed network, and nowhere else | 30 flows a minute started from one address |
+| The access's `port`, UDP (51820 unless written) | The exposed network, and nowhere else | 60 handshakes begun a second from one address, a burst of 256 |
 
 [`firewall`](firewall.md) derives the opening from the block and writes it with
-the reason beside it — "WireGuard into vpn". It counts the flows an address
-starts, never what they carry: a peer starts one when it comes up, again when
-its address or its port changes, and again after lying idle longer than the
-kernel remembers the flow; its handshakes and everything its tunnel carries
-ride the flow it started. Thirty a minute leaves room for several peers behind
-one address coming up together.
+the reason beside it — "WireGuard into vpn". The port is kept from the
+connection tracker where the internet reaches it, so the ruleset counts the
+handshakes one address begins by what each datagram carries -- an initiation's
+message type and three reserved zeros -- and never what a tunnel carries: a
+hub's 256 peers behind one translated address, beginning again every five
+seconds while it is away and all at once when the line returns, stay under it
+([`firewall`](firewall.md#declared-ports)). WireGuard's own limiter in the kernel
+(`ratelimiter.c`) stays behind it, and a source that does not know the
+server's public key cannot make a handshake's first MAC and is dropped
+unanswered.
 
 A network of the VPN's own is a network this machine runs, in the matrix as
 any other: it is served DNS and the time on its own interface, and reaches

@@ -501,7 +501,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  330                                                                                │
+│ Expectations  336                                                                                │
 │ Build steps   36                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -2140,19 +2140,23 @@ the first bytes of what a frame carries. Once every round is over, the test
 looks through what the machine said for plaintext (round 14's security scan)
 and answers the claim every image with a network makes, `traffic:encrypted`:
 
-- **What it answers on its own ports** is what each is: SSH on 22, TLS on
-  80 and 443 — a refusal is a TLS record too. The resolver, DHCP and the clock
-  are exempt by protocol. Every other port speaks its own protocol, which the
-  claims of the module that opened it hold to TLS where it is to speak it.
+- **What it answers on its own ports** is in the protocol the opening of
+  each port declares, as the claim carries it: SSH, TLS — a refusal is a TLS
+  record too — or WireGuard. The resolver, DHCP and the clock are exempt by
+  protocol; an operator's service speaks its own. A port no opening names
+  answers nothing.
 - **What it opens itself** is TLS or SSH, or DNS, DHCP and NTP; a WireGuard
   datagram is encrypted.
 - **The link's discovery the reflector passes on** (decision 0284) has no
   encrypted form: multicast DNS from port 5353, SSDP from port 1900, and a
-  search from the reflector's search port, each only to the protocol's group
-  or to a peer on a network the machine provides -- by the address and
-  prefix its image says it has there. The same ports toward anywhere else,
-  a peer beyond the machine's links or on a network it is only a client
-  of, are judged as any datagram is.
+  search from the reflector's search port -- each a port the configuration
+  declares the reflector's -- only to the protocol's group or to a peer on a
+  network the machine provides, by the address and prefix the configuration
+  gives it there; a tunnel's is none. The same ports toward anywhere else, a
+  peer beyond the machine's links or on a network it is only a client of,
+  are judged as any datagram is, and a machine that declares no reflector
+  sends none of it. Multicast DNS to its own group is the link's, from any
+  port.
 - **What it only passes on** is not its own: a conversation is the machine's
   where one end is an address it says it has — to ARP, or in a PPPoE session
   — and what it masquerades for a client, from the client's port, is the

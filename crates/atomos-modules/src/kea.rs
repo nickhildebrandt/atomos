@@ -166,9 +166,9 @@ pub const UNANSWERED_CLIENTS: u32 = 1;
 /// it with: four each, whatever the machine's cores -- Kea's own default is
 /// one for each of its packet threads, as many as the machine has cores,
 /// and each thread asking keeps a connection of its own to the partner,
-/// which the partner's firewall counts (`FAILOVER_RATE`). Four carry a
-/// lease update each at once, more than a network's clients ask for
-/// (measurement 0114).
+/// which the partner's firewall counts (`atomos_config::openings::FAILOVER`).
+/// Four carry a lease update each at once, more than a network's clients
+/// ask for (measurement 0114).
 pub const FAILOVER_THREADS: u32 = 4;
 
 /// The hook libraries the failover loads, by name, which Kea takes from the

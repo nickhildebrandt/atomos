@@ -406,13 +406,16 @@ fn each_port_is_opened_on_each_network_it_is_reached_from_and_on_no_other() {
     let config = accepted_at_home(&at_home(RELEASES));
     let opened: Vec<_> = openings(&config)
         .into_iter()
-        .filter(|opening| opening.of == Of::Service("releases".to_owned()))
+        .filter(|opening| *opening.of() == Of::Service("releases".to_owned()))
         .collect();
     assert_eq!(opened.len(), 1, "{opened:?}");
-    assert_eq!(opened[0].from, "home");
-    assert_eq!((opened[0].protocol, opened[0].port), (Protocol::Tcp, 80));
+    assert_eq!(opened[0].network(), "home");
     assert_eq!(
-        opened[0].because,
+        (opened[0].protocol(), opened[0].port()),
+        (Protocol::Tcp, 80)
+    );
+    assert_eq!(
+        opened[0].because(),
         "service releases, which this file asked for"
     );
     // Accepted from home's own subnet alone, as every opening on a network

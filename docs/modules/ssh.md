@@ -720,8 +720,12 @@ Not taken, each with its reason:
   exchange the hybrids with X25519, which ssh-audit and CIS ask for; the BSI
   intends to recommend hybrids with ML-KEM once their RFC is out.
 
-The claim `ssh:algorithms` asks the running `sshd` which key exchanges, ciphers
-and MACs it offers, and holds them to these lists; `ssh:audited/<network>` has
+The claim `ssh:policy` asks the running `sshd` how it read every line of the
+policy (`atomos_config::expectations::SSH_POLICY`, the one table the module
+writes `sshd_config` from) -- which key exchanges, ciphers and MACs it offers,
+keys alone, no forwarding, the limits on connections that have not logged in
+-- and holds each to the line the table says `sshd -T` reports (STD-SEC-57);
+the mechanism stage's oracle holds those lines to Debian's own `sshd`; `ssh:audited/<network>` has
 the prober ask `ssh-audit` the same from every network SSH answers on. What it
 costs:
 [measurement 0037](../measurements/0037-ssh.md).
@@ -812,7 +816,7 @@ level is the one the code assigns:
 | `ssh:host_key_ed25519` | L3 | sshd's own reading (`sshd -T`) has exactly one `hostkey`, `/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key`, and `hostkeyagent` the agent's socket. Broken by a second host key read first |
 | `ssh:host_key_agent` | L3 | `sshd` signs with the key the agent holds: the agent (`ssh-add -L`, as root) holds the one key `sshd` names, and `ssh-keyscan` of the machine itself is shown that key -- which it is only with the server's signature by it. Where not, it says what the client heard, what `sshd` is told and what the agent answers. Broken by stopping the agent and leaving `sshd` running (`--job-mode=ignore-dependencies`), mended by starting both |
 | `ssh:host_key_withheld` | L3 | `sshd` is given no key of its own: systemd's manager says over the bus (`busctl get-property`, what systemd took in, drop-ins and all) that every directive that gives a unit a credential -- `LoadCredential`, `LoadCredentialEncrypted`, `SetCredential`, `SetCredentialEncrypted`, `ImportCredential`, `ImportCredentialEx` -- is empty for `ssh.service`, a manager that does not answer counting as one that gives; `ssh.service`'s credential directory holds nothing, whatever form a key would take in it; and no private half lies beside the name `sshd` is told. Where not, it says each reason by its name, never a credential's value. Broken by a drop-in under `/run` giving `ssh.service` a credential (`SetCredential=`) and restarting it, mended by taking it away and restarting it again. `systemctl show` says each of these lists `[unprintable]`, set or not, and is not asked |
-| `ssh:algorithms` | L3 | sshd's own reading (`sshd -T`) offers exactly the key exchanges, ciphers and MACs it was [cut to](#cut-to-atomos), and no others |
+| `ssh:policy` | L3 | sshd's own reading (`sshd -T`) is every line of the policy it was [cut to](#cut-to-atomos) -- the key exchanges, ciphers and MACs and no others, keys alone, nothing forwarded, the limits on connections not yet logged in -- each as the policy table says `sshd -T` reports it; where not, the line it does not say. Broken by a drop-in read first offering an older key exchange, cipher and MAC and a hundred unauthenticated connections |
 | `ssh:host_certified` | L3 | Where the image carries the machine's [host certificate](#the-host-certificate): the machine's own client -- `ssh -v`, trusting nothing but `/etc/ssh/ssh_known_hosts`, held to the revocation list, `StrictHostKeyChecking yes`, for the machine's last name -- says it took the host by its certificate; the login after is refused and does not matter (one refusal is below `sshd`'s `PerSourcePenalties`, which refuse only from 15 seconds of them, measured). Broken by setting the certificate aside and restarting `sshd`, which then shows the bare key, refused |
 | `ssh:host_uncertified_refused` | L3 | Where the image trusts the project's authority and the project recorded no key of the machine's, so that it carries no certificate: the same client, asked the same, refuses it -- `Host key verification failed`, never taken by a certificate or as a bare key. Broken by trusting the machine's bare key by its name in `ssh_known_hosts` (`ssh-keyscan`), as a client asked would, and mended by taking that line out |
 | `ssh:hosts_revoked` | L2 | For every key the project revoked: OpenSSH's `ssh-keygen -Q` says the revocation list the machine's client reads, `/etc/atomos/ssh-revoked-hosts.krl`, holds it -- `REVOKED`, which refuses its certificates too. Broken by setting the list aside |
