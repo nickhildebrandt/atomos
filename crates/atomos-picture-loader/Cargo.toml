@@ -46,6 +46,9 @@ libtest-mimic = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }
+# Why a helper's answer stopped short, an error said with its causes
+# (§5d rule 39).
+thiserror = { workspace = true }
 
 [lints]
 workspace = true
