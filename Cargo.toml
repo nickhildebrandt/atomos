@@ -142,6 +142,7 @@ members = [
     "crates/atomos-picture",
     "crates/atomos-picture-loader",
     "crates/atomos-crc",
+    "crates/atomos-monotonic",
     "crates/atomos-png",
     "crates/atomos-accounts",
     "crates/atomos-debian",
@@ -446,6 +447,7 @@ atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
 atomos-greeter-model = { path = "crates/atomos-greeter-model", version = "0.1.0" }
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
+atomos-monotonic = { path = "crates/atomos-monotonic", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
 atomos-xml = { path = "crates/atomos-xml", version = "0.1.0" }
 atomos-pulseaudio = { path = "crates/atomos-pulseaudio", version = "0.1.0" }
