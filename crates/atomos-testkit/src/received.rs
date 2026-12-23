@@ -10,10 +10,11 @@
 //! the test gives it, a certificate asked of every client and checked
 //! against the roots the test gives it -- a client that shows none, or one
 //! no such root issued, completes no handshake, and is counted
-//! ([`Received::refused`]) -- and one `POST` per connection, its body kept
-//! whole and answered with the next status the test set
-//! ([`Received::answering`]), 200 once none is left. It reads no body: the
-//! test reads what it kept with the shipper's own reader.
+//! ([`Received::refused`]), the count waited for as the receiver's thread
+//! makes it ([`Received::refused_within`]) -- and one `POST` per
+//! connection, its body kept whole and answered with the next status the
+//! test set ([`Received::answering`]), 200 once none is left. It reads no
+//! body: the test reads what it kept with the shipper's own reader.
 //!
 //! It can go away and come back on the same port ([`Received::away`],
 //! [`Received::back`]): away, nothing listens there, and a connection is
@@ -25,7 +26,7 @@
 use std::collections::VecDeque;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -40,7 +41,31 @@ const HEAD: usize = 64 << 10;
 /// shipper's carries at most, and some.
 const BODY: usize = 16 << 20;
 
-/// What the receiver heard and is to answer, shared with its thread.
+/// What the receiver heard and is to answer, shared with its thread, and
+/// the signal its thread gives each time it counts a connection refused.
+#[derive(Debug, Default)]
+struct Shared {
+    /// What was heard, and the statuses to answer.
+    heard: Mutex<Heard>,
+    /// Told each time the thread counts a connection refused.
+    refusal: Condvar,
+}
+
+impl Shared {
+    /// What was heard, locked.
+    fn heard(&self) -> MutexGuard<'_, Heard> {
+        self.heard.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// One more connection that completed no handshake, counted and told
+    /// to whoever waits for it.
+    fn refused(&self) {
+        self.heard().refused += 1;
+        self.refusal.notify_all();
+    }
+}
+
+/// What the receiver heard and is to answer.
 #[derive(Debug, Default)]
 struct Heard {
     /// The bodies of the requests it answered, in order, with the status
@@ -58,7 +83,7 @@ pub struct Received {
     address: SocketAddr,
     /// The TLS it answers with: the one the next connection is handed.
     server: Arc<Mutex<Arc<Server>>>,
-    heard: Arc<Mutex<Heard>>,
+    shared: Arc<Shared>,
     serving: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
 
@@ -78,7 +103,7 @@ impl Received {
         let mut received = Self {
             address,
             server: Arc::new(Mutex::new(Arc::new(server(certificate, key, client_roots)))),
-            heard: Arc::new(Mutex::new(Heard::default())),
+            shared: Arc::default(),
             serving: None,
         };
         received.listen(listener);
@@ -104,7 +129,7 @@ impl Received {
         let thread = std::thread::spawn({
             let stop = Arc::clone(&stop);
             let server = Arc::clone(&self.server);
-            let heard = Arc::clone(&self.heard);
+            let shared = Arc::clone(&self.shared);
             move || {
                 #[expect(
                     clippy::disallowed_methods,
@@ -114,7 +139,7 @@ impl Received {
                     listener
                         .incoming()
                         .take_while(|_| !stop.load(Ordering::SeqCst)),
-                    (&server, &heard),
+                    (&server, &shared),
                     std::thread::sleep,
                 );
             }
@@ -148,31 +173,37 @@ impl Received {
     /// The next requests answered with `statuses`, in order, after any set
     /// before; 200 once they are used up.
     pub fn answering(&self, statuses: &[u16]) {
-        self.heard
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .answers
-            .extend(statuses);
+        self.shared.heard().answers.extend(statuses);
     }
 
     /// The bodies of the requests it answered, in order, each with the
     /// status it was answered.
     #[must_use]
     pub fn bodies(&self) -> Vec<(u16, Vec<u8>)> {
-        self.heard
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .bodies
-            .clone()
+        self.shared.heard().bodies.clone()
     }
 
-    /// How many connections completed no handshake: a client without a
-    /// certificate the roots issued among them.
+    /// How many connections completed no handshake so far: a client
+    /// without a certificate the roots issued among them.
+    ///
+    /// A client learns of its refusal from the receiver's alert, which the
+    /// receiver's thread sends before it counts the connection: what a
+    /// client was refused is read with [`Received::refused_within`].
     #[must_use]
     pub fn refused(&self) -> usize {
-        self.heard
-            .lock()
+        self.shared.heard().refused
+    }
+
+    /// How many connections completed no handshake, once at least `least`
+    /// have -- each waited for as the receiver's thread counts it -- or once
+    /// `patience` is over without: the count then, fewer than `least`.
+    #[must_use]
+    pub fn refused_within(&self, least: usize, patience: Duration) -> usize {
+        self.shared
+            .refusal
+            .wait_timeout_while(self.shared.heard(), patience, |heard| heard.refused < least)
             .unwrap_or_else(PoisonError::into_inner)
+            .0
             .refused
     }
 
@@ -201,11 +232,11 @@ fn server(certificate: &[u8], key: &[u8], client_roots: &[u8]) -> Server {
 }
 
 /// Each of `connections` answered with the TLS `server` holds as it is
-/// accepted, what it heard kept in `heard`; one that could not be accepted
+/// accepted, what it heard kept in `shared`; one that could not be accepted
 /// waited for by `pause`. A test's receiver says nothing of it.
 fn serving(
     connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
-    (server, heard): (&Mutex<Arc<Server>>, &Mutex<Heard>),
+    (server, shared): (&Mutex<Arc<Server>>, &Shared),
     pause: impl FnMut(Duration),
 ) {
     atomos_journal::accepting::serve(
@@ -213,7 +244,7 @@ fn serving(
         "the test's receiver",
         |connection| {
             let current = Arc::clone(&server.lock().unwrap_or_else(PoisonError::into_inner));
-            answered(&current, heard, connection);
+            answered(&current, shared, connection);
         },
         pause,
         |_, _| {},
@@ -222,13 +253,13 @@ fn serving(
 
 /// One connection's request answered: its handshake, then [`answer`]. A
 /// connection that completes no handshake is counted refused.
-fn answered(server: &Server, heard: &Mutex<Heard>, connection: TcpStream) {
+fn answered(server: &Server, shared: &Shared, connection: TcpStream) {
     let Ok(mut stream) = server.accept(Uninterrupted::new(connection, Timeout::Answer.duration()))
     else {
-        heard.lock().unwrap_or_else(PoisonError::into_inner).refused += 1;
+        shared.refused();
         return;
     };
-    answer(&mut stream, heard);
+    answer(&mut stream, &shared.heard);
     stream.close();
 }
 
@@ -293,8 +324,10 @@ fn request(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
 mod tests {
     use std::io::{ErrorKind, Read, Write};
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
-    use super::{Heard, Received, answer, request, server, serving};
+    use super::{Heard, Received, Shared, answer, request, server, serving};
+    use crate::timeout::Timeout;
 
     /// One connection's bytes: what the client sent, and what it was
     /// answered -- where the answer can be written at all.
@@ -389,15 +422,15 @@ mod tests {
             key.as_bytes(),
             roots.as_bytes(),
         )));
-        let heard = Mutex::new(Heard::default());
+        let shared = Shared::default();
         let mut paused = Vec::new();
         serving(
             [Err(std::io::Error::other("no file descriptor left"))],
-            (&current, &heard),
+            (&current, &shared),
             |waited| paused.push(waited),
         );
         assert_eq!(paused.len(), 1);
-        let heard = heard.into_inner().expect("heard");
+        let heard = shared.heard.into_inner().expect("heard");
         assert_eq!((heard.bodies.len(), heard.refused), (0, 0));
     }
 
@@ -425,6 +458,72 @@ mod tests {
     }
 
     #[test]
+    fn a_wait_for_more_refusals_than_came_ends_with_its_patience_at_the_count() {
+        // A patience of none: the count as it is, whatever is waited for.
+        let (certificate, key, roots) = world();
+        let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        assert_eq!(received.refused_within(1, Duration::ZERO), 0);
+        drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
+        assert_eq!(
+            received.refused_within(1, Timeout::Answer.duration()),
+            1,
+            "a client that shows nothing"
+        );
+        assert_eq!(received.refused_within(2, Duration::ZERO), 1);
+        assert_eq!(received.refused(), 1);
+    }
+
+    /// The system call a thread waiting on a condition variable is in:
+    /// `futex`, numbered as x86-64 numbers it.
+    const FUTEX: &str = "202";
+
+    #[test]
+    fn a_refusal_counted_while_one_waits_for_it_ends_the_wait() {
+        // The waiter's patience is longer than the test waits for its
+        // answer: only the signal the count gives ends the wait in time.
+        // The count is made once the kernel lists the waiter in the wait
+        // itself: a futex wait with a deadline, which only the condition
+        // variable's timed wait makes -- a lock it might block on first is
+        // waited for without one.
+        let (certificate, key, roots) = world();
+        let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        std::thread::scope(|scope| {
+            let (task_told, task) = std::sync::mpsc::channel();
+            let (answer_told, answer) = std::sync::mpsc::channel();
+            let received = &received;
+            scope.spawn(move || {
+                let task = std::fs::read_link("/proc/thread-self").expect("its own entry");
+                task_told.send(task).expect("the test listens");
+                answer_told
+                    .send(received.refused_within(1, Timeout::Start.duration()))
+                    .expect("the test listens");
+            });
+            let task = task
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("the waiter's entry");
+            let syscall = std::path::Path::new("/proc").join(task).join("syscall");
+            let waits = || {
+                let said = std::fs::read_to_string(&syscall).expect("its system call");
+                let fields: Vec<&str> = said.split_whitespace().collect();
+                // futex(2), numbered as x86-64 numbers it (the one
+                // architecture atomos builds for, §5); its fourth argument
+                // the deadline's address.
+                fields.first() == Some(&FUTEX) && fields.get(4).is_some_and(|at| *at != "0x0")
+            };
+            let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+            while !waits() {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the waiter never waited"
+                );
+                std::thread::yield_now();
+            }
+            received.shared.refused();
+            assert_eq!(answer.recv_timeout(Timeout::Answer.duration()), Ok(1));
+        });
+    }
+
+    #[test]
     fn a_receiver_told_other_roots_keeps_its_port_and_what_it_heard() {
         // The world's certificate for the loopback: what a test that has no
         // project of its own has. A client that shows no certificate is
@@ -436,17 +535,11 @@ mod tests {
         let mut received =
             Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
         let port = received.address().port();
-        let refused = |received: &Received, at_least: usize| {
-            let deadline = std::time::Instant::now() + crate::timeout::Timeout::Answer.duration();
+        // A client that connects and goes, its refusal counted on the
+        // receiver's thread after the client is gone: the count waited for.
+        let refused = |received: &Received, least: usize| {
             drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
-            while received.refused() < at_least && std::time::Instant::now() < deadline {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): a poll of the count of refused handshakes; the event is the serving thread's word on a channel as it refuses one"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            received.refused()
+            received.refused_within(least, Timeout::Answer.duration())
         };
         assert_eq!(refused(&received, 1), 1, "a client that shows nothing");
         received.asking(
