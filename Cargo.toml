@@ -203,11 +203,6 @@ clap_mangen = "0.3.4"
 # main thread through, the one GLib's futures support builds on (decision
 # 0104, amended 2026-12-22).
 futures-channel = "0.3.34"
-# Mesa's buffer manager, scanout buffers for KMS (decision 0113), without
-# its drm-rs support, which would bring the drm crate the compositor no
-# longer takes (decision 0157): it makes a framebuffer of the
-# handle atomos-graphics reads for it, through atomos-syscall's KMS calls.
-gbm = { version = "0.18.0", default-features = false }
 # GDK's Wayland display: whether the compositor offers the protocols Mesa
 # draws a client's GL on the graphics processor through, which the Camera
 # says in its journal line (decision 0223, amended 2026-12-22).

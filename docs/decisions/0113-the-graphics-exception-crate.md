@@ -5,7 +5,9 @@ of 2026-12-18 for the desktop's compositor, DESK-2) · **Paragraphs:** §3,
 §5, §7, §15 · **Amended:** by [decision
 0157](0157-kernel-mode-setting-through-atomos-syscall.md), the scanout
 buffer's dmabuf and modifier gone, and `libdrm-dev`; on 2026-12-22, clients'
-DMA-BUFs imported ([below](#amended-2026-12-22-clients-dma-bufs-imported))
+DMA-BUFs imported ([below](#amended-2026-12-22-clients-dma-bufs-imported)),
+and libgbm declared by hand as EGL is, the `gbm` crate gone
+([below](#amended-2026-12-22-libgbm-declared-by-hand-the-gbm-crate-gone))
 
 ## Context
 
@@ -51,8 +53,9 @@ specifications. No code is taken from Smithay.
    crate is `pub unsafe fn`, and every decision lives in the safe modules
    around `raw.rs`.
 3. **Named preconditions.** The module documentation of `raw.rs` defines
-   fourteen preconditions, GR-1 to GR-14. Every `// SAFETY:` comment names
-   the ones it relies on, and each one has a test that names it.
+   its preconditions, GR-1 to GR-14 at first, GR-15 and GR-16 with the two
+   amendments of 2026-12-22 below. Every `// SAFETY:` comment names the
+   ones it relies on, and each one has a test that names it.
    - Displays: a handle that only `display` makes, no termination of a
      surfaceless display, and a GBM display terminated only once nothing
      made on it is left -- every context released before it is destroyed,
@@ -187,6 +190,80 @@ samples). Within this exception, not a new one:
   and `Seek`, without `AT_STATX_DONT_SYNC`: a `stat` of a descriptor on a
   network file system waits on its server, a client's descriptor holding
   up the compositor's one thread.
+
+## Amended 2026-12-22: libgbm declared by hand, the `gbm` crate gone
+
+**Why.** The release package could not be made from d42e0f402 on: its
+copyright file names every crate a shipped program links with that
+crate's own licence text, and `drm-fourcc` 2.2.0, which `gbm` 0.18
+depends on, ships none -- nor does `gbm-sys` 0.4.0 under it. Both are the
+newest releases. Neither can be adopted under `gbm` (decision 0149 allows
+no `[patch]` table), and a table of licence texts written for crates
+that ship none is no answer either: it says what the crate did not.
+Adopting all three as atomos's own code (decision 0149) would mean three
+crates kept for twelve C functions, their foreign calls an `unsafe` of
+a new crate outside this decision's grant, and `gbm`'s safe
+`Device::new` mended anyway (GR-16 below); declaring the twelve here
+stays inside the one module this decision already grants, under its
+rules (the coordinator, 2026-12-22).
+
+**What.** `src/raw.rs` declares the twelve functions of Mesa's `gbm.h` the
+crate calls, as it declares EGL's and GLES's (point 1: no build script,
+no `bindgen`), and links `libgbm` by name. The `gbm`, `gbm-sys` and
+`drm-fourcc` crates leave both lock files; `libgbm.so.1` stays in every
+compositor's `DT_NEEDED`. What the crate held through `gbm` it holds
+through three types of `raw.rs`, each keeping alive what it is made on,
+as `gbm`'s reference counts did: a `GbmSurface` its `GbmDevice`, a
+`GbmBuffer` its surface, which it is given back to exactly once, when it
+is dropped; and a device is destroyed before its DRM node is closed. A
+buffer's format is the surface's, XRGB8888, as the crate's own `Format`,
+where `gbm` re-exported `drm-fourcc`'s enum; `Display::gbm_device`, which
+lent `gbm`'s device out and only a test called, is gone.
+
+**Held to the header.** The owner's rule of 2026-12-22 for C libraries
+is one pattern: declarations generated, and one checked wrapper. Until
+the block that generates EGL's and GLES's declarations generates these
+too, `tests/libgbm_header.rs` holds the hand declarations to `gbm.h`:
+bindgen, the pinned `bindgen-cli` 0.73.2 of decision 0261 and
+`ci/tools.tsv`, generates exactly the twelve functions, the
+`gbm_bo_handle` union and the two flags from the header Debian's
+`libgbm-dev` installs, and the test compares each declaration with
+bindgen's, type by type and in order (the header's opaque structures
+are `c_void` behind their pointers); a second test proves that a
+parameter's width, a return type, a union member, a flag's value or a
+function the header does not hold is found.
+
+**GR-16, found on the way.** Mesa 25.0.7's `gbm_create_device` refuses
+only a descriptor that is no character device and makes a device of any
+other: of `/dev/null` it made a device, a surface on
+it and an EGL 1.5 display, and the surface's first use
+(`gbm_surface_has_free_buffers`) crashed the process with `SIGSEGV`
+(atomos-build13, 2026-12-22). `gbm` 0.18 passed the descriptor on
+unchecked, so its safe `Device::new` was unsound for such a file.
+`Display::gbm` now refuses a file that is no character device of DRM's
+major number (226) with `Error::NoDrmNode`, before GBM is handed it, and
+`raw.rs` names the precondition GR-16 and makes it a type, as GR-1 makes
+its display handle one: `create_device` takes a `DrmNode`, which only
+`DrmNode::new` makes, after it checked the file.
+
+**Coverage.** What `gbm` did for the crate is now the crate's own code,
+and so counted. Measured in the desktop machine on atomos-build12
+(2026-12-22, the release tier's coverage, the run joined line by line as
+the stage joins it): `gbm.rs` is short by 22 lines, its figure as
+before; `raw.rs` by 24, 13 more than its figure of 11 -- the device's
+and the surface's destruction (6 lines), which the desktop machine does
+not reach before it is powered off, and a buffer's export as a DMA-BUF
+(7), which scanout on its primary node never asks for. No test on the
+host reaches them: no build machine has a DRM node without root's
+module, and GBM on any other file breaks GR-16 itself. Two roadmap rows
+end the 13 lines: M0.200, the desktop machine logging its person out
+cleanly before it is powered off (the teardown), and M0.201, a measured
+machine with a render node (the export). Until both are built, the file
+is short by 24. No exception is asked for that figure (the coordinator,
+2026-12-22 22:45): a figure only rises with the owner's grant (roadmap
+M0.124), so the line of `raw.rs` in `ci/coverage-machines.tsv` stays 11,
+and the release waits for the two tests; its coverage fails `raw.rs` by
+13 lines until both are built.
 
 ## Alternatives
 

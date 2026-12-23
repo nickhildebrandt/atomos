@@ -1055,7 +1055,7 @@ fn framebuffer_of(
         handle: imported.unwrap_or_else(|| buffer.handle()),
         width: buffer.width(),
         height: buffer.height(),
-        format: buffer.format() as u32,
+        format: buffer.format().fourcc(),
         pitch: buffer.stride(),
     };
     let made = drm::add_framebuffer(card, &scanned).map_err(refused("make a framebuffer"));
