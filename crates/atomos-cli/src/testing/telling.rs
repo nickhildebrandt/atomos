@@ -181,11 +181,12 @@ pub(super) fn answer_told(line: &str, prefix: &str) -> Option<Told> {
 }
 
 /// What a line of the breaking run tells (Q-230): a claim that failed while
-/// broken and held again once mended is as it should be.
+/// broken and held again once mended is as it should be, and says why it
+/// failed while broken.
 pub(super) fn broken_told(line: &str) -> Option<Told> {
     let claim = report::broken(line)?;
     let (outcome, why) = match claim.broken {
-        Broken::Failed => (Outcome::Held, String::new()),
+        Broken::Failed(why) => (Outcome::Held, why),
         Broken::Held(why) | Broken::Unmended(why) => (Outcome::Failed, why),
         Broken::None(why) => (Outcome::Unbuilt, why),
     };
@@ -251,5 +252,25 @@ mod tests {
              TESTD broken failed a:two [a:2]\n",
         );
         assert_eq!(counting.told.get(), 3);
+    }
+
+    #[test]
+    fn a_claim_that_failed_while_broken_is_told_with_why() {
+        use atomos_output::Outcome;
+        let told = super::broken_told(
+            "[ 39.0] TESTD broken failed a:two [a:2]\tnothing in /etc/hostname matched \"gw\"",
+        )
+        .expect("a line of the breaking run");
+        assert_eq!(
+            (told.what.as_str(), told.outcome, told.why.as_str()),
+            (
+                "a:two [a:2]",
+                Outcome::Held,
+                "nothing in /etc/hostname matched \"gw\""
+            )
+        );
+        // And without a reason, as an older daemon says it, nothing beside it.
+        let told = super::broken_told("TESTD broken failed a:two [a:2]").expect("a line");
+        assert_eq!((told.outcome, told.why.as_str()), (Outcome::Held, ""));
     }
 }

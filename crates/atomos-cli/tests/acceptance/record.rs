@@ -744,10 +744,8 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
     // Nothing held but what the configuration acknowledges with its reason
     // -- a build stops at any other (decision 0154) -- and beside it what
     // is about the run or information, never acknowledged: the archive's
-    // packages without a checksum, the prober's openssh-server, whose units
-    // no module of its configuration runs, as its daemon starts sshd
-    // itself. The record keeps each by its identifier in the catalogue,
-    // and what it said (decision 0042).
+    // packages without a checksum. The record keeps each by its identifier
+    // in the catalogue, and what it said (decision 0042).
     let warnings = manifest["warnings"].as_array().expect("a list of warnings");
     assert!(
         warnings.iter().all(|warning| {

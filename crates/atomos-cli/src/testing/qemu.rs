@@ -680,17 +680,58 @@ impl Running {
         &mut self,
         waiting_for: &str,
         patience: Duration,
-        mut enough: impl FnMut(&str) -> bool,
+        enough: impl FnMut(&str) -> bool,
     ) -> Result<String> {
-        let patience = patience * self.clock.slower();
-        let deadline = Instant::now() + patience;
+        match self.watched(waiting_for, patience, enough)? {
+            Watched::Enough(said) => Ok(said),
+            Watched::Waited(said) => bail!(
+                "{} did not get as far as {waiting_for} in {}{}\nall it said is in {}",
+                self.name,
+                atomos_output::duration(patience * self.clock.slower()),
+                said_last(&said, "it said last"),
+                self.serial.display()
+            ),
+        }
+    }
+
+    /// [`Self::watched`], as a line of the hub's ([`super::pulling::Watch`]):
+    /// everything it said, however the watch ended.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::watched`].
+    pub(crate) fn watch(
+        &mut self,
+        waiting_for: &str,
+        patience: Duration,
+        enough: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<String> {
+        self.watched(waiting_for, patience, enough)
+            .map(Watched::said)
+    }
+
+    /// Watch what it says until `enough` is true of it or `patience` is over,
+    /// answering what it said as [`Self::until`] does: everything it said,
+    /// and which of the two ended the watch.
+    ///
+    /// # Errors
+    ///
+    /// It stopped or halted, as [`Self::until`] says it; or a passphrase it
+    /// asked for could not be typed.
+    pub(crate) fn watched(
+        &mut self,
+        waiting_for: &str,
+        patience: Duration,
+        mut enough: impl FnMut(&str) -> bool,
+    ) -> Result<Watched> {
+        let deadline = Instant::now() + patience * self.clock.slower();
         loop {
             let said = self.said();
             self.answer(&said)
                 .with_context(|| format!("typing at {}'s console", self.name))?;
             self.past_the_staged_start(&said)?;
             if enough(&said) {
-                return Ok(said);
+                return Ok(Watched::Enough(said));
             }
             if let Ok(Some(status)) = self.guest.try_wait() {
                 let qemu = std::fs::read_to_string(&self.errors).unwrap_or_default();
@@ -711,13 +752,7 @@ impl Running {
                 );
             }
             if Instant::now() > deadline {
-                bail!(
-                    "{} did not get as far as {waiting_for} in {}{}\nall it said is in {}",
-                    self.name,
-                    atomos_output::duration(patience),
-                    said_last(&said, "it said last"),
-                    self.serial.display()
-                );
+                return Ok(Watched::Waited(said));
             }
             std::thread::sleep(Duration::from_millis(250));
         }
@@ -839,6 +874,26 @@ pub(crate) fn past_their_staged_starts(mut running: Vec<Running>) -> Result<Vec<
 pub(crate) fn started_again_after_staging(said: &str) -> bool {
     said.find(atomos_engine::deliver::SETUP_STAGED)
         .is_some_and(|at| said[at..].contains("atomos-init: "))
+}
+
+/// What a watch of a machine that neither stopped nor halted came to:
+/// everything it said, once that was enough, or once the watch's patience
+/// was over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Watched {
+    /// What it said was enough.
+    Enough(String),
+    /// The patience was over first.
+    Waited(String),
+}
+
+impl Watched {
+    /// Everything it said, however the watch ended.
+    pub(crate) fn said(self) -> String {
+        match self {
+            Self::Enough(said) | Self::Waited(said) => said,
+        }
+    }
 }
 
 impl Drop for Running {
@@ -1030,7 +1085,9 @@ mod tests {
     use atomos_secret::SecretBox;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{ASKED, Asked, Emulator, Lines, Machine, Opened, Running, Typing, said_last};
+    use super::{
+        ASKED, Asked, Emulator, Lines, Machine, Opened, Running, Typing, Watched, said_last,
+    };
 
     /// A process to stand for a machine's TPM, its state named in `at`.
     fn stand_in_tpm(at: &Path) -> Emulator {
@@ -1631,6 +1688,59 @@ mod tests {
         drop(running);
         drop(line);
         assert_eq!(&typed, b"abc123\rabc123\r");
+    }
+
+    #[test]
+    fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_ends_it() {
+        // Partition of how a watch ends: what it said enough, the patience
+        // over first, and a halted machine. Oracle: `until`'s contract --
+        // everything it said either way, which ended it told apart, and a
+        // halt an error at once, never a patience waited out.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-watched-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(&serial, "booting\nTESTD ok a:one [a:1]\n").expect("written");
+        let mut running = running_on_a_stand_in(at, serial.clone());
+        assert_eq!(
+            running
+                .watched("its answer", Timeout::Answer.duration(), |said| said
+                    .contains("TESTD ok a:one"))
+                .expect("watched"),
+            Watched::Enough("booting\nTESTD ok a:one [a:1]\n".to_owned())
+        );
+        assert_eq!(
+            running
+                .watched("a summary", std::time::Duration::ZERO, |said| said
+                    .contains("summary"))
+                .expect("watched"),
+            Watched::Waited("booting\nTESTD ok a:one [a:1]\n".to_owned())
+        );
+        // As a hub's line: what it said, however the watch ended.
+        assert_eq!(
+            running
+                .watch("anything", std::time::Duration::ZERO, &mut |_| true)
+                .expect("watched"),
+            "booting\nTESTD ok a:one [a:1]\n"
+        );
+        assert_eq!(
+            running
+                .watch("a summary", std::time::Duration::ZERO, &mut |_| false)
+                .expect("watched"),
+            "booting\nTESTD ok a:one [a:1]\n"
+        );
+        std::fs::write(&serial, "[    8.7] reboot: System halted\n").expect("written");
+        let halted = running
+            .watch("an answer", Timeout::Boot.duration(), &mut |_| false)
+            .expect_err("a halted machine says nothing more")
+            .to_string();
+        assert!(
+            halted.starts_with("gw halted before an answer\n"),
+            "{halted}"
+        );
+        drop(running);
     }
 
     #[test]

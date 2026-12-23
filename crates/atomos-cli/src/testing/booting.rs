@@ -25,7 +25,7 @@ use super::telling::{
 };
 use super::{
     ANSWERING, Beside, Besides, Boot, Carried, Ends, PROBER_MEMORY, PROBING, STANDING, Shadow,
-    Wiring, disturbing, plan, qemu, report, switch,
+    Wiring, disturbing, plan, pulling, qemu, report, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -457,10 +457,10 @@ impl Boot<'_> {
             .zip(&providers)
             .map(|(provider, (_, concentrator))| (provider.network.as_str(), concentrator))
             .collect();
-        let waited = waited(&image, prober.as_ref(), &dialled, &conditions);
-        // The neighbours down, and the switches between them with them, and
-        // those on the image's other wires.
-        drop(neighbours);
+        // The neighbours down once it is waited for, and the switches
+        // between them with them, and those on the image's other wires.
+        let wait = || waited(&image, prober.as_ref(), &dialled, &conditions);
+        let waited = self.pulled_meanwhile(neighbours, wait);
         drop(besides);
         drop(own);
         // What each provider saw, beside what both machines said: why a
@@ -534,13 +534,15 @@ impl Boot<'_> {
             // test is given them: its pools wait a minute at boot for the
             // members its ESP lists, where none come.
             let stood_in = carried.stood_in(at, &neighbour.name, &neighbour.name)?;
-            let machine = beside_it(
+            let mut machine = beside_it(
                 (&neighbour.name, carried),
                 neighbour.enrolled.firmware(),
                 (&disk, sector),
                 cards.clone(),
                 (vault, stood_in),
             );
+            // Its lines to the hub that pulls it, where the image is one.
+            machine.lines = pulling::lines(self.carried.hub.as_ref(), &neighbour.name);
             running.push(
                 machine
                     .start(run, at)

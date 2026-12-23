@@ -37,7 +37,7 @@ again. One line each, `TESTD broken` and what came of it:
 
 | Line | Means |
 | --- | --- |
-| `TESTD broken failed <id>` | It failed when broken, and held again when mended: as it should |
+| `TESTD broken failed <id>` | It failed when broken, and held again when mended: as it should; and why it failed while broken |
 | `TESTD broken held <id>` | It held while broken: the claim proves nothing — a failure |
 | `TESTD broken unmended <id>` | It did not hold again once mended: the breaker is wrong — a failure |
 | `TESTD broken none <id>` | No breaker, and why |

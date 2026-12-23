@@ -390,26 +390,59 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
             "backup:moment/data",
         ]
     );
-    // The moment asked, as the marker says it; broken by a snapshot handed
-    // back under the newest's name, as a hub that renames one would.
-    let moment = atomos_config::expectations::derive(machine_named(&machines, "files"))
-        .into_iter()
-        .find(|claim| claim.id == "backup:moment/data")
-        .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &moment.check else {
-        panic!("a script: {:?}", moment.check);
+    let claimed = |name: &str, id: &str| {
+        atomos_config::expectations::derive(machine_named(&machines, name))
+            .into_iter()
+            .find(|claim| claim.id == id)
+            .expect("claimed")
     };
-    assert!(
-        argv[2].contains("its moment marker names it")
-            && argv[2].contains("systemctl start atomos-restore-fetch-data.service"),
-        "{argv:?}"
-    );
+    let script = |claim: &atomos_config::expectations::Expectation| match &claim.check {
+        atomos_config::expectations::Check::CommandSucceeds { argv } => argv.clone(),
+        other => panic!("a script: {other:?}"),
+    };
+    // The moment asked, as the marker says it -- fetched once the hub, which
+    // pulls on its own clock, holds the moment the pool was just
+    // snapshotted at, under a timeout of the claim's own; broken by the
+    // oldest snapshot handed to the hub under the newest's name, as a hub
+    // that renames one would hand it back.
+    let moment = claimed("files", "backup:moment/data");
+    let argv = script(&moment);
+    assert_eq!(argv[0], "timeout", "{argv:?}");
+    let text = argv.last().expect("a script");
+    for needle in [
+        "its moment marker names it",
+        "systemctl start atomos-backup-snapshot-data.service",
+        "systemctl start atomos-restore-fetch-data.service",
+        "zfs get -H -o value -s local atomos:restore-moment data/atomos-restore",
+        "the hub held no backup of data as of %s within 240 s",
+        // Nothing to fetch yet, or an older moment fetched, is waited out;
+        // a unit that failed before its program ran is refused, as its
+        // result says, though its program's status is 0.
+        "status=\"$(systemctl show --property=Result --value atomos-restore-fetch-data.service) \
+         $(systemctl show --property=ExecMainStatus --value atomos-restore-fetch-data.service)\"",
+        "case $status in 'success '*|'exit-code 75') ;;",
+        // A check that refuses says why, in its own word: its own error,
+        // waited for, never systemd's that it failed.
+        "systemctl start atomos-restore-check-data.service 2>/dev/null || { \
+         /usr/lib/atomos/atomos-testd journal-says --within",
+        "--contains '' -- --quiet --output=cat \
+         _SYSTEMD_UNIT=atomos-restore-check-data.service --after-cursor=\"$cursor\" \
+         --priority=err 2>/dev/null; printf 'the check refused it: %s\\n' \
+         \"$(/usr/lib/atomos/atomos-testd read-journal --quiet --output=cat \
+         _SYSTEMD_UNIT=atomos-restore-check-data.service --after-cursor=\"$cursor\" \
+         --priority=err | head -n 1)\"",
+    ] {
+        assert!(text.contains(needle), "{needle}: {text}");
+    }
     let atomos_config::expectations::Breaker::Commands { breaks, mends } = &moment.breaker else {
         panic!("commands: {:?}", moment.breaker);
     };
     for needle in [
+        "ExecStartPre=+/usr/bin/systemctl stop atomos-backup-endpoint.service",
         "ExecStartPost=+/bin/sh /run/atomos-replayed/replay",
-        "zfs rename \"$1\" \"$2\"",
+        "ExecStopPost=+/usr/bin/systemctl start atomos-backup-endpoint.service",
+        "zfs rename \"$oldest\" \"$newest\"",
+        "[ \"${mark#*#}\" = \"${oldest#*@}\" ] || zfs destroy \"$mark\"",
         "/etc/atomos/backup/datasets/data",
     ] {
         assert!(breaks.contains(needle), "{needle}: {breaks}");
@@ -425,6 +458,155 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
             "backup:pulled/files",
             "backup:current/files",
         ]
+    );
+}
+
+#[test]
+fn a_hub_claims_its_pull_its_append_only_receiving_and_its_current_backups() {
+    // Q-454, the hub's side. Technique: partition of the hub's claims;
+    // oracle: what each claim is to ask and break, as docs/modules/backup.md
+    // states it.
+    let keeper = keeper();
+    let files = files();
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    let claimed = |id: &str| {
+        atomos_config::expectations::derive(machine_named(&machines, "keeper"))
+            .into_iter()
+            .find(|claim| claim.id == id)
+            .expect("claimed")
+    };
+    let script = |claim: &atomos_config::expectations::Expectation| match &claim.check {
+        atomos_config::expectations::Check::CommandSucceeds { argv } => argv.clone(),
+        other => panic!("a script: {other:?}"),
+    };
+    // The hub's: pulled as its run says it, by the claim a test asks each
+    // time the hub is to pull; append-only as the kernel refuses a rollback
+    // by the receiving account, broken by the powers to roll back and
+    // destroy; current broken by its newest made stale and set back.
+    let pulled = claimed(&atomos_config::schema::backup::pulled_claim("files"));
+    let text = script(&pulled).join(" ");
+    assert!(
+        text.contains("systemctl start atomos-backup-pull-files.service")
+            && text.contains("--contains 'is backed up as of'"),
+        "{text}"
+    );
+    let append_only = claimed("backup:append_only/files");
+    let text = script(&append_only).join(" ");
+    assert!(
+        text.contains("runuser -u atomos-receive-1 -- zfs rollback \"$newest\"")
+            && text.contains("*'permission denied'*"),
+        "{text}"
+    );
+    let atomos_config::expectations::Breaker::Commands { breaks, .. } = &append_only.breaker else {
+        panic!("commands: {:?}", append_only.breaker);
+    };
+    assert!(
+        breaks.contains("zfs allow -u atomos-receive-1 rollback,destroy"),
+        "{breaks}"
+    );
+    let current = claimed("backup:current/files");
+    let atomos_config::expectations::Breaker::Commands { breaks, mends } = &current.breaker else {
+        panic!("commands: {:?}", current.breaker);
+    };
+    assert!(
+        breaks.contains("atomos:backup-received=1") && breaks.contains("> /run/atomos-stale-files"),
+        "{breaks}"
+    );
+    assert!(
+        mends.contains("zfs set \"atomos:backup-received=$received\""),
+        "{mends}"
+    );
+}
+
+#[test]
+fn a_hub_s_quota_and_its_newest_backups_say_why_they_fail() {
+    // Q-454, the hub's bounds and currency. Technique: partition of how
+    // each fails -- no quota below the pool, a backup too old, none at all;
+    // oracle: docs/modules/backup.md, each failure said with what was
+    // found, which the breaking run says of its breaker.
+    let keeper = keeper();
+    let files = files();
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    let text = |id: &str| {
+        let claim = atomos_config::expectations::derive(machine_named(&machines, "keeper"))
+            .into_iter()
+            .find(|claim| claim.id == id)
+            .expect("claimed");
+        let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+            panic!("a script: {:?}", claim.check);
+        };
+        argv.join(" ")
+    };
+    let bounded = text("backup:bounded/files");
+    assert!(
+        bounded.contains("is bounded by no quota below the pool's $size bytes: $quota"),
+        "{bounded}"
+    );
+    let current = text("backup:current/files");
+    for needle in [
+        "the newest backup of $dataset was received $((now - newest)) s ago",
+        "the hub holds no backup of files",
+    ] {
+        assert!(current.contains(needle), "{needle}: {current}");
+    }
+}
+
+#[test]
+fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_own() {
+    // Q-454, the hub's keeping. Technique: state-based check of the claim's
+    // script against the THIN program's rule (crates/atomos-modules,
+    // programs.rs); oracle: docs/modules/backup.md -- an earlier generation
+    // past keeping is removed whole, the current one's newest stays, and
+    // nothing a machine sent is touched -- the part named as no machine can
+    // be, its name outside the endpoint's `[a-z0-9-]`; broken by a thinning
+    // that runs and removes nothing.
+    let keeper = keeper();
+    let files = files();
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    let claim = atomos_config::expectations::derive(machine_named(&machines, "keeper"))
+        .into_iter()
+        .find(|claim| claim.id == "backup:thinned/data")
+        .expect("claimed");
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a script: {:?}", claim.check);
+    };
+    let text = argv.join(" ");
+    for needle in [
+        "zfs create -u -p data/atomos-backups/atomos_thinning/pool/data/atomos-1",
+        "zfs create -u data/atomos-backups/atomos_thinning/pool/data/atomos-2",
+        "zfs set atomos:backup-received=1 data/atomos-backups/atomos_thinning/pool/data/atomos-1@atomos-1",
+        "systemctl start 'atomos-backup-thin.service'; ran=$?",
+        "zfs destroy -r data/atomos-backups/atomos_thinning; [ \"$ran\" = 0 ]",
+        "*data/atomos-backups/atomos_thinning/pool/data/atomos-1*) echo \"the thinning left what is past keeping",
+        "*data/atomos-backups/atomos_thinning/pool/data/atomos-2@atomos-2*) ;;",
+    ] {
+        assert!(text.contains(needle), "{needle}: {text}");
+    }
+    let atomos_config::expectations::Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("commands: {:?}", claim.breaker);
+    };
+    assert!(
+        breaks.contains("atomos-backup-thin.service.d")
+            && breaks.contains("ExecStart=/bin/true")
+            && mends.contains("atomos-backup-thin.service.d"),
+        "{breaks}\n{mends}"
+    );
+    // And a fetch that brings back a moment taken after the one the claim
+    // took -- the pool's own timer's -- is as good as that one.
+    let moment = atomos_config::expectations::derive(machine_named(&machines, "files"))
+        .into_iter()
+        .find(|claim| claim.id == "backup:moment/data")
+        .expect("claimed");
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = &moment.check else {
+        panic!("a script: {:?}", moment.check);
+    };
+    let text = argv.join(" ");
+    assert!(
+        text.contains("[ -n \"$fetched\" ] && ! [ \"$fetched\" \\< \"$taken\" ]; do"),
+        "{text}"
     );
 }
 
@@ -472,7 +654,12 @@ fn a_service_on_the_backup_s_port_of_a_hub_is_refused_naming_its_pool() {
 }
 
 #[test]
-fn the_world_of_a_machine_pulled_names_its_hub_which_a_test_stands_for() {
+fn the_world_of_a_machine_pulled_names_its_hub_which_a_test_boots_beside_it() {
+    // Q-454: a machine's world names the machine of its project that pulls
+    // it, and itself -- what a test pulls it as -- and the hub's own world
+    // names none: nobody pulls a hub. Technique: partition (pulled, hub);
+    // oracle: the world file's `hub` line as docs/boot/testd.md specifies it,
+    // read back by the same reader the harness uses.
     use atomos_config::expectations::wire::{Pulling, world, world_read};
     let keeper = keeper();
     let files = files();
@@ -480,31 +667,15 @@ fn the_world_of_a_machine_pulled_names_its_hub_which_a_test_stands_for() {
         .expect("the project assembles");
     let written = world(machine_named(&machines, "files"));
     assert!(
-        written
-            .lines()
-            .any(|line| line == "hub\tlan\tkeeper\t192.168.10.2\t192.168.10.20\tfiles"),
+        written.lines().any(|line| line == "hub\tkeeper\tfiles"),
         "{written}"
     );
     assert_eq!(
         world_read(&written).map(|read| read.hub),
         Ok(Some(Pulling {
-            network: "lan".to_owned(),
             name: "keeper".to_owned(),
-            address: "192.168.10.2".to_owned(),
-            machine: "192.168.10.20".to_owned(),
             pulled: "files".to_owned(),
         }))
     );
-    // The hub's own world names none: nobody pulls it.
     assert!(!world(machine_named(&machines, "keeper")).contains("hub\t"));
-    // Nor one whose hub is on a network it has no address on: there is no
-    // address of its own the prober could pull it at.
-    let mut again = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
-        .expect("the project assembles");
-    let apart = again
-        .iter_mut()
-        .find(|config| config.name.value == "files")
-        .expect("files");
-    apart.networks.clear();
-    assert!(!world(apart).contains("hub\t"), "{}", world(apart));
 }

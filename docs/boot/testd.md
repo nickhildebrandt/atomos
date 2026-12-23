@@ -25,7 +25,7 @@ the thing that asks.
 | --- | --- |
 | A file's contents, mode, owner, group | It is on the machine, looking at the machine |
 | Where a symbolic link points | The same |
-| What a command prints, and what it does not print | It can run it, on the machine, as it is now. A command that has not answered in a minute is stopped, and its claim fails naming it: one that hung would leave every claim after it unasked and the run without its summary. One run under a `timeout` of its own -- an operator's test, which says how long it may take, up to ten minutes -- is given that and ten seconds more |
+| What a command prints, and what it does not print | It can run it, on the machine, as it is now. A command that has not answered in a minute is stopped, and its claim fails naming it: one that hung would leave every claim after it unasked and the run without its summary. One run under a `timeout` of its own -- an operator's test, which says how long it may take, up to ten minutes -- is given that and ten seconds more. A command that fails is said by its first sixty characters -- the claims file has it whole -- and by what it complained of, which is what tells one failure from another: its lines one after another, `; ` between them, up to 240 characters |
 | What the journal holds, whole, and a line a unit has just said | It runs `journalctl` as any command, and reads it again -- three times at most, a second apart -- where it says it left a file out ("..., ignoring file"): journalctl lists the journal's directory and then opens each file, and a rotation in between makes it skip one, whose lines a claim then missed. A read that left a file out every time shows nothing absent (`command-excludes` fails on it). A claim's script reads the journal by the daemon's verbs, never by `journalctl` -- atomos-config refuses a claim whose script does: `atomos-testd journal-cursor`, where the journal ends now; `journal-says [--within SECONDS] (--contains TEXT ... \| --line TEXT) -- ARGUMENTS`, a line waited for, since journald reads a program's line from its stream after the program has gone on; `read-journal ARGUMENTS`, a read whole or nothing and a failure. An operator's test with `journal` beside its `command` is `journal-after --unit UNIT --contains TEXT --within SECONDS -- COMMAND`: the cursor before the command, the unit's line after it, within the test's timeout |
 | Which keyboard layout the console has loaded | It reads the map the kernel is holding with `dumpkeys` and compares it with the keymap console-setup compiled from the named layout when the image was built -- the one `cached_*.kmap.gz` in `/etc/console-setup`, which no boot compiles again ([keyboard](../modules/keyboard.md)) -- key by key and letters included — the letters are what a layout is about, and `dumpkeys` writes them in the kernel's own encoding, which is read as the character. True whichever service applied it, false when nothing did, and false when either cannot be read: nothing to compare is not agreement. Broken by binding one key the claim compares to `@` with `loadkeys`, and mended by loading the compiled keymap back |
 | Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep. Two zones that keep the same time today, Berlin and Paris, are not told apart: what is asked is the time every program reads, and the zone's name is what the `/etc/localtime` claim asks |
@@ -289,10 +289,9 @@ disk out, marked as its member (decision 0141);
 for each way out it is on at a fixed address, `gateway`, the network
 and the provider's router that address leaves through (Q-275), which the
 prober stands at as the world;
-for a machine a backup hub pulls, `hub`, the network both are on, the hub's
-name and address, and the machine's own address there and its name, whose hub
-the prober stands for where no machine of the project is booted as it (Q-454,
-[the world's backup hub](#the-worlds-backup-hub));
+for a machine a backup hub pulls, `hub`, the hub's name and the machine's own,
+the hub being a machine of the project the test boots beside it (Q-454,
+[the backup hub beside the machine](#the-backup-hub-beside-the-machine));
 for a machine that ships its journal, `telemetry`, the receiver's address as
 the project names it, which a test of its own stands at
 ([the world's receiver of the journal](#the-worlds-receiver-of-the-journal));
@@ -582,7 +581,7 @@ holding, asks it again, mends it and asks a third time, a line each, and a
 summary:
 
 ```
-TESTD broken failed system:hostname/live [hostname:4]
+TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test
 TESTD broken held hardening:running/chrony.service [hardening:-]	it held while it was broken
 TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "
 TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
@@ -590,7 +589,8 @@ TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
 ```
 
 `failed` is as it should be: the claim failed while it was broken and held
-again once mended. `held` is a claim that proves nothing, and `unmended` a
+again once mended, and it says why the claim failed while broken -- what it
+found instead, as its answer said it. `held` is a claim that proves nothing, and `unmended` a
 breaker that is wrong — one that did not mend what it broke, or could not
 break it, as its kind says or by its module's commands; both make the exit
 status non-zero. A script that breaks and fails partway may have changed
@@ -790,8 +790,7 @@ the build wrote any there (Q-159), `logins`, the private halves of the SSH
 keys the build made the accounts, an account and its key a line, escaped as
 a claim's field (Q-159), `provider`, the terms of the provider
 the machine keeps its domain with, its secret among them, where it keeps one
-(Q-135), `hub`, the backup hub that pulls the machine, its keys among it,
-where the prober stands for one (Q-454), `left-out`, the claims the run
+(Q-135), `left-out`, the claims the run
 leaves out (Q-187), and `unasked`
 on the boot that breaks what the machine claims, where it asks no round of
 its own -- the first boot's answered it -- says `TESTD probed summary 0
@@ -1222,44 +1221,70 @@ its project's CA issued it. The shipper is told the world's authority as the
 daemon is for the pages, in a drop-in of the test's own over its unit; a
 machine that ships nothing is told nothing.
 
-### The world's backup hub
+### The backup hub beside the machine
 
 A machine a backup hub pulls (Q-454, [`backup`](../modules/backup.md)) is
-tested with the prober standing for its hub: a hub pulls on its own clock,
-and the machine's claims ask one that pulls as it is asked. Its project's
-test boots every other machine beside it, and the hub too where it runs the
-network between them. `atomos test` hands the prober one more file, `hub`,
-made from the world file's `hub` line, the hub's own vault -- which the
-project's test opens with the passphrase the hub's build had -- and the
-test's copy of the machine's, a line each, the fields apart by tabs:
+tested with its hub booted beside it, as every other machine of its project
+is: nothing stands for the hub. Its pull, its receiving account, its holds,
+its thinning and its endpoint are the ones it ships with, on its own ZFS, and
+its keys are its own vault's, which its project's test opens with the
+passphrase the hub's build had.
 
-```
-hub	lab	10.9.0.2	10.9.0.20	files
-pull	<the hub's key it pulls with, escaped>
-host	<the hub's host key, escaped>
-admit	<the public half of the key the machine fetches its backups with>
-known	<the public half of the host key the machine's endpoint answers with>
-```
+A hub pulls on its own clock, once a day by its timer, and the machine's
+`backup:restorable` and `backup:moment` ask what the hub holds of the moment
+they just snapshotted the pool at: each fetches again, a few seconds apart,
+until the hub holds that moment -- or one taken after it, as the names of
+the two say, since the pool's own timer may have taken one since -- for four
+minutes at most by the machine's clock (`HUB_CATCHES_UP`); a fetch that
+finds nothing to fetch yet ends `NOTHING_TO_FETCH` (75) and is fetched
+again, and one refused fails the claim at once.
 
-On the network's side, the prober takes the hub's address beside its own,
-and runs Debian's `sshd` there on port 2022, as the hub's endpoint: in a
-mount namespace of its own, over the prober's accounts with the hub's,
-`atomos-backup`, laid on them, letting in the key the machine fetches with
-and running one program for it. Asked to list, that program pulls first,
-with the hub's key, from the hub's address, through the machine's own
-endpoint: of each dataset the machine lists two snapshots of, the newest as
-a step from the one before -- which the machine's endpoint sends from that
-one's bookmark -- and whole; a step that fails fails the list. It lists
-what it holds whole and sends it as it was received; each pull and each
-send is a line of the prober's console, `TESTD probed hub ...`. Nothing
-holds ZFS on the prober: what the hub keeps is the streams themselves,
-and what is asked of them is the machine's to ask --
-`backup:restorable` and `backup:moment`, which snapshot the pool first, so
-that there is a step to pull. A hub that hands an older snapshot back under
-a newer name -- `backup:moment`'s breaker -- is therefore made where ZFS is:
-on the machine, each new snapshot replaced by the one before under its name
-as soon as it is taken, which the stand-in is then sent, holds and lists as
-such a hub would.
+A test does not wait a day for the timer: the hub has a line to its daemon,
+and `atomos test` says `ask backup:pulled/<machine>` on it again and again
+while the machine is tested -- an ask at a time, five seconds after the
+last was answered, or after half a minute unanswered and those five
+seconds, while the hub's daemon still answers its own claims -- which starts
+the hub's own unit to pull the machine. Each answer, `TESTD ok
+backup:pulled/<machine> [...]` or why not, is in what the hub said. The hub
+is watched all along as the machine under test is: a passphrase its vault
+asks for at its console (`unlock: passphrase` or `tpm`) is typed, before
+its line takes an ask as after; a line not up yet -- its hypervisor has not
+made the socket while the hub still boots -- is said to again after the
+same five seconds; and a hub that stops, or halts as a failed unit's
+`FailureAction=halt` halts it, ends the asking, and the run fails saying
+so, beside what the machine itself failed. Once the machine's boot is
+over, nothing more is asked, and no answer is waited for.
+
+A hub that hands an older snapshot back under a newer name -- `backup:moment`'s
+breaker -- is made where the machine's snapshots are, since the breaking run
+breaks the machine under test: each new snapshot replaced, as soon as it is
+taken, by the oldest under its name, and every snapshot and bookmark between
+destroyed but the oldest's bookmark, the machine's endpoint stopped from
+before the snapshot to after the replay, so that no pull takes the new
+snapshot first. The hub holds nothing to go on from, pulls what is left
+whole as a generation of its own, and holds and lists it as the newest -- as
+a hub that renamed an older snapshot would.
+
+### What its pools hold
+
+After each summary -- of a round, and of the breaking run -- a machine with
+ZFS says on its console what its pools hold, a line each: `ZFS after <the
+round or the breaking run>`, then `ZFS list` and every dataset, snapshot and
+bookmark by its name, GUID, the transaction group it was made in and how
+many holds it has (`zfs list -H -p -t all -o name,guid,createtxg,userrefs`),
+and `ZFS holds` and every hold on a snapshot by its tag and time (`zfs holds
+-H -p`), asked of the snapshots that listing says are held alone: an
+unheld snapshot destroyed in between -- the thinning destroys only those --
+never fails the listing of the rest. A listing that could not be read is
+said with why. The
+daemon's own tests look for a device no machine has, so that they never list
+the pools of the host they run on. Nothing parses these lines: they are
+evidence. A
+run that failed keeps each machine's serial line, its journal on it, so
+that what a backup was -- which generation a hub received, which snapshot
+held it, which GUID a rename carried -- is read from the run itself, of
+both machines, rather than guessed (Q-454). A machine without ZFS says
+nothing of it.
 
 ### The world's disks
 

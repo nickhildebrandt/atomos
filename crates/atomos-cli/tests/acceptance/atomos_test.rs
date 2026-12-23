@@ -76,6 +76,37 @@ pub(crate) fn held_when_first_told(said: &str, claim: &str) -> usize {
     held
 }
 
+/// Why each breaking run `said` tells says `claim` failed while it was
+/// broken: its check-marked line -- a claim that failed while broken and
+/// held once mended -- and the lines its reason is wrapped onto, as one,
+/// its spaces collapsed. One a breaking run that broke it.
+pub(crate) fn broken_because(said: &str, claim: &str) -> Vec<String> {
+    let marked = format!("\u{2713} {claim} [");
+    let mut breaking = false;
+    let mut found = Vec::new();
+    let mut lines = said.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line.contains("claims, each said as it is ") {
+            breaking = line.contains("as it is broken");
+            continue;
+        }
+        if !breaking || !line.contains(&marked) {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        let mut because = line.trim().to_owned();
+        while let Some(next) = lines.next_if(|next| {
+            let rest = next.trim_start();
+            next.len() - rest.len() > indent && !rest.is_empty()
+        }) {
+            because.push(' ');
+            because.push_str(next.trim());
+        }
+        found.push(because.split_whitespace().collect::<Vec<_>>().join(" "));
+    }
+    found
+}
+
 /// `arguments` without what they leave out, or leave unbroken.
 fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
     let mut kept = Vec::new();
