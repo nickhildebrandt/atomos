@@ -63,7 +63,7 @@ const EVERY_IMAGE: &[&str] = &["a_configuration_becomes_a_machine_that_starts"];
 /// The breaking run stops what runs and asks it back, which is a service
 /// taken away and its recovery asked.
 const BROKEN: &[&str] = &[
-    "every_claim_the_flagship_makes_fails_when_broken",
+    "the_flagship_bound_by_atomos_test_holds_every_claim",
     "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
 ];
 
@@ -412,7 +412,7 @@ const ROWS: &[Row] = &[
         id: "files",
         claims: Claimed::Ids(&["files:", "links:"]),
         oracle: Not("it copies what the configuration names, as it is"),
-        scenario: Tests(&["every_claim_the_flagship_makes_fails_when_broken"]),
+        scenario: Tests(&["the_flagship_bound_by_atomos_test_holds_every_claim"]),
         faults: Not(RUNS_NOTHING),
     },
     Row {

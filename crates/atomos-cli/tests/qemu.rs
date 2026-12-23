@@ -109,19 +109,19 @@ use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
-    atomos_test, atomos_test_run, atomos_test_told, broke_as_it_should, broken_and_mended,
-    declined_for, held_through_a_degraded_link, held_when_first_told, hung_up, its_mounts_held,
-    names_in, provider_saw, release_tier, tested_elsewhere_it_places_nothing,
+    atomos_test, atomos_test_run, atomos_test_told, broken_and_mended, declined_for,
+    held_through_a_degraded_link, held_when_first_told, hung_up, its_mounts_held, left_unbroken,
+    names_in, not_asked, provider_saw, release_tier, tested_elsewhere_it_places_nothing,
     the_prober_held_its_own_claims, zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
-    NOT_BUILT_YET, beside_its_own, claim_held, every_claim_it_makes_about_itself, it_handed_over,
+    beside_its_own, claim_held, every_claim_it_makes_about_itself, it_handed_over,
     nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    CONFIGURATION, SIGNED_CONFIGURATION, Starting, after_staging, around, atomos_build, build_for,
-    build_from, build_the_image, built, built_answering, created_on_its_member, enrolled_firmware,
-    flagship_staged, its_vault_opens, listed_on, output, shipped, signed_as_built, signing_keys,
+    SIGNED_CONFIGURATION, Starting, after_staging, around, atomos_build, build_for, build_from,
+    build_the_image, built, built_answering, created_on_its_member, enrolled_firmware,
+    flagship_bound, flagship_staged, listed_on, output, shipped, signed_as_built, signing_keys,
     started_from, wire,
 };
 use acceptance::desktop::{
@@ -227,6 +227,23 @@ fn a_configuration_becomes_a_machine_that_starts() {
         "the pool was not created on its two disks:\n{}",
         tail(&started)
     );
+    // Handed its own passphrase as a file's path alone, and built with the
+    // project's typed: neither, nor the ISP's password, said on its
+    // console.
+    let own = vault_secret(&at.join("office"), "passphrase_gw01");
+    assert!(
+        ![own.as_str(), PASSPHRASE, "the ISP's password"]
+            .iter()
+            .any(|secret| started.contains(secret)),
+        "a secret was said on the console"
+    );
+    // What a machine built without its settings shows alone: its pool, its
+    // journal on it, and its vault opened by its TPM. Every claim it makes
+    // is judged where its networks are bound and its world stands around
+    // it, as `atomos test` judges them
+    // (`the_flagship_bound_by_atomos_test_holds_every_claim`): a network's
+    // claims need its keyfile, which only the settings write (Q-052), and
+    // the clock that judges a version needs a network to reach.
     for claim in [
         "storage:imported/system",
         "storage:disks/system",
@@ -237,6 +254,9 @@ fn a_configuration_becomes_a_machine_that_starts() {
         "storage:owned/var/log/journal",
         "journal:dataset",
         "journal:boot_kept",
+        "vault:opened_by/tpm",
+        "vault:held_open/tpm",
+        "vault:sealed_in_full/tpm",
     ] {
         assert!(
             reported(said)
@@ -246,7 +266,6 @@ fn a_configuration_becomes_a_machine_that_starts() {
             tail(said)
         );
     }
-    every_claim_it_makes_about_itself(said, NOT_BUILT_YET, 40);
     nothing_failed_to_start(said);
 }
 
@@ -2123,72 +2142,100 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     );
 }
 
-// --- the flagship, broken ----------------------------------------------------
+// --- the flagship, bound ----------------------------------------------------
 
 #[test]
-fn every_claim_the_flagship_makes_fails_when_broken() {
-    // Q-230: the flagship example booted once with `atomos.break`. Every
-    // claim that held is broken, asked again -- it must fail -- mended, and
-    // asked a third time -- it must hold again. None may hold while broken,
-    // none be left unmended, and none be without a breaker: a claim its
-    // module says is unbreakable says why.
+fn the_flagship_bound_by_atomos_test_holds_every_claim() {
+    // The flagship example as an operator tests it, its file server booted
+    // beside it: their networks bound to the sockets their files name
+    // (Q-052) -- by their files until brief 03-settingspermachine lets each
+    // be given its settings ([`flagship_bound`]) -- so that each has its
+    // keyfile and the keyring its table; the provider in front of `external`,
+    // letting in the account it dials with the password its vault holds;
+    // the prober the world beyond it, whose clock the machine sets its own
+    // by; and its vault opened by its TPM, `atomos test` standing in for
+    // atomos Setup (decision 0258). Every claim it makes is asked -- none
+    // left out -- and judged as `atomos test` judges it: held, from inside
+    // and from its networks; but the two below, which nothing asks yet.
+    // Then booted again to break each (Q-230): none may hold while broken,
+    // none be left unmended, and none be without a breaker. Not disturbed:
+    // the gateway fixture's test disturbs a gateway, and the vaulted
+    // machine's a dialled session.
     let at = workspace();
-    build_the_image(&at);
-    let fitted = signed_as_built(
+    let gateway = flagship_bound(&at);
+    let (said, passed) = atomos_test_told(
+        &gateway,
         &at,
-        &atomos_engine::deliver::tested(
-            &std::fs::read(output(&at, "efi")).expect("the UKI"),
-            &atomos_engine::deliver::Daemon::alone(
-                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-            ),
-            atomos_engine::deliver::TestParts {
-                shadow: None,
-                breaking: true,
-                short: false,
-                aired: &[],
-                // Its vault opened by its TPM: the test stands in for atomos
-                // Setup (decision 0258).
-                setup: atomos_engine::deliver::stands_in_for_setup(its_vault_opens(Path::new(
-                    CONFIGURATION,
-                ))),
-            },
-        )
-        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+        &[
+            "--yes",
+            "--leave-out",
+            "disturbing",
+            "--unbroken",
+            FIREWALL_ANSWERS,
+        ],
+        &[PASSPHRASE],
     );
-    // On a disk around it, the system in its slot (decision 0061), started
-    // as the flagship that holds every claim is
-    // (`a_configuration_becomes_a_machine_that_starts`): its pool `system`
-    // on the two disks the installer marks and lists, which the machine
-    // creates at its first start (Q-370) -- what keeps Kea's leases, the
-    // journal and the fetcher's state -- so that every claim which holds
-    // there is broken here, and nothing fails here that holds there.
-    let members = pool_disks(&at, "system", 2);
-    let disk = at.join("breaking.qcow2");
-    around(
-        &disk,
-        &fitted,
-        pool_listed("system", 2).as_bytes(),
-        Starting::Built(&output(&at, "efi")),
-    );
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            disks: beside_its_own(&disk, &members),
-            credentials: vec![flagship_staged(&at)],
-            ..described(&at)
-        },
-    );
-    let started = plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()));
-    // What the holding flagship fails, for the reasons it is excused there,
-    // and nothing else, in the start after the stand-in staged the vault's
-    // seal: its pool created at the first, the fetcher started.
+    assert!(passed, "the claims did not all hold:\n{said}");
+    // Not asked: the content and the mode of the file the gateway copies
+    // into /etc/motd, exactly. What it was copied from is in the project on
+    // the machine that built the image, and `atomos test` hands the prober
+    // the sources of the operator's tests alone, never those of a `files:`
+    // block -- until brief 01-filessources hands them to whoever judges the
+    // claims, and this list is empty.
+    let unasked = not_asked(&said);
     assert!(
-        started.contains("creating the pool system on mirror "),
-        "the pool was not created on its two disks:\n{}",
-        tail(&started)
+        said.contains("Not asked  2")
+            && unasked
+                .keys()
+                .map(String::as_str)
+                .eq(["files:content/etc/motd", "files:mode/etc/motd"])
+            && unasked
+                .values()
+                .all(|row| row.contains("what the file was copied from is on the machine that")),
+        "not asked: {unasked:?}\n{said}"
     );
-    broke_as_it_should(after_staging(&started), NOT_BUILT_YET);
+    assert!(said.contains("Breaking passed"), "{said}");
+    the_prober_held_its_own_claims(&said);
+    // Left unbroken: the scans of every port of each network alone, which
+    // the gateway fixture's test breaks (measurement 0073) -- every one of
+    // them, and nothing else, so that the list cannot grow unseen.
+    let unbroken = left_unbroken(&said);
+    let scans: std::collections::BTreeSet<&str> = said
+        .lines()
+        .filter_map(|line| line.split_once("\u{2713} ")?.1.split(" [").next())
+        .filter(|claim| claim.starts_with(FIREWALL_ANSWERS))
+        .collect();
+    assert!(
+        !scans.is_empty()
+            && unbroken
+                .keys()
+                .map(String::as_str)
+                .eq(scans.iter().copied())
+            && unbroken
+                .values()
+                .all(|selector| selector == FIREWALL_ANSWERS),
+        "left unbroken: {unbroken:?}, where the scans are {scans:?}"
+    );
+    // What the machine built without its settings cannot show: the
+    // keyring known to NetworkManager and the session dialled with what
+    // the vault holds, and the version judged by a clock set from a source
+    // that proved who it is.
+    for claim in [
+        "vault:known_to_networkmanager",
+        "networks:secret_from_vault/external",
+        "networks:pppoe_session/external",
+        "updates:writer_clock",
+        "ingress:privilege_unheld",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
+    }
+    assert!(
+        !said.contains("the ISP's password") && !said.contains(PASSPHRASE),
+        "a secret was said"
+    );
 }
 
 // --- the pairwise variants ---------------------------------------------------

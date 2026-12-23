@@ -537,6 +537,52 @@ pub(crate) fn the_prober_held_its_own_claims(said: &str) {
     );
 }
 
+/// The claims the breaking run of `said` answered and did not break, each by
+/// its id, with the `--unbroken` that said so: a line each, `<id> [<origin>]
+/// <n> of <all>: answered, and not broken in this run: --unbroken <it>`.
+pub(crate) fn left_unbroken(said: &str) -> std::collections::BTreeMap<String, String> {
+    said.lines()
+        .filter_map(|line| {
+            let (told, selector) =
+                line.split_once(": answered, and not broken in this run: --unbroken ")?;
+            let id = told.split(" [").next()?.split_whitespace().last()?;
+            Some((id.to_owned(), selector.trim_end().to_owned()))
+        })
+        .collect()
+}
+
+/// The claims the run `said` tells as not asked, in its summary's "Not
+/// asked" table, each by its id with the first line of its row after it: its
+/// origin, and the start of why it was not asked.
+pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String> {
+    let mut rows = std::collections::BTreeMap::new();
+    let mut within = false;
+    for line in said.lines() {
+        if line.starts_with("\u{251c}\u{2500} Not asked ") {
+            within = true;
+            continue;
+        }
+        if !within {
+            continue;
+        }
+        let Some(row) = line.strip_prefix("\u{2502} ") else {
+            within = false;
+            continue;
+        };
+        // A row's later lines go on where its reason began, and begin with
+        // a space.
+        if let Some((id, rest)) = row.split_once(' ')
+            && !id.is_empty()
+        {
+            rows.insert(
+                id.to_owned(),
+                rest.trim_end_matches([' ', '\u{2502}']).trim().to_owned(),
+            );
+        }
+    }
+    rows
+}
+
 /// That a machine booted to break what it claims (Q-230) held first what it
 /// should, as the same machine booted to hold them does: every claim it
 /// makes about itself but those `not_built` excuses, each with its reason

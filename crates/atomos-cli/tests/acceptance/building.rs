@@ -58,6 +58,40 @@ pub(crate) fn every_program(command: &str) -> Vec<std::ffi::OsString> {
         .collect()
 }
 
+/// The flagship's project in `at` ([`flagship_in`]) with each network of its
+/// machines on a socket of its own, named in the machine's file -- as an
+/// operator names a port there where no installer binds it (Q-052): the
+/// gateway's `private` and `external`, and the file server's `private`, each
+/// its own card. Answers the gateway's file.
+///
+/// Named in the files because `atomos test` of a machine of a project
+/// builds every machine of it with the one `--settings` it is given, which
+/// the file server refuses; it stands until each machine is given its own
+/// (brief 03-settingspermachine), when the test hands the settings again.
+pub(crate) fn flagship_bound(at: &Path) -> PathBuf {
+    let gateway = flagship_in(at);
+    let files = gateway.with_file_name("files.atomos.yaml");
+    for (file, network, socket) in [
+        (&gateway, "private", "pci-0000:00:10.0"),
+        (&gateway, "external", "pci-0000:00:11.0"),
+        (&files, "private", "pci-0000:00:12.0"),
+    ] {
+        let text = std::fs::read_to_string(file).expect("the machine's file");
+        let entry = format!("  - network: {network}\n");
+        assert!(
+            text.matches(&entry).count() == 1,
+            "{} names {network} once",
+            file.display()
+        );
+        let bound = text.replace(
+            &entry,
+            &format!("{entry}    socket: {socket}\n    tagged: false\n"),
+        );
+        std::fs::write(file, bound).expect("the machine's file, bound");
+    }
+    gateway
+}
+
 /// Build the flagship example as it ships, and the image made from it for a
 /// test: its UKI. Built from a copy of its project in `at`
 /// ([`flagship_in`]), and the checkout left as it was.
@@ -109,6 +143,15 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
     // acknowledgement of it kept unsealed answers nothing now, and is taken
     // out, as `atomos validate` says.
     crate::common::administrator::unacknowledged(&gateway, "unbuilt-journal-sealing");
+    // Its file server, which `atomos test` checks and starts beside it, takes
+    // no pushed version once an administrator is there: its receiver's key
+    // comes from a vault at boot, and it has none (decision 0098) --
+    // acknowledged, as `atomos validate` asks.
+    crate::common::administrator::acknowledged(
+        &copy.join("files.atomos.yaml"),
+        ("unbuilt-receiver", None),
+        "the file server keeps no vault, so versions reach it by its installer stick alone",
+    );
     super::vaulted::atomos_typed(
         &[
             "vault".as_ref(),
@@ -123,7 +166,7 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
 
 /// How the machine of the file `source` opens its vault at boot, as its file
 /// writes it: `None` where it writes no vault.
-pub(crate) fn its_vault_opens(source: &Path) -> Option<atomos_config::schema::vault::Unlock> {
+fn its_vault_opens(source: &Path) -> Option<atomos_config::schema::vault::Unlock> {
     let text =
         std::fs::read_to_string(source).unwrap_or_else(|why| panic!("{}: {why}", source.display()));
     atomos_config::project::machine(&source.display().to_string(), &text)
