@@ -589,7 +589,7 @@ fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
     let last = loads.pop().unwrap_or_default();
     loads.insert(0, take(CHANGED));
     let (mut groups, writable) = taking();
-    groups.insert(0, "unbound".to_owned());
+    groups.insert(0, unbound::ACCOUNT.to_owned());
     systemd::install(
         build.image,
         &Service {

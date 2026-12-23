@@ -1453,6 +1453,10 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         ("networks:named/lan", 1),
         // The project's own test of the router, asked from the network.
         ("tests:no-telnet-on-lan", 1),
+        // The router's resolver under atomos's own unit, as systemd reads
+        // it, and nothing of Debian's units, their helper or the System V
+        // script on the machine built from Debian's archive (Q-091).
+        ("hardening:own_unit/unbound.service", 1),
     ] {
         assert_eq!(
             held_when_first_told(&said, claim),
