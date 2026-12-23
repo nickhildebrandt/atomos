@@ -1,0 +1,484 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The session manager's objects on the person's session bus, under
+//! gnome-session's name `org.gnome.SessionManager`: the subset of
+//! gnome-session's interface GTK and the shell ask (decision 0209).
+//!
+//! At `/org/gnome/SessionManager`, `org.gnome.SessionManager`:
+//!
+//! - **`Inhibit(s app_id, u toplevel_xid, s reason, u flags) -> u
+//!   cookie`**, as GTK's `gtk_application_inhibit` asks it, and
+//!   **`Uninhibit(u cookie)`**, which only the connection that asked may
+//!   call; **`IsInhibited(u flags) -> b`** and **`GetInhibitors() -> ao`**;
+//!   the signals **`InhibitorAdded(o)`** and **`InhibitorRemoved(o)`**, and
+//!   the property **`InhibitedActions`** (`u`, read), what the held
+//!   inhibitions hold off together, announced by `PropertiesChanged`.
+//! - **`Logout(u mode)`**, **`Shutdown()`** and **`Reboot()`**, the
+//!   session's end ([`crate::ending`]), and **`CanShutdown() -> b`** and
+//!   **`CanReboot() -> b`**, as logind answers for the person.
+//!
+//! At `/org/gnome/SessionManager/Inhibitor<cookie>`,
+//! `org.gnome.SessionManager.Inhibitor`, for each inhibition held: its
+//! **`GetAppId`**, **`GetReason`**, **`GetFlags`** and **`GetToplevelXid`**,
+//! which the shell's end-session dialog reads, and **`GetClientId`**, the
+//! root path, as no app registers as a client here.
+//!
+//! `Introspect` and `Peer.Ping` are answered on every object, as the D-Bus
+//! Specification has every object answer them. What gnome-session serves
+//! beside -- clients' registration, autostart, the session's phases -- is
+//! not served: no app of atomos's registers (GTK registers only an
+//! application that asks to), and the session's programs are units of the
+//! system manager.
+
+use std::fmt::Write as _;
+
+use atomos_dbus::connection::PROPERTIES;
+use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::names::{self, ObjectPath};
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{self, Array, Value};
+
+use crate::ending::{End, Mode};
+use crate::inhibition::{Flags, Held, Inhibition, Refusal};
+
+/// The service's name on the session bus.
+pub const NAME: &str = "org.gnome.SessionManager";
+
+/// Its object.
+pub const PATH: &str = "/org/gnome/SessionManager";
+
+/// Its interface.
+pub const INTERFACE: &str = "org.gnome.SessionManager";
+
+/// An inhibition's interface.
+pub const INHIBITOR: &str = "org.gnome.SessionManager.Inhibitor";
+
+/// What an inhibition's object path starts with: its cookie follows.
+pub const INHIBITOR_PREFIX: &str = "/org/gnome/SessionManager/Inhibitor";
+
+/// The error gnome-session refuses with.
+pub const GENERAL_ERROR: &str = "org.gnome.SessionManager.GeneralError";
+
+/// The interface every object's introspection is asked over.
+const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
+
+/// The interface every peer answers.
+const PEER: &str = "org.freedesktop.DBus.Peer";
+
+/// The arguments a call does not take.
+const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
+
+/// The standard interfaces every object has, as introspection says them.
+const STANDARD: &str = r#"  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg name="data" type="s" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+  </interface>
+"#;
+
+/// The manager's own interface and its properties', as `Introspect`
+/// answers them.
+const MANAGER_INTERFACES: &str = r#"  <interface name="org.gnome.SessionManager">
+    <method name="Inhibit">
+      <arg name="app_id" type="s" direction="in"/>
+      <arg name="toplevel_xid" type="u" direction="in"/>
+      <arg name="reason" type="s" direction="in"/>
+      <arg name="flags" type="u" direction="in"/>
+      <arg name="inhibit_cookie" type="u" direction="out"/>
+    </method>
+    <method name="Uninhibit">
+      <arg name="inhibit_cookie" type="u" direction="in"/>
+    </method>
+    <method name="IsInhibited">
+      <arg name="flags" type="u" direction="in"/>
+      <arg name="is_inhibited" type="b" direction="out"/>
+    </method>
+    <method name="GetInhibitors">
+      <arg name="inhibitors" type="ao" direction="out"/>
+    </method>
+    <method name="Logout">
+      <arg name="mode" type="u" direction="in"/>
+    </method>
+    <method name="Shutdown"/>
+    <method name="Reboot"/>
+    <method name="CanShutdown">
+      <arg name="is_available" type="b" direction="out"/>
+    </method>
+    <method name="CanReboot">
+      <arg name="is_available" type="b" direction="out"/>
+    </method>
+    <signal name="InhibitorAdded">
+      <arg name="id" type="o"/>
+    </signal>
+    <signal name="InhibitorRemoved">
+      <arg name="id" type="o"/>
+    </signal>
+    <property name="InhibitedActions" type="u" access="read"/>
+  </interface>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="Get">
+      <arg name="interface" type="s" direction="in"/>
+      <arg name="property" type="s" direction="in"/>
+      <arg name="value" type="v" direction="out"/>
+    </method>
+    <method name="GetAll">
+      <arg name="interface" type="s" direction="in"/>
+      <arg name="properties" type="a{sv}" direction="out"/>
+    </method>
+    <signal name="PropertiesChanged">
+      <arg name="interface" type="s"/>
+      <arg name="changed" type="a{sv}"/>
+      <arg name="invalidated" type="as"/>
+    </signal>
+  </interface>
+"#;
+
+/// An inhibition's interface, as `Introspect` answers it.
+const INHIBITOR_INTERFACE: &str = r#"  <interface name="org.gnome.SessionManager.Inhibitor">
+    <method name="GetAppId">
+      <arg name="app_id" type="s" direction="out"/>
+    </method>
+    <method name="GetClientId">
+      <arg name="client_id" type="o" direction="out"/>
+    </method>
+    <method name="GetReason">
+      <arg name="reason" type="s" direction="out"/>
+    </method>
+    <method name="GetFlags">
+      <arg name="flags" type="u" direction="out"/>
+    </method>
+    <method name="GetToplevelXid">
+      <arg name="xid" type="u" direction="out"/>
+    </method>
+  </interface>
+"#;
+
+/// The manager's object's introspection, as `Introspect` answers it: the
+/// D-Bus Specification's format without its document type declaration,
+/// and a child node for each inhibition held.
+#[must_use]
+pub fn manager_introspection(held: &Held) -> String {
+    let children = held
+        .iter()
+        .fold(String::new(), |mut children, (cookie, _)| {
+            let _ = writeln!(children, "  <node name=\"Inhibitor{cookie}\"/>");
+            children
+        });
+    format!("<node>\n{MANAGER_INTERFACES}{STANDARD}{children}</node>\n")
+}
+
+/// An inhibition's object's introspection.
+#[must_use]
+pub fn inhibitor_introspection() -> String {
+    format!("<node>\n{INHIBITOR_INTERFACE}{STANDARD}</node>\n")
+}
+
+/// Why an answer could not be made.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// A message that breaks the protocol.
+    #[error("the answer breaks the protocol")]
+    Message(#[from] message::Error),
+    /// A value that breaks its type.
+    #[error("a value of the answer breaks its type")]
+    Value(#[from] value::Error),
+    /// A name that breaks its grammar.
+    #[error("a name of the answer breaks its grammar")]
+    Name(#[from] names::Error),
+}
+
+/// What a call asks.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "made once a call and taken apart at once, never kept"
+)]
+#[derive(Debug)]
+pub enum Handled {
+    /// It is answered by this message, at once.
+    Answer(Message),
+    /// It asks for this inhibition to be held.
+    Inhibit(Inhibition),
+    /// Its holder, by its unique name, gives back the inhibition of this
+    /// cookie.
+    Uninhibit {
+        /// The cookie.
+        cookie: u32,
+        /// Who asks.
+        holder: String,
+    },
+    /// It asks for the session's end.
+    End(End, Mode),
+    /// It asks whether the machine may power off or restart.
+    Can(End),
+    /// It asks nothing of these objects: no answer, as it is no call.
+    Nothing,
+}
+
+/// The cookie an inhibition's object path names, where it names one.
+#[must_use]
+pub fn cookie_of(path: &str) -> Option<u32> {
+    path.strip_prefix(INHIBITOR_PREFIX)
+        .filter(|digits| !digits.starts_with('0') && digits.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|digits| digits.parse().ok())
+}
+
+/// The object path of the inhibition `cookie`.
+///
+/// # Errors
+///
+/// None in practice: the path is a prefix and a number.
+pub fn inhibitor_path(cookie: u32) -> Result<ObjectPath, names::Error> {
+    ObjectPath::read(&format!("{INHIBITOR_PREFIX}{cookie}"))
+}
+
+/// What `call` asks of the objects, `held` being what the session holds.
+///
+/// # Errors
+///
+/// [`Error`] where an answer could not be made of `call`.
+pub fn handled(call: &Message, held: &Held) -> Result<Handled, Error> {
+    if call.kind() != Kind::MethodCall {
+        return Ok(Handled::Nothing);
+    }
+    let interface = call.interface().map(|name| -> &str { name });
+    let member = call.member().map_or_default(|name| -> &str { name });
+    let path = call.path().map_or_default(|path| -> &str { path });
+    let Ok(body) = call.body() else {
+        return refused(call, INVALID_ARGS, "the arguments do not read");
+    };
+    match (interface, member) {
+        (Some(PEER) | None, "Ping") => return answer(call, Vec::new()),
+        (Some(PEER) | None, "GetMachineId") => {
+            return refused(
+                call,
+                "org.freedesktop.DBus.Error.UnknownMethod",
+                "the session manager does not tell the machine's identity",
+            );
+        }
+        _ => {}
+    }
+    if path == PATH {
+        return manager(call, interface, member, body, held);
+    }
+    match cookie_of(path).and_then(|cookie| held.get(cookie)) {
+        Some(inhibition) => inhibitor(call, interface, member, body, inhibition),
+        None => refused(
+            call,
+            "org.freedesktop.DBus.Error.UnknownObject",
+            "no such object",
+        ),
+    }
+}
+
+/// A call of the manager's object.
+fn manager(
+    call: &Message,
+    interface: Option<&str>,
+    member: &str,
+    body: &[Value],
+    held: &Held,
+) -> Result<Handled, Error> {
+    match (interface, member, body) {
+        (Some(INTROSPECTABLE) | None, "Introspect", []) => {
+            answer(call, vec![manager_introspection(held).into()])
+        }
+        (Some(PROPERTIES), "Get" | "GetAll", _) => properties(call, member, body, held),
+        (Some(INTERFACE) | None, "Inhibit", [application, toplevel, reason, flags]) => {
+            let (Some(application), Some(toplevel), Some(reason), Some(bits)) = (
+                application.string(),
+                toplevel.uint32(),
+                reason.string(),
+                flags.uint32(),
+            ) else {
+                return invalid(call);
+            };
+            let Some(flags) = Flags::of(bits) else {
+                return refused(call, GENERAL_ERROR, &Refusal::Flags(bits).to_string());
+            };
+            let Some(holder) = call.sender() else {
+                return refused(
+                    call,
+                    GENERAL_ERROR,
+                    "an inhibition is held for a bus's connection",
+                );
+            };
+            Ok(Handled::Inhibit(Inhibition {
+                holder: holder.to_string(),
+                application: application.to_owned(),
+                reason: reason.to_owned(),
+                flags,
+                toplevel,
+            }))
+        }
+        (Some(INTERFACE) | None, "Uninhibit", [cookie]) => match (cookie.uint32(), call.sender()) {
+            (Some(cookie), Some(holder)) => Ok(Handled::Uninhibit {
+                cookie,
+                holder: holder.to_string(),
+            }),
+            _ => invalid(call),
+        },
+        (Some(INTERFACE) | None, "IsInhibited", [flags]) => {
+            match flags.uint32().and_then(Flags::of) {
+                Some(flags) => answer(call, vec![held.inhibits(flags).into()]),
+                None => invalid(call),
+            }
+        }
+        (Some(INTERFACE) | None, "GetInhibitors", []) => {
+            let paths: Result<Vec<_>, _> = held
+                .iter()
+                .map(|(cookie, _)| inhibitor_path(cookie))
+                .collect();
+            answer(call, vec![Array::of_paths(paths?).into()])
+        }
+        (Some(INTERFACE) | None, "Logout", [mode]) => match mode.uint32().and_then(Mode::of) {
+            Some(mode) => Ok(Handled::End(End::Logout, mode)),
+            None => refused(call, INVALID_ARGS, "a logout's mode is 0, 1 or 2"),
+        },
+        (Some(INTERFACE) | None, "Shutdown", []) => Ok(Handled::End(End::PowerOff, Mode::Normal)),
+        (Some(INTERFACE) | None, "Reboot", []) => Ok(Handled::End(End::Restart, Mode::Normal)),
+        (Some(INTERFACE) | None, "CanShutdown", []) => Ok(Handled::Can(End::PowerOff)),
+        (Some(INTERFACE) | None, "CanReboot", []) => Ok(Handled::Can(End::Restart)),
+        (
+            Some(INTERFACE) | None,
+            "Inhibit" | "Uninhibit" | "IsInhibited" | "GetInhibitors" | "Logout" | "Shutdown"
+            | "Reboot" | "CanShutdown" | "CanReboot",
+            _,
+        )
+        | (Some(INTROSPECTABLE) | None, "Introspect", _) => invalid(call),
+        _ => unknown_method(call),
+    }
+}
+
+/// A call of the object of `inhibition`.
+fn inhibitor(
+    call: &Message,
+    interface: Option<&str>,
+    member: &str,
+    body: &[Value],
+    inhibition: &Inhibition,
+) -> Result<Handled, Error> {
+    let value: Value = match (interface, member) {
+        (Some(INTROSPECTABLE) | None, "Introspect") => inhibitor_introspection().into(),
+        (Some(INHIBITOR) | None, "GetAppId") => inhibition.application.as_str().into(),
+        (Some(INHIBITOR) | None, "GetReason") => inhibition.reason.as_str().into(),
+        (Some(INHIBITOR) | None, "GetFlags") => inhibition.flags.bits().into(),
+        (Some(INHIBITOR) | None, "GetToplevelXid") => inhibition.toplevel.into(),
+        (Some(INHIBITOR) | None, "GetClientId") => ObjectPath::root().into(),
+        _ => return unknown_method(call),
+    };
+    if body.is_empty() {
+        answer(call, vec![value])
+    } else {
+        invalid(call)
+    }
+}
+
+/// A call of the properties' interface on the manager's object.
+fn properties(call: &Message, member: &str, body: &[Value], held: &Held) -> Result<Handled, Error> {
+    let actions = || Value::Variant(Box::new(held.inhibited().bits().into()));
+    match (member, body) {
+        ("GetAll", [interface]) if interface.string() == Some(INTERFACE) => {
+            let all = Array::dictionary(
+                Type::String,
+                Type::Variant,
+                vec![("InhibitedActions".into(), actions())],
+            )?;
+            answer(call, vec![all.into()])
+        }
+        ("Get", [interface, property])
+            if interface.string() == Some(INTERFACE)
+                && property.string() == Some("InhibitedActions") =>
+        {
+            answer(call, vec![actions()])
+        }
+        ("Get", [interface, _]) if interface.string() == Some(INTERFACE) => refused(
+            call,
+            "org.freedesktop.DBus.Error.UnknownProperty",
+            "no such property",
+        ),
+        ("Get" | "GetAll", [interface, ..]) if interface.string().is_some() => refused(
+            call,
+            "org.freedesktop.DBus.Error.UnknownInterface",
+            "no such interface",
+        ),
+        _ => invalid(call),
+    }
+}
+
+/// The signal `member` -- `InhibitorAdded` or `InhibitorRemoved` -- of
+/// the inhibition `cookie`.
+///
+/// # Errors
+///
+/// [`Error`] where it could not be made.
+pub fn inhibitor_signal(member: &str, cookie: u32) -> Result<Message, Error> {
+    Ok(
+        Message::signal(PATH, INTERFACE, member)?
+            .with_body(vec![inhibitor_path(cookie)?.into()])?,
+    )
+}
+
+/// `PropertiesChanged` announcing that what the inhibitions hold off
+/// together is `now`.
+///
+/// # Errors
+///
+/// [`Error`] where it could not be made.
+pub fn actions_changed(now: Flags) -> Result<Message, Error> {
+    let changed = Array::dictionary(
+        Type::String,
+        Type::Variant,
+        vec![(
+            "InhibitedActions".into(),
+            Value::Variant(Box::new(now.bits().into())),
+        )],
+    )?;
+    let invalidated = Array::new(Type::String, Vec::new())?;
+    let body = vec![INTERFACE.into(), changed.into(), invalidated.into()];
+    Ok(Message::signal(PATH, PROPERTIES, "PropertiesChanged")?.with_body(body)?)
+}
+
+/// The answer to `call` with `body`.
+///
+/// # Errors
+///
+/// [`Error`] where it could not be made of `call`.
+pub fn answered(call: &Message, body: Vec<Value>) -> Result<Message, Error> {
+    Ok(Message::method_return(call)?.with_body(body)?)
+}
+
+/// The refusal of `call` as gnome-session refuses, saying `text`.
+///
+/// # Errors
+///
+/// [`Error`] where it could not be made of `call`.
+pub fn refusal(call: &Message, text: &str) -> Result<Message, Error> {
+    Ok(Message::error(call, GENERAL_ERROR, text)?)
+}
+
+/// The answer to `call` with `body`, as handled.
+fn answer(call: &Message, body: Vec<Value>) -> Result<Handled, Error> {
+    answered(call, body).map(Handled::Answer)
+}
+
+/// The refusal of `call` as `name`, saying `text`.
+fn refused(call: &Message, name: &str, text: &str) -> Result<Handled, Error> {
+    Ok(Handled::Answer(Message::error(call, name, text)?))
+}
+
+/// The refusal of `call`, whose arguments are not its method's.
+fn invalid(call: &Message) -> Result<Handled, Error> {
+    refused(call, INVALID_ARGS, "the arguments are not the method's")
+}
+
+/// The refusal of `call`, which names no method of the object.
+fn unknown_method(call: &Message) -> Result<Handled, Error> {
+    refused(
+        call,
+        "org.freedesktop.DBus.Error.UnknownMethod",
+        "no such method",
+    )
+}

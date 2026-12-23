@@ -123,6 +123,12 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-feeds.service", true, Layer::Agent),
 ];
 
+/// The units of a person's session that run in their account's slice,
+/// `user-<uid>.slice`, below no layer: the owner's decision that a person's
+/// session's programs run there (2026-12-23, 07:20 and 08:22; decision
+/// 0209), which decision 0152's table does not place.
+const PERSONAL: [&str; 1] = ["atomos-session-manager.service"];
+
 /// The layer [`ASSIGNED`] gives `unit`, and [`Layer::Workload`] for any
 /// other.
 fn assigned(unit: &str) -> Layer {
@@ -154,6 +160,16 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
                 .lines()
                 .filter_map(|line| line.strip_prefix("Slice="))
                 .collect();
+            if PERSONAL.contains(&unit.as_str()) {
+                assert!(
+                    matches!(said.as_slice(), [slice] if slice.starts_with("user-")
+                        && std::path::Path::new(slice)
+                            .extension()
+                            .is_some_and(|extension| extension == "slice")),
+                    "{case}: {unit}:\n{body}"
+                );
+                continue;
+            }
             let layer = assigned(&unit);
             assert_eq!(said, [layer.slice()], "{case}: {unit}:\n{body}");
             placed.insert(unit, layer);
