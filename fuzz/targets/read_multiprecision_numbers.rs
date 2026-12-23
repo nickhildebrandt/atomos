@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Verifies: REQ-NUM-3, REQ-NUM-4. Technique: syntax, property. Oracle: relation.
 //! The texts `atomos-multiprecision` reads before GMP and MPFR do: an
 //! integer in a radix, a fraction and a hexadecimal float (§7: every parser
 //! boundary; the Calculator's store reads its files with the last two).

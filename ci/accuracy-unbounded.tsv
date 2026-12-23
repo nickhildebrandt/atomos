@@ -1,0 +1,30 @@
+# The functions held to the accuracy statement (ci/accuracy.tsv) that state
+# the weakest of its four forms, `Accuracy: no bound: <reason>` (CONTRIBUTING.md
+# section 7, "The accuracy statement"). Every function that states no bound is
+# a row, and every row names such a function: a row only ever leaves the list
+# -- when its function gains a bound -- and is never added back, so that a
+# function that has had a bound keeps it; a new function enters with the block
+# that writes it. Held by atomos-conformance's rule of the accuracy statement
+# (crates/atomos-conformance/src/accuracy.rs), in the lint stage.
+#
+# Each row: the crate's directory from the repository's root, a tab,
+# `<Type>::<function>`, a tab, then why.
+# kind: data
+# columns:	crate	function	why
+crates/atomos-calculator-model	Number::nor	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::xnor	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::logarithm	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::power	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::root	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::factorial	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::modulus	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::combination	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::permutation	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::modular_exponentiation	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::sum	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::sum_of_squares	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::average	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::variance	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::sine	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::cosine	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound
+crates/atomos-calculator-model	Number::tangent	rounds more than once in a case its documentation's `Accuracy: no bound:` line names; it leaves the list when it gains a bound

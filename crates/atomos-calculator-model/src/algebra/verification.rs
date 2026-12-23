@@ -35,7 +35,7 @@
 
 use std::time::{Duration, Instant};
 
-use atomos_multiprecision::{Integer, Rational};
+use atomos_multiprecision::{Float, Integer, Rational};
 
 use crate::algebra::command::{Command, Lowered};
 use crate::algebra::expression::Expression;
@@ -230,7 +230,7 @@ impl Check {
     ) -> Option<Number> {
         let step = Number::of_rational(
             PRECISION,
-            Rational::fraction(1, Integer::from(2).power(STEP_BITS)),
+            Rational::fraction(1, Integer::from(1u128 << STEP_BITS)),
         );
         let mut shifted = values.to_vec();
         let at = values.get(variable)?;
@@ -254,10 +254,10 @@ impl Check {
                 scale = value;
             }
         }
-        let bound = scale.multiply(&Number::of_rational(
+        let bound = scale.multiply(&Number::of_real(Float::power_of_two(
             PRECISION,
-            Rational::fraction(1, Integer::from(2).power(self.tolerance)),
-        ));
+            -i64::from(self.tolerance),
+        )));
         left.subtract(right).absolute().compare(&bound) != std::cmp::Ordering::Greater
     }
 
