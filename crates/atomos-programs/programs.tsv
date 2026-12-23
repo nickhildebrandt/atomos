@@ -5,6 +5,8 @@
 # <program>	<package>	<directory>	<profile>	<set: desktop, beside, tested, none>
 atomos-archive-manager	atomos-archive-manager	usr/bin	release	desktop
 atomos-archive-reader	atomos-archive-reader	usr/libexec/atomos	release	desktop
+atomos-bus	atomos-bus	usr/libexec/atomos	release	none
+atomos-bus-launch	atomos-bus-launch	usr/lib/atomos	release	none
 atomos-calculator	atomos-calculator	usr/bin	release	desktop
 atomos-camera	atomos-camera	usr/bin	release	desktop
 atomos-clocks	atomos-clocks	usr/bin	release	desktop
