@@ -94,15 +94,77 @@ pub struct Publish<'a> {
 }
 
 /// The two clocks the program reads itself, in milliseconds: the wall
-/// clock, since the epoch, and `CLOCK_BOOTTIME`, since the boot. The
-/// boot's identifier and the TPM's clock are what the brake's clock unit
-/// read before the pass ([`Machine::reading`]).
+/// clock, since the epoch, and `CLOCK_BOOTTIME`, since the boot. It also
+/// reads whether the kernel says the wall clock is set. The boot's
+/// identifier and the TPM's clock are what the brake's clock unit read
+/// before the pass ([`Machine::reading`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Clocks {
     /// The wall clock.
     pub wall: i64,
     /// `CLOCK_BOOTTIME`.
     pub boottime: u64,
+    /// Whether the kernel says the wall clock is set ([`set`]): what says
+    /// the day it gives is today, which the writer judges a manifest's and
+    /// an administrator's key's days by, the minimum tells a version ahead
+    /// of it by, and the velocity brake counts a window across boots by.
+    pub synchronised: bool,
+}
+
+impl Clocks {
+    /// The clocks, now.
+    ///
+    /// # Errors
+    ///
+    /// Where the kernel would not say `CLOCK_BOOTTIME`.
+    pub fn read() -> Result<Self, atomos_syscall_process::Errno> {
+        let wall = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| {
+                i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+            });
+        let boottime =
+            atomos_syscall::time::clock_gettime(atomos_syscall::time::ClockId::Boottime)?;
+        let boottime = u64::try_from(boottime.tv_sec)
+            .unwrap_or(0)
+            .saturating_mul(1_000)
+            .saturating_add(u64::try_from(boottime.tv_nsec / 1_000_000).unwrap_or(0));
+        Ok(Self {
+            wall,
+            boottime,
+            synchronised: set(atomos_syscall::time::clock_adjtime(
+                &atomos_syscall::time::Timex::READ,
+            )
+            .map(|(_, read)| read.synchronised())),
+        })
+    }
+}
+
+/// Whether the kernel's answer, `asked`, says the clock is set (decision
+/// 0207): not marked unsynchronised, a second of error at most
+/// ([`atomos_syscall::time::synchronised`]). The time service's steerer
+/// marks it so, or chrony where the machine serves time, and each only from
+/// a source that proved who it is. It is the one rule `atomos-time wait`
+/// waits by in the units before this program. Where the kernel would not
+/// say, that is said and the clock taken as not set. A unit of the
+/// updater's is granted the reading (`ClockAccess::Read`), and a claim
+/// asks it in the writer's sandbox.
+#[must_use]
+pub fn set(asked: Result<bool, atomos_syscall_process::Errno>) -> bool {
+    match asked {
+        Ok(synchronised) => synchronised,
+        Err(error) => {
+            crate::program::say(
+                atomos_journal::Priority::Warning,
+                format_args!(
+                    "the kernel would not say whether the clock is set, and it is taken as not \
+                     set: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            false
+        }
+    }
 }
 
 /// The version that runs, where an update wrote it: the ledger holds its
@@ -358,7 +420,7 @@ pub fn braked(
 ) -> Result<Verdict, Error> {
     let esp = Esp::at(&machine.path(machine::ESP));
     let _alone = esp.locked()?;
-    let sensing = machine.reading(trusting.now.wall, trusting.now.boottime);
+    let sensing = machine.reading(trusting.now);
     let anchor = machine.held();
     let now = sensing.now;
     let (mut ledger, unread) = esp.ledger(now)?;
@@ -712,6 +774,22 @@ mod tests {
     use crate::esp::Esp;
 
     const DAY: u64 = 86_400_000;
+
+    /// Requirement: decisions 0078 and 0098 -- the clock counts as set
+    /// where the kernel says so by the time service's rule, and as not set
+    /// where it says otherwise or would not say. Technique: equivalence
+    /// partitioning over the kernel's answers, boundaries of the error.
+    /// Oracle: the time service's own rule.
+    #[test]
+    fn the_clock_is_set_by_the_kernel_s_word_alone() {
+        assert!(super::set(Ok(true)));
+        assert!(!super::set(Ok(false)));
+        assert!(!super::set(Err(atomos_syscall_process::Errno::PERM)));
+        // As a machine reads it: whatever the kernel says here, the clocks
+        // read.
+        let read = super::Clocks::read().expect("the clocks read");
+        assert!(read.wall > 0 && read.boottime > 0);
+    }
 
     fn at(since: u64) -> Reading {
         Reading {
