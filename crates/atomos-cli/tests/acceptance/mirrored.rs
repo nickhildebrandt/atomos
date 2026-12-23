@@ -297,6 +297,10 @@ fn filled_through_its_own(start: &mut Start) {
 /// written, which the room watch reads, and the share of what its datasets
 /// may fill, which a full pool reaches nine tenths of where the former does
 /// not: what the storage library's watch in Rust is to read.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn filled_by_hand(start: &Start) {
     let measured = start.read(
         "the pool filled by hand: zpool list's capacity, and its root dataset's room",

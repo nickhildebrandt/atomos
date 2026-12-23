@@ -512,12 +512,6 @@ impl atomos_modulekit::module::Module for Says {
     fn id(&self) -> &'static str {
         "says"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
     fn steps(
         &self,
         config: &atomos_config::schema::Config,
@@ -567,8 +561,10 @@ description: \"{{{{ who }}}}\"
         let rendered = variables::rendered("gw.yaml", &source, &resolved).expect("it renders");
         let config =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", &rendered).expect("it reads");
-        let registry =
-            atomos_modulekit::registry::Registry::new(vec![Box::new(Says)]).expect("one module");
+        let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Says)], |_| {
+            atomos_modulekit::registry::Derived::new(1, false)
+        })
+        .expect("one module");
         let plan =
             atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
                 .expect("a plan");

@@ -187,12 +187,6 @@ mod tests {
         fn id(&self) -> &'static str {
             "marking"
         }
-        fn cache_epoch(&self) -> u64 {
-            1
-        }
-        fn installs_packages(&self) -> bool {
-            false
-        }
         fn steps(
             &self,
             _: &atomos_config::schema::Config,
@@ -230,12 +224,6 @@ mod tests {
     impl Module for Compiling {
         fn id(&self) -> &'static str {
             "recipe"
-        }
-        fn cache_epoch(&self) -> u64 {
-            1
-        }
-        fn installs_packages(&self) -> bool {
-            false
         }
         fn signs_kernel_modules(&self) -> bool {
             true
@@ -291,12 +279,6 @@ mod tests {
         fn id(&self) -> &'static str {
             "unplanned"
         }
-        fn cache_epoch(&self) -> u64 {
-            1
-        }
-        fn installs_packages(&self) -> bool {
-            false
-        }
         fn steps(
             &self,
             _: &atomos_config::schema::Config,
@@ -336,7 +318,10 @@ mod tests {
         let cache = directory.path().join("cache");
         let place = Place::File(file);
         let ran = |modules: Vec<Box<dyn Module>>, fresh| {
-            let registry = atomos_modulekit::registry::Registry::new(modules).expect("registers");
+            let registry = atomos_modulekit::registry::Registry::new(modules, |_| {
+                atomos_modulekit::registry::Derived::new(1, false)
+            })
+            .expect("registers");
             let opening = |_: &std::path::Path,
                            _: bool|
              -> Result<

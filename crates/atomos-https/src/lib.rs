@@ -105,6 +105,11 @@ pub fn agent(config: Configuration) -> ureq::Agent {
 }
 
 /// `config` finished: no proxy, the environment's least of all.
+#[expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+)]
 fn finished(config: Configuration) -> ureq::config::Config {
     config.proxy(None).build()
 }
@@ -142,6 +147,10 @@ impl Default for Patient {
 }
 
 impl<R: Resolver> Resolver for Patient<R> {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn resolve(
         &self,
         uri: &ureq::http::Uri,
@@ -183,6 +192,10 @@ pub fn agent_resolving(config: Configuration, resolver: impl Resolver) -> ureq::
 /// form with the proxy's credentials (RFC 9112 section 3.2.2) -- GET and
 /// HEAD alone, any other method refused.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+)]
 pub fn agent_through(
     config: Configuration,
     resolver: impl Resolver,
@@ -260,6 +273,10 @@ pub fn agent_trusting_only_presenting(
 
 /// An agent with `config`, asking the machine's resolver, its connections
 /// over TLS made by `client` where the address is `https`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+)]
 fn agent_connecting(config: Configuration, client: tls::Client) -> ureq::Agent {
     ureq::Agent::with_parts(
         finished(config),
@@ -280,6 +297,10 @@ fn agent_connecting(config: Configuration, client: tls::Client) -> ureq::Agent {
 /// `http` one is refused before anything is sent, so that no caller
 /// reaches a device past its key by the scheme it writes.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+)]
 pub fn agent_for_device(config: Configuration, confirmed: Option<tls::Fingerprint>) -> ureq::Agent {
     ureq::Agent::with_parts(
         finished(config.https_only(true)),
@@ -668,6 +689,10 @@ mod tests {
     /// An agent that trusts `root` in place of the machine's store, or the
     /// store where it is given none, asking for `name` at the loopback: the
     /// answer's status.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn asked(root: Option<&Path>, name: &str, port: u16) -> Result<u16, String> {
         let config = super::finished(config().http_status_as_error(false));
         let client = OnceLock::new();
@@ -696,6 +721,10 @@ mod tests {
     struct Loopback;
 
     impl ureq::unversioned::resolver::Resolver for Loopback {
+        #[expect(
+            clippy::disallowed_types,
+            reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+        )]
         fn resolve(
             &self,
             uri: &ureq::http::Uri,
@@ -754,6 +783,10 @@ mod tests {
     }
 
     impl ureq::unversioned::resolver::Resolver for Failing {
+        #[expect(
+            clippy::disallowed_types,
+            reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+        )]
         fn resolve(
             &self,
             _: &ureq::http::Uri,
@@ -770,6 +803,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_name_is_asked_again_only_where_its_failure_is_temporary() {
         use ureq::unversioned::resolver::Resolver as _;
 
@@ -824,6 +861,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn the_tls_step_with_no_connection_under_it_says_so() {
         let connector =
             ureq::unversioned::transport::Connector::chain(Nothing, TlsConnector::default());
@@ -868,6 +909,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_connection_over_tls_says_nothing_of_itself_and_is_open_while_its_socket_is() {
         let temporary = directory("noted");
         let at = temporary.path();
@@ -1050,6 +1095,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn no_agent_takes_a_proxy_whatever_its_configuration_names() {
         // `ureq` writes the environment's HTTPS_PROXY, HTTP_PROXY or
         // ALL_PROXY into this very field when a configuration is begun
@@ -1420,6 +1469,10 @@ mod tests {
     struct Inside;
 
     impl ureq::unversioned::resolver::Resolver for Inside {
+        #[expect(
+            clippy::disallowed_types,
+            reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+        )]
         fn resolve(
             &self,
             uri: &ureq::http::Uri,
@@ -1485,6 +1538,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_secure_address_is_tunnelled_and_its_tls_made_with_the_origin_by_its_name() {
         let temporary = directory("tunnel");
         let at = temporary.path();
@@ -1888,6 +1945,10 @@ mod tests {
     }
 
     impl ureq::unversioned::resolver::Resolver for Slow {
+        #[expect(
+            clippy::disallowed_types,
+            reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+        )]
         fn resolve(
             &self,
             uri: &ureq::http::Uri,
@@ -1932,6 +1993,10 @@ mod tests {
     struct Late;
 
     impl ureq::unversioned::resolver::Resolver for Late {
+        #[expect(
+            clippy::disallowed_types,
+            reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+        )]
         fn resolve(
             &self,
             _: &ureq::http::Uri,

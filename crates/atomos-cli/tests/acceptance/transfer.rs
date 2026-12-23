@@ -210,6 +210,10 @@ const SAVED: Duration = Duration::from_secs(6);
 /// is so proven by a paste of its own, however often a paste before it
 /// landed: the Text Editor repeats a key it reads late on its own, past its
 /// delay of 500 ms, so that one Control+V may paste twice.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn drafted(machine: &Machine, port: u16, key: &Path, before: usize, what: &str) -> usize {
     let deadline = Instant::now() + Timeout::Start.duration();
     let mut last = (String::new(), Instant::now());

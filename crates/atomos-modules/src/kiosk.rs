@@ -228,14 +228,6 @@ impl Module for Kiosk {
         ID
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     fn after(&self) -> &'static [&'static str] {
         // After the memory module, whose package opens the kiosk's session;
         // and after the accounts, beside which the compositor's own is made.

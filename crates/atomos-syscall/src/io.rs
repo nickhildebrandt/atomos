@@ -335,6 +335,10 @@ mod tests {
     ///
     /// Verifies: SC-2
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test's child writes to the standard streams it was started with, which is what the test reads back (CONTRIBUTING.md §6b)"
+    )]
     fn a_process_started_with_no_standard_streams_keeps_all_three() {
         // PID 1 started from an initramfs without /dev/console: none of 0 to
         // 2 open, so the console opens as 0 -- and closing it after the

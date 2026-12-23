@@ -3,6 +3,12 @@
 //! What `atomos test` is run with and what it said: the claims it held when
 //! first told, the providers it stood in front of, and what a breaking run broke.
 
+#![expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
 use std::time::Duration;
 

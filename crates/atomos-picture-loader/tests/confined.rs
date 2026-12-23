@@ -289,6 +289,10 @@ struct Probe {
 }
 
 /// The probe's descriptors and arguments, for `then`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the helper inherits the test's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b)"
+)]
 fn started<T>(
     arguments: &[&str],
     picture: Option<&std::fs::File>,
@@ -741,6 +745,10 @@ fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() 
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the helper inherits the test's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b)"
+)]
 fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Result<(), Failed> {
     let directory = directory();
     let (_, picture) = written(directory.path(), "picture.png", b"\x89PNG\r\n\x1a\n");
@@ -911,6 +919,10 @@ fn first_frame(path: &Path) -> (u64, Duration, u64) {
     (nanoseconds, took, all)
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget() -> Result<(), Failed> {
     // Built for coverage, the helper counts every region it runs through:
     // what its time measures there is the counting, and the budget is
@@ -1026,6 +1038,10 @@ fn load_per_processor() -> f64 {
     load / f64::from(u32::try_from(processors).unwrap_or(u32::MAX))
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_first_frame_measured() {
     let directory = directory();
     let (picture, _) = written(directory.path(), "photo.jpg", photo());
@@ -1083,6 +1099,10 @@ fn median_of_fifteen<T>(made: &dyn Fn() -> T, body: &dyn Fn(T)) -> u128 {
 /// to the frame from each; the metadata read; the whole answer, in the
 /// photo's own space and in Display P3; and the frame's memory written and
 /// sealed. The medians of fifteen.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_parts_measured() {
     let scaled = decode::decode(Format::Jpeg, photo(), Some(SCREEN)).expect("decoded");
     assert_eq!((scaled.raster.width, scaled.raster.height), (3000, 2000));
@@ -1132,6 +1152,10 @@ fn the_parts_measured() {
 /// picture decoded whole and resized in linear light alone -- in CIEDE2000:
 /// for the photo, and for its worst case, columns of black and white one
 /// pixel wide, whose light the reduced inverse DCT averages as code values.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_frame_s_accuracy_measured() {
     let mut columns = Vec::with_capacity(4800 * 3200 * 3);
     for _ in 0..3200 {

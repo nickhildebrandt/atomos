@@ -94,10 +94,12 @@ pub trait Socket {
 macro_rules! socket {
     ($($kind:ty),+) => {$(
         impl Socket for $kind {
+            #[expect(clippy::disallowed_methods, reason = "Uninterrupted sets a socket's timeout through this one implementation, read by read (CONTRIBUTING.md §5d rule 38)")]
             fn set_read_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
                 Self::set_read_timeout(self, within)
             }
 
+            #[expect(clippy::disallowed_methods, reason = "Uninterrupted sets a socket's timeout through this one implementation, read by read (CONTRIBUTING.md §5d rule 38)")]
             fn set_write_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
                 Self::set_write_timeout(self, within)
             }

@@ -79,6 +79,10 @@ pub const RECEIVER_KEY: &str = "receiver.key";
 
 /// The program's run with `arguments`, its first the name it was started
 /// under, on the machine whose root is `root`: its exit status.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the updater inside an image answers the unit that runs it on its standard output (CONTRIBUTING.md §6b)"
+)]
 pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
     let context = Context {
         root: root.to_path_buf(),
@@ -146,6 +150,10 @@ pub fn run_with(
 
 /// Says `text` to the journal at `priority`, on standard error, which
 /// journald reads: the one place the program writes a line (§5d rule 27).
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn say(priority: Priority, text: impl std::fmt::Display) {
     eprintln!("{priority}atomos-update: {text}");
 }

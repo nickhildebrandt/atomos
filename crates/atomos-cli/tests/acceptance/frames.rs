@@ -19,6 +19,11 @@
 //! differ in is said at error priority, with where it lies. A checked
 //! session must say none, and count none differing.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
 use std::time::{Duration, Instant};
 

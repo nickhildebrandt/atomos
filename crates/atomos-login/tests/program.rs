@@ -38,6 +38,10 @@ fn it_serves_closes_on_anybody_else_and_ends_on_sigterm() {
 }
 
 /// The program started with `failures`, connected to and ended.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test's connection to the program, read by the standard library's read_to_end, which makes an interrupted read again; a program that never closes it fails the test at the timeout (CONTRIBUTING.md §5d rule 38)"
+)]
 fn served(failures: Failures) {
     let directory = tempfile::Builder::new()
         .prefix("atomos-login-")

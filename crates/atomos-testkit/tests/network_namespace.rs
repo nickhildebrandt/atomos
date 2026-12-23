@@ -39,6 +39,10 @@ const ANSWERING: IpAddr = IpAddr::V4(Ipv4Addr::new(9, 9, 9, 9));
 /// The silent stand-in, in the documentation's range (RFC 5737).
 const SILENT: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53));
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let role = std::env::var(ROLE).unwrap_or_default();
     if role == CAPABILITIES {

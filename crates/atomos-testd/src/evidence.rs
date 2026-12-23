@@ -27,6 +27,10 @@ const SAID: &str = "ZFS ";
 
 /// Say what the machine's pools hold, after `after`: nothing where it has
 /// no ZFS.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn said(after: &str) {
     let present = std::path::Path::new(DEVICE).exists();
     let said = lines(present, after, listed)

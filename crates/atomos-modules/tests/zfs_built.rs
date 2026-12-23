@@ -170,6 +170,11 @@ fn believed(at: &Path, module: &[u8], pkcs7: &[u8], certificate: &str) -> bool {
         .success()
 }
 
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -189,6 +194,10 @@ fn main() -> ExitCode {
 
 /// The claims, each an assertion: a failed one ends the test with what it
 /// found.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice() {
     let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let downloads = root.path().join("downloads");

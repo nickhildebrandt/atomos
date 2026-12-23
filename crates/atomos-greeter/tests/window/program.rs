@@ -212,7 +212,7 @@ fn the_socket_is_taken() {
 /// the display's where `displayed` is false. Its pidfd.
 #[expect(
     clippy::disallowed_methods,
-    reason = "starts the greeter as the compositor starts it (ci/owners.tsv)"
+    reason = "starts the greeter as the compositor starts it (ci/owners.tsv), the test's own standard output handed to it, so that what the program says reaches cargo's harness with the test: a channel handed to a child (CONTRIBUTING.md \u{a7}6b)"
 )]
 fn started(socket: Option<BorrowedFd<'_>>, said: BorrowedFd<'_>, displayed: bool) -> OwnedFd {
     let program =

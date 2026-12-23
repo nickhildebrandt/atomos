@@ -1138,6 +1138,10 @@ fn channel() -> (OwnedFd, OwnedFd) {
 /// The probe's program: `arguments` after its first, its channel
 /// `theirs` as descriptor 1, the test's standard error as 2, and the
 /// archive -- or, for an action that needs none, `/dev/null` -- as 0.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test's own standard error, handed to the probe as its descriptor 2, where a reader that could not confine itself says why: a channel handed to a child (CONTRIBUTING.md §6b)"
+)]
 fn started<T>(
     arguments: &[&str],
     theirs: &OwnedFd,

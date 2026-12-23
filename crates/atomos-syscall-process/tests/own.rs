@@ -39,6 +39,10 @@ fn main() {
 /// the one line of a pipe no other process writes, so the first line the
 /// claim reads is this one, in one `write` of fewer than `PIPE_BUF` bytes
 /// (pipe(7)).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn heir() {
     process::set_parent_process_death_signal(Some(Signal::KILL)).expect("set");
     println!("set {}", std::process::id());

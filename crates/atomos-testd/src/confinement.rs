@@ -52,6 +52,10 @@ enum Error {
 
 /// `confinement <layer>`, run: what the kernel answered, on standard
 /// output, or why the layer could not be laid, on standard error.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn asked(arguments: &[String]) -> Result<(), String> {
     laid(arguments, std::io::stdout().lock()).map_err(|error| atomos_error::said(&error))
 }

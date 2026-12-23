@@ -139,6 +139,10 @@ pub(crate) fn threads(readout: &str) -> Vec<Thread> {
 }
 
 /// The threads of `unit`, a unit of ada's manager, as root reads them.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
     let pid: u32 = seated
         .as_ada(&format!("systemctl --user show -p MainPID --value {unit}"))
@@ -162,6 +166,10 @@ fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
 /// The desktop's machine, under Secure Boot, booted into ada's session at
 /// its screen -- the session of the seat's foreground, as logind says --
 /// with every claim it makes held.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
     let (machine, port, key) = a_desktop_machine(at);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
@@ -213,6 +221,10 @@ pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
 /// The grant is no RealtimeKit's: no daemon of RealtimeKit's is on the
 /// image; and once the bus started it, it runs as its own account with
 /// `CAP_SYS_NICE` alone.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn the_grant_holds_one_capability(seated: &Seated) {
     let rtkit = seated.as_root(
         "ls /usr/libexec/rtkit-daemon /usr/share/dbus-1/system.d/org.freedesktop.RealtimeKit1.conf \
@@ -297,6 +309,10 @@ pub(crate) fn the_grant_holds_one_capability(seated: &Seated) {
 /// own realtime time first, and every other thread of theirs runs as any
 /// thread does. WirePlumber, started again with PipeWire, asks as well and
 /// is refused.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
     let uid = seated.as_ada("id -u").trim().to_owned();
     for unit in ["pipewire.service", "pipewire-pulse.service"] {
@@ -365,6 +381,10 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
 /// ada's shell over SSH -- and one of root's ask for the shell's thread,
 /// and are refused as callers that may not ask, and said; the shell runs as
 /// it did.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn whoever_else_asks_is_refused(seated: &Seated) {
     let ask = "busctl --system call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 \
                org.freedesktop.RealtimeKit1 MakeThreadRealtime tu $$ 10 2>&1; \
@@ -440,6 +460,10 @@ impl Drop for HeldOpen {
 /// no seat's screen, as logind's record says, whenever the sound server
 /// asks: ada's sound server, started again, is refused as at no seat's
 /// screen, said, and its data thread runs as any thread does.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
     seated.as_root("systemctl stop atomos-desktop.service");
     let uid = seated.as_ada("id -u").trim().to_owned();

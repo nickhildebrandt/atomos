@@ -5,7 +5,7 @@
 //! stage's function, `stage_<name>`; the checks that function reaches --
 //! called, or handed to `checks_side_by_side` -- and those a slice ported
 //! into the driver's own jobs or replaced by a construction, by the shell's
-//! names ([`PORTED`], [`CONSTRUCTED`]), are held
+//! names ([`PORTED`], [`CONSTRUCTED`], [`OWNED`], [`DRIVEN`]), are held
 //! to `tests/golden/checks/stages.txt`. A check is a function named `check_*`,
 //! or one the breakers' list names as the check its breakers break
 //! (`flakes_rounds`, `skip`): what can fail a stage, by either name.
@@ -181,14 +181,47 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     // the lint stage's job judges the change by, against its base.
     ("lint", "check_temporary_exceptions", "rules", "C-LISTS-1"),
     ("lint", "check_machine_figures", "rules", "C-LISTS-2"),
+    // Slice CI-5c (M0.86): the `contract` stage's rules that read only the
+    // tree, into stage 1 (decision 0200, Q1): the manifests' into the `deps`
+    // stage's set, the rest into the `lint` stage's; and the cryptography
+    // audit, which reads what Cargo resolved, and the toolchain's currency,
+    // which reads the pin and the toolchain snapshot: jobs of the `contract`
+    // stage's own.
+    (
+        "deps",
+        "check_dependency_direction",
+        "rules",
+        "\u{a7}5 direction",
+    ),
+    ("lint", "check_data_places", "rules", "\u{a7}5d rule 7"),
+    ("lint", "check_desktop_conformance", "rules", "R23"),
+    ("lint", "check_language", "rules", "\u{a7}1"),
+    ("lint", "check_license_headers", "rules", "\u{a7}11 headers"),
+    ("lint", "check_module_contract", "rules", "Q-230 contract"),
+    (
+        "lint",
+        "check_processor_target",
+        "rules",
+        "\u{a7}5 processor",
+    ),
+    ("lint", "check_shipped_languages", "rules", "R9.5"),
+    (
+        "contract",
+        "check_cryptography_dependents",
+        "cryptography",
+        "",
+    ),
+    ("contract", "check_toolchain", "toolchain", ""),
 ];
 
 /// The checks of the shell a slice replaced by a construction rather than
 /// a job (decision 0259 \u{a7}14, the owner's 2026-12-21 rule: construction
-/// before absence checks), each with its stage, its name in the shell, and
-/// the file that says the construction, by its path and its text, with the
-/// words it says it with. Slice CI-4: two absence scans that became
-/// cargo-deny's bans of a feature.
+/// before absence checks) that a file of the repository's root says, each
+/// with the stage that holds it, its name in the shell, and that file, by
+/// its path and its text, with the words it says it with. Slice CI-4: two absence scans
+/// that became cargo-deny's bans of a feature. Slice CI-5c: Clippy's
+/// refusals of a method by its resolved path in the workspace's
+/// configuration, and the print lints.
 const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
     (
         "deps",
@@ -204,7 +237,75 @@ const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
         include_str!("../../../ci/deny-shipped.toml"),
         "crate = \"clap_builder\"\ndeny = [\"color\"]",
     ),
+    (
+        "clippy",
+        "check_kit_inhibitor",
+        "clippy.toml",
+        include_str!("../../../clippy.toml"),
+        "path = \"gtk4::prelude::GtkApplicationExt::inhibit\"",
+    ),
+    (
+        "clippy",
+        "check_one_way_of_speaking",
+        "Cargo.toml",
+        include_str!("../../../Cargo.toml"),
+        "print_stderr = \"deny\"\nprint_stdout = \"deny\"",
+    ),
+    (
+        "clippy",
+        "check_uninterrupted_streams",
+        "clippy.toml",
+        include_str!("../../../clippy.toml"),
+        "path = \"std::net::TcpStream::set_read_timeout\"",
+    ),
 ];
+
+/// The checks of the shell a slice left to the crate that owns what they
+/// read, each with the stage that runs the test (`coverage`, which runs the
+/// workspace's tests whole), its name in the shell, the crate, and the
+/// test of that crate's that holds it: the evidence is the crate's own,
+/// which no test here reads (\u{a7}5d rule 7). Slice CI-5c (M0.86): the
+/// modules' epochs, which their registry pairs each module with from the
+/// generated table; the schema's rules, tests of `atomos-config` on the serde
+/// walk, which the `coverage` stage runs whole.
+const OWNED: &[(&str, &str, &str, &str)] = &[
+    (
+        "coverage",
+        "check_cache_epoch",
+        "atomos-modules",
+        "every_module_s_epoch_and_whether_it_installs_are_the_table_s",
+    ),
+    (
+        "coverage",
+        "check_documented_schema_fields",
+        "atomos-config",
+        "every_field_is_mentioned_in_the_schema_s_pages",
+    ),
+    (
+        "coverage",
+        "check_expectation_coverage",
+        "atomos-config",
+        "every_field_is_claimed_by_an_expectation_or_listed_as_unassertable",
+    ),
+    (
+        "coverage",
+        "check_field_kinds",
+        "atomos-config",
+        "every_field_is_a_row_of_its_file_s_section_with_its_kind_and_its_absence",
+    ),
+    (
+        "coverage",
+        "check_schema_words",
+        "atomos-config",
+        "every_key_is_a_word_of_the_rules",
+    ),
+];
+
+/// The checks a slice of decision 0200 ported out of the shell into the
+/// driver itself, which runs them before its first job and in none, each
+/// with the shell's stage. Slice CI-5c (M0.86): the sweep of cargo's build
+/// directories, which every whole run starts with ([`atomos_ci::sweep`]).
+const DRIVEN: &[(&str, &str)] = &[("contract", "check_build_sweep")];
 
 /// The script whose stages the driver's jobs run.
 const LEGACY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh");
@@ -390,13 +491,36 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
             .expect("a stage")
             .insert((*check).to_owned());
     }
+    // Each check the driver runs itself is the driver's, and the shell no
+    // longer has it.
+    let _: fn(&std::path::Path) -> Vec<String> = atomos_ci::sweep::swept;
+    for (shell, check) in DRIVEN {
+        assert!(
+            !defined.contains_key(*check),
+            "{check} is still the shell's"
+        );
+        sets.get_mut(*shell)
+            .expect("a stage")
+            .insert((*check).to_owned());
+    }
     // Each construction says what the shell's scan looked for, and the
-    // shell no longer has the scan.
+    // shell no longer has the check.
     for (stage, check, file, text, words) in CONSTRUCTED {
         assert!(
             text.contains(words),
             "{check}: {file} does not say {words:?}"
         );
+        assert!(
+            !defined.contains_key(*check),
+            "{check} is still the shell's"
+        );
+        sets.get_mut(*stage)
+            .expect("a stage")
+            .insert((*check).to_owned());
+    }
+    // Each check left to its crate is named with the test that holds it,
+    // which the crate's own run holds, and the shell no longer has it.
+    for (stage, check, _, _) in OWNED {
         assert!(
             !defined.contains_key(*check),
             "{check} is still the shell's"

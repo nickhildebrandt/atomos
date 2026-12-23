@@ -266,7 +266,7 @@ pub enum Error {
     #[error(transparent)]
     History(#[from] history::Error),
     /// A program of the run's own could not be started or waited for: the
-    /// sweep, the hold, the revision's statement.
+    /// revision's statement.
     #[error(transparent)]
     Program(#[from] process::Error),
     /// A directory or file of the run could not be made.
@@ -295,15 +295,9 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The hold of the build directories could not be followed.
-    #[error("the hold of the build directories could not be followed")]
-    Unfollowed(#[source] std::io::Error),
-    /// The build directories could not be held.
-    #[error("the build directories could not be held for the run: {why}")]
-    Unheld {
-        /// What the holder said, or that it said nothing.
-        why: String,
-    },
+    /// The build directories could not be held against a sweep.
+    #[error("the build directories could not be held for the run")]
+    Unheld(#[source] crate::sweep::Unheld),
     /// The revision the run builds could not be stated.
     #[error("the revision this run builds could not be stated (decision 0068): {why}")]
     Unstated {
@@ -325,8 +319,8 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The driver was asked to end before its jobs started: in the sweep,
-    /// the hold or the statement of the revision.
+    /// The driver was asked to end before its jobs started: while it waited
+    /// for the run lock, or in the statement of the revision.
     #[error("the run was ended by signal {0} before its jobs started")]
     Interrupted(i32),
 }
@@ -815,11 +809,16 @@ fn pipeline(
     let directory = runs.join(run_name());
     let hook = asked.stages == [Stage::Commit] && !asked.arguments.is_empty();
     if plan.whole {
-        swept(&root, output)?;
+        swept(&root, output);
+        // A signal noted in the sweep stopped it at once; it ends the run.
+        if let Some(signal) = atomos_syscall_process::process::noted_signal() {
+            return Err(Error::Interrupted(signal.as_raw()));
+        }
     }
-    // Ended when it is dropped, however the run ends, rather than left to
-    // the reaper (process::Started).
-    let holder = held(&root, &directory)?;
+    std::fs::create_dir_all(&directory).map_err(unmade(&directory))?;
+    // Let go of when it is dropped, however the run ends: the lock is the
+    // driver's own, and the kernel lets it go with the driver.
+    let holder = held(&root)?;
     let mut environment = vec![
         ("ATOMOS_CI_TIER".to_owned(), plan.tier.word().to_owned()),
         ("ATOMOS_CI_KEPT".to_owned(), kept_word(plan.kept).to_owned()),
@@ -844,6 +843,10 @@ fn pipeline(
     }
     environment.extend(snapshots.environment());
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
+    // The base the run was given, read once: the driver's own jobs that
+    // judge a block are handed it (run::Setting::base); the stages of
+    // ci/legacy.sh inherit it with the caller's environment.
+    let base = std::env::var(crate::repository::BASE).ok();
     let began = std::time::Instant::now();
     let done = run::execute(
         &plan,
@@ -851,6 +854,7 @@ fn pipeline(
             root: &root,
             directory: &directory,
             environment: &environment,
+            base: base.as_deref(),
             jobserver: &jobserver,
             output,
             interrupted,
@@ -908,58 +912,26 @@ fn short_commit(root: &Path) -> String {
         )
 }
 
-/// The build directories swept, as every whole run starts.
-fn swept(root: &Path, output: &Output) -> Result<(), Error> {
-    let said = Program::new("bash")
-        .arg(root.join("ci/legacy.sh"))
-        .arg("--sweep")
-        .current_dir(root)
-        .output(Duration::from_mins(20))?;
-    output.relayed(&String::from_utf8_lossy(&said.output));
-    output.relayed(&String::from_utf8_lossy(&said.errors));
-    Ok(())
+/// The build directories swept, as every whole run starts
+/// ([`crate::sweep::swept`]): what the sweep says, a note each.
+fn swept(root: &Path, output: &Output) {
+    for line in crate::sweep::swept(root) {
+        output.note(&line);
+    }
 }
 
-/// The build directories held for the run: `ci/build-sweep.py hold` holds
-/// the run lock shared while the driver lives, and says `HELD` once it
-/// does; a run that cannot hold it does not start, since a sweep could
-/// then take away the programs it runs.
-fn held(root: &Path, directory: &Path) -> Result<process::Started, Error> {
-    std::fs::create_dir_all(directory).map_err(unmade(directory))?;
-    let log_path = directory.join("hold.log");
-    let log = std::fs::File::create(&log_path).map_err(unmade(&log_path))?;
-    let mut holder = Program::new("python3")
-        .arg("-I")
-        .arg(root.join("ci/build-sweep.py"))
-        .arg("hold")
-        .arg(root)
-        .arg(std::process::id().to_string())
-        .current_dir(root)
-        .start(&log, None)?;
-    let deadline = std::time::Instant::now() + Duration::from_mins(13);
-    loop {
-        if let Some(signal) = atomos_syscall_process::process::noted_signal() {
-            holder.stop().map_err(Error::Unfollowed)?;
-            return Err(Error::Interrupted(signal.as_raw()));
-        }
-        let (said, _) = process::grown(&log_path, 0).map_err(Error::Unfollowed)?;
-        let said = String::from_utf8_lossy(&said);
-        if said.lines().any(|line| line == "HELD") {
-            return Ok(holder);
-        }
-        let ended = holder.ended().map_err(Error::Unfollowed)?;
-        if ended || std::time::Instant::now() >= deadline {
-            holder.stop().map_err(Error::Unfollowed)?;
-            return Err(Error::Unheld {
-                why: if said.trim().is_empty() {
-                    "no answer from ci/build-sweep.py hold".to_owned()
-                } else {
-                    said.trim().to_owned()
-                },
-            });
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
+/// The build directories held for the run: the run lock held shared while
+/// the driver lives ([`crate::sweep::hold`]); a run that cannot hold it
+/// does not start, since a sweep could then take away the programs it runs.
+fn held(root: &Path) -> Result<atomos_syscall_process::locked::Locked, Error> {
+    crate::sweep::hold(root, crate::sweep::HOLD_WAIT, || {
+        atomos_syscall_process::process::noted_signal()
+            .map(atomos_syscall_process::process::Signal::as_raw)
+    })
+    .map_err(|unheld| match unheld {
+        crate::sweep::Unheld::Interrupted(signal) => Error::Interrupted(signal),
+        other => Error::Unheld(other),
+    })
 }
 
 /// The revision the run builds (decision 0068): `ci/revision.py` computes

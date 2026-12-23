@@ -653,6 +653,10 @@ proptest::proptest! {
 const ORACLE_PAGE: &str = "atomos-kiosk-oracle-page";
 
 /// Serve [`ORACLE_PAGE`] and redirects on the loopback until the test ends.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn served() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
     let port = listener.local_addr().expect("its address").port();

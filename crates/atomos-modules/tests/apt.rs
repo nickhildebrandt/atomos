@@ -30,6 +30,10 @@ const SENTINEL: &str = "__sandbox";
 /// not how long a big package takes.
 const PACKAGES: &[&str] = &["tcpdump"];
 
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -1244,6 +1248,10 @@ fn privileged_lost(
     )
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn run() -> ExitCode {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-apt-")

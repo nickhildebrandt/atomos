@@ -242,6 +242,10 @@ impl Loader {
     ///
     /// [`Error::File`] before anything is started; [`Error::Channel`] and
     /// [`Error::Start`].
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the helper inherits the app's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b)"
+    )]
     pub fn start(program: &Path, image: &Path) -> Result<Self, Error> {
         let file = launch::opened(image, MAXIMUM_IMAGE_BYTES).map_err(Error::File)?;
         let (channel, theirs) = UnixDatagram::pair().map_err(Error::Channel)?;

@@ -18,6 +18,11 @@
 //! in front on the seat -- the desktop's session, which logs her in on the
 //! first console -- as it is on every desktop.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::time::{Duration, Instant};
 
 use atomos_config::media::{SOUND_EXPOSURE, SOUND_UNITS};

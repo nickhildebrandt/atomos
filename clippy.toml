@@ -3,6 +3,11 @@
 # names of the programs and protocols a document is about.
 doc-valid-idents = ["OpenPGP", "VMware", "VirtualBox", "NetworkManager", "PPPoE", "JUnit", "CycloneDX", "OpenZFS", "URLhaus", "ThreatFox", "GLib", "GObject", "GSettings", "GtkBuilder", "GtkSourceView", "GResource", "AppStream", "GDBus", "GStreamer", "PipeWire", "WirePlumber", "RealtimeKit", "WinZip", "ZipCrypto", "IPv6CP", "PulseAudio", "RTKit", "FFmpeg", "OpenRaster", "MyPaint", "RustSec", "OpenSSF", "SemVer", "MacroVector", "MacroVectors", "..", "JSONPath"]
 
+# §6b: a test's own lines are no tool's output -- cargo's harness holds
+# them -- so the print lints (Cargo.toml) read code outside the tests.
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+
 # What one place alone may call, name or invoke is refused everywhere else
 # by its resolved path, however it is imported, renamed, taken as a pointer
 # or written in a macro; the place lifts the refusal by an `expect` with its
@@ -80,6 +85,57 @@ disallowed-methods = [
     { path = "std::fs::File::try_lock", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
     { path = "std::fs::File::try_lock_shared", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
     { path = "std::fs::File::unlock", reason = "a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42)" },
+    # §6b, the command line speaks one way: a handle to standard output or
+    # standard error is taken only where a reason is written -- the output
+    # crates, a daemon inside an image answering its unit, a channel handed
+    # to a child -- so that nothing prints around atomos-output. The print
+    # macros are the lints print_stdout and print_stderr (Cargo.toml).
+    { path = "std::io::stdout", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
+    { path = "std::io::stderr", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
+    # §5d rule 38: a socket given a timeout is read through
+    # atomos_cryptography::tls::Uninterrupted, which sets it read by read;
+    # never by hand. The one module and the sockets it cannot take say why
+    # in an expect.
+    { path = "std::net::TcpStream::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
+    { path = "std::net::TcpStream::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
+    { path = "std::net::UdpSocket::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
+    { path = "std::net::UdpSocket::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
+    { path = "std::os::unix::net::UnixStream::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
+    { path = "std::os::unix::net::UnixStream::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
+    { path = "std::os::unix::net::UnixDatagram::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
+    { path = "std::os::unix::net::UnixDatagram::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
+    { path = "socket2::Socket::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "socket2::Socket::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "atomos_syscall::net::sockopt::set_socket_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "atomos_cryptography::tls::Socket::set_read_timeout", reason = "Uninterrupted sets a socket's timeout read by read; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "atomos_cryptography::tls::Socket::set_write_timeout", reason = "Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    # And every ureq agent is atomos-https's: ureq's own ways to make one
+    # take a proxy from the environment and read through ureq's transport,
+    # which a signal fails. A configuration is begun anywhere and finished
+    # by atomos-https alone, so that no Config exists to turn into an agent.
+    { path = "ureq::get", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::post", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::put", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::delete", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::head", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::options", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::connect", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::patch", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::trace", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::run", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::agent", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Agent::new_with_defaults", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Agent::new_with_config", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Agent::with_parts", reason = "an agent is made by atomos-https alone, over its own TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::Agent::config", reason = "an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::config::Config::new_agent", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::config::Config::builder", reason = "a configuration is begun with ureq::Agent::config_builder and finished by atomos-https (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::config::ConfigBuilder::build", reason = "a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::RequestExt::with_default_agent", reason = "an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    # The desktop's rulebook, R23.15 (decision 0209): what a person's work
+    # holds off is held by the kit's one inhibitor, which lets go on drop.
+    { path = "gtk4::prelude::GtkApplicationExt::inhibit", reason = "an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)", allow-invalid = true },
+    { path = "gtk4::prelude::GtkApplicationExt::uninhibit", reason = "an inhibition is let go by atomos_desktop_kit::inhibit::Inhibitor's drop (the desktop's rulebook, R23.15)", allow-invalid = true },
 ]
 
 disallowed-types = [
@@ -90,6 +146,18 @@ disallowed-types = [
     # through atomos_desktop_kit::worker (the desktop's rulebook, R12.5), whose
     # one use proves the row names the type.
     { path = "glib::object::SendWeakRef", reason = "a worker holds no GObject: it sends to the main thread through atomos_desktop_kit::worker (rulebook R12.5)", allow-invalid = true },
+    # §5d rule 38: ureq's own connectors read a socket given a timeout bare,
+    # and its configuration is finished by atomos-https alone; its TCP
+    # connector is refused by ureq's path, atomos-https's own shares the name.
+    { path = "ureq::config::Config", reason = "a configuration is finished by atomos-https, so that none is made an agent of ureq's own (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::unversioned::transport::DefaultConnector", reason = "an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::unversioned::transport::TcpConnector", reason = "an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::unversioned::transport::RustlsConnector", reason = "TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::unversioned::transport::NativeTlsConnector", reason = "TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::unversioned::transport::SocksConnector", reason = "a proxy is asked on atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::unversioned::transport::ConnectProxyConnector", reason = "a proxy is asked on atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::unversioned::transport::WarnOnNoSocksConnector", reason = "an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "ureq::unversioned::transport::WarnOnMissingTlsProvider", reason = "an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
 ]
 
 disallowed-macros = [

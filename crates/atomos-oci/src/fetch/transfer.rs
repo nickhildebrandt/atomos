@@ -77,6 +77,10 @@ impl Inner {
     }
 
     /// [`Inner::transfer`], the lock held.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "configures one request of an agent atomos-https made; an agent's own configuration is atomos-https's (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn ranged(
         self: &Arc<Self>,
         agent: &ureq::Agent,
@@ -285,6 +289,10 @@ impl Inner {
 
     /// The bytes at `url`, of at most `limit`: one request, on the caller's
     /// thread, its bytes counted as `host`'s.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "configures one request of an agent atomos-https made; an agent's own configuration is atomos-https's (CONTRIBUTING.md §5d rule 38)"
+    )]
     pub(super) fn answer(
         self: &Arc<Self>,
         agent: &ureq::Agent,

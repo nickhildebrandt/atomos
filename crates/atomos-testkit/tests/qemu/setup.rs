@@ -9,6 +9,11 @@
 //! variables and in `/run/systemd/` read back by a probe the shipped init
 //! hands over to.
 
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::io::Cursor;
 use std::path::Path;
 

@@ -130,9 +130,23 @@
 //! - **§12e**, every module page in scope says how it is cut to atomos: its
 //!   sources, its measurement and the day it was checked; the days since are
 //!   the driver's to count ([`documents::due_again`]).
+//! - **§5 direction**, every crate links only what its row of
+//!   `ci/dependency-direction.tsv` names, every member a row
+//!   ([`direction`](self), [`workspace`](self)); **§5 processor**, the
+//!   level for Rust and C, by Cargo's configuration's reader
+//!   ([`processor`](self)); **§11 headers**, each source's licence notice
+//!   its crate's ([`licence_headers`](self)).
+//! - **§1**, every text UTF-8, no invisible character, its letters ASCII
+//!   but where an exception names the place ([`language`](self)); **§5d
+//!   rules 7 and 32**, data in `data/` and the fixtures, no path into
+//!   another crate's sources unlisted ([`data_places`](self)).
+//! - **The desktop's rulebook, §23 and R9.5**, and **Q-230**: every app on
+//!   the kit held by the conformance call, Help where the session lays the
+//!   manual, an app shipping no language saying why ([`desktop`](self));
+//!   the module contract's test ([`module_contract`](self)).
 //!
-//! Beside the rules, two checks the driver calls itself, being no rule over
-//! one tree:
+//! Beside the rules, three checks the driver calls itself, being no rule
+//! over one tree:
 //!
 //! - [`commits`], the `commit` stage's judgement of a commit, which reads
 //!   no tree but what git says of the commit (§9, and the desktop's
@@ -140,7 +154,10 @@
 //!   model and mentions no AI authorship, and the languages its change takes
 //!   out of an app's `po/LINGUAS` named in its trailers;
 //! - [`secret_scan`], the `secrets` stage's scan, which reads every version
-//!   of a file the history since the base wrote, as well as the tree.
+//!   of a file the history since the base wrote, as well as the tree;
+//! - [`cryptography`], the `contract` stage's audit of the one crate that
+//!   chooses cryptography (§4, decision 0074), which reads what Cargo
+//!   resolved for both workspaces beside the tree.
 //!
 //! Beside both, the rules over a change ([`ChangeRule`]), which read the
 //! tree against its base and the day of the run:
@@ -158,8 +175,12 @@ mod binaries;
 mod catalogue;
 mod change;
 pub mod commits;
+pub mod cryptography;
+mod data_places;
 mod day;
+mod desktop;
 mod digests;
+mod direction;
 pub mod documents;
 mod errors;
 mod form;
@@ -168,19 +189,23 @@ mod gtk;
 mod hardening;
 mod helpers;
 mod inventory;
+mod language;
 mod lengths;
+mod licence_headers;
 pub mod licences;
 mod listed;
 pub mod lists;
 mod macros;
 pub mod manifests;
 mod markers;
+mod module_contract;
 mod motion;
 mod names;
 pub mod order;
 pub mod owners;
 mod panics;
 mod preconditions;
+mod processor;
 mod records;
 mod rustdoc;
 pub mod secret_scan;
@@ -191,6 +216,7 @@ pub mod syntax;
 mod test_code;
 mod testing;
 mod unsafety;
+mod workspace;
 mod yaml_corpus;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -400,7 +426,9 @@ pub enum Set {
     /// macros held to their list, generated code in its one directory, the
     /// suppressions' reasons, the attributes and macros that hide nothing,
     /// the modules' and items' docs, the names of §5d rules 14 to 19, the
-    /// helpers written once and the hardening of the units atomos writes.
+    /// helpers written once, the hardening of the units atomos writes, and
+    /// the rules of the licence headers, the processor level, the language,
+    /// the data's places and the desktop's apps.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -408,7 +436,8 @@ pub enum Set {
     /// The `docs` stage's: the documentation's structure.
     Docs,
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
-    /// configuration, as the index holds them.
+    /// configuration, as the index holds them, and the direction between
+    /// the crates.
     Deps,
 }
 
@@ -458,6 +487,7 @@ pub const RULES: &[Rule] = &[
     documents::CUT_TO_ATOMOS,
     manifests::DEPENDENCY_RECORDS,
     manifests::CRATE_TABLE,
+    direction::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
     licences::RULE,
@@ -481,6 +511,13 @@ pub const RULES: &[Rule] = &[
     testing::MODULES,
     testing::HELPERS,
     testing::GATES,
+    licence_headers::RULE,
+    processor::RULE,
+    language::RULE,
+    data_places::RULE,
+    desktop::CONFORMANCE_RULE,
+    desktop::SHIPPED_RULE,
+    module_contract::RULE,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -633,7 +670,14 @@ mod tests {
                 "\u{a7}5d rule 21",
                 "\u{a7}5d rules 20 and 29",
                 "\u{a7}5d rule 30",
-                "\u{a7}5d rule 33"
+                "\u{a7}5d rule 33",
+                "\u{a7}11 headers",
+                "\u{a7}5 processor",
+                "\u{a7}1",
+                "\u{a7}5d rule 7",
+                "R23",
+                "R9.5",
+                "Q-230 contract"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
@@ -650,7 +694,14 @@ mod tests {
         );
         assert_eq!(
             paragraphs(Set::Deps),
-            ["\u{a7}4", "\u{a7}5", "\u{a7}5d.1", "\u{a7}5d.2", "\u{a7}11"]
+            [
+                "\u{a7}4",
+                "\u{a7}5",
+                "\u{a7}5 direction",
+                "\u{a7}5d.1",
+                "\u{a7}5d.2",
+                "\u{a7}11"
+            ]
         );
         // Every rule the registry holds is run by one stage: the sets
         // together are the list, each rule once.
@@ -881,11 +932,11 @@ mod tests {
             ] {
                 tree.insert(list, "# None.\n");
             }
-            // A finding is in a file read, or names a place of the docs or
-            // the deps rules or the owner table's this tree does not hold
-            // (D8), or is the records rule's saying that a record it reads is
-            // not there.
-            let deps = super::places(&super::of(Set::Deps));
+            // A finding is in a file read, or names a place of a rule this
+            // tree does not hold (D8) -- the docs', the manifests', the
+            // processor's, the lists' and the owner table's --, or is the
+            // records rule's saying that a record it reads is not there.
+            let absent = super::places(RULES);
             for finding in super::check(RULES, &tree) {
                 prop_assert!(
                     finding.path.starts_with("crates/")
@@ -893,7 +944,7 @@ mod tests {
                         || finding.path == "ci/bench-accepted.tsv"
                         || [owners::TABLE, owners::CLIPPY, owners::DENY]
                             .contains(&finding.path.as_str())
-                        || deps
+                        || absent
                             .iter()
                             .any(|place| !place.is_empty() && finding.path.starts_with(place))
                         || (finding.rule == "\u{a7}8 records"

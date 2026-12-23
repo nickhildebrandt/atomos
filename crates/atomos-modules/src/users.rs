@@ -92,14 +92,6 @@ impl Module for Users {
         ID
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     fn after(&self) -> &'static [&'static str] {
         // The account module has to be registered, or "these accounts are
         // created through it" is only a comment.

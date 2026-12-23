@@ -45,6 +45,10 @@ pub const LINKED: [&str; 4] = [
 
 /// Says `text` to the journal at `priority`, on standard error, which
 /// journald reads: the one place the daemon writes a line (§5d rule 27).
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub fn say(priority: Priority, text: impl std::fmt::Display) {
     eprintln!("{priority}atomos-login: {text}");
 }

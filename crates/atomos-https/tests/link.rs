@@ -371,6 +371,10 @@ fn a_device_unplugged_in_the_middle_of_a_page_is_said_gone_at_once() {
 // long as its time to connect allows. Technique: boundary, both links
 // held.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a request's own deadline, finished on the request's configuration, which names no proxy: the agent and its transport stay atomos-https's (CONTRIBUTING.md §5d rule 38)"
+)]
 fn a_request_waits_for_a_free_link_as_long_as_its_time_to_connect() {
     let (_scanner, _bus, agent) = standing(
         Device::lide_400().with_pages(1, &vec![1_u8; 100_000], "image/jpeg"),

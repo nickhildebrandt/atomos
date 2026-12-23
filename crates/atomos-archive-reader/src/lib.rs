@@ -81,6 +81,10 @@ pub struct Given {
 /// # Errors
 ///
 /// What the kernel answered where one could not be copied or read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the reader's channel is its standard output, the descriptor the engine hands it: a channel handed to a child (CONTRIBUTING.md §6b)"
+)]
 pub fn given() -> Result<Given, io::Error> {
     let archive = File::from(io::stdin().as_fd().try_clone_to_owned()?);
     let length = archive.metadata()?.len();

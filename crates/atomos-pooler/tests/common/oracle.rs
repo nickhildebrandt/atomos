@@ -11,6 +11,11 @@
 //! running the tests: its files are the test's, and its socket is one the
 //! test connects to by its path.
 
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;

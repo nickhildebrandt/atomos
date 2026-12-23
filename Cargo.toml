@@ -538,6 +538,16 @@ allow_attributes_without_reason = "deny"
 partial_pub_fields = "deny"
 redundant_test_prefix = "deny"
 self_named_module_files = "deny"
+# §6b: a tool shows what it does through atomos-output, and nothing prints
+# around it. The restriction lints refuse the print macros and `dbg!` outside
+# the tests (clippy.toml's `allow-print-in-tests`); a daemon inside an image,
+# which answers its unit rather than a person, says so in an `expect` on the
+# item that prints (§5d rule 23; C-FORM-2 keeps levels off a crate's root),
+# and a write to a standard stream's handle is refused by
+# clippy.toml's `std::io::stdout` and `std::io::stderr`.
+dbg_macro = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
 
 # A debug build keeps the lines and drops the rest of what a debugger reads:
 # a backtrace still names every file and line, and the workspace's tests come

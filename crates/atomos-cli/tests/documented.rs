@@ -300,6 +300,10 @@ fn transcripts(blocks: &[Block]) -> Vec<(&Block, Vec<Shown>)> {
         .collect()
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn every_transcript_the_documentation_shows_is_run_or_named() {
     let blocks = every_block(&pages());
     let (mut run_here, mut wrong, mut elsewhere) = (0, Vec::new(), Vec::new());
@@ -581,6 +585,10 @@ fn command_lines_of_the_help() -> Vec<common::command_lines::Shown> {
 }
 
 /// Verifies: CLI-071.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_grammar_takes() {
     // Technique: model check over every documented command line. Oracle:
     // the grammar the program parses with -- a line it refuses names a

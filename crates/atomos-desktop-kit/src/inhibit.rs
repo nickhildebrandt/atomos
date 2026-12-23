@@ -82,6 +82,10 @@ impl Inhibitor {
     /// person's language -- what the session's end lists the app with.
     /// `window` is the window the reason is shown in, where there is one:
     /// the screen's idle inhibitor is that window's surface's.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the kit's one inhibitor holds the session off through GTK's path and lets go on its drop (the desktop's rulebook, R23.15)"
+    )]
     pub fn hold(
         application: &impl IsA<gtk::Application>,
         window: Option<&impl IsA<gtk::Window>>,
@@ -102,6 +106,10 @@ impl Inhibitor {
 }
 
 impl Drop for Inhibitor {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the kit's one inhibitor holds the session off through GTK's path and lets go on its drop (the desktop's rulebook, R23.15)"
+    )]
     fn drop(&mut self) {
         if let (Some(cookie), Some(application)) = (self.cookie, self.application.upgrade()) {
             application.uninhibit(cookie.get());

@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The root manifest.
-const ROOT: &str = "Cargo.toml";
+pub(crate) const ROOT: &str = "Cargo.toml";
 
 /// The book whose §5 holds the table of crates.
 const CONTRIBUTING: &str = "CONTRIBUTING.md";
@@ -213,7 +213,11 @@ pub(crate) fn package_name(manifest: &toml::Table) -> Option<&str> {
 
 /// The workspace's members `root` names, each by its package's name with
 /// its directory; what cannot be read of them pushed to `found`.
-fn members(tree: &Tree, root: &toml::Table, found: &mut Vec<Finding>) -> BTreeMap<String, String> {
+pub(crate) fn members(
+    tree: &Tree,
+    root: &toml::Table,
+    found: &mut Vec<Finding>,
+) -> BTreeMap<String, String> {
     let patterns: Vec<&str> = root
         .get("workspace")
         .and_then(|workspace| workspace.get("members"))
@@ -1496,6 +1500,44 @@ mod tests {
             "§5",
             "a pattern of members that names no directory",
             "the workspace names the member tools/*, which holds no Cargo.toml",
+        ),
+        (
+            "§5 direction",
+            "an edge the table does not permit, renamed by the workspace",
+            "atomos-gettext depends on atomos-textdomain, which §5 does not permit",
+        ),
+        (
+            "§5 direction",
+            "an edge of a build script the table does not permit",
+            "atomos-gettext depends on atomos-textdomain, which §5 does not permit (a build \
+             dependency)",
+        ),
+        (
+            "§5 direction",
+            "an edge declared for a target alone, which the shell's parser let through (D6)",
+            "atomos-gettext depends on atomos-textdomain, which §5 does not permit",
+        ),
+        (
+            "§5 direction",
+            "an edge renamed in the crate's own manifest, which the shell's parser let through \
+             (D6)",
+            "atomos-gettext depends on atomos-textdomain, which §5 does not permit",
+        ),
+        (
+            "§5 direction",
+            "the harness and the revision linked by a build",
+            "atomos-a depends on atomos-testkit, which §5 does not permit",
+        ),
+        (
+            "§5 direction",
+            "a member that is no row, a row that is no member, a row twice and a line that is no \
+             row",
+            "names atomos-gone, which is no member of the workspace",
+        ),
+        (
+            "§5 direction",
+            "the table moved away",
+            "is not in the index, so nothing says which way the crates may depend",
         ),
         (
             "§5d.1",

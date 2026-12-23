@@ -321,6 +321,8 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "atomos-cargo-configuration",
+ "atomos-error",
  "jiff",
  "proc-macro2",
  "pulldown-cmark",

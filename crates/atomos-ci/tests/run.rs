@@ -95,7 +95,7 @@ fn held(
     keep_going: bool,
     deadline: &dyn Fn(&Job) -> Deadline,
 ) -> std::io::Result<Vec<Done>> {
-    let plan = plan::plan(
+    let mut plan = plan::plan(
         &Asked {
             stages: stages.to_vec(),
             ..Asked::default()
@@ -108,6 +108,10 @@ fn held(
             key: "builder".to_owned(),
         },
     );
+    // The stages are the script's alone: a job of the driver's own beside
+    // one (the contract stage's cryptography audit) is tested in its module.
+    plan.jobs
+        .retain(|job| matches!(job.work, plan::Work::Legacy { .. }));
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
     let output = Output::new(false);
     execute(
@@ -116,6 +120,7 @@ fn held(
             root,
             directory: run,
             environment,
+            base: None,
             jobserver: &jobserver,
             output: &output,
             interrupted: &Arc::new(AtomicI32::new(0)),

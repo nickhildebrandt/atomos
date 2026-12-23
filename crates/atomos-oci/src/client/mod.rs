@@ -158,6 +158,10 @@ pub(crate) struct Remembering {
 }
 
 impl ureq::unversioned::resolver::Resolver for Remembering {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "ureq's Resolver is handed the agent's configuration, which it reads and never makes an agent (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn resolve(
         &self,
         uri: &ureq::http::Uri,
@@ -542,6 +546,10 @@ impl Client {
     }
 
     /// One request, asked with `bearer` if there is one.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "configures one request of an agent atomos-https made; an agent's own configuration is atomos-https's (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn send(
         &self,
         method: Method,

@@ -24,6 +24,10 @@ impl Prober {
     /// Stand on every wire: a namespace for each, the card in it, an address
     /// as the network gives one, routes to every other network through the
     /// machine, and a listener.
+    #[expect(
+        clippy::print_stdout,
+        reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+    )]
     pub(super) fn up(
         sides: Vec<Side>,
         claims: &[Claim],

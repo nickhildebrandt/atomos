@@ -338,6 +338,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test reads back the configuration atomos-https is handed, never making it an agent (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn met_is_asked_over_https_and_ipv4_alone_and_followed_nowhere() {
         let configured = configuration().build();
         assert!(configured.https_only());
@@ -348,6 +352,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test reads back the configuration atomos-https is handed, never making it an agent (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn no_connection_is_kept_for_another_fetch() {
         // The pool keeps no idle connection: each fetch opens its own, so
         // that none is sooner for another person's having come before.

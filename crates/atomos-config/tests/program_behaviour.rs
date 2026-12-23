@@ -19,6 +19,8 @@
 //! ss, ip, unshare and the person's subordinate ids, and D-Bus's daemon and
 //! monitor.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -26,6 +28,8 @@ use std::path::{Path, PathBuf};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
+
+use common::scratch;
 
 /// A fact of the table: the program, the fact's kind and its value.
 type Fact = (String, String, String);
@@ -197,13 +201,6 @@ fn observed_over_debian(package: &Package<'_>) -> Said {
 fn read_without_root(package: &Package<'_>) -> Said {
     let directory = scratch();
     observed(directory.path(), package, None)
-}
-
-fn scratch() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("behaviour.")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a test's directory")
 }
 
 /// A unit that runs `command` as `[Service]` says it.

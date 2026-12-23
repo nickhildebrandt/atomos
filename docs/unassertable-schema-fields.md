@@ -5,10 +5,10 @@ expectation about the finished system (CONTRIBUTING.md §7, master prompt
 section 23). This file is the only exception, and it is reviewed: a field listed
 here is one we have decided cannot be asserted, with the reason written down.
 
-The `contract` stage fails the build when a schema field appears neither in the
-derivation nor in this table. That is the point of the file — not to collect
-exemptions, but to make each one a visible, argued diff rather than a silent
-gap.
+`atomos-config`'s tests (`tests/schema_fields.rs`) fail the build when a schema
+field appears neither in the derivation nor in this table. That is the point of
+the file — not to collect exemptions, but to make each one a visible, argued
+diff rather than a silent gap.
 
 ## What does not count as a reason
 

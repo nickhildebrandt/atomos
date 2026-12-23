@@ -619,6 +619,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the call itself, held by its own tests: a timeout set and read back, cleared, refused and rounded, and a receive that ends in it (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_timeout_is_set_and_read_back_as_the_kernel_keeps_it() {
         // The kernel keeps a timeout in its ticks (`HZ`), so one of whole
         // hundredths of a second, which every `HZ` divides, comes back as it
@@ -651,6 +655,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the call itself, held by its own tests: a timeout set and read back, cleared, refused and rounded, and a receive that ends in it (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_timeout_is_rounded_up_and_never_to_no_bound() {
         let socket =
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
@@ -675,6 +683,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the call itself, held by its own tests: a timeout set and read back, cleared, refused and rounded, and a receive that ends in it (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_receive_waits_no_longer_than_its_timeout() {
         let socket =
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");

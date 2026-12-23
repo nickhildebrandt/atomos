@@ -241,6 +241,10 @@ fn probe(arguments: &[String]) -> ! {
 /// leaves it. The probe holds this end of its channel too, as its
 /// descriptor 3, so that no end of file tells it its parent ended: only
 /// the parent-death signal can.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test's helper answers its parent on standard output, a channel no person reads (CONTRIBUTING.md §6b)"
+)]
 fn parent(layers: &[String]) -> ! {
     use std::io::BufRead as _;
     let layers = layers.first().map_or("none", String::as_str);
@@ -451,6 +455,10 @@ fn outcome(result: std::io::Result<String>) -> String {
 /// processor time read at the start's span, the nanoseconds the layers
 /// took on the wall clock and the switches made before the span, which
 /// `budget` says.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test's helper answers its parent on standard output, a channel no person reads (CONTRIBUTING.md §6b)"
+)]
 fn attack(channel: &mut UnixStream, arguments: &[String], start: (u128, u128, u64)) -> String {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     // Asked by the attacks that need it alone: the work makes no call it
@@ -1578,6 +1586,10 @@ fn the_layers_take_within_the_start_budget_of_processor_time() -> Result<(), Fai
     Ok(())
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_start_budget_measured() {
     let layers: Vec<Start> = (0..300).map(|_| start(None)).collect();
     let percentiles = |mut values: Vec<u128>| {

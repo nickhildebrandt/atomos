@@ -438,6 +438,10 @@ mod tests {
                     source: None,
                     manifest_path: format!("/{name}/Cargo.toml"),
                     license: Some((*licence).to_owned()),
+                    categories: Vec::new(),
+                    links: None,
+                    dependencies: Vec::new(),
+                    features: std::collections::BTreeMap::new(),
                 })
                 .collect(),
             workspace_members: members.iter().map(|name| (*name).to_owned()).collect(),
@@ -451,6 +455,8 @@ mod tests {
                             .filter(|(parent, _)| parent == name)
                             .map(|(_, child)| Edge {
                                 pkg: (*child).to_owned(),
+                                name: (*child).to_owned(),
+                                dep_kinds: Vec::new(),
                             })
                             .collect(),
                         features: Vec::new(),

@@ -1223,14 +1223,6 @@ impl Module for Apt {
         ID
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     /// The periodic jobs the packages arrange and this machine cannot run:
     /// `NOT_ON_THIS_MACHINE`, kept from running in every image.
     fn package_units(&self) -> &'static [&'static str] {

@@ -74,14 +74,6 @@ impl Module for Journal {
         ID
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     fn after(&self) -> &'static [&'static str] {
         // The convention it writes through has to be registered, or the
         // declaration that this module calls it is only a comment. Where its

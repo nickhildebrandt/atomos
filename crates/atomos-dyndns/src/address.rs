@@ -84,6 +84,10 @@ const LOCAL: u16 = 2;
 struct Netlink(OwnedFd);
 
 impl Socket for Netlink {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-syscall's netlink socket, which the standard library has no type for: its Socket is the one place its timeouts are set, for Uninterrupted to read it through (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn set_read_timeout(&self, within: Option<Duration>) -> Result<(), std::io::Error> {
         Ok(atomos_syscall::net::sockopt::set_socket_timeout(
             &self.0,
@@ -92,6 +96,10 @@ impl Socket for Netlink {
         )?)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-syscall's netlink socket, which the standard library has no type for: its Socket is the one place its timeouts are set, for Uninterrupted to read it through (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn set_write_timeout(&self, within: Option<Duration>) -> Result<(), std::io::Error> {
         Ok(atomos_syscall::net::sockopt::set_socket_timeout(
             &self.0,
@@ -329,6 +337,10 @@ mod tests {
     use super::{Ipv4Addr, Netlink, addresses, private, waited_out};
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test reads back the timeouts the netlink socket's Socket sets, which Uninterrupted reads it through (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_netlink_socket_is_given_its_timeouts_through_atomos_syscall() {
         let socket = Netlink(
             atomos_syscall::net::netlink::socket(

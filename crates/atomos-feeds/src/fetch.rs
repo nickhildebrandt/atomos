@@ -245,6 +245,10 @@ const LONGEST_MOMENT: usize = 64;
 /// (401, 403), answers anything but a page, 404, 429 or 503, does not
 /// answer within `within`, or sends more than
 /// [`collection::HEAVIEST_PAGE`] bytes or no text.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a request's own deadline, finished on the request's configuration, which names no proxy: the agent and its transport stay atomos-https's (CONTRIBUTING.md §5d rule 38)"
+)]
 pub fn page(
     agent: &ureq::Agent,
     (collection, authorization): (&Collection, &str),
@@ -335,6 +339,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test reads back the configuration atomos-https is handed, never making it an agent (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_publisher_is_reached_over_https_and_ipv4_alone() {
         let configured = configuration().build();
         assert_eq!(configured.ip_family(), ureq::config::IpFamily::Ipv4Only);

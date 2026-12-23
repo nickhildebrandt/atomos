@@ -126,6 +126,10 @@ impl Qmp {
     /// # Errors
     ///
     /// The connection cannot be set up, or QEMU does not greet.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn greeted(stream: UnixStream) -> Result<Self, Error> {
         let unusable = |why| Error::Unusable { why };
         stream
@@ -202,6 +206,10 @@ impl Qmp {
     ///
     /// [`Error::Unheard`] when the time is over or the connection cannot be
     /// read, [`Error::Ended`] when QEMU closes it first.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
+    )]
     pub fn awaited(&mut self, event: &str, within: Duration) -> Result<String, Error> {
         let deadline = Instant::now() + within;
         let unheard = |why| Error::Unheard {

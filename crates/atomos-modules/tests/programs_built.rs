@@ -139,6 +139,11 @@ fn built_into(at: &Path, locking: &Locking) -> Built {
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -161,6 +166,10 @@ fn main() -> ExitCode {
 
 /// The claims, each an assertion: a failed one ends the test with what it
 /// found.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_image_programs_are_built_in_trixie_in_a_namespace_linking_nothing_else_the_same_twice() {
     let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let kept = Locking {
@@ -284,6 +293,10 @@ fn in_a_namespace_of_its_own(built: &Built, work: &Path) {
 /// That `program`, written to `file`, is built for x86-64-v3: it holds
 /// BMI2's shifts and rotations, which a compile for the baseline never
 /// emits.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn for_x86_64_v3(program: &Program, file: &Path) {
     // For x86-64-v3: BMI2's shifts and rotations, which a compile for
     // the baseline never emits.

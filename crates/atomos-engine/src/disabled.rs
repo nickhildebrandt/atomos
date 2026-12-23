@@ -247,6 +247,12 @@ mod tests {
     use crate::keys::Key;
     use crate::plan::{Plan, Planned};
 
+    /// What the registry derives of every module of the cases: one epoch,
+    /// and packages installed.
+    fn derived(_: &'static str) -> atomos_modulekit::registry::Derived {
+        atomos_modulekit::registry::Derived::new(1, true)
+    }
+
     /// A status file, a paragraph for each `(name, depends, provides)`, each
     /// installed.
     fn status(packages: &[(&str, &str, &str)]) -> String {
@@ -443,14 +449,6 @@ mod tests {
             self.0
         }
 
-        fn cache_epoch(&self) -> u64 {
-            1
-        }
-
-        fn installs_packages(&self) -> bool {
-            true
-        }
-
         fn package_units(&self) -> &'static [&'static str] {
             self.1
         }
@@ -517,12 +515,12 @@ mod tests {
             "packages:\n  - network-manager\n  - iperf3\n",
         )
         .expect("the case reads");
-        let registry = Registry::new(vec![
+        let modules: Vec<Box<dyn Module>> = vec![
             Box::new(Deciding("packages", &[])),
             Box::new(Deciding("drivers", &["wpa_supplicant.service"])),
             Box::new(Deciding("services", &[])),
-        ])
-        .expect("registered");
+        ];
+        let registry = Registry::new(modules, derived).expect("registered");
         let plain = ("packages", &["iperf3", "network-manager"][..]);
         let said = |plan: &Plan, image: &Rootfs| -> Vec<String> {
             notices(&config, plan, &registry, image)

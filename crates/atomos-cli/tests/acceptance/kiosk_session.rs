@@ -494,6 +494,10 @@ const PROGRAM_ACCOUNT: &str = "kiosk";
 /// number, and from the machine's, where it is another account's -- and so
 /// is logind's `TerminateSession` of the compositor's session, which is not
 /// the program's. The kiosk is the same afterwards, still on the screen.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn the_program_cannot_reach_the_compositor(kiosk: &OneProgram, now: &Running) {
     let owners = kiosk.as_root(&format!(
         "stat -c %U /proc/{} /proc/{}",
@@ -572,6 +576,10 @@ pub(crate) fn the_program_cannot_reach_the_compositor(kiosk: &OneProgram, now: &
 /// The compositor killed is started again by its unit, and the program with
 /// it -- a new compositor and a new program, filling the screen again --
 /// within the backoff's longest wait, which systemd says in the journal.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn a_compositor_killed_comes_back(kiosk: &OneProgram, before: &Running) -> Running {
     kiosk.as_root(&format!("kill -KILL {}", before.compositor));
     let killed = Instant::now();
@@ -591,6 +599,10 @@ pub(crate) fn a_compositor_killed_comes_back(kiosk: &OneProgram, before: &Runnin
 /// The compositor stopped -- a loop that stands still -- falls silent, and
 /// systemd's watchdog kills it and starts it again, and the program with
 /// it: a stalled compositor is not a frozen screen for good.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn a_stalled_compositor_comes_back(kiosk: &OneProgram, before: &Running) -> Running {
     kiosk.as_root(&format!("kill -STOP {}", before.compositor));
     let stopped = Instant::now();

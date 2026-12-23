@@ -1272,6 +1272,10 @@ fn in_use(directory: &Path) -> bool {
 /// a path, its environment -- and a line break in that would start a line of
 /// the program's choosing, read as another notice or as why the sandbox
 /// failed. Every control character is written escaped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one line the inside of the build sandbox gives the build that started it, which that build says as a warning (CONTRIBUTING.md §6b)"
+)]
 fn notice(text: &str) {
     use std::io::Write as _;
     let text = one_line(text);
@@ -2028,6 +2032,10 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
 /// it. The status goes into a file opened before the root was changed: the build's own
 /// directory is not reachable from in here, and this is the one thing the
 /// build cannot work out for itself.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a program's standard error goes where its standard output does, which the build reads as what the programs said: a channel handed to a child (CONTRIBUTING.md §6b)"
+)]
 fn run_in_order(
     commands: &[Vec<String>],
     status_file: &mut std::fs::File,

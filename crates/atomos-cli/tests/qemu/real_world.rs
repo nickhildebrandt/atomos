@@ -10,6 +10,10 @@
 //! `measurements` stage runs it and records what it said.
 
 #![cfg(feature = "real-world")]
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 
 use atomos_testkit::qemu::{Machine, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;

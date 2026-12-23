@@ -96,6 +96,12 @@ pub enum Work {
     /// the one committed, byte for byte, by the driver itself
     /// ([`crate::binding`]).
     Binding,
+    /// `atomos-cryptography` the one crate that chooses cryptography, on
+    /// what Cargo resolved for both workspaces ([`crate::cryptography`]).
+    Cryptography,
+    /// The toolchain's pin against the current stable release, as the
+    /// toolchain snapshot says it ([`crate::toolchain`]).
+    Toolchain,
 }
 
 /// What a job needs of the machine while it runs.
@@ -183,6 +189,12 @@ impl Job {
             Work::Deps(job) => job.does().to_owned(),
             Work::Binding => "atomos-openssl's binding generated again and compared byte for \
                               byte, in the driver"
+                .to_owned(),
+            Work::Cryptography => "cargo metadata of both workspaces, and the cryptography \
+                                   audit over it and the index, in the driver"
+                .to_owned(),
+            Work::Toolchain => "the index's toolchain pin against the toolchain snapshot, \
+                                in the driver"
                 .to_owned(),
         }
     }
@@ -423,6 +435,19 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        // The script's checks beside the driver's audit of cryptography
+        // (slice CI-5c), which reads what Cargo resolved and builds nothing,
+        // and its job of the toolchain's currency, which reads the pin and
+        // the snapshot.
+        Stage::Contract => vec![
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
+            job("cryptography", Work::Cryptography, OWN),
+            job("toolchain", Work::Toolchain, OWN),
+        ],
         _ => vec![job(
             "legacy",
             Work::Legacy { arguments },
@@ -771,6 +796,8 @@ mod tests {
             job(Stage::Deps, Work::Deps(deps::Job::Machete)),
             job(Stage::Deps, Work::Deps(deps::Job::Features)),
             job(Stage::Deps, Work::Binding),
+            job(Stage::Contract, Work::Cryptography),
+            job(Stage::Contract, Work::Toolchain),
         ]
         .map(|job| job.does());
         assert_eq!(
@@ -793,6 +820,9 @@ mod tests {
                 "what Cargo resolves in each build root, held to the file the cache epochs \
                  read, in the driver",
                 "atomos-openssl's binding generated again and compared byte for byte, in the driver",
+                "cargo metadata of both workspaces, and the cryptography audit over it and the \
+                 index, in the driver",
+                "the index's toolchain pin against the toolchain snapshot, in the driver",
             ]
         );
         // A stage of the shell is handed its arguments.
@@ -809,22 +839,6 @@ mod tests {
                 arguments: vec!["one".to_owned()]
             }
         );
-        // Each set of the rules is run by its own stage's job, and by no
-        // other: a rule names its set, and the set its stage.
-        for (stage, set) in [
-            (Stage::Lint, Set::Lint),
-            (Stage::Unsafe, Set::Unsafe),
-            (Stage::Docs, Set::Docs),
-            (Stage::Deps, Set::Deps),
-        ] {
-            let of = |stage| jobs_of(stage, Tier::Release, &machine(8, 16), Vec::new(), "named");
-            let runs: Vec<Stage> = Stage::ALL
-                .into_iter()
-                .filter(|other| of(*other).iter().any(|job| job.work == Work::Rules(set)))
-                .collect();
-            assert_eq!(runs, [stage], "{set:?}");
-            assert!(of(stage).iter().any(|job| job.name == "rules"));
-        }
         // The driver's own jobs over the tree need little -- stage 1's, the
         // deps stage's and the generated binding's; a cargo, the replay and
         // the shell's stages need what their stage needs.
@@ -842,8 +856,31 @@ mod tests {
                     | Work::Style
                     | Work::Deps(_)
                     | Work::Binding
+                    | Work::Cryptography
+                    | Work::Toolchain
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
+        }
+    }
+
+    /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
+    /// Each set of the rules is run by its own stage's job, and by no
+    /// other: a rule names its set, and the set its stage.
+    #[test]
+    fn each_set_of_the_rules_is_run_by_its_own_stage_alone() {
+        for (stage, set) in [
+            (Stage::Lint, Set::Lint),
+            (Stage::Unsafe, Set::Unsafe),
+            (Stage::Docs, Set::Docs),
+            (Stage::Deps, Set::Deps),
+        ] {
+            let of = |stage| jobs_of(stage, Tier::Release, &machine(8, 16), Vec::new(), "named");
+            let runs: Vec<Stage> = Stage::ALL
+                .into_iter()
+                .filter(|other| of(*other).iter().any(|job| job.work == Work::Rules(set)))
+                .collect();
+            assert_eq!(runs, [stage], "{set:?}");
+            assert!(of(stage).iter().any(|job| job.name == "rules"));
         }
     }
 

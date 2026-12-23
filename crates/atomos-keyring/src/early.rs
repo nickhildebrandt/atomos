@@ -233,6 +233,10 @@ impl Giving {
 /// # Errors
 ///
 /// What the listener said where it could not be waited on.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a listener, its accept bounded by atomos-syscall's receive timeout: the loop takes an interrupted accept as a wait gone by and waits again for what is left (CONTRIBUTING.md §5d rule 38)"
+)]
 pub fn serve(
     listener: &UnixListener,
     giving: Giving,

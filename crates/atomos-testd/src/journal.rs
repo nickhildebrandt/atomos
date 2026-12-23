@@ -255,6 +255,10 @@ pub(crate) fn after(
 }
 
 /// `atomos-testd journal-cursor`: the cursor, on a line of its own.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn cursor_verb(rest: &[String]) -> ExitCode {
     if !rest.is_empty() {
         return refused("journal-cursor", "journal-cursor takes no arguments");
@@ -347,6 +351,10 @@ fn says_asked(rest: &[String]) -> Result<SaysAsked, String> {
 /// a file out, nothing printed and a failure, so that a script that takes
 /// it into a variable fails there and one that looks for a line in it finds
 /// none.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn read_verb(rest: &[String]) -> ExitCode {
     use std::io::Write as _;
 
@@ -663,6 +671,10 @@ fn answered(journalctl: &str, asked: &Logged, logged: bool) -> Answer {
 }
 
 /// A verb's failure, said on standard error.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn refused(verb: &str, why: &str) -> ExitCode {
     eprintln!("{verb}: {why}");
     ExitCode::FAILURE

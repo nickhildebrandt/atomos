@@ -6,6 +6,11 @@
 //! search index -- and a page handed to the desktop opening in Chromium, as
 //! GIO resolves it.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use super::booted::{reported, tail};
 
 /// The claims of the manual's desktop part and of the browser that opens

@@ -55,13 +55,6 @@ exit 0
 /// handed, and fails where the test asks.
 const LEGACY: &str = "#!/bin/bash\n[ -n \"$ATOMOS_CI_DRIVER\" ] || exit 3\necho \"== $1\"\n[ -z \"$ATOMOS_FIXTURE_FAIL\" ]\n";
 
-/// The build directories' holder, holding while the driver lives.
-const SWEEP: &str = r#"import os, sys, time
-print("HELD", flush=True)
-while os.path.exists("/proc/" + sys.argv[3]):
-    time.sleep(0.05)
-"#;
-
 /// The revision a run builds, stated as two variables.
 const REVISION: &str =
     "print(\"ATOMOS_FIXTURE_REVISION=0123abc\")\nprint(\"ATOMOS_FIXTURE_DIRTY=0\")\n";
@@ -151,7 +144,6 @@ impl Home {
         let repository = self.path("repository");
         for (path, text) in [
             ("ci/legacy.sh", LEGACY),
-            ("ci/build-sweep.py", SWEEP),
             ("ci/revision.py", REVISION),
             (
                 "ci/tools.tsv",

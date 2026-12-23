@@ -18,6 +18,11 @@
 //! a bootable file of. Debian's own root is laid the same way, and measured
 //! (docs/measurements/0091).
 
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -364,12 +369,6 @@ fn environment() -> std::collections::BTreeMap<String, String> {
 impl Module for Installs {
     fn id(&self) -> &'static str {
         INSTALLS
-    }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        true
     }
     fn upstream(&self) -> Option<Upstream> {
         Some(Upstream {

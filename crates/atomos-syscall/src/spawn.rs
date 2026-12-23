@@ -320,6 +320,10 @@ mod tests {
     ///
     /// Verifies: SC-13
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test hands the child a standard stream's descriptor, writing nothing (CONTRIBUTING.md §6b)"
+    )]
     fn a_program_that_is_not_there_is_said_and_no_child_is_left() {
         assert_eq!(
             pidfd_spawn(c"/nonexistent/atomos", &[c"atomos"], &[], &[]).map(drop),

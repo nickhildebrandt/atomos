@@ -2,11 +2,12 @@
 # standard's section 5.4, rule 2: every package of Cargo.lock and
 # fuzz/Cargo.lock that does cryptography -- by its crates.io category
 # `cryptography`, a `links` key naming a native cryptography library, or a
-# name of ci/cryptography.py's lexicon -- is a row here, with its kind:
+# name of the audit's lexicon -- is a row here, with its kind:
 # `policy` (what atomos-cryptography is built on), `legacy` (read-only,
 # standing exception EX-7), `memory` (a secret's memory: wiping, constant
-# time) or `non-security`. The contract stage (ci/cryptography.py) fails an
-# unlisted one, whatever its name, and a row that names no package.
+# time) or `non-security`. The contract stage's job contract/cryptography
+# (atomos_conformance::cryptography) fails an unlisted one, whatever its
+# name, and a row that names no package.
 #
 # Data: each row classifies a package of the locks by what it does -- the fact
 # the cryptography check needs.

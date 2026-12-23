@@ -683,12 +683,6 @@ impl atomos_modulekit::module::Module for Undeclared {
     fn id(&self) -> &'static str {
         "writes"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -718,8 +712,10 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
 
     let workspace = common::directory("midway-build");
     let cache = cache_at(&workspace);
-    let registry =
-        atomos_modulekit::registry::Registry::new(vec![Box::new(Undeclared)]).expect("registers");
+    let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Undeclared)], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("registers");
     let config = common::config("");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
 
@@ -817,12 +813,6 @@ impl atomos_modulekit::module::Module for Noting {
     fn id(&self) -> &'static str {
         "notes"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -878,8 +868,10 @@ fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
 
     let workspace = common::directory("noted-build");
     let cache = cache_at(&workspace);
-    let registry =
-        atomos_modulekit::registry::Registry::new(vec![Box::new(Noting)]).expect("registers");
+    let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Noting)], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("registers");
     let config = common::config("");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let built = || {
@@ -976,8 +968,10 @@ fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
 
     let workspace = common::directory("first-to-run");
     let cache = cache_at(&workspace);
-    let registry =
-        atomos_modulekit::registry::Registry::new(vec![Box::new(Undeclared)]).expect("registers");
+    let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Undeclared)], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("registers");
     let planned = |seed: &[u8]| plan::Planned {
         step: atomos_modulekit::step::Step::new(
             "writes",

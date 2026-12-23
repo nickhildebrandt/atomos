@@ -22,7 +22,10 @@
 //! machine's own history ([`history`], [`judge`]). A stage runs a test
 //! program's tests by their names, its ignored ones left out ([`listing`]).
 //! A run of acceptance tests lays its control groups through the driver, its
-//! guests weighed above its builds ([`control_groups`]).
+//! guests weighed above its builds ([`control_groups`]). A whole run starts
+//! by sweeping the build directories of what no build reads any more, and
+//! every run holds them against a sweep from its start to its end
+//! ([`sweep`]).
 //!
 //! Stages not yet ported run as the shell script always ran them, a job
 //! each: `bash ci/legacy.sh <stage>`; the driver's own jobs run beside
@@ -30,8 +33,10 @@
 //! rules, a stage's set each, their skips judged by the list
 //! ([`rules`], [`skips`]), the secrets scan ([`secrets`]), the manual's
 //! style by Vale ([`style`]), the doc tests, the fuzz targets' corpora
-//! replayed ([`replay`]), and atomos-openssl's binding held to its
-//! generator ([`binding`]). The `deps` stage is the driver's own whole
+//! replayed ([`replay`]), atomos-openssl's binding held to its generator
+//! ([`binding`]), and the `contract` stage's audit of the one crate that
+//! chooses cryptography ([`cryptography`]) and its job of the toolchain's
+//! currency ([`toolchain`]). The `deps` stage is the driver's own whole
 //! ([`deps`]), judged against the local snapshots of the advisories and of
 //! the toolchain ([`snapshot`]), which the CI's scheduled jobs refresh
 //! ([`schedule`]). A stage moves into Rust whole, its
@@ -85,6 +90,7 @@ pub mod commits;
 pub mod conservation;
 pub mod continuous;
 pub mod control_groups;
+pub mod cryptography;
 pub mod deadline;
 pub mod deps;
 pub mod features;
@@ -111,5 +117,7 @@ pub mod secrets;
 pub mod skips;
 pub mod snapshot;
 pub mod style;
+pub mod sweep;
 pub mod task;
+pub mod toolchain;
 pub mod tools;

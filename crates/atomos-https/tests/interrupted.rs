@@ -231,6 +231,10 @@ fn connected(listener: &TcpListener) -> (TcpStream, TcpStream) {
 
 /// `stream` given [`Timeout::Answer`] for each read, as a timeout is set
 /// by hand: the flaw.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the breaker: OpenSSL's handshake over a bare socket with a timeout, ended by a stop (CONTRIBUTING.md §5d rule 38)"
+)]
 fn bare(stream: TcpStream) -> TcpStream {
     stream
         .set_read_timeout(Some(Timeout::Answer.duration()))

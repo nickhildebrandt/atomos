@@ -412,16 +412,14 @@ mod tests {
             staged(root, &path, &text);
         }
         let log = root.join("clean.log");
-        assert_eq!(
-            run(
-                root,
-                std::fs::File::create(&log).expect("made"),
-                Set::Lint,
-                true
-            ),
-            Outcome::Passed
+        let outcome = run(
+            root,
+            std::fs::File::create(&log).expect("made"),
+            Set::Lint,
+            true,
         );
         let said = std::fs::read_to_string(&log).expect("written");
+        assert_eq!(outcome, Outcome::Passed, "{said}");
         assert!(
             said.contains(&format!(
                 "{} rule(s) over {} file(s) of the index: 0 finding(s)",
@@ -486,6 +484,7 @@ mod tests {
             "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
              | atomos-ci | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-desktop-kit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-engine | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
@@ -493,6 +492,25 @@ mod tests {
              | atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
              | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+        ), // The places of the rules of single files: the processor's level,
+        // the modules' contract, and the manual's one directory the kit's
+        // Help and a desktop session both name.
+        (
+            ".cargo/config.toml",
+            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
+             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n",
+        ),
+        (
+            "crates/atomos-modules/tests/contract.rs",
+            "//! The contract.\n",
+        ),
+        (
+            "crates/atomos-desktop-kit/src/help.rs",
+            "//! Help.\n\n/// The manual's directory.\npub const DIRECTORY: &str = \"/usr/share/doc/atomos/html\";\n",
+        ),
+        (
+            "crates/atomos-config/src/schema/desktop.rs",
+            "//! The desktop.\n\n/// Where the manual is laid.\npub const MANUAL: &str = \"/usr/share/doc/atomos/html\";\n",
         ),
     ];
 

@@ -52,12 +52,6 @@ impl Module for Declares {
     fn id(&self) -> &'static str {
         "declares"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -122,7 +116,10 @@ impl Sandbox for Empty {
 }
 
 fn built(does: Does, silent: bool) -> Result<run::Report, run::Error> {
-    let registry = Registry::new(vec![Box::new(Declares { does, silent })]).expect("registers");
+    let registry = Registry::new(vec![Box::new(Declares { does, silent })], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("registers");
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     // What the step is given: /etc, and the file it reads in it.

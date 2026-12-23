@@ -134,6 +134,11 @@ impl Served {
 /// `audit-tls <address> <port> <name> <root|-> <page|bare|nts>`:
 /// what the server at the address shows a client for the name, said finding
 /// by finding.
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn audit(arguments: &[String]) -> ExitCode {
     let [address, port, name, root, what] = arguments else {
         eprintln!("{USAGE}");

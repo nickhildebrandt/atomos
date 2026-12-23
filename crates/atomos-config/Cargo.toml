@@ -98,10 +98,16 @@ atomos-image = { workspace = true }
 # refused as busy (§5d rule 36).
 atomos-testkit = { workspace = true }
 indoc = { workspace = true }
+# The derivation's string literals, read as its tokens
+# (tests/schema_fields.rs).
+proc-macro2 = { workspace = true }
 proptest = { workspace = true }
 # Any YAML read into one type by the configuration's reader: the editor's
 # second judge, beside its own reading (tests/edit.rs).
 serde_json = { workspace = true }
+# Whether a file must write a field: serde's derive says so only in the
+# source of the blocks it fills in, read as Rust (tests/common/schema.rs).
+syn = { features = ["full", "parsing"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

@@ -269,14 +269,6 @@ impl Module for Storage {
         &["zfs-zed.service"]
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     fn after(&self) -> &'static [&'static str] {
         // ZFS's programs and its unit for `zed` are the `zfs` module's.
         &[systemfile::ID, systemd::ID, crate::zfs::ID]

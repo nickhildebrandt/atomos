@@ -1437,6 +1437,10 @@ name = "check_conformance"
 path = "targets/check_conformance.rs"
 
 [[bin]]
+name = "read_cryptography_audit"
+path = "targets/read_cryptography_audit.rs"
+
+[[bin]]
 name = "scan_secrets"
 path = "targets/scan_secrets.rs"
 

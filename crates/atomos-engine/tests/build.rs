@@ -39,13 +39,6 @@ impl Module for Sentinel {
         "sentinel"
     }
 
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
-
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new(
@@ -73,7 +66,10 @@ impl Module for Sentinel {
 #[test]
 fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-    let registry = Registry::new(vec![Box::new(Sentinel)]).expect("one module");
+    let registry = Registry::new(vec![Box::new(Sentinel)], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("one module");
 
     let built = build::assemble(
         (&config, &registry, &Sources::new(".")),
@@ -130,7 +126,10 @@ fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
     // else's schedule.
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let packed = || {
-        let registry = Registry::new(vec![Box::new(Sentinel)]).expect("one module");
+        let registry = Registry::new(vec![Box::new(Sentinel)], |_| {
+            atomos_modulekit::registry::Derived::new(1, false)
+        })
+        .expect("one module");
         let built = build::assemble(
             (&config, &registry, &Sources::new(".")),
             (

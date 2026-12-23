@@ -59,14 +59,6 @@ impl Module for Locale {
         ID
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     fn after(&self) -> &'static [&'static str] {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its

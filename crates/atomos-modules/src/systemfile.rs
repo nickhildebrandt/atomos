@@ -231,14 +231,6 @@ impl Module for SystemFileModule {
         ID
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(Vec::new())
     }

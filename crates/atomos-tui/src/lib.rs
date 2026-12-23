@@ -82,6 +82,10 @@ const LONGEST: usize = 64 * 1024;
 /// Whether a person is there to ask: standard input and standard error are
 /// both a terminal.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-tui is the one crate that asks a person, on the terminal (CONTRIBUTING.md §6b)"
+)]
 pub fn attended() -> bool {
     std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
 }
@@ -99,6 +103,10 @@ pub fn secret(what: &str) -> Result<SecretBox<str>, Error> {
 }
 
 /// [`secret`], asked of `input`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-tui is the one crate that asks a person, on the terminal (CONTRIBUTING.md §6b)"
+)]
 fn secret_from(what: &str, input: BorrowedFd<'_>) -> Result<SecretBox<str>, Error> {
     let quiet = if input.is_terminal() {
         prompt(&format!("{what}: "))?;
@@ -167,6 +175,10 @@ fn answer_from(
 }
 
 /// A prompt on the terminal, the cursor left after it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-tui is the one crate that asks a person, on the terminal (CONTRIBUTING.md §6b)"
+)]
 fn prompt(text: &str) -> Result<(), Error> {
     let mut terminal = std::io::stderr();
     terminal

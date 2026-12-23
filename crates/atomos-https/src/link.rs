@@ -322,6 +322,10 @@ pub fn device_gone(error: &ureq::Error) -> bool {
 /// An agent with `config` whose requests go over `links`, one exchange a
 /// link: `http://localhost` its one address.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+)]
 pub fn agent_over(config: Configuration, links: Arc<Links>) -> ureq::Agent {
     // A link is given back after each exchange, never kept idle by
     // `ureq`: another request may need it.
@@ -338,6 +342,10 @@ pub fn agent_over(config: Configuration, links: Arc<Links>) -> ureq::Agent {
 struct Local;
 
 impl Resolver for Local {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn resolve(
         &self,
         _: &ureq::http::Uri,

@@ -114,11 +114,19 @@ impl Output {
     /// terminal, in colour when it is and `NO_COLOR` does not say otherwise,
     /// and saying everything when `verbose`.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+    )]
     pub fn new(verbose: bool) -> Self {
         let drawn = std::io::stderr().is_terminal() && !dumb();
         Self::with(verbose, drawn, drawn && coloured(), &Sink::Error)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+    )]
     fn with(verbose: bool, drawn: bool, colour: bool, sink: &Sink) -> Self {
         let look = look::Look::new(colour);
         let out: Box<dyn std::io::Write + Send> = match sink {
@@ -226,6 +234,10 @@ impl Output {
     }
 
     /// The summary, on standard output, in its frame.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+    )]
     pub fn summary(&self, summary: &Summary) {
         let terminal = std::io::stdout().is_terminal() && !dumb();
         let look = look::Look::new(terminal && coloured());
@@ -454,6 +466,10 @@ impl Output {
     }
 
     /// How wide a status line is.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+    )]
     pub(crate) fn width(&self) -> usize {
         if self.shared.drawn {
             terminal_width(&std::io::stderr())
@@ -487,6 +503,10 @@ pub fn answer(text: &str) {
 /// What a command answers, on standard output, as its bytes are: an answer
 /// that holds what it was asked byte for byte, a name that is no UTF-8
 /// among it ([`answer`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+)]
 pub fn answer_bytes(bytes: &[u8]) {
     let mut out = std::io::stdout().lock();
     if out.write_all(bytes).and_then(|()| out.flush()).is_err() {

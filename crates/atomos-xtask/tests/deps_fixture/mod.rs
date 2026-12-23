@@ -3,14 +3,16 @@
 //! What a test of a whole tier needs of the deps stage (decision 0200,
 //! roadmap M0.83): a workspace every rule and job of the stage passes --
 //! and stage 1's, which read the same crates -- a cargo of the test's own
-//! whose tools pass, and a current advisory snapshot. Its crates carry
-//! what stage 1's rules hold every crate to: a row of the test kinds'
-//! table (§7), its `//!` (§5d rule 5), and the owner table's region in
-//! `deny.toml` (§7a rule 17). The stage's findings are tested in
-//! `atomos-ci`'s own tests.
-//! Its `atomos-epoch` member is what the resolved features' job holds the
-//! workspace to: the file the cache epochs read, written by the driver's
-//! own program (decision 0159's amendment of 2026-12-22).
+//! whose tools pass, and a current advisory snapshot; and what a test that
+//! runs the contract stage needs of its cryptography audit (CI-5c), which
+//! reads the same graph. Its crates carry what stage 1's rules hold every
+//! crate to: a row of the test kinds' table (§7), its licence notice
+//! (§11), its `//!` (§5d rule 5), and the owner table's region in
+//! `deny.toml` (§7a rule 17). The stages' findings are tested in
+//! `atomos-ci`'s own tests. Its `atomos-epoch` member is what the resolved
+//! features' job holds the workspace to: the file the cache epochs read,
+//! written by the driver's own program (decision 0159's amendment of
+//! 2026-12-22).
 
 use std::path::{Path, PathBuf};
 
@@ -109,7 +111,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-alpha/src/lib.rs",
-            "//! The library.\n\n#![forbid(unsafe_code)]\n",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The library.\n\n#![forbid(unsafe_code)]\n",
         ),
         ("crates/atomos-cli/Cargo.toml", &cli),
         (
@@ -118,7 +120,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-epoch/src/lib.rs",
-            "//! The epochs.\n\n#![forbid(unsafe_code)]\n",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The epochs.\n\n#![forbid(unsafe_code)]\n",
         ),
         // The crate a secret passes through, which \u{a7}6 secret causes reads.
         (
@@ -127,11 +129,11 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-secret/src/lib.rs",
-            "//! The secrets.\n\n#![forbid(unsafe_code)]\n",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The secrets.\n\n#![forbid(unsafe_code)]\n",
         ),
         (
             "crates/atomos-cli/src/main.rs",
-            "//! The program.\n\n#![forbid(unsafe_code)]\n\nfn main() {}\n",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The program.\n\n#![forbid(unsafe_code)]\n\nfn main() {}\n",
         ),
         (
             "crates/atomos-xtask/Cargo.toml",
@@ -141,7 +143,16 @@ pub(crate) fn workspace(root: &Path) {
             "fuzz/Cargo.toml",
             "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
         ),
-        ("fuzz/src/lib.rs", ""),
+        (
+            "fuzz/src/lib.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n",
+        ),
+        (
+            "ci/dependency-direction.tsv",
+            "# The fixture's crates, none depending on another.\n# kind: data\n\
+             # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\n\
+             atomos-epoch\ta leaf\natomos-secret\ta leaf\natomos-xtask\ta leaf\n",
+        ),
     ] {
         let path = root.join(path);
         std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
@@ -157,8 +168,13 @@ pub(crate) fn workspace(root: &Path) {
         .output()
         .expect("the driver ran");
     assert!(said.status.success(), "the resolved features: {said:?}");
-    // The record the file's header cites, and its row in the repository's
-    // index: the records' rule resolves every citation (\u{a7}8 records).
+    cited(root);
+}
+
+/// The record the resolved features' header cites, and its row in the
+/// repository's index at `root`: the records' rule resolves every citation
+/// (\u{a7}8 records).
+fn cited(root: &Path) {
     let decisions = root.join("docs/decisions");
     std::fs::write(
         decisions.join("0159-the-dependency-model-s-engine.md"),
@@ -176,6 +192,29 @@ pub(crate) fn workspace(root: &Path) {
         "| [0159](0159-the-dependency-model-s-engine.md) | One engine for every graph atomos reads |\n",
     );
     std::fs::write(index, text).expect("written");
+}
+
+/// The workspace above written into the repository at `root`, with what
+/// the contract stage's cryptography audit reads beside the graph: its two
+/// tables, no cryptography crate and no row in them, and the policy's
+/// source, no standing exception in it -- so that the audit passes.
+pub(crate) fn audited(root: &Path) {
+    workspace(root);
+    for (path, text) in [
+        ("ci/cryptography-crates.tsv", "# crate\tkind\twhy: none\n"),
+        (
+            "ci/cryptography-dependents.tsv",
+            "# kind\tsubject\tscope\tends\twhy: none\n",
+        ),
+        (
+            "crates/atomos-cryptography/src/policy.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The policy.\n",
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
 }
 
 /// The test's cargo written into `directory`, and a current advisory

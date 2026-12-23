@@ -234,6 +234,10 @@ struct Started<'a> {
 }
 
 impl<'a> Started<'a> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the helper inherits the test's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b)"
+    )]
     fn of(
         arguments: &'a [&'a str],
         theirs: &'a UnixStream,

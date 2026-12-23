@@ -42,6 +42,10 @@ fn client(simulated: &simulator::Scanner, quirks: Quirks) -> Scanner {
 struct AtPort(u16);
 
 impl Resolver for AtPort {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "ureq's Resolver is handed the agent's configuration, which it reads and never makes an agent (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn resolve(
         &self,
         _: &ureq::http::Uri,

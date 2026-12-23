@@ -132,6 +132,10 @@ const TESTS: &[(&str, Test)] = &[
     ),
 ];
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -274,9 +278,8 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         } else {
             &[]
         },
-        installs: false,
     }));
-    let registry = common::registry(modules);
+    let registry = common::registry(modules, &["installs"]);
     let sources = Sources::new(work);
     let sandbox = Sandbox::with_helper(
         work.join("sandbox"),

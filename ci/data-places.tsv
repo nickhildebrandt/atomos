@@ -2,8 +2,9 @@
 # CONTRIBUTING.md 5d rule 7 has a crate read nothing from either (finding
 # S10) -- only ever fewer. None reads data there: each reads another crate's
 # source as source. Each line: <path>, a tab, then why it reads it and what
-# ends the exception. Held by the contract stage, which fails such a path in
-# a file that is not here and an entry whose file names none.
+# ends the exception. Held by the lint stage (atomos-conformance's rule of
+# 5d rule 7), which fails such a path in a file that is not here and an
+# entry whose file names none.
 # The build scripts of atomos-engine, atomos-modules and atomos-scan read the
 # source and data of every crate their results reach into their cache epochs
 # too, at places atomos-epoch works out from the source, the manifests and

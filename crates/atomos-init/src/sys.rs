@@ -429,6 +429,10 @@ mod tests {
     const STARTED_WITH_NO_STREAMS: &str = "ATOMOS_INIT_TEST_STARTED_WITH_NO_STREAMS";
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test's child writes to the standard streams it was started with, which is what the test reads back (CONTRIBUTING.md §6b)"
+    )]
     fn a_process_started_with_no_standard_streams_gets_all_three_as_the_console() {
         use std::io::Write as _;
         // As the started process: none of 0 to 2 open when it began -- the

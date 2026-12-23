@@ -12,6 +12,10 @@ use atomos_journal::Priority;
 
 /// Says `text` to the journal at `priority`, a line of its own for each of
 /// its lines. Where standard error is gone, there is nobody to tell.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its journal line goes to standard error, which the unit that runs it reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
+)]
 pub fn say(priority: Priority, text: &str) {
     let _written = std::io::stderr()
         .lock()

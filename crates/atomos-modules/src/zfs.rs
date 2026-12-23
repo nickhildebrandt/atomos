@@ -276,14 +276,6 @@ impl Module for Zfs {
         ID
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     fn signs_kernel_modules(&self) -> bool {
         true
     }
@@ -334,7 +326,7 @@ impl Module for Zfs {
         let packages = facility
             .packages(&named)
             .map_err(refused("naming the environment's packages"))?;
-        let key = key(self.cache_epoch(), &kernel, &packages);
+        let key = key(crate::epochs::of(ID), &kernel, &packages);
         let what = format!("OpenZFS {VERSION} for {kernel}");
         let (results, made) = facility.recipe((&what, &key), &mut || {
             built(facility, (&named, &packages), build)
@@ -1251,7 +1243,7 @@ mod tests {
             .collect();
         assert_eq!(
             keys[0],
-            key(Zfs.cache_epoch(), KERNEL, &packages),
+            key(crate::epochs::of(super::ID), KERNEL, &packages),
             "under its key"
         );
         let compiled = workshop
@@ -1342,9 +1334,13 @@ mod tests {
                 package
             })
             .collect();
-        assert_eq!(kept, key(Zfs.cache_epoch(), KERNEL, &packages));
+        assert_eq!(kept, key(crate::epochs::of(super::ID), KERNEL, &packages));
         assert_ne!(
-            key(Zfs.cache_epoch(), "6.12.122+deb13-amd64", &packages),
+            key(
+                crate::epochs::of(super::ID),
+                "6.12.122+deb13-amd64",
+                &packages
+            ),
             kept,
             "another kernel, another result"
         );

@@ -97,4 +97,19 @@ mod tests {
         assert_eq!(cvt_n(3).ok(), Some(3));
         assert!(cvt_n(-1).is_err());
     }
+
+    /// The binding says in its manifest that it does cryptography: the
+    /// category the contract stage's cryptography audit knows a crate by
+    /// (decision 0261), so that the audit holds every edge into it to
+    /// atomos-cryptography's alone.
+    #[test]
+    fn the_manifest_says_the_binding_does_cryptography() {
+        let manifest = include_str!("../Cargo.toml");
+        assert!(
+            manifest
+                .lines()
+                .any(|line| line == "categories = [\"cryptography\"]"),
+            "{manifest}"
+        );
+    }
 }

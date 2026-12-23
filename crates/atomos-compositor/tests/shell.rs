@@ -262,6 +262,10 @@ fn a_banner_and_the_overview(world: &mut World, application_id: u32) {
 }
 
 /// The switcher's component shown and told the switch.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_switcher(world: &mut World, application: &Window) {
     let application_id = application.surface.id().protocol_id();
     // The switcher's list: its own size, centred, never focused; while it

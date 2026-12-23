@@ -92,6 +92,10 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
 /// (`desktop:screen/console`), read from its claims' summary: anywhere in
 /// a line, as the serial line runs together what two writers said at once
 /// -- the claim's answer after another's and the terminal's queries.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_screen_s_console_claimed(machine: &Machine) {
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     let claim = "TESTD ok desktop:screen/console";

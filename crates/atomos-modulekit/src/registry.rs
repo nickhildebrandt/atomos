@@ -17,6 +17,14 @@
 //! one level after the last of the modules it names, a level in the order
 //! of the names.
 //!
+//! What invalidates a module's cached results and whether its steps can
+//! install packages ([`Derived`], §13 and Q-082) are no module's to say:
+//! a registry is made with the one derivation that works both out for
+//! every module it holds -- the standard library's, from the modules'
+//! sources at compile time -- and the engine asks the registry. A module
+//! has no method that could answer with a number of its own, so the
+//! number somebody forgets to raise cannot be written.
+//!
 //! This crate knows no concrete module (§5). It knows how to hold them, how
 //! to refuse them, and how to put them in an order -- and nothing about
 //! what any of them does.
@@ -27,10 +35,34 @@ use atomos_graph::{Builder, Relation};
 
 use crate::module::Module;
 
+/// What the standard library works out of a module from its sources,
+/// never written by the module (§13, Q-082).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Derived {
+    /// What invalidates the module's cached results: a number that changes
+    /// whenever the module's source, a module it reaches or a crate
+    /// underneath does (§13).
+    pub epoch: u64,
+    /// Whether the module's steps can install packages: the results of
+    /// every step from the first such one on are kept under the state of
+    /// the archive as well, so that a security update reaches them (Q-082).
+    pub installs: bool,
+}
+
+impl Derived {
+    /// What was worked out: its `epoch`, and whether it `installs`.
+    #[must_use]
+    pub const fn new(epoch: u64, installs: bool) -> Self {
+        Self { epoch, installs }
+    }
+}
+
 /// The modules available to a build, in the order their steps run.
 pub struct Registry {
     /// Level after level, each level in the order of the names.
     modules: Vec<Box<dyn Module>>,
+    /// What was worked out of each module of `modules`, in their order.
+    derived: Vec<Derived>,
     /// Where each module is in `modules`, by its name.
     places: BTreeMap<&'static str, usize>,
     /// How many modules each level holds.
@@ -103,7 +135,9 @@ fn paths(cycles: &[Cycle]) -> String {
 }
 
 impl Registry {
-    /// The registry of these modules.
+    /// The registry of these modules, what each is worked out to be taken
+    /// from `derive` by its name: the standard library's derivation from
+    /// the modules' sources, or a test's.
     ///
     /// # Errors
     ///
@@ -112,7 +146,10 @@ impl Registry {
     /// [`Error::Unregistered`] if a module's `after` list names one that is
     /// not among them, and [`Error::Cycles`] if the lists go round, each
     /// naming what is involved rather than reporting that sorting failed.
-    pub fn new(modules: Vec<Box<dyn Module>>) -> Result<Self, Error> {
+    pub fn new(
+        modules: Vec<Box<dyn Module>>,
+        derive: impl Fn(&'static str) -> Derived,
+    ) -> Result<Self, Error> {
         let mut by_name: BTreeMap<&'static str, Box<dyn Module>> = BTreeMap::new();
         for module in modules {
             let id = module.id();
@@ -148,8 +185,10 @@ impl Registry {
             places.insert(id, modules.len());
             modules.extend(by_name.remove(id));
         }
+        let derived = modules.iter().map(|module| derive(module.id())).collect();
         Ok(Self {
             modules,
+            derived,
             places,
             levels,
         })
@@ -182,6 +221,12 @@ impl Registry {
     /// machine and in every run, which is what makes a plan comparable (§13).
     pub fn ordered(&self) -> impl ExactSizeIterator<Item = &dyn Module> {
         self.modules.iter().map(AsRef::as_ref)
+    }
+
+    /// The modules in the order their steps must run, as [`Self::ordered`],
+    /// each with what was worked out of it.
+    pub fn derived(&self) -> impl ExactSizeIterator<Item = (&dyn Module, Derived)> {
+        self.ordered().zip(self.derived.iter().copied())
     }
 
     /// The order's levels by name: each module one level after the last of

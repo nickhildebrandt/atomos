@@ -169,14 +169,6 @@ impl Module for Media {
         ID
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     fn after(&self) -> &'static [&'static str] {
         // The unit module lays the drop-ins this one writes through. And
         // after the memory module: WirePlumber, `pipewire-pulse` and

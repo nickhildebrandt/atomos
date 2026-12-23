@@ -1492,7 +1492,10 @@ mod tests {
     /// What a build of the workspace in `at` says, taking an empty lock list
     /// as `mode` says, in `sandbox`, before it fetches anything.
     fn refused(at: &std::path::Path, mode: Mode, sandbox: &dyn Sandbox) -> Error {
-        let registry = atomos_modulekit::registry::Registry::new(Vec::new()).expect("no modules");
+        let registry = atomos_modulekit::registry::Registry::new(Vec::new(), |_| {
+            atomos_modulekit::registry::Derived::new(1, false)
+        })
+        .expect("no modules");
         let cache = Cache::none();
         let packages = atomos_oci::fetch::Fetcher::default();
         let download = |url: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {

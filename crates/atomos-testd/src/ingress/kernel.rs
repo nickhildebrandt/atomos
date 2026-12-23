@@ -120,6 +120,10 @@ impl Runs for Instance {
 ///
 /// How it is called, where `arguments` are not that; why the instance was
 /// not loaded, or the runs not told or said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(super) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
     let frame = serving::told(arguments)?;
     let mut out = std::io::stdout().lock();

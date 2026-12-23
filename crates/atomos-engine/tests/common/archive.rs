@@ -24,18 +24,12 @@ pub(crate) struct Debian;
 
 /// A registry of the one module that asks Debian.
 pub(crate) fn with_debian() -> Registry {
-    super::registry(vec![Box::new(Debian)])
+    super::registry(vec![Box::new(Debian)], &["debian"])
 }
 
 impl Module for Debian {
     fn id(&self) -> &'static str {
         "debian"
-    }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        true
     }
     fn steps(
         &self,

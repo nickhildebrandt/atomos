@@ -1021,6 +1021,10 @@ pub(crate) const SIGNED_CONFIGURATION: &str = "data/machines/signed/signed.atomo
 /// Says how large what the build made is, each file the build wrote beside
 /// its image and how many packages its record lists: how large a kiosk's
 /// image is against a desktop's, said by the tests that boot each.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn say_what_was_built(at: &Path) {
     let mut written: Vec<(String, u64)> = std::fs::read_dir(at)
         .expect("the workspace")

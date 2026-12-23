@@ -48,6 +48,10 @@ timed("lstat-theirs-x8", $calls, sub {
 open(my $out, ">", "$at/flood.said") or die; print $out "$_\n" for @said; close $out;
 "#;
 
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -63,6 +67,10 @@ fn main() -> ExitCode {
     measure()
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn measure() -> ExitCode {
     // Only by hand: a measurement is not a test, and takes a minute.
     if std::env::var_os("ATOMOS_MEASURE").is_none() {

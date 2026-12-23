@@ -8,7 +8,7 @@
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::{Error as ModuleError, Module};
-use atomos_modulekit::registry::{Cycle, Error, Registry};
+use atomos_modulekit::registry::{Cycle, Derived, Error, Registry};
 use atomos_modulekit::step::Step;
 
 /// A module that does nothing, so the order is the only thing under test.
@@ -20,12 +20,6 @@ struct Fixture {
 impl Module for Fixture {
     fn id(&self) -> &'static str {
         self.id
-    }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
     }
     fn after(&self) -> &'static [&'static str] {
         self.after
@@ -48,6 +42,7 @@ fn made(modules: &[(&'static str, &'static [&'static str])]) -> Result<Registry,
             .iter()
             .map(|&(id, after)| Box::new(Fixture { id, after }) as Box<dyn Module>)
             .collect(),
+        |_| Derived::new(1, false),
     )
 }
 
@@ -220,4 +215,46 @@ fn the_debug_rendering_says_which_modules_are_there_in_their_order() {
         format!("{registry:?}"),
         r#"Registry { modules: ["apt", "files"] }"#
     );
+}
+
+/// Verifies: REQ-CI-65. Technique: state-transition. Oracle: specification.
+/// What invalidates a module's results and whether it installs are worked
+/// out for it, never written by it: modules given out of order, then
+/// ordered, the derivation asked once by each module's name, its answer
+/// held beside that module in the registry's order.
+#[test]
+fn each_module_is_paired_with_what_the_derivation_says_of_its_name() {
+    let asked = std::cell::RefCell::new(Vec::new());
+    let registry = Registry::new(
+        vec![
+            Box::new(Fixture {
+                id: "files",
+                after: &["apt"],
+            }),
+            Box::new(Fixture {
+                id: "apt",
+                after: &[],
+            }),
+        ],
+        |id| {
+            asked.borrow_mut().push(id);
+            Derived::new(id.len() as u64, id == "apt")
+        },
+    )
+    .expect("registers");
+    let derived: Vec<(&str, Derived)> = registry
+        .derived()
+        .map(|(module, derived)| (module.id(), derived))
+        .collect();
+    assert_eq!(
+        derived,
+        [
+            ("apt", Derived::new(3, true)),
+            ("files", Derived::new(5, false))
+        ]
+    );
+    assert_eq!(registry.derived().len(), 2);
+    let mut asked = asked.into_inner();
+    asked.sort_unstable();
+    assert_eq!(asked, ["apt", "files"], "each name asked once");
 }

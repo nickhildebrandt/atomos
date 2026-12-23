@@ -247,6 +247,11 @@ const TESTS: &[(&str, Test)] = &[
     ),
 ];
 
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -1979,6 +1984,10 @@ fn replaced_while_it_runs(work: &Path) {
 /// sandbox made by [`Sandbox::new`] -- the shipped program's way, which
 /// starts the outermost part itself -- and a program run in it. Succeeds
 /// where what the program wrote came back, and says why it did not.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn built_replaced(work: &Path) -> ExitCode {
     replace_this_program();
     let ran = Sandbox::new(work.join("sandboxes")).and_then(|sandbox| {
@@ -2525,6 +2534,10 @@ fn killed_leaves_nothing(work: &Path) {
 /// The build [`killed_leaves_nothing`] kills: a sandbox in `beside` that has
 /// run once, leaving a tree of the range's ids, and runs a program that
 /// sleeps -- killed, `SIGKILL` by itself, once the program says it runs.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn killed_build(beside: &Path) -> ExitCode {
     atomos_testkit::heard::listen();
     let sandbox = sandbox_in(beside);
@@ -2559,6 +2572,11 @@ fn killed_build(beside: &Path) -> ExitCode {
 /// end: this process is the reaper of its orphans, so the warden and
 /// anything else it left running are handed here as the build ends. Says
 /// how the build ended and how many it left; succeeds where it was killed.
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn witness(beside: &Path) -> ExitCode {
     use std::os::unix::process::ExitStatusExt as _;
 

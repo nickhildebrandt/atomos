@@ -83,7 +83,11 @@ why)` holds what `reason` names off until the inhibitor is dropped (R23.15):
   while a page is modified. Their own inhibit code went, and a contract
   check (`check_kit_inhibitor`, with its breakers) fails any other call of
   GTK's inhibit, or `Inhibit` asked by name, in the kit and the crates on
-  it.
+  it. (*Amended 2026-12-23*, roadmap M0.86, decision 0259 §14: the check
+  gave way to a construction -- GTK's `inhibit` and `uninhibit` refused by
+  their resolved paths in `clippy.toml`, the kit's inhibitor alone
+  excepted; an `Inhibit` asked by name over D-Bus has no construction yet
+  and is held by review.)
 
 ### Operations: what holds off, and the question at closing (M12.39)
 

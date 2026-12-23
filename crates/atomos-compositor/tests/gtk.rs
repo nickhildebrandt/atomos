@@ -206,6 +206,10 @@ const TYPED: &str = "z\"y";
 /// The client of the typing test: a window of an entry above a button,
 /// saying `ready` once the entry has the keyboard, `typed TEXT` once the
 /// entry holds [`TYPED`], and `clicked` when the button is, then ending.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn typing_client() {
     gtk::init().expect("GTK on the compositor's display");
     let entry = gtk::Entry::builder().vexpand(true).build();
@@ -410,6 +414,10 @@ fn shadows_reference(backdrop: &str, part: &str) -> std::path::PathBuf {
 /// bar of one colour -- with a popover open below it, half over the window
 /// and half over the backdrop. No text, so that no font draws a pixel the
 /// test compares. Says `ready` once the popover has painted.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn scene_client(backdrop: &str) {
     adw::init().expect("libadwaita on the compositor's display");
     let behind = if backdrop == "dark" {
@@ -949,6 +957,10 @@ const COMPOSING_KEYS: [&[u32]; 14] = [
 /// A client of an entry that says `ready` once the entry has the keyboard
 /// and `text TEXT` at each change of its text, and ends once it holds
 /// `wanted`.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn entry_client(wanted: &'static str) {
     gtk::init().expect("GTK on the compositor's display");
     let entry = gtk::Entry::builder().vexpand(true).build();
@@ -1075,6 +1087,10 @@ fn umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboa
 /// says `ready` once the entry has the keyboard; once the entry holds
 /// [`JAPANESE`], `composed`, and gives the password entry the focus; once
 /// that has it, `secret ready`; and once it holds `pw`, `secret pw`.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn withholding_client() {
     gtk::init().expect("GTK on the compositor's display");
     let entry = gtk::Entry::builder().vexpand(true).build();

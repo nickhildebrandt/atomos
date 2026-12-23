@@ -7,6 +7,11 @@
 //! with a key the authority did not certify refused; and a revoked key
 //! refused -- each as the machine's own claims say it too.
 
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
 
 use atomos_testkit::qemu::workspace;

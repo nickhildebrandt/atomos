@@ -326,6 +326,10 @@ pub(super) fn opened(port: &Path) -> Result<Option<std::fs::File>, String> {
 /// # Errors
 ///
 /// The socket cannot be made.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(super) fn kept<P: Read + Write + AsFd + Send + 'static>(
     port: P,
     socket: &Path,
@@ -442,6 +446,10 @@ pub(crate) fn serve_time(arguments: &[String]) -> ExitCode {
 /// [`serve_time`] on the `ports` of time requests and key exchanges, the
 /// requests handed on to `servers` once `now` set the world's clock: until
 /// every thread of its ended, a failure where one panicked.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn serving(
     arguments: &[String],
     ports: (u16, u16),
@@ -521,6 +529,10 @@ fn handing_on(
 /// not answered in [`SERVED_WITHIN`] left, as a time server's client leaves
 /// one lost. One the world's clock could not be set for is left too, and
 /// said why: answered, it would carry a time no world keeps.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn timed(requests: &UdpSocket, to: SocketAddr, now: fn() -> Result<u128, String>) {
     let mut request = [0_u8; 1_500];
     while let Ok((length, client)) = requests.recv_from(&mut request) {

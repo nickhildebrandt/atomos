@@ -34,10 +34,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 /// The pipeline of the tests' repositories: each stage says what it was
 /// handed, then does what the test asked of it by its environment.
 const LEGACY: &str = r#"#!/bin/bash
-if [ "$1" = --sweep ]; then
-    [ -n "$ATOMOS_FIXTURE_SWEEP_SLEEP" ] && : > "$ATOMOS_FIXTURE_SWEEP_SLEEP" && exec sleep 600
-    echo "swept the build directories"; exit 0
-fi
+# SPDX-License-Identifier: Apache-2.0
 if [ -z "$ATOMOS_CI_DRIVER" ]; then echo "legacy: run through cargo xtask ci" >&2; exit 3; fi
 stage=$1; shift
 echo "== $stage$([ $# -gt 0 ] && printf ' %s' "$@") tier=$ATOMOS_CI_TIER kept=$ATOMOS_CI_KEPT strict=$ATOMOS_CI_STRICT revision=${ATOMOS_FIXTURE_REVISION:-none}"
@@ -86,24 +83,6 @@ exit 0
 const DECISIONS: &str = "# Decisions\n\n## Shape\n\n**Status:** proposed | accepted | amended | \
                          superseded in part | superseded | absorbed | withdrawn\n\n## Index\n";
 
-/// The build directories' holder: `HELD` once it holds them, and held
-/// while the driver lives.
-const SWEEP: &str = r#"import os, sys, time
-if sys.argv[1] != "hold":
-    sys.exit(3)
-if os.environ.get("ATOMOS_FIXTURE_SILENT"):
-    sys.exit(1)
-if os.environ.get("ATOMOS_FIXTURE_UNHELD"):
-    print("the lock is someone else's", flush=True)
-    sys.exit(1)
-if os.environ.get("ATOMOS_FIXTURE_HOLD_SLEEP"):
-    open(os.environ["ATOMOS_FIXTURE_HOLD_SLEEP"], "w").close()
-    time.sleep(600)
-print("HELD", flush=True)
-while os.path.exists("/proc/" + sys.argv[3]):
-    time.sleep(0.05)
-"#;
-
 /// The revision a run builds, stated as two variables.
 const REVISION: &str = r#"import os, sys
 if os.environ.get("ATOMOS_FIXTURE_NO_REVISION"):
@@ -117,6 +96,15 @@ print("ATOMOS_FIXTURE_DIRTY=0")
 /// every list of `ci/` is (CONTRIBUTING §10, C-LISTS-1).
 const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
                      device\t/dev/null\t-\tall\tthe tests' one need\n";
+
+/// The processor's level for Rust and for C, as §5's rule asks it of
+/// `.cargo/config.toml`.
+const PROCESSOR: &str = "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
+                         [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n";
+
+/// The stable release the fixture's toolchain snapshot says is current, and
+/// the pin of a repository the contract stage passes.
+const PINNED: &str = "1.99.0";
 
 /// What makes a fixture's repository one stage 1 passes, beside its own
 /// files: each file and its text.
@@ -133,7 +121,7 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "crates/atomos-xtask/src/main.rs",
-        "//! The tasks.\n\n#![forbid(unsafe_code)]\n\nfn main() {}\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The tasks.\n\n#![forbid(unsafe_code)]\n\nfn main() {}\n",
     ),
     (
         "rust-toolchain.toml",
@@ -155,6 +143,7 @@ const CONFORMANT: &[(&str, &str)] = &[
         "# 0069 -- A Debian package for Debian 13\n\n**Date:** 2026-12-13 \u{b7} **Status:** \
          accepted\n\n## Context\n",
     ),
+    (".cargo/config.toml", PROCESSOR),
     (
         "ci/gtk-macros.tsv",
         "# The gtk-rs macros atomos code may use.\n# kind: data\n# columns:\tname\twhy\n",
@@ -185,21 +174,30 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "crates/atomos-config/src/schema/users.rs",
-        "//! The users' block.\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The users' block.\n",
     ),
     (
         "crates/atomos-config/src/coherence/users.rs",
-        "//! The users' block's coherence.\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The users' block's coherence.\n",
     ),
     // The programs that write the journal on their standard error
     // (\u{a7}5d rule 27), the unit module's baseline and its page, and the
     // unit writers it excepts (\u{a7}12).
-    ("crates/atomos-dyndns/src/say.rs", "//! Saying.\n"),
-    ("crates/atomos-keyring/src/say.rs", "//! Saying.\n"),
-    ("crates/atomos-login/src/say.rs", "//! Saying.\n"),
+    (
+        "crates/atomos-dyndns/src/say.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! Saying.\n",
+    ),
+    (
+        "crates/atomos-keyring/src/say.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! Saying.\n",
+    ),
+    (
+        "crates/atomos-login/src/say.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! Saying.\n",
+    ),
     (
         "crates/atomos-modules/src/systemd/mod.rs",
-        "//! The units.\n\nconst BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The units.\n\nconst BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n",
     ),
     (
         "docs/modules/systemd-unit.md",
@@ -208,11 +206,11 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "crates/atomos-config/src/expectations/mod.rs",
-        "//! The expectations.\n\nconst UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The expectations.\n\nconst UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n",
     ),
     (
         "crates/atomos-engine/src/deliver.rs",
-        "//! The delivery.\n\nconst UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The delivery.\n\nconst UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n",
     ),
     // The owner table of no rows, and the entries it generates (\u{a7}7a rule 17).
     (
@@ -245,7 +243,7 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "crates/atomos-wayland-protocols/src/generated/mod.rs",
-        "//! Generated.\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! Generated.\n",
     ),
     (
         "ci/secrets-allowed.tsv",
@@ -256,7 +254,7 @@ const CONFORMANT: &[(&str, &str)] = &[
     // The documents the docs rules read, each in its form.
     (
         "crates/atomos-config/src/warnings.rs",
-        "//! The warnings.\n\nentries! {\n    A = \"a\", S, H, C, None, \"t\";\n}\n\nfn f() {\n    A;\n}\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The warnings.\n\nentries! {\n    A = \"a\", S, H, C, None, \"t\";\n}\n\nfn f() {\n    A;\n}\n",
     ),
     ("docs/warnings/README.md", "- [a](a.md)\n"),
     ("docs/warnings/a.md", "# a\n"),
@@ -284,11 +282,27 @@ const CONFORMANT: &[(&str, &str)] = &[
     ("docs/database/review.md", "Holds DDS-001 and DAS-001.\n"),
     (
         "crates/atomos-modules/src/lib.rs",
-        "//! The modules.\n\n#![forbid(unsafe_code)]\n\npub mod ssh;\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The modules.\n\n#![forbid(unsafe_code)]\n\npub mod ssh;\n",
     ),
     (
         "crates/atomos-modules/src/ssh.rs",
-        "//! The module.\n\n/// Its id.\npub const ID: &str = \"ssh\";\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The module.\n\n/// Its id.\npub const ID: &str = \"ssh\";\n",
+    ),
+    (
+        "crates/atomos-modules/tests/contract.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The contract.\n",
+    ),
+    // The manual's one directory, which the kit's Help and a desktop
+    // session both name.
+    (
+        "crates/atomos-desktop-kit/src/help.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! Help.\n\n\
+         /// The manual's directory.\npub const DIRECTORY: &str = \"/usr/share/doc/atomos/html\";\n",
+    ),
+    (
+        "crates/atomos-config/src/schema/desktop.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The desktop.\n\n\
+         /// Where the manual is laid.\npub const MANUAL: &str = \"/usr/share/doc/atomos/html\";\n",
     ),
     (
         "docs/modules/README.md",
@@ -315,7 +329,8 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "crates/atomos-modules/tests/golden.rs",
-        "#[test]\nfn each_module_writes_its_cases() {\n    let _ = \"ssh\";\n}\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n#[test]\nfn each_module_writes_its_cases() {\n    \
+         let _ = \"ssh\";\n}\n",
     ),
     ("crates/atomos-modules/tests/golden/ssh/a.txt", "x\n"),
     (
@@ -323,6 +338,7 @@ const CONFORMANT: &[(&str, &str)] = &[
         concat!(
             "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
             "| atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-desktop-kit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-engine | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
@@ -348,7 +364,6 @@ impl Fixture {
         let fixture = Self { directory };
         for (path, text) in [
             ("ci/legacy.sh", LEGACY),
-            ("ci/build-sweep.py", SWEEP),
             ("ci/revision.py", REVISION),
             ("ci/tools.tsv", tools),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
@@ -368,7 +383,40 @@ impl Fixture {
         }
         fixture.git(&["init", "-q"]);
         fixture.git(&["add", "."]);
+        // A current toolchain snapshot of the fixture's own, which says the
+        // stable release is the one `audited` pins.
+        let said = Run::new("date")
+            .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
+            .output()
+            .expect("date ran");
+        let snapshot = fixture.rustup().join("atomos-toolchain-snapshot");
+        std::fs::create_dir_all(&snapshot).expect("made");
+        std::fs::write(snapshot.join(atomos_ci::snapshot::STAMP), &said.stdout).expect("stamped");
+        std::fs::write(
+            snapshot.join(atomos_ci::snapshot::STABLE),
+            format!("{PINNED}\n"),
+        )
+        .expect("written");
         fixture
+    }
+
+    /// The fixture's own `RUSTUP_HOME`, which holds its toolchain snapshot
+    /// alone: a run of the driver here never reads the machine's.
+    fn rustup(&self) -> PathBuf {
+        self.directory.path().join("rustup")
+    }
+
+    /// The environment that points the driver at the fixture's toolchain
+    /// snapshot. The snapshot's place is `RUSTUP_HOME`'s, so the fixture's
+    /// home is named; and a home with no toolchain leaves rustup's proxy
+    /// nothing to run, so the compiler Cargo asks of the target is named
+    /// too -- the one beside the cargo that runs the tests.
+    fn toolchain(&self) -> [(&'static str, PathBuf); 2] {
+        let rustc = std::env::var_os("CARGO").map_or_else(
+            || PathBuf::from("rustc"),
+            |cargo| PathBuf::from(cargo).with_file_name("rustc"),
+        );
+        [("RUSTUP_HOME", self.rustup()), ("RUSTC", rustc)]
     }
 
     /// The repository.
@@ -436,6 +484,25 @@ impl Fixture {
         )
     }
 
+    /// The repository made one the contract stage's jobs of the driver's
+    /// own beside the stage's script pass: the tree stage 1 passes and a
+    /// workspace Cargo resolves joined to it, the cryptography audit's
+    /// tables, and the pin the fixture's toolchain snapshot says is
+    /// current, staged.
+    fn audited(&self) {
+        // The tree stage 1 passes, which the workspace's crates join: its
+        // table of test kinds and its records' index gain their rows.
+        for (path, text) in CONFORMANT {
+            self.write(path, text);
+        }
+        deps_fixture::audited(&self.root());
+        self.write(
+            "rust-toolchain.toml",
+            &format!("[toolchain]\nchannel = \"{PINNED}\"\n"),
+        );
+        self.git(&["add", "."]);
+    }
+
     /// The driver run in the repository with `arguments` and `environment`.
     fn xtask(&self, arguments: &[&str], environment: &[(&str, &str)]) -> Said {
         let mut run = self.command(arguments).current_dir(self.root());
@@ -445,10 +512,17 @@ impl Fixture {
         Said::from(run.output().expect("the driver ran"))
     }
 
-    /// The driver's command, told where to keep what it keeps.
+    /// The driver's command, told where to keep what it keeps, and given no
+    /// base to compare with unless a test names one: the base of the test's
+    /// own run, a commit of the gate's tree, is not in the fixture's
+    /// repository.
     fn command(&self, arguments: &[&str]) -> Run {
+        let [(home, rustup), (compiler, rustc)] = self.toolchain();
         Run::new(PROGRAM)
             .args(arguments)
+            .env_remove(atomos_ci::repository::BASE)
+            .env(home, rustup)
+            .env(compiler, rustc)
             .env("ATOMOS_CI_HISTORY", self.history())
             .env("CARGO_TARGET_DIR", self.directory.path().join("target"))
             .env("ATOMOS_CI_CORES", "4")
@@ -525,12 +599,12 @@ fn a_job_reaches_no_bus_of_the_machine_or_the_person() {
 #[test]
 fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     let fixture = Fixture::new(TOOLS);
+    fixture.audited();
     let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     let all = said.all();
     assert!(all.contains("every job ran and passed"), "{all}");
-    // The holder of the build directories is ended with the run, not left
-    // to the reaper.
+    // Nothing the driver started is left to the reaper.
     assert!(!said.errors.contains("process(es)"), "{said:?}");
     assert!(
         all.contains("== clippy tier=commit kept=feature strict=0 revision=0123abc"),
@@ -555,11 +629,13 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "events.jsonl",
         "clippy-legacy.log",
         "contract-legacy.log",
+        "contract-cryptography.log",
+        "contract-toolchain.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 4, "{events}");
+    assert_eq!(events.lines().count(), 8, "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
 }
 
@@ -642,6 +718,7 @@ fn a_run_s_times_name_the_commit_it_ran_on() {
 #[test]
 fn a_stage_of_stage_2_named_alone_is_kept_under_stage_2() {
     let fixture = Fixture::new(TOOLS);
+    fixture.audited();
     let said = fixture.xtask(&["ci", "contract"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
@@ -655,6 +732,7 @@ fn a_stage_of_stage_2_named_alone_is_kept_under_stage_2() {
 fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time() {
     let fixture = Fixture::new(TOOLS);
     let conformant = fixture.conformant();
+    std::fs::create_dir_all(fixture.root().join("target")).expect("made");
     // The deps stage's jobs judge a workspace: one each passes.
     deps_fixture::workspace(&fixture.root());
     fixture.git(&["add", "."]);
@@ -673,7 +751,10 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     let all = said.all();
-    assert!(all.contains("swept the build directories"), "{all}");
+    assert!(
+        all.contains("target: 0.0 GB, after removing 0.0 GB"),
+        "{all}"
+    );
     for job in [
         "commit/messages",
         "format/rustfmt",
@@ -812,6 +893,7 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
 #[test]
 fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
     let fixture = Fixture::new(TOOLS);
+    fixture.audited();
     let skipping = [("ATOMOS_FIXTURE_SKIP", "contract")];
     let said = fixture.xtask(&["ci", "clippy", "contract"], &skipping);
     assert_eq!(said.code, Some(2), "{said:?}");
@@ -832,6 +914,7 @@ fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
 #[test]
 fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
     let fixture = Fixture::new(TOOLS);
+    fixture.audited();
     let said = fixture.xtask(
         &["ci", "clippy", "contract"],
         &[("ATOMOS_FIXTURE_FAIL", "clippy")],
@@ -1001,15 +1084,7 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
 #[test]
 fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     let fixture = Fixture::new(TOOLS);
-    let cases: [(&[(&str, &str)], &str); 6] = [
-        (
-            &[("ATOMOS_FIXTURE_SILENT", "1")],
-            "could not be held for the run: no answer from ci/build-sweep.py hold",
-        ),
-        (
-            &[("ATOMOS_FIXTURE_UNHELD", "1")],
-            "could not be held for the run: the lock is someone else's",
-        ),
+    let cases: [(&[(&str, &str)], &str); 4] = [
         (
             &[("ATOMOS_FIXTURE_NO_REVISION", "1")],
             "could not be stated (decision 0068): no commit to state",
@@ -1060,6 +1135,20 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     );
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("Not a directory"), "{said:?}");
+    // A run lock that is no file: the build directories cannot be held
+    // against a sweep (REQ-CI-36).
+    let lock = fixture.root().join("target/.atomos-run-lock");
+    std::fs::remove_file(&lock).expect("a run made it");
+    std::fs::create_dir(&lock).expect("made");
+    let said = fixture.xtask(&["ci", "clippy"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors.contains(
+            "the build directories could not be held for the run: target/.atomos-run-lock could not be opened and locked: "
+        ),
+        "{said:?}"
+    );
+    std::fs::remove_dir(&lock).expect("removed");
     // A list of tools out of its form.
     fixture.write("ci/tools.tsv", "package\tgit\n");
     let said = fixture.xtask(&["ci", "clippy"], &[]);
@@ -1377,11 +1466,14 @@ fn sleeping(
     reaper: Reaper,
     said: &std::path::Path,
 ) -> (std::process::Child, [String; 2]) {
+    fixture.audited();
     let pids = fixture.directory.path().join("pids");
     let mut command = atomos_testkit::run::command(PROGRAM);
     command
         .args(["ci", "clippy", "contract"])
         .current_dir(fixture.root())
+        .env_remove(atomos_ci::repository::BASE)
+        .envs(fixture.toolchain())
         .env("ATOMOS_CI_HISTORY", fixture.history())
         .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
         .env("ATOMOS_CI_CORES", "4")
@@ -1404,6 +1496,23 @@ fn sleeping(
     }
     let driver = command.spawn().expect("the driver started");
     until("the stage sleeps", || pids.is_file());
+    // The stage's jobs of the driver's own beside it ended, each log
+    // written whole as its job ends: a stage is kept only once each of its
+    // jobs ended, and one asked to end is not.
+    let runs = fixture.directory.path().join("target/ci");
+    until("the driver's own jobs ended", || {
+        std::fs::read_dir(&runs)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|run| {
+                ["contract-cryptography.log", "contract-toolchain.log"]
+                    .iter()
+                    .all(|log| {
+                        std::fs::metadata(run.path().join(log)).is_ok_and(|log| log.len() > 0)
+                    })
+            })
+    });
     let read = std::fs::read_to_string(&pids).expect("read");
     let [stage, child]: [String; 2] = read
         .split_whitespace()
@@ -1474,8 +1583,7 @@ fn a_driver_killed_outright_leaves_no_job_behind() {
             until("the stage's group is gone", || !alive(pid));
         }
         let errors = std::fs::read_to_string(said.with_extension("errors")).expect("read");
-        // The stage's shell at least, and the holder of the build
-        // directories where it had not seen the driver end yet.
+        // The stage's shell at least.
         assert!(
             errors.contains("the driver was ended by signal 9; ")
                 && errors.contains(" process(es) it left were ended")
@@ -1579,14 +1687,37 @@ fn a_job_ended_by_a_signal_the_driver_did_not_send_fails_the_run() {
     }
 }
 
+/// Verifies: REQ-CI-36. Technique: state-transition. Oracle: specification.
+/// A signal while the sweep waits for a build's lock, or while the run waits
+/// for a sweep's hold of the run lock, ends the run at once.
 #[test]
 fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
-    for (stages, variable) in [
-        (&[][..], "ATOMOS_FIXTURE_SWEEP_SLEEP"),
-        (&["clippy"][..], "ATOMOS_FIXTURE_HOLD_SLEEP"),
+    for (stages, held) in [
+        (&[][..], "target/debug/.cargo-lock"),
+        (&["clippy"][..], "target/.atomos-run-lock"),
     ] {
         let fixture = Fixture::new(TOOLS);
-        let marker = fixture.directory.path().join("waiting");
+        // A build holds the profile directory, a sweep the run lock: each
+        // by flock(1), until the test ends it.
+        let lock = fixture.root().join(held);
+        std::fs::create_dir_all(lock.parent().expect("a directory")).expect("made");
+        std::fs::write(&lock, "").expect("written");
+        let mut holder = atomos_testkit::run::command("flock")
+            .arg("--exclusive")
+            .arg(&lock)
+            .args(["sleep", "600"])
+            .stdin(std::process::Stdio::null())
+            .spawn()
+            .expect("the holder started");
+        until("the lock is held", || {
+            std::fs::read_to_string("/proc/locks").is_ok_and(|locks| {
+                let inode =
+                    std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&lock).expect("there"));
+                locks
+                    .lines()
+                    .any(|line| line.contains(&format!(":{inode} ")))
+            })
+        });
         let mut command = atomos_testkit::run::command(PROGRAM);
         command
             .arg("ci")
@@ -1595,27 +1726,32 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
             .env("ATOMOS_CI_HISTORY", fixture.history())
             .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
             .env("ATOMOS_CI_CORES", "4")
-            .env(variable, &marker)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped());
         let mut reaper = command.spawn().expect("the driver started");
-        until("the sweep or the hold waits", || marker.is_file());
+        // The history is made before the sweep and the hold, which then
+        // wait on the lock held.
+        until("the run has begun", || fixture.history().is_dir());
+        std::thread::sleep(Duration::from_millis(300));
         let asked = Instant::now();
         send("-TERM", &reaper.id().to_string());
         let errors = reaper.stderr.take().expect("its errors");
         let status = status_of(reaper);
-        assert_eq!(status.code(), Some(128 + 15), "{variable}");
-        // At once: within the grace the program of the driver's own is
-        // given, not after the ten minutes it would have slept.
+        let _ = holder.kill();
+        let _ = holder.wait();
+        assert_eq!(status.code(), Some(128 + 15), "{held}");
+        // At once: within the grace a program of the driver's own is given,
+        // not after the minute a sweep waits for a build, nor the twelve a
+        // run waits for a sweep.
         assert!(
             asked.elapsed() < atomos_ci::process::GRACE,
-            "{variable}: {:?}",
+            "{held}: {:?}",
             asked.elapsed()
         );
         let mut said = String::new();
         std::io::Read::read_to_string(&mut { errors }, &mut said).expect("read");
-        assert!(said.contains("signal 15"), "{variable}: {said}");
+        assert!(said.contains("signal 15"), "{held}: {said}");
     }
 }
 

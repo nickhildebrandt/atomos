@@ -370,23 +370,14 @@ impl Snapshots {
     }
 
     /// What the stages of the shell script are told of them: the
-    /// advisories' copy where it is current (`ATOMOS_CI_ADVISORY_DB`), and
-    /// the stable release where its snapshot is (`ATOMOS_CI_STABLE`), or
-    /// why not (`ATOMOS_CI_STABLE_REFUSED`).
+    /// advisories' copy where it is current (`ATOMOS_CI_ADVISORY_DB`). The
+    /// toolchain's is the driver's own job's alone ([`crate::toolchain`]).
     #[must_use]
     pub fn environment(&self) -> Vec<(String, String)> {
-        let mut told = Vec::new();
-        if let Ok(current) = &self.advisories {
-            told.push(("ATOMOS_CI_ADVISORY_DB".to_owned(), current.held.clone()));
-        }
-        match &self.toolchain {
-            Ok(current) => told.push(("ATOMOS_CI_STABLE".to_owned(), current.held.clone())),
-            Err(refused) => told.push((
-                "ATOMOS_CI_STABLE_REFUSED".to_owned(),
-                atomos_error::said(refused),
-            )),
-        }
-        told
+        self.advisories
+            .iter()
+            .map(|current| ("ATOMOS_CI_ADVISORY_DB".to_owned(), current.held.clone()))
+            .collect()
     }
 }
 
@@ -898,14 +889,15 @@ mod tests {
         };
         let none = super::Snapshots::found(&places, now());
         assert!(none.advisories.is_err());
-        let told = none.environment();
-        assert_eq!(told.len(), 1);
-        assert_eq!(told[0].0, "ATOMOS_CI_STABLE_REFUSED");
+        assert_eq!(none.environment(), Vec::<(String, String)>::new());
         assert!(
-            told[0].1.ends_with(
-                ": the toolchain snapshot holds 0 versions of the stable release, not one"
-            ),
-            "{told:?}"
+            none.toolchain
+                .as_ref()
+                .map_err(|refused| atomos_error::said(refused))
+                .expect_err("not current")
+                .ends_with(
+                    ": the toolchain snapshot holds 0 versions of the stable release, not one"
+                ),
         );
         let advisories = home.join(".cargo/advisory-dbs");
         std::fs::create_dir_all(advisories.join("advisory-db-1/crates")).expect("made");
@@ -913,16 +905,17 @@ mod tests {
         let toolchain = home.join(".rustup/atomos-toolchain-snapshot");
         written(&toolchain.join(STAMP), "2026-12-21T11:00:00Z");
         written(&toolchain.join(STABLE), "1.99.0");
-        let told = super::Snapshots::found(&places, now()).environment();
+        let found = super::Snapshots::found(&places, now());
         assert_eq!(
-            told,
-            [
-                (
-                    "ATOMOS_CI_ADVISORY_DB".to_owned(),
-                    advisories.join("advisory-db-1").display().to_string()
-                ),
-                ("ATOMOS_CI_STABLE".to_owned(), "1.99.0".to_owned())
-            ]
+            found.environment(),
+            [(
+                "ATOMOS_CI_ADVISORY_DB".to_owned(),
+                advisories.join("advisory-db-1").display().to_string()
+            )]
+        );
+        assert_eq!(
+            found.toolchain.map(|current| current.held),
+            Ok("1.99.0".to_owned())
         );
         assert_eq!(Kind::Advisories.judged_by(), crate::model::Stage::Deps);
         assert_eq!(Kind::Toolchain.judged_by(), crate::model::Stage::Contract);

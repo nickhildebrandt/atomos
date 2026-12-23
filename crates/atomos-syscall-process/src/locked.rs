@@ -18,7 +18,40 @@
 //! atomos-syscall (decision 0200) -- beside the process calls, though these
 //! are the standard library's.
 
-use std::fs::{File, TryLockError};
+use std::fs::{File, OpenOptions, TryLockError};
+use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::Path;
+
+/// The file at `path` opened to read and write, to be locked, never through
+/// a symbolic link: `O_NOFOLLOW`, so that a link put at `path` -- before
+/// the open, or between a look at the path and the open -- is refused by
+/// the open itself, and no file is made where it points. Made where `make`
+/// and nothing is there; opened as it is where another made it first.
+///
+/// # Errors
+///
+/// `InvalidInput` where `path` is a symbolic link; what the kernel said
+/// where it could not be opened otherwise.
+pub fn opened(path: &Path, make: bool) -> Result<File, std::io::Error> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(make)
+        .truncate(false)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+        .map_err(|error| {
+            // `open(2)`: ELOOP where O_NOFOLLOW meets a link at the end.
+            if error.raw_os_error() == Some(libc::ELOOP) {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("{} is a symbolic link, never followed", path.display()),
+                )
+            } else {
+                error
+            }
+        })
+}
 
 /// The open file of a lock taken, let go the moment this is dropped (the
 /// module's words).
@@ -130,7 +163,43 @@ impl Drop for Locked {
 mod tests {
     use std::fs::{File, TryLockError};
 
-    use super::{Locked, Untaken};
+    use super::{Locked, Untaken, opened};
+
+    /// A link at the path is refused by the open, whether it points at a
+    /// file or at nothing, and nothing is made where it points; a file that
+    /// is not there is made only when asked, and opened as it is after.
+    #[test]
+    fn a_file_is_opened_to_be_locked_and_never_through_a_link() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let target = directory.path().join("target");
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink(&target, &link).expect("linked");
+        assert_eq!(
+            opened(&link, true).map(drop).map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::InvalidInput)
+        );
+        let why = opened(&link, true).expect_err("a link").to_string();
+        assert!(
+            why.ends_with("link is a symbolic link, never followed"),
+            "{why}"
+        );
+        assert!(!target.exists(), "nothing made where the link points");
+        std::fs::write(&target, "").expect("written");
+        assert_eq!(
+            opened(&link, false).map(drop).map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::InvalidInput)
+        );
+        let missing = directory.path().join("missing");
+        assert_eq!(
+            opened(&missing, false)
+                .map(drop)
+                .map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::NotFound)
+        );
+        opened(&missing, true).expect("made");
+        opened(&missing, false).expect("opened as it is");
+        Locked::try_exclusive(opened(&missing, true).expect("opened")).expect("locked");
+    }
 
     #[test]
     fn a_lock_is_let_go_the_moment_it_is_dropped_whatever_process_carries_its_descriptor() {

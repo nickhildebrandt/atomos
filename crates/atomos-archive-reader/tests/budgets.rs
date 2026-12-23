@@ -389,6 +389,10 @@ impl Measuring {
     /// What of `work` went beyond the share, on each of `compressions`:
     /// the median speed of `runs` paired runs of `counted`
     /// ([`Measuring::paired`]).
+    #[expect(
+        clippy::print_stderr,
+        reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+    )]
     fn beyond(
         &self,
         work: &str,

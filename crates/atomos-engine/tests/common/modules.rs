@@ -20,12 +20,6 @@ impl Module for Reads {
     fn id(&self) -> &'static str {
         "reads"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![self.0.iter().cloned().fold(
             Step::new(
@@ -42,22 +36,15 @@ impl Module for Reads {
 }
 
 /// A module that writes one file, `/etc/<id>` holding its id, after the
-/// modules named, and says whether it installs packages.
+/// modules named.
 pub(crate) struct Writes {
     pub(crate) id: &'static str,
     pub(crate) after: &'static [&'static str],
-    pub(crate) installs: bool,
 }
 
 impl Module for Writes {
     fn id(&self) -> &'static str {
         self.id
-    }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        self.installs
     }
     fn after(&self) -> &'static [&'static str] {
         self.after

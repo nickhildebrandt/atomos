@@ -382,6 +382,10 @@ pub(super) fn taken_away_here(path: &Path) -> Result<(), Error> {
 /// [`Error`], which the helper turns into an exit status and a message:
 /// where the namespace could not be had, the build did not give it its ids,
 /// or `warded` could not be taken away.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the warden's word to the build that started it, on the standard output that build reads: a channel between the two (CONTRIBUTING.md §6b)"
+)]
 pub(super) fn ward(warded: &Path) -> Result<(), Error> {
     // First, so that a stop of the group from here on finds it noting the
     // signal: it outlives the build by as long as the removal takes.

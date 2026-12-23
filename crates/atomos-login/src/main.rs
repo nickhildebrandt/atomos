@@ -124,6 +124,10 @@ fn asked(arguments: &[String]) -> Result<Asked, Error> {
 /// `verify`: the password on standard input judged for `PAM_USER` by the
 /// daemon on `socket`, what it says written to standard output; the exit
 /// code its verdict's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the login helper answers PAM's caller on its standard output, never a person (CONTRIBUTING.md §6b)"
+)]
 fn verified(socket: &std::path::Path) -> ExitCode {
     // One byte more than is ever a password, read into a buffer made once
     // at that bound: never moved, so no copy of the password is left behind.
@@ -236,6 +240,10 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     Ok(())
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&arguments) {

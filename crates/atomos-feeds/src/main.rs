@@ -7,6 +7,14 @@
 
 #![forbid(unsafe_code)]
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a daemon inside an image says its journal lines on standard error, which its unit reads, never a person (CONTRIBUTING.md §6b)"
+)]
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() -> std::process::ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();

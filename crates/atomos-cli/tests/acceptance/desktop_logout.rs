@@ -221,6 +221,10 @@ const UNSERVED: &str = "the camera is shown once the system has a camera portal:
 /// that the session bus has no Camera portal, naming the portal's bus
 /// name: waited for on the console, where the journal forwards it, and its
 /// priority read from the journal by root.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path, logins: usize) {
     let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
         plain(said).matches(UNSERVED).count() >= logins
@@ -262,6 +266,10 @@ fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path, log
 /// for the compositor's socket, and in two of six runs of 2026-12-22 it
 /// saw the socket only 4.3 and 5.5 s late, at the next file made in `/run`
 /// (reported as a finding of block desktopteardown, not judged here).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_apps_followed_the_compositor(port: u16, root: &Path, cursor: &str) {
     let said = journal(port, root, cursor, "");
     // The journal after the logout's cursor holds the second login's alone.
@@ -294,6 +302,10 @@ struct Logout {
 /// raised for it -- it says how a unit's process exited at its debug level
 /// alone -- and put back once she is logged in again: the unit's next run,
 /// its session in front, and its compositor serving on the screen.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) -> Logout {
     let first = in_front(port, root).unwrap_or_else(|| {
         panic!(
@@ -411,6 +423,10 @@ impl Readout {
     /// the service managers' debug level, kept in `at` as
     /// `logout-journal.txt`, and every second in which the machine said
     /// nothing printed.
+    #[expect(
+        clippy::print_stdout,
+        reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+    )]
     fn read(port: u16, root: &Path, logout: &Logout, at: &Path) -> Self {
         let Logout { first, cursor, .. } = logout;
         let whole = journal(port, root, cursor, "");
@@ -471,6 +487,10 @@ impl Readout {
 /// graphical session -- every app stopped by its manager -- waited for the
 /// apps to leave, and exited with status 0, every step of its end said
 /// ([`ENDING_STEPS`]); then [`it_left_nothing`].
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
     let Readout {
         unit,

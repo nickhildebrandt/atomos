@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What Cargo resolved: `cargo metadata --format-version 1`, read into the
-//! fields the `deps` stage holds -- each package's name, version, source,
-//! manifest and licence, the workspace's members, and the resolved graph's
-//! edges and features.
+//! fields the `deps` stage and the `contract` stage's cryptography audit
+//! hold -- each package's name, version, source, manifest, licence,
+//! categories, `links`, declared dependencies and features, the
+//! workspace's members, and the resolved graph's edges, each with the name
+//! the dependent calls it by and the kinds it is declared under, and
+//! features.
 //!
 //! A graph is asked of Cargo with every feature on, from the lock and
 //! offline (`--all-features --locked --offline`): what any build of the
@@ -11,6 +14,7 @@
 //! that an edge counts whatever section, target or feature declares it and
 //! through whatever crate it is reached.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -38,6 +42,32 @@ pub struct Package {
     /// Its licence, an SPDX expression, where its manifest says one.
     #[serde(default)]
     pub license: Option<String>,
+    /// The crates.io categories its manifest gives.
+    #[serde(default)]
+    pub categories: Vec<String>,
+    /// The native library it links, where its manifest says `links`.
+    #[serde(default)]
+    pub links: Option<String>,
+    /// Its dependencies as its manifest declares them, of every kind and
+    /// target.
+    #[serde(default)]
+    pub dependencies: Vec<Declaration>,
+    /// Its features, each with what it turns on.
+    #[serde(default)]
+    pub features: BTreeMap<String, Vec<String>>,
+}
+
+/// A dependency as a package's manifest declares it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Declaration {
+    /// The package depended on, by its name.
+    pub name: String,
+    /// The name the manifest gives it, where it renames it.
+    #[serde(default)]
+    pub rename: Option<String>,
+    /// The features the declaration turns on.
+    #[serde(default)]
+    pub features: Vec<String>,
 }
 
 /// A dependency of a node of the resolved graph.
@@ -45,6 +75,19 @@ pub struct Package {
 pub struct Edge {
     /// The ID of the package depended on.
     pub pkg: String,
+    /// The name the dependent's code calls it by.
+    pub name: String,
+    /// Each kind it is declared under: Cargo says one at least, and an
+    /// answer that says none is no graph the stage reads.
+    pub dep_kinds: Vec<Declared>,
+}
+
+/// One kind an edge is declared under.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Declared {
+    /// `dev` or `build`; none for `[dependencies]`.
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 
 /// A package of the resolved graph, with its edges and its features.
@@ -181,14 +224,20 @@ mod tests {
         let said = br#"{
             "packages": [
                 {"id": "a 1", "name": "a", "version": "1.0.0", "source": null,
-                 "manifest_path": "/r/a/Cargo.toml", "license": "Apache-2.0", "edition": "2024"},
+                 "manifest_path": "/r/a/Cargo.toml", "license": "Apache-2.0", "edition": "2024",
+                 "categories": ["cryptography"], "links": "a",
+                 "dependencies": [{"name": "b", "rename": "c", "features": ["f"], "kind": null},
+                                  {"name": "d"}],
+                 "features": {"g": ["c?/f"]}},
                 {"id": "b 2", "name": "b", "version": "2.0.0",
                  "source": "registry+https://github.com/rust-lang/crates.io-index",
                  "manifest_path": "/h/b/Cargo.toml", "license": null}
             ],
             "workspace_members": ["a 1"],
             "resolve": {"nodes": [
-                {"id": "a 1", "deps": [{"pkg": "b 2", "name": "b"}], "features": ["x"]},
+                {"id": "a 1", "deps": [{"pkg": "b 2", "name": "b",
+                 "dep_kinds": [{"kind": null, "target": null}, {"kind": "build"}]}],
+                 "features": ["x"]},
                 {"id": "b 2"}
             ], "root": null},
             "version": 1
@@ -206,10 +255,42 @@ mod tests {
         );
         assert!(metadata.package("c").is_none());
         assert_eq!(metadata.resolve.nodes[0].deps[0].pkg, "b 2");
+        assert_eq!(metadata.resolve.nodes[0].deps[0].name, "b");
+        let kinds: Vec<Option<&str>> = metadata.resolve.nodes[0].deps[0]
+            .dep_kinds
+            .iter()
+            .map(|declared| declared.kind.as_deref())
+            .collect();
+        assert_eq!(kinds, [None, Some("build")]);
+        assert_eq!(metadata.packages[0].categories, ["cryptography"]);
+        assert_eq!(metadata.packages[0].links.as_deref(), Some("a"));
+        let declared = &metadata.packages[0].dependencies;
+        assert_eq!(declared[0].name, "b");
+        assert_eq!(declared[0].rename.as_deref(), Some("c"));
+        assert_eq!(declared[0].features, ["f"]);
+        assert!(declared[1].rename.is_none() && declared[1].features.is_empty());
+        assert_eq!(metadata.packages[0].features["g"], ["c?/f"]);
+        assert!(
+            metadata.packages[1].dependencies.is_empty()
+                && metadata.packages[1].features.is_empty()
+        );
+        assert!(metadata.packages[1].categories.is_empty() && metadata.packages[1].links.is_none());
         assert!(
             metadata.resolve.nodes[1].deps.is_empty()
                 && metadata.resolve.nodes[1].features.is_empty()
         );
         assert!(read(b"{\"packages\": []}").is_err());
+        // An edge that says not what it is called, or not how it is
+        // declared, is no edge of Cargo's: the answer is refused, and no
+        // edge passed over unjudged.
+        for edge in [
+            r#"{"pkg": "b 2", "name": "b"}"#,
+            r#"{"pkg": "b 2", "dep_kinds": [{"kind": null}]}"#,
+        ] {
+            let said = format!(
+                r#"{{"packages": [], "workspace_members": [], "resolve": {{"nodes": [{{"id": "a 1", "deps": [{edge}]}}]}}}}"#
+            );
+            assert!(read(said.as_bytes()).is_err(), "{edge}");
+        }
     }
 }

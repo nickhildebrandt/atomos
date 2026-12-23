@@ -5,6 +5,11 @@
 //! it through beside it (decision 0141 as amended, Q-427): its project, its
 //! filesystems and disks, its pool, and its disk.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Disk};

@@ -7,6 +7,11 @@
 //! `PulseAudio` server by the Settings' own client -- and the screen is held
 //! to its reference picture.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
 use std::time::{Duration, Instant};
 

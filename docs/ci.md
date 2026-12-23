@@ -76,7 +76,10 @@ Stage 1's are the driver's own since CI-3 (M0.82): `commit/messages` judges
 the commit messages and the languages a change drops
 (`atomos_conformance::commits`, read with git), `format/rustfmt` is
 `cargo fmt --all -- --check`, `lint/rules`, `unsafe/rules` and `docs/rules`
-hold the index to the repository's rules, each stage its own set of them,
+hold the index to the repository's rules, each stage its own set of them
+-- `lint`'s and `deps`' since CI-5c (M0.86) also the rules of the
+`contract` stage that read only the tree, the manifests read from the index
+rather than by `cargo metadata` over the working tree --
 `secrets/scan` reads the scope's files and every version its commits wrote,
 and `docs/style` runs Vale over the manual. Since CI-5a (M0.84) the
 `lint` stage's set holds the contract stage's rules of errors and tests
@@ -92,8 +95,13 @@ by cargo-deny's `wrappers` in the `deps` stage. The oracle
 groups the mechanism stage runs are `ci/oracles.tsv`, which the `lint`
 stage holds every ignored oracle test to. The docbuild stage's doc tests,
 `cargo test --locked --doc --workspace`, are a cargo the driver starts
-itself; and the replay stage's one job builds the fuzz targets and replays
-their corpora (below).
+itself; the replay stage's one job builds the fuzz targets and replays
+their corpora (below); and beside the contract stage's script,
+`contract/cryptography` holds atomos-cryptography to be the one crate that
+chooses cryptography (CONTRIBUTING §4) on what `cargo metadata` resolved
+for both workspaces, and `contract/toolchain` holds the index's
+`rust-toolchain.toml` to the current stable release the toolchain snapshot
+names (§2), since CI-5c (M0.86).
 
 **The machine, measured.** The driver reads the cores the scheduler gives
 it and the memory `/proc/meminfo` and the cgroup's `memory.max` allow,

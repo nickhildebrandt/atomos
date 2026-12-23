@@ -479,6 +479,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test duplicates a standard stream's descriptor, writing nothing (CONTRIBUTING.md §6b)"
+    )]
     fn a_call_is_told_by_its_first_argument_and_one_answered_unsupported_is_unmade() {
         // `fcntl` -- which `io::dup` copies a descriptor by -- of the
         // standard error alone runs; of any other descriptor -- the

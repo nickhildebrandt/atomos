@@ -32,23 +32,23 @@ use common::modules::Writes;
 /// Three steps, the middle one installing packages: what a security update
 /// should re-run is the middle one and the last, and not the first.
 fn three() -> Registry {
-    Registry::new(vec![
-        Box::new(Writes {
-            id: "before",
-            after: &[],
-            installs: false,
-        }),
-        Box::new(Writes {
-            id: "installs",
-            after: &["before"],
-            installs: true,
-        }),
-        Box::new(Writes {
-            id: "after",
-            after: &["installs"],
-            installs: false,
-        }),
-    ])
+    Registry::new(
+        vec![
+            Box::new(Writes {
+                id: "before",
+                after: &[],
+            }),
+            Box::new(Writes {
+                id: "installs",
+                after: &["before"],
+            }),
+            Box::new(Writes {
+                id: "after",
+                after: &["installs"],
+            }),
+        ],
+        |id| atomos_modulekit::registry::Derived::new(1, id == "installs"),
+    )
     .expect("registers")
 }
 
@@ -220,12 +220,6 @@ impl Module for &'static TestArchive {
     fn id(&self) -> &'static str {
         "archive"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        true
-    }
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -269,7 +263,10 @@ fn openpgp(name: &str) -> Vec<u8> {
 }
 
 fn registry_of(archive: &'static TestArchive) -> Registry {
-    Registry::new(vec![Box::new(archive)]).expect("registers")
+    Registry::new(vec![Box::new(archive)], |_| {
+        atomos_modulekit::registry::Derived::new(1, true)
+    })
+    .expect("registers")
 }
 
 fn archive() -> &'static TestArchive {
@@ -715,11 +712,13 @@ fn a_plan_knows_whether_any_of_its_steps_installs() {
         [false, true, false]
     );
 
-    let quiet = Registry::new(vec![Box::new(Writes {
-        id: "before",
-        after: &[],
-        installs: false,
-    })])
+    let quiet = Registry::new(
+        vec![Box::new(Writes {
+            id: "before",
+            after: &[],
+        })],
+        |_| atomos_modulekit::registry::Derived::new(1, false),
+    )
     .expect("registers");
     let writing = plan::derive(&config, &quiet, &plan::Auxiliary::new()).expect("a plan");
     assert!(

@@ -173,14 +173,6 @@ impl Module for Ingress {
         ID
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     /// The program's object, compiled in the build facility.
     fn builds_from_source(&self) -> bool {
         true
@@ -242,7 +234,7 @@ impl Module for Ingress {
 
     /// The step, its object held to the digest `atomos-ingress` pins.
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        self.laid(step, build, OBJECT_SHA256)
+        Self::laid(step, build, OBJECT_SHA256)
     }
 }
 
@@ -252,7 +244,7 @@ impl Ingress {
     /// them. A compile of any other is refused before it is kept, naming
     /// both digests; and the pin is in the key a result is kept under, so
     /// that a kept result is one this pin admitted.
-    fn laid(&self, step: &Step, build: &mut Build<'_>, pinned: &str) -> Result<(), Error> {
+    fn laid(step: &Step, build: &mut Build<'_>, pinned: &str) -> Result<(), Error> {
         let attachments = attachments_of(step)?;
         let Some(facility) = build.sandbox.facility() else {
             return Err(unsupported(
@@ -265,7 +257,7 @@ impl Ingress {
         let packages = facility.packages(&named).map_err(|refusal| {
             Error::sandboxed(ID, "naming the environment's packages", refusal)
         })?;
-        let key = key(self.cache_epoch(), &packages, pinned);
+        let key = key(crate::epochs::of(ID), &packages, pinned);
         let (results, made) = facility.recipe(("the XDP ingress program", &key), &mut || {
             compiled(facility, (&named, &packages), build, pinned)
         })?;
@@ -922,7 +914,7 @@ mod tests {
             written: &written,
         };
         let done = match pinned {
-            Some(pinned) => Ingress.laid(step, &mut build, pinned),
+            Some(pinned) => Ingress::laid(step, &mut build, pinned),
             None => Ingress.run(step, &mut build),
         };
         (done, image)

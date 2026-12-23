@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! §11: every source file carries the licence notice of the crate it is
+//! part of -- the Rust, the shell's scripts and the Git hooks, each in its
+//! comment syntax, within its first five lines.
+//!
+//! The licence is the one the crate's manifest publishes it under: its own
+//! `license` where it ports GNOME (GPL-3.0-or-later, decision 0103), the
+//! workspace's (Apache-2.0) otherwise, as the index holds the manifests
+//! ([`crate::workspace`]) -- one statement of a crate's licence rather than
+//! a list beside the manifests. A fuzz target takes the licence of a
+//! crate of another licence it names by its path, as it feeds that crate;
+//! every other file the workspace's. A file of a crate whose manifest
+//! cannot be read is not judged: its licence is not known, and the `deps`
+//! stage says the manifest.
+
+use crate::manifests::ROOT;
+use crate::workspace::{self, Workspace};
+use crate::{Case, Class, Finding, Rule, Set, Tree};
+
+/// The paragraph.
+const PARAGRAPH: &str = "§11 headers";
+
+/// The notice, after its comment's opening and a space.
+const NOTICE: &str = "SPDX-License-Identifier:";
+
+/// How many lines the notice is looked for in.
+const OPENING: usize = 5;
+
+/// Whether `path` is a source the rule reads: Rust, a shell script, a Git
+/// hook.
+fn is_source(path: &str) -> bool {
+    crate::syntax::is_rust(path)
+        || crate::syntax::has_extension(path, "sh")
+        || path
+            .strip_prefix(".githooks/")
+            .is_some_and(|rest| !rest.is_empty())
+}
+
+/// Whether `text` names the crate `name` by a path from it, `name::`, the
+/// name a word of its own: at a line's start or after a character that is
+/// neither a lower-case letter nor `_`.
+fn names(text: &str, name: &str) -> bool {
+    text.match_indices(&format!("{name}::")).any(|(at, _)| {
+        text[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|before| before == '\n' || !(before.is_ascii_lowercase() || before == '_'))
+    })
+}
+
+/// The licence the file at `path`, holding `text`, carries, by its crate,
+/// or what a fuzz target feeds.
+fn licence_of<'a>(workspace: &'a Workspace, path: &str, text: &str) -> Option<&'a str> {
+    let general = workspace.general_licence();
+    if let Some(member) = workspace.holding(path) {
+        return workspace.licence(member);
+    }
+    if path.starts_with("fuzz/targets/") {
+        for member in &workspace.members {
+            let licence = workspace.licence(member);
+            if licence == general {
+                continue;
+            }
+            if names(text, &member.name.replace('-', "_")) {
+                return licence;
+            }
+        }
+    }
+    general
+}
+
+/// Every source whose opening does not carry its crate's notice.
+fn check(tree: &Tree) -> Vec<Finding> {
+    let workspace = workspace::read(tree);
+    let mut findings = Vec::new();
+    if !workspace.has_root() {
+        return findings;
+    }
+    let Some(general) = workspace.general_licence() else {
+        findings.push(Finding {
+            path: ROOT.to_owned(),
+            line: 0,
+            column: 0,
+            rule: PARAGRAPH,
+            message: "gives no licence in [workspace.package], which every crate of the \
+                      workspace's licence takes"
+                .to_owned(),
+        });
+        return findings;
+    };
+    for (path, bytes) in tree
+        .under(PLACES)
+        .filter(|(path, _)| is_source(path) && !workspace.is_unread(path))
+    {
+        let text = String::from_utf8_lossy(bytes);
+        let licence = licence_of(&workspace, path, &text).unwrap_or(general);
+        let opening: Vec<&str> = text.lines().take(OPENING).collect();
+        let carried = opening.iter().any(|line| {
+            [
+                format!("// {NOTICE} {licence}"),
+                format!("# {NOTICE} {licence}"),
+            ]
+            .iter()
+            .any(|notice| line == notice)
+        });
+        if carried {
+            continue;
+        }
+        let comment = if crate::syntax::is_rust(path) {
+            "// "
+        } else {
+            "# "
+        };
+        let message = if opening.iter().any(|line| line.contains(NOTICE)) {
+            format!(
+                "carries another licence than its crate's, {licence} (decision 0103): write \
+                 {comment}{NOTICE} {licence}"
+            )
+        } else if comment == "// " {
+            format!("is missing the SPDX licence header: add {comment}{NOTICE} {licence}")
+        } else {
+            format!(
+                "is missing the SPDX licence header: add, below the #! line, \
+                 {comment}{NOTICE} {licence}"
+            )
+        };
+        findings.push(Finding {
+            path: path.to_owned(),
+            line: 1,
+            column: 0,
+            rule: PARAGRAPH,
+            message,
+        });
+    }
+    findings
+}
+
+/// Every file: the sources wherever they are, and the manifests.
+const PLACES: &[&str] = &[""];
+
+/// A workspace of an Apache-2.0 crate and a GPL one.
+const WORKSPACE: (&str, &str) = (
+    ROOT,
+    "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/atomos-clocks\"]\n\n\
+     [workspace.package]\nlicense = \"Apache-2.0\"\n",
+);
+
+/// The Apache-2.0 crate's manifest.
+const APACHE: (&str, &str) = (
+    "crates/atomos-a/Cargo.toml",
+    "[package]\nname = \"atomos-a\"\nlicense.workspace = true\n",
+);
+
+/// The GPL crate's manifest.
+const GPL: (&str, &str) = (
+    "crates/atomos-clocks/Cargo.toml",
+    "[package]\nname = \"atomos-clocks\"\nlicense = \"GPL-3.0-or-later\"\n",
+);
+
+/// The rule.
+pub(crate) const RULE: Rule = Rule {
+    paragraph: PARAGRAPH,
+    holds: "every source carries the licence notice of its crate, as its manifest publishes it",
+    // Positive (decision 0279): each source's notice matched to its
+    // crate's licence.
+    class: Class::Positive,
+    set: Set::Lint,
+    places: PLACES,
+    check,
+    breakers: &[
+        Case {
+            name: "a Rust file without its notice",
+            files: &[
+                WORKSPACE,
+                APACHE,
+                GPL,
+                ("crates/atomos-a/src/lib.rs", "//! A crate.\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a crate that ports GNOME carrying the workspace's licence",
+            files: &[
+                WORKSPACE,
+                APACHE,
+                GPL,
+                (
+                    "crates/atomos-clocks/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a fuzz target that feeds a GPL crate carrying the workspace's licence",
+            files: &[
+                WORKSPACE,
+                APACHE,
+                GPL,
+                (
+                    "fuzz/targets/read_alarm.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\nuse atomos_clocks::alarm;\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a script and a hook without their notice",
+            files: &[
+                WORKSPACE,
+                APACHE,
+                GPL,
+                ("ci/run.sh", "#!/bin/bash\nset -e\n"),
+                (".githooks/commit-msg", "#!/bin/bash\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a notice below the opening's five lines",
+            files: &[
+                WORKSPACE,
+                APACHE,
+                GPL,
+                (
+                    "crates/atomos-a/src/lib.rs",
+                    "\n\n\n\n\n// SPDX-License-Identifier: Apache-2.0\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a workspace that gives no licence",
+            files: &[
+                (ROOT, "[workspace]\nmembers = []\n"),
+                (
+                    "crates/atomos-a/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
+    passers: &[Case {
+        name: "each source with its crate's notice, a fuzz target of each licence, a script and \
+               a hook",
+        files: &[
+            WORKSPACE,
+            APACHE,
+            GPL,
+            (
+                "crates/atomos-a/src/lib.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n",
+            ),
+            (
+                "crates/atomos-clocks/src/main.rs",
+                "// SPDX-License-Identifier: GPL-3.0-or-later\n",
+            ),
+            (
+                "fuzz/targets/read_alarm.rs",
+                "// SPDX-License-Identifier: GPL-3.0-or-later\nuse atomos_clocks::alarm;\n",
+            ),
+            (
+                "fuzz/targets/read_a.rs",
+                "// SPDX-License-Identifier: Apache-2.0\nuse atomos_a::b;\nuse other_atomos_clocks::c;\n",
+            ),
+            (
+                "ci/run.sh",
+                "#!/bin/bash\n# SPDX-License-Identifier: Apache-2.0\n",
+            ),
+            (
+                ".githooks/commit-msg",
+                "#!/bin/bash\n# SPDX-License-Identifier: Apache-2.0\n",
+            ),
+            ("docs/a.md", "No notice: no source.\n"),
+        ],
+        links: &[],
+    }],
+};
+
+#[cfg(test)]
+mod tests {
+    use super::{RULE, names};
+
+    /// Verifies: REQ-CI-41. Technique: boundary. Oracle: specification (a
+    /// Rust path from a crate's root: the name a word of its own).
+    #[test]
+    fn a_crate_is_named_by_a_path_from_it_its_name_a_word_of_its_own() {
+        assert!(names("atomos_clocks::a", "atomos_clocks"));
+        assert!(names("x\natomos_clocks::a", "atomos_clocks"));
+        assert!(names("use {atomos_clocks::a}", "atomos_clocks"));
+        assert!(names("A1atomos_clocks::a", "atomos_clocks"));
+        assert!(!names("other_atomos_clocks::a", "atomos_clocks"));
+        assert!(!names("xatomos_clocks::a", "atomos_clocks"));
+        assert!(!names("atomos_clocks", "atomos_clocks"));
+    }
+
+    /// Verifies: REQ-CI-41. Technique: partition. Oracle: specification
+    /// (CONTRIBUTING §11 and decision 0103).
+    /// Each way a notice is wrong is said with the notice to write, in the
+    /// comment syntax of the file.
+    #[test]
+    fn each_missing_or_wrong_notice_is_said_with_the_one_to_write() {
+        let said = |case: usize| -> Vec<String> {
+            let mut said: Vec<String> = (RULE.check)(&RULE.breakers[case].tree())
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+            said.sort();
+            said
+        };
+        assert_eq!(
+            said(0),
+            [
+                "crates/atomos-a/src/lib.rs:1:0: is missing the SPDX licence header: add // \
+              SPDX-License-Identifier: Apache-2.0 (§11 headers)"
+            ]
+        );
+        assert_eq!(
+            said(1),
+            [
+                "crates/atomos-clocks/src/lib.rs:1:0: carries another licence than its crate's, \
+              GPL-3.0-or-later (decision 0103): write // SPDX-License-Identifier: \
+              GPL-3.0-or-later (§11 headers)"
+            ]
+        );
+        assert!(said(2)[0].starts_with("fuzz/targets/read_alarm.rs:1:0: carries another licence"));
+        assert_eq!(
+            said(3),
+            [
+                ".githooks/commit-msg:1:0: is missing the SPDX licence header: add, below the #! \
+                 line, # SPDX-License-Identifier: Apache-2.0 (§11 headers)",
+                "ci/run.sh:1:0: is missing the SPDX licence header: add, below the #! line, # \
+                 SPDX-License-Identifier: Apache-2.0 (§11 headers)",
+            ]
+        );
+        assert_eq!(said(4).len(), 1);
+        assert_eq!(
+            said(5),
+            [
+                "Cargo.toml:0:0: gives no licence in [workspace.package], which every crate of the \
+              workspace's licence takes (§11 headers)"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-41. Technique: fault-injection. Oracle: specification
+    /// (one cause, one finding: the `deps` stage's §5 says a manifest it
+    /// cannot read).
+    /// A crate whose manifest cannot be read has no licence known, so its
+    /// files are not judged against one guessed; with no root manifest, no
+    /// file is.
+    #[test]
+    fn a_file_whose_licence_is_not_known_is_not_judged_by_a_guess() {
+        let mut tree = RULE.breakers[1].tree();
+        tree.insert("crates/atomos-clocks/Cargo.toml", "[package\n");
+        assert_eq!((RULE.check)(&tree), []);
+        let mut tree = RULE.breakers[0].tree();
+        tree.insert("Cargo.toml", "[workspace\n");
+        assert_eq!((RULE.check)(&tree), []);
+    }
+}

@@ -171,30 +171,6 @@ pub trait Module: Sync {
     /// Kebab-case, because it is written in YAML.
     fn id(&self) -> &'static str;
 
-    /// What invalidates this module's cached results (§13).
-    ///
-    /// **Not written by hand.** It used to be, and a number raised by hand is a
-    /// number somebody forgets at eleven at night — with a failure that is
-    /// silent and looks like the code not working. The standard library
-    /// computes it at compile time from the module's own source, the modules it
-    /// calls, the crates underneath and the package version, which makes the
-    /// whole class of mistake impossible rather than caught.
-    ///
-    /// A module outside this project can return whatever it likes; what it
-    /// must not do is return a constant it then has to remember to change.
-    fn cache_epoch(&self) -> u64;
-
-    /// Whether this module's steps can install packages (Q-082).
-    ///
-    /// The results of every step from the first one that does are kept under
-    /// the state of the archive as well as under their key, so that a security
-    /// update reaches them (§13). **Not written by hand** either: the standard
-    /// library works it out at compile time from whether a module reaches the
-    /// package module, the same way it works out the epoch. A module that
-    /// installs only sometimes answers yes — answering no for a module that
-    /// does install is the silent pin this exists to prevent.
-    fn installs_packages(&self) -> bool;
-
     /// Whether this module's steps sign what they install with the
     /// operator's Secure Boot db key ([`crate::facility::Facility::sign_module`]).
     ///

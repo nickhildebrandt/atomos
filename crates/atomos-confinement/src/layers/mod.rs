@@ -302,6 +302,10 @@ fn laid(confinement: &Confinement<'_>) -> Result<(), Error> {
 /// Says `text` to the journal at `priority`, on standard error, as every
 /// atomos program inside an image says a line (§5d rule 27). Where standard
 /// error is gone, there is nobody to tell.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a helper's one line, that it could not confine itself and ends, goes to standard error, which its parent reads (decision 0139, CONTRIBUTING.md §6b)"
+)]
 fn say(priority: Priority, text: &str) {
     let _ = writeln!(io::stderr().lock(), "{priority}{text}");
 }

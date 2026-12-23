@@ -98,14 +98,6 @@ impl Module for Updates {
         ID
     }
 
-    fn cache_epoch(&self) -> u64 {
-        crate::epochs::of(ID)
-    }
-
-    fn installs_packages(&self) -> bool {
-        crate::epochs::installs(ID)
-    }
-
     fn after(&self) -> &'static [&'static str] {
         // The conventions it writes through have to be registered first.
         &[apt::ID, systemfile::ID, systemd::ID]

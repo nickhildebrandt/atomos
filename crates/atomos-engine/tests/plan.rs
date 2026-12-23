@@ -23,20 +23,13 @@ use atomos_modulekit::step::Step;
 use common::modules::Reads;
 
 /// A module that turns each declared user into a step, so a plan has
-/// something to be derived from without any real module existing.
-struct Users {
-    epoch: u64,
-}
+/// something to be derived from without any real module existing; its
+/// epoch is the registry's to give.
+struct Users;
 
 impl Module for Users {
     fn id(&self) -> &'static str {
         "users"
-    }
-    fn cache_epoch(&self) -> u64 {
-        self.epoch
-    }
-    fn installs_packages(&self) -> bool {
-        false
     }
     fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(config
@@ -73,12 +66,6 @@ impl Module for Always {
     fn id(&self) -> &'static str {
         self.id
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
     fn after(&self) -> &'static [&'static str] {
         self.after
     }
@@ -101,7 +88,10 @@ const TWO_USERS: &str =
     "users:\n  - name: nick\n    service: false\n  - name: ada\n    service: false\n";
 
 fn with_users(epoch: u64) -> Registry {
-    Registry::new(vec![Box::new(Users { epoch })]).expect("registers")
+    Registry::new(vec![Box::new(Users)], move |_| {
+        atomos_modulekit::registry::Derived::new(epoch, false)
+    })
+    .expect("registers")
 }
 
 fn nothing() -> Auxiliary {
@@ -172,6 +162,7 @@ fn the_order_modules_were_registered_in_does_not_reach_the_plan() {
             ids.into_iter()
                 .map(|id| Box::new(Always { id, after: &[] }) as Box<dyn Module>)
                 .collect(),
+            |_| atomos_modulekit::registry::Derived::new(1, false),
         )
         .expect("registers");
         plan::derive(&common::config(""), &registry, &nothing()).expect("a plan")
@@ -184,16 +175,19 @@ fn the_order_modules_were_registered_in_does_not_reach_the_plan() {
 
 #[test]
 fn a_declared_order_decides_which_steps_come_first() {
-    let registry = Registry::new(vec![
-        Box::new(Always {
-            id: "files",
-            after: &["apt"],
-        }),
-        Box::new(Always {
-            id: "apt",
-            after: &[],
-        }),
-    ])
+    let registry = Registry::new(
+        vec![
+            Box::new(Always {
+                id: "files",
+                after: &["apt"],
+            }),
+            Box::new(Always {
+                id: "apt",
+                after: &[],
+            }),
+        ],
+        |_| atomos_modulekit::registry::Derived::new(1, false),
+    )
     .expect("registers");
 
     let plan = plan::derive(&common::config(""), &registry, &nothing()).expect("a plan");
@@ -257,10 +251,13 @@ fn a_file_a_step_reads_reaches_its_key() {
         aux.insert(Need::file("./issue"), sha256(b"static"));
         assert_eq!((aux.len(), aux.is_empty()), (2, false));
 
-        let registry = Registry::new(vec![
-            Box::new(Reads(vec![Need::file("./motd"), Need::file("./issue")])),
-            Box::new(Users { epoch: 1 }),
-        ])
+        let registry = Registry::new(
+            vec![
+                Box::new(Reads(vec![Need::file("./motd"), Need::file("./issue")])),
+                Box::new(Users),
+            ],
+            |_| atomos_modulekit::registry::Derived::new(1, false),
+        )
         .expect("and another");
         plan::derive(&common::config(TWO_USERS), &registry, &aux).expect("a plan")
     };
@@ -283,9 +280,10 @@ fn the_order_a_module_names_what_it_reads_in_does_not_reach_the_key() {
         aux.insert(Need::file("./motd"), sha256(b"hello"));
         aux.insert(Need::file("./issue"), sha256(b"static"));
 
-        let registry = Registry::new(vec![Box::new(Reads(
-            order.into_iter().map(Need::file).collect(),
-        ))])
+        let registry = Registry::new(
+            vec![Box::new(Reads(order.into_iter().map(Need::file).collect()))],
+            |_| atomos_modulekit::registry::Derived::new(1, false),
+        )
         .expect("one module");
         plan::derive(&common::config(TWO_USERS), &registry, &aux).expect("a plan")
     };
@@ -302,10 +300,13 @@ fn the_order_a_module_names_what_it_reads_in_does_not_reach_the_key() {
 fn a_step_that_reads_something_nobody_gathered_is_refused() {
     // Keying it as if it read nothing is exactly the defect auxiliary inputs
     // exist to prevent, so the plan says so instead.
-    let registry = Registry::new(vec![Box::new(Reads(vec![
-        Need::file("./motd"),
-        Need::file("./issue"),
-    ]))])
+    let registry = Registry::new(
+        vec![Box::new(Reads(vec![
+            Need::file("./motd"),
+            Need::file("./issue"),
+        ]))],
+        |_| atomos_modulekit::registry::Derived::new(1, false),
+    )
     .expect("one module");
 
     let Err(error) = plan::derive(&common::config(TWO_USERS), &registry, &Auxiliary::new()) else {
@@ -345,12 +346,6 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
         fn id(&self) -> &'static str {
             "twice"
         }
-        fn cache_epoch(&self) -> u64 {
-            1
-        }
-        fn installs_packages(&self) -> bool {
-            false
-        }
         fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Ok(vec![
                 Step::new(
@@ -372,7 +367,10 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
         }
     }
 
-    let registry = Registry::new(vec![Box::new(Twice)]).expect("registers");
+    let registry = Registry::new(vec![Box::new(Twice)], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("registers");
     let Err(error) = plan::derive(&common::config(""), &registry, &nothing()) else {
         panic!("the same work twice should be refused");
     };
@@ -401,12 +399,6 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
         fn id(&self) -> &'static str {
             "refuses"
         }
-        fn cache_epoch(&self) -> u64 {
-            1
-        }
-        fn installs_packages(&self) -> bool {
-            false
-        }
         fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Err(ModuleError::Unsupported {
                 module: "refuses",
@@ -418,7 +410,10 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
         }
     }
 
-    let registry = Registry::new(vec![Box::new(Refuses)]).expect("registers");
+    let registry = Registry::new(vec![Box::new(Refuses)], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("registers");
     let Err(error) = plan::derive(&common::config(""), &registry, &nothing()) else {
         panic!("a module that refuses should stop the plan");
     };
@@ -478,12 +473,6 @@ impl Module for Touching {
     fn id(&self) -> &'static str {
         self.id
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
     fn after(&self) -> &'static [&'static str] {
         self.after
     }
@@ -508,20 +497,23 @@ impl Module for Touching {
 
 #[test]
 fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
-    let registry = Registry::new(vec![
-        Box::new(Touching {
-            id: "a-reader",
-            after: &[],
-            reads: &["/etc/y"],
-            writes: &["/etc/x"],
-        }),
-        Box::new(Touching {
-            id: "z-writer",
-            after: &[],
-            reads: &[],
-            writes: &["/etc/y"],
-        }),
-    ])
+    let registry = Registry::new(
+        vec![
+            Box::new(Touching {
+                id: "a-reader",
+                after: &[],
+                reads: &["/etc/y"],
+                writes: &["/etc/x"],
+            }),
+            Box::new(Touching {
+                id: "z-writer",
+                after: &[],
+                reads: &[],
+                writes: &["/etc/y"],
+            }),
+        ],
+        |_| atomos_modulekit::registry::Derived::new(1, false),
+    )
     .expect("registers");
     let plan = plan::derive(&common::config(""), &registry, &nothing())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -533,20 +525,23 @@ fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
 fn declarations_that_contradict_each_other_stop_the_plan_and_say_why() {
     // The reader's module says it comes before the writer's -- through the
     // writer's `after` -- and the reader reads what the writer writes.
-    let registry = Registry::new(vec![
-        Box::new(Touching {
-            id: "reader",
-            after: &[],
-            reads: &["/etc/y"],
-            writes: &["/etc/x"],
-        }),
-        Box::new(Touching {
-            id: "writer",
-            after: &["reader"],
-            reads: &[],
-            writes: &["/etc/y"],
-        }),
-    ])
+    let registry = Registry::new(
+        vec![
+            Box::new(Touching {
+                id: "reader",
+                after: &[],
+                reads: &["/etc/y"],
+                writes: &["/etc/x"],
+            }),
+            Box::new(Touching {
+                id: "writer",
+                after: &["reader"],
+                reads: &[],
+                writes: &["/etc/y"],
+            }),
+        ],
+        |_| atomos_modulekit::registry::Derived::new(1, false),
+    )
     .expect("registers");
     let Err(error) = plan::derive(&common::config(""), &registry, &nothing()) else {
         panic!("two declarations that cannot both hold");

@@ -437,12 +437,6 @@ pub(crate) mod tests {
         fn id(&self) -> &'static str {
             "installing"
         }
-        fn cache_epoch(&self) -> u64 {
-            1
-        }
-        fn installs_packages(&self) -> bool {
-            true
-        }
         fn upstream(&self) -> Option<Upstream> {
             self.asking.then(|| Upstream {
                 source: "the test archive".to_owned(),
@@ -470,7 +464,10 @@ pub(crate) mod tests {
 
     /// A registry of that one module.
     pub(crate) fn registry(asking: bool) -> Registry {
-        Registry::new(vec![Box::new(Installing { asking })]).expect("registers")
+        Registry::new(vec![Box::new(Installing { asking })], |_| {
+            atomos_modulekit::registry::Derived::new(1, true)
+        })
+        .expect("registers")
     }
 
     /// What a server that does not have `url` answers.

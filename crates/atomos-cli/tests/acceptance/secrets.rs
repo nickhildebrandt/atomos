@@ -9,6 +9,11 @@
 //! either; the journal says who read and kept it, told by the cgroup of
 //! its process; and `plain`, asked for on the bus, is refused.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::Desktop;

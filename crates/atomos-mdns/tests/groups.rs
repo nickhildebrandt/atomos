@@ -151,6 +151,10 @@ fn every_card_is_asked_by_both_families_and_each_answers() {
 /// responder of each family on each that answers only what came by its
 /// card, each with an instance of its own; and the browse of every card,
 /// at the port of mDNS -- the namespace's own -- which must find all four.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn inside() {
     let run = |arguments: &[&str]| {
         let out = atomos_testkit::run::command("ip")

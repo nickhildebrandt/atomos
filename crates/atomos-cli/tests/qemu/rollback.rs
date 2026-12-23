@@ -11,6 +11,11 @@
 //! and, the boot being counted, starts the machine again by itself; and
 //! systemd-boot then starts the image's own UKI, which comes up.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 

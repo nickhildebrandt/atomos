@@ -1,6 +1,10 @@
 [package]
 name = "atomos-openssl"
 version.workspace = true
+# What the contract stage's cryptography audit reads a crate's kind by
+# (decision 0261): the binding does cryptography, and every edge into it
+# but atomos-cryptography's is a finding.
+categories = ["cryptography"]
 edition.workspace = true
 license = "Apache-2.0"
 publish.workspace = true

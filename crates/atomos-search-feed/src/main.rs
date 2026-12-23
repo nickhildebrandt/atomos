@@ -24,10 +24,18 @@ const USAGE: &str =
 
 /// Says `text` to the journal at `priority`, on standard error, which
 /// journald reads: the one place the program writes a line (§5d rule 27).
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn say(priority: Priority, text: impl std::fmt::Display) {
     eprintln!("{priority}atomos-search-feed: {text}");
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&arguments) {

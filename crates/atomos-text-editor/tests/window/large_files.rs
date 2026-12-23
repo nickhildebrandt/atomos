@@ -816,6 +816,10 @@ fn longest_line(document: &Document) -> (i32, Duration) {
     clippy::too_many_lines,
     reason = "a measurement's steps in the order they run, each printed"
 )]
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn measure(case: Case, scratch: &Path) {
     let file = scratch.join(case.file_name());
     std::fs::write(&file, case.text()).unwrap_or_else(|error| panic!("{}", said(&error)));

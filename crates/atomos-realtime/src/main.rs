@@ -24,6 +24,11 @@ use atomos_realtime::service::{self, Bounds, Settings};
 /// How long a call of the service's own to the bus is waited for.
 const PATIENCE: Duration = Duration::from_secs(25);
 
+#[expect(
+    clippy::disallowed_methods,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();

@@ -102,6 +102,10 @@ const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 /// Where the kernel says how full its connection table is, and how large.
 const TRACKED: &str = "/proc/sys/net/netfilter";
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     // A program started with no name at all has no arguments after it.
@@ -218,6 +222,10 @@ fn main() -> ExitCode {
 /// What the prober runs inside a network namespace: this daemon again, to
 /// be the network a machine joins, or to be what a probe reaches -- how it
 /// ended, or none where `arguments` name no such command.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
 fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
     Some(match arguments.get(1).map(String::as_str) {
@@ -325,6 +333,10 @@ fn told_failing(failing: &str, id: &str) -> bool {
 
 /// How a server the prober runs itself as for one request ended: what
 /// `what` could not do, said where socat leaves it.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn exited(what: &str, came: Result<(), String>) -> ExitCode {
     match came {
         Ok(()) => ExitCode::SUCCESS,
@@ -338,12 +350,20 @@ fn exited(what: &str, came: Result<(), String>) -> ExitCode {
 /// A line on the daemon's standard error, after the prefix `sd-daemon(3)`
 /// names for its priority: what a server the prober runs itself as could not
 /// accept, as [`atomos_journal::accepting`] says it.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn say(priority: atomos_journal::Priority, line: &str) {
     eprintln!("{priority}{line}");
 }
 
 /// What came of breaking or mending the claim `id`, answered on the
 /// daemon's line ([`said`]).
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn reply(word: &str, id: &str, came: Result<(), String>) {
     println!("{}", said(word, id, came));
 }
@@ -365,6 +385,10 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 /// end. The machine is asked by `ask` and settles by `clock`: its own
 /// [`answer::about`] and [`Monotonic`], a test's in tests. Which
 /// claims held, and how many failed.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn round(
     claims: &[claim::Claim],
     (unreadable, failing): (&[claim::Unreadable], &str),
@@ -469,6 +493,10 @@ fn round(
 }
 
 /// The claim `id` asked once and said, or said to be none of the machine's.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn asked_once(claims: &[claim::Claim], id: &str) {
     match claim::by_id(claims, id) {
         Some(claim) => {
@@ -483,6 +511,10 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
 /// One claim's answer, said as the daemon says it, asking it having taken
 /// `took`. The origin travels with the answer: a claim that failed is a line
 /// somebody wrote, and the first question is always which one (§6).
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
     println!(
         "{}",
@@ -495,6 +527,10 @@ fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration
 }
 
 /// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn serving(arguments: &[String]) -> ExitCode {
     let parsed = match arguments {
         [device, own, address, prefix, taken] => own
@@ -532,6 +568,10 @@ fn serving(arguments: &[String]) -> ExitCode {
 }
 
 /// `listen <address> <tcp/port or udp/port>...`.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn listening(arguments: &[String]) -> ExitCode {
     let parsed = arguments
         .split_first()
@@ -552,6 +592,10 @@ fn listening(arguments: &[String]) -> ExitCode {
 /// `ask-time <address>`: whether the clock there answers a time request,
 /// as a client asks it -- what the prober runs in a network's namespace to
 /// ask the machine's clock from there.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn asking_the_time(arguments: &[String]) -> ExitCode {
     let Some(address) = arguments
         .first()
@@ -571,6 +615,10 @@ fn asking_the_time(arguments: &[String]) -> ExitCode {
 
 /// `serve-update <address:port> <directory>`: the zone's primary server of
 /// the provider whose terms are in the directory.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn updating(arguments: &[String]) -> ExitCode {
     let [at, directory] = arguments else {
         eprintln!("serve-update <address:port> <the provider's directory>");
@@ -587,6 +635,10 @@ fn updating(arguments: &[String]) -> ExitCode {
 
 /// `serve-dns <address> <zone> [<certificate> <key>]`: over TLS too where
 /// the world's certificate and its key are named.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn answering(arguments: &[String]) -> ExitCode {
     let Some((address, zone, certified)) = answering_told(arguments) else {
         eprintln!("serve-dns <address> <the world's zone> [<the world's certificate> <its key>]");

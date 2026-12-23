@@ -84,6 +84,10 @@ pub(crate) struct Through {
 }
 
 impl Resolver for Through {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn resolve(
         &self,
         uri: &ureq::http::Uri,
@@ -234,6 +238,10 @@ fn unforwarded(error: Unforwarded) -> ureq::Error {
 
 /// Refused where `config` names a proxy: atomos connects to the address it
 /// asked for, never through one a request or the environment names.
+#[expect(
+    clippy::disallowed_types,
+    reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+)]
 fn unproxied(config: &ureq::config::Config) -> Result<(), ureq::Error> {
     match config.proxy() {
         None => Ok(()),
@@ -311,6 +319,10 @@ fn refused(error: Untunnelled) -> ureq::Error {
 /// `stream` sending each write at once, Nagle's algorithm off, where
 /// `config` says so -- `ureq`'s default -- and left as the kernel made it
 /// otherwise.
+#[expect(
+    clippy::disallowed_types,
+    reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+)]
 fn nagled_as(stream: &TcpStream, config: &ureq::config::Config) -> Result<(), std::io::Error> {
     if config.no_delay() {
         stream.set_nodelay(true)?;
@@ -687,6 +699,11 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        clippy::disallowed_types,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_proxy_a_request_names_is_refused_none_is_taken() {
         unproxied(&ureq::config::Config::builder().proxy(None).build()).expect("no proxy");
         let proxied = ureq::config::Config::builder()
@@ -774,6 +791,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn an_agent_given_no_timeout_asks_over_plain_http_through_it() {
         let listener = TcpListener::bind(address(0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
@@ -877,6 +898,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn nagles_algorithm_is_turned_off_only_where_the_configuration_says_so() {
         for no_delay in [true, false] {
             let (client, _server) = pair();

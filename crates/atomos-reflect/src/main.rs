@@ -18,6 +18,11 @@ use atomos_reflect::serving::{Protocol, Reflecting, Settings, say};
 use atomos_reflect::table;
 use atomos_syscall_process::process::Signal;
 
+#[expect(
+    clippy::disallowed_methods,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     // Which atomos made it (decision 0068), or what it reflects.
     let words: Vec<String> = std::env::args().skip(1).collect();

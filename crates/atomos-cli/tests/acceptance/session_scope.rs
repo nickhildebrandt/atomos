@@ -15,6 +15,11 @@
 //! into the workspace under the machine's own paths, for a matcher to judge
 //! identities against.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 

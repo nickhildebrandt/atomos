@@ -120,22 +120,26 @@ but `atomos-testd` may.
 
 **What still names cryptography elsewhere is a list, and the list only
 shrinks.** The `contract` stage's `check_cryptography_dependents`
-(`ci/cryptography.py`, CONTRIBUTING §4) holds the rule on what `cargo
-metadata --all-features` resolved for the workspace and for `fuzz/`: every
-cryptography package of either lock -- by its category, its `links` or the
-lexicon -- is a row of `ci/cryptography-crates.tsv` with its kind; every
-edge into one that is not a secret's memory, from a member or from a crate
-that does no cryptography itself (a transitive pull), is a row of
+(`ci/cryptography.py`, CONTRIBUTING §4; *amended 2026-12-23*, decision
+0200's slice CI-5c: the driver's job `contract/cryptography`, the audit
+`atomos_conformance::cryptography`, ported finding for finding) holds the
+rule on what `cargo metadata --all-features` resolved for the workspace
+and for `fuzz/`: every cryptography package of either lock -- by its
+category, its `links` or the lexicon -- is a row of
+`ci/cryptography-crates.tsv` with its kind; every edge into one that is
+not a secret's memory, from a member or from a crate that does no
+cryptography itself (a transitive pull), is a row of
 `ci/cryptography-dependents.tsv` admitting its kind; and in a member with
 such an edge, every file that names the package, read as tokens, is a row
 admitting its scope -- test code, code, or a public API that hands the
 package's type on. Each row ends with an item of the phase-2 plan, a
-standing exception `policy.rs` defines, `test`, `audit` or
-`non-security`. A row of atomos's own code that the `affected` stage's base
-has not, or that admits more, fails; a row that matches nothing fails. The
-script asks itself fixed cases and a breaker for each way around the rule
-first: a target's section, a workspace rename, an absolute path, code in a
-file listed for its tests, a dependency's kind widened, a crate known by its
+standing exception `policy.rs` defines, `test`, `audit` or `non-security`.
+A row of atomos's own code that the `affected` stage's base has not, or
+that admits more, fails; a row that matches nothing fails. The audit's
+tests (`atomos-conformance`'s `cryptography`) hold a case for each way
+around the rule: a
+target's section, a workspace rename, an absolute path, code in a file
+listed for its tests, a dependency's kind widened, a crate known by its
 category alone, a transitive pull, a new row, the policy's own API handing
 an OpenSSL type on, and an end that is none.
 

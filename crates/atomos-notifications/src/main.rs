@@ -82,6 +82,10 @@ enum Error {
     Descriptor(#[from] io::Error),
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "the notification daemon, a program inside an image linking no kit, says its version and its journal lines here alone (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&arguments) {
@@ -280,6 +284,10 @@ fn now_us() -> i64 {
 
 /// `text` said at `priority`, each of its lines prefixed as `sd-daemon(3)`
 /// reads them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its journal line goes to standard error, which the unit that runs it reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
+)]
 fn say(priority: Priority, text: &str) {
     let mut lines = String::new();
     for part in text.lines() {

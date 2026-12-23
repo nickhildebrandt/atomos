@@ -104,6 +104,10 @@ pub struct Given {
 /// # Errors
 ///
 /// What the kernel answered where one could not be copied.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "standard output is the helper's channel to the app that started it, no person's (CONTRIBUTING.md §6b)"
+)]
 pub fn given() -> Result<Given, io::Error> {
     let image = io::stdin().as_fd().try_clone_to_owned()?;
     let channel = io::stdout().as_fd().try_clone_to_owned()?;

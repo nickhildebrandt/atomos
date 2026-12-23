@@ -6,6 +6,10 @@
 
 #![forbid(unsafe_code)]
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() -> std::process::ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068):
     // never a part's name, nor a device's, which udev hands it.

@@ -375,6 +375,10 @@ fn failed(error: &dyn std::error::Error) -> Refused {
 
 /// A line for the journal, on standard error, which journald reads (§5d
 /// rule 27).
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub fn say(priority: Priority, line: &str) {
     eprintln!("{priority}atomos-console-host: {line}");
 }

@@ -16,6 +16,11 @@ use atomos_journal::notify::Systemd;
 use atomos_network_manager::program::{Places, say, serve};
 use atomos_network_manager::snapshot::{Store, inherited};
 
+#[expect(
+    clippy::disallowed_methods,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its journal lines -- never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&arguments) {

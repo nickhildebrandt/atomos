@@ -473,6 +473,15 @@ crates/atomos-ci/src/deadline.rs	Duration::from_hours(24)	the oracle: a day, whi
 crates/atomos-ci/src/run.rs	Duration::from_mins(15)	a deadline an overrun is said with: the subject of the test
 crates/atomos-ci/src/run.rs	Duration::from_secs(902)	how long an overrun job ran, which its failure says
 crates/atomos-ci/src/task.rs	Duration::from_mins(5)	a deadline an overrun job had, which the history keeps it under
+crates/atomos-ci/src/sweep/mod.rs	Duration::from_millis(120)	the run's wait for a sweep's hold of the run lock, which the sweep outlasts: the subject of the test
+crates/atomos-ci/src/sweep/mod.rs	Duration::from_secs(60)	the run's wait for a sweep's hold, which a signal noted ends at once: the subject of the test
+crates/atomos-ci/src/sweep/mod.rs	Duration::from_mins(12)	the wait a failure says it outlasted, said in seconds
+crates/atomos-ci/src/sweep/profile.rs	Duration::from_millis(1500)	a moment after the epoch, said in seconds
+crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(2)	a moment before the epoch, said in seconds
+crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(60)	a file's modification a minute before its access, read back
+crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(3)	a moment after the epoch, a time read back
+crates/atomos-ci/tests/sweep.rs	Duration::from_secs(1)	a sweep's deadline a second in the past, reached before it starts: the subject of the test
+crates/atomos-ci/tests/sweep.rs	Duration::from_millis(250)	a sweep's wait for a build's lock, spent on its first pass: the subject of the test
 crates/atomos-testkit/src/timed.rs	Duration::from_secs(41)	a moment, the seconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_micros(804_832)	a moment, the microseconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_millis(500)	a moment, the kernel stamp of a console line read

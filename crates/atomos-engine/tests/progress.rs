@@ -43,18 +43,19 @@ impl Progress for Recorded {
 
 #[test]
 fn every_step_is_said_to_begin_and_end_in_order_and_how() {
-    let registry = Registry::new(vec![
-        Box::new(Writes {
-            id: "first",
-            after: &[],
-            installs: false,
-        }),
-        Box::new(Writes {
-            id: "second",
-            after: &[],
-            installs: false,
-        }),
-    ])
+    let registry = Registry::new(
+        vec![
+            Box::new(Writes {
+                id: "first",
+                after: &[],
+            }),
+            Box::new(Writes {
+                id: "second",
+                after: &[],
+            }),
+        ],
+        |_| atomos_modulekit::registry::Derived::new(1, false),
+    )
     .expect("registers");
     let config = common::config("");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
@@ -98,12 +99,6 @@ impl Module for Installs {
     fn id(&self) -> &'static str {
         "installs"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        true
-    }
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -127,7 +122,10 @@ impl Module for Installs {
 fn a_build_that_cannot_install_stops_at_its_first_stage() {
     // A build that cannot install stops before it fetches anything: the
     // stage that asks whether the sandbox can be made began, and did not end.
-    let registry = Registry::new(vec![Box::new(Installs)]).expect("registers");
+    let registry = Registry::new(vec![Box::new(Installs)], |_| {
+        atomos_modulekit::registry::Derived::new(1, true)
+    })
+    .expect("registers");
     let config = common::config("");
     let recorded = Recorded::default();
     let refused = atomos_engine::build::assemble(
@@ -148,12 +146,6 @@ struct Signs;
 impl Module for Signs {
     fn id(&self) -> &'static str {
         "signs"
-    }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        true
     }
     fn signs_kernel_modules(&self) -> bool {
         true
@@ -182,7 +174,10 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
     // Every build has its db key (Q-405), so a plan with a step that signs
     // a module begins as any other, and stops where any build does without
     // a sandbox.
-    let registry = Registry::new(vec![Box::new(Signs)]).expect("registers");
+    let registry = Registry::new(vec![Box::new(Signs)], |_| {
+        atomos_modulekit::registry::Derived::new(1, true)
+    })
+    .expect("registers");
     let config = common::config("");
     let recorded = Recorded::default();
     let refused = atomos_engine::build::assemble(
@@ -198,7 +193,10 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
 
 #[test]
 fn every_stage_is_known_before_the_first_begins() {
-    let registry = Registry::new(vec![Box::new(Installs)]).expect("registers");
+    let registry = Registry::new(vec![Box::new(Installs)], |_| {
+        atomos_modulekit::registry::Derived::new(1, true)
+    })
+    .expect("registers");
     let config = common::config("target: vm\n");
     let prepared = atomos_engine::build::prepare(
         &config,
@@ -280,7 +278,10 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
         );
         let prepared = atomos_engine::build::prepare(
             &config,
-            &Registry::new(Vec::new()).expect("no modules is a registry"),
+            &Registry::new(Vec::new(), |_| {
+                atomos_modulekit::registry::Derived::new(1, true)
+            })
+            .expect("no modules is a registry"),
             &Sources::new("/nonexistent"),
             atomos_engine::material::Material::default(),
         )
@@ -312,7 +313,10 @@ fn the_program_that_keeps_the_domain_is_put_in_with_the_vault_and_said_to_be() {
     );
     let prepared = atomos_engine::build::prepare(
         &config,
-        &Registry::new(Vec::new()).expect("no modules is a registry"),
+        &Registry::new(Vec::new(), |_| {
+            atomos_modulekit::registry::Derived::new(1, true)
+        })
+        .expect("no modules is a registry"),
         &Sources::new("/nonexistent"),
         atomos_engine::material::Material::default(),
     )
@@ -350,7 +354,10 @@ fn the_program_that_ships_the_journal_is_put_in_with_the_vault_and_said_to_be() 
         let config = common::on(received, &source);
         let prepared = atomos_engine::build::prepare(
             &config,
-            &Registry::new(Vec::new()).expect("no modules is a registry"),
+            &Registry::new(Vec::new(), |_| {
+                atomos_modulekit::registry::Derived::new(1, true)
+            })
+            .expect("no modules is a registry"),
             &Sources::new("/nonexistent"),
             atomos_engine::material::Material::default(),
         )

@@ -14,8 +14,18 @@ pub(crate) mod claims;
 pub(crate) mod fields;
 pub(crate) mod projects;
 pub(crate) mod refusals;
+pub(crate) mod schema;
 
 use std::path::{Path, PathBuf};
+
+/// A directory of a test's own, under the integration tests' temporary
+/// directory, removed when the test ends (§5d rule 31, decision 0052).
+pub(crate) fn scratch() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("atomos-config-test-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
 
 /// The acknowledgement of the finding `id` that `config` raises -- of
 /// `subject`, where its entry raises one for each -- as the refusal says it

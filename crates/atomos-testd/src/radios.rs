@@ -341,6 +341,11 @@ pub(crate) fn aired(on: bool) -> Result<(), String> {
 
 /// `air <list>`: stand up the access point of every WLAN the list names,
 /// and say of each where it is. They outlive this, in the unit that ran it.
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn air(arguments: &[String]) -> ExitCode {
     let [list] = arguments else {
         eprintln!("air <the list of access points>");

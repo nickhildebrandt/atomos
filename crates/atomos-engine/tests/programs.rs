@@ -96,6 +96,10 @@ const TESTS: &[(&str, Test)] = &[
     ),
 ];
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -205,13 +209,16 @@ fn compiled(
     locking: &Locking,
     stand_in: Option<&[u8]>,
 ) -> (Result<Built, programs::Error>, Vec<String>) {
-    let registry = common::registry(vec![Box::new(Installs {
-        root: served.root(),
-        components: &["main"],
-        names: &[],
-        reference: false,
-        seen: Seen::default(),
-    })]);
+    let registry = common::registry(
+        vec![Box::new(Installs {
+            root: served.root(),
+            components: &["main"],
+            names: &[],
+            reference: false,
+            seen: Seen::default(),
+        })],
+        &["installs"],
+    );
     let cache = common::cache(&work.join("cache"));
     let sandbox = Sandbox::with_helper(
         work.join("sandbox"),

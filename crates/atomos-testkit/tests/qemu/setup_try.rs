@@ -21,6 +21,11 @@
 //! not that Setup's units leave `systemd-bless-boot.service` unstarted --
 //! an acceptance test on a real image's (roadmap M8.32, Left).
 
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
 use std::time::{Duration, Instant};
 

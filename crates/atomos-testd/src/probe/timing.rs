@@ -127,6 +127,11 @@ const CONNECTED_WITHIN: Duration = Duration::from_secs(2);
 /// `time-connections <address> <port>`: how long a TCP connection to the
 /// address takes, in microseconds, the middle of [`TIMED`] -- said on a line
 /// of its own -- or, where one is not made, why.
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn time_connections(arguments: &[String]) -> std::process::ExitCode {
     let [address, port] = arguments else {
         eprintln!("time-connections: <address> <port>");

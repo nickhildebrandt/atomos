@@ -456,6 +456,11 @@ pub(crate) fn packet_socket() -> Result<OwnedFd, std::io::Error> {
 /// [`packet_socket`]'s -- timed by `now`, the world's clock. Said as how
 /// many discoveries were sent, how many offers and leases answered them,
 /// and how long that took by the world's clock ([`Starved`]).
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn flood_discoveries(
     arguments: &[String],
     open: impl FnOnce() -> Result<OwnedFd, std::io::Error>,

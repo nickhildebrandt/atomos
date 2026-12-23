@@ -44,6 +44,11 @@ const USAGE: &str = "horizon: <host> <port> <name> <roots> <seconds> [--at <inst
 /// breaking run's, one second past the last at which it lasts. Where it
 /// does, its end is printed, in seconds since the Unix epoch; where it
 /// does not, why, on standard error.
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn verb(arguments: &[String]) -> ExitCode {
     match asked(arguments) {
         Ok(ends) => {

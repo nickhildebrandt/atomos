@@ -540,6 +540,10 @@ fn started_by_its_entry(probe: &BTreeMap<&str, &str>, started: &str, said: &str)
 /// (decision 0102): no optional data, the disk's path before the ESP's
 /// partition -- a PCI root bridge first -- and that path the whole of an
 /// entry the firmware made for a device of its own.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn named_as_the_firmware_names_the_disk(probe: &BTreeMap<&str, &str>, number: u16, said: &str) {
     use atomos_image::load_option::{self, Node};
     let entries: BTreeMap<&str, load_option::LoadOption> = probe

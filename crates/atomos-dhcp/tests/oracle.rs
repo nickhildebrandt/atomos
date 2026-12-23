@@ -92,6 +92,10 @@ const KEA: &str = r#"{
 /// Runs `inside` as root of a user, mount and network namespace of its
 /// own, the pinned programs laid over the machine's: the test `name` runs
 /// itself again there.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn namespaced(name: &str, inside: fn()) {
     if std::env::var_os(INSIDE).is_some() {
         inside();
@@ -728,6 +732,10 @@ const ACQUISITIONS: usize = 40;
 /// client's start to its lease bound, by discovery and by INIT-REBOOT, of
 /// this crate's client and of busybox's -- each lease released after it, so
 /// that the next is acquired anew -- said as the median and the slowest.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn time_to_an_address() {
     let (mut server, mut holder) = kea();
     let wire = Wire::new();

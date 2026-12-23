@@ -45,14 +45,6 @@ impl Module for Geography {
         "geography"
     }
 
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-
-    fn installs_packages(&self) -> bool {
-        false
-    }
-
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -167,7 +159,7 @@ fn unasked(url: &str, _: u64) -> Result<Vec<u8>, Unfetched> {
 /// The plan of a build of `gw` with [`Geography`] wanting `wanted`, and
 /// what it was derived from.
 fn planned(wanted: Wanted, asks: &'static str) -> (atomos_modulekit::registry::Registry, Plan) {
-    let registry = common::registry(vec![Box::new(Geography { wanted, asks })]);
+    let registry = common::registry(vec![Box::new(Geography { wanted, asks })], &[]);
     let plan = plan::derive(&common::config(""), &registry, &Auxiliary::new()).expect("a plan");
     (registry, plan)
 }
@@ -682,10 +674,13 @@ fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_dow
         template: String::leak(format!("https://{at}/dbip-country-lite-{{month}}.csv.gz")),
         most: 1 << 20,
     };
-    let registry = common::registry(vec![Box::new(Geography {
-        wanted,
-        asks: wanted.name,
-    })]);
+    let registry = common::registry(
+        vec![Box::new(Geography {
+            wanted,
+            asks: wanted.name,
+        })],
+        &[],
+    );
     let config = common::config("");
     let prepared = atomos_engine::build::prepare(
         &config,
@@ -732,7 +727,7 @@ fn ran(
     asks: &'static str,
     fetching: Option<&Fetching<'_>>,
 ) -> Result<Vec<u8>, String> {
-    let registry = common::registry(vec![Box::new(Geography { wanted, asks })]);
+    let registry = common::registry(vec![Box::new(Geography { wanted, asks })], &[]);
     let catalogue = atomos_engine::index::Catalogue::default();
     let universe = atomos_engine::resolve::Universe::of(&catalogue);
     let supplies = atomos_engine::run::Supplies {
@@ -900,14 +895,6 @@ impl Module for Wanting {
         "geography"
     }
 
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-
-    fn installs_packages(&self) -> bool {
-        false
-    }
-
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -935,7 +922,7 @@ impl Module for Wanting {
 #[test]
 fn a_download_named_or_addressed_amiss_or_one_name_for_two_files_is_refused_by_the_plan() {
     let refused = |wanted: Vec<Wanted>| {
-        let registry = common::registry(vec![Box::new(Wanting(wanted))]);
+        let registry = common::registry(vec![Box::new(Wanting(wanted))], &[]);
         plan::derive(&common::config(""), &registry, &Auxiliary::new())
             .map(|_| ())
             .map_err(|error| atomos_error::said(&error))

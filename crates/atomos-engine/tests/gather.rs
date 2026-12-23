@@ -45,7 +45,7 @@ fn gathered(directory: &TempDir, need: Need) -> [u8; 32] {
     let (name, need_again) = (need.name.clone(), need.clone());
     let gathered = plan::gather(
         &common::config(""),
-        &common::registry(vec![Box::new(Reads(vec![need]))]),
+        &common::registry(vec![Box::new(Reads(vec![need]))], &[]),
         &Sources::new(directory.path()),
         &Generated::unknown(),
     )
@@ -190,7 +190,10 @@ fn a_registry_that_reads_nothing_gathers_nothing() {
     let workspace = common::directory("nothing");
     let gathered = plan::gather(
         &common::config(""),
-        &Registry::new(Vec::new()).expect("no modules is a registry"),
+        &Registry::new(Vec::new(), |_| {
+            atomos_modulekit::registry::Derived::new(1, false)
+        })
+        .expect("no modules is a registry"),
         &Sources::new(workspace.path()),
         &Generated::unknown(),
     )
@@ -209,8 +212,10 @@ fn a_name_is_read_once_however_many_steps_read_it() {
     let workspace = common::directory("once");
     put(&workspace, "motd", "welcome\n");
 
-    let registry =
-        Registry::new(vec![Box::new(Reads(vec![Need::file("motd")]))]).expect("one module");
+    let registry = Registry::new(vec![Box::new(Reads(vec![Need::file("motd")]))], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("one module");
 
     let gathered = plan::gather(
         &common::config(""),
@@ -229,7 +234,7 @@ fn a_file_that_is_not_there_is_named_rather_than_guessed_at() {
     let workspace = common::directory("missing");
     let Err(error) = plan::gather(
         &common::config(""),
-        &common::registry(vec![Box::new(Reads(vec![Need::file("./motd")]))]),
+        &common::registry(vec![Box::new(Reads(vec![Need::file("./motd")]))], &[]),
         &Sources::new(workspace.path()),
         &Generated::unknown(),
     ) else {
@@ -268,12 +273,6 @@ impl Module for AlsoReads {
     fn id(&self) -> &'static str {
         "also-reads"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new(
@@ -299,10 +298,13 @@ fn one_directory_read_with_and_without_its_dot_files_is_two_inputs() {
     put(&workspace, "site/index.html", "<p>hello</p>\n");
     put(&workspace, "site/.htaccess", "Deny from all\n");
     let (with, without) = (Need::tree("site", true), Need::tree("site", false));
-    let registry = Registry::new(vec![
-        Box::new(Reads(vec![with.clone()])),
-        Box::new(AlsoReads(without.clone())),
-    ])
+    let registry = Registry::new(
+        vec![
+            Box::new(Reads(vec![with.clone()])),
+            Box::new(AlsoReads(without.clone())),
+        ],
+        |_| atomos_modulekit::registry::Derived::new(1, false),
+    )
     .expect("two");
     let gathered = || {
         plan::gather(

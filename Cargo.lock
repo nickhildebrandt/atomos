@@ -599,9 +599,11 @@ dependencies = [
  "atomos-yaml",
  "hex",
  "indoc",
+ "proc-macro2",
  "proptest",
  "serde",
  "serde_json",
+ "syn 3.0.10",
  "tempfile",
  "thiserror",
 ]
@@ -625,6 +627,8 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "atomos-cargo-configuration",
+ "atomos-error",
  "atomos-testkit",
  "jiff",
  "proc-macro2",

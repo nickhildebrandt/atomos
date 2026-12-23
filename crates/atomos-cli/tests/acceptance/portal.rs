@@ -6,6 +6,11 @@
 //! name from a unit file in the home; and the portal's installed unit given
 //! its picture, which flashes on the screen and is gone.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
 use std::time::{Duration, Instant};
 

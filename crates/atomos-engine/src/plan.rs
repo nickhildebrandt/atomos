@@ -31,7 +31,7 @@ use atomos_config::schema::Config;
 use atomos_cryptography::digest::Framed;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::registry::Registry;
+use atomos_modulekit::registry::{Derived, Registry};
 use atomos_modulekit::sources::{self, Kind, Need, Source, Sources};
 use atomos_modulekit::step::{Declared, Step};
 
@@ -407,13 +407,14 @@ fn wanted_once(
 ///
 /// [`Error`], naming the module involved.
 pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<Plan, Error> {
-    let mut candidates: Vec<(&dyn atomos_modulekit::module::Module, usize, Step)> = Vec::new();
+    let mut candidates: Vec<(&dyn atomos_modulekit::module::Module, Derived, usize, Step)> =
+        Vec::new();
     let mut seen: BTreeMap<&'static str, Vec<Vec<u8>>> = BTreeMap::new();
     // In the registry's order, which it was refused without: every `after`
     // list names a module that is there, and the lists go round nowhere.
     // Each download's name with what wants it first: one name is one file.
     let mut downloads: BTreeMap<&'static str, (Wanted, &'static str)> = BTreeMap::new();
-    for module in registry.ordered() {
+    for (module, derived) in registry.derived() {
         for (index, mut step) in module
             .steps(config, aux.generated())?
             .into_iter()
@@ -433,13 +434,13 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
                 });
             }
             previous.push(canonical);
-            candidates.push((module, index, step));
+            candidates.push((module, derived, index, step));
         }
     }
 
     let nodes: Vec<Node<'_>> = candidates
         .iter()
-        .map(|(module, index, step)| Node {
+        .map(|(module, _, index, step)| Node {
             module: module.id(),
             index: *index,
             summary: &step.summary,
@@ -461,7 +462,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
     let mut steps = Vec::with_capacity(order.len());
     let mut key = Key::root();
     for position in order {
-        let (module, _, step) = &candidates[position];
+        let (module, derived, _, step) = &candidates[position];
         // What a step reads is part of what it is, so a step whose sources
         // were never gathered cannot be keyed -- and a step keyed as if it
         // read nothing is the cache defect this exists to prevent.
@@ -478,14 +479,14 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
                 digest,
             });
         }
-        key = crate::keys::derive(key, module.cache_epoch(), step, &inputs);
+        key = crate::keys::derive(key, derived.epoch, step, &inputs);
         let (planned, id, summary) = (steps.len() + 1, module.id(), &step.summary);
         tracing::debug!("planned {planned}: {id} -- {summary:?}, {key}");
         steps.push(Planned {
             module: module.id(),
             step: step.clone(),
             key,
-            installs: module.installs_packages(),
+            installs: derived.installs,
         });
     }
     let everything = &atomos_modulekit::effects::Places::Everything;

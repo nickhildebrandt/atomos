@@ -515,6 +515,10 @@ const CHUNK: usize = 64 << 10;
 /// [`Error::Answer`] for an answer that does not read or is larger than
 /// asked for; [`Error::Refused`] with the helper's reason;
 /// [`Error::Ending`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the helper inherits the app's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b)"
+)]
 pub fn make(helper: &Path, image: &Path, size: u32, within: Duration) -> Result<Thumbnail, Error> {
     let deadline = Instant::now().checked_add(within);
     let request = Request::new(size).map_err(|_| Error::Size { size })?;

@@ -343,7 +343,7 @@ impl Supervisor {
     /// started meanwhile inherits them -- and are closed here once it runs.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the shell's supervisor starts its components by pidfd_spawn (CONTRIBUTING.md \u{a7}3, \u{a7}15.16; ci/owners.tsv)"
+        reason = "the shell's supervisor starts its components by pidfd_spawn (CONTRIBUTING.md \u{a7}3, \u{a7}15.16; ci/owners.tsv), and they inherit the compositor's standard output and error, which its unit reads; nothing is written to them here (CONTRIBUTING.md \u{a7}6b)"
     )]
     fn spawn(&self, index: usize) -> Result<(OwnedFd, [UnixStream; 2]), io::Error> {
         let (shell_near, shell_far) = UnixStream::pair()?;

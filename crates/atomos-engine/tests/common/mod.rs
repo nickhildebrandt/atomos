@@ -15,6 +15,10 @@
     dead_code,
     reason = "every test binary compiles all of this and none uses all of it"
 )]
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 
 pub(crate) mod archive;
 pub(crate) mod bootable;
@@ -27,7 +31,7 @@ use std::time::{Duration, SystemTime};
 use atomos_config::schema::Config;
 use atomos_engine::store::Cache;
 use atomos_modulekit::module::Module;
-use atomos_modulekit::registry::Registry;
+use atomos_modulekit::registry::{Derived, Registry};
 
 /// The db key every build of a test here signs with (Q-405): a key of a test
 /// run's own, made once for the run, so that every build of one test
@@ -96,9 +100,14 @@ pub(crate) fn on(blocks: &str, source: &str) -> Config {
     atomos_config::recommended::on(blocks, source).expect("the machine assembles")
 }
 
-/// A registry of the modules given.
-pub(crate) fn registry(modules: Vec<Box<dyn Module>>) -> Registry {
-    Registry::new(modules).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+/// A registry of the modules given, those `installing` names taken to
+/// install packages, every one of the same epoch.
+pub(crate) fn registry(
+    modules: Vec<Box<dyn Module>>,
+    installing: &'static [&'static str],
+) -> Registry {
+    Registry::new(modules, |id| Derived::new(1, installing.contains(&id)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A moment, as the seconds since 1970 that OpenPGP and Debian count in.

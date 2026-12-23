@@ -106,6 +106,57 @@ method	std::fs::File::lock_shared	crates/atomos-syscall-process/src/locked.rs	ev
 method	std::fs::File::try_lock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)
 method	std::fs::File::try_lock_shared	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)
 method	std::fs::File::unlock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42)
+# §6b, the command line speaks one way: a handle to standard output or
+# standard error is taken only where a reason is written -- the output
+# crates, a daemon inside an image answering its unit, a channel handed
+# to a child -- so that nothing prints around atomos-output. The print
+# macros are the lints print_stdout and print_stderr (Cargo.toml).
+method	std::io::stdout	crates/atomos-archive-reader/src/lib.rs,crates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/tests/confinement.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/sandbox/warden.rs,crates/atomos-files-thumbnailer/src/lib.rs,crates/atomos-greeter/tests/window/program.rs,crates/atomos-hardware-harness/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-login/src/main.rs,crates/atomos-output/src/lib.rs,crates/atomos-picture-loader/src/lib.rs,crates/atomos-shell/tests/window/command_line.rs,crates/atomos-syscall/src/io.rs,crates/atomos-syscall/src/spawn.rs,crates/atomos-testd/src/confinement.rs,crates/atomos-testd/src/full.rs,crates/atomos-testd/src/ingress/kernel.rs,crates/atomos-testd/src/journal.rs,crates/atomos-testd/src/main.rs,crates/atomos-update/src/program.rs	everywhere	a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect
+method	std::io::stderr	crates/atomos-archive-manager-model/src/reading/session.rs,crates/atomos-archive-reader/tests/confined.rs,crates/atomos-clocks-alarms/src/journal.rs,crates/atomos-compositor/src/journal.rs,crates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/layers/mod.rs,crates/atomos-desktop-kit/src/journal.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-feeds/src/main.rs,crates/atomos-files-model/src/thumbnail.rs,crates/atomos-files-thumbnailer/tests/confined.rs,crates/atomos-forecasts/src/main.rs,crates/atomos-hardware-harness/src/main.rs,crates/atomos-ingress/src/main.rs,crates/atomos-init/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-location/src/main.rs,crates/atomos-network-manager/src/main.rs,crates/atomos-node/src/main.rs,crates/atomos-notifications/src/main.rs,crates/atomos-output/src/lib.rs,crates/atomos-picture-loader/tests/confined.rs,crates/atomos-picture/src/client.rs,crates/atomos-portal/src/main.rs,crates/atomos-power/src/main.rs,crates/atomos-realtime/src/main.rs,crates/atomos-reflect/src/main.rs,crates/atomos-scand/src/main.rs,crates/atomos-secret-service/src/main.rs,crates/atomos-settingsd/src/main.rs,crates/atomos-syscall/src/io.rs,crates/atomos-syscall/src/seccomp/mod.rs,crates/atomos-testd/src/journal.rs,crates/atomos-tui/src/lib.rs,crates/atomos-wake/src/main.rs	everywhere	a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect
+# §5d rule 38: a socket given a timeout is read through
+# atomos_cryptography::tls::Uninterrupted, which sets it read by read;
+# never by hand. The one module and the sockets it cannot take say why
+# in an expect.
+method	std::net::TcpStream::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-https/tests/interrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	std::net::TcpStream::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	std::net::UdpSocket::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	std::net::UdpSocket::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	std::os::unix::net::UnixStream::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-login/tests/common/mod.rs,crates/atomos-login/tests/program.rs,crates/atomos-qemu/src/monitor.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	std::os::unix::net::UnixStream::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	std::os::unix::net::UnixDatagram::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-login/tests/program.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	std::os::unix::net::UnixDatagram::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	socket2::Socket::set_read_timeout	-	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	socket2::Socket::set_write_timeout	-	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	atomos_syscall::net::sockopt::set_socket_timeout	crates/atomos-dyndns/src/address.rs,crates/atomos-keyring/src/early.rs,crates/atomos-syscall/src/net/sockopt.rs	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
+method	atomos_cryptography::tls::Socket::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-dyndns/src/address.rs	where-depended	Uninterrupted sets a socket's timeout read by read; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)
+method	atomos_cryptography::tls::Socket::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-dyndns/src/address.rs	where-depended	Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)
+# And every ureq agent is atomos-https's: ureq's own ways to make one
+# take a proxy from the environment and read through ureq's transport,
+# which a signal fails. A configuration is begun anywhere and finished
+# by atomos-https alone, so that no Config exists to turn into an agent.
+method	ureq::get	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::post	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::put	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::delete	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::head	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::options	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::connect	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::patch	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::trace	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::run	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::new_with_defaults	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::new_with_config	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::with_parts	crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent is made by atomos-https alone, over its own TCP step (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::config	crates/atomos-escl/src/client.rs,crates/atomos-feeds/src/fetch.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/tests/link.rs,crates/atomos-oci/src/client/mod.rs,crates/atomos-oci/src/fetch/transfer.rs	where-depended	an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
+method	ureq::config::Config::new_agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::config::Config::builder	crates/atomos-https/src/tcp.rs	where-depended	a configuration is begun with ureq::Agent::config_builder and finished by atomos-https (CONTRIBUTING.md §5d rule 38)
+method	ureq::config::ConfigBuilder::build	crates/atomos-escl/src/client.rs,crates/atomos-feeds/src/fetch.rs,crates/atomos-forecasts/src/fetch.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs,crates/atomos-https/tests/link.rs,crates/atomos-oci/src/client/mod.rs,crates/atomos-oci/src/fetch/transfer.rs	where-depended	a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)
+method	ureq::RequestExt::with_default_agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+# The desktop's rulebook, R23.15 (decision 0209): what a person's work
+# holds off is held by the kit's one inhibitor, which lets go on drop.
+method	gtk4::prelude::GtkApplicationExt::inhibit	crates/atomos-desktop-kit/src/inhibit.rs	where-depended	an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)
+method	gtk4::prelude::GtkApplicationExt::uninhibit	crates/atomos-desktop-kit/src/inhibit.rs	where-depended	an inhibition is let go by atomos_desktop_kit::inhibit::Inhibitor's drop (the desktop's rulebook, R23.15)
 # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
 # clone upgrades it for a moment, and where the object's other references
 # go meanwhile, its dispose runs on the worker, which GLib's thread guard
@@ -113,6 +164,18 @@ method	std::fs::File::unlock	crates/atomos-syscall-process/src/locked.rs	everywh
 # through atomos_desktop_kit::worker (the desktop's rulebook, R12.5), whose
 # one use proves the row names the type.
 type	glib::object::SendWeakRef	crates/atomos-desktop-kit/src/worker.rs	where-depended	a worker holds no GObject: it sends to the main thread through atomos_desktop_kit::worker (rulebook R12.5)
+# §5d rule 38: ureq's own connectors read a socket given a timeout bare,
+# and its configuration is finished by atomos-https alone; its TCP
+# connector is refused by ureq's path, atomos-https's own shares the name.
+type	ureq::config::Config	crates/atomos-escl/tests/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs,crates/atomos-oci/src/client/mod.rs	where-depended	a configuration is finished by atomos-https, so that none is made an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
+type	ureq::unversioned::transport::DefaultConnector	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
+type	ureq::unversioned::transport::TcpConnector	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
+type	ureq::unversioned::transport::RustlsConnector	-	where-depended	TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
+type	ureq::unversioned::transport::NativeTlsConnector	-	where-depended	TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
+type	ureq::unversioned::transport::SocksConnector	-	where-depended	a proxy is asked on atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
+type	ureq::unversioned::transport::ConnectProxyConnector	-	where-depended	a proxy is asked on atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
+type	ureq::unversioned::transport::WarnOnNoSocksConnector	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
+type	ureq::unversioned::transport::WarnOnMissingTlsProvider	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
 # A warning of atomos's own is an entry of the warnings catalogue, returned
 # to the command and said once at the end (decision 0042, CONTRIBUTING
 # §6a); a warning logged where it happens would not be in that overview.
@@ -150,6 +213,21 @@ crate	zlib-rs	-	-	a zlib beside Debian's, which atomos links (decision 0039, dec
 # `Zeroizing`, a second secret type: every secret is held in atomos-secret's
 # types by construction, and none is checked for by reading the code.
 crate	zeroize	atomos-secret	-	the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone (decision 0156)
+# The terminal libraries (§6b, "One terminal interface"): whatever asks a
+# person is atomos-tui, whatever shows status is atomos-output, so a library
+# that draws on a terminal is theirs alone -- no other crate links one,
+# directly or through a crate of its own (decision 0259 §14: in place of the
+# contract stage's reading of the manifests). Both draw their few lines
+# themselves today, so each library is banned outright; the one that takes
+# one names itself here as its wrapper.
+crate	console	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
+crate	crossterm	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
+crate	cursive	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
+crate	dialoguer	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
+crate	indicatif	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
+crate	inquire	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
+crate	ratatui	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
+crate	termion	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
 # anyhow, the command line's alone (CONTRIBUTING.md §6): only atomos-cli, at
 # the boundary where an error becomes what a person reads, and the manual's
 # toolchain, which atomos-manual-build alone reaches, may depend on it, so no

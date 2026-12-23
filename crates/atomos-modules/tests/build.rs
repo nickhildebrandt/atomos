@@ -715,7 +715,10 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
 
     let Err(error) = run::run(
         &plan,
-        &Registry::new(Vec::new()).expect("no modules is a registry"),
+        &Registry::new(Vec::new(), |_| {
+            atomos_modulekit::registry::Derived::new(1, false)
+        })
+        .expect("no modules is a registry"),
         workspace.rootfs(),
         &common::nothing_to_read(),
         &common::sandboxes::Nothing,
@@ -737,14 +740,13 @@ fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
     // number is two modules whose results cannot be told apart -- and that the
     // name is the kebab-case a YAML key would be.
     let registry = atomos_modules::registry().expect("registers");
-    let modules: Vec<&dyn atomos_modulekit::module::Module> = registry.ordered().collect();
-    assert!(!modules.is_empty());
+    assert!(!registry.is_empty());
 
     let mut epochs: Vec<(u64, &str)> = Vec::new();
-    for module in modules {
+    for (module, derived) in registry.derived() {
         let id = module.id();
         assert!(
-            module.cache_epoch() > 0,
+            derived.epoch > 0,
             "{id} has no cache epoch; zero reads as one that was never set"
         );
         assert!(
@@ -752,7 +754,7 @@ fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
             "{id} is not a name a YAML key could be"
         );
-        epochs.push((module.cache_epoch(), id));
+        epochs.push((derived.epoch, id));
     }
 
     let mut seen = epochs.clone();
@@ -771,13 +773,13 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
     // Q-082: worked out from the source, so this checks the working-out rather
     // than a table. The package module and the one that installs a list of
     // packages install; a module that only writes a file in /etc does not --
-    // and every module answers, because the engine asks every one.
+    // and the registry answers for every module, because the engine asks for
+    // every one.
     let registry = atomos_modules::registry().expect("registers");
-    let modules: Vec<&dyn atomos_modulekit::module::Module> = registry.ordered().collect();
-    let installing: Vec<&str> = modules
-        .iter()
-        .filter(|module| module.installs_packages())
-        .map(|module| module.id())
+    let installing: Vec<&str> = registry
+        .derived()
+        .filter(|(_, derived)| derived.installs)
+        .map(|(module, _)| module.id())
         .collect();
     for installs in ["apt", "packages", "kernel"] {
         assert!(installing.contains(&installs), "{installs}: {installing:?}");

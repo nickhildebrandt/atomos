@@ -81,7 +81,7 @@ fn an_unknown_role_is_refused() {
 /// `ATOMOS_SHELL_SOCKET=3`. Its pidfd.
 #[expect(
     clippy::disallowed_methods,
-    reason = "starts the shell as the compositor's supervisor starts a component (ci/owners.tsv)"
+    reason = "starts the shell as the compositor's supervisor starts a component (ci/owners.tsv); the component inherits the test's standard output, as the compositor hands on its own; nothing is written to it here (CONTRIBUTING.md \u{a7}6b)"
 )]
 pub(crate) fn started_as_a_component(
     arguments: &[&str],

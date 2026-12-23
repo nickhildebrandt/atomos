@@ -32,6 +32,10 @@ const PLAIN: &str = "target: vm\npackages:\n  - postgresql-17\n";
 const KEY: &str = "/etc/ssl/private/ssl-cert-snakeoil.key";
 const CERTIFICATE: &str = "/etc/ssl/certs/ssl-cert-snakeoil.pem";
 
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -48,6 +52,10 @@ fn main() -> ExitCode {
 }
 
 /// Build [`PLAIN`], and ask the image what it carries.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_plain_package_builds() -> ExitCode {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-machine-unique-")

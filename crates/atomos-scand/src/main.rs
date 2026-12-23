@@ -18,6 +18,11 @@ use atomos_scand::service::{Network, Service};
 use atomos_scand::serving::{self, IDLE, say};
 use atomos_scand::usb::{Announcements, Machine};
 
+#[expect(
+    clippy::disallowed_methods,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its journal lines -- never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();

@@ -62,6 +62,10 @@ const SHELLS: [&str; 2] = ["/bin/sh", "/bin/busybox"];
 /// Where the two are seen as one.
 const MERGED: &str = "/mnt/merged";
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn main() {
     let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if boot::as_a_program(std::process::id() == 1, &arguments) {
@@ -336,6 +340,10 @@ fn report(problem: &Failure, rescue: bool, trial: bool) {
 /// shell's lines. The kernel puts a line of its log on a console in its own
 /// time, which on 6.12's serial console can be after the shell has already
 /// spoken; and no journal will ever read these.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn last_words(message: &str) {
     match std::fs::OpenOptions::new().write(true).open("/dev/console") {
         Ok(mut console) => {

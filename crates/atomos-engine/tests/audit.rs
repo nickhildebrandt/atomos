@@ -306,12 +306,6 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
         fn id(&self) -> &'static str {
             "impatient"
         }
-        fn cache_epoch(&self) -> u64 {
-            1
-        }
-        fn installs_packages(&self) -> bool {
-            false
-        }
         fn steps(
             &self,
             _: &atomos_config::schema::Config,
@@ -348,7 +342,10 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     }
 
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-    let registry = Registry::new(vec![Box::new(Impatient)]).expect("one module");
+    let registry = Registry::new(vec![Box::new(Impatient)], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("one module");
     let aux = plan::Auxiliary::new();
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 

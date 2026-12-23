@@ -17,9 +17,9 @@ refused at their line. M3.59 generates this page from the schema, and the
 kinds below that the rulebook no longer names -- `derived`, `tuning`,
 `settings` -- give way to its own.
 
-The contract stage holds the table to the schema (`ci/field-kinds.py`),
-and fails on each of these -- refusing a table broken each way before it is
-trusted with this one:
+`atomos-config`'s tests hold the table to the schema's walk
+(`tests/field_kinds.rs`), and fail on each of these -- and refuse the table
+broken each way, each of its rules shown to fail:
 
 - a field without its row in its file's section, a row without its field,
   or the rows out of the schema's order;

@@ -547,7 +547,7 @@ Model-View-ViewModel.)*
   - An app whose `LINGUAS` names no language beside its catalogues says
     why in its port document, in the words "`po/LINGUAS` names no
     language:" followed by the reason, and only while it is so; the
-    contract stage holds both (`check_shipped_languages`).
+    `lint` stage holds both (atomos-conformance's rule of R9.5).
 - **R9.6** *(extends §7)* The harness runs its tests in a messages locale of its own,
   `qaa` (ISO 639-2 reserves it for local use; the C library translates
   nothing in `C.UTF-8`).
@@ -1846,9 +1846,11 @@ own test.
     it is dropped -- on every path, a panic's and the process's end among
     them. An app keeps it in its window's or model's state for exactly as
     long as its reason lasts.
-  - `check_kit_inhibitor` fails any other call of GTK's inhibit, or
-    `Inhibit` asked by name, in the kit and the crates on it. Its tests
-    read it back from the test kit's session manager fake
+  - The compiler refuses any other call of GTK's inhibit: `clippy.toml`
+    lists `GtkApplicationExt::inhibit` and `uninhibit` among the
+    `disallowed-methods`, and the kit's inhibitor alone says why in an
+    `expect` (decision 0259 §14, in place of the `contract` stage's scan).
+    Its tests read it back from the test kit's session manager fake
     (`session::Services`).
 - **R23.16 Label colours** (the owner, 2026-12-22; decision 0267). An item
   a person names -- an alarm, a stopwatch, a timer -- may carry a colour,

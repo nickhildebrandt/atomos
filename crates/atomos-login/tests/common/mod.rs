@@ -206,6 +206,10 @@ pub(crate) struct Client {
 
 impl Client {
     /// Connected to `socket`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test's Varlink client, its replies read by the standard library's read_until, which makes an interrupted read again; a daemon that never answers fails the test at the timeout (CONTRIBUTING.md §5d rule 38)"
+    )]
     pub(crate) fn connect(socket: &Path) -> Self {
         let stream = UnixStream::connect(socket).expect("connected");
         stream

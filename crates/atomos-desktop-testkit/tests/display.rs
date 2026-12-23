@@ -667,6 +667,10 @@ fn system_bus() {
 /// ends, each run on a display of its own under a temporary directory of
 /// its own, and holds that the run made its display there and left
 /// nothing behind.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn nothing_left() {
     if let Some(outcome) = std::env::var_os(OUTCOME) {
         let runtime =

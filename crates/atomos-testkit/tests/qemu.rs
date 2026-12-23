@@ -208,6 +208,10 @@ fn kept_in() -> PathBuf {
 
 impl Parts {
     /// Debian's parts, kept or fetched.
+    #[expect(
+        clippy::print_stdout,
+        reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+    )]
     fn fetched() -> Self {
         let root = kept_in();
         std::fs::create_dir_all(&root).expect("a place for the parts");
@@ -303,6 +307,10 @@ struct Debian {
 impl Debian {
     /// The archive as it is now, or -- where it cannot be asked -- as it was
     /// when it last answered here, which is said.
+    #[expect(
+        clippy::print_stdout,
+        reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+    )]
     fn asked(root: &Path) -> Self {
         let client = Fetcher::default();
         let store = Cache::at(root.join("store")).expect("a store for what the archive said");

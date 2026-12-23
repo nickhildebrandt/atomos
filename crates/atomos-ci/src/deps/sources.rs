@@ -153,6 +153,10 @@ mod tests {
             source: source.map(str::to_owned),
             manifest_path: path.to_owned(),
             license: None,
+            categories: Vec::new(),
+            links: None,
+            dependencies: Vec::new(),
+            features: std::collections::BTreeMap::new(),
         }
     }
 

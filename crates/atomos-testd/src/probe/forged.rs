@@ -728,6 +728,10 @@ fn endpoint(address: &str, port: &str) -> Option<SocketAddrV4> {
 /// `send-syn <source> <source port> <address> <port>`: one SYN, from the
 /// source and its port to the address and port, on the socket `open`
 /// gives -- [`raw_sender`]'s.
+#[expect(
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn send_syn(
     arguments: &[String],
     open: impl FnOnce() -> Result<OwnedFd, std::io::Error>,
@@ -762,6 +766,11 @@ fn sent(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> Result<(), std::i
 /// the first TCP segment that arrives for the address and port, said whole
 /// in hexadecimal on a line of its own: or `none`, once `within` has passed
 /// after the command without one.
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn watch_segments(
     arguments: &[String],
     open: impl FnOnce() -> Result<OwnedFd, std::io::Error>,
@@ -863,6 +872,11 @@ fn first_for(
 /// many connections were made, how many SYNs were sent, in how many
 /// microseconds, how many SYN-ACKs of the SYN proxy's and of a listening
 /// socket's were seen, and the scale of the proxy's first ([`Flooded`]).
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn flood_syns(
     arguments: &[String],
     (sending, receiving): (

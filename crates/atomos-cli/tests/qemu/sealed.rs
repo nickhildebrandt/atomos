@@ -7,6 +7,11 @@
 //! credential planted on the ESP in its place refused by PID 1 and never
 //! opened.
 
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
 
 use atomos_testkit::qemu::workspace;

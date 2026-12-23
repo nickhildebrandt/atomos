@@ -803,12 +803,6 @@ impl atomos_modulekit::module::Module for Recipe {
     fn id(&self) -> &'static str {
         "recipe"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        true
-    }
     fn signs_kernel_modules(&self) -> bool {
         true
     }
@@ -955,8 +949,10 @@ struct Bench {
 static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn bench() -> Bench {
-    let registry =
-        atomos_modulekit::registry::Registry::new(vec![Box::new(Recipe)]).expect("registers");
+    let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Recipe)], |_| {
+        atomos_modulekit::registry::Derived::new(1, true)
+    })
+    .expect("registers");
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let plan =
         atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
@@ -1209,12 +1205,6 @@ impl atomos_modulekit::module::Module for Marking {
     fn id(&self) -> &'static str {
         "marking"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -1259,12 +1249,6 @@ struct Compiling {
 impl atomos_modulekit::module::Module for Compiling {
     fn id(&self) -> &'static str {
         "recipe"
-    }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
     }
     fn signs_kernel_modules(&self) -> bool {
         true
@@ -1328,12 +1312,6 @@ impl atomos_modulekit::module::Module for Sealing {
     fn id(&self) -> &'static str {
         "sealing"
     }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -1367,7 +1345,10 @@ fn recipes_alone(
     signer: &atomos_engine::secure_boot::Signer,
 ) -> Result<atomos_engine::build::Prebuilt, String> {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-    let registry = atomos_modulekit::registry::Registry::new(modules).expect("registers");
+    let registry = atomos_modulekit::registry::Registry::new(modules, |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("registers");
     let sources = atomos_modulekit::sources::Sources::new("/nonexistent");
     let material = atomos_engine::material::Material::produced(
         &atomos_engine::material::Material::wanted(&config),

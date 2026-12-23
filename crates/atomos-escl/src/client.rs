@@ -393,6 +393,10 @@ impl Scanner {
     /// bounded at every step: its connection and the request sent by the
     /// scanner's document bound, its answer's head and body each by
     /// `receive`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "configures one request of an agent atomos-https made; an agent's own configuration is atomos-https's (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn bounded<B>(
         &self,
         request: ureq::RequestBuilder<B>,

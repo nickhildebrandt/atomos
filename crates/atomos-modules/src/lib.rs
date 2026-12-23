@@ -76,9 +76,11 @@ mod epochs {
     include!(concat!(env!("OUT_DIR"), "/epochs.rs"));
 }
 
-use atomos_modulekit::registry::Registry;
+use atomos_modulekit::registry::{Derived, Registry};
 
-/// Every module, ready to build with.
+/// Every module, ready to build with: each with what the generated table
+/// works out of its sources, the one place a module is paired with its
+/// epoch and whether it installs (§13, Q-082).
 ///
 /// # Errors
 ///
@@ -86,74 +88,85 @@ use atomos_modulekit::registry::Registry;
 /// module comes after one that is not here, or their `after` lists go
 /// round -- each a mistake in the modules rather than in a configuration.
 pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
-    Registry::new(vec![
-        Box::new(systemfile::SystemFileModule),
-        Box::new(account::AccountModule),
-        Box::new(apt::Apt),
-        Box::new(unbound::Unbound),
-        Box::new(kea::Kea),
-        Box::new(drivers::Drivers),
-        Box::new(media::Media),
-        Box::new(systemd::SystemdUnit),
-        Box::new(hostname::Hostname),
-        Box::new(identity::Identity),
-        Box::new(kernel::Kernel),
-        Box::new(timezone::Timezone),
-        Box::new(keyboard::Keyboard),
-        Box::new(locale::Locale),
-        Box::new(hardening::Hardening),
-        Box::new(users::Users),
-        Box::new(packages::Packages),
-        Box::new(manuals::Manuals),
-        Box::new(bus::Bus),
-        Box::new(nss::Nss),
-        Box::new(memory::Memory),
-        Box::new(sleep::SleepModule),
-        Box::new(networkmanager::NetworkManager),
-        Box::new(networks::Networks),
-        Box::new(firewall::Firewall),
-        Box::new(ssh::Ssh),
-        Box::new(wireguard::WireGuard),
-        Box::new(time::Time),
-        Box::new(files::Files),
-        Box::new(kiosk::Kiosk),
-        Box::new(desktop::Desktop),
-        Box::new(storage::Storage),
-        Box::new(backup::Backup),
-        Box::new(health::Health),
-        Box::new(journal::Journal),
-        Box::new(dyndns::Dyndns),
-        Box::new(telemetry::Telemetry),
-        Box::new(keyring::Keyring),
-        Box::new(services::Services),
-        Box::new(trust::TrustModule),
-        Box::new(zfs::Zfs),
-        Box::new(updates::Updates),
-        Box::new(threats::Threats),
-        Box::new(ingress::Ingress),
-        Box::new(setup::Setup),
-        Box::new(reflect::Reflect),
-    ])
+    Registry::new(
+        vec![
+            Box::new(systemfile::SystemFileModule),
+            Box::new(account::AccountModule),
+            Box::new(apt::Apt),
+            Box::new(unbound::Unbound),
+            Box::new(kea::Kea),
+            Box::new(drivers::Drivers),
+            Box::new(media::Media),
+            Box::new(systemd::SystemdUnit),
+            Box::new(hostname::Hostname),
+            Box::new(identity::Identity),
+            Box::new(kernel::Kernel),
+            Box::new(timezone::Timezone),
+            Box::new(keyboard::Keyboard),
+            Box::new(locale::Locale),
+            Box::new(hardening::Hardening),
+            Box::new(users::Users),
+            Box::new(packages::Packages),
+            Box::new(manuals::Manuals),
+            Box::new(bus::Bus),
+            Box::new(nss::Nss),
+            Box::new(memory::Memory),
+            Box::new(sleep::SleepModule),
+            Box::new(networkmanager::NetworkManager),
+            Box::new(networks::Networks),
+            Box::new(firewall::Firewall),
+            Box::new(ssh::Ssh),
+            Box::new(wireguard::WireGuard),
+            Box::new(time::Time),
+            Box::new(files::Files),
+            Box::new(kiosk::Kiosk),
+            Box::new(desktop::Desktop),
+            Box::new(storage::Storage),
+            Box::new(backup::Backup),
+            Box::new(health::Health),
+            Box::new(journal::Journal),
+            Box::new(dyndns::Dyndns),
+            Box::new(telemetry::Telemetry),
+            Box::new(keyring::Keyring),
+            Box::new(services::Services),
+            Box::new(trust::TrustModule),
+            Box::new(zfs::Zfs),
+            Box::new(updates::Updates),
+            Box::new(threats::Threats),
+            Box::new(ingress::Ingress),
+            Box::new(setup::Setup),
+            Box::new(reflect::Reflect),
+        ],
+        derived,
+    )
+}
+
+/// What the generated table says of the module named `id`: its epoch,
+/// computed at compile time from its source, the modules it reaches, the
+/// crates underneath and the package version, and whether it reaches the
+/// package module (§13, Q-082).
+fn derived(id: &'static str) -> Derived {
+    Derived::new(epochs::of(id), epochs::installs(id))
 }
 
 #[cfg(test)]
 mod tests {
     //! The generated epoch table, which is the one thing here that is not
-    //! written by hand -- and that every module answers from it.
+    //! written by hand -- and that the registry pairs every module with.
 
+    /// Verifies: REQ-CI-65. Technique: exhaustive. Oracle: specification.
+    /// Every registered module's epoch and whether it installs are the
+    /// generated table's: worked out from its sources, never written.
     #[test]
     fn every_module_s_epoch_and_whether_it_installs_are_the_table_s() {
-        // One source for both (§11c): a module that answered with a number of
-        // its own would keep its cache when what it reaches changed.
+        // One source for both (§11c): the registry asks the table for every
+        // module it holds, and no module has a method that could answer.
         let registry = super::registry().expect("the modules");
-        for module in registry.ordered() {
+        assert_eq!(registry.derived().len(), registry.len());
+        for (module, derived) in registry.derived() {
             let id = module.id();
-            assert_eq!(module.cache_epoch(), super::epochs::of(id), "{id}");
-            assert_eq!(
-                module.installs_packages(),
-                super::epochs::installs(id),
-                "{id}"
-            );
+            assert_eq!(derived.epoch, super::epochs::of(id), "{id}");
+            assert_eq!(derived.installs, super::epochs::installs(id), "{id}");
         }
     }
 
@@ -176,7 +189,7 @@ mod tests {
                 .find_map(|(arm, reached)| (*arm == id).then_some(reached.clone()))
                 .unwrap_or_else(|| panic!("{id} is not in the table:\n{table}"))
         };
-        assert_eq!(reached("systemd-unit"), ["epochs", "systemd", "systemfile"]);
+        assert_eq!(reached("systemd-unit"), ["systemd", "systemfile"]);
         assert!(reached("ssh").contains(&"systemd"), "{table}");
         for (id, reached) in &arms {
             assert!(

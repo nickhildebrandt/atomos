@@ -64,6 +64,11 @@ echo configured > /var/lib/daemon/state
 invoke-rc.d daemon start
 ";
 
+#[expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -179,6 +184,10 @@ fn archive() -> (BTreeMap<String, Vec<u8>>, String) {
 }
 
 /// Every claim, run in `work`: what passed and what failed.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn every_claim(work: &Path) -> (usize, usize) {
     let (files, table) = archive();
     let catalogue = Catalogue::of(&table, ARCHIVE, Some(atomos_engine::index::Component::Main))

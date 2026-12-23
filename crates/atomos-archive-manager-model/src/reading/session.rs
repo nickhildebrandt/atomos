@@ -173,6 +173,10 @@ impl Session {
     /// itself says why; and an environment of nothing of the program's but
     /// where a build measured for coverage counts (decision 0139,
     /// "Coverage").
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the engine's standard error is handed to the confined reader as its descriptor 2, where it says why it could not confine itself: a channel handed to a child (CONTRIBUTING.md §6b)"
+    )]
     pub(crate) fn start(reader: &Reader, archive: &File) -> Result<Self, Failure> {
         let (channel, theirs) =
             atomos_syscall::net::socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None)

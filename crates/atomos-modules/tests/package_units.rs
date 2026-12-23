@@ -34,6 +34,10 @@ const PROGRAMS: &str = "/usr/lib/postgresql/17/bin";
 /// Where systemd's links that enable a unit live, as the image keys them.
 const ENABLING: &str = "etc/systemd/system/";
 
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -50,6 +54,10 @@ fn main() -> ExitCode {
 }
 
 /// Build [`PLAIN`], and ask the image and the build what each says.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_plain_package_brings_programs_and_no_service() -> ExitCode {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-package-units-")

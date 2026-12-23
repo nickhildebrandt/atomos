@@ -9,6 +9,11 @@
 //! the caller's name and its `handle_token`, and `OpenPipeWireRemote` with a descriptor, as the
 //! test chooses ([`Answers`]).
 
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::cell::{Cell, RefCell};
 use std::os::fd::OwnedFd;
 
