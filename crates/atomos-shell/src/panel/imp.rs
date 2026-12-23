@@ -132,14 +132,12 @@ impl ObjectImpl for Panel {
                     button.set_popover(Some(&popover));
                 }
             ));
-        // The menu button's own label reaches no screen reader: what it
-        // holds -- its toggle -- is named.
+        // The menu button is named, and its toggle, which a screen reader
+        // reaches, is labelled by it, as the kit names every menu button's.
         let system = crate::messages::text(&crate::messages::SYSTEM);
-        let mut held = self.quick_settings_button.first_child();
-        while let Some(widget) = held {
-            widget.update_property(&[gtk::accessible::Property::Label(&system)]);
-            held = widget.next_sibling();
-        }
+        self.quick_settings_button
+            .update_property(&[gtk::accessible::Property::Label(&system)]);
+        atomos_desktop_kit::accessible::name_toggle(&self.quick_settings_button);
         let panel = self.obj();
         let provided = panel.state().provided();
         provided.set_clock(&panel.clock());
