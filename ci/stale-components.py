@@ -75,6 +75,9 @@ HISTORY = [
     ("docs/planning/round-16.md", None, "the record of round 16, of 2026-12-05"),
     ("docs/planning/the-network-phase.md", None, "the dated design of 2026-09-26, what the network was then"),
     ("docs/planning/code-structure.md", None, "the dated audit of 2026-12-10, counted at ed146402"),
+    ("crates/atomos-config/data/program-behaviour.tab", None,
+     "the dated record of what Debian's programs did when run, at the archive state the lock names: "
+     "a component named there is Debian's package, observed, never a part of atomos"),
     ("docs/planning/roadmap.md", "## Dropped or changed", "the roadmap's record of what was dropped or changed, and why"),
 ]
 
