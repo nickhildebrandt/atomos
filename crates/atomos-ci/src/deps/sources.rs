@@ -105,7 +105,7 @@ pub fn outsiders(metadata: &Metadata, allowed: &BTreeSet<String>) -> Vec<String>
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
     use super::{allowed, is_configuration, outsiders, refused};
@@ -156,7 +156,8 @@ mod tests {
             categories: Vec::new(),
             links: None,
             dependencies: Vec::new(),
-            features: std::collections::BTreeMap::new(),
+            targets: Vec::new(),
+            features: BTreeMap::new(),
         }
     }
 
