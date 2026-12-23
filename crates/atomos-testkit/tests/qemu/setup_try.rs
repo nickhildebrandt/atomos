@@ -19,7 +19,12 @@
 //! itself is stood in for too: the probe is the system's init, so what
 //! this test shows is `atomos-init`'s give-back and systemd-boot's count,
 //! not that Setup's units leave `systemd-bless-boot.service` unstarted --
-//! an acceptance test on a real image's (roadmap M8.32, Left).
+//! an acceptance test on a real image's (roadmap M8.32, Left). The probe
+//! runs the shipped `atomos-trial-generator` too, as systemd runs it before
+//! it loads a unit, so that what it lays on each start -- the drop-ins of a
+//! version on trial over exactly the units that stop the machine, and over
+//! emergency and rescue mode, on a counted start alone -- is read on the
+//! same real count (decision 0067).
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -58,13 +63,19 @@ const ACT_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid
 /// smaller of the two partitions the verified root reads -- zeroed, so
 /// that no disk shows the system at the next start, which stops before the
 /// ESP is mounted -- and last the names of the UKIs on the ESP
-/// `atomos-init` mounted at `/efi`. Before them, the drop-ins `atomos-init` laid under
-/// `/run/systemd/system` for a boot on trial, then `none`.
+/// `atomos-init` mounted at `/efi`. Before them, the shipped
+/// `atomos-trial-generator` run as systemd runs it, with three directories
+/// of its own, its exit status, the units it laid a drop-in over, then
+/// `none`, and what it laid over the unit that stops the machine.
 const PROBE: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 echo "PROBE handover $$"
 echo "PROBE cmdline $($B cat /proc/cmdline)"
 $B mount -t efivarfs efivarfs /sys/firmware/efi/efivars 2>/dev/null
+/usr/lib/atomos/atomos-trial-generator /run/generator /run/generator.early /run/generator.late
+echo "PROBE generated $?"
+echo "PROBE trial $($B ls /run/generator 2>/dev/null | $B tr '\n' ' ')none"
+echo "PROBE halts $($B cat /run/generator/atomos-test-halts.service.d/99-atomos-on-trial.conf 2>/dev/null | $B tr '\n' ' ')none"
 said() {
   if [ -f "$2" ]; then echo "PROBE $1 $($B tail -c +5 "$2" | $B tr -d '\000')"; else echo "PROBE $1 none"; fi
 }
@@ -72,7 +83,6 @@ for name in LoaderEntrySelected StubProfile LoaderBootCountPath; do
   said $name /sys/firmware/efi/efivars/$name-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 done
 said act /sys/firmware/efi/efivars/AtomosTestAct-5e7a0b32-8c1d-4f6e-9a21-7d304b5c6e8f
-echo "PROBE trial $($B ls /run/systemd/system 2>/dev/null | $B tr '\n' ' ')none"
 ACT=$($B tail -c +5 /sys/firmware/efi/efivars/AtomosTestAct-5e7a0b32-8c1d-4f6e-9a21-7d304b5c6e8f 2>/dev/null | $B tr -d '\000')
 L=/efi/EFI/Linux
 case "$ACT" in
@@ -106,10 +116,12 @@ $B poweroff -f
 "#;
 
 /// A root whose init is [`PROBE`], with a shell to run it, the `os-release`
-/// `atomos-init` writes the version into, the modules it mounts the ESP
-/// with, below the kernel's release as an image carries them, and a unit
-/// that stops the machine where it fails with what an image lays over such
-/// a unit on trial (`atomos_init::slot::ON_TRIAL`, `RESCUED_ON_TRIAL`).
+/// `atomos-init` writes the version into, and the modules it mounts the
+/// ESP with, below the kernel's release as an image carries them -- and
+/// the shipped `atomos-trial-generator` with what it needs to start, the
+/// two drop-ins an image carries for it (`atomos_init::slot::ON_TRIAL`,
+/// `RESCUED_ON_TRIAL`), a unit that stops the machine where it fails, a
+/// package's unit atomos's drop-in makes stop it, and one that does not.
 fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
     fn node(mode: u16, data: &[u8]) -> Node<'_> {
         Node {
@@ -127,6 +139,14 @@ fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
         .copied()
         .collect();
     let drivers = drivers_of(parts, &modules);
+    let generator = super::with_their_libraries(vec![(
+        "usr/lib/atomos/atomos-trial-generator",
+        std::fs::read(super::built(
+            "atomos-trial-generator",
+            "atomos-trial-generator",
+        ))
+        .expect("the generator is readable"),
+    )]);
     let mut tree = Tree::new();
     tree.add("usr/lib/os-release", node(0o644, b"ID=atomos\n"))
         .unwrap();
@@ -141,6 +161,9 @@ fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
         )
         .unwrap();
     }
+    for (path, bytes) in &generator {
+        tree.add(path, node(0o755, bytes)).unwrap();
+    }
     for (path, text) in [
         (
             atomos_init::slot::ON_TRIAL,
@@ -154,6 +177,20 @@ fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
             "etc/systemd/system/atomos-test-halts.service",
             "[Unit]\nFailureAction=halt\n",
         ),
+        (
+            "etc/systemd/system/atomos-test-goes-on.service",
+            "[Unit]\nDescription=A unit that fails alone\n",
+        ),
+        // A package's unit that atomos's drop-in makes stop the machine, as
+        // decision 0065's barrier is made to.
+        (
+            "usr/lib/systemd/system/atomos-test-packaged.service",
+            "[Unit]\nDescription=A package's unit\n",
+        ),
+        (
+            "etc/systemd/system/atomos-test-packaged.service.d/10-atomos.conf",
+            "[Unit]\nFailureAction=halt\n",
+        ),
     ] {
         tree.add(path, node(0o644, text.as_bytes())).unwrap();
     }
@@ -163,6 +200,30 @@ fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
     let mut buffer = std::io::Cursor::new(Vec::new());
     write_squashfs(&tree, &mut buffer, &SquashfsZstd::default()).expect("a writable tree");
     buffer.into_inner()
+}
+
+/// What `probe` said of the generator: it ended well, and laid the
+/// drop-ins of a version on trial over exactly the units that stop the
+/// machine and emergency and rescue mode where the start is `on_trial`, the
+/// image's own drop-in over the unit, and nothing anywhere else.
+fn generated(probe: &std::collections::BTreeMap<&str, &str>, on_trial: bool, said: &str) {
+    assert_eq!(probe["generated"].trim(), "0", "{said}");
+    if on_trial {
+        assert_eq!(
+            probe["trial"].trim(),
+            "atomos-test-halts.service.d atomos-test-packaged.service.d emergency.service.d \
+             rescue.service.d none",
+            "{said}"
+        );
+        assert_eq!(
+            probe["halts"].trim(),
+            "[Unit] FailureAction=reboot none",
+            "{said}"
+        );
+    } else {
+        assert_eq!(probe["trial"].trim(), "none", "{said}");
+        assert_eq!(probe["halts"].trim(), "none", "{said}");
+    }
 }
 
 /// What the machine started from `disk` in `at` reported, the probe asked
@@ -280,6 +341,8 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     assert_eq!(probe["StubProfile"].trim(), "0", "{said}");
     assert_eq!(probe["LoaderBootCountPath"].trim(), "none", "{said}");
     assert_eq!(ukis(&probe), [file("+3-0")], "{said}");
+    // Not counted: the generator lays nothing.
+    generated(&probe, false, &said);
 
     // The version's first try: the system, by default -- a counted file's
     // system entry ranked before its Setup on systemd-boot 257 -- which
@@ -294,12 +357,9 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
         "{said}"
     );
     assert_eq!(ukis(&probe), [file("+2-1")], "{said}");
-    // On trial: the unit that would stop the machine starts it again.
-    assert!(said.contains("the version is on trial, so"), "{said}");
-    assert!(
-        probe["trial"].contains("atomos-test-halts.service.d"),
-        "{said}"
-    );
+    // On trial: the unit that would stop the machine starts it again, and
+    // the one that would not is left as it is.
+    generated(&probe, true, &said);
 
     // atomos Setup, chosen at the menu: its start counted as the version's
     // second try, and given back by `atomos-init` before it hands over.
@@ -330,9 +390,8 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
         "{said}"
     );
     assert_eq!(ukis(&probe), [file("+2-1")], "{said}");
-    // And Setup's boot is not on trial: nothing laid over its units.
-    assert!(!said.contains("the version is on trial"), "{said}");
-    assert_eq!(probe["trial"].trim(), "none", "{said}");
+    // Setup's start is no try of the version: nothing laid over its units.
+    generated(&probe, false, &said);
 
     // The version's second try, not its last: the system again, by
     // default, and marked good, as `systemd-bless-boot good` marks it.
@@ -346,6 +405,8 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
         "{said}"
     );
     assert_eq!(ukis(&probe), [file("")], "{said}");
+    // Its second try on trial as its first was.
+    generated(&probe, true, &said);
 
     // Blessed: the version counts no try any more. The probe puts it on
     // trial again, and takes the system's slot away: no disk shows the
@@ -357,6 +418,8 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     assert_eq!(probe["LoaderBootCountPath"].trim(), "none", "{said}");
     assert!(probe.contains_key("broken"), "{said}");
     assert_eq!(ukis(&probe), [file("+3-0")], "{said}");
+    // Blessed, the start counts no try: nothing laid over a unit.
+    generated(&probe, false, &said);
 
     // atomos Setup chosen again, its start counted as the version's first
     // try, and stopped before the ESP is mounted, where the try is given

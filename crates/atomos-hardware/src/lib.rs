@@ -20,7 +20,10 @@
 //!   firmware -- the record of its hardware every machine keeps and what
 //!   changed between two of them (Q-594, M17.3), with the two structures
 //!   of the firmware's it reads, [`smbios`]'s memory devices and
-//!   [`signatures`]' Secure Boot databases.
+//!   [`signatures`]' Secure Boot databases;
+//! - [`memory`]: a share of the memory the machine has, which the kernel's
+//!   tables an image sizes by it -- the ARC, the connection table -- are
+//!   given at every start.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -40,6 +43,7 @@ pub mod cpulist;
 pub mod inventory;
 pub mod judged;
 pub mod level;
+pub mod memory;
 pub mod parts;
 pub mod requirements;
 pub mod signatures;

@@ -1732,6 +1732,6 @@ mod tests {
         let Err(Error::Unusable { program, .. }) = taken(&environment) else {
             panic!("not a program");
         };
-        assert_eq!(program, "atomos-dyndns");
+        assert_eq!(program, "atomos-connection-table");
     }
 }

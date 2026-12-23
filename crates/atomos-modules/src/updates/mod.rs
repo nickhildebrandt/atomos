@@ -55,7 +55,7 @@ use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMINISTRATORS, BRAKE, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVE_ACCOUNT, RECEIVER,
     RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_LINKS, SLOT_RULES,
-    TRIAL_WINDOW,
+    TRIAL_GENERATOR, TRIAL_WINDOW,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -128,12 +128,20 @@ impl Module for Updates {
     }
 
     /// `atomos-update`, everyone's to run, as the receiver runs it as an
-    /// account of its own.
+    /// account of its own; and `atomos-trial-generator`, everyone's to run,
+    /// as systemd runs every generator its directory of generators names
+    /// (decision 0067).
     fn programs(&self) -> &'static [Runs] {
-        &[Runs {
-            program: &atomos_programs::UPDATE,
-            mode: 0o755,
-        }]
+        &[
+            Runs {
+                program: &atomos_programs::UPDATE,
+                mode: 0o755,
+            },
+            Runs {
+                program: &atomos_programs::TRIAL_GENERATOR,
+                mode: 0o755,
+            },
+        ]
     }
 
     /// For a machine of a project that admits an administrator, who signs
@@ -260,9 +268,9 @@ const PUSHED: &str = "versions";
 const SETTABLE: &str = "clock";
 
 /// The step that writes the updater's units (decisions 0067 and 0098), with
-/// the udev rules that link the slots and the drop-ins `atomos-init` lays
-/// over units on a counted boot, for a machine an administrator signs
-/// versions for.
+/// the udev rules that link the slots, the drop-ins laid over units on a
+/// counted boot and the generator that lays them, for a machine an
+/// administrator signs versions for.
 fn units_step(config: &Config, published: &Published) -> Step {
     let pushed = config.receives_pushes();
     let settable = atomos_config::schema::time::settable(config);
@@ -280,6 +288,11 @@ fn units_step(config: &Config, published: &Published) -> Step {
     .writes(Place::path(SLOT_RULES))
     .writes(Place::path(ON_TRIAL))
     .writes(Place::path(RESCUED_ON_TRIAL));
+    // The generator's link, which an absolute path of a program always has.
+    step = systemd::generator_link(TRIAL_GENERATOR)
+        .map(Place::path)
+        .into_iter()
+        .fold(step, Step::writes);
     for service in units::services(pushed, settable) {
         for place in systemd::written_by(&service) {
             step = step.writes(place);
@@ -297,9 +310,10 @@ fn units_step(config: &Config, published: &Published) -> Step {
 /// What [`units_step`] writes: the updater's units, the fallback's
 /// deadline, the minimum's read made a check of the boot's assessment
 /// (decision 0078) -- whose failure for good falls back as every check's
-/// does -- the slots' udev rules, and the two drop-ins `atomos-init` lays
-/// over a unit that stops the machine, and over emergency and rescue mode,
-/// on a counted boot (decision 0067).
+/// does -- the slots' udev rules, the two drop-ins laid over a unit that
+/// stops the machine, and over emergency and rescue mode, on a counted boot
+/// (decision 0067), and the generator that lays them,
+/// `atomos-trial-generator`.
 fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(), Error> {
     let settable = step.inputs.get(SETTABLE).map(String::as_str) == Some("settable");
     for service in units::services(pushed, settable) {
@@ -336,6 +350,8 @@ fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(),
             runs_at_most: Some(TRIAL_WINDOW),
         },
     )?;
+    // What lays them over those units on a counted boot.
+    systemd::generator(build.image, TRIAL_GENERATOR)?;
     systemfile::install(
         build.image,
         &SystemFile {

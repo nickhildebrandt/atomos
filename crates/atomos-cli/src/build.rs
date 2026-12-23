@@ -1485,9 +1485,13 @@ mod tests {
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
         });
+        // And lays a version on trial's drop-ins by its generator.
         assert_eq!(
             shipped(&published),
-            [service(&atomos_programs::UPDATE, 0o755)]
+            [
+                service(&atomos_programs::TRIAL_GENERATOR, 0o755),
+                service(&atomos_programs::UPDATE, 0o755)
+            ]
         );
         // A machine that asks upstream fetches the feeds, and attaches the
         // XDP program to the network it is on.
@@ -1508,7 +1512,8 @@ mod tests {
         );
         // A gateway whose project takes no feed of names still fetches
         // what its firewall drops by (decision 0092); its vault opens at
-        // boot, so the keyring comes too.
+        // boot, so the keyring comes too; and it serves its network, so it
+        // sizes its connection table by its memory (measurement 0097).
         let forwarding = atomos_config::recommended::assembled(
             atomos_config::project::FILE,
             "name: club\ndomain: club.example.org\nthreats:\n  - feed: drop\nnetworks:\n  - \
@@ -1534,6 +1539,7 @@ mod tests {
         assert_eq!(
             shipped(&forwarding),
             [
+                service(&atomos_programs::CONNECTION_TABLE, 0o700),
                 service(&atomos_programs::FEEDS, 0o755),
                 service(&atomos_programs::INGRESS, 0o755),
                 service(&atomos_programs::KEYRING, 0o755)
@@ -1579,7 +1585,9 @@ mod tests {
         // reflection's rule (R1) -- a route between two provided, wired,
         // internet-less networks is a pair; without the route the same
         // router reflects nothing. With the route it forwards, and fetches
-        // what its firewall drops by (decision 0092).
+        // what its firewall drops by (decision 0092). Either way it serves
+        // its networks, and so sizes the connection table it carries their
+        // connections in by its memory (measurement 0097).
         let blocks = "name: home\ndomain: home.arpa\nnetworks:\n  - name: lan\n    range: \
                       192.168.10.0/24\n    vlan: 10\n  - name: printers\n    range: \
                       192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    instances: one\n";
@@ -1598,6 +1606,7 @@ mod tests {
         assert_eq!(
             shipped(&reflecting),
             [
+                service(&atomos_programs::CONNECTION_TABLE, 0o700),
                 service(&atomos_programs::FEEDS, 0o755),
                 service(&atomos_programs::INGRESS, 0o755),
                 service(&atomos_programs::KEYRING, 0o755),
@@ -1607,6 +1616,7 @@ mod tests {
         assert_eq!(
             shipped(&router("")),
             [
+                service(&atomos_programs::CONNECTION_TABLE, 0o700),
                 service(&atomos_programs::INGRESS, 0o755),
                 service(&atomos_programs::KEYRING, 0o755)
             ]

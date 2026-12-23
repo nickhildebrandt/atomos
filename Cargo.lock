@@ -677,6 +677,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-connection-table"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-console"
 version = "0.1.0"
 dependencies = [
@@ -1625,6 +1641,7 @@ dependencies = [
  "atomos-brake",
  "atomos-catalogue",
  "atomos-config",
+ "atomos-connection-table",
  "atomos-cryptography",
  "atomos-debian",
  "atomos-dyndns",
@@ -1642,6 +1659,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-node",
  "atomos-oci",
+ "atomos-pools",
  "atomos-programs",
  "atomos-realtime",
  "atomos-reflect",
@@ -2039,6 +2057,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-init",
  "atomos-journal",
+ "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
@@ -2803,6 +2822,18 @@ dependencies = [
  "atomos-error",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-trial-generator"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-init",
+ "atomos-journal",
+ "atomos-testkit",
+ "atomos-version",
+ "tempfile",
 ]
 
 [[package]]

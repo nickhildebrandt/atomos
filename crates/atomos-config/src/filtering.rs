@@ -167,8 +167,8 @@ pub struct Proxied {
     /// The port.
     pub port: u16,
     /// The named limit its SYNs are kept from the tracker above
-    /// ([`handshake_limit`]), whose rate `atomos-init` derives from the
-    /// table at every start ([`threshold`]).
+    /// ([`handshake_limit`]), whose rate `atomos-connection-table` derives
+    /// from the table at every start ([`threshold`]).
     pub limit: String,
     /// Why the port is open.
     pub because: String,
@@ -191,8 +191,8 @@ pub fn proxied(config: &Config) -> Vec<Proxied> {
 }
 
 /// The named limit of the SYNs to `port` on `network`: `handshakes.` and
-/// both -- what `atomos-init` finds in [`HANDSHAKE_LIMITS`] by its
-/// `limit <name> {` line.
+/// both -- what `atomos-connection-table` finds in [`HANDSHAKE_LIMITS`] by
+/// its `limit <name> {` line.
 #[must_use]
 pub fn handshake_limit(network: &str, port: u16) -> String {
     format!("handshakes.{network}.tcp{port}")
@@ -200,8 +200,8 @@ pub fn handshake_limit(network: &str, port: u16) -> String {
 
 /// Where the image carries the SYN proxy's thresholds, a named limit for
 /// each port, which the ruleset includes -- written for the least table by
-/// the build, and again by `atomos-init` at every start for the table it
-/// sizes (`atomos_init::connections::HANDSHAKES` names it).
+/// the build, and again by `atomos-connection-table` at every start for the
+/// table it sizes (`atomos_connection_table::HANDSHAKES` names it).
 pub const HANDSHAKE_LIMITS: &str = "/etc/atomos/handshakes.nft";
 
 /// The rate of SYNs, a second, above which the SYN proxy answers those of
@@ -214,8 +214,9 @@ pub const HANDSHAKE_LIMITS: &str = "/etc/atomos/handshakes.nft";
 /// offered; one above it loses its window scale and SACK where it sends no
 /// timestamp, as the cookie has nowhere else to keep them: a public service
 /// that takes more SYNs than this honestly is answered by the proxy all the
-/// time. `atomos-init` works the same out for its table
-/// (`atomos_init::connections::threshold`), and a test holds the two equal.
+/// time. `atomos-connection-table` works the same out for its table
+/// (`atomos_connection_table::threshold`), and a property test holds the two
+/// equal (`atomos-modules`' `tests/filtering.rs`).
 #[must_use]
 pub fn threshold(entries: u64, openings: usize) -> u64 {
     let openings = u64::try_from(openings.max(1)).unwrap_or(u64::MAX);
@@ -223,8 +224,8 @@ pub fn threshold(entries: u64, openings: usize) -> u64 {
 }
 
 /// [`HANDSHAKE_LIMITS`]' named limits, for a table of `entries`, one for
-/// each of `limits` -- the text `atomos-init` writes in its stead, and the
-/// build for the least table.
+/// each of `limits` -- the text `atomos-connection-table` writes in its
+/// stead, and the build for the least table.
 #[must_use]
 pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
     let rate = threshold(entries, limits.len());

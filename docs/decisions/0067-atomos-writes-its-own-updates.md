@@ -66,7 +66,8 @@ staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-cou
 > the version is marked good is `atomos-update marked-good`, confined,
 > reading the boot's assessment as `systemd-bless-boot status` does,
 > through the one reader of the boot's state on trial,
-> `atomos_init::esp::trial::Trial::of`, which PID 1 reads it by too. Below, "the reboot's
+> `atomos_init::esp::trial::Trial::of`, which PID 1 and the trial's
+> generator read it by too. Below, "the reboot's
 > `systemctl reboot --no-block`, and the fallback's", "the fallback
 > unit's condition, `atomos-update trial`", "the reboot, every command of
 > theirs outside the sandbox" and "the writer's
@@ -77,6 +78,29 @@ staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-cou
 > `write` and `fetch`, which no unit started since 0098, and the
 > `Fetcher`. A Management Server's machines (M9.2, M9.22) bring a fetcher
 > back as the one way they take versions, built anew then.
+
+> **Amended 2026-12-23** (the PID 1 scope, docs/boot/atomos-init.md, "What
+> PID 1 does"): **the drop-ins of a version on trial are laid by a
+> generator, not by `atomos-init`.** Below, `atomos-init` lays
+> `on-trial.conf` over the units that stop the machine and
+> `rescued-on-trial.conf` over emergency and rescue mode; that is now
+> `atomos-trial-generator`, a systemd generator of atomos's own the image
+> carries where it takes updates, as `systemd-bless-boot-generator` is for
+> the same count: on a counted boot that is not Setup's, not marked since,
+> and where a version on the ESP has a try left -- one type and one
+> reader of the boot's state on trial, `atomos_init::esp::trial::Trial::of`,
+> holding the Boot Loader Interface's assessment and what a start again
+> starts, which PID 1, `atomos-update trial` and `atomos-update
+> marked-good` read it by too; a counted boot whose state is not known
+> taken, as PID 1 takes it, to have a try left where the ESP does not read,
+> and to be on trial where a version keeps a try where the reader refuses
+> the file counted in -- it writes them into `/run/systemd/generator`,
+> by the same rule and the same files -- and over a package's unit that a
+> drop-in of atomos's makes stop the machine, as decision 0065's PCR
+> barrier, `systemd-pcrphase-sysinit.service`, which PID 1 passed over
+> because it read unit files alone. PID 1 keeps what must come before
+> the real init: it still starts the machine again a minute after a failed
+> start on trial, and tells the kernel to start it again after a panic.
 
 ## Context
 

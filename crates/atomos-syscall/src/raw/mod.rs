@@ -258,6 +258,8 @@ unsafe impl Zeroable for libc::statx {}
 unsafe impl Zeroable for libc::statfs {}
 // SAFETY: SC-4 -- as above, six arrays of `char`.
 unsafe impl Zeroable for libc::utsname {}
+// SAFETY: SC-4 -- as above, integers and an array of `char` padding.
+unsafe impl Zeroable for libc::sysinfo {}
 // SAFETY: SC-4 -- as above, integers alone.
 unsafe impl Zeroable for libc::statvfs {}
 // SAFETY: SC-4 -- as above, two integers.

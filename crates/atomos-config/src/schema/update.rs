@@ -47,6 +47,11 @@ pub struct Updates {
 /// the machine's free slot.
 pub const PROGRAM: &str = atomos_programs::UPDATE.path;
 
+/// Where an image that takes updates carries `atomos-trial-generator`, the
+/// generator that lays [`ON_TRIAL`] and [`RESCUED_ON_TRIAL`] over their
+/// units on a boot systemd-boot counts (decision 0067).
+pub const TRIAL_GENERATOR: &str = atomos_programs::TRIAL_GENERATOR.path;
+
 /// Where the build tells it the project and the machine.
 pub const SETTINGS: &str = "/etc/atomos/update";
 
@@ -283,18 +288,19 @@ pub const CLOCK_NEVER_SET: &str = "nothing this machine reaches can set its cloc
                                    server it has a way to, and no clock of a hypervisor";
 
 /// What a unit of atomos's that stops the machine when it fails is given on
-/// a boot systemd-boot counts, under `/run/systemd/system/<unit>.d/`: a
+/// a boot systemd-boot counts, under `/run/systemd/generator/<unit>.d/`: a
 /// failure starts the machine again, a try counted off, until systemd-boot
 /// starts the version before (decision 0067). The image carries it here;
-/// `atomos-init` lays it over each such unit where the boot is counted.
+/// [`TRIAL_GENERATOR`] lays it over each such unit where the boot is
+/// counted.
 pub const ON_TRIAL: &str = "/usr/lib/atomos/on-trial.conf";
 
 /// The name [`ON_TRIAL`] is laid over a unit under, in
-/// `/run/systemd/system/<unit>.d/`: after every drop-in atomos writes, so
-/// that what it says holds (`atomos_init::slot::ON_TRIAL_NAMED`).
+/// `/run/systemd/generator/<unit>.d/`: after every drop-in atomos writes,
+/// so that what it says holds (`atomos_init::slot::ON_TRIAL_NAMED`).
 pub const ON_TRIAL_NAMED: &str = "99-atomos-on-trial.conf";
 
-/// What `atomos-init` lays over emergency and rescue mode on a boot
+/// What [`TRIAL_GENERATOR`] lays over emergency and rescue mode on a boot
 /// systemd-boot counts, beside [`ON_TRIAL`]: their shell, left or refused,
 /// starts the machine again, and so does [`TRIAL_WINDOW`] in it (decision
 /// 0067). The image carries it here.
