@@ -4,13 +4,16 @@
 //! sees of the machine, a widget held to its reference picture, its
 //! accessibility tree read, and a language compiled for it.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
 use atomos_desktop_testkit::{accessibility, display, picture, translations};
+use gtk::{gio, glib};
 
 /// The variable that makes this target's blessing test write a reference
 /// picture where it names, in a process of its own started with
@@ -71,6 +74,14 @@ fn main() -> ExitCode {
         Test::new("a_catalogue_that_cannot_be_compiled_is_said", uncompiled),
         Test::new("the_bus_starts_no_program_of_the_machine", unactivated),
         Test::new("the_system_bus_the_target_asks_for_is_its_own", system_bus),
+        Test::new(
+            "the_session_manager_s_fake_answers_as_told_and_records_each_request_in_order",
+            session_manager,
+        ),
+        Test::new(
+            "the_notification_server_s_fake_records_each_notification",
+            notifications,
+        ),
         Test::new("a_run_leaves_no_display_behind", nothing_left),
         // In this order: the first fails, in the run the second starts.
         Test::new("a_failed_test_s_window_is_presented", failing_window),
@@ -511,7 +522,7 @@ fn uncompiled() {
         .map(|_| ())
         .expect_err("no directory");
     assert!(
-        matches!(unwritten, translations::Error::Unwritten(_)),
+        matches!(unwritten, translations::Error::Unwritten { .. }),
         "{unwritten:?}"
     );
 }
@@ -791,4 +802,137 @@ fn environment() {
         std::env::var_os("XDG_CACHE_HOME"),
         Some(std::ffi::OsString::from(CACHE))
     );
+}
+
+/// The session manager's fake, asked over the display's session bus as GTK
+/// asks it: each inhibition answered as the test tells it -- held with the
+/// next cookie, answered with none, refused -- and every request recorded
+/// in the order it came, until forgotten.
+fn session_manager() {
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    services.forget();
+    let before = services.cookie();
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let ask = |method: &str, parameters: glib::Variant| {
+        bus.call_sync(
+            Some("org.gnome.SessionManager"),
+            "/org/gnome/SessionManager",
+            "org.gnome.SessionManager",
+            method,
+            Some(&parameters),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+    };
+    let inhibit = |why: &str| {
+        ask(
+            "Inhibit",
+            ("de.example.Test", 0_u32, why, 4_u32).to_variant(),
+        )
+    };
+    let cookie = |why: &str| {
+        let answer = inhibit(why).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        answer
+            .get::<(u32,)>()
+            .unwrap_or_else(|| panic!("the answer {answer} is no cookie"))
+            .0
+    };
+    assert_eq!(cookie("held"), before + 1);
+    services.answer(Answer::Unheld);
+    assert_eq!(cookie("unheld"), 0);
+    services.answer(Answer::Refused);
+    assert!(
+        inhibit("refused").is_err(),
+        "a refused inhibition is an error"
+    );
+    services.answer(Answer::Held);
+    ask("Uninhibit", (before + 1,).to_variant())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let inhibition = |why: &str| Inhibition {
+        application: "de.example.Test".to_owned(),
+        why: why.to_owned(),
+        flags: 4,
+    };
+    assert_eq!(
+        services.requests(),
+        [
+            Request::Inhibit {
+                inhibition: inhibition("held"),
+                cookie: before + 1
+            },
+            Request::Inhibit {
+                inhibition: inhibition("unheld"),
+                cookie: 0
+            },
+            Request::Inhibit {
+                inhibition: inhibition("refused"),
+                cookie: 0
+            },
+            Request::Uninhibit(before + 1),
+        ]
+    );
+    assert_eq!(
+        services.inhibited(),
+        [
+            inhibition("held"),
+            inhibition("unheld"),
+            inhibition("refused")
+        ]
+    );
+    assert_eq!(services.uninhibited(), [before + 1]);
+    assert!(
+        !services
+            .held()
+            .iter()
+            .any(|held| held.application == "de.example.Test"),
+        "{:?}",
+        services.held()
+    );
+    services.forget();
+    assert_eq!(services.requests(), []);
+}
+
+/// The notification server's fake, asked over the display's session bus as
+/// GIO asks it: each notification's summary and body recorded, until
+/// forgotten.
+fn notifications() {
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    services.forget();
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let notified = bus
+        .call_sync(
+            Some("org.freedesktop.Notifications"),
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications",
+            "Notify",
+            Some(
+                &(
+                    "Test",
+                    0_u32,
+                    "",
+                    "A summary",
+                    "A body",
+                    Vec::<String>::new(),
+                    HashMap::<String, glib::Variant>::new(),
+                    -1_i32,
+                )
+                    .to_variant(),
+            ),
+            None,
+            gio::DBusCallFlags::NONE,
+            -1,
+            gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(notified.get::<(u32,)>(), Some((1,)));
+    assert_eq!(
+        services.notified(),
+        [("A summary".to_owned(), "A body".to_owned())]
+    );
+    services.forget();
+    assert_eq!(services.notified(), []);
 }

@@ -2,8 +2,9 @@
 
 //! The accounts of the machine, whose persons the service holds forecasts
 //! for (decision 0206, as amended on 2026-12-22): read from `/etc/passwd`
-//! (passwd(5)) at each start, as the Network Manager resolves its callers
-//! (decision 0136).
+//! (passwd(5)) at each start by the one reader of the account databases
+//! (`atomos-accounts`, decision 0290), as the Network Manager resolves its
+//! callers (decision 0136).
 //!
 //! **A person is an account and its number together.** Every account of
 //! an image is in `/etc/passwd`, which the build alone writes (the account
@@ -25,6 +26,8 @@
 //! requests none.
 
 use std::collections::BTreeMap;
+
+use atomos_accounts::{Database, Identity};
 
 /// Where the machine's accounts are.
 pub const PASSWD: &str = "/etc/passwd";
@@ -55,22 +58,17 @@ fn named(name: &str) -> bool {
 }
 
 impl Accounts {
-    /// The accounts `passwd` names, in passwd(5)'s form: a line whose number
-    /// does not read, or whose name could name no directory -- longer than
-    /// 32 bytes, of more than ASCII letters, digits, `_`, `.` and `-`, or
-    /// beginning with `.` or `-` -- is passed over.
+    /// The accounts `passwd` names, in passwd(5)'s form: a line that is no
+    /// entry of it ([`Database::identities`]), or whose name could name no
+    /// directory -- longer than 32 bytes, of more than ASCII letters,
+    /// digits, `_`, `.` and `-`, or beginning with `.` or `-` -- is passed
+    /// over.
     #[must_use]
     pub fn read(passwd: &str) -> Self {
         let mut accounts = BTreeMap::new();
-        for line in passwd.lines() {
-            let mut fields = line.split(':');
-            let (Some(name), Some(uid)) = (fields.next(), fields.nth(1)) else {
-                continue;
-            };
-            if let Ok(uid) = uid.parse::<u32>()
-                && named(name)
-            {
-                accounts.entry(uid).or_insert_with(|| name.to_owned());
+        for Identity { name, id } in Database::Passwd.identities(passwd) {
+            if named(name) {
+                accounts.entry(id).or_insert_with(|| name.to_owned());
             }
         }
         Self(accounts)
@@ -151,6 +149,19 @@ mod tests {
         assert_eq!(accounts.directory(104).as_deref(), Some("104-Debian-exim"));
         assert!(accounts.holds("104-Debian-exim"));
         assert_eq!(Accounts::read(""), Accounts::default());
+    }
+
+    #[test]
+    fn a_line_that_is_no_entry_of_passwd_names_no_person() {
+        // Each begins with a name and a number in the third field, as an
+        // entry does, but is none: cut short, a sign before the number, a
+        // field too many.
+        let accounts = Accounts::read(
+            "cut:x:1000\n\
+             signed:x:+1001:1001::/:/bin/bash\n\
+             long:x:1002:1002::/:/bin/bash:more\n",
+        );
+        assert_eq!(accounts, Accounts::default());
     }
 
     proptest! {

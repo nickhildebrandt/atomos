@@ -8,10 +8,10 @@
 //! on the one thread GTK was started on. In it a widget's rendering is held
 //! to its reference [`picture`], its [`accessibility`] tree is read and
 //! asserted, an app's [`translations`] are compiled for the language a
-//! test shows it in, and what it asks of the [`session`]'s services --
-//! the session manager's inhibitions, notifications -- is answered
-//! by fakes and read back, as what a launcher asks an app by D-Bus
-//! [`activation`] is.
+//! test shows it in and held to the template its sources make, and what
+//! it asks of the [`session`]'s services -- the session manager's
+//! inhibitions, notifications -- is answered by fakes and read back, as
+//! what a launcher asks an app by D-Bus [`activation`] is.
 //!
 //! An app is held to the rulebook's interaction patterns (§23) by checks
 //! that each say what breaks a rule, one sentence each, so that a test

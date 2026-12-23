@@ -1,0 +1,20 @@
+[package]
+name = "atomos-accounts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, as text, without input or output"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Entries written from any fields and read back, and any line of another
+# number of fields refused (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

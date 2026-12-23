@@ -4,8 +4,8 @@
 //! -- a scanner's answer, a project file's layer stack or drawing (§7:
 //! every parser boundary): its bounds, its namespaces, its references and
 //! its characters. The reading ends in a tree or a refusal, never in a
-//! panic; a tree read holds no element, attribute or text beyond the
-//! bounds it was read under.
+//! panic; a tree read holds no element, attribute, text or comment beyond
+//! the bounds it was read under.
 
 use atomos_xml::{Bounds, Element, Spaces};
 
@@ -47,6 +47,10 @@ fn bounded(element: &Element<Space>, depth: usize) -> bool {
     depth <= BOUNDS.depth
         && element.attributes.len() <= BOUNDS.attributes
         && element.text.len() <= BOUNDS.text
+        && element
+            .comment
+            .as_ref()
+            .is_none_or(|comment| comment.len() <= BOUNDS.text)
         && element
             .children
             .iter()

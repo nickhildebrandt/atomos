@@ -214,16 +214,13 @@ impl Scope {
     }
 }
 
-/// The uid of `account` in `passwd`, the text of `/etc/passwd`: the third
-/// field of the line whose first is the account.
+/// The uid of `account` in `passwd`, the text of `/etc/passwd`: that of
+/// the first entry of passwd(5) whose name is the account's.
 #[must_use]
 pub fn uid_of(passwd: &str, account: &str) -> Option<u32> {
-    passwd.lines().find_map(|line| {
-        let mut fields = line.split(':');
-        (fields.next() == Some(account))
-            .then(|| fields.nth(1).and_then(|uid| uid.parse().ok()))
-            .flatten()
-    })
+    atomos_accounts::passwd::entries(passwd)
+        .find(|entry| entry.name == account)
+        .map(|entry| entry.uid)
 }
 
 /// The table, by uid.

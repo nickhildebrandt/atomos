@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search"
 
 [dependencies]
+# The persons' lines of /etc/passwd, read by the one reader of the account
+# databases (decision 0290).
+atomos-accounts = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the

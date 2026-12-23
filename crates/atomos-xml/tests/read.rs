@@ -133,6 +133,53 @@ fn a_document_beyond_its_bounds_is_refused_by_the_bound() {
         Error::Long { limit: 16 }
     ));
     assert_eq!(root("<a>012345678901234&amp;</a>").text.len(), 16);
+    assert!(matches!(
+        refused(b"<!--01234567890123456--><a/>"),
+        Error::Long { limit: 16 }
+    ));
+    assert_eq!(
+        root("<!--0123456789012345--><a/>").comment.as_deref(),
+        Some("0123456789012345")
+    );
+}
+
+#[test]
+fn a_comment_is_the_comment_of_the_element_it_stands_before_alone() {
+    // Whitespace between keeps it; text, an element's start or end, or a
+    // later comment does not; the root's may stand before it.
+    let read = root(
+        "<!-- root --> <r><!-- first\n second --> <a/><!-- left -->x<b/>\
+         <!-- ended --><c></c><d/><!-- one --><!-- two --><e/><f><!-- in --></f><g/></r>",
+    );
+    assert_eq!(read.comment.as_deref(), Some(" root "));
+    let comments: Vec<(&str, Option<&str>)> = read
+        .children
+        .iter()
+        .map(|child| (child.name.as_str(), child.comment.as_deref()))
+        .collect();
+    assert_eq!(
+        comments,
+        [
+            ("a", Some(" first\n second ")),
+            ("b", None),
+            ("c", Some(" ended ")),
+            ("d", None),
+            ("e", Some(" two ")),
+            ("f", None),
+            ("g", None),
+        ]
+    );
+    assert_eq!(
+        root("<a><!-- x --><![CDATA[y]]><b/></a>").children[0].comment,
+        None
+    );
+    assert_eq!(root("<a><!-- x -->&amp;<b/></a>").children[0].comment, None);
+    assert_eq!(
+        root("<a><!-- x -->&#32;<b/></a>").children[0]
+            .comment
+            .as_deref(),
+        Some(" x ")
+    );
 }
 
 #[test]
@@ -239,6 +286,7 @@ fn a_character_xml_cannot_hold_is_refused_wherever_it_stands() {
         b"<a>&#xFFFE;</a>",
         b"<a v=\"&#1;\"/>",
         b"<a><![CDATA[\x02]]></a>",
+        b"<!-- \x03 --><a/>",
     ] {
         assert!(
             matches!(refused(document), Error::Character { .. }),
@@ -360,6 +408,7 @@ proptest! {
     ) {
         if let Ok(element) = read::<Space>(&bytes, &BOUNDS) {
             prop_assert!(element.text.len() <= BOUNDS.text);
+            prop_assert!(element.comment.as_ref().is_none_or(|comment| comment.len() <= BOUNDS.text));
             prop_assert!(element.attributes.len() <= BOUNDS.attributes);
         }
     }
