@@ -25,12 +25,6 @@ use crate::systemd::{
     Restart, Root, Service, Shown, Starts, Stopped, User,
 };
 
-/// Where `atomos-init` records the root hash the system was verified
-/// against (`atomos_init::slot::ROOT_HASH`, held equal to it by a test):
-/// shown the writer read-only, as what the manifest of the version that
-/// runs is held to (decision 0078).
-pub(super) const BOOTED: &str = "/run/atomos-init";
-
 /// The variable the velocity brake's clock is handed the boot's identifier
 /// in ([`Service::boot_in`]).
 const BOOT: &str = "ATOMOS_BOOT";
@@ -240,7 +234,6 @@ fn slot_writer(slot: &'static str) -> Service {
         [
             atomos_image::floor::DIRECTORY,
             atomos_image::floor::PUSH_CLOCK,
-            BOOTED,
             HARDWARE_RECORDED,
             atomos_brake::clock::DIRECTORY,
         ]
@@ -364,8 +357,8 @@ fn clock(settable: bool) -> Service {
 
 /// The report's socket and the reporter it starts, one instance a
 /// connection: root, reading what the writer reads -- the ESP, the minimum
-/// and what `atomos-init` recorded -- and writing nothing, for a minute at
-/// most.
+/// and the verified root's identifier the kernel shows -- and writing
+/// nothing, for a minute at most.
 fn reporter() -> Service {
     let name = name_of(REPORTER, "@.service");
     let mut service = of_root(
@@ -382,15 +375,10 @@ fn reporter() -> Service {
         answers: Answers::OverTheConnection,
     });
     service.after = vec![FLOOR.to_owned()];
-    service.own_run = Some(
-        [atomos_image::floor::DIRECTORY, BOOTED]
-            .into_iter()
-            .map(|path| Shown {
-                path: path.to_owned(),
-                needed: false,
-            })
-            .collect(),
-    );
+    service.own_run = Some(vec![Shown {
+        path: atomos_image::floor::DIRECTORY.to_owned(),
+        needed: false,
+    }]);
     service.limits.time = Some("1min".to_owned());
     service
 }
@@ -613,7 +601,7 @@ mod tests {
     use atomos_modulekit::written::Written;
 
     use crate::systemd::{BOOT_CHECK, DIRECTORY};
-    use crate::updates::units::{self, BOOTED, MARKED_GOOD, clock_wait};
+    use crate::updates::units::{self, MARKED_GOOD, clock_wait};
     use crate::updates::{PUSHED, Updates, units_step};
 
     /// The baseline of CONTRIBUTING section 12, line by line, as every unit of
@@ -1357,19 +1345,15 @@ mod tests {
 
     /// The names `atomos-init`, the configuration's claims and the units share.
     ///
-    /// Requirement: decisions 0067 and 0098 -- `atomos-init` lays the drop-ins
-    /// where the build carries them, over the units where the build writes
-    /// them, and records the root hash where the writer is shown it; each
-    /// socket starts the template the configuration names beside it. Technique:
-    /// equality of each name to the one its reader holds. Oracle: the readers'
-    /// own constants (`atomos_init::slot`) and systemd.socket(5) (a socket with
-    /// `Accept=yes` named `<name>.socket` starts `<name>@.service`).
+    /// Requirement: decisions 0067 and 0098 -- `atomos-init` lays the
+    /// drop-ins where the build carries them, over the units where the build
+    /// writes them; each socket starts the template the configuration names
+    /// beside it. Technique: equality of each name to the one its reader
+    /// holds. Oracle: the readers' own constants (`atomos_init::slot`) and
+    /// systemd.socket(5) (a socket with `Accept=yes` named `<name>.socket`
+    /// starts `<name>@.service`).
     #[test]
     fn the_names_atomos_init_and_the_configuration_read_are_the_ones_written() {
-        assert_eq!(
-            format!("{BOOTED}/root-hash"),
-            format!("/{}", atomos_init::slot::ROOT_HASH)
-        );
         assert_eq!(&DIRECTORY[1..], atomos_init::slot::UNITS);
         assert_eq!(&ON_TRIAL[1..], atomos_init::slot::ON_TRIAL);
         assert_eq!(ON_TRIAL_NAMED, atomos_init::slot::ON_TRIAL_NAMED);
@@ -1789,12 +1773,15 @@ mod tests {
 
     /// What the writer and the reporter judge by.
     ///
-    /// Requirement: decision 0078 -- the writer judges by what the minimum's
-    /// units read, after them, shown it read-only, with what `atomos-init`
-    /// recorded of the system it verified, and never reaches the TPM; the
-    /// report says the same, after the read. Technique: specification-based
-    /// checks of the lists and the paths shown. Oracle: decision 0078 and
-    /// systemd.exec(5) (`BindReadOnlyPaths=` with `-`, a path that may be
+    /// Requirement: decision 0078 (as amended 2026-12-23) -- the writer
+    /// judges by what the minimum's units read, after them, shown it
+    /// read-only, and never reaches the TPM; the report says the same, after
+    /// the read. Of `/run` each is shown exactly what it reads there: the
+    /// root hash the system was verified against is read from `/sys`, which
+    /// every unit sees read-only (`ProtectKernelTunables=yes`), not from
+    /// `/run`. Technique: specification-based checks of the lists and the
+    /// paths shown, each list whole. Oracle: decision 0078, measurement 0227
+    /// and systemd.exec(5) (`BindReadOnlyPaths=` with `-`, a path that may be
     /// missing).
     #[test]
     fn the_writer_judges_by_the_minimum_after_its_units_and_never_reaches_the_tpm() {
@@ -1808,13 +1795,25 @@ mod tests {
             );
         }
         assert_eq!(listed(&reporter, "After"), [FLOOR]);
-        let booted = format!("BindReadOnlyPaths=-{BOOTED}");
+        assert_eq!(
+            values(&pushed, "BindReadOnlyPaths"),
+            [
+                "-/run/atomos-update-floor",
+                "-/run/atomos-update-clock",
+                "-/run/atomos-update-hardware",
+                "-/run/atomos-brake",
+                "/dev",
+            ],
+            "{pushed}"
+        );
+        assert_eq!(
+            values(&reporter, "BindReadOnlyPaths"),
+            ["-/run/atomos-update-floor"],
+            "{reporter}"
+        );
         for text in [&pushed, &reporter] {
-            assert!(
-                has(text, "BindReadOnlyPaths=-/run/atomos-update-floor"),
-                "{text}"
-            );
-            assert!(has(text, &booted), "{text}");
+            assert!(has(text, "TemporaryFileSystem=/run"), "{text}");
+            assert!(has(text, "ProtectKernelTunables=yes"), "{text}");
             assert!(!text.contains("tpmrm0"), "{text}");
         }
     }
