@@ -30,9 +30,9 @@ What the build writes for a service:
 - **Its package, where it names one**, installed as packages are
   ([`apt`](apt.md)), in a step of its own that the plan can put first: a port
   changed is not a package installed again. **The units the package enables
-  as it is installed do not start**: [`apt`](apt.md#a-plain-package-brings-programs)
-  takes back every link the install made, as it does after every install
-  (Q-398). The package
+  as it is installed do not start**: the image's preset disables them, as
+  [`apt`](apt.md#a-plain-package-brings-programs) applies it after every
+  install (Q-398). The package
   brings the program; the service is the unit atomos writes, and the
   package's own unit would run the program a second time, unconfined and on
   the same port. The package's units themselves stay as they were shipped
@@ -223,7 +223,7 @@ WantedBy=multi-user.target
 | A port below 1024 is the one capability granted, ambient too; above it, the bounding set is empty | The capability where it is needed, and nowhere else |
 | What it reads is in `ReadOnlyPaths=` and `RequiresMountsFor=`; nothing where it reads nothing | A path it cannot start without, waited for |
 | Its package is installed in one step however many services run it; a service of a program the image has installs nothing | One package, one install |
-| The links the package's install made are taken back, and every other -- one made before, a unit of the operator's, a drop-in, an alias -- stays | The package's units do not start, and nothing else is touched |
+| A unit the package ships that the preset disables loses every link to it -- the one its script made and one that names it by another name, as `systemctl preset` takes them -- and a unit of the operator's, a drop-in and every other unit's link stay | The package's units do not start, and nothing else is touched |
 | A unit or a state directory a package has of the service's name is refused, naming it | atomos writes no unit over a package's (§12a), and no package's directory becomes a service's |
 | `systemd_verifies_the_unit_a_service_is_written_as` (oracle) | `systemd-analyze verify` reads both shapes the build writes without a word |
 | `systemd_analyze_scores_every_service_under_its_ceiling` (oracle) | Both shapes under 2.0, offline |

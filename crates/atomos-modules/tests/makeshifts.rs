@@ -177,7 +177,7 @@ fn what_atomos_writes_is_all_listed_and_every_member_of_its_own_is_written() {
 /// What the unit builder makes of `service` in an empty tree: what it
 /// refused with, said, or nothing where it wrote the unit.
 fn refusal_of(service: &atomos_modules::systemd::Service) -> Option<String> {
-    atomos_modules::systemd::install(&mut Rootfs::new(), service)
+    atomos_modules::systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, service)
         .err()
         .map(|error| atomos_error::said(&error))
 }

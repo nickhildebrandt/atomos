@@ -222,6 +222,7 @@ impl Module for Ingress {
         let step = account::DATABASES.iter().fold(step, |step, file| {
             step.reads(Place::path(file)).writes(Place::path(file))
         });
+        let step = systemd::presets::deciding(step);
         let step = units(&attachments)
             .iter()
             .flat_map(systemd::written_by)
@@ -299,12 +300,13 @@ impl Ingress {
         let ids = account::install(build.image, &Account::service(ACCOUNT))?;
         systemd::bpf(
             build.image,
+            ID,
             PINS,
             (ids.uid, ids.gid),
             "The XDP ingress program's pins",
         )?;
         for service in units(&attachments) {
-            systemd::install(build.image, &service)?;
+            systemd::install(build.image, ID, &service)?;
         }
         // Each network's unit upheld by its interface's device: started
         // whenever the device is there and the unit is not.
@@ -320,7 +322,7 @@ impl Ingress {
         // version on trial falls back without.
         let failed = systemd::Failed::declared(step)?;
         for check in [UNIT, ASSESSMENT] {
-            systemd::boot_critical(build.image, check, failed)?;
+            systemd::boot_critical(build.image, ID, check, failed)?;
         }
         systemfile::install(
             build.image,

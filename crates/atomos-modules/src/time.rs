@@ -378,19 +378,20 @@ fn kept_by_the_time_service(
         )?;
     }
     dated(build.image, ids.into())?;
-    systemd::install(build.image, &steerer(&places))?;
-    systemd::install(build.image, &synchroniser(&places, guest))?;
+    systemd::install(build.image, ID, &steerer(&places))?;
+    systemd::install(build.image, ID, &synchroniser(&places, guest))?;
     // The wait for the clock, where anything can set it: elsewhere it is a
     // verdict delayed and never changed, `time-sync.target` and every
     // calendar timer behind it held back at every boot for nothing -- as
     // the updater asks the kernel once there (`settable`).
     if settable {
-        systemd::install(build.image, &waiter())?;
+        systemd::install(build.image, ID, &waiter())?;
     }
     // The clock every certificate, signature and update is judged by
     // (Q-383): the process that keeps it started, its file read.
     systemd::boot_critical(
         build.image,
+        ID,
         SYNCHRONISER_UNIT,
         systemd::Failed::declared(step)?,
     )
@@ -572,6 +573,7 @@ fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Res
     }
     systemd::install(
         image,
+        ID,
         &server(
             names(addresses).map(str::to_owned).collect(),
             names(networks).map(str::to_owned).collect(),

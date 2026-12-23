@@ -120,10 +120,10 @@ something another module works out.
 It runs after [system-file](system-file.md), which writes the wireless country,
 after [systemd-unit](systemd-unit.md), through which it enables the
 supplicant, and after [apt](apt.md), which installs every package. `wifi`'s
-`wpa_supplicant.service` is enabled by this module, for `multi-user.target`
-and under the name the bus starts it by,
-`dbus-fi.w1.wpa_supplicant1.service`, as the package's script would: `apt`
-takes back what a script enables (Q-398). The firmware lives in
+`wpa_supplicant.service` is this module's line in the image's preset, and is
+enabled as its unit's `[Install]` section says: for `multi-user.target` and
+under the name the bus starts it by, `dbus-fi.w1.wpa_supplicant1.service`
+(Q-398). The firmware lives in
 `non-free-firmware`, and each category takes it, with a graphics card's video
 decoding, only where the project writes `proprietary: true`
 ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md),

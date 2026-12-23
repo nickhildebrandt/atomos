@@ -19,8 +19,8 @@ use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 
 use common::build;
 
-/// A sandbox that leaves behind what `man-db` leaves behind: the timer its
-/// package enables, and the index its trigger builds.
+/// A sandbox that leaves behind what `man-db` leaves behind: the reader, and
+/// the index its trigger builds.
 #[derive(Default)]
 struct Installing {
     asked: Mutex<Vec<String>>,
@@ -41,17 +41,7 @@ impl Sandbox for Installing {
 
         let mut entries = image.entries().clone();
         if installing {
-            for directory in [
-                "etc",
-                "etc/systemd",
-                "etc/systemd/system",
-                "etc/systemd/system/timers.target.wants",
-                "var",
-                "var/cache",
-                "var/cache/man",
-                "usr",
-                "usr/bin",
-            ] {
+            for directory in ["etc", "var", "var/cache", "var/cache/man", "usr", "usr/bin"] {
                 entries
                     .entry(directory.to_owned())
                     .or_insert_with(|| Entry::directory(0o755));
@@ -60,17 +50,6 @@ impl Sandbox for Installing {
             entries.insert(
                 "var/cache/man/index.db".to_owned(),
                 Entry::file("an index of a tree that will not exist again", 0o644),
-            );
-            entries.insert(
-                "etc/systemd/system/timers.target.wants/man-db.timer".to_owned(),
-                Entry {
-                    content: atomos_modulekit::rootfs::Content::Symlink(
-                        "/usr/lib/systemd/system/man-db.timer".to_owned(),
-                    ),
-                    mode: 0o777,
-                    owner: atomos_modulekit::rootfs::Owner::ROOT,
-                    xattrs: BTreeMap::new(),
-                },
             );
         }
         image
@@ -103,12 +82,22 @@ fn every_machine_can_read_its_own_documentation() {
 #[test]
 fn nothing_rebuilds_an_index_that_nothing_changes() {
     // The pages in a read-only image are the same at every boot, so a nightly
-    // run can only write a fresh copy of the same index into a RAM overlay.
+    // run can only write a fresh copy of the same index into a RAM overlay:
+    // dpkg does not unpack the timer, nor the service it starts.
     let image = build("", &Installing::default());
-    assert!(
-        !image.exists("/etc/systemd/system/timers.target.wants/man-db.timer"),
-        "the timer the package enabled is off"
-    );
+    let dpkg = String::from_utf8(
+        image
+            .read("/etc/dpkg/dpkg.cfg.d/99-atomos")
+            .expect("the package facility's answer")
+            .to_vec(),
+    )
+    .expect("text");
+    for unit in ["man-db.timer", "man-db.service"] {
+        assert!(
+            dpkg.contains(&format!("\npath-exclude /usr/lib/systemd/system/{unit}\n")),
+            "{unit} would be unpacked\n{dpkg}"
+        );
+    }
 }
 
 #[test]

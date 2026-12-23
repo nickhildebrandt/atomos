@@ -554,11 +554,11 @@ fn opened_step(person: &str, declared: Location) -> Step {
                 .flat_map(systemd::written_by),
         )
         .fold(
-            Step::new(
+            systemd::presets::deciding(Step::new(
                 ID,
                 format!("Open {person}'s session of the atomos Desktop at boot"),
                 crate::limits::WRITES,
-            )
+            ))
             .reads(Place::path(crate::account::PASSWD)),
             Step::writes,
         )
@@ -577,9 +577,9 @@ fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
              before its session"
         ),
     })?;
-    systemd::install(build.image, &unit(person, Some(uid)))?;
+    systemd::install(build.image, ID, &unit(person, Some(uid)))?;
     for part in shell_units(person, Some(uid)) {
-        systemd::install(build.image, &part)?;
+        systemd::install(build.image, ID, &part)?;
     }
     Ok(())
 }
@@ -974,7 +974,7 @@ pub fn consoles() -> Service {
 /// starts it before their shell, so that the shell's prompt and every word
 /// before it are read on the screen.
 fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
-    systemd::install(image, &consoles())?;
+    systemd::install(image, ID, &consoles())?;
     for unit in RESCUE_UNITS {
         systemd::change(
             image,
@@ -1127,7 +1127,7 @@ pub fn realtime_bus_file() -> String {
 /// policy and activation file of its name.
 fn realtime_laid(build: &mut Build<'_>) -> Result<(), Error> {
     account::install(build.image, &Account::service(REALTIME_SERVICE))?;
-    systemd::install(build.image, &realtime())?;
+    systemd::install(build.image, ID, &realtime())?;
     // XML, which a line of `#` would make no configuration at all: the
     // policy says its origin in a comment of its own.
     systemfile::install_value(
@@ -1268,7 +1268,7 @@ fn secrets_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
 /// of the system's, and the service's, a unit of `person`'s service
 /// manager.
 fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
-    systemd::install(build.image, &broker())?;
+    systemd::install(build.image, ID, &broker())?;
     person::install(build.image, person, &alarms_unit())?;
     for (path, contents, because) in [
         (
