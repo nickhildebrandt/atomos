@@ -51,6 +51,35 @@ msgstr "현재 활동"
 msgid "Live Items"
 msgstr ""
 
+msgctxt "System menu in the top bar"
+msgid "System"
+msgstr "시스템"
+
+msgid "Power Off Menu"
+msgstr "컴퓨터 끄기 메뉴"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "컴퓨터 끄기"
+
+msgid "Suspend"
+msgstr "절전"
+
+msgid "Restart…"
+msgstr "다시 시작…"
+
+msgid "Power Off…"
+msgstr "컴퓨터 끄기…"
+
+msgid "Log Out…"
+msgstr "로그아웃…"
+
+msgid "Brightness"
+msgstr "밝기"
+
+msgid "Do Not Disturb"
+msgstr "방해 금지"
+
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
 #. score to separate the date from the time.
@@ -225,3 +254,7 @@ msgstr ""
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "“%s” 실행에 실패했습니다"
+
+#. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d%%"
+msgstr ""

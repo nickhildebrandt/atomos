@@ -14,6 +14,7 @@ use crate::app_item::AppItem;
 use crate::caption_item::CaptionItem;
 use crate::launcher_entry::Listening;
 use crate::provided::Provided;
+use crate::quick_settings::QuickSettings;
 use crate::workspace_item::WorkspaceItem;
 
 /// The state's subclass.
@@ -62,6 +63,9 @@ pub struct State {
     /// What the providers give the shell (decision 0262).
     #[property(get)]
     pub(super) provided: Provided,
+    /// The quick settings' sources and commands.
+    #[property(get)]
+    pub(super) quick_settings: QuickSettings,
     /// The desktop as the compositor last told it.
     pub(super) desktop: RefCell<Desktop>,
     /// The apps installed, with their icons.
@@ -95,6 +99,7 @@ impl Default for State {
             results: gio::ListStore::new::<AppItem>(),
             workspaces: gio::ListStore::new::<WorkspaceItem>(),
             provided: Provided::new(),
+            quick_settings: QuickSettings::new(),
             desktop: RefCell::default(),
             installed: RefCell::default(),
             favourites: RefCell::default(),

@@ -3,7 +3,8 @@
 //! The shell's three components on a headless display: the top bar and its
 //! date menu, the overview with its search, captions and dock, and the
 //! window switcher, as a person and a screen reader meet them; what apps
-//! provide them, from fakes on the test's bus; the protocol's client
+//! provide them, from fakes on the test's bus; the quick settings, against
+//! fakes of their owners there; the protocol's client
 //! against the compositor's own server; and the command line through the
 //! built binary.
 //!
@@ -42,6 +43,8 @@ mod panel;
 mod protocol;
 #[path = "window/providers.rs"]
 mod providers;
+#[path = "window/quick_settings.rs"]
+mod quick_settings;
 #[path = "window/switcher.rs"]
 mod switcher;
 #[path = "window/translations.rs"]
@@ -58,6 +61,7 @@ fn main() -> ExitCode {
     tests.extend(conformance::conformance_tests());
     tests.extend(launching::launching_tests());
     tests.extend(providers::providers_tests());
+    tests.extend(quick_settings::quick_settings_tests());
     Harness::new(tests)
         .schemas(fixture("settings"))
         .data(fixture("data"))
