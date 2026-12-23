@@ -41,6 +41,11 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match command::read(&arguments) {
+        Ok(Asked::Script { settings }) => ExitCode::from(command::scripted(
+            &settings,
+            &mut std::io::stdout().lock(),
+            &mut std::io::stderr(),
+        )),
         Ok(Asked::List) => ExitCode::from(command::listed(
             &mut std::io::stdout().lock(),
             &mut std::io::stderr(),

@@ -10,8 +10,8 @@
 //! the name, a line end, the value's length as 64 bits little-endian, the
 //! value and a line end. Its fields:
 //!
-//! - `MESSAGE`, the record's sentence; `MESSAGE_ID`, [`MESSAGE_ID`], the one
-//!   kind of entry this program writes, which `journalctl
+//! - `MESSAGE`, the record's sentence; `MESSAGE_ID`, [`MESSAGE_ID`], the
+//!   kind of entry every record is, which `journalctl
 //!   MESSAGE_ID=7d7c86db3e4546c5a5ce95cbb7efa89f` lists whole;
 //! - `PRIORITY`: 6 (info) for a claim that held or was recorded, 4
 //!   (warning) for one unmet or invalid, 3 (err) for one that failed;
@@ -20,6 +20,10 @@
 //!   requirements apart by spaces), and a field per measure,
 //!   `ATOMOS_MEASURE_<NAME>`, its value and unit;
 //! - `ATOMOS_RECORD`, the record's JSON line whole.
+//!
+//! A step of a run said as it happens -- a recording's start and its end --
+//! is an entry of its own kind, [`STEP_MESSAGE_ID`]: its sentence, priority
+//! 6 and the program's name ([`note`]).
 
 use std::os::unix::net::UnixDatagram;
 use std::path::Path;
@@ -28,6 +32,9 @@ use crate::record::{Record, Verdict};
 
 /// The entry's kind: every record of this program.
 pub const MESSAGE_ID: &str = "7d7c86db3e4546c5a5ce95cbb7efa89f";
+
+/// The kind of entry that says a step of a run as it happens.
+pub const STEP_MESSAGE_ID: &str = "45442b8452934b0ba8f91088937db3d3";
 
 /// Where journald reads its native protocol.
 pub const SOCKET: &str = "/run/systemd/journal/socket";
@@ -123,6 +130,28 @@ pub fn entry(record: &Record) -> Vec<u8> {
     entry
 }
 
+/// The entry that says the step `message` as it happens.
+#[must_use]
+pub fn step_entry(message: &str) -> Vec<u8> {
+    let mut entry = Vec::new();
+    field(&mut entry, "MESSAGE", message);
+    field(&mut entry, "MESSAGE_ID", STEP_MESSAGE_ID);
+    field(&mut entry, "PRIORITY", "6");
+    field(&mut entry, "SYSLOG_IDENTIFIER", IDENTIFIER);
+    entry
+}
+
+/// The step `message` said to the journal listening at `socket`.
+///
+/// # Errors
+///
+/// Where the socket cannot be reached, or the journal refused the
+/// datagram.
+pub fn note(socket: &Path, message: &str) -> Result<(), std::io::Error> {
+    let sender = UnixDatagram::unbound()?;
+    sender.send_to(&step_entry(message), socket).map(drop)
+}
+
 /// `record` said to the journal listening at `socket`.
 ///
 /// # Errors
@@ -138,7 +167,9 @@ pub fn say(socket: &Path, record: &Record) -> Result<(), std::io::Error> {
 mod tests {
     use std::os::unix::net::UnixDatagram;
 
-    use super::{MESSAGE_ID, entry, measure_field, message, priority, say};
+    use super::{
+        MESSAGE_ID, STEP_MESSAGE_ID, entry, measure_field, message, note, priority, say, step_entry,
+    };
     use crate::record::{Measure, Record, Unit, Verdict};
 
     fn record() -> Record {
@@ -253,5 +284,22 @@ mod tests {
         assert_eq!(&received[..length], entry(&record()).as_slice());
         let missing = directory.path().join("none");
         assert!(say(&missing, &record()).is_err());
+        // A step: its own kind, its sentence, said as information.
+        note(&socket, "recording").expect("said");
+        let length = journal.recv(&mut received).expect("received");
+        assert_eq!(
+            fields(&received[..length]),
+            [
+                ("MESSAGE".to_owned(), "recording".to_owned()),
+                ("MESSAGE_ID".to_owned(), STEP_MESSAGE_ID.to_owned()),
+                ("PRIORITY".to_owned(), "6".to_owned()),
+                (
+                    "SYSLOG_IDENTIFIER".to_owned(),
+                    "atomos-hardware-harness".to_owned()
+                ),
+            ]
+        );
+        assert_eq!(&received[..length], step_entry("recording").as_slice());
+        assert!(note(&missing, "recording").is_err());
     }
 }
