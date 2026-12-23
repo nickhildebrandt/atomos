@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos-update`: the fetcher, the writer and what starts it, and what
-//! udev links the slots by, of decision 0067 -- one program, which of them
-//! said by its first argument ([`atomos_update::program`]).
+//! `atomos-update`: the writer of a push, its receiver, the machine's
+//! report, the checks of its boots and its minimum version, and what udev
+//! links the slots by, of decisions 0067 and 0098 -- one program, which of
+//! them said by its first argument ([`atomos_update::program`]).
 
 #![forbid(unsafe_code)]
 

@@ -447,7 +447,7 @@ pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String, Error> {
             if let Ok(Some((bytes, read))) = manifest_in(&directory, file) {
                 let statement = atomos_cryptography::digest::sha256(&bytes);
                 let approval =
-                    directory.join(atomos_update::fetch::Request::Approval { statement }.file());
+                    directory.join(atomos_update::source::Request::Approval { statement }.file());
                 held.push(format!(
                     "{machine}: {} {what}, {}{}",
                     read.manifest.version,
@@ -752,7 +752,7 @@ pub(crate) mod tests {
         std::fs::write(gw.join(super::PLANNED), &signed).expect("written");
         let statement = atomos_cryptography::digest::sha256(signed.as_bytes());
         std::fs::write(
-            gw.join(atomos_update::fetch::Request::Approval { statement }.file()),
+            gw.join(atomos_update::source::Request::Approval { statement }.file()),
             "an approval",
         )
         .expect("written");

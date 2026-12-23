@@ -59,7 +59,7 @@ impl Files for Kept<'_> {
     }
 
     fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
-        let file = atomos_update::fetch::Request::Approval {
+        let file = atomos_update::source::Request::Approval {
             statement: *statement,
         }
         .file();
