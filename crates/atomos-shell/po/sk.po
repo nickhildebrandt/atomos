@@ -10,6 +10,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1) ? 1 : (n>=2 && n<=4) ? 2 : 0;\n"
 
+msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
+msgstr "Môžete chvíľu počkať na pokračovanie aplikácie, alebo vynútiť úplné ukončenie aplikácie"
+
+msgid "Force Quit"
+msgstr "Vynútiť ukončenie"
+
+msgid "Wait"
+msgstr "Počkať"
+
 msgid "Previous month"
 msgstr "Predchádzajúci mesiac"
 
@@ -258,3 +267,6 @@ msgstr "Zlyhalo spustenie „%s“"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+#. Translators: %s is an application name
+msgid "“%s” Is Not Responding"
+msgstr "Aplikácia „%s“ neodpovedá"

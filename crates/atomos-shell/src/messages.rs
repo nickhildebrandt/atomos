@@ -28,12 +28,23 @@ pub const BATTERY_PERCENTAGE: Message = Message::new("%d%%");
 /// `GtkMenuButton` holds, which its own label does not reach.
 pub const SYSTEM: Message = Message::in_context("System menu in the top bar", "System");
 
+/// The close dialog's title, the app that does not answer by its name:
+/// gnome-shell's own message (`js/ui/closeDialog.js`), translated in its
+/// catalogue.
+pub const NOT_RESPONDING: Message = Message::new("“%s” Is Not Responding");
+
 /// Every message the program's code says; the templates' own are in
 /// `data/ui/`.
-pub const ALL: [Message; 4] = [WORKSPACE, LAUNCH_FAILED, BATTERY_PERCENTAGE, SYSTEM];
+pub const ALL: [Message; 5] = [
+    WORKSPACE,
+    LAUNCH_FAILED,
+    BATTERY_PERCENTAGE,
+    SYSTEM,
+    NOT_RESPONDING,
+];
 
 /// The port's comments to translators, by message: what a placeholder
-/// stands for.
+/// stands for -- upstream's own where it has one.
 const NOTES: [(Message, &str); 3] = [
     (
         WORKSPACE,
@@ -47,6 +58,7 @@ const NOTES: [(Message, &str); 3] = [
         BATTERY_PERCENTAGE,
         "Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example \"%d\u{a0}%%\".",
     ),
+    (NOT_RESPONDING, "Translators: %s is an application name"),
 ];
 
 /// Upstream's comment to translators of `message`, or the port's.

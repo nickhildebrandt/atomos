@@ -219,6 +219,7 @@ impl Desktop {
             .map(|client| client.id());
         if let Some((serial, client)) = self.seat.key(time, code, pressed).zip(client) {
             if pressed {
+                self.want_answer(client.clone());
                 self.pressed = Some(Press {
                     serial,
                     released: None,
@@ -309,7 +310,12 @@ impl Desktop {
                         return self.overview_surface();
                     }
                     let index = self.index_of(self.active.as_ref()?)?;
-                    Some(self.windows[index].toplevel.wl_surface().clone())
+                    // The close dialog over the window takes the keys the
+                    // window would have had (`liveness`).
+                    Some(
+                        self.close_dialog_surface()
+                            .unwrap_or_else(|| self.windows[index].toplevel.wl_surface().clone()),
+                    )
                 })
         };
         self.seat.set_keyboard_focus(target.as_ref());
