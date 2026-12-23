@@ -3,12 +3,15 @@
 //! What the tests of `atomos-power` share: a machine's sysfs as a test's
 //! directory -- copied from a fixture taken from a real machine, or made
 //! after the kernel's ABI documents where no such machine was at hand --
-//! and its files written and read.
+//! its files written and read, and systemd's manager played
+//! ([`manager`]).
 
 #![allow(
     dead_code,
     reason = "each test file links what it uses of the helpers, and no file all"
 )]
+
+pub(crate) mod manager;
 
 use std::path::{Path, PathBuf};
 

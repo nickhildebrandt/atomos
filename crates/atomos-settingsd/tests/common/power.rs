@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 
+use atomos_power::critical::{AGAIN, Critical, HOLD, Moment};
 use atomos_power::interface::{State, refusal};
 use atomos_power::policy::{Policy, Refused};
 use atomos_power::profile::Profile;
@@ -66,11 +67,16 @@ fn stated(chosen: Profile, mains: bool, percent: u8, charging: bool) -> Value {
             charging,
         }),
     };
+    // Whether it powers the machine off, as the service's own action
+    // decides it from the same reading.
+    let mut critical = Critical::new(HOLD, AGAIN);
+    critical.read(supply, Moment::BOOT);
     State::of(
         &Policy::new(chosen, Profile::ALL.to_vec(), supply),
         &[],
         &[],
         false,
+        critical.powering_off(),
     )
     .0
 }

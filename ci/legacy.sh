@@ -1651,8 +1651,10 @@ check_dependency_direction() {
         # The power service (decision 0202): what it says and systemd told,
         # the kernel's announcements of its devices and its loop's poll, the
         # interface it serves over Varlink, its caller named by atomos-peer
-        # (decision 0216), and its version; nothing from the build side.
-        "atomos-power: atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-peer"
+        # (decision 0216), systemd's manager asked over D-Bus to power the
+        # machine off at an empty battery (roadmap M22.73), and its version;
+        # nothing from the build side.
+        "atomos-power: atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-peer atomos-dbus"
         # DHCPv4 and the IPv4 address a link learns (decision 0137): the
         # codec, the client, the option policy, conflict detection and
         # link-local, shared by the Network Manager's engines, the test
@@ -9285,6 +9287,9 @@ oracle_groups() {
         # which reads its units (decision 0206).
         "atomos-forecasts:varlinkctl:systemd_s_varlinkctl_"
         "atomos-forecasts:systemd-analyze:systemd_verifies_the_socket_the_service_and_the_timer"
+        # systemd's verifier, which reads the power service's unit (roadmap
+        # M12.50, M22.73).
+        "atomos-power:systemd-analyze:systemd_verifies_the_unit"
         "atomos-desktop-kit:/usr/bin/glib-compile-schemas"
         # Debian's GNOME Calculator, whose --solve the Calculator's engine is
         # held to on the expressions both releases answer alike (decision

@@ -162,7 +162,8 @@ fn a_battery_of_unknown_charge_and_a_held_back_performance_are_carried() {
             }),
         },
     );
-    let state = State::of(&policy, &[Degraded::Lap, Degraded::Heat], &[], true);
+    // The empty battery's power-off under way is carried too.
+    let state = State::of(&policy, &[Degraded::Lap, Degraded::Heat], &[], true, true);
     assert_eq!(
         state.0,
         json!({
@@ -172,6 +173,7 @@ fn a_battery_of_unknown_charge_and_a_held_back_performance_are_carried() {
             "profiles": [],
             "holds": [],
             "lowBattery": false,
+            "poweringOff": true,
             "degraded": ["lap-detected", "high-operating-temperature"],
             "mains": true,
             "battery": {"charging": false},
