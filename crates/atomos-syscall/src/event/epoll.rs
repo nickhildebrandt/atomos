@@ -30,6 +30,10 @@ bitflags! {
     pub struct EventFlags: u32 {
         /// `EPOLLIN`: there is something to read.
         const IN = libc::EPOLLIN as u32;
+        /// `EPOLLOUT`: something can be written without waiting -- for a
+        /// Unix stream socket, once at most a quarter of its send buffer is
+        /// unread by its peer.
+        const OUT = libc::EPOLLOUT as u32;
 
         // What the kernel answers keeps every bit it set (`EPOLLHUP`,
         // `EPOLLERR`, which it reports whether asked or not).
@@ -219,6 +223,35 @@ mod tests {
         // Taken out, it is told no more.
         super::delete(&epoll, &reader).expect("deleted");
         assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(0));
+    }
+
+    #[test]
+    fn a_socket_is_told_writable_until_its_peer_leaves_it_full_and_again_once_it_reads() {
+        // State transition of a Unix stream socket watched for `OUT`: free,
+        // full (the peer reads nothing), and free again once the peer read
+        // what was written.
+        use std::io::Read as _;
+        use std::os::unix::net::UnixStream;
+
+        let epoll = super::create().expect("an instance");
+        let (mut ours, mut theirs) = UnixStream::pair().expect("a socket pair");
+        ours.set_nonblocking(true).expect("non-blocking");
+        let writable = Event {
+            flags: EventFlags::OUT,
+            data: 3,
+        };
+        super::add(&epoll, &ours, writable).expect("added");
+        let mut events = Events::with_capacity(1);
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(1));
+        assert_eq!(events.iter().collect::<Vec<_>>(), [writable]);
+        let mut written = 0;
+        while let Ok(count) = ours.write(&[0; 4096]) {
+            written += count;
+        }
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(0));
+        let mut read = vec![0; written];
+        theirs.read_exact(&mut read).expect("read");
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(1));
     }
 
     #[test]

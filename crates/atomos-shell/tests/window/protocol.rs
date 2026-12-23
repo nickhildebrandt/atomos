@@ -25,10 +25,11 @@ use atomos_syscall_process::process::WaitIdOptions;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::ClientAccess;
 use atomos_wayland::shell::{
-    Area as ServerArea, ShellHandler, ShellState, Switching, Window as ServerWindow,
+    Area as ServerArea, PIECE_BYTES, ShellHandler, ShellState, Switching, Window as ServerWindow,
 };
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::Display;
+use wayland_server::backend::ClientId;
 
 use crate::{registered, test, until};
 
@@ -128,6 +129,10 @@ atomos_wayland::delegate_shell!(Server);
 struct World {
     display: Display<Server>,
     server: Server,
+    /// The application whose windows the shell is told.
+    application: ClientId,
+    /// The application's end of its connection, kept open.
+    _application: UnixStream,
 }
 
 impl World {
@@ -135,6 +140,13 @@ impl World {
         let display = Display::<Server>::new()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let shell = ShellState::new::<Server>(&display.handle());
+        let (theirs, ours) =
+            UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let application = display
+            .handle()
+            .insert_client(theirs, Arc::new(ClientAccess::public()))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .id();
         Self {
             display,
             server: Server {
@@ -142,6 +154,8 @@ impl World {
                 asked: Vec::new(),
                 bound: 0,
             },
+            application,
+            _application: ours,
         }
     }
 
@@ -157,13 +171,15 @@ impl World {
         ours
     }
 
-    /// The display dispatches its clients and flushes what it said; the
-    /// main context runs what the client read.
+    /// The display dispatches its clients, tells each component a piece
+    /// of the state and flushes what it said; the main context runs what
+    /// the client read.
     fn pump(&mut self) {
         for _ in 0..4 {
             self.display
                 .dispatch_clients(&mut self.server)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            self.server.shell.tell(|_| PIECE_BYTES);
             let _ = self.display.flush_clients();
             let context = glib::MainContext::default();
             while context.iteration(false) {}
@@ -237,11 +253,13 @@ fn server_window(app_id: &str, title: &str) -> ServerWindow {
 
 fn groups_reach_the_state_at_done() {
     let mut world = World::new();
-    assert!(
-        world
-            .server
-            .shell
-            .window(7, &server_window("test.atomos.Clocks", "Clocks"))
+    assert_eq!(
+        world.server.shell.window(
+            7,
+            &world.application,
+            &server_window("test.atomos.Clocks", "Clocks")
+        ),
+        Ok(())
     );
     world.server.shell.workspaces(2, 1);
     world.server.shell.switcher(Switching {
@@ -568,11 +586,13 @@ fn a_started_component_speaks() {
         Some(socket),
     );
     world.pump();
-    assert!(
-        world
-            .server
-            .shell
-            .window(3, &server_window("test.atomos.Music", "Albums"))
+    assert_eq!(
+        world.server.shell.window(
+            3,
+            &world.application,
+            &server_window("test.atomos.Music", "Albums")
+        ),
+        Ok(())
     );
     world.server.shell.switcher(Switching {
         windows: vec![3],
