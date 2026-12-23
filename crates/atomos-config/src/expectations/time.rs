@@ -2,9 +2,22 @@
 
 //! The clock, claimed where it is kept and where it is served.
 //!
-//! Time has no field: every machine keeps it with chrony, and serves it on the
-//! networks it runs, so what is claimed follows from the roles. The clock is
-//! **kept** on every machine -- chrony runs under the drop-in that confines it
+//! Time has no field: a machine that runs a network keeps it with chrony and
+//! serves it there, every other machine keeps it with the time service,
+//! `atomos-time` (decision 0207) -- never both, as two clients disciplining
+//! one clock fight over it -- so what is claimed follows from the roles.
+//!
+//! Where the time service keeps it, the clock is **kept**: the service
+//! says what it knows (`atomos-time status`), and chrony is no unit of the
+//! machine's. The steerer holds `CAP_SYS_TIME` and nothing else, the
+//! synchronising process no capability at all, each read from the kernel's
+//! account of the running process. Where anything can set the clock, it is
+//! **synchronised** -- from sources that met the quorum, as the service
+//! says -- and `time-sync.target` was reached once the kernel said so, by
+//! the waiter. A router of its networks is asked first, by name, and has
+//! answered; a virtual machine on KVM reads its hypervisor's clock.
+//!
+//! Where chrony keeps it, the clock is **kept** -- chrony runs under the drop-in that confines it
 //! and answers the program that drives it, over the socket it makes for that
 //! -- and it **answers** a time request on its address on every network this
 //! machine serves (Q-091). Whether it answers *from* that network is the port
@@ -32,7 +45,10 @@ use super::{
 };
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Role};
-use crate::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_REFID, HYPERVISOR_CLOCK_UNIT};
+use crate::schema::time::{
+    CONFIGURATION, HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_REFID, HYPERVISOR_CLOCK_UNIT, PROGRAM,
+    STATUS, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
+};
 
 /// What chrony says it may select from, a source a line, comma-separated:
 /// its state (`*` for the one the clock follows), its address, whether it is
@@ -48,6 +64,9 @@ const LAST_WORD: &str = "/etc/chrony/conf.d/99-atomos-broken.conf";
 
 /// That the clock is kept, and answers where it is served.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    if !crate::schema::time::serves(config) {
+        return kept_by_the_time_service(config);
+    }
     let kept = Expectation {
         breaker: Breaker::Commands {
             breaks: "systemctl stop chrony.service".to_owned(),
@@ -109,7 +128,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ],
         },
     };
-    [kept, closed]
+    [kept, closed, one_keeper(SYNCHRONISER_UNIT)]
         .into_iter()
         .chain([authenticated(config), dated(config)])
         .chain(synchronised(config))
@@ -451,4 +470,261 @@ fn hypervisor_clock(config: &Config) -> Option<Expectation> {
             ],
         },
     })
+}
+
+/// What the time service says it knows, in `$said` -- and, where it cannot
+/// say, why, and the claim failed.
+fn status() -> String {
+    format!("said=$({PROGRAM} status 2>&1) || {{ printf '%s\\n' \"$said\"; exit 1; }}; ")
+}
+
+/// The capability sets of `unit`'s main process, as the kernel keeps them,
+/// each held to `held` -- the one that is not printed -- or the claim
+/// failed where the unit runs no process.
+fn capabilities(unit: &str, held: &str) -> String {
+    format!(
+        "pid=$(systemctl show -P MainPID {unit}); [ \"${{pid:-0}}\" -gt 0 ] || \
+         {{ echo '{unit} runs no process'; exit 1; }}; awk '/^Cap(Inh|Prm|Eff|Bnd|Amb):/ && \
+         $2 != \"{held}\" {{ print; found = 1 }} END {{ exit found }}' /proc/$pid/status"
+    )
+}
+
+/// `CAP_SYS_TIME` alone, as `/proc/<pid>/status` writes a capability set:
+/// bit 25.
+const SET_CLOCK_ALONE: &str = "0000000002000000";
+
+/// No capability at all.
+const NONE_AT_ALL: &str = "0000000000000000";
+
+/// The steerer started again over a drop-in of a breaker's, or without it:
+/// it starts once a boot (decision 0207), which `reset-failed` forgets --
+/// and the synchronising process with it, whose connection to the steerer
+/// that ends.
+const STEERER_AGAIN: &str = "systemctl reset-failed atomos-time-steer.service && systemctl \
+                             restart atomos-time-steer.service atomos-time.service";
+
+/// The synchronising process started again, over a drop-in or without.
+const SYNCHRONISER_AGAIN: &str = "systemctl restart atomos-time.service";
+
+/// The claims of a machine whose clock the time service keeps (decision
+/// 0207): what it says, its two processes' privileges, the one keeper, and
+/// -- where anything can set the clock -- the clock synchronised and
+/// `time-sync.target` reached by the waiter; a router of its networks asked
+/// first and answering, and a virtual machine's hypervisor clock read.
+fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
+    let mut out = vec![
+        Expectation {
+            // Stopped, and its record taken away with it: the directory
+            // outlives the process, as the steerer's socket is in it.
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl stop {SYNCHRONISER_UNIT} && rm -f {STATUS}"),
+                mends: format!("systemctl start {SYNCHRONISER_UNIT}"),
+            },
+            id: "time:kept".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("time"),
+            check: sh(format!("{}printf '%s\\n' \"$said\"", status())),
+        },
+        one_keeper("chrony.service"),
+        Expectation {
+            breaker: dropped_in_sections(
+                STEERER_UNIT,
+                &[(
+                    Section::Service,
+                    "CapabilityBoundingSet=CAP_NET_RAW\nAmbientCapabilities=CAP_NET_RAW\n",
+                )],
+                Some((STEERER_AGAIN, STEERER_AGAIN)),
+            ),
+            id: "time:steerer_alone".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("time"),
+            check: sh(capabilities(STEERER_UNIT, SET_CLOCK_ALONE)),
+        },
+        Expectation {
+            breaker: dropped_in_sections(
+                SYNCHRONISER_UNIT,
+                &[(Section::Service, "CapabilityBoundingSet=CAP_NET_RAW\n")],
+                Some((SYNCHRONISER_AGAIN, SYNCHRONISER_AGAIN)),
+            ),
+            id: "time:synchroniser_unprivileged".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("time"),
+            check: sh(capabilities(SYNCHRONISER_UNIT, NONE_AT_ALL)),
+        },
+    ];
+    out.extend(synchronised_by_the_time_service(config));
+    out.extend(hypervisor_read_by_the_time_service(config));
+    out.extend(routers_asked_first(config));
+    out
+}
+
+/// Never two keepers of one clock (decision 0207): the other keeper's
+/// unit, `absent`, is no unit of the machine's -- chrony's where the time
+/// service keeps the clock, the time service's synchronising process where
+/// chrony does. Broken by a unit of that name laid under `/run`, which the
+/// image never carries.
+fn one_keeper(absent: &str) -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf '[Service]\\nExecStart=/bin/true\\n' > /run/systemd/system/{absent} && \
+                 systemctl daemon-reload"
+            ),
+            mends: format!("rm /run/systemd/system/{absent} && systemctl daemon-reload"),
+        },
+        id: "time:one_keeper".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("time"),
+        check: sh(format!(
+            "state=$(systemctl show -P LoadState {absent}) && [ \"$state\" = not-found ] || \
+             {{ echo \"{absent} is $state\"; exit 1; }}"
+        )),
+    }
+}
+
+/// A script `sh -c` runs.
+fn sh(script: String) -> Check {
+    Check::CommandSucceeds {
+        argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+    }
+}
+
+/// Where anything can set the clock (`settable`): the time service says it
+/// is synchronised, and the waiter reached `time-sync.target` -- nothing
+/// elsewhere.
+fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    if !crate::schema::time::settable(config) {
+        return out;
+    }
+    // Every source out of its reach: no network, and on a virtual
+    // machine no device -- the hypervisor's clock among them.
+    let cut = if guest(config).is_some() {
+        "IPAddressDeny=any\nDeviceAllow=\n"
+    } else {
+        "IPAddressDeny=any\n"
+    };
+    out.push(Expectation {
+        breaker: dropped_in_sections(
+            SYNCHRONISER_UNIT,
+            &[(Section::Service, cut)],
+            Some((SYNCHRONISER_AGAIN, SYNCHRONISER_AGAIN)),
+        ),
+        id: "time:synchronised".to_owned(),
+        level: Level::Four,
+        origin: source(config),
+        check: sh(format!(
+            "{}printf '%s\\n' \"$said\" | grep -qx 'synchronised yes' || \
+             {{ printf '%s\\n' \"$said\"; exit 1; }}",
+            status()
+        )),
+    });
+    out.push(Expectation {
+        breaker: dropped_in_sections(
+            WAITER_UNIT,
+            &[(Section::Service, "ExecStart=\nExecStart=/bin/false\n")],
+            Some((
+                &format!("{{ systemctl restart {WAITER_UNIT} || true; }}"),
+                &format!("systemctl restart {WAITER_UNIT}"),
+            )),
+        ),
+        id: "time:sync_target".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("time"),
+        check: sh(format!(
+            "for property in 'ActiveState time-sync.target active' \
+             'ActiveState {WAITER_UNIT} active' 'Result {WAITER_UNIT} success'; do \
+             set -- $property; said=$(systemctl show -P \"$1\" \"$2\"); [ \"$said\" = \"$3\" ] || \
+             {{ echo \"$1 of $2 is $said\"; exit 1; }}; done; systemctl show -P Before \
+             {WAITER_UNIT} | tr ' ' '\\n' | grep -qx time-sync.target || \
+             {{ echo '{WAITER_UNIT} is not before time-sync.target'; exit 1; }}"
+        )),
+    });
+    out
+}
+
+/// On a virtual machine (from `target`), the time service reads the
+/// hypervisor's clock where that is KVM.
+fn hypervisor_read_by_the_time_service(config: &Config) -> Option<Expectation> {
+    let origin = guest(config)?;
+    Some(Expectation {
+        breaker: dropped_in_sections(
+            SYNCHRONISER_UNIT,
+            &[(Section::Service, "DeviceAllow=\n")],
+            Some((SYNCHRONISER_AGAIN, SYNCHRONISER_AGAIN)),
+        ),
+        id: "time:hypervisor_clock".to_owned(),
+        level: Level::Three,
+        origin,
+        // On KVM alone: elsewhere there is no clock of it to read.
+        check: sh(format!(
+            "[ \"$(systemd-detect-virt --vm)\" != kvm ] && exit 0; {}printf '%s\\n' \
+             \"$said\" | grep -qE '^source hypervisor kvm (agreeing|outvoted|unsynchronised) ' \
+             || {{ printf 'reads no clock of the hypervisor:\\n%s\\n' \"$said\"; exit 1; }}",
+            status()
+        )),
+    })
+}
+
+/// The clock of each machine of its project that runs a network this one
+/// is on, where it serves NTS (Q-243), as the time service asks it: first,
+/// by its name there -- and answering, synchronised or not, a router booted
+/// beside it being disturbed while it is tested.
+fn routers_asked_first(config: &Config) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    for network in &config.networks {
+        let Some(runs) = network.named_by.as_ref() else {
+            continue;
+        };
+        let Some(clock) = runs.clock.as_deref() else {
+            continue;
+        };
+        let origin = Origin::in_the_project("machines.name", Some(runs.entered.line));
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("time:router/{}", network.name.value),
+            level: Level::One,
+            origin: origin.clone(),
+            check: Check::FileContains {
+                path: CONFIGURATION.to_owned(),
+                needle: format!("\n  - name: {clock}\n    nearby: true\n"),
+            },
+        });
+        let quoted_clock = super::quoted(clock);
+        let denied = "/run/systemd/system.control/atomos-time.service.d/50-IPAddressDeny.conf";
+        out.push(Expectation {
+            // Its address refused to the synchronising process, by the
+            // addresses its name comes to, each of them -- a name nothing
+            // answers breaks nothing, and says so -- and allowed again.
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "at=$(getent ahosts {quoted_clock} | cut -d ' ' -f 1 | sort -u | \
+                     paste -s -d ' ') && [ -n \"$at\" ] || {{ echo 'no address answers for \
+                     the router by its name'; exit 1; }}; systemctl set-property --runtime \
+                     {SYNCHRONISER_UNIT} \"IPAddressDeny=$at\" && {SYNCHRONISER_AGAIN}"
+                ),
+                mends: format!("rm {denied} && systemctl daemon-reload && {SYNCHRONISER_AGAIN}"),
+            },
+            id: format!("time:router_reached/{}", network.name.value),
+            level: Level::Three,
+            origin,
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    // The router by its name, `$0`, compared whole, in a
+                    // state of a source that answered.
+                    format!(
+                        "{}printf '%s\\n' \"$said\" | awk -v name=\"$0\" '$1 == \"source\" && \
+                         $2 == name && ($4 == \"agreeing\" || $4 == \"outvoted\" || $4 == \
+                         \"unsynchronised\") {{ found = 1 }} END {{ exit !found }}' || \
+                         {{ printf '%s\\n' \"$said\"; exit 1; }}",
+                        status()
+                    ),
+                    clock.to_owned(),
+                ],
+            },
+        });
+    }
+    out
 }

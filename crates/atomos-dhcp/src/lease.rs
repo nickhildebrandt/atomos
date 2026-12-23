@@ -35,7 +35,7 @@
 //!   section 5).
 //! - **Names**: the domain (15) and the search domains (119) are names of
 //!   letters, digits and hyphens, and a public suffix is refused as one
-//!   ([`crate::suffixes`]).
+//!   (`atomos_publicsuffix`).
 //! - **NTP's servers** (42) are kept on the project's own network alone, as a
 //!   fact shown; atomos keeps time by NTS alone (Q-243).
 //! - **The captive portal** (114) is an `https` URI (RFC 8908), or the URN
@@ -52,11 +52,12 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_publicsuffix::SuffixList;
+
 use crate::message::Message;
 use crate::name::DomainName;
 use crate::option::{self, CaptivePortal};
 use crate::privacy::Standing;
-use crate::suffixes::SuffixList;
 use crate::{Randomness, search};
 
 /// The shortest lease the machine takes as it is: a shorter one is taken as
@@ -442,7 +443,7 @@ impl Lease {
     /// The domain and the search domains, public suffixes refused.
     fn named(&mut self, message: &Message, suffixes: &SuffixList) {
         let public = |name: &DomainName| {
-            if suffixes.is_public_suffix(name) {
+            if suffixes.is_public_suffix(&name.to_string()) {
                 Err(Unfit::PublicSuffix(name.clone()))
             } else {
                 Ok(())

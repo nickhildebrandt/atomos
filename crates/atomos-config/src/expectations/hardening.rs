@@ -291,6 +291,25 @@ pub const REFLECT_SSDP_EXPOSURE: u32 = 17;
 /// under Debian's own score, so a drop-in that did not apply fails.
 pub const CLOCK_EXPOSURE: u32 = 32;
 
+/// The ceiling for the time service's steerer, `atomos-time-steer.service`
+/// (decision 0207): `CAP_SYS_TIME` alone, no network, its socket and the
+/// time service's file all it reaches, scoring 1.3 (`systemd-analyze
+/// security --offline`, 2026-12-22); 1.6 leaves the room a systemd update
+/// moving a weight needs, as the other ceilings do.
+pub const TIME_STEERER_EXPOSURE: u32 = 16;
+
+/// The ceiling for its synchronising process, `atomos-time.service`: an
+/// account of its own with no capability at all, the internet its one
+/// reach, scoring 1.7 -- 2.0 on a virtual machine, where it reads the
+/// hypervisor's clock, a device (measured as the steerer); 2.3 the ceiling.
+pub const TIME_SYNCHRONISER_EXPOSURE: u32 = 23;
+
+/// The ceiling for its waiter, `atomos-time-wait.service`: what provides
+/// `time-sync.target`, with no capability and no network, reading the
+/// kernel's state of the clock alone, scoring 1.0 (measured as the
+/// steerer); 1.3 the ceiling.
+pub const TIME_WAITER_EXPOSURE: u32 = 13;
+
 /// The ceiling for the radio's supplicant, `wpa_supplicant`, in tenths: Debian's
 /// unit scores 9.6, root with everything root has; the drop-in brings it to
 /// 2.5 -- root still then, with the two network capabilities driving a radio
@@ -1059,6 +1078,9 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-lease-names.service"),
     unprofiled("atomos-kea@*.service"),
     unprofiled("atomos-reflect@*.service"),
+    unprofiled("atomos-time.service"),
+    unprofiled("atomos-time-steer.service"),
+    unprofiled("atomos-time-wait.service"),
     unprofiled(REALTIME_UNIT),
     unprofiled("chrony.service"),
     unprofiled("smartmontools.service"),
@@ -1309,8 +1331,14 @@ fn confinement(config: &Config) -> Vec<Expectation> {
         // did is its own claims' (`dns:threats/`, `ingress:`); the grant of
         // realtime scheduling is started by the bus for its name's first
         // call, whenever that comes, and serves the calls its own tests
-        // make.
-        if unit == super::health::UNIT || unit == REALTIME_UNIT || once(unit) {
+        // make; the time service's steerer starts once a boot, by its
+        // socket, which a stop would end for the boot -- whether it runs is
+        // `time:steerer_alone`'s.
+        if unit == super::health::UNIT
+            || unit == REALTIME_UNIT
+            || once(unit)
+            || unit == crate::schema::time::STEERER_UNIT
+        {
             continue;
         }
         out.push(Expectation {
@@ -1383,13 +1411,27 @@ fn once(unit: &str) -> bool {
 }
 
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
-/// the ceiling each is held under (Q-091): the clock on every machine, the
-/// network backend where there are networks, the resolver where one is served.
+/// the ceiling each is held under (Q-091): the clock on every machine --
+/// chrony where the machine serves time, the time service's units
+/// everywhere else (decision 0207), its wait where anything can set the
+/// clock --, the network backend where there are
+/// networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<(String, u32)> {
-    let mut daemons = vec![
-        ("chrony.service".to_owned(), CLOCK_EXPOSURE),
-        (super::health::UNIT.to_owned(), SMART_EXPOSURE),
-    ];
+    use crate::schema::time::{STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT};
+    let mut daemons = if crate::schema::time::serves(config) {
+        vec![("chrony.service".to_owned(), CLOCK_EXPOSURE)]
+    } else {
+        let mut units = vec![
+            (STEERER_UNIT.to_owned(), TIME_STEERER_EXPOSURE),
+            (SYNCHRONISER_UNIT.to_owned(), TIME_SYNCHRONISER_EXPOSURE),
+        ];
+        // The wait, where anything can set the clock: no unit elsewhere.
+        if crate::schema::time::settable(config) {
+            units.push((WAITER_UNIT.to_owned(), TIME_WAITER_EXPOSURE));
+        }
+        units
+    };
+    daemons.push((super::health::UNIT.to_owned(), SMART_EXPOSURE));
     // The keyring runs where there is a vault, which it opens at boot.
     if config.vault.is_some() {
         daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));
