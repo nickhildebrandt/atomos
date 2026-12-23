@@ -1,0 +1,39 @@
+Window AtomosGreeterWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Generic GtkBox
+          Generic GtkCenterBox
+            Label GtkLabel "Dec 22\u{2002}09\u{2236}41" [named]
+            Generic GtkBox
+              Button GtkMenuButton [named]
+                ToggleButton GtkToggleButton [named]
+                  Generic GtkBox
+                    Presentation GtkImage
+              Button GtkMenuButton [named]
+                ToggleButton GtkToggleButton [named]
+                  Generic GtkBox
+                    Presentation GtkImage
+          Group AdwViewStack
+            TabPanel AdwViewStackPage
+            TabPanel AdwViewStackPage
+            TabPanel AdwViewStackPage
+              Generic AtomosLoginPrompt
+                Generic GtkBox
+                  Img AdwAvatar [named]
+                    Presentation AdwGizmo
+                      Presentation GtkLabel "AE"
+                  Label GtkLabel "Alice Example" [named]
+                Generic GtkBox
+                  Button GtkButton [named]
+                    Presentation GtkImage
+                  Group GtkStack
+                    TabPanel GtkStackPage
+                      TextBox GtkPasswordEntry "" [named]
+                        None GtkText ""
+                          Label GtkLabel "Password" [named]
+                        Alert GtkImage
+                        Img GtkImage
+                    TabPanel GtkStackPage
+                  Generic GtkBox
+                Label GtkLabel ""

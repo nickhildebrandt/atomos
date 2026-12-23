@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2025-05-27 09:27+0900\n"
+"Last-Translator: Seiji Iizuka\n"
+"Language-Team: Japanese\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "アカウントが見つかりませんか?"
+
+msgid "Username"
+msgstr "ユーザー名"
+
+msgid "Password"
+msgstr "パスワード"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "Authentication error"
+msgstr "認証エラー"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "申し訳ありません、認証できませんでした。再試行してください。"
+
+msgid "Login Window"
+msgstr "ログインウィンドウ"
+
+msgid "Accessibility"
+msgstr "アクセシビリティ"
+
+msgid "Large Text"
+msgstr "大きな文字"
+
+msgid "High Contrast"
+msgstr "ハイコントラスト"
+
+msgid "Power Off…"
+msgstr "電源オフ…"
+
+msgid "Restart…"
+msgstr "再起動…"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "電源オフ"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "再起動"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "電源オフ"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "再起動"
+
+msgid "Power Off Menu"
+msgstr "電源オフメニュー"
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%B%-e日_%H:%M"
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

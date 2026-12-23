@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- GNOME's login screen as gnome-shell draws it in gdm mode (js/gdm/loginDialog.js, the -->
+<!-- top bar of js/ui/panel.js, 48.7): the top bar with the clock in its middle and the -->
+<!-- accessibility and power menus at its end, and below it one page at a time -- the list -->
+<!-- of people with "Not listed?", or the prompt. Its texts are the code's, which sets each -->
+<!-- from the model's messages. -->
+<interface domain="atomos-greeter">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="libadwaita" version="1.7"/>
+  <template class="AtomosGreeterWindow" parent="AdwWindow">
+    <property name="default-width">1024</property>
+    <property name="default-height">640</property>
+    <style>
+      <class name="login-dialog"/>
+    </style>
+    <property name="content">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <child>
+          <object class="GtkCenterBox">
+            <style>
+              <class name="top-bar"/>
+            </style>
+            <property name="center-widget">
+              <object class="GtkLabel" id="clock">
+                <style>
+                  <class name="clock"/>
+                  <class name="numeric"/>
+                </style>
+              </object>
+            </property>
+            <property name="end-widget">
+              <object class="GtkBox">
+                <property name="spacing">2</property>
+                <child>
+                  <object class="GtkMenuButton" id="accessibility">
+                    <property name="icon-name">preferences-desktop-accessibility-symbolic</property>
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkMenuButton" id="power">
+                    <property name="icon-name">system-shutdown-symbolic</property>
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwViewStack" id="pages">
+            <property name="vexpand">true</property>
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">loading</property>
+                <property name="child">
+                  <object class="GtkBox"/>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">people</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="halign">center</property>
+                    <property name="valign">center</property>
+                    <property name="width-request">400</property>
+                    <property name="spacing">6</property>
+                    <style>
+                      <class name="login-dialog-user-selection-box"/>
+                    </style>
+                    <child>
+                      <object class="GtkScrolledWindow">
+                        <property name="hscrollbar-policy">never</property>
+                        <property name="propagate-natural-height">true</property>
+                        <property name="max-content-height">440</property>
+                        <child>
+                          <object class="GtkListBox" id="people">
+                            <property name="selection-mode">none</property>
+                            <style>
+                              <class name="login-dialog-user-list"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="not_listed">
+                        <property name="halign">start</property>
+                        <style>
+                          <class name="flat"/>
+                          <class name="login-dialog-not-listed-button"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwViewStackPage">
+                <property name="name">prompt</property>
+                <property name="child">
+                  <object class="AtomosLoginPrompt" id="prompt"/>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

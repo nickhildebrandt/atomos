@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2020-10-11 12:33+0530\n"
+"Last-Translator: Akarshan Biswas\n"
+"Language-Team: Bengali\n"
+"Language: bn_IN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1)\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "তালিকায় নেই?"
+
+msgid "Username"
+msgstr "ব্যবহারকারীর নাম"
+
+msgid "Password"
+msgstr "পাসওয়ার্ড"
+
+msgid "Cancel"
+msgstr "বাতিল"
+
+msgid "Authentication error"
+msgstr "অনুমোদন সংক্রান্ত সমস্যা"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "দুঃখিত, এটি কার্যকর হয়নি। অনুগ্রহপূর্বক আবার চেষ্টা করুন।"
+
+msgid "Login Window"
+msgstr "লগিন উইন্ডো"
+
+msgid "Accessibility"
+msgstr "অ্যাক্সেসযোগ্যতা"
+
+msgid "Large Text"
+msgstr "অপেক্ষাকৃত বড় টেক্সট"
+
+msgid "High Contrast"
+msgstr "উচ্চ বৈপরীত্য"
+
+msgid "Power Off…"
+msgstr "পাওয়ার বন্ধ..."
+
+msgid "Restart…"
+msgstr "পুনরায় আরম্ভ করুন..."
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "পাওয়ার বন্ধ"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "পুনরায় আরম্ভ করুন"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "পাওয়ার বন্ধ"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "পুনরায় আরম্ভ করুন"
+
+msgid "Power Off Menu"
+msgstr ""
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr ""
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

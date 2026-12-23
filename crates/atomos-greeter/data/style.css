@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* GNOME's login screen as gnome-shell 48.7 draws it in gdm mode (gnome-shell-dark.css: */
+/* #lockDialogGroup, .login-dialog*, .user-widget, .user-icon), */
+/* ported to GTK's style: the greeter is dark whatever the person's style. */
+
+window.login-dialog {
+  background-color: #222226;
+  color: #fafafb;
+}
+
+window.login-dialog.large-text {
+  font-size: 125%;
+}
+
+.top-bar {
+  min-height: 32px;
+  padding: 0 6px;
+}
+
+.top-bar .clock {
+  font-weight: 700;
+}
+
+.login-dialog-user-selection-box {
+  padding: 4em 0 8em 0;
+}
+
+.login-dialog-user-list {
+  background: none;
+}
+
+.login-dialog-user-list > row.login-dialog-user-list-item {
+  background-color: mix(#222226, #fafafb, 0.09);
+  border-radius: 16px;
+  padding: 9px;
+  margin: 0 8px 12px 8px;
+}
+
+.login-dialog-user-list > row.login-dialog-user-list-item:hover,
+.login-dialog-user-list > row.login-dialog-user-list-item:focus-visible {
+  box-shadow: inset 0 0 0 2px @accent_bg_color;
+}
+
+.login-dialog-user-list .user-widget-label {
+  font-size: 1.364em;
+  font-weight: 700;
+}
+
+.user-widget .user-widget-label {
+  font-size: 1.818em;
+  font-weight: 400;
+  margin-bottom: 0.75em;
+}
+
+.login-dialog-not-listed-button {
+  margin: 6px;
+  padding: 0 6px;
+  font-weight: 700;
+}
+
+.login-dialog-prompt-layout {
+  margin-top: 2em;
+}
+
+.login-dialog-button-box {
+  margin-top: 9px;
+}
+
+.login-dialog-prompt-entry {
+  border-radius: 8px;
+  min-height: 38px;
+  background-color: #404045;
+}
+
+.login-dialog-prompt-entry:disabled {
+  background-color: #39393d;
+}
+
+button.cancel-button {
+  background-color: mix(#2e2e33, #fafafb, 0.09);
+}
+
+.login-dialog-message {
+  color: #dedee4;
+  min-height: 2.75em;
+  margin-top: 9px;
+}
+
+.login-dialog-message.login-dialog-message-warning {
+  color: #fafafb;
+}
+
+/* The high-contrast style the accessibility menu turns on: every part of */
+/* the prompt drawn by a line and in full white, as gnome-shell's */
+/* high-contrast stylesheet draws its login screen. */
+window.login-dialog.high-contrast {
+  background-color: #000000;
+  color: #ffffff;
+}
+
+window.login-dialog.high-contrast .login-dialog-prompt-entry,
+window.login-dialog.high-contrast .login-dialog-user-list > row.login-dialog-user-list-item {
+  background-color: #000000;
+  box-shadow: inset 0 0 0 2px #ffffff;
+}
+
+window.login-dialog.high-contrast .login-dialog-message {
+  color: #ffffff;
+}

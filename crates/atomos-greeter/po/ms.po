@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2020-01-27 03:20+0800\n"
+"Last-Translator: abuyop\n"
+"Language-Team: Pasukan Terjemahan GNOME Malaysia\n"
+"Language: ms\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "Tidak tersenarai?"
+
+msgid "Username"
+msgstr ""
+
+msgid "Password"
+msgstr "Kata laluan"
+
+msgid "Cancel"
+msgstr "Batal"
+
+msgid "Authentication error"
+msgstr "Ralat pengesahihan"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Maaf, nampaknya tidak berjaya. Cuba sekali lagi."
+
+msgid "Login Window"
+msgstr "Tetingkap Daftar Masuk"
+
+msgid "Accessibility"
+msgstr "Kebolehcapaian"
+
+msgid "Large Text"
+msgstr "Teks Besar"
+
+msgid "High Contrast"
+msgstr "Beza Jelas Tinggi"
+
+msgid "Power Off…"
+msgstr "Matikan…"
+
+msgid "Restart…"
+msgstr ""
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Tutup"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "Mula Semula"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "Tutup"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "Mula Semula"
+
+msgid "Power Off Menu"
+msgstr ""
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%a %e %b, %R"
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

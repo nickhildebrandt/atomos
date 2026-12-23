@@ -1,0 +1,74 @@
+[package]
+name = "atomos-greeter"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus"
+
+# The greeter on a headless display, its login daemon the real one on a
+# socket of the test's own or a script on a socket pair, logind played on
+# the display's private bus: GTK on one thread, the harness's (decision
+# 0104).
+[[test]]
+name = "window"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# The desktop's journal line, translations and one motion, as every program
+# of the atomos Desktop has them.
+atomos-desktop-kit = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The desktop's one message type and its one printf-style filler.
+atomos-gettext = { workspace = true }
+# The login screen's state machine, the daemon's replies read and bounded,
+# the people's order and the messages, without a screen.
+atomos-greeter-model = { workspace = true }
+# The journal's priorities.
+atomos-journal = { workspace = true }
+# The connection to the login daemon the compositor hands on, and the
+# prompt, which the lock screen shares.
+atomos-login-client = { workspace = true }
+# The top bar's clock: gnome-desktop's formats finished as the shell's
+# clock finishes them -- one clock for the desktop and its login screen,
+# as gnome-shell draws both.
+atomos-shell-model = { workspace = true }
+# The signals that end the greeter.
+atomos-syscall-process = { workspace = true }
+# What the program says to `--version` (decision 0068).
+atomos-version = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+# The end the service manager asks for, on GLib's main loop.
+glib-unix = { workspace = true }
+gtk = { workspace = true }
+
+[dev-dependencies]
+# The error a session's start fails with, which the real daemon's tests
+# play.
+atomos-dbus = { workspace = true }
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the window tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The login daemon itself, served on a socket of the test's own with a PAM
+# stack of the test's own: the greeter's reader held to its replies.
+atomos-login = { workspace = true }
+# The daemon's throttle and list, as the daemon is made with them.
+atomos-password-policy = { workspace = true }
+# The descriptor a test hands the built program, as the compositor does.
+atomos-syscall = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The scripted daemon's side of the connection: Varlink's messages read
+# and written as the daemon reads and writes them.
+atomos-varlink = { workspace = true }
+serde_json = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

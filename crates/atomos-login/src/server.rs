@@ -331,16 +331,27 @@ impl Connection<'_> {
     /// with it, as its transaction's answers are dropped.
     fn serve(mut self, stream: &UnixStream) {
         // A connection silent longer than a person is given to answer, and
-        // PAM to judge it, is ended: no client holds a place by saying
-        // nothing. Within it, an answer too late for its prompt is still
-        // told so.
+        // PAM to judge it, while an authentication is under way is ended:
+        // no client holds a transaction by saying nothing. Within it, an
+        // answer too late for its prompt is still told so. An idle one --
+        // the greeter on its list of people, a lock screen on its clock --
+        // is kept however long it is silent: its session's leader handed it
+        // the one connection it has, which it cannot make again, and only
+        // a leader, or root, holds one at all.
         // Read and written through `Uninterrupted` (§5d rule 38): a stop and
         // a continue -- a debugger, the cgroup's freezer -- never end a
         // connection, only its silence does.
         let silence = self.daemon.answer_within + self.daemon.step_within;
-        let mut frames = Frames::of(Uninterrupted::new(stream, silence));
+        let mut frames = Frames::of(Uninterrupted::unbounded(stream));
         let mut writer = Uninterrupted::new(stream, silence);
-        while let Some(frame) = frames.next() {
+        loop {
+            let under_way = !matches!(self.state, State::Idle);
+            frames
+                .stream
+                .set_deadline(under_way.then(|| Instant::now() + silence));
+            let Some(frame) = frames.next() else {
+                break;
+            };
             let reply = match protocol::read(frame.expose_secret()) {
                 Err(Unreadable::Malformed) => break,
                 Err(Unreadable::Refused(failure)) => Some(Reply::Varlink(failure.reply())),
