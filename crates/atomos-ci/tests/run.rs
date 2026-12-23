@@ -134,6 +134,7 @@ fn held(
             memory: 16 * GIB,
             key: "builder".to_owned(),
         },
+        atomos_ci::inputs::Inputs::default(),
     );
     // The stages are the script's alone: the jobs of the driver's own
     // beside them are tested where they are written -- the contract
