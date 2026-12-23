@@ -69,6 +69,12 @@ atomos-secret = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# A USB interface's pipe, which the IPP-over-USB simulator's interfaces
+# are (ippusb.rs).
+atomos-usb = { workspace = true }
+# The commit a test was built from, as the build states it (decision 0068):
+# what a simulation's failing seed names beside the seed.
+atomos-version = { workspace = true }
 # A screen's reference picture, kept as a gzip-compressed binary PPM:
 # QEMU's own format, a twentieth of its size; and the feeds a scan's tests
 # fetch, published as their publishers publish them: FIRST's scores
@@ -89,8 +95,11 @@ netlink-packet-route = { workspace = true }
 # netlink layer (decision 0312).
 netlink-packet-sock-diag = { workspace = true }
 # The strategy a property test draws a float in a range by, an integer
-# scaled onto it (the floats module, §5d rule 34); and the testkit's own
-# machines of every kind of device described, each taken by QEMU.
+# scaled onto it (the floats module, §5d rule 34); the draws of a
+# simulation's seed (the simulation module): proptest's generator, the
+# stream it promises the same on every system for a seed -- and the
+# testkit's own machines of every kind of device described, each taken by
+# QEMU.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052); and the shallow directory for a test's sockets reached by their
