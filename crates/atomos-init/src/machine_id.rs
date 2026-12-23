@@ -15,9 +15,12 @@
 
 use std::collections::BTreeSet;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
+use std::ops::ControlFlow;
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_init::arrival::{self, Waited};
 use atomos_init::esp;
 use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::search::Search;
@@ -26,6 +29,7 @@ use atomos_journal::Priority;
 use atomos_kernel_modules::builtin::Builtin;
 use atomos_kernel_modules::tree::Tree;
 use atomos_kernel_modules::{Name, aliases, dependencies, soft};
+use atomos_syscall::net::netlink::uevent::{self, Heard};
 
 use crate::sys;
 
@@ -175,6 +179,12 @@ pub(crate) enum Error {
     /// A module could not be loaded.
     #[error(transparent)]
     Unloaded(#[from] Unloaded),
+    /// The kernel's announcements of its devices could not be heard.
+    #[error("hearing the kernel's announcements of its devices: {why}")]
+    Unheard {
+        /// What the system said.
+        why: std::io::Error,
+    },
 }
 
 /// A module the kernel did not load.
@@ -185,6 +195,57 @@ pub(crate) struct Unloaded {
     file: String,
     /// What the system said, its error number kept.
     why: std::io::Error,
+}
+
+/// The kernel's announcements of its devices, heard on a socket of the
+/// kernel's group opened before a driver is loaded, as a wait for a disk
+/// hears them ([`atomos_init::arrival`]).
+pub(crate) struct Kernel {
+    socket: OwnedFd,
+    buffer: Vec<u8>,
+}
+
+impl Kernel {
+    /// Listening from now on.
+    fn listening() -> Result<Self, Error> {
+        let socket = sys::announcements().map_err(|why| Error::Unheard { why })?;
+        Ok(Self::over(socket))
+    }
+
+    /// Hearing what comes on `socket`, whose reads do not wait.
+    fn over(socket: OwnedFd) -> Self {
+        Self {
+            socket,
+            buffer: vec![0; uevent::LONGEST],
+        }
+    }
+}
+
+impl arrival::Announcements for Kernel {
+    type Error = Error;
+
+    /// Every announcement waiting read, each time the socket has one,
+    /// until one calls for a look: when the socket said so.
+    fn heard(&mut self, deadline: Instant) -> Result<Option<Instant>, Error> {
+        let unheard = |why| Error::Unheard { why };
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() || !sys::readable(&self.socket, left).map_err(unheard)? {
+                return Ok(None);
+            }
+            let ready = Instant::now();
+            let mut look = false;
+            while let Some(heard) = sys::heard(&self.socket, &mut self.buffer).map_err(unheard)? {
+                if heard == Heard::Ended {
+                    return Err(unheard(std::io::ErrorKind::UnexpectedEof.into()));
+                }
+                look |= arrival::calls_for_a_look(&heard);
+            }
+            if look {
+                return Ok(Some(ready));
+            }
+        }
+    }
 }
 
 /// How the ID came to be.
@@ -710,24 +771,16 @@ pub(crate) fn slot_holding(
     use atomos_init::verity::Holding;
     // A variable that does not read is one that names no disk.
     let booted = booted_from(modules).ok().flatten();
+    let mut kernel = Kernel::listening()?;
     let deadline = Instant::now() + PATIENCE;
     let mut loaded = BTreeSet::new();
     let mut searched = Search::under(Path::new("/sys"), modules.families());
-    loop {
+    let waited = arrival::awaited(&mut kernel, deadline, || {
         // USB storage the kernel holds (decision 0310) is admitted to be
         // looked through, before the drivers its interfaces need are
         // looked for.
         say_each(searched.admit());
-        for modalias in modaliases() {
-            if !esp::holds_storage(&modalias) {
-                continue;
-            }
-            for module in modules.for_device(&modalias) {
-                if loaded.insert(module.clone()) {
-                    modules.load(&module)?;
-                }
-            }
-        }
+        load_storage_drivers(modules, &mut loaded)?;
         let mut found = Vec::new();
         for disk in disks() {
             let Some((entries, size)) = entries_on(&disk) else {
@@ -747,37 +800,36 @@ pub(crate) fn slot_holding(
                 }
             }
         }
-        let elsewhere = match atomos_init::verity::holding(found, booted.is_some()) {
-            Holding::Found(slot) => {
-                say_each(searched.withdraw_all_but(&slot.0));
-                return Ok(slot);
-            }
-            Holding::Unnamed(slot) => {
-                say_each(searched.withdraw_all_but(&slot.0));
-                crate::say(
-                    atomos_journal::Priority::Warning,
-                    &format!(
-                        "atomos-init: the firmware does not say which disk the machine started \
+        Ok(
+            match atomos_init::verity::holding(found, booted.is_some()) {
+                Holding::Found(slot) => {
+                    say_each(searched.withdraw_all_but(&slot.0));
+                    ControlFlow::Break(slot)
+                }
+                Holding::Unnamed(slot) => {
+                    say_each(searched.withdraw_all_but(&slot.0));
+                    crate::say(
+                        atomos_journal::Priority::Warning,
+                        &format!(
+                            "atomos-init: the firmware does not say which disk the machine started \
                          from, and the system is on several: {} is started, as each holds what \
                          the root hash verifies; the machine has no ESP of its own mounted, and \
                          is not updated\n",
-                        slot.0.display()
-                    ),
-                );
-                return Ok(slot);
-            }
-            Holding::Twice => return Err(Error::TwoDisks),
-            Holding::Elsewhere => true,
-            Holding::Waiting => false,
-        };
-        if Instant::now() > deadline {
-            return Err(if elsewhere {
-                Error::NotOnTheBootedDisk
-            } else {
-                Error::NoSlot
-            });
-        }
-        std::thread::sleep(Duration::from_millis(100));
+                            slot.0.display()
+                        ),
+                    );
+                    ControlFlow::Break(slot)
+                }
+                Holding::Twice => return Err(Error::TwoDisks),
+                Holding::Elsewhere => ControlFlow::Continue(true),
+                Holding::Waiting => ControlFlow::Continue(false),
+            },
+        )
+    })?;
+    match found(waited, "the system's slot", |slot| &slot.0) {
+        Ok(slot) => Ok(slot),
+        Err(true) => Err(Error::NotOnTheBootedDisk),
+        Err(false) => Err(Error::NoSlot),
     }
 }
 
@@ -786,6 +838,53 @@ fn say_each(lines: Vec<(atomos_journal::Priority, String)>) {
     for (priority, line) in lines {
         crate::say(priority, &format!("atomos-init: {line}\n"));
     }
+}
+
+/// What a wait found, or what its last look left at the deadline; `what`
+/// found where an announcement called for the look that found it said, at
+/// its `device`: at which look, and how long after the announcement that
+/// called for it -- the look's own time, a driver it loaded and the devices
+/// that driver showed in it, to which a timer's tick would have added its
+/// wait.
+fn found<T, P>(waited: Waited<T, P>, what: &str, device: impl Fn(&T) -> &Path) -> Result<T, P> {
+    match waited {
+        Waited::Present(found) => Ok(found),
+        Waited::Announced {
+            found,
+            looks,
+            after,
+        } => {
+            crate::say(
+                atomos_journal::Priority::Info,
+                &format!(
+                    "atomos-init: {what} is on {}, found at look {looks}, {} us after the \
+                     announcement that called for it\n",
+                    device(&found).display(),
+                    after.as_micros()
+                ),
+            );
+            Ok(found)
+        }
+        Waited::Expired(left) => Err(left),
+    }
+}
+
+/// The driver of every device of storage, or of what hangs it off, on the
+/// buses a disk can be behind, loaded once: a driver loaded makes more
+/// devices appear -- a USB controller its sticks, a stick its disk -- which
+/// the kernel announces.
+fn load_storage_drivers(modules: &Modules, loaded: &mut BTreeSet<String>) -> Result<(), Error> {
+    for modalias in modaliases() {
+        if !esp::holds_storage(&modalias) {
+            continue;
+        }
+        for module in modules.for_device(&modalias) {
+            if loaded.insert(module.clone()) {
+                modules.load(&module)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether the verity partition at `verity` is the one `root` was built
@@ -835,31 +934,22 @@ fn node(disk: &str, number: u32) -> Option<PathBuf> {
 }
 
 /// The partition with this GUID: the drivers for whatever stores data loaded
-/// until a disk with it is there, or the patience is spent.
+/// and looked at again as the kernel announces what they show, until a disk
+/// with it is there, or the patience is spent.
 pub(crate) fn find(modules: &Modules, wanted: [u8; 16]) -> Result<PathBuf, Error> {
+    let mut kernel = Kernel::listening()?;
     let deadline = Instant::now() + PATIENCE;
     let mut loaded = BTreeSet::new();
-    loop {
-        // A driver loaded makes more devices appear -- a USB controller its
-        // sticks, a stick its disk -- so each round looks again.
-        for modalias in modaliases() {
-            if !esp::holds_storage(&modalias) {
-                continue;
-            }
-            for module in modules.for_device(&modalias) {
-                if loaded.insert(module.clone()) {
-                    modules.load(&module)?;
-                }
-            }
-        }
-        if let Some(partition) = partition_with(wanted) {
-            return Ok(partition);
-        }
-        if Instant::now() > deadline {
-            return Err(Error::NoPartition);
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    let outcome = arrival::awaited(&mut kernel, deadline, || {
+        load_storage_drivers(modules, &mut loaded)?;
+        Ok::<_, Error>(partition_with(wanted).map_or(ControlFlow::Continue(()), ControlFlow::Break))
+    })?;
+    found(
+        outcome,
+        "the ESP the machine started from",
+        PathBuf::as_path,
+    )
+    .map_err(|()| Error::NoPartition)
 }
 
 /// The modalias of every device on the buses a disk can be behind.
@@ -1021,7 +1111,7 @@ mod tests {
     use atomos_init::esp::shared::Shared;
 
     use super::{
-        Error, Modules, Priority, each_forgotten, esp, read_or_make, read_variable, repairs,
+        Error, Kernel, Modules, Priority, each_forgotten, esp, read_or_make, read_variable, repairs,
     };
 
     /// The size of the ESP the tests make.
@@ -1317,5 +1407,166 @@ mod tests {
                 file.display()
             )
         );
+    }
+
+    /// An announcement as the kernel writes one.
+    fn announcement(action: &str, devpath: &str, subsystem: &str) -> Vec<u8> {
+        format!(
+            "{action}@{devpath}\0ACTION={action}\0DEVPATH={devpath}\0SUBSYSTEM={subsystem}\0\
+             SEQNUM=7\0"
+        )
+        .into_bytes()
+    }
+
+    /// The kernel's announcements played on a socket pair: what the test
+    /// sends, and what PID 1 hears.
+    fn played() -> (std::os::unix::net::UnixDatagram, Kernel) {
+        let (sent, heard) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
+        heard.set_nonblocking(true).expect("not waiting");
+        (sent, Kernel::over(heard.into()))
+    }
+
+    #[test]
+    fn a_disk_announced_during_the_wait_is_looked_for_at_once() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::Instant;
+
+        use atomos_testkit::timeout::Timeout;
+
+        let (sent, mut kernel) = played();
+        let there = Arc::new(AtomicBool::new(false));
+        let (looked, first) = std::sync::mpsc::channel();
+        let plugged = {
+            let there = Arc::clone(&there);
+            std::thread::spawn(move || {
+                // Once the first look found nothing: what a look does not
+                // wait for comes first, and is passed over; then the disk,
+                // there before it is announced, as the kernel adds one.
+                first.recv().expect("the first look");
+                sent.send(&announcement("add", "/devices/virtual/net/lo", "net"))
+                    .expect("sent");
+                there.store(true, Ordering::SeqCst);
+                sent.send(&announcement("add", "/devices/virtual/block/vdb", "block"))
+                    .expect("sent");
+                sent
+            })
+        };
+        let start = Instant::now();
+        let deadline = start + Timeout::Answer.duration();
+        let waited = atomos_init::arrival::awaited(&mut kernel, deadline, || {
+            let _ = looked.send(());
+            Ok::<_, Error>(if there.load(Ordering::SeqCst) {
+                std::ops::ControlFlow::Break("vdb")
+            } else {
+                std::ops::ControlFlow::Continue(())
+            })
+        });
+        let sent = plugged.join().expect("the test's thread");
+        // Found at the second look -- the first, and the one the disk's
+        // announcement called for: the network's called for none -- before
+        // the deadline, which would have ended it `Expired`.
+        assert!(
+            matches!(
+                waited,
+                Ok(atomos_init::arrival::Waited::Announced {
+                    found: "vdb",
+                    looks: 2,
+                    ..
+                })
+            ),
+            "{waited:?}"
+        );
+        drop(sent);
+    }
+
+    #[test]
+    fn a_disk_never_announced_is_waited_for_until_the_deadline_and_no_longer() {
+        use std::time::{Duration, Instant};
+
+        use atomos_init::arrival::Announcements as _;
+
+        let (sent, mut kernel) = played();
+        let start = Instant::now();
+        let deadline = start + Duration::from_millis(200);
+        sent.send(&announcement(
+            "change",
+            "/devices/LNXSYSTM:00/AC",
+            "power_supply",
+        ))
+        .expect("sent");
+        let mut looks = 0;
+        let waited = atomos_init::arrival::awaited(&mut kernel, deadline, || {
+            looks += 1;
+            Ok::<_, Error>(std::ops::ControlFlow::<(), u32>::Continue(looks))
+        });
+        assert!(matches!(
+            waited,
+            Ok(atomos_init::arrival::Waited::Expired(1))
+        ));
+        // Until the deadline, and no longer: a wait that is given any fixed
+        // time of a second or more -- PID 1's whole patience among them --
+        // in place of what is left of the deadline ends past the bound.
+        let waited_for = start.elapsed();
+        assert!(waited_for >= Duration::from_millis(200), "{waited_for:?}");
+        assert!(
+            waited_for < Duration::from_millis(200) + Duration::from_secs(1),
+            "{waited_for:?}"
+        );
+        // And a deadline passed is not waited for at all.
+        assert!(matches!(kernel.heard(start), Ok(None)));
+    }
+
+    #[test]
+    fn the_kernel_s_announcements_are_listened_to_without_privilege_until_a_deadline() {
+        use atomos_init::arrival::Announcements as _;
+
+        // What the kernel announces here meanwhile -- another test's
+        // device, or nothing -- is heard or waited out, and never past the
+        // deadline.
+        let mut kernel = Kernel::listening().expect("the kernel's group, unprivileged");
+        let deadline = std::time::Instant::now();
+        assert!(matches!(kernel.heard(deadline), Ok(None)));
+    }
+
+    #[test]
+    fn what_is_lost_or_unread_calls_for_a_look_and_an_end_is_said() {
+        use std::time::Instant;
+
+        use atomos_init::arrival::Announcements as _;
+        use atomos_testkit::timeout::Timeout;
+
+        let (sent, mut kernel) = played();
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        // Longer than any announcement: what it said is not known.
+        sent.send(&vec![
+            b'x';
+            atomos_syscall::net::netlink::uevent::LONGEST + 1
+        ])
+        .expect("sent");
+        assert!(matches!(kernel.heard(deadline), Ok(Some(_))));
+        sent.send(b"libudev\0").expect("sent");
+        assert!(matches!(kernel.heard(deadline), Ok(Some(_))));
+        // A stream's end is no device's: said, and the wait ends. The
+        // socket is shut for writing, which a copy of its descriptor in a
+        // child another test spawns meanwhile does not keep open, as it
+        // would a close.
+        let (written, read) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        read.set_nonblocking(true).expect("not waiting");
+        written.shutdown(std::net::Shutdown::Write).expect("shut");
+        let ended = Kernel::over(read.into()).heard(deadline);
+        assert_eq!(
+            ended.map_err(|error| error.to_string()),
+            Err(
+                "hearing the kernel's announcements of its devices: unexpected end of file"
+                    .to_owned()
+            )
+        );
+        // What is no socket is said by the kernel's answer: a pipe with a
+        // byte in it, readable whoever else holds its other end.
+        let (pipe, mut writer) = std::io::pipe().expect("a pipe");
+        std::io::Write::write_all(&mut writer, b"x").expect("written");
+        let failed = Kernel::over(pipe.into()).heard(deadline);
+        assert!(matches!(failed, Err(Error::Unheard { .. })), "{failed:?}");
     }
 }

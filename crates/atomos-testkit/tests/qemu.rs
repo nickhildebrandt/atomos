@@ -105,6 +105,10 @@ mod devices;
 #[path = "qemu/installer.rs"]
 mod installer;
 
+// PID 1's wait for a USB stick's disk (B4-12): a seam of its own.
+#[path = "qemu/stick.rs"]
+mod stick;
+
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -168,10 +172,11 @@ const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 /// slot and read it, and the system's own two; FAT and the character sets
 /// Debian's kernel mounts it with by default, for the guest that writes an
 /// ESP through a mount of its own; efivarfs, through which that guest
-/// writes and reads the firmware's variables; and minix, a module every
+/// writes and reads the firmware's variables; minix, a module every
 /// image blocks and none ships, which the guest that asks the kernel to
-/// load it is refused ([`blocked`]).
-const MODULES: [&str; 26] = [
+/// load it is refused ([`blocked`]); and a USB stick's drivers, from its
+/// xHCI controller's to SCSI disks', as an image's are.
+const MODULES: [&str; 34] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -198,6 +203,14 @@ const MODULES: [&str; 26] = [
     "lib/crc16.ko.xz",
     "fs/ext4/ext4.ko.xz",
     "fs/minix/minix.ko.xz",
+    "drivers/usb/common/usb-common.ko.xz",
+    "drivers/usb/core/usbcore.ko.xz",
+    "drivers/usb/host/xhci-hcd.ko.xz",
+    "drivers/usb/host/xhci-pci.ko.xz",
+    "drivers/scsi/scsi_common.ko.xz",
+    "drivers/scsi/scsi_mod.ko.xz",
+    "drivers/usb/storage/usb-storage.ko.xz",
+    "drivers/scsi/sd_mod.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index
@@ -2017,7 +2030,7 @@ proptest::proptest! {
         ),
         disks in proptest::collection::vec(
             (
-                0_u8..5,
+                0_u8..6,
                 proptest::prelude::any::<bool>(),
                 proptest::prelude::any::<bool>(),
                 proptest::prelude::any::<bool>(),
