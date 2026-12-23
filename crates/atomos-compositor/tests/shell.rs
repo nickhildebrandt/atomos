@@ -14,8 +14,15 @@
 
 mod common;
 
+use std::os::unix::net::UnixStream;
+use std::time::{Duration, Instant};
+
 use atomos_compositor::desktop::{Drawn, Mode, ShellChange, ShellSurface};
+use atomos_compositor::headless::Headless;
+use atomos_compositor::session::{Session, serve_clients, turn};
 use atomos_compositor::time::now_us;
+use atomos_event_loop::EventLoop;
+use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
@@ -1009,6 +1016,205 @@ fn every_component_is_told_the_desktop_as_it_is_whenever_it_binds() {
             .any(|line| line.contains("org.example.First")),
         "{third_told:?}"
     );
+}
+
+/// What `guest` heard until its lines leave it knowing the desktop and
+/// end in `done`, appended to `lines`: the components are told a piece a
+/// turn while their connections have room, and read 4 KiB at a time.
+fn told_until_known(world: &mut World, guest: &mut Guest, lines: &mut Vec<String>) {
+    for _ in 0..4096 {
+        lines.extend(told_shell(world, guest));
+        if lines.last().map(String::as_str) == Some("done") && fold(lines) == view(world) {
+            return;
+        }
+    }
+    panic!(
+        "the component never came to know the desktop: {:?}",
+        fold(lines)
+    );
+}
+
+#[test]
+fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_window() {
+    // Boundary of what is told against what a connection holds: an
+    // application's two hundred windows, each of the longest identifier,
+    // given the longest title in dispatches of a hundred while the top bar
+    // reads nothing -- some 260 KB of the shell's events, where a
+    // component's socket holds some 200 KB and the backend 4 KB more,
+    // which, told as they came, ended the component. The top bar is told
+    // them in pieces as it reads and stays; another application's window
+    // shown before the flood and one shown after it are told to it. The
+    // overview bound after is told the whole desktop in one group. Oracle:
+    // the desktop as its own interface reads it. (One client's bound, 512
+    // windows, is `atomos-wayland`'s `tests/atomos_shell.rs`' and this
+    // crate's `desktop::shell` tests': a client that maps some 400 windows
+    // in quick succession is ended before, in a test build, for the
+    // processor time its dispatches keep the compositor --
+    // `quota::DISPATCH_WINDOW`; with three hundred the flooding client
+    // was ended in two runs of some eighty.)
+    const FLOOD: usize = 200;
+    const CHUNK: usize = 100;
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let other = world.window();
+    other.toplevel.set_app_id("org.example.Other".to_owned());
+    world.show(&other.surface, 60, 40, 0xff00_ff00);
+    let (mut panel, _panel_shell, mut panel_told) = bound_component(&mut world, ShellRole::Panel);
+    let mut flooding = world.guest();
+    let app_id = "a".repeat(atomos_wayland::shell::APP_ID_BYTES);
+    let windows: Vec<Window> = world.as_guest(&mut flooding, |world| {
+        let windows: Vec<Window> = (0..FLOOD)
+            .map(|_| {
+                let window = world.window();
+                window.toplevel.set_app_id(app_id.clone());
+                let buffer = world.buffer(16, 16, 0xff00_00ff);
+                window.surface.attach(Some(&buffer), 0, 0);
+                window.surface.commit();
+                window
+            })
+            .collect();
+        world.until_session(
+            |session| {
+                session
+                    .desktop()
+                    .windows()
+                    .iter()
+                    .filter(|window| window.location.is_some() && window.part.is_none())
+                    .count()
+                    == FLOOD + 1
+            },
+            "every window shown",
+        );
+        let said = world.session.take_said();
+        assert!(!world.told.ended, "{said:?}");
+        windows
+    });
+    told_until_known(&mut world, &mut panel, &mut panel_told);
+    // The titles in dispatches of a hundred, as many as the application's
+    // socket takes at once, while the top bar reads nothing.
+    world.as_guest(&mut flooding, |world| {
+        for (chunk, windows) in windows.chunks(CHUNK).enumerate() {
+            for (index, window) in windows.iter().enumerate() {
+                window.toplevel.set_title(format!(
+                    "{:04}{}",
+                    chunk * CHUNK + index,
+                    "t".repeat(atomos_wayland::shell::TITLE_BYTES - 4)
+                ));
+                window.surface.commit();
+            }
+            let flushed = world.connection.flush();
+            assert!(
+                flushed.is_ok(),
+                "chunk {chunk}: {flushed:?} {:?}",
+                world.session.take_said()
+            );
+            world.pump();
+        }
+    });
+    let later = world.window();
+    later.toplevel.set_app_id("org.example.Later".to_owned());
+    world.show(&later.surface, 60, 40, 0xff00_ff00);
+    told_until_known(&mut world, &mut panel, &mut panel_told);
+    assert!(!world.as_guest(&mut panel, |world| world.told.ended));
+    let known = fold(&panel_told);
+    for application in ["\"org.example.Other\"", "\"org.example.Later\""] {
+        assert!(
+            known
+                .windows
+                .values()
+                .any(|told| told.starts_with(application)),
+            "{application} {known:?}"
+        );
+    }
+    assert_eq!(known.windows.len(), FLOOD + 2);
+    assert_eq!(
+        known
+            .windows
+            .values()
+            .filter(|told| told.contains("tttt"))
+            .count(),
+        FLOOD
+    );
+    // Bound after the flood: the whole desktop, closed by one done.
+    let mut overview = world.shell(ShellRole::Overview);
+    let _overview_shell = world.as_guest(&mut overview, |world| {
+        world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1)
+    });
+    let mut overview_told = Vec::new();
+    told_until_known(&mut world, &mut overview, &mut overview_told);
+    assert_eq!(
+        overview_told.iter().filter(|line| *line == "done").count(),
+        1
+    );
+    assert!(!world.as_guest(&mut overview, |world| world.told.ended));
+}
+
+#[test]
+fn a_component_ended_for_a_connection_that_takes_nothing_is_forgotten_by_the_loop_which_then_rests()
+{
+    // State transition through the compositor's own loop -- `session::turn`
+    // on the sources `session::serve_clients` adds -- and not the harness's
+    // pump, which dispatches every client at every step: the top bar shuts
+    // its reading, so that its socket polls writable while nothing sent it
+    // can be written. The flush that fails ends it; wayland-backend 0.3.17
+    // forgets an ended client only in a dispatch that read something
+    // (`rs/server_impl/common_poll.rs:81-106`), while the connection, still
+    // awaited for room, keeps the loop's room source ready. The loop forgets
+    // the component without any other client speaking, and then rests.
+    // Oracle: the components the shell waits on, and the turns the loop
+    // takes in a fifth of a second against the ten-millisecond turns it is
+    // given.
+    const LONGEST: Duration = Duration::from_millis(10);
+    let mut world = World::new(60_000);
+    let window = world.shown(60, 40, 0xff00_ff00);
+    let (mut panel, _panel_shell, _panel_told) = bound_component(&mut world, ShellRole::Panel);
+    let socket = world.as_guest(&mut panel, |world| {
+        world
+            .connection
+            .backend()
+            .poll_fd()
+            .try_clone_to_owned()
+            .expect("the top bar's socket duplicated")
+    });
+    UnixStream::from(socket)
+        .shutdown(std::net::Shutdown::Read)
+        .expect("its reading shut");
+    let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
+    serve_clients(&event_loop.handle(), &mut world.session).expect("the clients' sources");
+    // Titles changed, a turn each, until one cannot be told: the top bar's
+    // flush failed, and it was ended.
+    let since = Instant::now();
+    let mut count = 0;
+    while world.session.desktop().shell_waiting().is_empty() {
+        assert!(
+            since.elapsed() < Timeout::Answer.duration(),
+            "the top bar was told every title"
+        );
+        window.toplevel.set_title(format!("title {count}"));
+        window.surface.commit();
+        world
+            .connection
+            .flush()
+            .expect("the application's requests sent");
+        turn(&mut event_loop, &mut world.session, LONGEST).expect("a turn");
+        count += 1;
+    }
+    // Nothing more is sent by any client: the loop alone forgets it.
+    let since = Instant::now();
+    while !world.session.desktop().shell_waiting().is_empty() {
+        assert!(
+            since.elapsed() < Timeout::Answer.duration(),
+            "the ended top bar was never forgotten"
+        );
+        turn(&mut event_loop, &mut world.session, LONGEST).expect("a turn");
+    }
+    let since = Instant::now();
+    let mut turns = 0;
+    while since.elapsed() < Duration::from_millis(200) {
+        turn(&mut event_loop, &mut world.session, LONGEST).expect("a turn");
+        turns += 1;
+    }
+    assert!(turns < 100, "{turns} turns in 200 ms: the loop never rests");
 }
 
 /// A window a request of the decision table names.

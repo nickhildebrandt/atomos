@@ -283,7 +283,8 @@ pub enum Event {
     /// The window numbered window is shown, of the application app_id --
     /// the identifier its toplevel set, empty where it set none -- with
     /// the title title, on the workspace numbered workspace. Sent again
-    /// whenever one of them changes.
+    /// where one of them changed since it was told, as it is then: once,
+    /// however often it changed meanwhile.
     /// ```
     Window {
         /// the window's number
@@ -372,8 +373,9 @@ pub enum Event {
     /// the end of a group of changes
     ///
     /// ```text
-    /// The events since the last done are one change, to be applied
-    /// together.
+    /// The events since the last done are applied together: each window,
+    /// slot and value that changed at most once, as it is when told; for a
+    /// component just bound, the whole state.
     /// ```
     Done,
 }
@@ -711,7 +713,8 @@ impl AtomosShellV1 {
     /// The window numbered window is shown, of the application app_id --
     /// the identifier its toplevel set, empty where it set none -- with
     /// the title title, on the workspace numbered workspace. Sent again
-    /// whenever one of them changes.
+    /// where one of them changed since it was told, as it is then: once,
+    /// however often it changed meanwhile.
     /// ```
     pub fn window(&self, window: u32, app_id: String, title: String, workspace: u32) {
         let _ = self
@@ -795,8 +798,9 @@ impl AtomosShellV1 {
     /// the end of a group of changes
     ///
     /// ```text
-    /// The events since the last done are one change, to be applied
-    /// together.
+    /// The events since the last done are applied together: each window,
+    /// slot and value that changed at most once, as it is when told; for a
+    /// component just bound, the whole state.
     /// ```
     pub fn done(&self) {
         let _ = self.send_event(Event::Done);
