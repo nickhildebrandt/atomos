@@ -22,7 +22,7 @@ use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
 
 use common::desktop::{active, held};
-use common::world::{Guest, Window, World, background};
+use common::world::{Guest, Window, World, background, told_shell};
 
 /// The kernel's key numbers the test presses.
 const KEY_ESC: u32 = 1;
@@ -648,7 +648,7 @@ fn a_connection_not_inserted_as_a_component_of_the_shell_is_never_served_atomos_
     for role in ShellRole::ALL {
         let privileged: &[&str] = match role {
             ShellRole::Panel | ShellRole::Overview => &["zwlr_layer_shell_v1", "atomos_shell_v1"],
-            ShellRole::Switcher => &["atomos_shell_v1"],
+            ShellRole::Switcher | ShellRole::CloseDialog => &["atomos_shell_v1"],
             ShellRole::Notifications => &["zwlr_layer_shell_v1"],
             ShellRole::Lock => &["ext_session_lock_manager_v1"],
             ShellRole::Greeter => &[],
@@ -679,21 +679,6 @@ fn a_connection_not_inserted_as_a_component_of_the_shell_is_never_served_atomos_
         .expect("ended by a protocol error");
     assert_eq!(error.object_interface, "wl_display");
     assert_eq!(error.code, 0, "wl_display.error.invalid_object");
-}
-
-/// The lines `guest` heard of the shell's protocol since it was last
-/// asked, `shell ` taken off.
-fn told_shell(world: &mut World, guest: &mut Guest) -> Vec<String> {
-    world.as_guest(guest, |world| {
-        world.pump();
-        world.pump();
-        world
-            .told
-            .take_heard()
-            .into_iter()
-            .filter_map(|line| line.strip_prefix("shell ").map(str::to_owned))
-            .collect()
-    })
 }
 
 /// A component in `role` that bound `atomos_shell_v1`, and what it was
