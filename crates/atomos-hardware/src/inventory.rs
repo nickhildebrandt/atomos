@@ -15,7 +15,7 @@
 //! | TPM 2.0 | `tpm_version_major` of a TPM in `/sys/class/tpm` | The kernel's own word on the TPM's version |
 //! | UEFI | `/sys/firmware/efi` | The kernel makes it where UEFI started it |
 //! | Secure Boot | the variables `SecureBoot` and `SetupMode` in efivarfs | The firmware's word on whether it has Secure Boot, and whether it enforces it ([`SecureBoot`]) |
-//! | Disks | `/sys/block`: each with a device under it, fixed in the machine, by its size | A disk of the machine's own: a loop, a RAM disk, a mapped device, and a disk anybody can put in or take out -- on USB, an SD card, Thunderbolt, IEEE 1394, or removable, as the installer and the pools tell it ([`crate::transport`]) -- are none |
+//! | Disks | `/sys/block`: each with a device under it, fixed in the machine, by its size, and whether it hangs off an `NVMe` controller | A disk of the machine's own: a loop, a RAM disk, a mapped device, and a disk anybody can put in or take out -- on USB, an SD card, Thunderbolt, IEEE 1394, or removable, as the installer and the pools tell it ([`crate::transport`]) -- are none. A disk is on `NVMe` by the controller above it in sysfs, never by its name, and only where that controller is on PCI Express: a namespace lent over a fabric is another machine's disk ([`crate::transport::nvme`]) |
 //! | Network ports | `/sys/class/net`: each with a device under it, Ethernet, not wireless, no modem, no virtual function, no switch's conduit | A wired socket of the machine's own: a bridge, a bond, a VLAN, a radio, a mobile modem's interface (`DEVTYPE=wwan`), an SR-IOV virtual function (`device/physfn`) and the interface a DSA switch hangs off (`dsa`) are none -- the switch's own ports are |
 //!
 //! The files are read under a root, `/` on a machine, so that a test can
@@ -35,6 +35,7 @@
 //! capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 //! secure-boot on
 //! disk vda 21474836480
+//! disk nvme0n1 256060514304 nvme
 //! port enp0s2
 //! ```
 
@@ -99,6 +100,10 @@ pub struct Disk {
     pub name: String,
     /// How many bytes it holds.
     pub bytes: u64,
+    /// Whether it is on `NVMe`: a namespace of a local `NVMe` controller,
+    /// on PCI Express ([`crate::transport::nvme`]): what a machine hosting the atomos
+    /// Management Plane needs one of, of a size (Q-513, amended by Q-622).
+    pub nvme: bool,
 }
 
 /// What a machine has.
@@ -178,7 +183,8 @@ impl Inventory {
             self.secure_boot.word()
         );
         for disk in &self.disks {
-            let _ = writeln!(text, "disk {} {}", disk.name, disk.bytes);
+            let on = if disk.nvme { " nvme" } else { "" };
+            let _ = writeln!(text, "disk {} {}{on}", disk.name, disk.bytes);
         }
         for port in &self.ports {
             let _ = writeln!(text, "port {port}");
@@ -188,8 +194,8 @@ impl Inventory {
 
     /// What it has, as a level of what an image needs is said: its memory
     /// (the boot's among it), processors, capabilities, disks by size, the
-    /// largest first, and ports counted -- what [`crate::judged`] holds a
-    /// level to.
+    /// largest first, the largest on `NVMe`, and ports counted -- what
+    /// [`crate::judged`] holds a level to.
     #[must_use]
     pub fn level(&self) -> crate::requirements::Level {
         let mut disks: Vec<u64> = self.disks.iter().map(|disk| disk.bytes).collect();
@@ -200,6 +206,13 @@ impl Inventory {
             cores: self.cores,
             capabilities: self.capabilities.clone(),
             disks,
+            nvme: self
+                .disks
+                .iter()
+                .filter(|disk| disk.nvme)
+                .map(|disk| disk.bytes)
+                .max()
+                .unwrap_or(0),
             ports: u32::try_from(self.ports.len()).unwrap_or(u32::MAX),
         }
     }
@@ -221,9 +234,10 @@ impl Inventory {
             .iter()
             .map(|disk| {
                 format!(
-                    "{} of {}",
+                    "{} of {}{}",
                     disk.name,
-                    crate::requirements::gigabytes_down(disk.bytes)
+                    crate::requirements::gigabytes_down(disk.bytes),
+                    if disk.nvme { " on NVMe" } else { "" }
                 )
             })
             .collect();
@@ -301,8 +315,9 @@ pub enum Error {
 pub const LARGEST: usize = 256 << 10;
 
 /// The inventory `text` records: its memory, processors, capabilities and
-/// Secure Boot's state, then each disk and each port, in the order they
-/// were read, each line in its one way of being written.
+/// Secure Boot's state, then each disk -- `nvme` after its bytes where it
+/// is on `NVMe` -- and each port, in the order they were read, each line in
+/// its one way of being written.
 ///
 /// # Errors
 ///
@@ -369,7 +384,8 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
         ports: Vec::new(),
     };
     for (line, whole) in (1..).zip(all.iter().copied()).skip(4) {
-        let expected = "a disk, `disk <name> <bytes>`, or a port after them, `port <name>`";
+        let expected = "a disk, `disk <name> <bytes>` or on NVMe `disk <name> <bytes> nvme`, or a \
+                        port after them, `port <name>`";
         let whole = whole.ok_or(refused(line, expected))?;
         if let Some(port) = whole.strip_prefix("port ").filter(|port| named(port)) {
             inventory.ports.push(port.to_owned());
@@ -379,10 +395,16 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
             .strip_prefix("disk ")
             .and_then(|rest| rest.split_once(' '))
             .filter(|(name, _)| named(name) && inventory.ports.is_empty())
-            .and_then(|(name, bytes)| {
+            .and_then(|(name, rest)| {
+                let (bytes, nvme) = match rest.split_once(' ') {
+                    None => (rest, false),
+                    Some((bytes, "nvme")) => (bytes, true),
+                    Some(_) => return None,
+                };
                 Some(Disk {
                     name: name.to_owned(),
                     bytes: number(bytes)?,
+                    nvme,
                 })
             })
             .ok_or(refused(line, expected))?;
@@ -499,7 +521,8 @@ fn secure_boot(root: &Path) -> Result<SecureBoot, Unread> {
 }
 
 /// The disks under `blocks`: each with a device under it, fixed in the
-/// machine ([`crate::transport::external`]).
+/// machine ([`crate::transport::external`]), and whether it is on `NVMe`
+/// ([`crate::transport::nvme`]).
 fn disks(blocks: &Path) -> Result<Vec<Disk>, Unread> {
     let mut disks = Vec::new();
     for name in entries(blocks, true)? {
@@ -515,6 +538,7 @@ fn disks(blocks: &Path) -> Result<Vec<Disk>, Unread> {
         disks.push(Disk {
             name: escaped(&name),
             bytes: sectors.saturating_mul(512),
+            nvme: crate::transport::nvme(&at),
         });
     }
     Ok(disks)
@@ -596,6 +620,8 @@ fn malformed(path: &Path, said: &str) -> Unread {
 mod tests {
     use std::path::Path;
 
+    use proptest::prelude::*;
+
     use super::{Disk, Inventory, SecureBoot, Unread};
     use crate::capability::Capability;
 
@@ -611,10 +637,38 @@ mod tests {
         std::fs::write(at, contents).expect("written");
     }
 
+    /// An `NVMe` namespace of 256 GB, nvme0n1, beneath its controller, nvme0,
+    /// a device of the class nvme, as sysfs nests them, and linked from
+    /// sys/block.
+    fn namespace(at: &Path) {
+        let controller = "sys/devices/pci0000:00/0000:00:04.0/nvme/nvme0";
+        put(
+            at,
+            &format!("{controller}/nvme0n1/device/vendor"),
+            "0x1b36\n",
+        );
+        put(at, &format!("{controller}/nvme0n1/size"), "500118192\n");
+        put(at, &format!("{controller}/nvme0n1/removable"), "0\n");
+        // On PCI Express, a disk of the machine's own (decision 0099).
+        put(at, &format!("{controller}/transport"), "pcie\n");
+        std::fs::create_dir_all(at.join("sys/class/nvme")).expect("made");
+        std::os::unix::fs::symlink(
+            at.join("sys/class/nvme"),
+            at.join(controller).join("subsystem"),
+        )
+        .expect("linked");
+        std::os::unix::fs::symlink(
+            at.join(controller).join("nvme0n1"),
+            at.join("sys/block/nvme0n1"),
+        )
+        .expect("linked");
+    }
+
     /// A machine as QEMU's Q35 with OVMF under Secure Boot, KVM, an IOMMU, a
-    /// vTPM, two virtio disks, a removable disk, a disk on USB, two virtio
-    /// cards, a bridge, a radio, a modem, a virtual function, a switch's
-    /// conduit and a port of a name in UTF-8 shows it to Linux.
+    /// vTPM, an `NVMe` namespace of 256 GB, two virtio disks, a removable
+    /// disk, a disk on USB, two virtio cards, a bridge, a radio, a modem, a
+    /// virtual function, a switch's conduit and a port of a name in UTF-8
+    /// shows it to Linux.
     fn machine() -> tempfile::TempDir {
         let root = tempfile::tempdir().expect("a directory");
         let at = root.path();
@@ -667,6 +721,7 @@ mod tests {
         std::os::unix::fs::symlink(at.join("bus/usb"), at.join("sys/block/sdb/subsystem"))
             .expect("linked");
         put(at, "sys/block/loop0/size", "0\n");
+        namespace(at);
         for (name, kind, device, marks) in [
             ("enp0s2", "1", true, None),
             ("enp0s3", "1", true, None),
@@ -730,12 +785,19 @@ mod tests {
                 secure_boot: SecureBoot::On,
                 disks: vec![
                     Disk {
+                        name: "nvme0n1".to_owned(),
+                        bytes: 256_060_514_304,
+                        nvme: true,
+                    },
+                    Disk {
                         name: "vda".to_owned(),
-                        bytes: 20 << 30
+                        bytes: 20 << 30,
+                        nvme: false,
                     },
                     Disk {
                         name: "vdb".to_owned(),
-                        bytes: 40 << 30
+                        bytes: 40 << 30,
+                        nvme: false,
                     },
                 ],
                 ports: vec![
@@ -745,9 +807,10 @@ mod tests {
                 ],
             }
         );
-        // As a level, the disks the largest first.
+        // As a level, the disks the largest first, and the largest on NVMe.
         let level = read.level();
-        assert_eq!(level.disks, [40 << 30, 20 << 30]);
+        assert_eq!(level.disks, [256_060_514_304, 40 << 30, 20 << 30]);
+        assert_eq!(level.nvme, 256_060_514_304);
         assert_eq!(
             (level.memory, level.boot, level.ports),
             (3 << 27, 3 << 27, 3)
@@ -887,8 +950,8 @@ mod tests {
             lines,
             "memory 402653184\ncores 2\ncapabilities \
              x86-64-v3,aes,virtualisation,iommu,tpm-2.0,uefi,secure-boot\nsecure-boot on\n\
-             disk vda 21474836480\ndisk vdb 42949672960\nport enp0s2\nport enp0s3\n\
-             port w\\xc3\\xa4n\n"
+             disk nvme0n1 256060514304 nvme\ndisk vda 21474836480\ndisk vdb 42949672960\n\
+             port enp0s2\nport enp0s3\nport w\\xc3\\xa4n\n"
         );
         assert_eq!(super::read(&lines), Ok(read));
         let bare = Inventory::default();
@@ -927,7 +990,10 @@ mod tests {
                     "Capabilities",
                     "x86-64-v3, AES-NI, VT-x or AMD-V enabled, an IOMMU enabled, TPM 2.0, UEFI, Secure Boot"
                 ],
-                ["Disks", "vda of 21.4 GB, vdb of 42.9 GB"],
+                [
+                    "Disks",
+                    "nvme0n1 of 256.0 GB on NVMe, vda of 21.4 GB, vdb of 42.9 GB"
+                ],
                 ["Network ports", "enp0s2, enp0s3, w\\xc3\\xa4n"],
                 ["Secure Boot", "on"],
             ]
@@ -986,6 +1052,18 @@ mod tests {
         assert_eq!(refused(&good.replace("disk sda 2", "disk  2")), 5);
         assert_eq!(refused(&good.replace("disk sda 2", "disk sda x")), 5);
         assert_eq!(refused(&format!("{good}disk sdb 2\n")), 7);
+        assert!(super::read(&good.replace("disk sda 2", "disk sda 2 nvme")).is_ok());
+        for wrong in [
+            "disk sda 2 ssd",
+            "disk sda 2 NVMe",
+            "disk sda 2  nvme",
+            "disk sda 2 nvme ",
+            "disk sda 2 nvme nvme",
+            "disk sda nvme 2",
+            "disk sda nvme",
+        ] {
+            assert_eq!(refused(&good.replace("disk sda 2", wrong)), 5, "{wrong}");
+        }
         assert_eq!(refused(&format!("{good}port\n")), 7);
         assert_eq!(refused(&format!("{good}port eno1")), 7);
         assert_eq!(refused(&format!("{good}port w\u{e4}n\n")), 7);
@@ -998,6 +1076,67 @@ mod tests {
             .to_string(),
             "line 3 of the hardware's record is not it"
         );
+    }
+
+    // Q-513, amended by Q-622: a machine hosting the plane has
+    // an NVMe disk of a size -- the largest of its disks on NVMe is the one
+    // held to it, a disk on any other bus never. Technique: partition (none
+    // on NVMe, one, two, the largest disk not on NVMe). Oracle:
+    // specification.
+    /// Verifies: REQ-PLANE-15. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_largest_disk_on_nvme_is_the_machine_s_nvme_disk() {
+        let disk = |name: &str, bytes, nvme| Disk {
+            name: name.to_owned(),
+            bytes,
+            nvme,
+        };
+        let nvme = |disks| {
+            Inventory {
+                disks,
+                ..Inventory::default()
+            }
+            .level()
+            .nvme
+        };
+        assert_eq!(nvme(vec![]), 0);
+        assert_eq!(nvme(vec![disk("sda", 512, false)]), 0);
+        assert_eq!(
+            nvme(vec![disk("sda", 512, false), disk("nvme0n1", 128, true)]),
+            128
+        );
+        assert_eq!(
+            nvme(vec![
+                disk("nvme0n1", 128, true),
+                disk("nvme1n1", 256, true),
+                disk("sda", 512, false)
+            ]),
+            256
+        );
+    }
+
+    fn disks() -> impl Strategy<Value = Vec<Disk>> {
+        proptest::collection::vec(
+            ("[!-\\[\\]-~]{1,16}", any::<u64>(), any::<bool>())
+                .prop_map(|(name, bytes, nvme)| Disk { name, bytes, nvme }),
+            0..6,
+        )
+    }
+
+    proptest! {
+        // decision 0099: the record a machine's hardware is
+        // left in for the updater's writer is read back as it was written,
+        // each disk with whether it is on NVMe. Technique: property.
+        // Oracle: relation, the round trip.
+        /// Verifies: REQ-PLANE-15. Technique: property. Oracle: relation.
+        #[test]
+        fn any_disks_are_recorded_and_read_back(disks in disks()) {
+            let inventory = Inventory { disks, ports: vec!["eno1".to_owned()], ..Inventory::default() };
+            prop_assert_eq!(super::read(&inventory.lines()), Ok(inventory.clone()));
+            let nvme = inventory.level().nvme;
+            prop_assert!(inventory.disks.iter().all(|disk| !disk.nvme || disk.bytes <= nvme));
+            prop_assert!(nvme == 0 || inventory.disks.iter().any(|disk| disk.nvme && disk.bytes == nvme));
+        }
     }
 
     #[test]
@@ -1033,7 +1172,9 @@ mod tests {
             Some(128 << 20)
         );
         assert_eq!(crate::cpulist::read(&seed("online.bin")), Ok(7));
-        let record = seed("record.bin");
-        assert_eq!(super::read(&record).map(|read| read.lines()), Ok(record));
+        for name in ["record.bin", "record-nvme.bin"] {
+            let record = seed(name);
+            assert_eq!(super::read(&record).map(|read| read.lines()), Ok(record));
+        }
     }
 }

@@ -142,6 +142,8 @@ pub enum Fill {
     /// The `tunnel` of a peer: the network's index in the project's, and
     /// the peer's in its tunnel's.
     Tunnel(usize, usize, Tunnel),
+    /// The project's `plane`: the machine's name.
+    Plane(String),
 }
 
 /// The files refused: every choice they do not write where it applies.
@@ -286,6 +288,7 @@ pub(crate) fn gathered(
 ) -> Result<Gathered, Error> {
     let mut missing = Vec::new();
     let backup = project_choices(project, project_path, files, &mut missing)?;
+    let plane = plane(project, project_path, files, &mut missing)?;
     let mut machines = Vec::with_capacity(files.len());
     for (entry, path, machine) in files {
         let index = project
@@ -302,6 +305,8 @@ pub(crate) fn gathered(
             index,
             path,
             machine,
+            plane: plane.as_deref(),
+            plane_written: project.plane.is_some(),
         };
         machines.push(asked.chosen(at_site, &mut missing)?);
     }
@@ -334,6 +339,13 @@ struct Asked<'a> {
     index: usize,
     path: &'a str,
     machine: &'a MachineFile,
+    /// The machine the project's plane runs on: written, or recommended
+    /// where it is missing -- so that the choices a refusal proposes at
+    /// once hold together. None in an image project.
+    plane: Option<&'a str>,
+    /// Whether the project writes its plane, rather than its being
+    /// recommended.
+    plane_written: bool,
 }
 
 impl Asked<'_> {
@@ -454,11 +466,16 @@ impl Asked<'_> {
     }
 
     /// Whether the machine provides anything others depend on its being up
-    /// for: a network, a service of its own, a link's end, its site's
-    /// backups -- as its file and its project say it before it is
+    /// for: the project's plane -- where `plane` counts it, which it does
+    /// not where it is only recommended and a line of the machine's stands
+    /// against it --, a network, a service of its own, a link's end, its
+    /// site's backups -- as its file and its project say it before it is
     /// assembled.
-    fn provides(&self) -> Option<String> {
+    fn provides(&self, plane: bool) -> Option<String> {
         let machine = self.machine;
+        if plane && self.plane == Some(self.entry.name.value.as_str()) {
+            return Some("it runs the project's Management Plane".to_owned());
+        }
         if let Some(network) = machine
             .networks
             .iter()
@@ -469,7 +486,11 @@ impl Asked<'_> {
         if let Some(service) = machine.services.first() {
             return Some(format!("it runs the service {}", service.name.value));
         }
-        if machine.pools.iter().any(holds_backups) {
+        if machine
+            .pools
+            .iter()
+            .any(crate::schema::storage::Pool::holds_backups)
+        {
             return Some("a pool of it holds its site's backups".to_owned());
         }
         self.project
@@ -489,7 +510,13 @@ impl Asked<'_> {
     /// refused.
     fn sleep(&self, missing: &mut Vec<Missing>) -> Result<Option<Spanned<Sleep>>, Error> {
         let written = &self.machine.sleep;
-        match (self.provides(), written) {
+        // A plane only recommended asks no `sleep` of its machine, so that
+        // the choices a refusal proposes hold together; one written stands
+        // until the plane is written, as the plane's refusal comes first.
+        match (
+            self.provides(self.plane_written || written.is_none()),
+            written,
+        ) {
             (Some(provides), Some(sleep)) => Err(follows(
                 self.path,
                 at(sleep),
@@ -805,13 +832,6 @@ fn written<T: Clone>(
     value.cloned()
 }
 
-/// Whether a pool holds its site's backups.
-fn holds_backups(pool: &crate::schema::storage::Pool) -> bool {
-    pool.holds
-        .as_ref()
-        .is_some_and(|holds| holds.value == Holds::Backups)
-}
-
 /// Whether `project` admits an administrator who signs and pushes a
 /// version: one admitted, who holds `full`.
 fn pushes(project: &Project) -> bool {
@@ -842,6 +862,77 @@ fn project_choices(
     location(project, path, read, missing)?;
     tunnels(project, path, missing);
     Ok(backup(project, path, read, missing))
+}
+
+/// The project's `plane`, where the project is managed by anything
+/// but the plane itself (Q-511, Q-621): its triggers named, and the machine
+/// the placement model recommends ([`crate::project::plane::best`]) --
+/// refused where no single machine is there to run it. The machine the
+/// plane runs on, written or recommended; none in an image project.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the project's name where it is managed and has no
+/// single machine, which is all a plane runs on.
+fn plane(
+    project: &Project,
+    path: &str,
+    read: &[(&Entry, &str, &MachineFile)],
+    missing: &mut Vec<Missing>,
+) -> Result<Option<String>, Error> {
+    use crate::project::plane::{self, Kind, Trigger};
+    if let Some(written) = &project.plane {
+        return Ok(Some(written.value.clone()));
+    }
+    let Kind::Managed(triggers) = plane::kind(project, read) else {
+        return Ok(None);
+    };
+    let why: Vec<String> = triggers.iter().map(ToString::to_string).collect();
+    // A team that is managed by its administrators alone may share one
+    // identity instead (Q-515, R-17).
+    let shared = matches!(&triggers[..], [Trigger::Administrators { .. }]);
+    let instead = if shared {
+        "; or, where the team is very small or builds one image or a handful, its \
+         administrators share one identity -- one key, handed over and revoked as the manual's \
+         chapter on the shared project key says -- and it is an image project, with no plane \
+         (Q-515)"
+    } else {
+        ""
+    };
+    let Some(machine) = plane::best(project, read) else {
+        return Err(refused(
+            path,
+            at(&project.name),
+            "plane",
+            (
+                "a managed project with no single machine to run its plane",
+                "a single machine, `instances: one`, that runs the plane",
+            ),
+            why.join("; "),
+            &format!(
+                "a managed project has one atomos Management Plane, which runs on one machine \
+                 (Q-511, Q-621): add a single machine for it, and write it as `plane`\
+                 {instead}"
+            ),
+        ));
+    };
+    let because = plane::recommended_because(project, read, &machine);
+    missing.push(Missing {
+        path: path.to_owned(),
+        field: "plane".to_owned(),
+        after: project.ends,
+        text: format!("plane: {machine}  # where the atomos Management Plane runs, whole"),
+        recommended: Some(machine.clone()),
+        why: format!(
+            "the project is managed -- {} -- and a managed project has one atomos Management \
+             Plane, indivisible, on the one machine it writes (Q-511, Q-621); {machine} suits \
+             it best: {because}{instead}",
+            why.join("; ")
+        ),
+        command: format!("atomos project set plane={machine}"),
+        fill: Fill::Plane(machine.clone()),
+    });
+    Ok(Some(machine))
 }
 
 /// The project's `sites`: one at least, where every machine of it stands,
@@ -1140,9 +1231,12 @@ fn backup(
     read: &[(&Entry, &str, &MachineFile)],
     missing: &mut Vec<Missing>,
 ) -> Option<BackupDays> {
-    let held = read
-        .iter()
-        .any(|(_, _, machine)| machine.pools.iter().any(holds_backups));
+    let held = read.iter().any(|(_, _, machine)| {
+        machine
+            .pools
+            .iter()
+            .any(crate::schema::storage::Pool::holds_backups)
+    });
     if !held {
         return None;
     }

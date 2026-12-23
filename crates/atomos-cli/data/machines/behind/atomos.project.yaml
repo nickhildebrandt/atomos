@@ -30,6 +30,7 @@ machines:
     instances: one
   - name: desk
     instances: one
+plane: router  # where the atomos Management Plane runs, whole
 
 # What the desk asks of the router as any client of the network asks it: the
 # port its clock's keys are agreed on, by its whole name, the certificate it
@@ -58,3 +59,7 @@ time:
 threats:
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+acknowledge:
+  - warning: plane-on-the-perimeter
+    digest: 57b491b79f55c62596f2596756ee9a6c99b7d02f161e2d20914d0e04881c2aa2
+    because: the bench's router carries the plane as a home router does, which Q-622 allows; the client beside it is booted for what it reaches

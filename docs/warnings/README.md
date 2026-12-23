@@ -82,7 +82,9 @@ needs no mirror, Q-337), a backup where it keeps data
 (`data-without-backup`), one owner where the project is large,
 250 people or machines or more (`sole-owner-at-organisation-scale`; for a
 household, a handful of people or an enterprise short of large, one owner
-is appropriate and nothing is said). The hardware is
+is appropriate and nothing is said), the Management Plane off the
+perimeter where a machine of the project stands off it
+(`plane-on-the-perimeter`). The hardware is
 judged by the places that know it alone -- the installer and `atomos
 doctor` -- never by a build.
 
@@ -174,6 +176,7 @@ Each held entry's own impact:
 | [`external-administrator`](external-administrator.md) | high |
 | [`brake-raised`](brake-raised.md) | medium |
 | [`passwords-below-standard`](passwords-below-standard.md) | medium |
+| [`plane-on-the-perimeter`](plane-on-the-perimeter.md) | high |
 | [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | high |
 | [`root-over-ssh`](root-over-ssh.md) | high |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | high |
@@ -317,6 +320,7 @@ rather than left to answer nothing:
 | [`external-administrator`](external-administrator.md) | security | An administrator is none of the organisation's staff | held until acknowledged | administrator |
 | [`brake-raised`](brake-raised.md) | security | A limit of the velocity brake is raised above atomos's default | held until acknowledged | limit, by its field and window -- `brake.deletions per hour` |
 | [`passwords-below-standard`](passwords-below-standard.md) | security | A person's password may be shorter than the standard's fifteen characters | held until acknowledged | -- |
+| [`plane-on-the-perimeter`](plane-on-the-perimeter.md) | security | The Management Plane runs on the perimeter, where another machine could carry it | held until acknowledged | -- |
 | [`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md) | security | One owner administers a large project, and no four eyes approve its brake's releases | held until acknowledged | -- |
 | [`administrator-key-expiring`](administrator-key-expiring.md) | security | An administrator's key expires within a month | operational | -- |
 | [`administrator-key-expired`](administrator-key-expired.md) | security | An administrator's key has expired and signs nothing new | operational | -- |

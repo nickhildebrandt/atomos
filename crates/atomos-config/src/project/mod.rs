@@ -16,6 +16,7 @@ mod introduce;
 mod links;
 mod network_plan;
 mod pair;
+pub mod plane;
 
 use std::collections::BTreeMap;
 
@@ -69,6 +70,12 @@ pub struct Project {
     pub networks: Vec<ProjectNetwork>,
     /// Every machine: its name, file, site and how many there are.
     pub machines: Vec<Entry>,
+    /// The machine the project's atomos Management Plane runs on, whole: a
+    /// single machine of `machines`, by its name -- written in a managed
+    /// project, and making one of a project that writes it (Q-511, Q-621;
+    /// [`plane`]).
+    #[serde(default)]
+    pub plane: Option<Spanned<String>>,
     /// What the project knows it is warned of: each a warning raised at a
     /// line of this file, for any of its machines -- what a machine's own
     /// lines raise is acknowledged in its file.
@@ -158,6 +165,12 @@ pub struct Project {
     /// added, said by its refusal. Never in the file.
     #[serde(skip)]
     pub ends: u64,
+    /// Whether this is no project a person wrote but the one a machine's
+    /// file is read in alone ([`lone`]): never a managed one, whatever the
+    /// machine provides, as no file is there to write its plane in (Q-511).
+    /// Never in the file.
+    #[serde(skip)]
+    pub lone: bool,
 }
 
 /// A place machines are at.
@@ -617,6 +630,7 @@ impl Project {
         self.check_host_keys(path)?;
         self.names_apart(path)?;
         self.check_links(path)?;
+        self.check_plane(path)?;
         if let Some(backup) = &self.backup {
             crate::schema::backup::validate_settings(path, &backup.value)?;
         }
@@ -1250,21 +1264,33 @@ fn last_line(source: &str) -> u64 {
 /// A machine's file `source`, read and assembled as the one machine of a
 /// project that declares nothing else: no site, no network, no domain --
 /// what atomos writes for itself, the prober's file, and a machine a test
-/// needs nothing of a project for. Called `name`, a single machine.
+/// needs nothing of a project for. Called `name`, a single machine of an
+/// image project whatever it provides ([`lone`]).
 ///
 /// # Errors
 ///
 /// As [`machine`] and [`assemble_every`].
 pub fn alone(path: &str, name: &str, source: &str) -> Result<Config, Error> {
-    let project = read(FILE, &alone_s(name))?;
+    let project = lone(name)?;
+    let file = machine(path, source)?;
     let entry = &project.machines[0];
-    let mut assembled = assemble_every(
-        &project,
-        FILE,
-        vec![(entry, path.to_owned(), machine(path, source)?)],
-    )?;
+    let mut assembled = assemble_every(&project, FILE, vec![(entry, path.to_owned(), file)])?;
     let (_, _, config) = assembled.remove(0);
     Ok(config)
+}
+
+/// The project [`alone`] reads the machine `name`'s file in, [`alone_s`]:
+/// an image project, never a managed one, whatever its machine provides --
+/// a managed project chooses its plane in writing, and here no file is
+/// there to write it in (Q-511).
+///
+/// # Errors
+///
+/// As [`read`].
+pub fn lone(name: &str) -> Result<Project, Error> {
+    let mut project = read(FILE, &alone_s(name))?;
+    project.lone = true;
+    Ok(project)
 }
 
 /// The project file [`alone`] reads its machine in: the machine, called
@@ -1387,7 +1413,7 @@ fn assemble_one(
     project_path: &str,
     (entry, machine, chosen): (&Entry, MachineFile, crate::choices::Chosen),
     path: &str,
-    named: Vec<network_plan::FromAName>,
+    (named, management): (Vec<network_plan::FromAName>, plane::Management),
 ) -> Result<Config, Error> {
     let site = project.site_of(project_path, entry)?;
     let many = entry.instances.value == Instances::Many;
@@ -1461,6 +1487,7 @@ fn assemble_one(
         scale: scale(project),
         pair,
         ssh_hosts,
+        management,
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
@@ -1811,6 +1838,12 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     }
     if let Some(domain) = &config.domain {
         take(at(domain), "domain", "domain");
+    }
+    if let plane::Management::Plane {
+        perimeter: Some(perimeter),
+    } = &config.management
+    {
+        take(perimeter.at, "plane", "plane");
     }
     take(at(&config.timezone), "timezone", "sites.timezone");
     if let Some(country) = &config.country {
@@ -2333,19 +2366,20 @@ pub fn assemble_every<'p>(
     // to say; checked with the rest after.
     let named = network_plan::addresses_from_names(project, project_path, &read)?;
     network_plan::handed_where_handed_out(project, &read)?;
+    let management = {
+        let files: Vec<(&Entry, &str, &MachineFile)> = read
+            .iter()
+            .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
+            .collect();
+        plane::managed(project, &files)
+    };
     let mut assembled = read
         .into_iter()
-        .zip(named)
+        .zip(named.into_iter().zip(management))
         .zip(settled.machines)
-        .map(|(((entry, path, machine), named), chosen)| {
-            assemble_one(
-                project,
-                project_path,
-                (entry, machine, chosen),
-                &path,
-                named,
-            )
-            .map(|config| (entry, path, config))
+        .map(|(((entry, path, machine), told), chosen)| {
+            assemble_one(project, project_path, (entry, machine, chosen), &path, told)
+                .map(|config| (entry, path, config))
         })
         .collect::<Result<Vec<_>, _>>()?;
     network_plan::addresses_held_once(project, project_path, &assembled)?;

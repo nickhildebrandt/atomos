@@ -123,6 +123,9 @@ mod backed_up;
 // Realtime scheduling, the sound server's alone (decision 0253).
 #[path = "qemu/realtime.rs"]
 mod realtime;
+// The Management Plane's machine below its floor and on it (Q-513).
+#[path = "qemu/plane_floor.rs"]
+mod plane_floor;
 
 use std::path::Path;
 use std::time::Duration;
@@ -154,7 +157,8 @@ use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, after_staging, around, atomos_build,
     build_for_with_its_compositor, build_from, build_the_image, built, built_answering,
     created_on_its_member, enrolled_firmware, flagship_bound, flagship_staged, its_raw_disk,
-    listed_on, output, shipped, signed_as_built, signing_keys, started_from, tampered_copy, wire,
+    listed_on, on_its_floor, output, shipped, signed_as_built, signing_keys, started_from,
+    tampered_copy, wire,
 };
 use acceptance::desktop::{
     a_desktop_built, a_desktop_machine, a_desktop_started, an_alarm_opens_the_clocks, dmabuf_line,
@@ -916,21 +920,24 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![
-                Card {
-                    network: provider.card().clone(),
-                    ..vaulted_card()
-                },
-                vaulted_office(),
-            ],
-            credentials: std::iter::once(credential("atomos.vault", &own))
-                .chain(qemu::failing(&behind_the_provider))
-                .collect(),
-            ..described(&at)
-        },
+        &on_its_floor(
+            &at,
+            machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&at))],
+                cards: vec![
+                    Card {
+                        network: provider.card().clone(),
+                        ..vaulted_card()
+                    },
+                    vaulted_office(),
+                ],
+                credentials: std::iter::once(credential("atomos.vault", &own))
+                    .chain(qemu::failing(&behind_the_provider))
+                    .collect(),
+                ..described(&at)
+            },
+        ),
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -1287,19 +1294,22 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![
-                Card {
-                    network: provider.card().clone(),
-                    ..vaulted_card()
-                },
-                vaulted_office(),
-            ],
-            credentials: qemu::failing(&behind_the_provider).into_iter().collect(),
-            ..described(&at)
-        },
+        &on_its_floor(
+            &at,
+            machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&at))],
+                cards: vec![
+                    Card {
+                        network: provider.card().clone(),
+                        ..vaulted_card()
+                    },
+                    vaulted_office(),
+                ],
+                credentials: qemu::failing(&behind_the_provider).into_iter().collect(),
+                ..described(&at)
+            },
+        ),
     );
     let question = "the passphrase of this machine's vault";
     // Typed once the console's password agent reads: it lets go of what was
@@ -1620,16 +1630,19 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     let gateway = Machine::start(
         &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
         &gateway_at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&gateway_at))],
-            cards: gateway_cards,
-            credentials: vec![credential("atomos.vault", &own)],
-            // On the prober's wires: started in the test's workspace, which
-            // holds both machines' directories.
-            directory: enclosing(&[&prober_at, &gateway_at]),
-            ..described(&gateway_at)
-        },
+        &on_its_floor(
+            &gateway_at,
+            machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&gateway_at))],
+                cards: gateway_cards,
+                credentials: vec![credential("atomos.vault", &own)],
+                // On the prober's wires: started in the test's workspace, which
+                // holds both machines' directories.
+                directory: enclosing(&[&prober_at, &gateway_at]),
+                ..described(&gateway_at)
+            },
+        ),
     );
     let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
     let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
