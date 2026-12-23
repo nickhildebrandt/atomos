@@ -56,7 +56,9 @@ package	libgl1-mesa-dri	-	tests	Mesa's drivers, llvmpipe among them (decision 01
 package	valgrind	-	tests	memcheck, which the graphics crate's foreign calls run under (decision 0113)
 package	xkb-data	-	tests	XKB's data, which the compositor's keymaps are compiled from (block D-3)
 package	weston	-	tests	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
-package	dbus-daemon	-	tests	Debian's reference broker, the oracle atomos-bus's differential tests hold the broker to (decision 0228); every other test meets atomos's own broker
+package	dbus-daemon	-	tests	Debian's reference broker, the oracle atomos-bus's differential tests hold the broker to (decision 0228); every other test meets atomos's own broker; and the private buses the program behaviour catalogue reads the names a program takes on (decision 0276)
+package	dbus-bin	-	tests	dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (decision 0276)
+package	strace	-	tests	what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (decision 0276)
 package	fonts-dejavu-core	-	tests	the one font family the UI tests' reference pictures are drawn in (decision 0104)
 package	adwaita-icon-theme	-	tests	the icons the UI tests' reference pictures show (decision 0104)
 package	gettext	-	tests	msgfmt, the oracle of atomos-gettext (decision 0105)

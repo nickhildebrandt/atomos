@@ -4665,7 +4665,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9) and an index's id naming one row (§8): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), an index's id naming one row (§8) and the program behaviour catalogue held to the lock and to its controls (§13): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, and only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
@@ -6688,6 +6688,22 @@ The two caches cover different holes, which is why both stay: the step cache the
 case "everything is the same", the package cache the case "a step runs after
 all, but little is new" — after the list was raised, or for one security
 update.
+
+### A record of the archive is of the list's state
+
+**What is measured from Debian's archive names the archive state it was
+measured at, and that state is the lock list's.** The program behaviour
+catalogue (decision 0276 point 5,
+[docs/build/program-behaviour.md](docs/build/program-behaviour.md)) records
+what Debian's programs took when they ran; its header holds the list's own
+`archive`, `release` and `index` lines, so a raise of the list that moves the
+archive also asks for the catalogue to be generated again, on a build VM, in
+the same change. Its control table, written by hand, is held to it both
+ways: an attempt the catalogue holds has its row, a row said `observed` has
+its attempt, and a row said `unobservable:` gives why and has none. Every
+run line of the catalogue names the generator's `MEASUREMENT`, which a
+change of what the generator records raises; a run of an older one is
+measured again. atomos-conformance's rule §13 holds all of it.
 
 ### Performance is a standing job
 
