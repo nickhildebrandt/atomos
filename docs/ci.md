@@ -26,6 +26,8 @@ cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
 cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
 cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
+cargo xtask generate             # every file ci/generated.tsv names written again by its command
+cargo xtask generate --check wayland   # one generator's files compared, nothing written
 cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
 cargo xtask release build main <builds>       # a release built anew, listed and attested
@@ -717,12 +719,23 @@ and why:
   says `Verifies:` its id, or a row of `ci/unpinned-preconditions.tsv`.
   A finding names the form the rule computed. Each Rust file a rule reads
   is parsed once for all of them, so a file none can read is one finding.
+- **The documentation is one graph; a generated file says so.**
+  `C-DOCS-1` reads every page of `docs/` and `manual/src/` by the
+  CommonMark parser the manual is rendered with, walks the links from
+  `docs/README.md` and `manual/src/SUMMARY.md`, and fails a page neither
+  reaches, naming the index that should link it. `C-GENERATED-1` holds the
+  files marked `@generated` and the rows of `ci/generated.tsv` equal, and
+  every row held to its source -- by `cargo xtask generate`'s comparison,
+  the test `cargo xtask bless` runs, or a check named in `held:` -- or a
+  debt; the registry is a list of `ci/`, its rows' form and debts
+  `C-LISTS-1`'s.
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
-  the rules' reading of Rust, of the lists of `ci/` (`ci/pauses.tsv` and
-  `ci/polls.tsv` among them) and of the owner table, the command lines,
-  the machine's files, a fold's sides and locks, a bless's list and the
-  bench's timelines each have a fuzz target; so do the dependency rules
-  over any manifest, lock or record, and what the deps stage reads --
+  the rules' reading of Rust, of the lists of `ci/` (`ci/pauses.tsv`,
+  `ci/polls.tsv` and `ci/generated.tsv` among them), of the owner table
+  and of the documentation's links, the command lines, the machine's
+  files, a fold's sides and locks, a bless's list and the bench's
+  timelines each have a fuzz target; so do the dependency rules over any
+  manifest, lock or record, and what the deps stage reads --
   licence expressions, `cargo metadata`'s answer, a snapshot's stamp,
   Rust's channel manifest, the Debian package's assets.
 - **A wait is written on its event, never for a while** (C-TEST-44 and
@@ -828,7 +841,7 @@ as before.
 ## Blessing on a build VM
 
 A golden file is written again by its test, `ATOMOS_BLESS=1`
-(CONTRIBUTING §5d rule 32). `cargo xtask bless <package> <test>
+(CONTRIBUTING §5d rule 32). `cargo xtask bless [--ignored] <package> <test>
 [<filter>...]` runs `cargo test` of that test target -- `lib` for the unit
 tests -- with every feature, and lists each file of the work tree the run
 changed, made or took away: a line each, its Git object and its path, or
