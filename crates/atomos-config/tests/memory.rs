@@ -401,18 +401,14 @@ fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>)
     for (name, share) in names.iter().zip(said) {
         std::fs::write(at.join("said").join(name), bytes(share)).expect("written");
     }
-    std::fs::write(
+    atomos_testkit::executable::write(
         at.join("systemctl"),
         format!(
             "#!/bin/sh\n[ \"$1 $2 $3 $5\" = \"show --value -p user-{uid}.slice\" ] || exit 9\ncat \"{}/said/$4\"\n",
             at.display()
         ),
-    )
-    .expect("written");
-    atomos_testkit::run::command("chmod")
-        .args(["0755", &at.join("systemctl").display().to_string()])
-        .status()
-        .expect("chmod runs");
+        0o755,
+    );
     std::fs::write(
         at.join("mountinfo"),
         if recursive {

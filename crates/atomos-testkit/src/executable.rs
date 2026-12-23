@@ -27,7 +27,13 @@
 //!   happens, and a test that found the busy file, or failed to, by timing
 //!   would be the very kind of verdict this module exists to remove -- so
 //!   the hazard is shown held still, deterministically, and a run against
-//!   live forks is a measurement, run by hand.
+//!   live forks is a measurement, run by hand. Held still means by a
+//!   process that opened the file itself: one handed a descriptor of the
+//!   test process shares it with every fork made while the test held it,
+//!   and that test of this module failed so, busy past its holder's end, in
+//!   five gate runs (measurement 0242). A test of this module forces that
+//!   order, by a process holding the file as a fork not yet executed holds
+//!   it.
 //! - `O_CLOEXEC` and a lock against concurrent forks: the descriptor is
 //!   already `O_CLOEXEC`, and the window is the one between a fork and its
 //!   exec, which that flag does not close. A lock helps only where every
@@ -339,12 +345,15 @@ fn taken_away(path: &Path, lock: std::fs::File, under: &Path) {
 #[cfg(test)]
 mod tests {
     use std::io::{ErrorKind, Read as _, Write as _};
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::fd::AsFd as _;
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::Path;
-    use std::process::Stdio;
+    use std::process::{Child, ExitStatus, Stdio};
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
+    use atomos_syscall::process::PidfdFlags;
+    use atomos_syscall_process::process::Pid;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{alone, write};
@@ -417,58 +426,273 @@ mod tests {
         while_others_fork(|| panic!("the guarded test failed"));
     }
 
+    /// That the program at `path` could not be started because a process
+    /// holds it open for writing.
+    fn refused_as_busy(path: &Path) {
+        let refused = started(path).expect_err("busy while a process holds it open for writing");
+        assert_eq!(
+            refused.kind(),
+            ErrorKind::ExecutableFileBusy,
+            "{}: {}",
+            path.display(),
+            atomos_error::said(&refused)
+        );
+    }
+
+    /// A process that holds a file open for writing, which it opened
+    /// itself: `tee`, appending to the file what it is typed. The test
+    /// process never opens the file, so no fork another test thread makes
+    /// carries a descriptor of it, and once this has ended nothing holds it.
+    struct Holder(Child);
+
+    impl Holder {
+        /// Started on the file at `path`, and returned once it holds it:
+        /// `tee` opens its files before it reads its input, so a line it
+        /// says again was read with the file open -- or with the file not
+        /// opened, which its descriptors tell.
+        fn of(path: &Path) -> Self {
+            let mut tee = Self(
+                crate::run::command("/usr/bin/tee")
+                    .arg("-a")
+                    .arg(path)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .spawn()
+                    .expect("tee runs"),
+            );
+            echoed(&mut tee.0, Timeout::Answer.duration()).expect("tee says the line again");
+            let file = std::fs::metadata(path).expect("the file");
+            let descriptors =
+                std::fs::read_dir(format!("/proc/{}/fd", tee.0.id())).expect("tee's descriptors");
+            assert!(
+                descriptors
+                    .flatten()
+                    .any(|entry| is_of(&entry.path(), &file)),
+                "tee holds {} open",
+                path.display()
+            );
+            tee
+        }
+
+        /// Its input closed: it ends, and the file is closed with it.
+        fn ended(mut self) {
+            let ended = closed(&mut self.0, Timeout::Answer.duration()).expect("tee ends");
+            assert!(ended.success(), "tee: {ended}");
+        }
+    }
+
+    impl Drop for Holder {
+        fn drop(&mut self) {
+            let _ = closed(&mut self.0, Timeout::Answer.duration());
+        }
+    }
+
+    /// A fork another test thread makes at this moment, held still before
+    /// it executes its program. A fork's copy of a descriptor keeps the
+    /// file open for writing until the fork executes; so does this, for
+    /// each descriptor this process holds of the file at `path` for writing
+    /// now, by opening it again through `/proc/self/fd` -- the same file,
+    /// which the kernel refuses to execute while any descriptor of it may
+    /// write -- and handing it to a waiting process, until this is dropped,
+    /// as the fork's copies close at its execution.
+    struct Fork(Vec<Child>);
+
+    impl Fork {
+        fn now(path: &Path) -> Self {
+            let file = std::fs::metadata(path).expect("the file");
+            let descriptors =
+                std::fs::read_dir("/proc/self/fd").expect("this process's descriptors");
+            Self(
+                descriptors
+                    .map(|entry| entry.expect("a descriptor").path())
+                    .filter(|descriptor| is_of(descriptor, &file) && writes(descriptor))
+                    .map(|descriptor| {
+                        crate::run::command("/bin/cat")
+                            .stdin(Stdio::piped())
+                            .stdout(
+                                std::fs::OpenOptions::new()
+                                    .append(true)
+                                    .open(&descriptor)
+                                    .expect("opened again"),
+                            )
+                            .spawn()
+                            .expect("cat runs")
+                    })
+                    .collect(),
+            )
+        }
+
+        /// How many descriptors of the file it holds.
+        fn holds(&self) -> usize {
+            self.0.len()
+        }
+    }
+
+    impl Drop for Fork {
+        fn drop(&mut self) {
+            for copy in &mut self.0 {
+                let _ = closed(copy, Timeout::Answer.duration());
+            }
+        }
+    }
+
+    /// A line typed to `child`, which says what it is typed again, and its
+    /// first byte read back within `bound` of the clock: the child is killed
+    /// past it, which ends the read, and the error says so.
+    fn echoed(child: &mut Child, bound: Duration) -> std::io::Result<()> {
+        child
+            .stdin
+            .as_mut()
+            .ok_or_else(|| std::io::Error::other("no input piped"))?
+            .write_all(b"\n")?;
+        let pid = Pid::from_child(child.id()).ok_or_else(|| std::io::Error::other("no process"))?;
+        let process = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty())?;
+        let output = child
+            .stdout
+            .as_mut()
+            .ok_or_else(|| std::io::Error::other("no output piped"))?;
+        let mut said = [0_u8; 1];
+        crate::run::watched_for(process.as_fd(), bound, || output.read_exact(&mut said))?.map_err(
+            |error| {
+                std::io::Error::other(format!(
+                    "nothing said back within {bound:?}: {}",
+                    atomos_error::said(&error)
+                ))
+            },
+        )
+    }
+
+    /// `child`'s input closed, and its end waited for within `bound` of its
+    /// own time -- killed past it, which the error says -- and taken: its
+    /// status. One whose end was taken already is not waited for again.
+    fn closed(child: &mut Child, bound: Duration) -> std::io::Result<ExitStatus> {
+        drop(child.stdin.take());
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        let ended = crate::run::ended_within(child, bound)?;
+        let status = child.wait()?;
+        // How its time went, where it overran: an account (`Overrun`), no
+        // error -- it has no cause under it, and its text is all it says.
+        match ended.err() {
+            None => Ok(status),
+            Some(how) => Err(std::io::Error::new(
+                ErrorKind::TimedOut,
+                format!("not ended within {bound:?}, and killed: {how}"),
+            )),
+        }
+    }
+
+    /// Whether the open `descriptor`, a link of a process's `fd`
+    /// directory, is of `file`.
+    fn is_of(descriptor: &Path, file: &std::fs::Metadata) -> bool {
+        std::fs::metadata(descriptor)
+            .is_ok_and(|open| (open.dev(), open.ino()) == (file.dev(), file.ino()))
+    }
+
+    /// The bits of a descriptor's flags that say how it was opened, to read,
+    /// to write or both (`O_ACCMODE`); none of them set is read-only.
+    const ACCESS_MODE: u32 = 0o3;
+
+    /// Whether the open `descriptor`, a link of `/proc/self/fd`, may write:
+    /// opened write-only or read-write, as `/proc/self/fdinfo` says its
+    /// flags, in octal.
+    fn writes(descriptor: &Path) -> bool {
+        let number = descriptor.file_name().expect("a descriptor's number");
+        std::fs::read_to_string(Path::new("/proc/self/fdinfo").join(number)).is_ok_and(|info| {
+            info.lines()
+                .filter_map(|line| line.strip_prefix("flags:"))
+                .any(|flags| {
+                    u32::from_str_radix(flags.trim(), 8)
+                        .is_ok_and(|opened| opened & ACCESS_MODE != 0)
+                })
+        })
+    }
+
     #[test]
     fn a_file_another_process_holds_open_for_writing_cannot_be_started_under_any_name() {
-        // What a fork on another thread does, held still: another process
-        // with the file open for writing. `tee` opens it itself -- the test
-        // process never does, so that no fork of another test thread carries
-        // a descriptor of it, and nothing but the holder keeps it busy once
-        // the holder ends -- and copies its input to it and to its output;
-        // the line it copies back says the file is open, and it then waits
-        // on its input, which this test closes.
+        // The hazard held still, and nothing beside it: a process that holds
+        // the file open for writing, opened by that process itself. This one
+        // never opens it -- the kit writes it, `tee` holds it -- so no fork
+        // another test thread makes carries anything of it, and once `tee`
+        // has ended the file starts, however the others fork: by
+        // construction, which the test below shows the other way round.
         let temporary = directory();
         let path = temporary.path().join("program");
         write(&path, SCRIPT, 0o755);
-        let mut holder = crate::run::command("/usr/bin/tee")
-            .arg("-a")
-            .arg(&path)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("tee runs");
-        holder
-            .stdin
-            .as_mut()
-            .expect("its input, piped")
-            .write_all(b"\n")
-            .expect("a line handed to it");
-        let mut copied = [0_u8];
-        holder
-            .stdout
-            .as_mut()
-            .expect("its output, piped")
-            .read_exact(&mut copied)
-            .expect("the line copied back: the file is open");
-        let refused = started(&path).expect_err("busy while another holds it");
-        assert_eq!(
-            refused.kind(),
-            ErrorKind::ExecutableFileBusy,
-            "{}",
-            atomos_error::said(&refused)
-        );
+        let holder = Holder::of(&path);
+        refused_as_busy(&path);
         // A rename moves the name, not the file: still busy.
         let renamed = temporary.path().join("renamed");
         moved(Name::path(&path), Name::path(&renamed), Existing::Refused).expect("renamed");
-        let refused = started(&renamed).expect_err("busy under its new name");
-        assert_eq!(
-            refused.kind(),
-            ErrorKind::ExecutableFileBusy,
-            "{}",
-            atomos_error::said(&refused)
-        );
-        drop(holder.stdin.take());
-        assert!(holder.wait().expect("tee ends").success());
+        refused_as_busy(&renamed);
+        holder.ended();
         started(&renamed).expect("startable once nobody holds it");
+    }
+
+    /// A program that reads nothing and says nothing until it is killed.
+    fn silent() -> Child {
+        crate::run::command("/bin/sleep")
+            .arg("3600")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("sleep runs")
+    }
+
+    #[test]
+    fn a_holder_that_says_nothing_back_is_killed_at_its_bound_and_said_so() {
+        let mut quiet = silent();
+        let refused = echoed(&mut quiet, Duration::ZERO).expect_err("nothing said back");
+        let said = atomos_error::said(&refused);
+        assert!(said.starts_with("nothing said back within 0ns: "), "{said}");
+        // Killed, which ended it: its end is there to take at once.
+        assert!(!quiet.wait().expect("taken").success());
+    }
+
+    #[test]
+    fn a_holder_that_does_not_end_once_its_input_is_closed_is_killed_and_said_so() {
+        let mut lasting = silent();
+        let overran = closed(&mut lasting, Duration::ZERO).expect_err("not ended");
+        let said = atomos_error::said(&overran);
+        assert_eq!(overran.kind(), ErrorKind::TimedOut, "{said}");
+        assert!(
+            said.starts_with("not ended within 0ns, and killed: "),
+            "{said}"
+        );
+        // Taken already: asked again, its status, not a wait.
+        assert!(
+            !closed(&mut lasting, Duration::ZERO)
+                .expect("taken")
+                .success()
+        );
+    }
+
+    #[test]
+    fn a_fork_made_while_this_process_holds_the_file_open_keeps_it_busy_past_its_holder_s_end() {
+        // Why a holder opens the file itself (§5d rule 36; measurement
+        // 0242): a holder handed a descriptor of this process shares the
+        // file with every fork another test thread made while this process
+        // held that descriptor. One such fork, held still before it
+        // executes, keeps the file busy after the holder has ended.
+        let temporary = directory();
+        let path = temporary.path().join("program");
+        write(&path, SCRIPT, 0o755);
+        let opened = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .expect("opened");
+        let fork = Fork::now(&path);
+        assert_eq!(fork.holds(), 1, "the one descriptor this process holds");
+        let mut holder = crate::run::command("/bin/cat")
+            .stdin(Stdio::piped())
+            .stdout(opened)
+            .spawn()
+            .expect("cat runs");
+        let ended = closed(&mut holder, Timeout::Answer.duration()).expect("cat ends");
+        assert!(ended.success(), "cat: {ended}");
+        refused_as_busy(&path);
+        drop(fork);
     }
 
     #[test]
