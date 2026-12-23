@@ -104,4 +104,5 @@ crates/atomos-openssl/src/raw/x509/mod.rs:ERR	OpenSSL's err.h library code ERR_L
 crates/atomos-openssl/src/raw/x509/mod.rs:idx	OpenSSL's ssl.h function SSL_get_ex_data_X509_STORE_CTX_idx (decision 0261)
 crates/atomos-openssl/src/raw/ssl/callbacks.rs:ERR	OpenSSL's tls1.h constants SSL_TLSEXT_ERR_OK and SSL_TLSEXT_ERR_ALERT_FATAL, what a server's ALPN choice answers OpenSSL (decision 0261)
 crates/atomos-openssl/src/raw/ssl/mod.rs:ERR	OpenSSL's tls1.h constant SSL_TLSEXT_ERR_ALERT_FATAL, the refusal a server's ALPN choice answers (decision 0261)
+crates/atomos-openssl/src/raw/ssl/error.rs:ERR	OpenSSL's err.h library code ERR_LIB_SSL, whose reason SSL_R_UNEXPECTED_EOF_WHILE_READING is a stream's end without the closure (decision 0261, amended 2026-12-23)
 crates/atomos-cryptography/src/tls/audit.rs:err	std's Result::err, passed as a function
