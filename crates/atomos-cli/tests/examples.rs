@@ -222,7 +222,7 @@ enum By {
 
 /// One example that makes or changes the project, as a person runs it: by
 /// whom, and what they type when it asks, a line each.
-struct Step {
+struct Making {
     /// The example's line, as the table says it.
     line: &'static str,
     /// Who runs it, and where.
@@ -240,84 +240,84 @@ const SECRET: &str = "the provider's password";
 /// the reader's key renewed and the recovery key made anew; a secret put
 /// in, shown, listed, renamed and taken out, and one generated; the vault
 /// checked; a machine's host key recorded and revoked.
-const STORY: &[Step] = &[
-    Step {
+const STORY: &[Making] = &[
+    Making {
         line: "atomos init --mail you@example.org --people 1",
         by: By::Founder,
         typed: &["true", PASSPHRASE, PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos admin add bert --right diagnostics --mail bert@example.org --key \
                \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk\"",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos admin rights bert --right full",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos admin remove bert",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos admin init anna --mail anna@example.org",
         by: By::Anna,
         typed: &[PASSPHRASE, PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos admin renew",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos admin recovery-key --rotate --recovery-key-file ../recovery.txt",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos vault set pppoe-isp",
         by: By::Reader,
         typed: &[PASSPHRASE, SECRET],
     },
-    Step {
+    Making {
         line: "atomos vault show pppoe-isp --reveal",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos vault list",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos vault generate database-password --length 48",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos vault rename pppoe-isp pppoe-provider",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos vault check",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
-    Step {
+    Making {
         line: "atomos ssh admit first-image --key \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp\" --fingerprint SHA256:ffwZ+Cf9gOyestVVF5z1r9GZPmehemGDY6vuk5tcBp4",
         by: By::Reader,
         typed: &[],
     },
-    Step {
+    Making {
         line: "atomos ssh revoke first-image",
         by: By::Reader,
         typed: &[],
     },
-    Step {
+    Making {
         line: "atomos vault remove pppoe-provider",
         by: By::Reader,
         typed: &[PASSPHRASE],
