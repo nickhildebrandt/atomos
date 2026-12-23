@@ -737,7 +737,7 @@ fn consented(
 /// The name of the approval of the manifest whose SHA-256 is `statement`,
 /// as the machine asks for it.
 fn approval_file(statement: [u8; 32]) -> String {
-    atomos_update::fetch::Request::Approval { statement }.file()
+    atomos_update::source::Request::Approval { statement }.file()
 }
 
 /// `text`, the approval of the manifest whose SHA-256 is `statement`,

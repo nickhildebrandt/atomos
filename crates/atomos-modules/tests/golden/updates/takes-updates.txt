@@ -173,18 +173,18 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Start a version on trial again whose boot did not complete
+OnSuccess=atomos-update-reboot.service
 
 [Service]
 Type=oneshot
-# Outside the sandbox (+): it reads the firmware's variables and the ESP, which the sandbox keeps from it.
-ExecCondition=+/usr/lib/atomos/atomos-update trial
-# Outside the sandbox (+): it asks systemd, which nothing in the sandbox reaches.
-ExecStart=+/usr/bin/systemctl reboot --no-block
+ExecStart=/usr/lib/atomos/atomos-update trial
 Restart=no
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
 User=root
 Group=root
 PrivatePIDs=yes
+RuntimeDirectory=atomos-update-restart
+RuntimeDirectoryPreserve=yes
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -374,7 +374,7 @@ WantedBy=sockets.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Write a version an administrator pushes into slot a
-OnSuccess=atomos-update-reboot@%p-%i.service
+OnSuccess=atomos-update-reboot.service
 Wants=atomos-update-clock.service atomos-update-hardware.service atomos-update-brake-clock.service
 After=boot-complete.target systemd-bless-boot.service atomos-update-floor.service atomos-update-raise.service atomos-update-clock.service atomos-update-hardware.service atomos-update-brake-clock.service
 
@@ -391,6 +391,8 @@ SuccessExitStatus=3
 User=root
 Group=root
 PrivatePIDs=yes
+RuntimeDirectory=atomos-update-restart
+RuntimeDirectoryPreserve=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-update-floor
 BindReadOnlyPaths=-/run/atomos-update-clock
@@ -453,7 +455,7 @@ WantedBy=sockets.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Write a version an administrator pushes into slot b
-OnSuccess=atomos-update-reboot@%p-%i.service
+OnSuccess=atomos-update-reboot.service
 Wants=atomos-update-clock.service atomos-update-hardware.service atomos-update-brake-clock.service
 After=boot-complete.target systemd-bless-boot.service atomos-update-floor.service atomos-update-raise.service atomos-update-clock.service atomos-update-hardware.service atomos-update-brake-clock.service
 
@@ -470,6 +472,8 @@ SuccessExitStatus=3
 User=root
 Group=root
 PrivatePIDs=yes
+RuntimeDirectory=atomos-update-restart
+RuntimeDirectoryPreserve=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-update-floor
 BindReadOnlyPaths=-/run/atomos-update-clock
@@ -523,8 +527,7 @@ Before=shutdown.target
 
 [Service]
 Type=oneshot
-# Outside the sandbox (+): it reads the firmware's variables and the ESP, which the sandbox keeps from it.
-ExecCondition=+/bin/sh -c "status=$$(SYSTEMD_RELAX_ESP_CHECKS=1 /usr/lib/systemd/systemd-bless-boot status) && [ -n \"$$status\" ] || { echo \"<1>atomos-update: systemd-bless-boot could not say whether the version that runs is marked good, so the minimum is not raised\" >&2; exit 255; }; case \"$$status\" in good|clean) ;; *) exit 1;; esac"
+ExecCondition=/usr/lib/atomos/atomos-update marked-good
 # Outside the sandbox (+): it asks chrony whether it set the clock, which ProtectClock= and the sandbox's /run keep from it.
 ExecCondition=+/bin/sh -c "/usr/bin/chronyc -n waitsync 1 1 0 10 >/dev/null || { echo \"<5>atomos-update: nothing this machine reaches can set its clock -- no time server it has a way to, and no clock of a hypervisor, so no version is judged by its day and its minimum is not raised\" >&2; exit 1; }"
 ExecStart=/usr/lib/atomos/atomos-update floor record
@@ -575,16 +578,16 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
-== /etc/systemd/system/atomos-update-reboot@.service  file, 0644, 0:0
-# Written by atomos: the atomos-update-reboot@ service.
+== /etc/systemd/system/atomos-update-reboot.service  file, 0644, 0:0
+# Written by atomos: the atomos-update-reboot service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Start this machine again into the version a push wrote
+Description=Start this machine again where the updater left a reason to
+SuccessAction=reboot
+ConditionDirectoryNotEmpty=/run/atomos-update-restart
 
 [Service]
 Type=oneshot
-# Outside the sandbox (+): it asks systemd, which nothing in the sandbox reaches.
-ExecStart=+/bin/sh -c "[ \"$$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot --no-block"
 Restart=no
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
 User=root
