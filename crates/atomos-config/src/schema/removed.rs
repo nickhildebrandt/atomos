@@ -47,6 +47,7 @@ pub trait Removal {
 /// it, and never a key of the language's in another block.
 pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<Postgres>(),
+    Refusal::of::<Postgresql>(),
     Refusal::of::<ClientGroups>(),
     Refusal::of::<Journal>(),
     Refusal::of::<DyndnsEvery>(),
@@ -161,6 +162,23 @@ impl Removal for Postgres {
         ("machine", "tests.postgres"),
         ("project", "tests.postgres"),
     ];
+}
+
+/// `postgresql`, a database cluster's PostgreSQL major: never a field, as
+/// atomos releases the newest stable major and a new one reaches a cluster
+/// only with an atomos release that tested it (the owner, 2026-12-22 21:39),
+/// so a written major could only state that or hold an older one back.
+#[derive(Debug, Clone, Copy)]
+pub enum Postgresql {}
+
+impl Removal for Postgresql {
+    const KEY: &'static str = "postgresql";
+    const WHY: &'static str = "postgresql is no field of a database cluster: atomos releases \
+         the newest stable PostgreSQL major, and a new major reaches a cluster only with an \
+         atomos release that tested it (the owner's decision of 2026-12-22, 21:39); `validate` \
+         prints the upgrade each cluster follows. Take it out";
+    const PATHS: &'static [(&'static str, &'static str)] =
+        &[("project", "database_clusters.postgresql")];
 }
 
 /// `client_groups`, the firewall's named sets of clients inside a network,

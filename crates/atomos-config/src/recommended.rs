@@ -256,6 +256,57 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
                 tunnelled.value.peers.value[peer].tunnel = Some(nowhere(tunnel));
             }
         }
+        Fill::Platform(fill) => platform_written(project, fill),
+    }
+}
+
+/// What the helper writes for a workload's `memory`, which nothing
+/// recommends: an amount a test of something else derives nothing from.
+pub const FILLED_MEMORY: std::num::NonZeroU64 = match std::num::NonZeroU64::new(512 << 20) {
+    Some(bytes) => bytes,
+    None => panic!("a filled memory is more than none"),
+};
+
+/// What the helper writes for a database's `connection_limit`, which
+/// nothing recommends.
+pub const FILLED_CONNECTIONS: u32 = 10;
+
+/// One missing choice of an entry or a workload written as recommended, or
+/// where nothing recommends it, as the helper fills it.
+fn platform_written(project: &mut Project, fill: crate::workload::choices::Fill) {
+    use crate::workload::choices::Fill as Chosen;
+    let sized =
+        |bytes: std::num::NonZeroU64| Some(nowhere(crate::schema::units::Size::of_bytes(bytes)));
+    let placed = |machines: Vec<String>| Some(nowhere(machines.into_iter().map(nowhere).collect()));
+    match fill {
+        Chosen::ClusterMachines(index, machines) => {
+            project.database_clusters[index].machines = placed(machines);
+        }
+        Chosen::ClusterMemory(index, bytes) => {
+            project.database_clusters[index].memory = sized(bytes);
+        }
+        Chosen::ConnectionLimit(index, database) => {
+            project.database_clusters[index].databases.value[database].connection_limit =
+                Some(nowhere(FILLED_CONNECTIONS));
+        }
+        Chosen::StoreMemory(index, bytes) => {
+            project.key_value_stores[index].memory = sized(bytes);
+        }
+        Chosen::StoreMachines(index, machines) => {
+            project.key_value_stores[index].machines = placed(machines);
+        }
+        Chosen::VolumeMachines(index, machines) => {
+            project.volumes[index].machines = placed(machines);
+        }
+        Chosen::Replicas(index, replicas) => {
+            project.workloads[index].replicas = Some(nowhere(replicas));
+        }
+        Chosen::WorkloadMemory(index) => {
+            project.workloads[index].memory = sized(FILLED_MEMORY);
+        }
+        Chosen::Restore(index, used, restore) => {
+            project.workloads[index].uses[used].restore = Some(nowhere(restore));
+        }
     }
 }
 

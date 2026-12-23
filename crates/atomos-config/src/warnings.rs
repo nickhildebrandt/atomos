@@ -369,6 +369,24 @@ entries! {
     /// a second, at another site, is not built yet (3-2-1).
     BACKUPS_HELD_ONCE = "backups-held-once", Reliability, Held(Medium), Configuration, None,
         "The site's backups are held in one copy, here";
+    /// A workload that keeps its state on a local volume and runs once
+    /// (the owner's runtime-data rule, 2026-12-18; F2, 2026-12-20): no copy
+    /// of it carries on while its machine is down or maintained.
+    LOCAL_STATE = "local-state", Reliability, Held(Medium), Configuration, Some("workload"),
+        "A workload keeps its state on a local volume and runs once";
+    /// A workload that migrates its database itself when it starts
+    /// (DAS-1401, DAS-1404): its pods act as the database's owner, and the
+    /// separation of the migrator from the runtime is given up for it.
+    DATABASE_MIGRATES_AT_START = "database-migrates-at-start", Security, Held(Medium), Configuration, Some("workload"),
+        "A workload migrates its database itself, as the database's owner";
+    /// A database an outside system reaches with a password, SCRAM inside
+    /// TLS, rather than a certificate (DAS-206).
+    DATABASE_PASSWORD = "database-password", Security, Held(Medium), Configuration, Some("database"),
+        "A database takes a password from an outside system";
+    /// A key-value store, a bucket or a volume written out of the backup
+    /// (`backed_up: false`): what it holds is gone with its disks.
+    NOT_BACKED_UP = "not-backed-up", Reliability, Held(High), Configuration, Some("entry"),
+        "An entry that keeps data is written out of the backup";
     /// Two declared accounts whose names lead to one id (Q-125), on a
     /// machine that keeps their files on a pool.
     ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, Held(Medium), Configuration, Some("account"),
@@ -451,6 +469,11 @@ entries! {
     /// 0270, roadmap M6.29).
     UNBUILT_PASSWORD_POLICY = "unbuilt-password-policy", Unbuilt, Held(Medium), Configuration, None,
         "The project's password policy is not held on the machine yet";
+    /// A project's workloads and the entries that keep their data, which
+    /// nothing runs yet: the cluster that runs them, and what it is given,
+    /// are roadmap M5.87's part 2 (workloadcore) and the rows after it.
+    UNBUILT_WORKLOADS = "unbuilt-workloads", Unbuilt, Held(Medium), Configuration, None,
+        "The project's workloads and their entries are not run yet";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, Operational, Operation, None,
@@ -711,6 +734,46 @@ pub fn answered_by_the_project<'a>(
         })
         .map(|warning| (warning.id(), warning.subject.clone()))
         .collect()
+}
+
+/// The findings `raised` at the project's own lines that no machine
+/// assembles -- its workloads' and their entries' (roadmap M5.87) -- each
+/// with the reason of the project's acknowledgement that answers it, and
+/// those answered, for [`unanswered_by_the_project`] beside its machines'.
+#[must_use]
+pub fn said_of_the_project(
+    acknowledge: &[crate::schema::acknowledge::Acknowledgement],
+    raised: Vec<Warning>,
+) -> (Vec<Said>, std::collections::BTreeSet<Answered>) {
+    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let mut answered = std::collections::BTreeSet::new();
+    let said = raised
+        .into_iter()
+        .map(|warning| {
+            let named = (warning.entry.kind == Kind::Held)
+                .then(|| {
+                    acknowledge
+                        .iter()
+                        .find(|acknowledged| answers(acknowledged, &warning))
+                })
+                .flatten();
+            // Named, it is raised -- whether or not it answers still -- as a
+            // machine's acknowledgement is ([`said`]).
+            if named.is_some() {
+                answered.insert((warning.id(), warning.subject.clone()));
+            }
+            let lapsed = named
+                .and_then(|acknowledged| acknowledged.lapse(warning.digest().as_deref(), today));
+            Said {
+                because: named
+                    .filter(|_| lapsed.is_none())
+                    .map(|acknowledged| acknowledged.because.value.clone()),
+                lapsed,
+                warning,
+            }
+        })
+        .collect();
+    (said, answered)
 }
 
 /// Each of the project's acknowledgements, in the file at `path`, that no

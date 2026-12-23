@@ -65,6 +65,10 @@ atomos-kiosk-options = { workspace = true }
 # PAP (A-7, Q-547's answer): one definition the configuration reads, the
 # profile writer writes and atomos's own client keeps -- a leaf.
 atomos-network-plan = { workspace = true }
+# An image's reference read by its one reader, which a workload's `image` is
+# held to (roadmap M5.87): pinned by its digest, for every workload whoever
+# declares it.
+atomos-oci = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }

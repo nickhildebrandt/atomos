@@ -1192,6 +1192,108 @@ up for it, a `/dev` of its own, no capability but the one that binds a port
 below 1024 where it answers on one, and the baseline every unit of atomos's
 carries ([the module](../modules/services.md)).
 
+## A workload keeps its data in entries of their own
+
+A project's **workloads** are what it runs in its cluster, each a program
+from an image; what they keep is written apart, each **entry** with its own
+lines: a **database cluster** and its databases, a **key-value store**, a
+**bucket** of object storage, a **volume** of a machine's pool (roadmap
+M5.87, the owner's rule of 2026-12-18: *state written, wiring derived*). A
+workload refers to each by its bare name, and a reference creates nothing:
+a name nobody wrote is refused at its line, and deleting a workload deletes
+no data.
+
+```yaml
+# atomos.project.yaml
+database_clusters:
+  - name: wiki-db
+    machines: [files, intranet]  # an instance on each, in no order
+    memory: 1GiB                 # one instance's: its settings follow
+    databases:
+      - name: wiki
+buckets:
+  - name: wiki-attachments
+workloads:
+  - name: wiki
+    image: registry.example.org/wiki@sha256:3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b
+    replicas: 2
+    memory: 512MiB
+    database: wiki
+    migrations: { command: [/app/bin/migrate] }
+    buckets: [wiki-attachments]
+```
+
+- **One name, one thing.** Databases, key-value stores, buckets and volumes
+  share one namespace, so `wiki` names one of them; each cluster, store,
+  bucket, volume and workload is named once. A bucket's name is its name in
+  the S3 API: three characters at least, none of the affixes S3 keeps. A
+  workload's name is `<name>.<domain>`: no machine's, network's or
+  subdomain's, none of the names the platform's services and the standards
+  hold (`id`, `mail`, `telemetry`, `wpad`, `isatap`, `autodiscover`,
+  `autoconfig`, `mta-sts`, `openpgpkey`), never beginning `atomos-`.
+- **Where data lives is written where it is a choice** (decision 0127):
+  `machines`, a set in no order, on a cluster, a store that does not evict
+  and a volume, wherever several single machines may hold a workload's data;
+  with one, it is that machine, and written it is refused. A machine whose
+  file provides a network holds none: a router never depends on the
+  cluster (F11), so it is never recommended, and named it is refused. A
+  store that
+  evicts keeps nothing and is spread by the scheduler; a bucket lives on
+  atomos's object storage, whose servers place it. A workload's volumes and
+  stores that do not evict stand on one placement -- its state is restored
+  as one snapshot of one pool -- and its database cluster may stand
+  anywhere.
+- **Copies.** `replicas` is a choice, 2 recommended; a workload that mounts
+  a volume runs once, where the volume is, and `replicas` beside a mount is
+  refused. Its `memory`, the memory one copy is granted, is a choice
+  nothing recommends. Its `command` is the program and its arguments where
+  not the image's own, and `own_access: false` says the application keeps
+  no access rules of its own -- no users or roles a restore brings back --
+  where the conservative answer assumes it does.
+- **A database's own lines.** Its `extensions`, each created in it, named as
+  `CREATE EXTENSION` takes them, from the reviewed list (DAS-108); its
+  `connection_limit`, its share of the cluster's connections, a choice where
+  the cluster holds several databases and a consequence where it holds one.
+  A workload's `migrations` say how its schema changes, beside `database`:
+  `{ command: [...] }`, run as the migrator before each new version rolls
+  out, or `{ at_start: true }`, where the application migrates itself.
+- **One entry, one workload** (DDS-006): a database, a store, a bucket and a
+  volume are each one workload's, and a cluster's databases are one
+  workload's or one consistency group's -- workloads joined by `uses` with
+  `restore: together`. An entry no workload refers to is valid: an outside
+  system may be its user, reaching a database from the networks its
+  `reachable_from` names, with `password_authentication: scram-sha-256` where
+  it cannot present a certificate. A workload reaches its database by
+  certificate alone.
+- **The standard is not written.** What keeps data is backed up:
+  `backed_up: false` departs from it, for what is fetched or rebuilt, and
+  `true` is refused. A cluster's PostgreSQL major is no field: atomos
+  releases the newest stable one, and a written `postgresql` is refused at
+  its line (the owner, 2026-12-22, 21:39).
+- **Trust is never written.** A module of atomos declares the plane's own
+  workloads and entries in code, through the one constructor the project's
+  lines take, with its trust a parameter; the plane's and the project's never
+  share an entry.
+
+`atomos validate` prints what follows, each with the line it follows from:
+how many copies run and where, the workload's identity
+(`spiffe://<domain>/workload/<name>`), and for each reference the instance
+and the objects it needs (the database roles, the store's ACL user, the
+bucket's access key), the credential, the network path that opens, what
+appears in the container, what is measured and what is backed up; for each
+entry its placement, protection, observation and upgrade; and the memory each
+machine is asked for, summed. What it raises is a finding of the catalogue,
+held until the project acknowledges it naming its subject and the digest
+of its facts:
+[`local-state`](../warnings/local-state.md),
+[`database-migrates-at-start`](../warnings/database-migrates-at-start.md),
+[`database-password`](../warnings/database-password.md),
+[`not-backed-up`](../warnings/not-backed-up.md) -- and, while nothing runs
+them, [`unbuilt-workloads`](../warnings/unbuilt-workloads.md). An entry's
+size, the study's `size`, is not read yet: the word is the project cache's
+already, of another kind, which the one-kind rule refuses until the
+language decides it ([S-WORD-4](rules.md#words)).
+
 ## DynDNS keeps the domain pointing at the machine
 
 The instance has one `domain`, inside and out; where its public address is
