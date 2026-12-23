@@ -8,9 +8,5 @@ target: vm
 keyboard: gb
 locale: en_GB.UTF-8
 
-# How long the journal keeps what it is told: incidents surface late, and
-# nothing personal is kept longer than needed.
-journal: { keep: 90d }
-
 # Whether a lid, a sleep key or idle time may suspend it.
 sleep: allowed

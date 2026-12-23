@@ -382,10 +382,12 @@ A client's address and the name it asked are personal data where the
 client is a person's device. They are kept for one purpose, network
 security -- which the GDPR names a legitimate interest (Art. 6(1)(f),
 recital 49) -- and only where a feed refused a name: a name answered is not
-logged. They live in the machine's journal, which keeps an entry for
-`journal.keep` days, ninety where nothing is written (the BSI's minimum for
-logging), and nothing across a reboot on a machine with no pool. Nothing
-else collects them.
+logged. They live in the machine's journal, which keeps an entry for the
+security evidence's period of the project's `retention` (decision 0160), and
+nothing across a reboot on a machine with no pool. Nothing else collects them. They are personal detail
+(decision 0160), to be kept for that class's shorter period once they are
+kept apart from the journal (roadmap M7.69); until then they share the
+journal's.
 
 In Germany, a facility that records which device asked for which name is
 one "suitable to monitor the behaviour or performance of employees"

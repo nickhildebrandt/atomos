@@ -209,6 +209,16 @@ networks:
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 
+# How long each class of the project's data is kept (decision 0160): whole
+# days, 1d to 3650d, each a choice written where the project keeps a kind of
+# data of its class. Security evidence -- the journal, incidents, containment,
+# the audit -- in every project; 90d is recommended (the BSI's minimum
+# standard for logging). `personal_detail` (7d recommended) and
+# `anonymous_aggregates` (397d) are written once the project keeps their
+# kinds apart, and refused before: nothing it builds does yet.
+retention:
+  security_evidence: 180d
+
 # Whom the project's desktops ask where they are (decision 0201): the
 # position of the access points around, for an application a person granted
 # its precise position while it asks, and of the public address -- never the

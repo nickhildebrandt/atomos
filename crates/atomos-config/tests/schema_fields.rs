@@ -190,7 +190,6 @@ const REFUSED_WORDS: &[&str] = &[
     "source_address",
     "interval",
     "period",
-    "retention",
     "max_age",
     "max_size",
     "deadline",

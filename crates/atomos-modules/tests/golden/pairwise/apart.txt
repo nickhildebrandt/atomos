@@ -1,15 +1,15 @@
 target=vm pools=two disks
   refused at pools.disks: a pool on a virtual machine asks for more than one disk
-  in target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=two disks journal=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+  in target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=two disks retention=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
 target=installation vault=hypervisor
   refused at vault.unlock: the vault opens by hypervisor, which a target of installation cannot
-  in target=installation networks:uplink=none networks:served=one networks:wifi=joined dyndns=none vault=hypervisor pools=none journal=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+  in target=installation networks:uplink=none networks:served=one networks:wifi=joined dyndns=none vault=hypervisor pools=none retention=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
 networks:uplink=none dns=upstream
   refused at dns.upstream: nothing on this machine reaches the resolver "9.9.9.9": no network of its holds the address, and none is its way out
-  in target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none journal=recommended time=recommended dns=upstream users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+  in target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none retention=recommended time=recommended dns=upstream users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
 networks:uplink=none dns=unchecked
   refused at dns.upstream: nothing on this machine reaches the resolver "9.9.9.9": no network of its holds the address, and none is its way out
-  in target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none journal=recommended time=recommended dns=unchecked users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+  in target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=passphrase pools=none retention=recommended time=recommended dns=unchecked users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
 vault=hypervisor pools=two disks
   refused at pools.disks: a pool on a virtual machine asks for more than one disk
-  in target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=hypervisor pools=two disks journal=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none
+  in target=vm networks:uplink=none networks:served=one networks:wifi=none dyndns=none vault=hypervisor pools=two disks retention=recommended time=recommended dns=default users and ssh=none services=none kiosk=none hardware=none proprietary=recommended wireguard=none firewall=closed identity=recommended packages=none tests=none

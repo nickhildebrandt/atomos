@@ -96,5 +96,4 @@ pools:
 vault:
   unlock: tpm
 target: installation  # installed on the machine's own disks; vm for a virtual machine
-journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
 file_cache: 50%  # of the memory left once what the machine runs has its share

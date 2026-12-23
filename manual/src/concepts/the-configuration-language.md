@@ -90,7 +90,7 @@ leaving it out mean:
 | --- | --- | --- | --- |
 | **Identity** | The name an entry is known and referred to by: a pool's, a test's, a service's `name` | Refused: nothing else names it | Always |
 | **Fact** | A property of the world atomos cannot know: a pool's `disks`, a network's `range` and `vlan`, a bond's `mode`, a machine's `site` | Derived from the project, and said, where it can be; else assumed conservatively, and every warning resting on the assumption says so; else refused | States the fact; refused where it contradicts what atomos derives |
-| **Choice** | What two competent operators who know the same facts would rightly write differently: `target`, `keyboard`, `journal.keep`, the project's `backup.keep` | Refused wherever it applies, every missing one at once, each with the recommended line to copy | Required exactly where it applies, refused where it does not |
+| **Choice** | What two competent operators who know the same facts would rightly write differently: `target`, `keyboard`, the project's `backup.keep` and its `retention` periods | Refused wherever it applies, every missing one at once, each with the recommended line to copy | Required exactly where it applies, refused where it does not |
 | **Standard** | The best answer whatever the purpose, fixed by a norm, an RFC or a measurement: `dnssec`, `isolation`, a pool's `encrypted` | The standard | Only to depart from it: a weakening, which holds the build until it is acknowledged with a reason. The standard itself written is refused, as it states nothing |
 | **Consequence** | What follows from the files: a machine's `file` in the project's entry | Derived, and printed with the line it follows from | Refused: a line already says it |
 | **Opening** | Who reaches what: `reachable_from`, a service's `speaks`, an account's `groups` | Nothing is reached | Opens what it names, and nothing else |
@@ -109,8 +109,8 @@ machine, so it stands outside the classes.
 
 A field that holds others is a *list*, which left out has no entries; a
 *feature*, a block that turns something on and left out is off; or a
-*part*, a block for what every machine has -- the `journal`, the `firewall`
--- which left out holds the standard and what follows from the files. What
+*part*, a block for what every machine has -- the `firewall` -- which
+left out holds the standard and what follows from the files. What
 atomos's own commands write and sign, the administrators and the recovery
 key, is a *record*, never written by hand. A key the language has removed
 is refused at its line, naming the decision that took it and what follows

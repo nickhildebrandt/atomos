@@ -484,7 +484,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ release   2.4.1         from a literal                                                           │
 │ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw                              because its name in the project, line 14            │
+│ host name    gw                              because its name in the project, line 16            │
 │ timezone     UTC                             because its site's `timezone`, line 8 of the        │
 │                                              project file                                        │
 │ resolver     none: it asks nothing beyond    because it is on no network of its own making       │
@@ -503,7 +503,9 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │                                              unprotected: the time service sets the clock from   │
 │                                              servers that prove who they are either way          │
 │ journal      in memory, at most 64 MiB, 90   because no pool is declared, so it is lost at every │
-│              days                            boot; `journal.keep` says 90 days, line 15          │
+│              days                            boot; the journal is security evidence, and the     │
+│                                              project's `retention.security_evidence` says 90     │
+│                                              days, line 13 of its file                           │
 │ proprietary  both vendors' processor         because the project's `proprietary: true`, line 11  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
@@ -539,7 +541,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name     gw01                            because its name in the project, line 45           │
+│ host name     gw01                            because its name in the project, line 47           │
 │ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
 │                                               project file                                       │
 │ resolver      this machine, on the loopback   because it serves private, admin                   │
@@ -550,7 +552,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               dns.quad9.net                   line 62, is one atomos knows, and all prove that   │
 │                                               name                                               │
 │ threats       refused as the feeds list       because this machine resolves upstream, and the    │
-│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 52 of its      │
+│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 54 of its      │
 │               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
 │ api.met.no, deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com,             │
@@ -589,8 +591,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               machine's Secure Boot db key                       │
 │ journal       kept on the pool system, a      because it is the pool that holds the machine's    │
 │               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
-│                                               there, which atomos's standard bounds;             │
-│                                               `journal.keep` says 90 days, line 99               │
+│                                               there, which atomos's standard bounds; the journal │
+│                                               is security evidence, and the project's            │
+│                                               `retention.security_evidence` says 90 days, line   │
+│                                               41 of its file                                     │
 │ proprietary   both vendors' processor         because the project's `proprietary: true`, line 39 │
 │               microcode, loaded early; the    of its file                                        │
 │               general firmware                                                                   │
@@ -692,13 +696,13 @@ fail.
 $ atomos validate examples/office/gw01.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from atomos.project.yaml: machines.name:45          │
-│ identity:named                  level Two    from atomos.project.yaml: machines.name:45          │
-│ identity:hostnamectl            level Three  from atomos.project.yaml: machines.name:45          │
-│ identity:issue                  level Two    from atomos.project.yaml: machines.name:45          │
+│ identity:image_id               level One    from atomos.project.yaml: machines.name:47          │
+│ identity:named                  level Two    from atomos.project.yaml: machines.name:47          │
+│ identity:hostnamectl            level Three  from atomos.project.yaml: machines.name:47          │
+│ identity:issue                  level Two    from atomos.project.yaml: machines.name:47          │
 │ identity:pretty_hostname        level One    from description:12                                 │
-│ system:hostname/file            level One    from atomos.project.yaml: machines.name:45          │
-│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:45          │
+│ system:hostname/file            level One    from atomos.project.yaml: machines.name:47          │
+│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:47          │
 │ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
 ...
 ```
@@ -1153,8 +1157,10 @@ Build examples/office/gw01.atomos.yaml · 53 steps
 │                                              is left to what the machine runs, whose own caches  │
 │                                              a cache that grows into all of it would push out    │
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
-│              days, a tenth of the pool at    dataset of its own there; the 90 days are atomos's  │
-│              most                            own, as `journal.keep` is not written               │
+│              days, a tenth of the pool at    dataset of its own there; the journal is security   │
+│              most                            evidence, and the project's                         │
+│                                              `retention.security_evidence` says 90 days, line 41 │
+│                                              of its file                                         │
 │ proprietary  both vendors' processor         because the project's `proprietary: true`, line 29  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
@@ -3758,7 +3764,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, journal, file_cache, target, updates, acknowledge
+error[schema-mismatch]: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written

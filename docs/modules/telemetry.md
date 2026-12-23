@@ -273,7 +273,8 @@ terminates mutual TLS is roadmap M7.6's.
 
 **A receiver away longer than the journal is kept loses what journald
 removed.** The shipper says how many entries of which file, at error;
-`journal.keep` and journald's size bound decide how long it can wait.
+The security evidence's period of the project's `retention` and journald's
+size bound decide how long it can wait.
 
 **A class's machines ship nothing yet**: their certificates come with the
 per-device certificates.
