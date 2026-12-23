@@ -1,0 +1,478 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The caller's variables of the project's own (`ATOMOS_*`) a run's jobs
+//! are handed: those [`INPUTS`] names, each with why a caller sets it and
+//! what it changes in the run, and no other. Every program the driver
+//! starts -- a job above all -- is started with every other `ATOMOS_*`
+//! variable of the caller's taken out of its environment, but the two of
+//! the driver's own that read them whole
+//! ([`crate::process::Program::with_the_caller_s_variables`]), so that what a gate judges
+//! depends on no switch of the shell it was started from: `ATOMOS_BLESS`,
+//! which makes a test write its golden rather than hold its output to it
+//! (CONTRIBUTING §5d rule 32), and `ATOMOS_COVERAGE_GAPS`, which makes the
+//! coverage stage write the list it judges by, are no input of a job's --
+//! a job that rewrites what it judges passes whatever it found. Writing
+//! them is a person's command of its own: `cargo xtask bless` for a test's
+//! goldens, `cargo xtask ci coverage --write-gaps` for the list of gaps
+//! ([`crate::plan::gaps_written`]), which hands its one job the variable
+//! itself.
+//!
+//! The run's plan says the caller's variables as the jobs take them --
+//! each input set with its value, its effect and why a caller sets it,
+//! each other variable but the driver's own ([`of_the_driver`]) as one no
+//! job is handed ([`Inputs::said`]) -- and the driver's usage lists its own
+//! inputs ([`DRIVER_INPUTS`]) and its jobs' ([`listed`]).
+
+use std::ffi::{OsStr, OsString};
+use std::fmt::Write as _;
+
+/// The beginning of the names of the project's own variables.
+pub const PREFIX: &str = "ATOMOS_";
+
+/// A variable of the caller's a run's jobs are handed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Input {
+    /// Its name.
+    pub name: &'static str,
+    /// Why a caller sets it.
+    pub reason: &'static str,
+    /// What it changes in the run.
+    pub effect: &'static str,
+}
+
+/// Every variable of the caller's a run's jobs are handed, by name.
+pub const INPUTS: &[Input] = &[
+    Input {
+        name: "ATOMOS_ACCEPTANCE_JOBS",
+        reason: "a machine whose memory the acceptance stage cannot weigh by itself",
+        effect: "how many acceptance tests run at once, the memory then not counted",
+    },
+    Input {
+        name: "ATOMOS_ACCEPTANCE_RESERVE",
+        reason: "a machine that runs more than the acceptance tests",
+        effect: "the memory in megabytes the acceptance stage leaves free (default: 4096)",
+    },
+    Input {
+        name: "ATOMOS_AFFECTED_BASE",
+        reason: "a block judged for its own change, from the base its gate names",
+        effect: "the commit the commit and feature tiers compare with, which sets the crates \
+                 they take as affected (default: where the branch parted from develop)",
+    },
+    Input {
+        name: "ATOMOS_DISTRO_IMAGES",
+        reason: "a machine whose /var/tmp has no room for the distributions' images",
+        effect: "where the release tier's installations on other distributions keep their \
+                 images (default: /var/tmp/atomos-distros/images)",
+    },
+    Input {
+        name: "ATOMOS_DISTRO_WORK",
+        reason: "a machine whose /var/tmp has no room for the distributions' machines",
+        effect: "where the release tier's installations on other distributions work (default: \
+                 /var/tmp/atomos-distros/work)",
+    },
+    Input {
+        name: "ATOMOS_FLAKES_BASE",
+        reason: "a hunt for the flaky tests of another range than the last release's",
+        effect: "the commit the flakes stage compares with (default: main)",
+    },
+    Input {
+        name: "ATOMOS_FLAKES_ROUNDS",
+        reason: "a machine given more time, or less, than a release's run",
+        effect: "how many rounds the flakes stage runs (default: 42)",
+    },
+    Input {
+        name: "ATOMOS_FLAKES_ROWS",
+        reason: "a flaky test hunted under the conditions it failed in",
+        effect: "the rows of ci/flakes.py the flakes stage's rounds take, by number (default: \
+                 all six)",
+    },
+    Input {
+        name: "ATOMOS_FUZZ_SECONDS",
+        reason: "a machine given to fuzzing, which no tier runs",
+        effect: "how many seconds the fuzz stage's campaign runs each target (default: 120)",
+    },
+    Input {
+        name: "ATOMOS_MUTATION_AGAIN",
+        reason: "the tests written for the mutants that survived the last run",
+        effect: "the mutation stage tries only what its last run did not catch",
+    },
+    Input {
+        name: "ATOMOS_MUTATION_BASE",
+        reason: "a release other than the last one",
+        effect: "the commit the mutation stage takes the changed files from (default: main)",
+    },
+    Input {
+        name: "ATOMOS_MUTATION_JOBS",
+        reason: "a machine of more cores, or fewer",
+        effect: "how many mutants are built and tested at once (default: 4)",
+    },
+    Input {
+        name: "ATOMOS_MUTATION_MEMORY",
+        reason: "a machine of more memory, or less",
+        effect: "the memory the mutation stage's builds may hold together (default: 24G)",
+    },
+    Input {
+        name: "ATOMOS_MUTATION_SCOPE",
+        reason: "a machine given to mutation testing, which no tier runs",
+        effect: "the files whose mutants are tried: core, or all of them (default: the changed \
+                 files')",
+    },
+    Input {
+        name: "ATOMOS_MUTATION_SHARD",
+        reason: "a run that tries a share of the mutants other than the day's",
+        effect: "which share of the mutants the mutation stage tries (default: the day of the \
+                 week's)",
+    },
+    Input {
+        name: "ATOMOS_MUTATION_SHARDS",
+        reason: "a machine that tries every mutant over several runs",
+        effect: "how many shares the mutants are tried in (default: 1)",
+    },
+    Input {
+        name: "ATOMOS_PACKAGE_WORK",
+        reason: "a machine whose build directory has no room for the package's check",
+        effect: "where the package stage checks the release's Debian package (default: \
+                 target/package-check)",
+    },
+    Input {
+        name: "ATOMOS_PROPTEST_CASES",
+        reason: "a machine given more time, or less, for the property tests",
+        effect: "how many cases each property test tries in a stage of ci/legacy.sh (default: \
+                 256)",
+    },
+    Input {
+        name: "ATOMOS_TEST_PROGRAMS_JOBS",
+        reason: "a machine whose test programs contend with other runs",
+        effect: "how many test programs run at once (default: a quarter of the cores)",
+    },
+    Input {
+        name: "ATOMOS_VARIANT",
+        reason: "a variant that failed, booted again in the tier it failed in",
+        effect: "the one pairwise variant the acceptance tests boot, by name (default: every \
+                 one in the release tier, the day's in another)",
+    },
+];
+
+/// The variables of the project's own the driver reads itself, and no job
+/// is handed: their effect is the plan's, which says the cores it is made
+/// for, and the run's, which keeps its times where they say.
+pub const DRIVER_INPUTS: &[Input] = &[
+    Input {
+        name: "ATOMOS_CI_CORES",
+        reason: "a machine shared with other runs",
+        effect: "the cores the run is planned on, exactly (default: the machine's, at most \
+                 CARGO_BUILD_JOBS)",
+    },
+    Input {
+        name: "ATOMOS_CI_HISTORY",
+        reason: "a test or a machine that keeps its times apart",
+        effect: "where the times are kept, which the jobs' deadlines are drawn from (default: \
+                 $XDG_STATE_HOME/atomos-ci/<machine>)",
+    },
+];
+
+/// The tier a run behaves as, which the driver hands every job.
+pub const TIER: &str = "ATOMOS_CI_TIER";
+/// The tier a run's times are kept under, which the driver hands every job.
+pub const KEPT: &str = "ATOMOS_CI_KEPT";
+/// Whether a skip fails the run, which the driver hands every job.
+pub const STRICT: &str = "ATOMOS_CI_STRICT";
+/// The run's own directory, which the driver hands every job.
+pub const RUN: &str = "ATOMOS_CI_RUN";
+/// The driver's own program, which the driver hands every job.
+pub const DRIVER: &str = "ATOMOS_CI_DRIVER";
+/// The file a legacy stage writes its skips to, which the driver hands it.
+pub const SKIPS: &str = "ATOMOS_CI_SKIPS";
+/// The cores the ledger granted a legacy stage, which the driver hands it.
+pub const JOB_CORES: &str = "ATOMOS_CI_JOB_CORES";
+
+/// The variables of the revision a run builds, which the driver hands every
+/// job of a run as `ci/revision.py` states them (decision 0068).
+pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
+
+/// Every variable of the driver's own, by name: those it reads itself
+/// ([`DRIVER_INPUTS`]), those it hands its jobs itself, the reaper's
+/// ([`crate::process::REAPER`]) and the revision's ([`REVISION`]). A
+/// driver a job started finds them set by the one that started it, so
+/// that a plan does not say them as the caller's.
+pub const OF_THE_DRIVER: [&str; 12] = [
+    "ATOMOS_CI_CORES",
+    "ATOMOS_CI_HISTORY",
+    TIER,
+    KEPT,
+    STRICT,
+    RUN,
+    DRIVER,
+    SKIPS,
+    JOB_CORES,
+    crate::process::REAPER,
+    REVISION[0],
+    REVISION[1],
+];
+
+/// Whether `name` is a variable of the driver's own ([`OF_THE_DRIVER`]).
+#[must_use]
+pub fn of_the_driver(name: &OsStr) -> bool {
+    OF_THE_DRIVER
+        .iter()
+        .any(|variable| OsStr::new(variable) == name)
+}
+
+/// The input named `name`, where it is one.
+#[must_use]
+pub fn input(name: &OsStr) -> Option<&'static Input> {
+    INPUTS.iter().find(|input| OsStr::new(input.name) == name)
+}
+
+/// Whether a variable of the caller's named `name` is taken out of a job's
+/// environment: a variable of the project's own that is no input.
+#[must_use]
+pub fn withheld(name: &OsStr) -> bool {
+    name.as_encoded_bytes().starts_with(PREFIX.as_bytes()) && input(name).is_none()
+}
+
+/// The caller's variables of the project's own, as a run's jobs take them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Inputs {
+    /// Each input the caller set, and its value, in the order of [`INPUTS`].
+    pub taken: Vec<(&'static Input, String)>,
+    /// Each other variable of the project's own the caller set, which no
+    /// job is handed, by name -- but the driver's own ([`of_the_driver`]).
+    pub withheld: Vec<String>,
+}
+
+impl Inputs {
+    /// The caller's variables `variables` sorted out: each of the project's
+    /// own an input or withheld.
+    #[must_use]
+    pub fn of(variables: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
+        let mut sorted = Self::default();
+        for (name, value) in variables {
+            if let Some(input) = input(&name) {
+                sorted
+                    .taken
+                    .push((input, value.to_string_lossy().into_owned()));
+            } else if withheld(&name) && !of_the_driver(&name) {
+                sorted.withheld.push(name.to_string_lossy().into_owned());
+            }
+        }
+        sorted
+            .taken
+            .sort_by_key(|(input, _)| INPUTS.iter().position(|each| each == *input));
+        sorted.withheld.sort();
+        sorted
+    }
+
+    /// The driver's own environment's.
+    #[must_use]
+    pub fn from_environment() -> Self {
+        Self::of(std::env::vars_os())
+    }
+
+    /// The lines the plan says them in: nothing where the caller set none.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let mut said = String::new();
+        if self.taken.is_empty() && self.withheld.is_empty() {
+            return said;
+        }
+        let _ = writeln!(said, "\nthe caller's variables, as the jobs take them:");
+        for (input, value) in &self.taken {
+            let _ = writeln!(said, "  {}={value}  {}", input.name, input.effect);
+            let _ = writeln!(said, "      set for {}", input.reason);
+        }
+        for name in &self.withheld {
+            let _ = writeln!(said, "  {name}  {}", why_withheld(name));
+        }
+        said
+    }
+}
+
+/// Why a job is not handed the variable `name`, as the plan says it.
+fn why_withheld(name: &str) -> &'static str {
+    match name {
+        "ATOMOS_BLESS" => {
+            "handed to no job: a test it reaches would write its golden and pass \
+             (cargo xtask bless writes them)"
+        }
+        "ATOMOS_COVERAGE_GAPS" => {
+            "handed to no job: the coverage stage would write the list it judges by and pass \
+             (cargo xtask ci coverage --write-gaps writes it)"
+        }
+        _ => "handed to no job: no input of a run's",
+    }
+}
+
+/// The driver's own inputs and its jobs' as its usage lists them: a name
+/// and its effect a line, why a caller sets it the next.
+#[must_use]
+pub fn listed() -> String {
+    let mut listed = String::new();
+    for input in DRIVER_INPUTS.iter().chain(INPUTS) {
+        let _ = writeln!(listed, "{}: {}", input.name, input.effect);
+        let _ = writeln!(listed, "  set for {}", input.reason);
+    }
+    listed
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::{OsStr, OsString};
+
+    use super::{DRIVER_INPUTS, INPUTS, Inputs, PREFIX, input, listed, of_the_driver, withheld};
+
+    fn variables(pairs: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
+        pairs
+            .iter()
+            .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+            .collect()
+    }
+
+    /// Verifies: REQ-CI-601. Technique: invariant over the whole list.
+    /// Oracle: specification (an input is an `ATOMOS_*` name with a reason
+    /// and an effect, named once, the list in one order the plan keeps).
+    #[test]
+    fn every_input_is_a_variable_of_the_project_s_own_named_once_in_order() {
+        for input in INPUTS.iter().chain(DRIVER_INPUTS) {
+            assert!(input.name.starts_with(PREFIX), "{}", input.name);
+            assert!(!input.reason.is_empty() && !input.effect.is_empty());
+        }
+        let names: Vec<&str> = INPUTS.iter().map(|input| input.name).collect();
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(names, sorted);
+    }
+
+    /// Verifies: REQ-CI-601. Technique: partition (an input, a writer's
+    /// mode, another variable of the project's own, a variable of anyone
+    /// else's). Oracle: specification ([`INPUTS`]).
+    #[test]
+    fn a_variable_of_the_project_s_own_is_handed_on_only_where_it_is_an_input() {
+        assert!(!withheld(OsStr::new("ATOMOS_AFFECTED_BASE")));
+        assert!(!withheld(OsStr::new("ATOMOS_PROPTEST_CASES")));
+        assert!(withheld(OsStr::new("ATOMOS_BLESS")));
+        assert!(withheld(OsStr::new("ATOMOS_COVERAGE_GAPS")));
+        assert!(withheld(OsStr::new("ATOMOS_CACHE_SIZE")));
+        assert!(!withheld(OsStr::new("PATH")));
+        assert!(!withheld(OsStr::new("CARGO_BUILD_JOBS")));
+        assert_eq!(
+            input(OsStr::new("ATOMOS_FUZZ_SECONDS")).map(|input| input.name),
+            Some("ATOMOS_FUZZ_SECONDS")
+        );
+        assert_eq!(input(OsStr::new("ATOMOS_BLESS")), None);
+    }
+
+    /// Verifies: REQ-CI-601. Technique: partition (each kind of variable
+    /// the caller sets, the writer's mode's empty value among them).
+    /// Oracle: specification (§6a: a variable no job is handed is said).
+    #[test]
+    fn the_plan_says_each_input_set_by_its_effect_and_each_other_as_handed_to_none() {
+        let sorted = Inputs::of(variables(&[
+            ("PATH", "/usr/bin"),
+            ("ATOMOS_CACHE_SIZE", "80GB"),
+            ("ATOMOS_PROPTEST_CASES", "16"),
+            ("ATOMOS_COVERAGE_GAPS", "write"),
+            ("ATOMOS_BLESS", ""),
+            ("ATOMOS_AFFECTED_BASE", "develop"),
+        ]));
+        assert_eq!(
+            sorted.said(),
+            "\nthe caller's variables, as the jobs take them:\n\
+             \x20 ATOMOS_AFFECTED_BASE=develop  the commit the commit and feature tiers compare \
+             with, which sets the crates they take as affected (default: where the branch parted \
+             from develop)\n\
+             \x20     set for a block judged for its own change, from the base its gate names\n\
+             \x20 ATOMOS_PROPTEST_CASES=16  how many cases each property test tries in a stage \
+             of ci/legacy.sh (default: 256)\n\
+             \x20     set for a machine given more time, or less, for the property tests\n\
+             \x20 ATOMOS_BLESS  handed to no job: a test it reaches would write its golden and \
+             pass (cargo xtask bless writes them)\n\
+             \x20 ATOMOS_CACHE_SIZE  handed to no job: no input of a run's\n\
+             \x20 ATOMOS_COVERAGE_GAPS  handed to no job: the coverage stage would write the \
+             list it judges by and pass (cargo xtask ci coverage --write-gaps writes it)\n"
+        );
+    }
+
+    /// Verifies: REQ-CI-601. Technique: boundary (no variable of the
+    /// project's own). Oracle: specification (the plan says nothing then).
+    #[test]
+    fn a_caller_who_set_none_of_the_project_s_variables_is_said_nothing_of() {
+        let sorted = Inputs::of(variables(&[("PATH", "/usr/bin"), ("HOME", "/home/a")]));
+        assert_eq!(sorted, Inputs::default());
+        assert_eq!(sorted.said(), "");
+    }
+
+    /// Verifies: REQ-CI-601. Technique: partition (the variables the
+    /// driver reads or hands its jobs itself, which a driver started inside
+    /// a job finds set by the one that started it). Oracle: specification
+    /// ([`of_the_driver`]).
+    #[test]
+    fn the_driver_s_own_variables_are_no_caller_s_the_plan_says() {
+        let sorted = Inputs::of(variables(&[
+            ("ATOMOS_CI_TIER", "feature"),
+            ("ATOMOS_CI_CORES", "8"),
+            ("ATOMOS_CI_HISTORY", "/var/tmp/history"),
+            ("ATOMOS_COMMIT", "0123abc"),
+            ("ATOMOS_COMMIT_DATE", "2026-12-23"),
+        ]));
+        assert_eq!(sorted, Inputs::default());
+        assert!(of_the_driver(OsStr::new("ATOMOS_CI_RUN")));
+        assert!(of_the_driver(OsStr::new("ATOMOS_CI_REAPER")));
+        assert!(of_the_driver(OsStr::new("ATOMOS_COMMIT")));
+        for input in DRIVER_INPUTS {
+            assert!(of_the_driver(OsStr::new(input.name)), "{}", input.name);
+        }
+        for input in INPUTS {
+            assert!(!of_the_driver(OsStr::new(input.name)), "{}", input.name);
+        }
+    }
+
+    /// Verifies: REQ-CI-601. Technique: partition (a name of the driver's
+    /// prefix that is none of its own, a near miss of one). Oracle:
+    /// specification (§6a: a variable no job is handed is said).
+    #[test]
+    fn a_variable_that_only_looks_like_the_driver_s_is_said_as_handed_to_no_job() {
+        let sorted = Inputs::of(variables(&[
+            ("ATOMOS_CI_HISTROY", "/x"),
+            ("ATOMOS_CI_UNWAITED", "1"),
+            ("ATOMOS_COMMITTED", "0123abc"),
+        ]));
+        assert_eq!(
+            sorted.withheld,
+            [
+                "ATOMOS_CI_HISTROY",
+                "ATOMOS_CI_UNWAITED",
+                "ATOMOS_COMMITTED"
+            ]
+        );
+        assert!(
+            sorted
+                .said()
+                .contains("  ATOMOS_CI_HISTROY  handed to no job: no input of a run's\n"),
+            "{}",
+            sorted.said()
+        );
+    }
+
+    /// Verifies: REQ-CI-601. Technique: invariant (each input two lines,
+    /// its effect and its reason). Oracle: specification ([`INPUTS`],
+    /// [`DRIVER_INPUTS`]).
+    #[test]
+    fn the_usage_lists_the_driver_s_inputs_and_every_job_s_by_effect_and_reason() {
+        let listed = listed();
+        assert_eq!(
+            listed.lines().count(),
+            2 * (DRIVER_INPUTS.len() + INPUTS.len())
+        );
+        assert!(listed.starts_with(
+            "ATOMOS_CI_CORES: the cores the run is planned on, exactly (default: the machine's, \
+             at most CARGO_BUILD_JOBS)\n  set for a machine shared with other runs\n"
+        ));
+        assert!(listed.contains(
+            "\nATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once, the memory then \
+             not counted\n  set for a machine whose memory the acceptance stage cannot weigh by \
+             itself\n"
+        ));
+    }
+}

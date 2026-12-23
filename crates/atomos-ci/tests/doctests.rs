@@ -69,6 +69,7 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
             memory: 32 * GIB,
             key: "builder".to_owned(),
         },
+        atomos_ci::inputs::Inputs::default(),
     );
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
     let directory = root.join(run);
