@@ -15,7 +15,11 @@
 //! shell counts down to it by itself: the service is woken by nothing
 //! while it runs. A paused timer's says what remains. A timer without a
 //! name is titled by its whole duration, as its row shows it; an alarm
-//! without one by "Alarm", as its notification is.
+//! without one by "Alarm", as its notification is. Each item carries the
+//! label colour the person gave its timer or alarm, where they gave one
+//! (decision 0267), so that the shell marks it as the Clocks' row is
+//! marked; its title -- the bar's tooltip, its menu's heading and its
+//! accessible name -- stays what says which it is.
 //!
 //! The buttons are the service's own actions, each taking the timer's or
 //! the alarm's identifier: a timer is paused, started again or reset
@@ -68,6 +72,7 @@ pub fn items(schedule: &Schedule) -> Vec<Item> {
                 alarm.name.clone()
             },
             icon: Some(ALARM_ICON.to_owned()),
+            colour: alarm.colour,
             urgent: true,
             buttons: vec![
                 button(STOP, engine::STOP_ACTION, &alarm.id),
@@ -91,6 +96,7 @@ pub fn items(schedule: &Schedule) -> Vec<Item> {
             },
             icon: Some(ALARM_ICON.to_owned()),
             time: Some(Time::At(at.as_second())),
+            colour: alarm.colour,
             ..Item::default()
         });
     ringing
@@ -122,6 +128,7 @@ fn timer_item(timer: &Timer) -> Option<Item> {
         },
         icon: Some(TIMER_ICON.to_owned()),
         time: Some(time),
+        colour: timer.colour,
         buttons: vec![
             button(first, primary, &timer.id),
             button(RESET, RESET_ACTION, &timer.id),
@@ -156,6 +163,7 @@ mod tests {
     use atomos_clocks_model::alarm::{Alarm, State};
     use atomos_clocks_model::schedule::Schedule;
     use atomos_clocks_model::timer::{Progress, Timer};
+    use atomos_label_colour::Colour;
     use atomos_shell_model::provided::{ITEMS, Time};
 
     use super::{PAUSE_ACTION, RESET_ACTION, START_ACTION, items};
@@ -222,6 +230,54 @@ mod tests {
         assert_eq!(listed[0].title, "5:00", "an unnamed timer is its duration");
         assert_eq!(listed[0].buttons[0].action.name, START_ACTION);
         assert_eq!(listed[0].buttons[0].label, "Start");
+    }
+
+    #[test]
+    fn a_timer_s_item_carries_its_colour_and_one_without_a_colour_none() {
+        let mut coloured = timer(
+            "a",
+            "Tea",
+            Progress::Paused {
+                remaining: Duration::from_secs(42),
+            },
+        );
+        coloured.colour = Some(Colour::Teal);
+        let plain = timer(
+            "b",
+            "Bread",
+            Progress::Running {
+                deadline: Duration::new(90, 5),
+            },
+        );
+        let listed = items(&Schedule::new(Vec::new(), vec![coloured, plain]));
+        let colours: Vec<(&str, Option<Colour>)> = listed
+            .iter()
+            .map(|item| (item.title.as_str(), item.colour))
+            .collect();
+        assert_eq!(colours, [("Tea", Some(Colour::Teal)), ("Bread", None)]);
+    }
+
+    #[test]
+    fn a_ringing_and_the_next_alarm_carry_their_alarm_s_colour() {
+        let at = Timestamp::from_second(1_798_794_000).unwrap_or(Timestamp::UNIX_EPOCH);
+        let mut ringing = Alarm::new("r".to_owned(), 6, 0);
+        ringing.colour = Some(Colour::Red);
+        ringing.restore(Some(at), State::Ringing);
+        let mut next = Alarm::new("n".to_owned(), 9, 0);
+        next.colour = Some(Colour::Purple);
+        next.restore(Some(at), State::Ready);
+        let listed = items(&Schedule::new(vec![ringing, next], Vec::new()));
+        let colours: Vec<(&str, Option<Colour>)> = listed
+            .iter()
+            .map(|item| (item.id.as_str(), item.colour))
+            .collect();
+        assert_eq!(
+            colours,
+            [
+                ("alarm-r", Some(Colour::Red)),
+                ("next-alarm-n", Some(Colour::Purple))
+            ]
+        );
     }
 
     #[test]

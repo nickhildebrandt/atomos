@@ -19,7 +19,7 @@
 use std::cmp::Ordering;
 use std::time::Duration;
 
-use crate::colour::Colour;
+use atomos_label_colour::Colour;
 
 /// The longest timer, in seconds: 99:59:59, the setup's largest.
 pub const MAXIMUM: u32 = 359_999;
