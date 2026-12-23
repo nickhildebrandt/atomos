@@ -532,11 +532,11 @@ workspace	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace	version-compare 0.2.2	-
 workspace	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 workspace	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
-workspace	wayland-backend 0.3.17	-
+workspace	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
 workspace	wayland-client 0.31.15	-
 workspace	wayland-scanner 0.31.11	-
 workspace	wayland-server 0.31.14	-
-workspace	wayland-sys 0.31.11	-
+workspace	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
 workspace	web_atoms 0.2.6	-
 workspace	winnow 1.0.5	-
 workspace	winnow 1.0.5	alloc,ascii,binary,default,parser,std
@@ -1030,7 +1030,7 @@ workspace-tests	simd-adler32 0.3.10	const-generics,default,std
 workspace-tests	siphasher 1.0.5	default,std
 workspace-tests	skrifa 0.50.0	agl,std,type1
 workspace-tests	slab 0.4.12	std
-workspace-tests	smallvec 1.16.7	-
+workspace-tests	smallvec 1.16.7	const_generics,const_new,union
 workspace-tests	smallvec 1.16.7	const_generics,const_new,union,write
 workspace-tests	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
@@ -1086,11 +1086,11 @@ workspace-tests	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace-tests	version-compare 0.2.2	-
 workspace-tests	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 workspace-tests	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
-workspace-tests	wayland-backend 0.3.17	-
+workspace-tests	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
 workspace-tests	wayland-client 0.31.15	-
 workspace-tests	wayland-scanner 0.31.11	-
 workspace-tests	wayland-server 0.31.14	-
-workspace-tests	wayland-sys 0.31.11	-
+workspace-tests	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
 workspace-tests	web_atoms 0.2.6	-
 workspace-tests	winnow 1.0.5	-
 workspace-tests	winnow 1.0.5	alloc,ascii,binary,default,parser,std
@@ -1207,12 +1207,14 @@ atomos-cli	atomos-varlink 0.1.0	-
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
 atomos-cli	atomos-wake 0.1.0	-
+atomos-cli	atomos-wayland 0.1.0	-
+atomos-cli	atomos-wayland-protocols 0.1.0	server
 atomos-cli	atomos-xml 0.1.0	-
 atomos-cli	atomos-yaml 0.1.0	-
 atomos-cli	aya 0.16.0	-
 atomos-cli	aya-obj 0.6.0	-
 atomos-cli	base64 0.23.1	alloc,std
-atomos-cli	bitflags 2.13.2	-
+atomos-cli	bitflags 2.13.2	std
 atomos-cli	bytes 1.12.1	default,std
 atomos-cli	cc 1.4.7	parallel
 atomos-cli	cfg-if 1.0.5	-
@@ -1223,6 +1225,7 @@ atomos-cli	clap_derive 4.6.7	default
 atomos-cli	clap_lex 1.1.1	-
 atomos-cli	clap_mangen 0.3.4	default
 atomos-cli	crc32fast 1.5.2	std
+atomos-cli	downcast-rs 1.2.1	default,std
 atomos-cli	equivalent 1.0.3	-
 atomos-cli	find-msvc-tools 0.1.13	-
 atomos-cli	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
@@ -1242,6 +1245,7 @@ atomos-cli	libc 0.2.192	default,std
 atomos-cli	liblzma 0.4.8	bindgen,default
 atomos-cli	liblzma-sys 0.4.9	bindgen
 atomos-cli	libz-sys 1.1.33	-
+atomos-cli	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 atomos-cli	log 0.4.34	alloc,std
 atomos-cli	memchr 2.8.3	alloc,default,std
 atomos-cli	netlink-packet-core 0.9.0	-
@@ -1255,6 +1259,7 @@ atomos-cli	proc-macro2 1.0.107	default,proc-macro
 atomos-cli	quick-xml 0.41.0	default
 atomos-cli	quote 1.0.47	default,proc-macro
 atomos-cli	roff 1.1.1	-
+atomos-cli	rustix 1.1.7	alloc,default,event,fs,net,process,std
 atomos-cli	scopeguard 1.2.0	-
 atomos-cli	serde 1.0.228	default,derive,serde_derive,std
 atomos-cli	serde_core 1.0.228	result,std
@@ -1262,6 +1267,7 @@ atomos-cli	serde_derive 1.0.228	default
 atomos-cli	serde_json 1.0.157	default,float_roundtrip,std
 atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
+atomos-cli	smallvec 1.16.1	const_generics,const_new,union
 atomos-cli	strsim 0.11.1	-
 atomos-cli	syn 2.0.119	clone-impls,default,derive,full,parsing,printing,proc-macro
 atomos-cli	syn 3.0.10	clone-impls,default,derive,full,parsing,printing,proc-macro
@@ -1278,6 +1284,10 @@ atomos-cli	ureq 3.4.2	-
 atomos-cli	ureq-proto 0.6.4	client
 atomos-cli	utf8-zero 0.8.1	default,std
 atomos-cli	vcpkg 0.2.15	-
+atomos-cli	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
+atomos-cli	wayland-scanner 0.31.11	-
+atomos-cli	wayland-server 0.31.14	-
+atomos-cli	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
 atomos-cli	zerocopy 0.8.66	derive,zerocopy-derive
 atomos-cli	zerocopy-derive 0.8.66	-
 atomos-cli	zeroize 1.9.2	alloc,default
@@ -1397,6 +1407,8 @@ atomos-manual-build	atomos-varlink 0.1.0	-
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
 atomos-manual-build	atomos-wake 0.1.0	-
+atomos-manual-build	atomos-wayland 0.1.0	-
+atomos-manual-build	atomos-wayland-protocols 0.1.0	server
 atomos-manual-build	atomos-wayland-scanner 0.1.0	-
 atomos-manual-build	atomos-xml 0.1.0	-
 atomos-manual-build	atomos-yaml 0.1.0	-
@@ -1429,6 +1441,7 @@ atomos-manual-build	derive_builder 0.20.2	default,std
 atomos-manual-build	derive_builder_core 0.20.2	lib_has_std
 atomos-manual-build	derive_builder_macro 0.20.2	lib_has_std
 atomos-manual-build	digest 0.11.3	alloc,block-api,default,oid
+atomos-manual-build	downcast-rs 1.2.1	default,std
 atomos-manual-build	ego-tree 0.11.1	-
 atomos-manual-build	elasticlunr-rs 3.1.0	-
 atomos-manual-build	equivalent 1.0.3	-
@@ -1461,7 +1474,7 @@ atomos-manual-build	libc 0.2.192	default,std
 atomos-manual-build	liblzma 0.4.8	bindgen,default
 atomos-manual-build	liblzma-sys 0.4.9	bindgen
 atomos-manual-build	libz-sys 1.1.33	-
-atomos-manual-build	linux-raw-sys 0.12.1	auxvec,elf,errno,general,ioctl,no_std
+atomos-manual-build	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 atomos-manual-build	lock_api 0.4.14	atomic_usize,default
 atomos-manual-build	log 0.4.34	alloc,std
 atomos-manual-build	markup5ever 0.39.0	-
@@ -1515,7 +1528,7 @@ atomos-manual-build	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa
 atomos-manual-build	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
 atomos-manual-build	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 atomos-manual-build	roff 1.1.1	-
-atomos-manual-build	rustix 1.1.7	alloc,default,fs,std
+atomos-manual-build	rustix 1.1.7	alloc,default,event,fs,net,process,std
 atomos-manual-build	scopeguard 1.2.0	-
 atomos-manual-build	serde 1.0.228	default,derive,serde_derive,std
 atomos-manual-build	serde_core 1.0.228	alloc,result,std
@@ -1527,7 +1540,7 @@ atomos-manual-build	sharded-slab 0.1.7	-
 atomos-manual-build	shlex 2.0.1	default,std
 atomos-manual-build	simd-adler32 0.3.10	const-generics,default,std
 atomos-manual-build	siphasher 1.0.5	default,std
-atomos-manual-build	smallvec 1.16.7	-
+atomos-manual-build	smallvec 1.16.7	const_generics,const_new,union
 atomos-manual-build	stacker 0.1.25	-
 atomos-manual-build	string_cache 0.9.0	-
 atomos-manual-build	string_cache_codegen 0.6.1	-
@@ -1559,6 +1572,10 @@ atomos-manual-build	ureq 3.4.2	-
 atomos-manual-build	ureq-proto 0.6.4	client
 atomos-manual-build	utf8-zero 0.8.1	default,std
 atomos-manual-build	vcpkg 0.2.15	-
+atomos-manual-build	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
+atomos-manual-build	wayland-scanner 0.31.11	-
+atomos-manual-build	wayland-server 0.31.14	-
+atomos-manual-build	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
 atomos-manual-build	web_atoms 0.2.6	-
 atomos-manual-build	winnow 1.0.5	-
 atomos-manual-build	zerocopy 0.8.66	derive,zerocopy-derive

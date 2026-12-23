@@ -191,6 +191,11 @@ atomos-vault = { workspace = true }
 # where its socket is, which the desktop's units name -- one place, as the
 # ingress module's are with its loader.
 atomos-wake = { workspace = true }
+# The compositor's bounds on what its clients have it hold
+# (`atomos_wayland::quota`): the desktop's unit lets it open every
+# descriptor they allow and its own besides, derived from them in one
+# place rather than written as a number of its own.
+atomos-wayland = { workspace = true }
 # Where a value of the configuration was written, which a step's refusal
 # names (decision 0126).
 atomos-yaml = { workspace = true }
