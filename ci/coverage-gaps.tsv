@@ -48,7 +48,7 @@ crates/atomos-engine/src/openpgp/signature.rs	1
 crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	172
+crates/atomos-engine/src/sandbox/mod.rs	169
 crates/atomos-engine/src/secure_boot.rs	21
 crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	11
