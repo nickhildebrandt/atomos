@@ -1079,6 +1079,7 @@ at the rates that measurement assumes.
 | crates/atomos-journal/src/file.rs | critical | [0095](../decisions/0095-journal-verification-in-rust.md); [0093](../decisions/0093-journal-verification-off-the-machine.md) | reads journal files from a machine with the checks systemd's reader makes before trusting a byte, beneath the sealed journal's verification; a misread verifies bytes other than the ones on disk |
 | crates/atomos-journal/src/lib.rs | major | [0200](../decisions/0200-the-ci-in-rust.md) | a line's priority as sd-daemon names it |
 | crates/atomos-journal/src/notify.rs | major | CONTRIBUTING §12d | tells systemd a service is ready or stopping; a fault delays its dependants, visibly |
+| crates/atomos-journal/src/reader/ | critical | [0095](../decisions/0095-journal-verification-in-rust.md); [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md) | a journal file read where it lies, each object held to the format at its offset; a misread lets the retention delete a record not yet due or keep a forged one |
 | crates/atomos-jsonpath/ | major | [0288](../decisions/0288-atomos-jsonpath.md) | JSONPath over a JSON value within a bounded amount of work; a fault selects wrong nodes, visibly |
 | crates/atomos-kernel-modules/ | major | CONTRIBUTING §12 | the kernel's modules as depmod describes them; a fault fails the build, visibly |
 | crates/atomos-keyring/ | major | Q-115; [0031](../decisions/0031-the-vault-opened-at-boot.md); [0033](../decisions/0033-the-runtime-vault.md) | the one process holding a running machine's vault open |
@@ -1659,6 +1660,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/served.rs | minor | Q-113 | a directory served to a machine |
 | crates/atomos-testkit/src/shallow.rs | minor | CONTRIBUTING §5d | a short directory of a test's own |
 | crates/atomos-testkit/src/sockets.rs | minor | CONTRIBUTING §7 | the sockets bound in the namespace |
+| crates/atomos-testkit/src/stepped.rs | major | [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md); CONTRIBUTING §7 | journal files of two boots as the time service records their clocks, for the retention's tests; a fault fails those tests, visibly |
 | crates/atomos-testkit/src/systemd.rs | minor | CONTRIBUTING §7 | systemd-analyze verify of atomos's units |
 | crates/atomos-testkit/src/timed.rs | minor | CONTRIBUTING §7 | a bound on boot time and its report |
 | crates/atomos-testkit/src/timeout.rs | minor | CONTRIBUTING §5d | a test's timeouts by category |
@@ -1727,6 +1729,8 @@ at the rates that measurement assumes.
 | crates/atomos-time/src/lookup.rs | major | [0207](../decisions/0207-the-time-service.md) | a time server's addresses asked of the resolver; a wrong address fails the key exchange, visibly |
 | crates/atomos-time/src/main.rs | major | [0207](../decisions/0207-the-time-service.md) | the program's entry, its role by its first argument |
 | crates/atomos-time/src/program.rs | major | [0207](../decisions/0207-the-time-service.md) | the service's roles, their journal lines and exit codes; a fault is visible |
+| crates/atomos-time/src/record.rs | critical | [0207](../decisions/0207-the-time-service.md); [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md) | the steerer's journal lines of each step and state of the clock, which the retention reads back; a wrong line dates a boot's records wrongly, and the retention deletes them early |
+| crates/atomos-time/src/retention.rs | critical | [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md); M7.56 | the journal kept for `journal.keep` days by the clock as the time service set it; a fault deletes records not yet due, among them the evidence of an attack |
 | crates/atomos-time/src/saved.rs | critical | [0207](../decisions/0207-the-time-service.md); M5.158 | the last authenticated time, applied at start forward only and within the image's dates; a fault moves the clock outside them |
 | crates/atomos-time/src/serve.rs | critical | [0207](../decisions/0207-the-time-service.md); M5.155 | the network's NTS and NTP server, answering only while its own clock is known to be set; a fault serves a wrong time as authenticated to every machine behind the router |
 | crates/atomos-time/src/steered.rs | major | [0207](../decisions/0207-the-time-service.md) | the synchronising process's side of the steerer's socket; a fault is a step refused by the steerer |

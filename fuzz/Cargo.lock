@@ -1700,6 +1700,7 @@ dependencies = [
  "atomos-time-record",
  "atomos-version",
  "atomos-yaml",
+ "hex",
  "jiff",
  "serde",
  "thiserror",
