@@ -1153,6 +1153,7 @@ dependencies = [
 name = "atomos-power"
 version = "0.1.0"
 dependencies = [
+ "atomos-dbus",
  "atomos-error",
  "atomos-journal",
  "atomos-peer",

@@ -3,7 +3,8 @@
 //! atomos's power service (decision 0202, Q-631): the power profiles a
 //! person chooses in the quick settings -- `power-saver`, `balanced`,
 //! `performance` -- written to what the machine's hardware has, a low
-//! battery's hold of `power-saver`, and the interface `org.atomos.Power`
+//! battery's hold of `power-saver`, the machine powered off at an empty
+//! battery (roadmap M22.73), and the interface `org.atomos.Power`
 //! the shell, Settings and programs ask over. The program is
 //! `src/main.rs`; this library is what its tests and the fuzz targets
 //! `read_power_supply` and `read_power_call` link.
@@ -14,6 +15,9 @@
 //! - [`supply`]: the power supplies, read, and taken together;
 //! - [`policy`]: which profile is in force -- choices, holds and the low
 //!   battery -- decided, nothing done;
+//! - [`critical`]: the empty battery's power-off -- held a moment, then
+//!   done -- decided, nothing done;
+//! - [`poweroff`]: the machine powered off, by systemd's manager;
 //! - [`seat`]: who may change it;
 //! - [`interface`]: the calls of `org.atomos.Power`, read, and the state
 //!   it carries;
@@ -28,9 +32,11 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod critical;
 pub mod interface;
 pub mod machine;
 pub mod policy;
+pub mod poweroff;
 pub mod profile;
 pub mod program;
 pub mod row;
