@@ -3337,7 +3337,11 @@ Two rules govern them, and the second is the one that gets forgotten:
   and by no fewer -- the entry is lowered with them, and never raised but by
   the owner's grant, a column `granted: <YYYY-MM-DD>` new beside the figure,
   which the contract stage's `check_machine_figures` holds against the
-  affected stage's base (roadmap M0.124) -- but where it says
+  affected stage's base (roadmap M0.124), each test named by the path
+  cargo's harness lists it under, `<crate>/<target>::<module>::<test>` for
+  one in `tests/<target>/<module>.rs`, which the contract stage's
+  `check_machine_tests` finds in the target's sources before any machine
+  starts -- but where it says
   `varies:` and why, a file its machines reach by their timing, where the
   `coverage` stage boots those tests with the
   release's programs built for measuring -- what `atomos-init` and every

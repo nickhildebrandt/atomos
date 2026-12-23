@@ -517,6 +517,9 @@ BREAKERS=(
     "check_machine_figures|breaker_machine_figures_grant_no_day|-|names no day of the calendar"
     "check_machine_figures|breaker_machine_figures_no_base|ATOMOS_AFFECTED_BASE=nowhere|the base nowhere is no commit"
     "check_machine_figures|breaker_machine_figures_moved|-|ci/coverage-machines.tsv is not there"
+    "check_machine_tests|breaker_machine_tests_module_lost|-|names atomos-a/qemu::t, which is no test in crates/atomos-a/tests/qemu.rs"
+    "check_machine_tests|breaker_machine_tests_unshaped|-|names a/qemu::t, where it names <crate>/<qemu target>::<module>::<test>"
+    "check_machine_tests|breaker_machine_tests_moved|-|ci/coverage-machines.tsv is not there"
     "check_manual|breaker_manual_moved|-|manual/book.toml is not there"
     "check_one_colour_policy|breaker_colour_by_default|-|clap has its color feature in a program a release ships"
     "check_one_colour_policy|breaker_colour_renamed|-|clap has its color feature in a program a release ships"
@@ -6471,6 +6474,68 @@ breaker_machine_figures_moved() {
     check_machine_figures
 }
 
+# Every test ci/coverage-machines.tsv names is one of its target's, by the
+# path cargo's test harness lists it under: `<crate>/<target>::<test>` for a
+# test of the target's own file, `<crate>/<target>::<module>::<test>` for one
+# in a module of it, `tests/<target>/<module>.rs`. The coverage stage asks a
+# target's program which of its tests run only once it is built and the
+# machines of the targets before it have run -- half an hour into the release
+# tier; a name that lost its module when its test moved into one is found
+# here, from the sources, before any machine starts.
+check_machine_tests() {
+    ask_breakers check_machine_tests || return
+    local machines="$REPO_ROOT/ci/coverage-machines.tsv"
+    [ -f "$machines" ] || { missing ci/coverage-machines.tsv "the machines' tests' check"; return; }
+    local line number=0 test path name source named=0 found=0
+    local -a columns
+    while IFS= read -r line || [ -n "$line" ]; do
+        number=$((number + 1))
+        [[ -z "$line" || "$line" == '#'* ]] && continue
+        IFS=$'\t' read -r -a columns <<<"$line"
+        for test in ${columns[1]:-}; do
+            named=$((named + 1))
+            if ! [[ "$test" =~ ^(atomos-[a-z0-9-]+)/(qemu[a-z0-9_]*)::([a-z0-9_:]+)$ ]]; then
+                fail "ci/coverage-machines.tsv line $number names $test, where it names <crate>/<qemu target>::<module>::<test> (§7)"
+                continue
+            fi
+            source="crates/${BASH_REMATCH[1]}/tests/${BASH_REMATCH[2]}"
+            path="${BASH_REMATCH[3]}"
+            name="${path##*::}"
+            if [ "$path" = "$name" ]; then
+                source+=".rs"
+            else
+                path="${path%::*}"
+                source+="/${path//::/\/}.rs"
+            fi
+            if [ -f "$REPO_ROOT/$source" ] && grep -Eq "^[[:space:]]*fn ${name}\(" "$REPO_ROOT/$source"; then
+                found=$((found + 1))
+                continue
+            fi
+            fail "ci/coverage-machines.tsv line $number names $test, which is no test in $source (§7)"
+            action "name the test as cargo's harness lists it: <crate>/<target>::<module>::<test> for one in tests/<target>/<module>.rs"
+        done
+    done <"$machines"
+    note "the machines' tests: $found of the $named ci/coverage-machines.tsv names, each a test in its target's sources at its path"
+}
+
+# The breakers: a test moved into a module and named without it, a name not
+# of the list's shape, and the list moved.
+breaker_machine_tests_module_lost() {
+    mkdir -p "$1/ci" "$1/crates/atomos-a/tests/qemu"
+    printf 'mod moved;\n' >"$1/crates/atomos-a/tests/qemu.rs"
+    printf '#[test]\nfn t() {}\n' >"$1/crates/atomos-a/tests/qemu/moved.rs"
+    printf 'crates/atomos-a/src/x.rs\tatomos-a/qemu::t\t1\twhy\n' >"$1/ci/coverage-machines.tsv"
+    check_machine_tests
+}
+breaker_machine_tests_unshaped() {
+    mkdir -p "$1/ci"
+    printf 'crates/a/src/x.rs\ta/qemu::t\t1\twhy\n' >"$1/ci/coverage-machines.tsv"
+    check_machine_tests
+}
+breaker_machine_tests_moved() {
+    check_machine_tests
+}
+
 check_bounded_programs() {
     # §5d rule 35 (Q-536): a program of the workspace a test runs to its
     # end is run through atomos_testkit::run::Run, which waits within a
@@ -7243,6 +7308,7 @@ stage_contract() {
         check_macros \
         check_temporary_exceptions \
         check_machine_figures \
+        check_machine_tests \
         check_error_chains \
         check_text_methods \
         check_identifier_words \
