@@ -136,6 +136,15 @@ fn of_the_root(id: &str, breaker: Breaker, origin: &Origin, script: &str) -> Exp
 /// - `slot`: the device stands on one slot's two partitions, by the names
 ///   they were laid out with -- `atomos-a` and `atomos-a-verity`, or B's --
 ///   which no update changes (decision 0067).
+/// - `hash_driver`: dm-verity hashes with the best implementation of the
+///   command line's hash the processor runs -- the driver the kernel said it
+///   took when the table was loaded, which it keeps while the root is
+///   mounted, is the one of the highest priority among those the kernel has
+///   now (`/proc/crypto`) of its synchronous message-digest interface
+///   (`shash`), self-tested and not internal: SHA-NI's where the processor
+///   has it. Not an asynchronous one (`ahash`), an offload engine's, which
+///   the running system loads later and which is no instruction of the
+///   processor's (roadmap M15.87).
 fn root(origin: &Origin) -> Vec<Expectation> {
     vec![
         of_the_root(
@@ -192,6 +201,39 @@ fn root(origin: &Origin) -> Vec<Expectation> {
              name=$(sed -n 's/^PARTNAME=//p' /sys/class/block/$data/uevent) && \
              case \"$name\" in atomos-a|atomos-b) ;; *) false;; esac && \
              grep -qx \"PARTNAME=$name-verity\" /sys/class/block/$hash/uevent",
+        ),
+        of_the_root(
+            "hash_driver",
+            Breaker::Commands {
+                breaks: format!(
+                    "{THE_COMMAND_LINE}algorithm=$(option hash) && {{ cat /proc/crypto; \
+                     printf 'name         : %s\\ndriver       : %s-broken\\n\
+                     priority     : 10000\\nselftest     : passed\\ninternal     : no\\n\
+                     type         : shash\\n\\n' \"$algorithm\" \"$algorithm\"; }} \
+                     > /run/atomos-broken-crypto && \
+                     mount --bind /run/atomos-broken-crypto /proc/crypto"
+                ),
+                mends: "umount /proc/crypto && rm /run/atomos-broken-crypto".to_owned(),
+            },
+            origin,
+            &format!(
+                "algorithm=$(option hash) && [ -n \"$algorithm\" ] && \
+                 said=$({read}) && \
+                 taken=$(printf '%s\\n' \"$said\" | sed -n \
+                 \"s/^device-mapper: verity: $algorithm using [as]hash \\\"\\(.*\\)\\\"$/\\1/p\" | \
+                 head -n 1) && \
+                 best=$(awk -v algorithm=\"$algorithm\" 'BEGIN {{ RS = \"\"; FS = \"\\n\" }} \
+                 {{ delete field; for (i = 1; i <= NF; i++) {{ split($i, pair, / *: /); \
+                 field[pair[1]] = pair[2] }} if (field[\"name\"] == algorithm && \
+                 field[\"type\"] == \"shash\" && field[\"selftest\"] == \"passed\" && \
+                 field[\"internal\"] == \"no\" && field[\"priority\"] + 0 > top) \
+                 {{ top = field[\"priority\"] + 0; best = field[\"driver\"] }} }} \
+                 END {{ print best }}' /proc/crypto) && \
+                 [ -n \"$taken\" ] && [ \"$taken\" = \"$best\" ]",
+                read = super::reading::read(
+                    "--dmesg --boot --output=cat '--grep=^device-mapper: verity: '"
+                ),
+            ),
         ),
     ]
 }

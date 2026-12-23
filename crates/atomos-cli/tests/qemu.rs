@@ -73,9 +73,9 @@ mod rollback;
 // size, started by a hypervisor (decision 0141).
 #[path = "qemu/vm_target.rs"]
 mod vm_target;
-// The system in its slot: a flipped bit repaired, a spoiled system refused,
-// a pushed version started and marked good or fallen back from (decisions
-// 0061, 0098).
+// The system in its slot: a flipped bit repaired, a system hashed by the
+// best its processor has, a spoiled system refused, a pushed version started
+// and marked good or fallen back from (decisions 0061, 0098; M15.87).
 #[path = "qemu/slotted.rs"]
 mod slotted;
 
@@ -127,8 +127,9 @@ use acceptance::atomos_test::{
     the_prober_held_its_own_claims, zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
-    beside_its_own, claim_held, every_claim_it_makes_about_itself, it_handed_over,
-    nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_system_came_up,
+    NOT_BUILT_YET, beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by,
+    it_handed_over, nothing_failed_to_start, pool_disks, pool_listed, reported, tail,
+    the_best_sha256_of, the_host_s_flags_without, the_system_came_up,
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, after_staging, around, atomos_build,
@@ -258,6 +259,9 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
 
     it_handed_over(said);
     the_system_came_up(said);
+    // Its system hashed by the processor's own instructions (roadmap
+    // M15.87): the host's, as KVM gives them.
+    hashed_by(said, the_best_sha256_of(&the_host_s_flags_without(&[])));
     // At its first start, the one the stand-in staged in.
     assert!(
         started.contains("creating the pool system on mirror "),

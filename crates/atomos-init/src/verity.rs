@@ -18,6 +18,8 @@
 //!
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 
+use atomos_journal::Priority;
+
 /// The size of a block of the image and of the tree, the one size atomos
 /// writes (`atomos_image::verity::BLOCK`).
 pub const BLOCK: u64 = 4096;
@@ -39,6 +41,85 @@ pub const MODULES: &[&str] = &[
     "algif_hash",
 ];
 
+/// The option of the command line that names the hash, as [`read`]
+/// requires it: the one place [`HASH`] is written.
+const HASH_OPTION: &str = "hash=sha256";
+
+/// The hash of every block and of the tree, as the build's superblock and
+/// command line name it (`atomos_image::verity`) and the kernel's crypto API
+/// knows it.
+pub const HASH: &str = HASH_OPTION.split_at("hash=".len()).1;
+
+/// The names the kernel's crypto API asks a module implementing `hash` by,
+/// where it has none registered (`crypto_larval_lookup` in `crypto/api.c`):
+/// `crypto-<hash>`, which every implementation declares, and
+/// `crypto-<hash>-all`, which one that needs a fallback declares instead --
+/// the driver of VIA's hash engine, `padlock_sha`. What `atomos-init`
+/// loads, through the aliases the initramfs carries, before dm-verity takes
+/// its table: the kernel's generic SHA-256 is built in, so it never asks,
+/// and dm-verity keeps the driver it found when its table was loaded for as
+/// long as the root is mounted. Each module registers the implementations
+/// the processor runs -- SHA-NI, AVX2, AVX, SSSE3 -- or refuses to load
+/// where it runs none, and the kernel hands dm-verity the one of the
+/// highest priority.
+#[must_use]
+pub fn implementations(hash: &str) -> [String; 2] {
+    [format!("crypto-{hash}"), format!("crypto-{hash}-all")]
+}
+
+/// Every implementation of `hash` among the modules `aliases` names -- each
+/// a pattern of `modules.alias` and its module -- loaded by `load` before
+/// dm-verity takes its table: each module named for a name the kernel's
+/// crypto API asks one by ([`implementations`]), once, matched as `modprobe`
+/// matches a name. And what `atomos-init` says of them, once a boot: the
+/// modules loaded, the kernel handing dm-verity the best implementation
+/// they register. One the kernel refuses with `ENODEV` -- written for
+/// hardware the machine does not have: a processor without the
+/// instructions it uses, or VIA's hash engine (`padlock_sha`) on every
+/// processor but VIA's and Zhaoxin's -- is left unsaid. Any other refusal
+/// makes the line a warning, and is no reason to stop: the kernel's generic
+/// implementation is built in, and hashes where nothing better is there.
+pub fn load_implementations(
+    hash: &str,
+    aliases: &[(String, String)],
+    mut load: impl FnMut(&str) -> std::io::Result<()>,
+) -> (Priority, String) {
+    let absent = Some(atomos_syscall_process::Errno::NODEV.raw_os_error());
+    let mut named = std::collections::BTreeSet::new();
+    let (mut loaded, mut refused) = (Vec::new(), Vec::new());
+    for name in implementations(hash) {
+        for (pattern, module) in aliases {
+            if !crate::esp::matches(pattern, &name) || !named.insert(module.as_str()) {
+                continue;
+            }
+            match load(module) {
+                Ok(()) => loaded.push(module.as_str()),
+                Err(why) if why.raw_os_error() == absent => {}
+                Err(why) => refused.push(format!("{module}: {why}")),
+            }
+        }
+    }
+    let loaded = if loaded.is_empty() {
+        format!("no implementation of {hash} beside the kernel's own")
+    } else {
+        format!("the implementations of {hash} in {}", loaded.join(", "))
+    };
+    if refused.is_empty() {
+        return (
+            Priority::Info,
+            format!("atomos-init: {loaded} loaded for dm-verity"),
+        );
+    }
+    (
+        Priority::Warning,
+        format!(
+            "atomos-init: {loaded} loaded for dm-verity, and the system is hashed by the best \
+             the kernel has without what it refused: {}",
+            refused.join("; ")
+        ),
+    )
+}
+
 /// The command line's words for the root.
 const ROOT_HASH: &str = "roothash";
 const OPTIONS: &str = "systemd.verity_root_options";
@@ -49,7 +130,7 @@ const OPTIONS: &str = "systemd.verity_root_options";
 const FIXED: [&str; 5] = [
     "superblock=false",
     "format=1",
-    "hash=sha256",
+    HASH_OPTION,
     "data-block-size=4096",
     "hash-block-size=4096",
 ];
@@ -273,7 +354,7 @@ impl Root {
     pub fn table(&self, data: &str, hash: &str) -> String {
         let start = self.hash_offset / BLOCK;
         let line = format!(
-            "1 {data} {hash} {BLOCK} {BLOCK} {} {start} sha256 {} {}",
+            "1 {data} {hash} {BLOCK} {BLOCK} {} {start} {HASH} {} {}",
             self.data_blocks, self.hash, self.salt
         );
         // The parity covers the image and the tree, which ends where it
@@ -432,7 +513,10 @@ pub fn resume(name: &str) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, HEADER, Holding, Root, create, holding, load, read, resume, slots};
+    use super::{
+        Error, HASH, HEADER, Holding, Root, create, holding, implementations, load,
+        load_implementations, read, resume, slots,
+    };
 
     /// What a build of atomos writes, for an image of 60,251 blocks: the
     /// words of `atomos_image::verity::Verity::cmdline`.
@@ -512,6 +596,93 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         assert_eq!(slots(&wide, 256), [(1, 2)]);
         assert!(slots(&entries, 64).is_empty(), "no entry is that small");
         assert_eq!(slots(&[entry(esp, 1, 2, 128)].concat(), 128), []);
+    }
+
+    /// The lines of Debian's 6.12 `modules.alias` for the modules that
+    /// implement SHA-256 beside the generic one, built in, in part: SHA-NI,
+    /// AVX2, AVX and SSSE3 in one, asked for by `crypto-sha256`; VIA's hash
+    /// engine's, which needs a fallback, by `crypto-sha256-all` -- here by
+    /// both -- and a disk's driver, which is none of them.
+    fn debian_s_aliases() -> Vec<(String, String)> {
+        crate::esp::aliases(
+            "alias crypto-sha256-ni sha256_ssse3\n\
+             alias crypto-sha256 sha256_ssse3\n\
+             alias sha256 sha256_ssse3\n\
+             alias cpu:type:x86,ven*fam*mod*:feature:*013D* sha256_ssse3\n\
+             alias crypto-sha256 padlock_sha\n\
+             alias crypto-sha256-all padlock_sha\n\
+             alias cpu:type:x86,ven*fam*mod*:feature:*00AA* padlock_sha\n\
+             alias virtio:d00000002v* virtio_blk\n",
+        )
+    }
+
+    #[test]
+    fn each_implementation_is_loaded_once_and_one_for_hardware_the_machine_lacks_is_unsaid() {
+        // A processor with SSSE3 or better, not VIA's: `padlock_sha`
+        // answers ENODEV, as its initialisation does there.
+        let mut asked = Vec::new();
+        let (priority, said) = load_implementations(HASH, &debian_s_aliases(), |module| {
+            asked.push(module.to_owned());
+            match module {
+                "sha256_ssse3" => Ok(()),
+                _ => Err(atomos_syscall_process::Errno::NODEV.into()),
+            }
+        });
+        assert_eq!(asked, ["sha256_ssse3", "padlock_sha"]);
+        assert_eq!(
+            (priority, said.as_str()),
+            (
+                atomos_journal::Priority::Info,
+                "atomos-init: the implementations of sha256 in sha256_ssse3 loaded for dm-verity"
+            )
+        );
+    }
+
+    #[test]
+    fn a_refusal_for_another_reason_is_a_warning_and_the_rest_are_loaded_all_the_same() {
+        let (priority, said) =
+            load_implementations(HASH, &debian_s_aliases(), |module| match module {
+                "sha256_ssse3" => Err(atomos_syscall_process::Errno::PERM.into()),
+                _ => Ok(()),
+            });
+        assert_eq!(priority, atomos_journal::Priority::Warning);
+        assert_eq!(
+            said,
+            format!(
+                "atomos-init: the implementations of sha256 in padlock_sha loaded for dm-verity, \
+                 and the system is hashed by the best the kernel has without what it refused: \
+                 sha256_ssse3: {}",
+                std::io::Error::from(atomos_syscall_process::Errno::PERM)
+            )
+        );
+    }
+
+    #[test]
+    fn modules_that_implement_no_hash_leave_the_kernel_s_own_and_say_so() {
+        // An initramfs that carries none, as the test kit's guests: the
+        // kernel's generic implementation hashes.
+        let disks = crate::esp::aliases("alias virtio:d00000002v* virtio_blk\n");
+        let (priority, said) =
+            load_implementations(HASH, &disks, |module| panic!("{module} implements no hash"));
+        assert_eq!(
+            (priority, said.as_str()),
+            (
+                atomos_journal::Priority::Info,
+                "atomos-init: no implementation of sha256 beside the kernel's own loaded for \
+                 dm-verity"
+            )
+        );
+    }
+
+    #[test]
+    fn the_hash_s_implementations_are_asked_for_by_the_names_the_crypto_api_requests() {
+        // As `crypto_larval_lookup` asks for a module, and as Debian's
+        // 6.12 declares them: `sha256_ssse3` by the first, VIA's
+        // `padlock_sha` by the second.
+        assert_eq!(
+            implementations(HASH),
+            ["crypto-sha256", "crypto-sha256-all"]
+        );
     }
 
     #[test]
