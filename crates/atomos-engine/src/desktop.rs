@@ -8,7 +8,9 @@
 //! entry, its icons, its message catalogues and its compiled settings
 //! schema -- and the index GIO finds an app for a type by,
 //! `/usr/share/applications/mimeinfo.cache`, written over every entry the
-//! image has once the desktop is laid.
+//! image has once the desktop is laid; and, before it is laid, the `hicolor`
+//! theme's icon cache taken away, which Debian's trigger wrote without the
+//! desktop's icons and which would hide them from GTK.
 //!
 //! The desktop is atomos's own, as its programs and its manual are, and
 //! reaches an image as they do: the release step builds it into a directory
@@ -228,6 +230,9 @@ pub(crate) fn written(
         (false, None) => return Ok(()),
         (session, _) => return Err(Error::Desktop(session)),
     };
+    rootfs
+        .remove(&format!("/{ICON_CACHE}"))
+        .map_err(|error| Error::DesktopLaid(Box::new(error)))?;
     for (file, contents) in &desktop.files {
         let mode = match placed(file) {
             Some(Placed::Program(name)) => {
@@ -246,6 +251,17 @@ pub(crate) fn written(
         .write(&format!("/{MIME_CACHE}"), &cache, 0o644)
         .map_err(|error| Error::DesktopLaid(Box::new(error)))
 }
+
+/// The `hicolor` theme's cache of its icons, which Debian's trigger writes
+/// with `gtk-update-icon-cache` as the packages are installed -- before the
+/// desktop's own icons are laid into the theme, so that it names none of
+/// them. GTK takes a theme's cache in place of its directories wherever the
+/// cache is no older than the theme's directory, and in the image every
+/// file has the same time: a cache left there hides every icon the desktop
+/// lays, an app's own symbolic icons drawn as GTK's missing image. Taken
+/// away as the desktop is laid, GTK reads the theme's directories, as it
+/// does for a theme with no cache.
+pub(crate) const ICON_CACHE: &str = "usr/share/icons/hicolor/icon-theme.cache";
 
 /// Where GIO looks up which apps open a type: the index of the entries'
 /// `MimeType` keys that `update-desktop-database` writes beside them
@@ -350,7 +366,9 @@ pub(crate) mod tests {
     };
     use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{Desktop, MIME_CACHE, Placed, Unread, mime_types, needed, placed, written};
+    use super::{
+        Desktop, ICON_CACHE, MIME_CACHE, Placed, Unread, mime_types, needed, placed, written,
+    };
     use crate::build::Error;
 
     /// A person, and a desktop session for her.
@@ -618,6 +636,9 @@ pub(crate) mod tests {
                 "/usr/share/applications/mimeapps.list",
                 "[Default Applications]\ntext/html=chromium.desktop\n",
             ),
+            // The theme's cache as Debian's trigger left it, naming none
+            // of the desktop's icons.
+            ("/usr/share/icons/hicolor/icon-theme.cache", "cache"),
         ] {
             rootfs
                 .write(path, contents.as_bytes(), 0o644)
@@ -636,6 +657,15 @@ pub(crate) mod tests {
                    x-scheme-handler/https=chromium.desktop;\n"[..]
             )
         );
+        // The theme's cache is gone, and its icons with the desktop's are
+        // read from the theme's directories.
+        assert!(!rootfs.exists(&format!("/{ICON_CACHE}")));
+        assert!(
+            rootfs
+                .entries()
+                .keys()
+                .any(|key| key.starts_with("usr/share/icons/hicolor/"))
+        );
 
         // Where the index goes is held by something else: said.
         let mut rootfs = Rootfs::new();
@@ -648,6 +678,16 @@ pub(crate) mod tests {
             .expect("a directory");
         let refused = written(&config, &mut rootfs, Some(&desktop)).expect_err("occupied");
         assert!(matches!(refused, Error::DesktopLaid(_)), "{refused:?}");
+
+        // Where the theme's cache would be is under a file: said, and
+        // nothing of the desktop laid.
+        let mut rootfs = Rootfs::new();
+        rootfs
+            .write("/usr/share/icons", b"no directory", 0o644)
+            .expect("written");
+        let refused = written(&config, &mut rootfs, Some(&desktop)).expect_err("under a file");
+        assert!(matches!(refused, Error::DesktopLaid(_)), "{refused:?}");
+        assert!(!rootfs.exists(&format!("/{MIME_CACHE}")));
     }
 
     #[test]
