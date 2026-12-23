@@ -77,6 +77,11 @@ case " $ATOMOS_FIXTURE_KEEPS " in *" $stage "*)
     # its directory made at the mask the job runs with where it is not yet.
     mkdir -p "$ATOMOS_CI_HISTORY" && printf '1\tcommit\ta\t1.0\tok\t%s\n' "$stage" >> "$ATOMOS_CI_HISTORY/acceptance-commit.tsv" ;;
 esac
+case " $ATOMOS_FIXTURE_RUN " in *" $stage "*)
+    # What a job keeps in its run's directory, as a window test keeps the
+    # pictures of a failed comparison there.
+    mkdir -p "$ATOMOS_CI_RUN/atomos-pictures" && echo "$stage" > "$ATOMOS_CI_RUN/atomos-pictures/$stage" ;;
+esac
 case " $ATOMOS_FIXTURE_FAIL " in *" $stage "*) echo "  FAIL  $stage: as the test asked"; exit 1 ;; esac
 case " $ATOMOS_FIXTURE_SKIP " in *" $stage "*) echo "no tool for $stage" >> "$ATOMOS_CI_SKIPS"; exit 2 ;; esac
 exit 0
@@ -437,6 +442,27 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
     assert_eq!(events.lines().count(), 4, "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
+}
+
+/// A job is given its run's directory, `target/ci/<run>/`, as
+/// `ATOMOS_CI_RUN`: what it keeps there -- a window test's pictures of a
+/// failed comparison, `atomos-pictures/` (CONTRIBUTING §5d rule 32) -- is
+/// kept with the run's plan and logs, which a gate brings home.
+#[test]
+fn a_job_keeps_what_it_leaves_in_its_run_s_directory() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(&["ci", "clippy"], &[("ATOMOS_FIXTURE_RUN", "clippy")]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let runs: Vec<PathBuf> = std::fs::read_dir(fixture.directory.path().join("target/ci"))
+        .expect("the runs' directory")
+        .map(|entry| entry.expect("an entry").path())
+        .collect();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert!(runs[0].join("plan.txt").is_file(), "{runs:?}");
+    assert_eq!(
+        std::fs::read_to_string(runs[0].join("atomos-pictures/clippy")).ok(),
+        Some("clippy\n".to_owned())
+    );
 }
 
 #[test]

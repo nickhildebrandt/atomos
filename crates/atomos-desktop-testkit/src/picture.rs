@@ -77,6 +77,9 @@ pub enum Error {
         drawn: (i32, i32),
         /// The reference's width and height.
         reference: (i32, i32),
+        /// Where the pictures are kept.
+        #[source]
+        kept: Kept,
     },
     /// The pictures differ.
     #[error(
@@ -90,7 +93,38 @@ pub enum Error {
         pixels: usize,
         /// The largest difference of a channel.
         largest: u8,
+        /// Where the pictures are kept.
+        #[source]
+        kept: Kept,
     },
+}
+
+/// Where the pictures of a comparison that failed are kept: the picture
+/// drawn, a copy of its reference, and -- of one size -- where they
+/// differ, side by side as `<name>.drawn.png`, `<name>.reference.png` and
+/// `<name>.difference.png` (Playwright's actual, expected and diff). A
+/// picture that differs only under a gate's load is read after the fact
+/// from what was kept, or not at all.
+///
+/// It is the comparison's error's source, said after it, and its own
+/// source is why the pictures could not be kept.
+#[derive(Debug, thiserror::Error)]
+pub enum Kept {
+    /// The picture drawn, at this path, the others beside it.
+    #[error(
+        "the picture drawn is kept at {}, beside its reference and, of one size, where they differ",
+        .0.display()
+    )]
+    At(PathBuf),
+    /// Not kept: they could not be written.
+    #[error("the pictures could not be kept")]
+    Not(#[source] Unwritten),
+    /// Not kept: the comparison ran outside a run of the CI driver.
+    #[error(
+        "the pictures are not kept outside a run of the CI driver: set ATOMOS_CI_RUN to a \
+         directory to keep them there"
+    )]
+    Unasked,
 }
 
 /// Why a picture could not be written.
@@ -102,6 +136,9 @@ pub enum Unwritten {
     /// GDK could not write it.
     #[error("GDK could not write it as a PNG file")]
     Png(#[source] glib::BoolError),
+    /// Its reference could not be copied beside it.
+    #[error("its reference could not be copied beside it")]
+    Copy(#[source] std::io::Error),
 }
 
 /// Presents a window and returns once it has settled: drawn, and drawn
@@ -156,7 +193,7 @@ pub fn presented_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Resu
 
 /// Draws `window` again and runs the main loop until its clock has
 /// painted the frame, or the deadline has passed; whether it painted.
-fn painted(window: &gtk::Window, clock: &gdk::FrameClock, deadline: Instant) -> bool {
+pub(crate) fn painted(window: &gtk::Window, clock: &gdk::FrameClock, deadline: Instant) -> bool {
     let done = Rc::new(Cell::new(false));
     let handler = clock.connect_after_paint({
         let done = Rc::clone(&done);
@@ -286,13 +323,58 @@ fn drawn(widget: &gtk::Widget, bound: Duration) -> Result<gtk::WidgetPaintable, 
     }
 }
 
+/// The variable the CI driver names its run's directory in, as
+/// `atomos-ci`'s task sets it -- the two say one name -- and which a gate
+/// brings home whole as the run's evidence.
+pub const RUN: &str = "ATOMOS_CI_RUN";
+
+/// The directory, in the run's, the pictures of the comparisons that
+/// failed are kept in.
+const PICTURES: &str = "atomos-pictures";
+
+/// Where the pictures of the comparisons that fail are kept ([`Kept`]):
+/// in the CI driver's run, whose directory a gate brings home with its
+/// evidence; outside a run, nowhere.
+fn evidence() -> Option<PathBuf> {
+    std::env::var_os(RUN)
+        .filter(|directory| !directory.is_empty())
+        .map(|directory| PathBuf::from(directory).join(PICTURES))
+}
+
 /// Holds a picture to its reference, or, with `ATOMOS_BLESS=1`, writes it as
-/// the reference.
+/// the reference; the pictures of a comparison that fails are kept as
+/// [`compare_keeping`] keeps them, in `atomos-pictures/` of the CI driver's
+/// run directory, which [`RUN`] names, and outside a run not at all.
 ///
 /// # Errors
 ///
 /// When the reference cannot be read or written, or the pictures differ.
 pub fn compare(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
+    compared(drawn, reference, evidence().as_deref())
+}
+
+/// [`compare`], keeping the pictures of a comparison that fails in
+/// `evidence`, in a directory of the process's own, its id -- a test the
+/// `flakes` stage runs again keeps each failure -- below the reference's
+/// path from its package's parent: a window test runs in its package's
+/// directory, so the reference `tests/golden/dark/document.png` of
+/// `atomos-document-scanner` is kept as
+/// `<id>/atomos-document-scanner/tests/golden/dark/document.drawn.png`
+/// there.
+///
+/// # Errors
+///
+/// When the reference cannot be read or written, or the pictures differ.
+pub fn compare_keeping(
+    drawn: &gdk::Texture,
+    reference: &Path,
+    evidence: &Path,
+) -> Result<(), Error> {
+    compared(drawn, reference, Some(evidence))
+}
+
+/// [`compare_keeping`] in `evidence`, or keeping nothing without one.
+fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> Result<(), Error> {
     if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
         return blessed(drawn, reference);
     }
@@ -300,22 +382,72 @@ pub fn compare(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
         path: reference.to_owned(),
         source,
     })?;
+    let keep = |difference: Option<&gdk::Texture>| {
+        evidence.map_or(Kept::Unasked, |evidence| {
+            let current = std::env::current_dir().ok();
+            let place = evidence
+                .join(std::process::id().to_string())
+                .join(kept_name(reference, current.as_deref()));
+            kept(drawn, reference, difference, &place)
+        })
+    };
     let Some(difference) = difference(drawn, &expected) else {
         return Err(Error::Size {
             path: reference.to_owned(),
             drawn: (drawn.width(), drawn.height()),
             reference: (expected.width(), expected.height()),
+            kept: keep(None),
         });
     };
     if difference.pixels == 0 {
-        Ok(())
-    } else {
-        Err(Error::Differs {
-            path: reference.to_owned(),
-            pixels: difference.pixels,
-            largest: difference.largest,
-        })
+        return Ok(());
     }
+    Err(Error::Differs {
+        path: reference.to_owned(),
+        pixels: difference.pixels,
+        largest: difference.largest,
+        kept: keep(marked(drawn, &expected).as_ref()),
+    })
+}
+
+/// The name a comparison's pictures are kept by: `reference`'s path below
+/// the parent of `current`, the directory the test runs in -- its
+/// package's -- or, outside it, its whole path; only its names, never the
+/// root or a `..`.
+fn kept_name(reference: &Path, current: Option<&Path>) -> PathBuf {
+    let within = current
+        .and_then(Path::parent)
+        .and_then(|above| reference.strip_prefix(above).ok());
+    within
+        .unwrap_or(reference)
+        .components()
+        .filter(|component| matches!(component, std::path::Component::Normal(_)))
+        .collect()
+}
+
+/// Keeps `drawn`, a copy of `reference` and, where there is one, the
+/// `difference`, named after `place`.
+fn kept(
+    drawn: &gdk::Texture,
+    reference: &Path,
+    difference: Option<&gdk::Texture>,
+    place: &Path,
+) -> Kept {
+    let named = |kind: &str| place.with_extension(format!("{kind}.png"));
+    let written = || {
+        // A name has a parent: the evidence's directory joined to it.
+        let directory = place.parent().unwrap_or_else(|| Path::new(""));
+        std::fs::create_dir_all(directory).map_err(Unwritten::Directory)?;
+        drawn.save_to_png(named("drawn")).map_err(Unwritten::Png)?;
+        std::fs::copy(reference, named("reference")).map_err(Unwritten::Copy)?;
+        if let Some(difference) = difference {
+            difference
+                .save_to_png(named("difference"))
+                .map_err(Unwritten::Png)?;
+        }
+        Ok(named("drawn"))
+    };
+    written().map_or_else(Kept::Not, Kept::At)
 }
 
 /// Writes a picture as the reference.
@@ -345,32 +477,79 @@ pub struct Difference {
 /// How two pictures differ, or nothing when they differ in size.
 #[must_use]
 pub fn difference(one: &gdk::Texture, other: &gdk::Texture) -> Option<Difference> {
+    let mut difference = Difference::default();
+    paired(one, other, |left, right| {
+        let largest = largest(left, right);
+        difference.largest = difference.largest.max(largest);
+        if largest > TOLERANCE {
+            difference.pixels += 1;
+        }
+    })?;
+    Some(difference)
+}
+
+/// Where `drawn` differs from `reference`, as a picture of their size, or
+/// nothing when they differ in size: each pixel that differs by more than
+/// [`TOLERANCE`] red, each other the reference's, pale grey.
+fn marked(drawn: &gdk::Texture, reference: &gdk::Texture) -> Option<gdk::Texture> {
+    let mut marks = Vec::new();
+    paired(drawn, reference, |drawn, reference| {
+        if largest(drawn, reference) > TOLERANCE {
+            marks.extend_from_slice(&[u8::MAX, 0, 0, u8::MAX]);
+        } else {
+            let [red, green, blue, _] = reference.map(u32::from);
+            // Rec. 601 luma, lightened three quarters of the way to white.
+            let luma = (red * 299 + green * 587 + blue * 114) / 1000;
+            let pale = u8::try_from(255 - (255 - luma) / 4).unwrap_or(u8::MAX);
+            marks.extend_from_slice(&[pale, pale, pale, u8::MAX]);
+        }
+    })?;
+    let stride = usize::try_from(drawn.width()).ok()? * 4;
+    Some(
+        gdk::MemoryTexture::new(
+            drawn.width(),
+            drawn.height(),
+            gdk::MemoryFormat::R8g8b8a8,
+            &glib::Bytes::from_owned(marks),
+            stride,
+        )
+        .upcast(),
+    )
+}
+
+/// The largest difference of a channel of two pixels.
+fn largest(one: [u8; 4], other: [u8; 4]) -> u8 {
+    one.iter()
+        .zip(other)
+        .map(|(one, other)| one.abs_diff(other))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Calls `each` with every pixel of `one` and the pixel of `other` at its
+/// place, row by row, as straight RGBA bytes; nothing when the pictures
+/// differ in size.
+fn paired(
+    one: &gdk::Texture,
+    other: &gdk::Texture,
+    mut each: impl FnMut([u8; 4], [u8; 4]),
+) -> Option<()> {
     if (one.width(), one.height()) != (other.width(), other.height()) {
         return None;
     }
     let row = usize::try_from(one.width()).ok()? * 4;
     let (one, one_stride) = pixels(one);
     let (other, other_stride) = pixels(other);
-    let mut difference = Difference::default();
     for (left, right) in one.chunks(one_stride).zip(other.chunks(other_stride)) {
         let (left, right) = (
             left[..row].as_chunks::<4>().0,
             right[..row].as_chunks::<4>().0,
         );
         for (left, right) in left.iter().zip(right) {
-            let largest = left
-                .iter()
-                .zip(right)
-                .map(|(left, right)| left.abs_diff(*right))
-                .max()
-                .unwrap_or(0);
-            difference.largest = difference.largest.max(largest);
-            if largest > TOLERANCE {
-                difference.pixels += 1;
-            }
+            each(*left, *right);
         }
     }
-    Some(difference)
+    Some(())
 }
 
 /// A picture's pixels as straight RGBA bytes, and the length of a row.
@@ -378,4 +557,37 @@ fn pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
     let mut downloader = gdk::TextureDownloader::new(texture);
     downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
     downloader.download_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::kept_name;
+
+    #[test]
+    fn a_reference_is_kept_by_its_path_from_its_package_s_parent() {
+        assert_eq!(
+            kept_name(
+                Path::new("/w/crates/atomos-alpha/tests/golden/dark/document.png"),
+                Some(Path::new("/w/crates/atomos-alpha")),
+            ),
+            PathBuf::from("atomos-alpha/tests/golden/dark/document.png")
+        );
+    }
+
+    #[test]
+    fn a_reference_elsewhere_is_kept_by_its_names_alone() {
+        assert_eq!(
+            kept_name(
+                Path::new("/elsewhere/../golden/label.png"),
+                Some(Path::new("/w/crates/atomos-alpha")),
+            ),
+            PathBuf::from("elsewhere/golden/label.png")
+        );
+        assert_eq!(
+            kept_name(Path::new("tests/golden/label.png"), None),
+            PathBuf::from("tests/golden/label.png")
+        );
+    }
 }

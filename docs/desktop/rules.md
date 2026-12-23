@@ -396,6 +396,27 @@ Model-View-ViewModel.)*
   A new one is a decision: a line there with its reason. The `unsafe`
   stage holds every source to the list (`atomos-conformance`'s rule R6.5); the
   expansions' `unsafe` is counted again at each gtk-rs upgrade.
+- **R6.6 A property whose setter tells its change names that setter**
+  *(extends §6)*. A property flagged `explicit_notify` is told by its
+  setter alone -- GObject sends no `notify` for it -- and the setter
+  `glib::Properties` derives for a bare `set` tells nothing. Such a
+  property is written `set = Self::set_<name>`, a setter of the type's own
+  that notifies where the value changes; a property GObject may tell on
+  every set is written without the flag. The desktop test kit's
+  `properties` check holds it on every app's live objects, as part of
+  `conformance`: each such property of an atomos type is changed and set
+  back, the window drawing a frame after each step, and each step must be
+  told where it changes the value and not where it does not, with nothing
+  GLib or GTK warns of. It sets any value of the property's kind within
+  its declared range, so a property declares the range its meaning has
+  (`minimum`, `maximum`), and a setter takes every value of it. A value is
+  made of every kind `glib::Properties` gives a Rust scalar; an object or
+  boxed property, and an object the window's widgets and list models do
+  not reach, are left to their type's tests. The
+  Document Scanner's pages were written `set, explicit_notify`: a page
+  turned was never told to its view, which kept its upright width, and
+  its reference pictures held that stale layout (block scannerload,
+  2026-12-23; measurement 0226).
 
 ## 7. Actions and keys
 
@@ -1505,14 +1526,16 @@ test can hold it, so that a template that breaks a rule fails a test:
 | `manual::missing(&manual, page)` | R23.11 | the app's page of the manual unwritten or not listed |
 | `operations::violations(&window)` | R23.1, R23.5 | a progress bar of the window's own, outside the operations indicator and without `.osd`; an indicator placed in a header bar that is in none; an indicator placed at a sidebar's bottom that is not in a split view's sidebar |
 | `location::violations(&application, &window)` | R23.1, R23.4 | where the window has the kit's path bar: a path bar outside a header bar; a search bar, or a search entry outside the path bar, beside it; no action with `Ctrl+F` or with `Ctrl+L` |
+| `properties::violations(&window)` | R6.6 | a property an atomos type declares with `explicit_notify`, on the window's live objects (the widgets under it, its list models' items and the objects of atomos types they hold), that changes untold, or is told where it did not change |
 | `sidebar::violations(&window, narrow)` | R23.1, R23.7 | for each split view the window shows: a sidebar header bar without the primary menu; at the narrow width, a split view not collapsed; a kit sidebar in a collapsed split view not in its page mode |
 
 An app makes them all in one call,
 `conformance::violations(&PROGRAM, &application, &window, crate_directory)`,
 which takes the common keys, the page and the table from the app's
 `Program`, and its templates, code and manual from its crate's directory;
-it makes the sidebars' check last, with the window at 360×294, where every
-split view is collapsed by R23.7.
+it makes the sidebars' check with the window at 360×294, where every
+split view is collapsed by R23.7, and last the properties' check, which
+changes the window's state.
 Every app's window tests make that call on its main window and assert the
 list empty (R15.3); the contract stage of `ci/legacy.sh` fails an app on
 the kit whose tests do not. A departure a later step removes is asserted
@@ -1877,7 +1900,7 @@ own test.
 | R3.1-R3.5 | §5, §5d rules 4 and 7 | an app is a model crate and a program crate; a widget is one module, `mod.rs` and `imp.rs` |
 | R4.1-R4.7 | §5, §6b, §14 | MVVM: the model crate, GObject ViewModels with properties, list models and actions, views bound in their templates; a mirror function only with its reason; bounded work; no Relm4 |
 | R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, no GResource; the kit's templates without a domain or a translatable string, their texts said in the app's; nothing deprecated; every template built by a test |
-| R6.1-R6.5 | §3 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition |
+| R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check |
 | R7.1-R7.4 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog |
 | R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle |
 | R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
