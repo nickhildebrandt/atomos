@@ -75,6 +75,7 @@ pub mod model;
 pub mod plan;
 pub mod process;
 pub mod reaper;
+pub mod recipes;
 pub mod release;
 pub mod replay;
 pub mod repository;

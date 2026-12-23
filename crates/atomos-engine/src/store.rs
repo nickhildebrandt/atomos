@@ -557,6 +557,35 @@ impl Cache {
         opened(&under, &bytes).map(<[u8]>::to_vec)
     }
 
+    /// The recipe's key `key` held for this build while it looks for, builds
+    /// and keeps its result ([`atomos_cache::Store::making`]): a build that
+    /// asks for a key another holds waits, and finds the result kept when
+    /// its turn comes, so that two builds at once build a recipe once. None
+    /// for a build that serves nothing from the cache -- it builds every
+    /// recipe anyway -- or where the key cannot be held, which is said and
+    /// only costs a build twice.
+    #[must_use]
+    pub fn recipe_making(&self, key: &[u8; 32]) -> Option<atomos_cache::arriving::Lock> {
+        if !self.serves {
+            return None;
+        }
+        let store = self.recipes.as_ref()?;
+        let named = hex::encode(key);
+        let waiting = || {
+            tracing::info!("the recipe {named}: another build makes it; waiting for its result");
+        };
+        match store.making(&recipe_key(key), waiting) {
+            Ok(held) => Some(held),
+            Err(error) => {
+                tracing::info!(
+                    "the recipe {named}: not held, so another build may make it too: {}",
+                    atomos_error::said(&error)
+                );
+                None
+            }
+        }
+    }
+
     /// Keep what a recipe built under `key`, so that the next build with the
     /// same inputs builds nothing. Two builds that keep the same key at once
     /// leave one whole entry: each is written aside and renamed into place,

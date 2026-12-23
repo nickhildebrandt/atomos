@@ -39,7 +39,7 @@ use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::time::SystemTime;
 
-use atomos_modulekit::facility::{Package, Pinned};
+use atomos_modulekit::facility::{Made, Package, Pinned};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::Refusal;
 use atomos_oci::digest::Digest;
@@ -56,6 +56,9 @@ const LARGEST_CHECKSUMS: u64 = 64 << 10;
 
 /// What a build gives a recipe besides the indexes it verified.
 pub struct Recipes<'a> {
+    /// Every recipe asked for so far, in the order it was asked: noted by
+    /// [`Recipes::made`], read by [`Recipes::asked`].
+    pub asked: std::sync::Mutex<Vec<Asked>>,
     /// The store results and sources are kept in.
     pub cache: &'a Cache,
     /// The operator's Secure Boot db key, which every build has (Q-405).
@@ -87,11 +90,46 @@ impl<'a> Recipes<'a> {
         (download, files): (&'a Download<'a>, &'a dyn crate::pool::Fetcher),
     ) -> Self {
         Self {
+            asked: std::sync::Mutex::new(Vec::new()),
             cache,
             signer,
             download,
             files,
         }
+    }
+
+    /// The result of the recipe under `key` ([`recipe`]), noted among
+    /// those asked for ([`Recipes::asked`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`recipe`].
+    pub fn made(
+        &self,
+        (what, key): (&str, &[u8; 32]),
+        build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
+    ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
+        let (result, made) = recipe(self.cache, (what, key), build)?;
+        let asked = Asked {
+            what: what.to_owned(),
+            digest: *key,
+            made,
+        };
+        self.asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(asked);
+        Ok((result, made))
+    }
+
+    /// Every recipe asked for so far, in the order it was asked: what each
+    /// makes, its key, and whether it was in the cache or built.
+    #[must_use]
+    pub fn asked(&self) -> Vec<Asked> {
+        self.asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// [`atomos_modulekit::facility::Facility::source`], as of now.
@@ -360,6 +398,17 @@ pub fn signed_for(
     Ok(())
 }
 
+/// A recipe a step asked for ([`Recipes::asked`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    /// What it makes, in a person's words: `OpenZFS 2.4.5 for <kernel>`.
+    pub what: String,
+    /// Its key: the hash of everything its result depends on.
+    pub digest: [u8; 32],
+    /// Whether its result was in the cache or built.
+    pub made: Made,
+}
+
 /// What an earlier build kept under `key`, if the store holds a whole one.
 #[must_use]
 pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
@@ -379,6 +428,37 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
             None
         }
     }
+}
+
+/// The result of the recipe under `key` ([`Facility::recipe`]): what an
+/// earlier build kept, or what `build` makes, kept for the next -- the key
+/// held from the look until it is kept ([`Cache::recipe_making`]).
+///
+/// # Errors
+///
+/// What `build` said.
+///
+/// [`Facility::recipe`]: atomos_modulekit::facility::Facility::recipe
+pub fn recipe(
+    cache: &Cache,
+    (what, key): (&str, &[u8; 32]),
+    build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
+) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
+    let held = cache.recipe_making(key);
+    let named = hex::encode(key);
+    if let Some(result) = built(cache, key) {
+        tracing::info!("the recipe {what} ({named}): in the cache");
+        return Ok((result, Made::Kept));
+    }
+    let started = std::time::Instant::now();
+    let result = build()?;
+    keep(cache, key, &result);
+    drop(held);
+    tracing::info!(
+        "the recipe {what} ({named}): built in {:.1} s",
+        started.elapsed().as_secs_f64()
+    );
+    Ok((result, Made::Built))
 }
 
 /// Keep `result` under `key`, every path it holds; never fatal.

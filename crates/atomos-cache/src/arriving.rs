@@ -61,6 +61,40 @@ impl Lock {
         Self::locked(file, path)
     }
 
+    /// The lock at `path` taken, waited for as long as another holds it:
+    /// for one writer of a stem's names at a time where the others are to
+    /// wait for what it writes rather than write it too. A lock whose name
+    /// its holder took away as it let go is opened anew by name; one whose
+    /// holder was killed is let go by the kernel, and its name, left behind,
+    /// is the next holder's. `waiting` is told once, before the first wait,
+    /// where another holds it then.
+    ///
+    /// # Errors
+    ///
+    /// As [`Lock::taken`].
+    pub fn waited(path: &Path, waiting: impl FnOnce()) -> std::io::Result<Self> {
+        if let Some(lock) = Self::taken(path)? {
+            return Ok(lock);
+        }
+        waiting();
+        loop {
+            let file = atomos_syscall::fs::open(
+                path,
+                OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::from_raw_mode(0o644),
+            )
+            .map(File::from)?;
+            let file = Locked::exclusive(file)?;
+            if still_named(file.file(), path) {
+                file.file().set_modified(SystemTime::now())?;
+                return Ok(Self {
+                    file,
+                    path: path.to_owned(),
+                });
+            }
+        }
+    }
+
     /// `file`, opened at `path`, locked: none where another holds it, or
     /// where the name no longer names it once it is locked.
     fn locked(file: File, path: &Path) -> std::io::Result<Option<Self>> {
@@ -169,6 +203,8 @@ mod tests {
     use std::fs::File;
     use std::time::{Duration, SystemTime};
 
+    use atomos_testkit::timeout::Timeout;
+
     use super::{Lock, abandoned, left, stem, still_named, taken_away};
 
     fn scratch() -> tempfile::TempDir {
@@ -188,6 +224,96 @@ mod tests {
     }
 
     const TWO_DAYS: Duration = Duration::from_hours(48);
+
+    /// Whether the kernel lists a lock of `path`'s file as waited for:
+    /// `<n>: -> FLOCK ADVISORY WRITE <pid> <major>:<minor>:<inode> ...`.
+    fn waited_for(path: &std::path::Path) -> bool {
+        use std::os::unix::fs::MetadataExt as _;
+        let Ok(inode) = std::fs::metadata(path).map(|metadata| metadata.ino().to_string()) else {
+            return false;
+        };
+        std::fs::read_to_string("/proc/locks").is_ok_and(|locks| {
+            locks.lines().any(|line| {
+                let mut fields = line.split_whitespace().skip(1);
+                fields.next() == Some("->")
+                    && fields.nth(4).and_then(|file| file.rsplit(':').next()) == Some(&inode)
+            })
+        })
+    }
+
+    /// Until [`waited_for`] holds of `path`, a test's answer at most.
+    fn until_waited_for(path: &std::path::Path, what: &str) {
+        let by = std::time::Instant::now() + Timeout::Answer.duration();
+        while !waited_for(path) {
+            assert!(std::time::Instant::now() < by, "{what}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Requirement: a writer that waits for a stem's lock gets it once its
+    /// holder lets go -- not before -- whether the holder took its name away
+    /// as it let go, or was killed and left it. Technique: state
+    /// transitions of the lock, a waiter on a thread of its own and the
+    /// holder's open file closed as the kernel closes a killed process's.
+    #[test]
+    fn a_waiter_gets_the_lock_once_its_holder_lets_go_or_is_killed() {
+        use std::sync::mpsc;
+        let directory = scratch();
+        let path = directory.path().join(".stem.lock");
+        let waiting = |path: std::path::PathBuf| {
+            let (told, heard) = mpsc::channel();
+            let waiter = std::thread::spawn(move || {
+                let mut told_waiting = false;
+                let lock = Lock::waited(&path, || told_waiting = true).expect("waited for");
+                assert!(told_waiting, "told that it waits");
+                told.send(()).expect("told");
+                lock
+            });
+            (heard, waiter)
+        };
+
+        // Let go by its holder, who takes the name away first.
+        let holder = Lock::taken(&path).expect("looked").expect("free");
+        let (heard, waiter) = waiting(path.clone());
+        until_waited_for(&path, "the waiter waits while the lock is held");
+        assert_eq!(heard.try_recv(), Err(mpsc::TryRecvError::Empty));
+        drop(holder);
+        heard
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the waiter holds it once it was let go");
+        let lock = waiter.join().expect("the waiter");
+        assert!(lock.held(), "held under the name opened anew");
+        drop(lock);
+
+        // Killed: its file closed by the kernel, the name left behind.
+        let killed = atomos_syscall_process::locked::Locked::exclusive(
+            File::options()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(&path)
+                .expect("opened"),
+        )
+        .expect("locked");
+        let (heard, waiter) = waiting(path.clone());
+        until_waited_for(
+            &path,
+            "the waiter waits while the killed one's process lives",
+        );
+        assert_eq!(heard.try_recv(), Err(mpsc::TryRecvError::Empty));
+        drop(killed);
+        heard
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the waiter holds it once the kernel let it go");
+        assert!(waiter.join().expect("the waiter").held());
+
+        // Free: taken at once, and nobody is told of a wait.
+        let free = Lock::waited(&directory.path().join(".free.lock"), || {
+            panic!("no wait for a lock nobody holds")
+        });
+        assert!(free.expect("taken").held());
+    }
 
     #[test]
     fn a_lock_is_held_by_one_at_a_time_marked_as_taken_and_its_name_goes_with_it() {
