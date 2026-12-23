@@ -19,8 +19,12 @@
 //! interactively without any limit; [`Limits::interactive`] bounds every
 //! size whose work one call into GMP, MPFR or MPC could not be cancelled
 //! in, so that no expression keeps the program busy beyond a moment the
-//! person can end. What a long loop of quick steps does is left to the
-//! person's cancelling, as is the number of steps.
+//! person can end -- but for two calls that break that aim and are open
+//! (decision 0106's amendment of 2026-12-23, measurement 0233): MPFR's
+//! `gamma` of a real number that is no integer, and its `lgamma` beyond
+//! [`EXACT_LOG_FACTORIAL`], both at high precisions, as
+//! [`EXACT_LOG_FACTORIAL`] says. What a long loop of quick steps does is
+//! left to the person's cancelling, as is the number of steps.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,6 +44,47 @@ use crate::text::{self, Text};
 /// 2.8 / 12 KiB, both bounded far lower by `nesting`. A program evaluates
 /// on a thread it starts with a stack of this size.
 pub const STACK_BYTES: usize = 16 << 20;
+
+/// The largest part a complex tangent or hyperbolic tangent is asked of
+/// where that part cancels in MPC's loop -- the imaginary part of `tan z`,
+/// the real part of `tanh z`, of a complex `z` -- an interim bound of MPC
+/// 1.3.1, the MPC Debian 13 links: there one call grows its precision by
+/// `log2(p) + 7` bits a round while the other part cancels (mpc-1.3.1
+/// src/tan.c), and takes at most 0.56 s at 6 * 10^4, 1.1 s at 10^5, 1.7 s
+/// at 2 * 10^5 and a minute at 10^7, at every precision from 2 to 2^16 bits,
+/// in one call no cancel flag reaches (measurement 0233). MPC 1.4.1 is
+/// fast there (1.4.0 leaks, archreview-r32); when the Calculator links
+/// 1.4.1 or later, the measurement is taken again and the bound goes if
+/// every precision ends within the moment. Beyond it the result
+/// is within a unit of the last place of `\u{b1}i` or of `\u{b1}1`, its
+/// other part below `2^-188000`; the person is told the operand is too
+/// large rather than kept waiting.
+pub const TANGENT_PART: u64 = 1 << 16;
+
+/// The largest `k` whose `ln(k!)` -- which `ncr` and `npr` take on their
+/// float path -- is the logarithm of the exact factorial rather than MPFR's
+/// logarithm of the gamma function, `lgamma(k + 1)`. MPFR builds Bernoulli
+/// numbers afresh on each evaluation's thread and so takes seconds for a
+/// small `k` at a high precision: 2 s at 2^14 bits, 26 s at 2^15 bits and
+/// `k = 2^12`, 23 s at 2^16 bits and `k = 2^18`, in one call no cancel flag
+/// reaches. The exact factorial's logarithm takes at most 0.16 s up to this
+/// `k` at every precision to 2^16 bits. Beyond it `lgamma` is taken, which
+/// is quicker as `k` grows: at most 0.04 s up to 2^14 bits, 0.46 s at 2^15
+/// and 9.6 s at 2^16, the ceiling of one call (measurement 0233). `ncr`
+/// makes three such calls and `npr` two, each a step of the budget, so a
+/// cancel request acts between them: at 2^16 bits and all operands beyond
+/// this `k`, up to about 29 s and 19 s in all, three and two uncancellable
+/// stretches of at most 9.6 s each -- beyond the moment the budget aims
+/// at, an open question.
+///
+/// The factorial of a real number that is no integer, MPFR's `gamma`, has
+/// the same cause and no such way round it: up to 0.25 s at 2^13 bits, 3 s
+/// at 2^14 bits and beyond ten seconds from 2^15 bits on for a small
+/// argument, in one call no cancel flag reaches. Neither is bounded yet:
+/// whether to bound the precision of these inexact paths -- at 2^13 bits,
+/// where `gamma` took at most 0.25 s, as proposed to the owner -- is open
+/// (decision 0106's amendment of 2026-12-23).
+pub const EXACT_LOG_FACTORIAL: u32 = 1 << 20;
 
 /// The bounds on sizes an evaluation may reach; zero is no bound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -87,9 +87,9 @@ impl Number {
             word_digits
         };
         budget.charge(u64::try_from(digits).unwrap_or(u64::MAX))?;
-        let mask = (Integer::from(1)
-            << (u32::try_from(digits).unwrap_or(u32::MAX).saturating_mul(4)))
-            - Integer::from(1);
+        let mask =
+            Integer::power_of_two(u32::try_from(digits).unwrap_or(u32::MAX).saturating_mul(4))
+                - Integer::from(1);
         let combined = match operation {
             Operation::And => left & right,
             Operation::Or => left | right,
@@ -112,6 +112,7 @@ impl Number {
     }
 
     /// The bitwise AND.
+    /// Accuracy: exact: its bits are among the first operand's, which the precision holds.
     ///
     /// # Errors
     ///
@@ -122,6 +123,8 @@ impl Number {
     }
 
     /// The bitwise OR.
+    /// Accuracy: correctly rounded (nearest, ties to even), the exact integer rounded once and
+    /// kept; exact where the precision holds its bits.
     ///
     /// # Errors
     ///
@@ -132,6 +135,8 @@ impl Number {
     }
 
     /// The bitwise exclusive OR.
+    /// Accuracy: correctly rounded (nearest, ties to even), the exact integer rounded once and
+    /// kept; exact where the precision holds its bits.
     ///
     /// # Errors
     ///
@@ -142,6 +147,9 @@ impl Number {
     }
 
     /// The bitwise NAND in a word.
+    /// Accuracy: correctly rounded (nearest, ties to even), the inverted word rounded once and
+    /// kept, the inner AND being exact; exact where the precision holds the word's bits, as
+    /// from 64 bits it holds any.
     ///
     /// # Errors
     ///
@@ -154,6 +162,9 @@ impl Number {
     }
 
     /// The bitwise NOR in a word.
+    /// Accuracy: no bound: correctly rounded (nearest, ties to even) in its last step, the inverted
+    /// word rounded once and kept; exact where the precision holds the word's bits, as from 64 bits
+    /// it holds any; below, the inner OR may round too before it is inverted.
     ///
     /// # Errors
     ///
@@ -166,6 +177,9 @@ impl Number {
     }
 
     /// The bitwise exclusive NOR in a word.
+    /// Accuracy: no bound: correctly rounded (nearest, ties to even) in its last step, the inverted
+    /// word rounded once and kept; exact where the precision holds the word's bits, as from 64 bits
+    /// it holds any; below, the inner exclusive OR may round too before it is inverted.
     ///
     /// # Errors
     ///
@@ -178,6 +192,8 @@ impl Number {
     }
 
     /// Every bit of the word inverted.
+    /// Accuracy: correctly rounded (nearest, ties to even), the inverted word rounded once and
+    /// kept; exact where the precision holds the word's bits, as from 64 bits it holds any.
     ///
     /// # Errors
     ///
@@ -189,6 +205,8 @@ impl Number {
     }
 
     /// The two's complement in a word: the inverse plus one.
+    /// Accuracy: correctly rounded (nearest, ties to even), the exact integer rounded once and
+    /// kept; exact where the precision holds the word's bits, as from 64 bits it holds any.
     ///
     /// # Errors
     ///
@@ -227,6 +245,8 @@ impl Number {
 
     /// The integer shifted left within the word, a negative one kept
     /// negative where its top bit is set.
+    /// Accuracy: correctly rounded (nearest, ties to even), the word's integer rounded once and
+    /// kept; exact from 64 bits of precision.
     ///
     /// # Errors
     ///
@@ -245,6 +265,8 @@ impl Number {
     }
 
     /// The integer shifted right, arithmetically for a negative one.
+    /// Accuracy: correctly rounded (nearest, ties to even), the word's integer rounded once and
+    /// kept; exact from 64 bits of precision.
     ///
     /// # Errors
     ///
@@ -264,6 +286,8 @@ impl Number {
     }
 
     /// The integer's bits in the word shifted right, zeros shifted in.
+    /// Accuracy: correctly rounded (nearest, ties to even), the word's integer rounded once and
+    /// kept; exact from 64 bits of precision.
     ///
     /// # Errors
     ///
@@ -290,6 +314,8 @@ impl Number {
     }
 
     /// The bytes of the word in the reverse order (`bswap`).
+    /// Accuracy: correctly rounded (nearest, ties to even), the word's integer rounded once and
+    /// kept; exact from 64 bits of precision.
     ///
     /// # Errors
     ///

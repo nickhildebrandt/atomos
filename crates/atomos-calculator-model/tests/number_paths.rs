@@ -11,6 +11,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use atomos_calculator_model::budget::{Budget, Limits, exhausted};
 use atomos_calculator_model::error::{Error, Kind};
@@ -79,7 +80,11 @@ fn constructors_keep_exact_rationals_only_where_they_can() {
     assert!(
         over_zero.exact().is_none() && !over_zero.real().is_finite() && !over_zero.real().is_nan()
     );
-    let huge = Rational::from(Integer::from(1) << (EXACT_BITS + 1));
+    let huge = Rational::from(
+        Integer::from(1)
+            .shifted_left(EXACT_BITS + 1)
+            .unwrap_or_default(),
+    );
     let rounded = Number::of_rational(PATH_PRECISION, huge);
     assert!(
         rounded.exact().is_none(),
@@ -121,10 +126,10 @@ fn integers_beyond_a_machine_word_are_floats_of_the_bit_panel() {
 
 #[test]
 fn conversions_to_machine_integers_saturate_and_read_nan_as_zero() {
-    let nan = Number::of_real(Float::nan(PATH_PRECISION));
+    let nan = Number::of_real(Float::from(f64::NAN).rounded(PATH_PRECISION));
     assert_eq!((nan.to_integer(), nan.to_unsigned()), (0, 0));
-    let positive = Number::of_real(Float::infinity(PATH_PRECISION));
-    let negative = Number::of_real(-Float::infinity(PATH_PRECISION));
+    let positive = Number::of_real(Float::from(f64::INFINITY).rounded(PATH_PRECISION));
+    let negative = Number::of_real(-Float::from(f64::INFINITY).rounded(PATH_PRECISION));
     assert_eq!(
         (positive.to_integer(), negative.to_integer()),
         (i64::MAX, i64::MIN)
@@ -299,7 +304,8 @@ fn logarithms_to_the_base_zero_or_one_are_undefined() {
     let ten = Number::integer(PATH_PRECISION, 10);
     for base in [0, 1] {
         assert_eq!(
-            ten.logarithm(&Number::integer(PATH_PRECISION, base)).err(),
+            ten.logarithm(&Number::integer(PATH_PRECISION, base), &mut interactive())
+                .err(),
             Some(Error::mathematical(text::LOGARITHM_BASE))
         );
     }
@@ -401,7 +407,9 @@ fn signs_and_combinatorics_beyond_exact_arithmetic() {
     );
     let total = Number::integer(COMBINATORIAL_PRECISION, 1_000_000);
     let chosen = Number::integer(COMBINATORIAL_PRECISION, 300_000);
-    let binomial = Integer::from(1_000_000u32).binomial(300_000);
+    let binomial = Integer::from(1_000_000u32)
+        .binomial(300_000)
+        .unwrap_or_default();
     let combination = total
         .combination(&chosen, &mut limitless())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -409,7 +417,22 @@ fn signs_and_combinatorics_beyond_exact_arithmetic() {
         &combination,
         &Float::with_integer(PATH_PRECISION, &binomial)
     ));
-    let ordered = &binomial * Integer::factorial(300_000);
+    let beyond = Number::integer(COMBINATORIAL_PRECISION, (1 << 21) + 1);
+    let taken = Number::integer(COMBINATORIAL_PRECISION, 1 << 18);
+    let coefficient = Integer::from((1u32 << 21) + 1)
+        .binomial(1 << 18)
+        .unwrap_or_default();
+    let combination_beyond = beyond
+        .combination(&taken, &mut limitless())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        near(
+            &combination_beyond,
+            &Float::with_integer(PATH_PRECISION, &coefficient)
+        ),
+        "operands beyond the exact factorials' bound take MPFR's log-gamma"
+    );
+    let ordered = &binomial * Integer::factorial(300_000).unwrap_or_default();
     let permutation = total
         .permutation(&chosen, &mut limitless())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -490,6 +513,7 @@ fn factorisation_splits_large_semiprimes_and_keeps_the_sign() {
     assert_eq!(factors(-1), [-1]);
 }
 
+/// Verifies: REQ-NUM-11. Technique: partition. Oracle: specification.
 #[test]
 fn rare_literal_forms_are_read_or_refused() {
     assert_eq!(literal::hexadecimal_digit('\u{ff41}'), Some(10));
@@ -550,7 +574,10 @@ fn interactive() -> Budget {
 
 #[test]
 fn integers_beyond_the_budgets_bits_are_refused_before_gmp_works_on_them() {
-    let huge = Number::of_rational(PATH_PRECISION, Rational::from(Integer::from(1) << 9000));
+    let huge = Number::of_rational(
+        PATH_PRECISION,
+        Rational::from(Integer::from(1).shifted_left(9000).unwrap_or_default()),
+    );
     let seven = Number::integer(PATH_PRECISION, 7);
     assert_eq!(
         huge.modular_exponentiation(&seven, &seven, &mut interactive())
@@ -594,7 +621,10 @@ fn integers_beyond_the_budgets_bits_are_refused_before_gmp_works_on_them() {
         huge.factorise(&mut interactive()).err(),
         Some(operand_refusal())
     );
-    let within = Number::of_rational(PATH_PRECISION, Rational::from(Integer::from(1) << 8000));
+    let within = Number::of_rational(
+        PATH_PRECISION,
+        Rational::from(Integer::from(1).shifted_left(8000).unwrap_or_default()),
+    );
     assert_eq!(
         within
             .modular_exponentiation(&seven, &seven, &mut interactive())
@@ -607,14 +637,20 @@ fn integers_beyond_the_budgets_bits_are_refused_before_gmp_works_on_them() {
 
 #[test]
 fn a_factorisation_takes_multiplicities_at_once_and_bounds_what_is_written() {
-    let power = Number::of_rational(PATH_PRECISION, Rational::from(Integer::from(1) << 8000));
+    let power = Number::of_rational(
+        PATH_PRECISION,
+        Rational::from(Integer::from(1).shifted_left(8000).unwrap_or_default()),
+    );
     let factors = power
         .factorise(&mut interactive())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(factors.len(), 8000);
     assert!(factors.iter().all(|factor| factor.to_integer() == 2));
     let mut search = Budget::new(Limits::search());
-    let thousand = Number::of_rational(PATH_PRECISION, Rational::from(Integer::from(1) << 1000));
+    let thousand = Number::of_rational(
+        PATH_PRECISION,
+        Rational::from(Integer::from(1).shifted_left(1000).unwrap_or_default()),
+    );
     assert_eq!(
         thousand.factorise(&mut search).err(),
         Some(exhausted(text::RESULT_TOO_LARGE)),
@@ -691,7 +727,7 @@ fn complex_angles_beyond_the_precision_are_refused() {
 
 #[test]
 fn integral_powers_beyond_64_bits_are_exact_powers_not_saturated_ones() {
-    let beyond = Integer::from(10).power(30);
+    let beyond = Integer::from(10).power(30).unwrap_or_default();
     let one = Number::integer(PATH_PRECISION, 1);
     assert_eq!(
         one.power_integral(&beyond, &mut limitless())
@@ -761,6 +797,76 @@ fn precisions_are_brought_within_what_mpfr_and_the_settings_take() {
     assert_eq!(Number::unsigned(u32::MAX, 3).precision(), MAXIMUM_PRECISION);
 }
 
+/// Verifies: REQ-NUM-11, REQ-NUM-8. Technique: boundary. Oracle: reference.
+///
+/// A million digits -- of a superscript, of a subscript and of a literal in
+/// base 16 -- are read whole, as GMP's own reader reads the same digits,
+/// and within two seconds of the test's own time, as GMP's subquadratic
+/// multiplication carries them: one digit after another, each a
+/// multiplication of the whole so far, took tens of seconds for a pasted
+/// million, in a loop no cancel reaches.
+#[test]
+fn a_million_digits_are_read_whole_within_a_moment() {
+    const DIGITS: usize = 1_000_000;
+    // The claim: each reading takes less of the test's own time.
+    const A_MOMENT: Duration = Duration::from_secs(2);
+    let decimal: String = "1234567890".repeat(DIGITS / 10);
+    let expected = Integer::read(&decimal, 10).unwrap_or_default();
+    let superscripts: String = decimal
+        .chars()
+        .map(|digit| match digit {
+            '1' => '\u{b9}',
+            '2' => '\u{b2}',
+            '3' => '\u{b3}',
+            other => {
+                char::from_u32(0x2070 + other.to_digit(10).unwrap_or_default()).unwrap_or_default()
+            }
+        })
+        .collect();
+    let (superscript, took) =
+        atomos_testkit::own_time::own_time(|| literal::superscript_value(&superscripts));
+    assert_eq!(superscript, expected);
+    assert!(
+        took < A_MOMENT,
+        "a million superscript digits took {took:?}"
+    );
+    let subscripts: String = decimal
+        .chars()
+        .map(|digit| {
+            char::from_u32(0x2080 + digit.to_digit(10).unwrap_or_default()).unwrap_or_default()
+        })
+        .collect();
+    let (subscript, took) =
+        atomos_testkit::own_time::own_time(|| literal::subscript_value(&subscripts));
+    assert_eq!(subscript, Some(expected));
+    assert!(took < A_MOMENT, "a million subscript digits took {took:?}");
+    let hexadecimal = format!("{}.{}", "f0e1d2c3b4".repeat(DIGITS / 20), "a5".repeat(8));
+    let (read, took) =
+        atomos_testkit::own_time::own_time(|| literal::read(&hexadecimal, 16, PATH_PRECISION));
+    let whole = Integer::read(&"f0e1d2c3b4".repeat(DIGITS / 20), 16).unwrap_or_default();
+    let fraction = Rational::fraction(
+        Integer::read(&"a5".repeat(8), 16).unwrap_or_default(),
+        Integer::power_of_two(64),
+    );
+    let mut expected = Rational::from(whole);
+    expected += fraction;
+    assert_eq!(
+        read.unwrap_or_else(|_| panic!("half a million hexadecimal digits are a number"))
+            .exact(),
+        Some(&expected)
+    );
+    assert!(
+        took < A_MOMENT,
+        "half a million hexadecimal digits took {took:?}"
+    );
+}
+
+/// Verifies: REQ-NUM-11. Technique: boundary. Oracle: exact arithmetic.
+///
+/// A literal's digits, however many -- a hundred thousand of them, a
+/// thousand after the point, forty subscript nines beyond any machine
+/// integer -- are read whole into the exact value, never cut or taken as
+/// zero.
 #[test]
 fn long_literals_are_read_whole_and_exactly() {
     let digits = format!("1{}", "0".repeat(99_999));
@@ -768,15 +874,21 @@ fn long_literals_are_read_whole_and_exactly() {
         .unwrap_or_else(|_| panic!("a hundred thousand digits are a number"));
     assert_eq!(
         read.exact(),
-        Some(&Rational::from(Integer::from(10).power(99_999)))
+        Some(&Rational::from(
+            Integer::from(10).power(99_999).unwrap_or_default()
+        ))
     );
     let thirds = format!("0.{}", "3".repeat(1000));
     let read = literal::read(&thirds, 10, PATH_PRECISION)
         .unwrap_or_else(|_| panic!("a thousand fraction digits are a number"));
-    let expected = (Integer::from(10).power(1000) - Integer::from(1)) / Integer::from(3);
+    let expected =
+        (Integer::from(10).power(1000).unwrap_or_default() - Integer::from(1)) / Integer::from(3);
     assert_eq!(
         read.exact(),
-        Some(&Rational::fraction(expected, Integer::from(10).power(1000)))
+        Some(&Rational::fraction(
+            expected,
+            Integer::from(10).power(1000).unwrap_or_default()
+        ))
     );
     assert!(read.is_float(), "written with a radix point");
     let negative = literal::read("-1\u{bd}", 10, PATH_PRECISION)
@@ -794,6 +906,10 @@ fn long_literals_are_read_whole_and_exactly() {
         Some(Some(10))
     );
     assert_eq!(literal::subscript_value("1"), None);
+    assert_eq!(
+        literal::subscript_value(&"\u{2089}".repeat(40)),
+        Some(Integer::from(10).power(40).unwrap_or_default() - Integer::from(1))
+    );
     assert_eq!(literal::superscript_value("\u{207b}\u{b2}"), -2);
     assert_eq!(
         literal::superscript_value("2"),

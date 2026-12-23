@@ -57,7 +57,7 @@ use super::view::View;
 use super::{BASES, WORD_SIZES};
 use crate::functions::user::{Definition, is_name_valid};
 use crate::history::Calculation;
-use crate::number::{AngleUnit, MAXIMUM_PRECISION, MINIMUM_PRECISION, Number};
+use crate::number::{AngleUnit, EXACT_BITS, MAXIMUM_PRECISION, MINIMUM_PRECISION, Number};
 use crate::variables::Variables;
 
 /// The first line of the file of kept windows.
@@ -642,12 +642,36 @@ fn one_of(written: &str, allowed: &[u32]) -> Option<u32> {
         .filter(|number| allowed.contains(number))
 }
 
+/// The longest text of an exact fraction the writer writes: one of at
+/// most [`EXACT_BITS`] bits, numerator and denominator together, has at
+/// most `EXACT_BITS * log10(2)` digits and one more for each part, a sign
+/// and a slash -- 1,262,617 characters.
+fn longest_exact_text() -> usize {
+    usize::try_from(u64::from(EXACT_BITS) * 30_103 / 100_000 + 4).unwrap_or(usize::MAX)
+}
+
+/// An exact fraction's text as the writer writes it: no longer than
+/// [`longest_exact_text`], which is checked before GMP reads a digit, and
+/// of at most [`EXACT_BITS`] bits; a longer one is no line the writer
+/// wrote, and is refused.
+fn exact_of(text: &str) -> Option<Rational> {
+    if text.len() > longest_exact_text() {
+        return None;
+    }
+    let fraction = Rational::read(text).ok()?;
+    let bits = fraction
+        .numerator()
+        .significant_bits()
+        .saturating_add(fraction.denominator().significant_bits());
+    (bits <= u64::from(EXACT_BITS)).then_some(fraction)
+}
+
 /// A variable's value from its fields after the name.
 fn number_of(fields: &[String]) -> Option<Number> {
     match fields {
         [kind, precision, fraction] if kind == "exact" => Some(Number::of_rational(
             precision_of(precision)?,
-            Rational::read(fraction).ok()?,
+            exact_of(fraction)?,
         )),
         [kind, precision, real, imaginary] if kind == "float" => {
             let precision = precision_of(precision)?;

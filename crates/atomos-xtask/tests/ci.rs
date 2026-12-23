@@ -263,6 +263,10 @@ const CONFORMANT: &[(&str, &str)] = &[
         "# The readers of text formats.\n# kind: data\n# columns:\tpath\ttype\tstate\twhy\n",
     ),
     (
+        "ci/accuracy.tsv",
+        "# The crates held to the accuracy statement.\n# kind: data\n# columns:\tcrate\ttypes\twhy\n",
+    ),
+    (
         "ci/secrets-allowed.tsv",
         "# The findings made on purpose.\n# kind: data\n# columns:\tpath\tdigest\twhy\n",
     ),

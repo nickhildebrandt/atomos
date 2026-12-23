@@ -81,6 +81,7 @@ fn the_compounding_term_is_the_logarithm_of_growth_over_that_of_the_rate() {
         &fraction(1, 10),
         &whole(200),
         &whole(100),
+        &mut budget(),
     ));
     assert!(
         approximately(&doubling, 7.272_540_897_341_713),
@@ -101,7 +102,12 @@ fn the_compounding_term_is_the_logarithm_of_growth_over_that_of_the_rate() {
     ];
     for ((rate, future, present), expected) in errors.iter().zip(expected) {
         assert_eq!(
-            failure(financial::compounding_term(rate, future, present)),
+            failure(financial::compounding_term(
+                rate,
+                future,
+                present,
+                &mut budget()
+            )),
             expected
         );
     }
@@ -309,6 +315,7 @@ fn the_payment_period_counts_the_payments_to_the_future_value() {
         &whole(100),
         &whole(210),
         &fraction(1, 10),
+        &mut budget(),
     ));
     assert!(approximately(&periods, 2.0), "{}", periods.to_double());
     let errors = [
@@ -325,7 +332,12 @@ fn the_payment_period_counts_the_payments_to_the_future_value() {
     ];
     for ((payment, future, rate), expected) in errors.iter().zip(expected) {
         assert_eq!(
-            failure(financial::payment_period(payment, future, rate)),
+            failure(financial::payment_period(
+                payment,
+                future,
+                rate,
+                &mut budget()
+            )),
             expected
         );
     }
