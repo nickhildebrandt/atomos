@@ -6,14 +6,23 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099)"
+description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308)"
 
 [dependencies]
-# The requirements in a build's record, which is JSON (§13).
+# The hardware's parts as their record writes identifiers and digests, in
+# lowercase hexadecimal (decision 0053: the one place).
+hex = { workspace = true }
+# The requirements in a build's record, which is JSON (§13), and a
+# machine's hardware bill in CycloneDX's JSON.
 serde = { workspace = true, features = ["derive"] }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The SHA-256 a machine's program hands the parts list, handed by the tests
+# the same way.
+atomos-cryptography = { workspace = true }
+# A machine's hardware bill held to CycloneDX's own schema (decision 0119).
+atomos-cyclonedx = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 proptest = { workspace = true }
