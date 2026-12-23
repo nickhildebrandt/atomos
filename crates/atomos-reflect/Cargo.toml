@@ -8,10 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability"
 
+[package.metadata.atomos]
+domain = "network"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 role = "service"
 
 [dependencies]

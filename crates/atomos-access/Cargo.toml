@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "What every asker of atomos shares (decision 0297): whether the person is present to be asked, one ordered verdict whose every error is a refusal, and the access record each decision writes to the journal -- facts handed in, no input or output"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # An error made a verdict's reason, said with every cause under it (§5d
 # rule 39).

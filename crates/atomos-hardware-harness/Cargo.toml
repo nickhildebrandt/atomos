@@ -8,11 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, the compositor's renderer, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; and captures what the hardware is into an archive written only where no identifier of the machine occurs in it; never shipped"
 
+[package.metadata.atomos]
+domain = "test"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): a tool of the project's, which
 # `cargo xtask hardware` copies to a machine under test for one run and no
 # image carries (decision 0263).
-[package.metadata.atomos]
 host = "tool"
 
 [[bin]]

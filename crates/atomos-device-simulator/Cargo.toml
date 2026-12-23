@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped"
 
+[package.metadata.atomos]
+domain = "test"
+
 [dependencies]
 # The TLS a device speaks: a server as the policy's server profile says one
 # speaks, under a certificate of its own, and each socket read within a

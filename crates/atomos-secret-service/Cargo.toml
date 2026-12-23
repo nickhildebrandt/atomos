@@ -8,11 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end"
 
+[package.metadata.atomos]
+desktop = true
+domain = "desktop/session/secret-service"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
-desktop = true
 role = "service"
 
 [dependencies]

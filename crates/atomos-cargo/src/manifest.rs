@@ -54,9 +54,16 @@ pub struct Manifest {
     /// leaves its one program to Cargo's discovery of `src/main.rs`.
     pub binaries: Vec<String>,
     /// What `[package.metadata.atomos]` declares of the program the package
-    /// builds, each fact by its key.
+    /// builds, each fact by its key: every key of the section but its
+    /// [`PLACE`].
     pub program: BTreeMap<String, Fact>,
 }
+
+/// The keys of `[package.metadata.atomos]` that say where the crate belongs
+/// -- its place in the domain table and its name after the repository's
+/// move, which `atomos_conformance::domains` reads (C-CRATES-3) -- and no
+/// fact of its program.
+pub const PLACE: [&str; 2] = ["domain", "renamed"];
 
 /// A fact `[package.metadata.atomos]` declares: one string, `true` or
 /// `false`, or an array of strings -- the three forms its facts are written
@@ -261,6 +268,9 @@ fn described(
             let [fact] = key else {
                 return Err(refused("a program's fact under a dotted key"));
             };
+            if PLACE.contains(&fact.as_str()) {
+                return Ok(());
+            }
             let read = fact_of(value).ok_or_else(|| refused("a program's fact of another form"))?;
             if manifest.program.insert(fact.clone(), read).is_some() {
                 return Err(refused("a program's fact declared twice"));
@@ -402,7 +412,8 @@ mod tests {
     /// Requirement: the one table of programs is derived from what each
     /// package's manifest declares (`atomos-programs`). Technique:
     /// equivalence classes of the three forms a fact is written in, with
-    /// the tables around them that say nothing of the program. Oracle: the
+    /// the tables around them and the keys of the crate's place beside them
+    /// that say nothing of the program. Oracle: the
     /// manifest as Cargo's reference documents its fields.
     #[test]
     fn a_program_s_name_targets_and_facts_are_read_as_its_manifest_declares_them() {
@@ -410,7 +421,8 @@ mod tests {
             "[package]\nname = \"atomos-clocks\"\nversion.workspace = true\n\
              metadata.cargo-machete.ignored = [\"a\"]\n\n\
              [package.metadata.deb]\nassets = [[\"a\", \"b\", \"644\"]]\n\n\
-             [package.metadata.atomos]\nrole = \"app\"\nsession = false\n\
+             [package.metadata.atomos]\ndomain = \"desktop/apps/clocks\"\nrole = \"app\"\n\
+             renamed = \"atomos-clocks-app\"\nsession = false\n\
              needs = [\"atomos-wake\", \"atomos-clocks-alarms\"]\nentry = true\n\n\
              [[bin]]\nname = \"one\"\npath = \"src/one.rs\"\n\n[[bin]]\nname = \"two\"\n\n\
              [lints]\nworkspace = true\n",

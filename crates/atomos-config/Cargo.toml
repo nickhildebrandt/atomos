@@ -9,6 +9,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Configuration schema, parsing and validation"
 
+[package.metadata.atomos]
+domain = "config"
+
 [dependencies]
 # base-passwd's master files read as passwd(5) and group(5) by the one
 # reader of them (decision 0290).

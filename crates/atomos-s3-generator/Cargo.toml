@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time"
 
+[package.metadata.atomos]
+domain = "tools"
+
 [dependencies]
 # The model held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }

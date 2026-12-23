@@ -8,11 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 carried = false
+domain = "desktop/session/notifications"
 role = "service"
 
 [dependencies]

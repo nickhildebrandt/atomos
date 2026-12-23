@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own"
 
+[package.metadata.atomos]
+# The time service (machine) and the test world's servers (test) both
+# speak it.
+domain = "foundation"
+
 [dependencies]
 # NTS's cipher, AES-SIV through OpenSSL, the randomness a request's
 # identifier, nonce and transmit timestamp are drawn from (decision 0074).

@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "atomos's own polkit, its decisions without a bus (decision 0297): the image's polkit actions and its packages' declarative rules compiled at build into one table, the rules decided elsewhere and the signed list's administrators beside them, polkit's subjects and details read bounded, who may check for whom, temporary authorisations, and every check decided fail closed"
 
+[package.metadata.atomos]
+# atomos's polkit (decision 0297), a library its machine-side asker alone
+# uses.
+domain = "machine"
+
 [dependencies]
 # Presence, the ordered verdict whose every error is a refusal, and the
 # access record every asker shares (decision 0297 point 6).

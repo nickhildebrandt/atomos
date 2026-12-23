@@ -8,10 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake"
 
+[package.metadata.atomos]
+domain = "desktop/apps/clocks"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 role = "service"
 
 # The service on a bus of its own, its notifications answered by a server

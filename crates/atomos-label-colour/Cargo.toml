@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The desktop's label colours (decision 0267, R23.16): libadwaita's nine accent colours by their words, the colour a person gives an item they name -- a leaf on nothing, which the kit draws, an app's model keeps and the shell's model reads from a provider's live item"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 [dev-dependencies]
 # The accents the compositor and the portal draw by, which the label
 # colours are by word and order: held to one another, so that the two

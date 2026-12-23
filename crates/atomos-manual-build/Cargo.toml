@@ -8,9 +8,10 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
+[package.metadata.atomos]
+domain = "tools"
 # What this crate's program is to atomos's one table of programs
 # (crates/atomos-programs): a program of the build host, in no image.
-[package.metadata.atomos]
 host = "tool"
 
 [[bin]]

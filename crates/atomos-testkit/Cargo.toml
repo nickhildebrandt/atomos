@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants"
 
+[package.metadata.atomos]
+domain = "test"
+
 # A network of a test process's own, entered by the target's `main` before
 # any thread is made (network_namespace).
 [[test]]

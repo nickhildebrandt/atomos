@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 thiserror = { workspace = true }
 

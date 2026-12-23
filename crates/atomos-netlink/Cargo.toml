@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Netlink, framed and read once (decision 0312): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; and the route family's links, addresses, routes, rules and neighbours as the kernel says them"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # The prefixes and families the route family's objects are said in: the
 # network plan's, so that what the kernel has and what the plan wants are

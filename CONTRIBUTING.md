@@ -3044,9 +3044,10 @@ rule.
    that a parser is fuzzed with the dependencies an image links (the deps
    stage holds it).
 2. **A member manifest has one shape** (C-MANIFEST-1): `[package]`,
-   `[package.metadata.atomos]` for a crate that builds a program (its facts
-   for atomos's one table of programs, §5's "Shipping"), for `atomos-cli`
-   alone `[package.metadata.deb]` (the Debian package, decision 0069), `[[bin]]`
+   `[package.metadata.atomos]` (the crate's place, and for a crate that
+   builds a program its facts for atomos's one table of programs, §5's
+   "Shipping"), for `atomos-cli` alone `[package.metadata.deb]` (the
+   Debian package, decision 0069), `[[bin]]`
    and `[[test]]`, `[dependencies]`, `[dev-dependencies]`,
    `[build-dependencies]`, `[features]`, `[lints]`, in that order, keys sorted within each as the Rust
    Style Guide's "Cargo.toml conventions" says (C-FORM-1): in `[package]`
@@ -3059,7 +3060,19 @@ rule.
    program a `role` -- an image may carry it -- or install it as
    `host = "command-line"` depends on `atomos-version`, the one answer to
    `--version` (decision 0068); a `host = "tool"` of the workspace's own
-   need not.
+   need not. `[package.metadata.atomos]` says where the crate belongs
+   (C-CRATES-3):
+   `domain`, its place in the domain table -- `<domain>`, `<domain>/<group>`
+   or `<domain>/<group>/<component>` -- and, where a decision renames the
+   crate, `renamed`, its name after the move; its other keys are its
+   program's facts. The table is `atomos_conformance::domains`, the one
+   place that says each domain's sentence, its role (product, harness or
+   tool, Q-597), the domains it reaches and the edges named past them
+   (repo-structure §3.1 as refined by the coordinator's 12.7 of
+   2026-12-22). The move into the domain folders (roadmap M3.82) reads its
+   map from these declarations and deletes them, since from then on the
+   path is the domain; a crate made before it declares its place as any
+   other does.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
@@ -3087,7 +3100,9 @@ it fails either harness anywhere else but under `[dev-dependencies]`; its
 manifest check fails a table of dependencies out of the order of their
 names.
 These are the deps stage's rules C-DEPS-2 and C-MANIFEST-1 (`atomos-conformance`,
-over the files the index holds); the `lint` stage's rule `C-FORM-1`
+over the files the index holds); its rule C-CRATES-3 fails a member that
+declares no place of the domain table, or one that is not the table's, and
+two members the move would give one name. The `lint` stage's rule `C-FORM-1`
 (decision 0286) reads every member manifest as Cargo does, each key with
 its place, and fails a table whose keys stand out of rule 2's order, naming
 the order it computes. Beside them, the deps stage's job

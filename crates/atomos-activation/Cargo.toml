@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239)"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 [dependencies]
 gio = { workspace = true }
 # A desktop entry's keys, read through GIO's desktop app info.

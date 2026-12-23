@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 [dependencies]
 atomos-budget = { workspace = true }
 # BrotliDecode (the PDF Association's extension of 2026): the decoder half

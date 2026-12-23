@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never \"sign these bytes\" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # The socket a caller reads its answer through, each read bounded and no
 # signal ending it (§5d rule 38).

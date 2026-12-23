@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser -- each with the breakers that show it can fail"
 
+[package.metadata.atomos]
+domain = "tools"
+
 [dependencies]
 # Cargo's configuration read by its one reader, held to the processor
 # atomos's baseline names (§5, decision 0301): a leaf.
@@ -39,8 +42,9 @@ regex = { workspace = true }
 # Its printing gives a type's place, whose source text a finding quotes in
 # the form it asks for.
 syn = { features = ["full", "parsing", "printing", "visit"], workspace = true }
-# What is wrong with a list of `ci/` as the lists' rules read it, each
-# condition a variant of its own (§5d rule 22).
+# What is wrong with a list of `ci/` as the lists' rules read it, and
+# the refusals of a member's declaration of its domain: each condition a
+# variant of its own with its sentence (§5d rules 16 and 22, decision 0007).
 thiserror = { workspace = true }
 # The manifests, the locks and cargo-deny's configuration, read as Cargo
 # reads them, each key with its place (§4, §5, §5d rules 1 and 2, §11,

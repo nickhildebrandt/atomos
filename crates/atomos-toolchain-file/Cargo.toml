@@ -8,6 +8,10 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build"
 
+[package.metadata.atomos]
+# Read by the build's engine and by the CI's driver alike.
+domain = "foundation"
+
 [dependencies]
 # TOML's basic string and an array of them, as the workspace's Cargo files
 # are read: the one reading of them (decision 0149).

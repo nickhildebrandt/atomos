@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # A refusal of serde_json said whole, every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

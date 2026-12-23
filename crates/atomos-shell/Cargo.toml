@@ -8,14 +8,15 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process of a unit of its own"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs. A service of the Desktop's session: each of its parts a
 # system unit in the person's session slice (crates/atomos-modules,
 # desktop.rs).
-[package.metadata.atomos]
 data = ["schema", "catalogue"]
 desktop = true
+domain = "desktop/session/shell"
 identifier = "de.ts13.atomos.Shell"
 role = "service"
 
