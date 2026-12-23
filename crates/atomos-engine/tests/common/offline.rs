@@ -253,7 +253,8 @@ pub(crate) type Seen = std::sync::Arc<
 >;
 
 /// The module's id.
-const INSTALLS: &str = "installs";
+const INSTALLS: atomos_modulekit::module::ModuleId =
+    atomos_modulekit::module::ModuleId::new("installs");
 
 /// What the step that lays the root is called.
 pub(crate) const LAYING: &str = "lay the root from the test archive";
@@ -368,7 +369,7 @@ fn environment() -> std::collections::BTreeMap<String, String> {
 }
 
 impl Module for Installs {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
         INSTALLS
     }
     fn upstream(&self) -> Option<Upstream> {

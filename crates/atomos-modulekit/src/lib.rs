@@ -12,6 +12,7 @@ pub mod build;
 pub mod download;
 pub mod effects;
 pub mod facility;
+pub mod instances;
 pub mod limit;
 pub mod material;
 pub mod migration;

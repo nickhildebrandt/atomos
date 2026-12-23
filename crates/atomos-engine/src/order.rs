@@ -35,12 +35,13 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use atomos_modulekit::effects::Places;
+use atomos_modulekit::module::ModuleId;
 
 /// What the order needs to know about one step.
 #[derive(Debug, Clone)]
 pub(crate) struct Node<'a> {
     /// The module, which ties are broken by.
-    pub(crate) module: &'static str,
+    pub(crate) module: ModuleId,
     /// Its place among the module's own steps.
     pub(crate) index: usize,
     /// What a person calls it, for a message about a contradiction.
@@ -108,12 +109,12 @@ fn runs_a_program(node: &Node<'_>) -> bool {
 fn must_precede(
     earlier: &Node<'_>,
     later: &Node<'_>,
-    after: &BTreeSet<&'static str>,
+    after: &BTreeSet<ModuleId>,
 ) -> Option<Because> {
     if earlier.module == later.module {
         return (earlier.index + 1 == later.index).then_some(Because::Sequence);
     }
-    if after.contains(earlier.module) {
+    if after.contains(&earlier.module) {
         return Some(Because::After);
     }
     if let Some(path) = later
@@ -144,7 +145,7 @@ fn must_precede(
 /// For every step, the steps that must come before it, and why.
 fn edges(
     nodes: &[Node<'_>],
-    after: &dyn Fn(&str) -> BTreeSet<&'static str>,
+    after: &dyn Fn(ModuleId) -> BTreeSet<ModuleId>,
 ) -> Vec<Vec<(usize, Because)>> {
     nodes
         .iter()
@@ -173,7 +174,7 @@ fn edges(
 /// [`Contradiction`] when the steps wait for each other in a circle.
 pub(crate) fn order(
     nodes: &[Node<'_>],
-    after: &dyn Fn(&str) -> BTreeSet<&'static str>,
+    after: &dyn Fn(ModuleId) -> BTreeSet<ModuleId>,
 ) -> Result<Vec<usize>, Contradiction> {
     let before = edges(nodes, after);
     let mut followers: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
@@ -301,6 +302,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use atomos_modulekit::effects::{Place, Places};
+    use atomos_modulekit::module::ModuleId;
 
     use super::{Because, Node, order};
 
@@ -315,7 +317,7 @@ mod tests {
         writes: &'a Places,
     ) -> Node<'a> {
         Node {
-            module,
+            module: ModuleId::new(module),
             index,
             summary: module,
             reads,
@@ -325,12 +327,15 @@ mod tests {
         }
     }
 
-    fn none(_: &str) -> BTreeSet<&'static str> {
+    fn none(_: ModuleId) -> BTreeSet<ModuleId> {
         BTreeSet::new()
     }
 
     fn modules(nodes: &[Node<'_>], order: &[usize]) -> Vec<&'static str> {
-        order.iter().map(|&step| nodes[step].module).collect()
+        order
+            .iter()
+            .map(|&step| nodes[step].module.word())
+            .collect()
     }
 
     #[test]
@@ -402,9 +407,11 @@ mod tests {
             node("a-late", 0, &nothing, &one),
             node("z-early", 0, &nothing, &two),
         ];
-        let after = |module: &str| -> BTreeSet<&'static str> {
-            if module == "a-late" {
-                ["helper", "z-early"].into_iter().collect()
+        let after = |module: ModuleId| -> BTreeSet<ModuleId> {
+            if module.word() == "a-late" {
+                [ModuleId::new("helper"), ModuleId::new("z-early")]
+                    .into_iter()
+                    .collect()
             } else {
                 BTreeSet::new()
             }
@@ -479,9 +486,9 @@ mod tests {
             node("c", 0, &y, &z),
             node("d", 0, &nothing, &w),
         ];
-        let after = |module: &str| -> BTreeSet<&'static str> {
-            match module {
-                "a" => ["b"].into_iter().collect(),
+        let after = |module: ModuleId| -> BTreeSet<ModuleId> {
+            match module.word() {
+                "a" => [ModuleId::new("b")].into_iter().collect(),
                 _ => BTreeSet::new(),
             }
         };
@@ -532,6 +539,7 @@ mod tests {
         use std::collections::BTreeSet;
 
         use atomos_modulekit::effects::{Place, Places};
+        use atomos_modulekit::module::ModuleId;
         use proptest::prelude::*;
 
         use crate::order::{Node, edges, order};
@@ -582,7 +590,7 @@ mod tests {
                     let index = seen[*module];
                     seen[*module] += 1;
                     Node {
-                        module: MODULES[*module],
+                        module: ModuleId::new(MODULES[*module]),
                         index,
                         summary: MODULES[*module],
                         reads,
@@ -627,9 +635,9 @@ mod tests {
                 let nodes = nodes(&steps, &taken);
                 // A module may come after the ones before it in the list, which
                 // keeps `after` itself free of circles the way the registry does.
-                let after = |module: &str| -> BTreeSet<&'static str> {
-                    let at = MODULES.iter().position(|name| *name == module).unwrap_or_default();
-                    if later_modules_after[at] { MODULES[..at].iter().copied().collect() } else { BTreeSet::new() }
+                let after = |module: ModuleId| -> BTreeSet<ModuleId> {
+                    let at = MODULES.iter().position(|name| *name == module.word()).unwrap_or_default();
+                    if later_modules_after[at] { MODULES[..at].iter().map(|&name| ModuleId::new(name)).collect() } else { BTreeSet::new() }
                 };
                 let before = edges(&nodes, &after);
                 match order(&nodes, &after) {
@@ -678,7 +686,7 @@ mod tests {
                         }
                         let given: Vec<Node<'_>> = shuffled.iter().map(|&step| nodes[step].clone()).collect();
                         let again = crate::order::order(&given, &after).map_err(|circle| TestCaseError::fail(format!("{circle:?}")))?;
-                        let identity = |nodes: &[Node<'_>], order: &[usize]| -> Vec<(&str, usize)> {
+                        let identity = |nodes: &[Node<'_>], order: &[usize]| -> Vec<(ModuleId, usize)> {
                             order.iter().map(|&step| (nodes[step].module, nodes[step].index)).collect()
                         };
                         prop_assert_eq!(identity(&given, &again), identity(&nodes, &order));

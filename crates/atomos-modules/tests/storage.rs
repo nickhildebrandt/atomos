@@ -820,7 +820,7 @@ fn pools_set_up(inputs: &[(&str, &str)]) -> Result<(), atomos_modulekit::module:
         written: &atomos_modulekit::written::Written::default(),
     };
     let mut step = Step::new(
-        "storage",
+        atomos_modules::storage::ID,
         "import the pools",
         atomos_modulekit::limit::Limit::minutes(1),
     );

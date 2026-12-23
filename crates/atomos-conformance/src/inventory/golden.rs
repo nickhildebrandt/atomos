@@ -72,7 +72,7 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
                 (
                     "crates/atomos-modules/src/time.rs",
-                    "pub const ID: &str = \"time\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
                 ),
                 ("crates/atomos-modules/tests/golden/timezone/a.txt", "x\n"),
                 ("crates/atomos-modules/tests/golden/time/a.yaml", "x\n"),
@@ -86,7 +86,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "crates/atomos-modules/src/time.rs",
-                    "pub const ID: &str = \"time\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
                 ),
                 ("crates/atomos-modules/tests/golden/time/a.txt", "x\n"),
             ],
@@ -102,7 +102,7 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     "crates/atomos-modules/src/time.rs",
-                    "pub const ID: &str = \"time\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
                 ),
             ],
             links: &[],
@@ -116,7 +116,7 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     "crates/atomos-modules/src/time.rs",
-                    "pub const ID: &str = \"time\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
                 ),
             ],
             links: &[],
@@ -127,7 +127,7 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
                 (
                     "crates/atomos-modules/src/time.rs",
-                    "pub const ID: &str = \"time\";\n",
+                    "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
                 ),
                 (
                     "crates/atomos-modules/src/broken.rs",
@@ -146,15 +146,15 @@ pub(crate) const RULE: Rule = Rule {
             ),
             (
                 "crates/atomos-modules/src/time.rs",
-                "pub const ID: &str = \"time\";\n",
+                "pub const ID: ModuleId = ModuleId::new(\"time\");\n",
             ),
             (
                 "crates/atomos-modules/src/kernel/mod.rs",
-                "pub const ID: &str = \"kernel\";\n",
+                "pub const ID: ModuleId = ModuleId::new(\"kernel\");\n",
             ),
             (
                 "crates/atomos-modules/src/bus.rs",
-                "pub const ID: &str = \"bus\";\n",
+                "pub const ID: ModuleId = ModuleId::new(\"bus\");\n",
             ),
             ("crates/atomos-modules/src/helper.rs", "pub fn f() {}\n"),
             ("crates/atomos-modules/tests/golden/time/a.txt", "x\n"),
@@ -385,7 +385,7 @@ mod tests {
             for id in &ids {
                 tree.insert(
                     format!("crates/atomos-modules/src/{id}.rs"),
-                    format!("pub const ID: &str = \"{id}\";\n"),
+                    format!("pub const ID: ModuleId = ModuleId::new(\"{id}\");\n"),
                 );
             }
             tree.insert(super::GOLDEN_TEST, "const WRITE_NOTHING: &[&str] = &[];\n");

@@ -317,7 +317,9 @@ bus and the Secret Service's among them; [`system-file`](system-file.md)
 writes `mimeapps.list`, the PAM service, the environment, the person's
 units and the alarm service's and the Secret Service's units and files; [`systemd-unit`](systemd-unit.md) writes the session's unit
 under the baseline, and the broker's service and socket;
-[`memory`](memory.md) installs what opens a login session in logind. The
+[`memory`](memory.md), which the desktop needs on its machine and which
+comes first ([`atomos module show desktop`](../cli.md#atomos-module-verb)),
+installs what opens a login session in logind. The
 desktop's programs -- the alarms' two and the Secret Service among them --
 and the manual are laid
 by the build itself as it lays atomos's programs, after every module, and

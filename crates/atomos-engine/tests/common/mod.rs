@@ -106,8 +106,10 @@ pub(crate) fn registry(
     modules: Vec<Box<dyn Module>>,
     installing: &'static [&'static str],
 ) -> Registry {
-    Registry::new(modules, |id| Derived::new(1, installing.contains(&id)))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    Registry::new(modules, |id| {
+        Derived::new(1, installing.contains(&id.word()))
+    })
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A moment, as the seconds since 1970 that OpenPGP and Debian count in.

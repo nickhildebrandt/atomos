@@ -51,7 +51,7 @@ use atomos_config::schema::vault::{
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, Runs};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
@@ -62,7 +62,7 @@ use crate::systemd::{
 };
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "keyring";
+pub const ID: ModuleId = ModuleId::new("keyring");
 
 /// Debian's packages of the libraries the program is linked against, beside
 /// the C library every image has: OpenSSL, which the vault derives, opens and
@@ -75,11 +75,11 @@ pub const LINKS: &[&str] = &["libssl3t64"];
 pub struct Keyring;
 
 impl Module for Keyring {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[apt::ID, systemd::ID]
     }
 

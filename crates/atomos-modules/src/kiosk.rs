@@ -92,7 +92,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
@@ -104,7 +104,7 @@ use crate::systemd::{
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "kiosk";
+pub const ID: ModuleId = ModuleId::new("kiosk");
 
 /// The PAM service the session is opened through, and its file.
 const PAM: &str = "atomos-kiosk";
@@ -223,20 +223,20 @@ const POLICIES: &[(&str, &str)] = &[
 pub struct Kiosk;
 
 impl Module for Kiosk {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
-        // After the memory module, whose package opens the kiosk's session;
-        // and after the accounts, beside which the compositor's own is made.
-        &[
-            systemfile::ID,
-            systemd::ID,
-            apt::ID,
-            account::ID,
-            crate::memory::ID,
-        ]
+    fn after(&self) -> &'static [ModuleId] {
+        // After the accounts, beside which the compositor's own is made, and
+        // the conventions it writes through.
+        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+    }
+
+    fn same_machine(&self) -> &'static [ModuleId] {
+        // The memory module, whose package opens the kiosk's session: no
+        // session without it, and its steps come first.
+        &[crate::memory::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {

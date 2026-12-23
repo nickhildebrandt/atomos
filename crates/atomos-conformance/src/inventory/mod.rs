@@ -26,8 +26,9 @@
 //!
 //! A module of atomos-modules, which two of the rules read alike, is a Rust
 //! file under `crates/atomos-modules/src/` that declares its id among its
-//! own items: `pub const ID: &str = "<id>";` -- the type as it is written,
-//! `&'static str` too, the value a string literal.
+//! own items: `pub const ID: ModuleId = ModuleId::new("<id>");` -- the type
+//! as it is written, the value the one way a module's identity is made
+//! (atomos-modulekit's `ModuleId`), its argument a string literal.
 
 pub(crate) mod core;
 pub(crate) mod golden;
@@ -83,8 +84,9 @@ fn modules(tree: &Tree, rule: &'static str) -> (Vec<Module>, Vec<Finding>) {
     (modules, findings)
 }
 
-/// The id the file's own items declare, `pub const ID: <type> = "<id>";`,
-/// and the place of its `ID`; none where no item of the file's own does.
+/// The id the file's own items declare, `pub const ID: <type> =
+/// ModuleId::new("<id>");`, and the place of its `ID`; none where no item of
+/// the file's own does.
 fn declared_id(tokens: TokenStream) -> Option<(String, (usize, usize))> {
     let items: Vec<TokenTree> = tokens.into_iter().collect();
     items.iter().enumerate().find_map(|(at, token)| {
@@ -98,10 +100,26 @@ fn declared_id(tokens: TokenStream) -> Option<(String, (usize, usize))> {
         // Its type to the `=`, then the value, then the `;`.
         let assigned = (at + 4..items.len())
             .find(|&each| is_punct(items.get(each), '=') || is_punct(items.get(each), ';'))?;
-        if !is_punct(items.get(assigned), '=') || !is_punct(items.get(assigned + 2), ';') {
+        // `ModuleId::new("<id>")`, then the `;`.
+        let made = matches!(items.get(assigned + 1), Some(TokenTree::Ident(word)) if word == "ModuleId")
+            && is_punct(items.get(assigned + 2), ':')
+            && is_punct(items.get(assigned + 3), ':')
+            && matches!(items.get(assigned + 4), Some(TokenTree::Ident(word)) if word == "new")
+            && is_punct(items.get(assigned + 6), ';');
+        if !is_punct(items.get(assigned), '=') || !made {
             return None;
         }
-        let id = syntax::string_value(items.get(assigned + 1)?)?;
+        let Some(TokenTree::Group(argument)) = items.get(assigned + 5) else {
+            return None;
+        };
+        if argument.delimiter() != proc_macro2::Delimiter::Parenthesis {
+            return None;
+        }
+        let mut inside = argument.stream().into_iter();
+        let id = syntax::string_value(&inside.next()?)?;
+        if inside.next().is_some() {
+            return None;
+        }
         Some((id, place(items[at + 2].span())))
     })
 }
@@ -127,27 +145,27 @@ mod tests {
     /// in a directory's `mod.rs`, one under a raw string, one indented in an
     /// inline module, one of another visibility, one whose value is no
     /// string, a file that does not lex, a file that is no Rust). Oracle:
-    /// specification -- a module declares `pub const ID: &str = "<id>";`
-    /// among its own items.
+    /// specification -- a module declares `pub const ID: ModuleId =
+    /// ModuleId::new("<id>");` among its own items.
     #[test]
     fn a_module_is_a_file_whose_own_items_declare_its_id_as_a_string() {
         let mut tree = Tree::new();
         let files: &[(&str, &str)] = &[
             (
                 "crates/atomos-modules/src/time.rs",
-                "//! Time.\n\npub const ID: &str = \"time\";\n",
+                "//! Time.\n\npub const ID: ModuleId = ModuleId::new(\"time\");\n",
             ),
             (
                 "crates/atomos-modules/src/backup/mod.rs",
-                "pub const ID: &'static str = r#\"backup\"#;\n",
+                "pub const ID: ModuleId = ModuleId::new(r#\"backup\"#);\n",
             ),
             (
                 "crates/atomos-modules/src/raw.rs",
-                "const DOC: &str = r#\"\npub const ID: &str = \"raw\";\n\"#;\n",
+                "const DOC: &str = r#\"\npub const ID: ModuleId = ModuleId::new(\"raw\");\n\"#;\n",
             ),
             (
                 "crates/atomos-modules/src/inner.rs",
-                "mod inner {\n    pub const ID: &str = \"inner\";\n}\n",
+                "mod inner {\n    pub const ID: ModuleId = ModuleId::new(\"inner\");\n}\n",
             ),
             (
                 "crates/atomos-modules/src/crate_only.rs",
@@ -155,7 +173,7 @@ mod tests {
             ),
             (
                 "crates/atomos-modules/src/computed.rs",
-                "pub const ID: &str = concat!(\"a\", \"b\");\npub const ID: &str;\n",
+                "pub const ID: &str = \"plain\";\npub const ID: ModuleId = ModuleId::new(concat!(\"a\", \"b\"));\npub const ID: ModuleId;\n",
             ),
             (
                 "crates/atomos-modules/src/byte.rs",
@@ -164,11 +182,11 @@ mod tests {
             ("crates/atomos-modules/src/broken.rs", "fn f() { \"open }\n"),
             (
                 "crates/atomos-modules/src/notes.txt",
-                "pub const ID: &str = \"x\";",
+                "pub const ID: ModuleId = ModuleId::new(\"x\");",
             ),
             (
                 "crates/atomos-other/src/lib.rs",
-                "pub const ID: &str = \"other\";",
+                "pub const ID: ModuleId = ModuleId::new(\"other\");",
             ),
         ];
         for (path, text) in files {

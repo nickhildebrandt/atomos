@@ -28,8 +28,8 @@ pub(crate) fn with_debian() -> Registry {
 }
 
 impl Module for Debian {
-    fn id(&self) -> &'static str {
-        "debian"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("debian")
     }
     fn steps(
         &self,

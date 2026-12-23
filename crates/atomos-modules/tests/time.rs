@@ -285,7 +285,7 @@ fn a_step_that_names_no_names_to_serve_nts_under_serves_plain_ntp_alone() {
     };
     let step = atomos_modules::systemd::Failed::Said.carry(
         Step::new(
-            "time",
+            atomos_modules::time::ID,
             "keep and serve the clock",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -396,7 +396,7 @@ fn the_step_says_what_it_serves() {
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-        let steps = plan::steps_of(&plan, "time");
+        let steps = plan::steps_of(&plan, atomos_modules::time::ID);
         assert_eq!(steps.len(), 1);
         assert_eq!(steps[0].step.summary, expected);
     }
@@ -468,7 +468,7 @@ fn a_virtual_machine_s_step_is_not_a_real_machine_s() {
         let config = common::assembled_case(source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, "time")[0]
+        plan::steps_of(&plan, atomos_modules::time::ID)[0]
             .step
             .inputs
             .get("hypervisor")
@@ -932,7 +932,7 @@ fn a_file_the_time_service_would_refuse_is_refused_by_the_build() {
         written: &atomos_modulekit::written::Written::default(),
     };
     let step = Step::new(
-        "time",
+        atomos_modules::time::ID,
         "keep the clock",
         atomos_modulekit::limit::Limit::minutes(1),
     )
@@ -970,7 +970,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
     let step = || {
         Step::new(
-            "time",
+            atomos_modules::time::ID,
             "keep the clock",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -1024,7 +1024,7 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
         written: &atomos_modulekit::written::Written::default(),
     };
     let step = Step::new(
-        "time",
+        atomos_modules::time::ID,
         "keep the clock",
         atomos_modulekit::limit::Limit::minutes(1),
     )

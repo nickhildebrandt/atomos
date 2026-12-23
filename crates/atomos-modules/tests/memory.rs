@@ -59,7 +59,11 @@ fn build_in_order(source: &str, sandbox: &Watching) -> (Rootfs, Vec<&'static str
     let config = common::projects::alone(source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let order = plan.steps.iter().map(|planned| planned.module).collect();
+    let order = plan
+        .steps
+        .iter()
+        .map(|planned| planned.module.word())
+        .collect();
     let mut image = common::image();
     run::run(
         &plan,
@@ -279,7 +283,7 @@ fn a_step_with_shares_no_machine_is_held_to_is_refused_rather_than_guessed_at() 
     let mut image = common::image();
     let step = || {
         Step::new(
-            "memory",
+            atomos_modules::memory::ID,
             "bound",
             atomos_modulekit::limit::Limit::minutes(1),
         )

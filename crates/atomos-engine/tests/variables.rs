@@ -509,8 +509,8 @@ description: \"{{ who }}\"
 struct Says;
 
 impl atomos_modulekit::module::Module for Says {
-    fn id(&self) -> &'static str {
-        "says"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("says")
     }
     fn steps(
         &self,
@@ -519,7 +519,7 @@ impl atomos_modulekit::module::Module for Says {
     ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             atomos_modulekit::step::Step::new(
-                "says",
+                atomos_modulekit::module::ModuleId::new("says"),
                 "say what this is",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -568,7 +568,7 @@ description: \"{{{{ who }}}}\"
         let plan =
             atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
                 .expect("a plan");
-        atomos_engine::plan::steps_of(&plan, "says")
+        atomos_engine::plan::steps_of(&plan, atomos_modulekit::module::ModuleId::new("says"))
             .first()
             .expect("the step the description feeds")
             .key

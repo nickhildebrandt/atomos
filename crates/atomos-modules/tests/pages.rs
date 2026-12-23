@@ -128,7 +128,7 @@ fn the_pages_are_the_registry_s_modules_each_linked_and_whole() {
     let registry = atomos_modules::registry().expect("the registry composes");
     let ids: BTreeSet<&str> = registry
         .ordered()
-        .map(atomos_modulekit::module::Module::id)
+        .map(|module| module.id().word())
         .collect();
     assert_eq!(ids.len(), registry.len());
     let mut pages = BTreeMap::new();

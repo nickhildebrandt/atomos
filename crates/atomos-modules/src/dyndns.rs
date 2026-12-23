@@ -31,7 +31,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, Runs};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_yaml::Spanned;
 
@@ -40,7 +40,7 @@ use crate::systemd::{self, Kind, Network, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "dyndns";
+pub const ID: ModuleId = ModuleId::new("dyndns");
 
 /// Debian's certificate store, which every server the program asks over TLS
 /// is checked against.
@@ -70,11 +70,11 @@ fn kept(config: &Config) -> Option<(&atomos_config::schema::dyndns::Dyndns, &Spa
 }
 
 impl Module for Dyndns {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 

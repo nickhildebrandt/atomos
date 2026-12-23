@@ -130,7 +130,12 @@ and everything [`unbound`](unbound.md#parameters) and
 
 ## Prerequisites
 
-- **Runs after** [`unbound`](unbound.md), [`kea`](kea.md), [`networkmanager`](networkmanager.md),
+- **Needs** [`networkmanager`](networkmanager.md) on its machine (Q-464): it
+  is the backend of every network, so it comes with the first one, runs
+  first, and `atomos validate` lists it under **Pulled in**, `networks needs
+  networkmanager on its machine` ([`atomos module show
+  networks`](../cli.md#atomos-module-verb)).
+- **Runs after** [`unbound`](unbound.md), [`kea`](kea.md),
   [`apt`](apt.md) and [`packages`](packages.md) — after the packages the
   configuration asked for, because serving a network means installing the thing
   that serves it.

@@ -17,7 +17,7 @@ use std::sync::{Mutex, PoisonError};
 
 use atomos_modulekit::download::{Downloads, Pin};
 use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
-use atomos_modulekit::module::Error;
+use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::packages::{Chosen, Packages, Root};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
@@ -176,7 +176,7 @@ impl Facility for StandIn {
         ] {
             built
                 .write(path, contents, 0o755)
-                .map_err(|error| Error::tree("stand-in", "a kept result", error))?;
+                .map_err(|error| Error::tree(ModuleId::new("stand-in"), "a kept result", error))?;
         }
         Ok((built, Made::Kept))
     }

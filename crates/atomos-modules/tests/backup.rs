@@ -680,7 +680,7 @@ fn a_tree_that_refuses_a_program_a_setting_or_the_keyring_s_table_says_which() {
     let step = &plan
         .steps
         .iter()
-        .find(|planned| planned.module == "backup")
+        .find(|planned| planned.module == atomos_modules::backup::ID)
         .expect("the backup's step")
         .step;
     for (in_the_way, said) in [

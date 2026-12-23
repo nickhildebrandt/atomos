@@ -78,6 +78,7 @@ mod epochs {
     include!(concat!(env!("OUT_DIR"), "/epochs.rs"));
 }
 
+use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::{Derived, Registry};
 
 /// Every module, ready to build with: each with what the generated table
@@ -147,7 +148,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
 /// computed at compile time from its source, the modules it reaches, the
 /// crates underneath and the package version, and whether it reaches the
 /// package module (§13, Q-082).
-fn derived(id: &'static str) -> Derived {
+fn derived(id: ModuleId) -> Derived {
     Derived::new(epochs::of(id), epochs::installs(id))
 }
 
@@ -170,7 +171,7 @@ mod tests {
                     .migrations()
                     .components()
                     .iter()
-                    .map(|component| (module.id(), component.name().to_string()))
+                    .map(|component| (module.id().word(), component.name().to_string()))
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -234,7 +235,8 @@ mod tests {
         // (Q-398): a unit two modules claimed would name either, and one a
         // module claimed by a name no unit has would name nothing.
         let registry = super::registry().expect("the modules");
-        let mut decided: std::collections::BTreeMap<&str, &str> = std::collections::BTreeMap::new();
+        let mut decided: std::collections::BTreeMap<&str, atomos_modulekit::module::ModuleId> =
+            std::collections::BTreeMap::new();
         for module in registry.ordered() {
             for unit in module.package_units() {
                 assert!(
@@ -256,7 +258,11 @@ mod tests {
             ("wpa_supplicant.service", "drivers"),
             ("zfs-zed.service", "storage"),
         ] {
-            assert_eq!(decided.get(unit), Some(&module), "{unit}");
+            assert_eq!(
+                decided.get(unit).map(|id| id.word()),
+                Some(module),
+                "{unit}"
+            );
         }
     }
 }
