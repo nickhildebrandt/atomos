@@ -820,6 +820,66 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         )],
         today: TODAY,
     },
+    Pair {
+        name: "a whole-file list that drops its `# whole:` with its keyed column",
+        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` on the base to ``",
+        base: &[WHOLE],
+        tree: &[(
+            "ci/c.tsv",
+            "# kind: exceptions\n# columns:\tpath\twhy\n\
+             crates/a/src/w.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n\
+             crates/a/src/v.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n",
+        )],
+        today: TODAY,
+    },
+    Pair {
+        name: "a whole-file list that drops its `# whole:` alone",
+        says: "declares no longer `# whole: #lines`, which the base declares",
+        base: &[WHOLE],
+        tree: &[(
+            "ci/c.tsv",
+            "# kind: exceptions\n# columns:\tpath\t[lines:]\twhy\n\
+             crates/a/src/w.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n\
+             crates/a/src/v.rs\tlines: 3-4\tuntil: 2027-01-31\trow: M0.8\twhy\n",
+        )],
+        today: TODAY,
+    },
+    Pair {
+        name: "a crate's lines risen under their figure redeclared as a name",
+        says: "raises the lines of crates/a from 1 to 2 against the base",
+        base: &[LINES],
+        tree: &[(
+            "ci/a.tsv",
+            "# kind: data\n# columns:\tpath\tlines\twhy\ncrates/a/src/x.rs\t2\twhy\n",
+        )],
+        today: TODAY,
+    },
+    Pair {
+        name: "a debt tied to another roadmap row",
+        says: "ties a.rs to M0.11 where the base ends it by M0.8",
+        base: &[ONE_DEBT],
+        tree: &[(
+            "ci/a.tsv",
+            "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.11\twhy\n",
+        )],
+        today: TODAY,
+    },
+    Pair {
+        name: "a figure renamed by a grant, its rows given a column more",
+        says: "is no row by the base's declaration, which the change declares no longer (the \
+               figure `#lines`)",
+        base: &[LINES, QUESTIONS],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: data\n# columns:\tpath\tlines\tkind\twhy\n\
+                 crates/a/src/x.rs\t1\tfile\tgranted: Q-1\twhy\n\
+                 crates/a/src/y.rs\t5\tfile\twhy\n",
+            ),
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
 ];
 
 /// The passers of [`super::BASE`].
@@ -1042,6 +1102,33 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
              read_x\tcrash-1\t2026-12-22\tabc\tit panics\n\
              read_y\tcrash-2\t2026-12-22\tdef\tit loops\n",
         )],
+        today: TODAY,
+    },
+    Pair {
+        name: "a figure renamed openly, by a grant that names its list",
+        says: "",
+        base: &[LINES, QUESTIONS],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: data\n# columns:\tpath\tlines\twhy\ncrates/a/src/x.rs\t1\tgranted: Q-1\twhy\n",
+            ),
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a debt tied to another roadmap row by a grant that names its list",
+        says: "",
+        base: &[ONE_DEBT, QUESTIONS],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\n\
+                 a.rs\tuntil: 2027-01-31\trow: M0.11\tgranted: Q-1\twhy\n",
+            ),
+            QUESTIONS,
+        ],
         today: TODAY,
     },
 ];
