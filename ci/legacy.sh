@@ -1429,7 +1429,7 @@ check_dependency_direction() {
         # read by the one reader of each (decision 0273).
         # And the catalogue's entries a finding is raised by (decision 0154):
         # a leaf.
-        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules atomos-catalogue"
+        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules atomos-catalogue"
         # The module kit names a line of an image's account databases that
         # is no entry in a module's error (decision 0290).
         "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
@@ -1756,10 +1756,7 @@ check_dependency_direction() {
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
         # reimplementing a substitution each.
-        # And an error made text, said with every cause under it (§5d rule
-        # 39): a leaf. And the YAML reader the configuration is read with,
-        # whose events say where a printed value landed (decision 0126).
-        "atomos-template: atomos-jinja atomos-yaml atomos-error"
+        "atomos-template: atomos-jinja"
         # The template engine, atomos's own (decision 0030): a language, and
         # nothing it could reach a process, a file or the network through.
         "atomos-jinja:"
@@ -2871,8 +2868,8 @@ check_documented_schema_fields() {
 #
 # A struct no entry point reaches fails the walk rather than being guessed
 # at: a struct read from text that no entry point names is a file a user
-# writes that nothing checks. The variables block, read on its own before
-# the rest of a file can be rendered, is reached by both files' `variables`.
+# writes that nothing checks. The variables list, read on its own before
+# the rest of a file can be read, is reached by both files' `variables`.
 schema_fields() {
     local src
     src="$(dirname "$1")"
@@ -2895,9 +2892,9 @@ ENTRIES = [
     ("MachineFile", "machine"),
     ("Project", "project"),
 ]
-# Read on its own, before the file it is a block of can be rendered: the
-# variables block, which both files reach as `variables`.
-ALONE = {"JustTheBlock"}
+# Read on its own, before the rest of the file it is a list of can be read:
+# the variables, which both files reach as `variables`.
+ALONE = {"Declarations"}
 
 
 def sources(path):
@@ -3879,7 +3876,7 @@ check_no_configuration_from_code() {
     # reads as YAML is a call nobody's compiler checks. The parser is the
     # configuration crate's, for the operator's file; the CLI reads that file,
     # and the settings crate reads its own format.
-    local pattern='atomos_config::read\(|block_of\(|atomos_yaml::(read\(|events::)'
+    local pattern='atomos_config::read\(|variables::declared\(|substitution::read\(|atomos_yaml::(read\(|events::|document::Document)'
     local inspected=0
     while IFS= read -r file; do
         [ -z "$file" ] && continue
@@ -10284,7 +10281,6 @@ CORE_PATHS=(
     "crates/atomos-image/src/qcow2.rs"
     "crates/atomos-image/src/disk.rs"
     "crates/atomos-template/src/lib.rs"
-    "crates/atomos-template/src/yaml.rs"
     "crates/atomos-settings/src/lib.rs"
     "crates/atomos-settings/src/check.rs"
     "crates/atomos-settings/src/text.rs"
@@ -10308,6 +10304,7 @@ CORE_PATHS=(
     "crates/atomos-config/src/coherence/firewall.rs"
     "crates/atomos-config/src/schema/vault_ref.rs"
     "crates/atomos-config/src/schema/variables.rs"
+    "crates/atomos-config/src/substitution.rs"
     "crates/atomos-config/src/schema/dns.rs"
     "crates/atomos-config/src/schema/time.rs"
     "crates/atomos-config/src/schema/hardware.rs"

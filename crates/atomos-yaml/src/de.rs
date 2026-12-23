@@ -61,10 +61,7 @@ impl<'n, 'a> Reader<'n, 'a> {
 
     /// The node's text and how it is written, where it is a scalar.
     fn scalar(&self) -> Option<(&'n Cow<'a, str>, Style)> {
-        match &self.node.shape {
-            Shape::Scalar(text, style) => Some((text, *style)),
-            Shape::Sequence(_) | Shape::Mapping(_) => None,
-        }
+        self.node.scalar()
     }
 
     /// The node's text, where it is a plain scalar.
@@ -90,6 +87,9 @@ impl<'n, 'a> Reader<'n, 'a> {
             (Shape::Mapping(_), _) => Found::Shaped(Seen::Mapping),
             (Shape::Sequence(_), _) => Found::Shaped(Seen::Sequence),
             (Shape::Scalar(text, Style::Plain), _) => found_plain(text, &expected),
+            // Text put in as data was never in quotes, whatever it says: it
+            // is text, and the advice to write it without them is no answer.
+            (Shape::Scalar(..), _) if self.node.data => Found::Shaped(Seen::Text),
             (Shape::Scalar(text, _), Expected::Boolean) if is_truth(text) => {
                 Found::Shaped(Seen::Quoted)
             }
