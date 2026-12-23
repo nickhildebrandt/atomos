@@ -188,3 +188,20 @@ or a report kept where it is now.
 - No build service exists yet; when it does, it collects at the end of every
   build as `atomos build` does, and the counts a collection returns are its
   metrics.
+
+## Amendment 2026-12-23: one retained place, the recipes' sources
+
+A place may be **retained** (`Place::retained`): a collection keeps its
+entries whatever reaches them, and only `atomos cache clean` takes them,
+deliberately (Q-307). It is outside both caps: a cap takes nothing of it
+and counts none of it -- otherwise sources past a cap would make every
+collection take every step and recipe result and still end over it -- and a
+collection says what it retained apart from what it kept. One place is: `sources`, the
+pinned sources of the base line's recipes, by their SHA-256 (roadmap M24.2;
+debianexit's addendum, item 3). A source is the input a build can least
+afford to lose -- a project that takes a release down would leave a pinned
+recipe unbuildable -- and the corresponding source of every (L)GPL output a
+release publishes. Reachability alone would drop the sources of a release
+no record names any more, which is exactly when the license still obliges.
+Its size is in [the recipes](../build/recipes.md#the-source-store): a few
+gibibytes for one state of the line, tens a year.
