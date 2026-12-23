@@ -28,7 +28,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_namespace::name;
 
 use common::bus::{Bus, PATIENCE, connected};
-use common::fake::{contents, file};
+use common::descriptors::{contents, file};
 
 /// The name the serving connection holds.
 const SERVICE: &str = "de.ts13.atomos.Test";
