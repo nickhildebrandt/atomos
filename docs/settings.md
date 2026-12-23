@@ -48,8 +48,8 @@ listed under `pools`, as in a machine's file.
 
 Three sides read it and they do not know each other: the
 [installer](planning/the-installer.md) writes it, `atomos build --settings` reads
-it for a machine whose wiring is known in advance (the PXE case of Q-034, and a
-virtual machine), and the target reads it at every boot. A format read in several places belongs in exactly one,
+it for a machine whose wiring is known in advance (a virtual machine, a
+test's machine), and the target reads it at every boot. A format read in several places belongs in exactly one,
 or two parsers drift and the difference is a machine that does not come up
 (§5, Q-054).
 
@@ -81,8 +81,8 @@ refusing an older file by number. Before 1.0 the format may still change.
 **The name.** Here rather than in the image, because a name is a property of a
 machine and not of a system: two machines built from one configuration are two
 machines. The installer always asks for one, and there is deliberately no option
-to take it from DHCP — only a PXE-booted machine, which has no installer, gets
-its name that way.
+to take it from DHCP: every machine boots from its own disk, installed, and
+none is named by the network (Q-404).
 
 **The wiring**, network by network: the socket it is on, by the **hardware
 address** of the interface or by the **PCI slot** it is in, as udev writes the

@@ -318,10 +318,10 @@ fn boundary(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut Sa
     }
 }
 
-/// Every package published or adopted (§5d rule 4, decision 0149), into
+/// Every package published or adopted (§5d rule 47, decision 0149), into
 /// `said`.
 fn published(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut Said) {
-    let advice = "depend on the crate as published, or adopt it under crates/ as a member (CONTRIBUTING §5d rule 4)";
+    let advice = "depend on the crate as published, or adopt it under crates/ as a member (CONTRIBUTING §5d rule 47)";
     for manifest in ["Cargo.toml", "fuzz/Cargo.toml"] {
         let Some(text) = tree.file(manifest) else {
             said.fail(format!("{manifest} is not there, and the sources of the crates are read from it (decision 0149)"));

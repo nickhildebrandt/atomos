@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Another's code is a dependency as published, or adopted under `crates/`:
-//! there is no third way (CONTRIBUTING §5d rule 4, decision 0149).
+//! there is no third way (CONTRIBUTING §5d rule 47, decision 0149).
 //!
 //! A crate can be put in place of a registry's in three ways, and each is
 //! refused where it is written:

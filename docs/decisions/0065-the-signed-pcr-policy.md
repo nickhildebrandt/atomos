@@ -1,9 +1,10 @@
 # 0065 -- The signed PCR policy
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by the builder, as
-the implementation of roadmap M8.13 under Q-343 and Q-405; built but for
-the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4, §12
-("Secure Boot and TPM in the first release"), §13
+**Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13, by the
+builder, as the implementation of roadmap M8.13 under Q-343 and Q-405; built
+but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
+§12 ("Secure Boot and TPM in the first release"), §13 · **Amended by:**
+[0080](0080-physical-access-and-the-pin.md); [0260](0260-atomos-setup-the-uki-s-second-profile.md)
 
 > **Amended 2026-12-22** by [decision 0260](0260-atomos-setup-the-uki-s-second-profile.md):
 > every UKI carries two profiles, the system's and atomos Setup's; PCR 11

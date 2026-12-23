@@ -1,10 +1,10 @@
 # 0022 — The order is worked out
 
-**Date:** 2026-10-06
-**Status:** accepted (Q-106) — replaces the module-level order of
-[the plan](../build/plan.md) as it stood, where each module's `after` list and
-then the module's name decided everything
-**Paragraphs:** §5a, §13, §14
+**Date:** 2026-10-06 · **Status:** amended; accepted (Q-106) — replaces the
+module-level order of [the plan](../build/plan.md) as it stood, where each
+module's `after` list and then the module's name decided everything ·
+**Paragraphs:** §5a, §13, §14 · **Amended by:**
+[0229](0229-ssh-keys-are-declared-and-outside-the-home.md)
 
 **Amended 2026-12-21** ([decision 0229](0229-ssh-keys-are-declared-and-outside-the-home.md),
 the laptop's desktop image): the keys step writes nothing

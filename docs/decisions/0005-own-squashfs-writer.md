@@ -1,12 +1,14 @@
 # 0005 — atomos writes squashfs itself, in Rust
 
-**Date:** 2026-09-20
-**Status:** accepted — supersedes [0004](0004-squashfs-writer.md)
-**Paragraphs:** §3, §4, §7, §13; master prompt sections 4.1 and 17
-**Evidence:** [measurement 0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md),
-and [measurement 0004](../measurements/0004-squashfs-writer-against-mksquashfs.md),
-which tests requirements 1 and 5 below against `mksquashfs` on a real Debian
-root filesystem and finds both met
+**Date:** 2026-09-20 · **Status:** accepted — supersedes
+[0004](0004-squashfs-writer.md) · **Paragraphs:** §3, §4, §7, §13; master
+prompt sections 4.1 and 17 · **Evidence:** [measurement
+0001](../measurements/0001-squashfs-backhand-vs-mksquashfs.md), and
+[measurement
+0004](../measurements/0004-squashfs-writer-against-mksquashfs.md), which
+tests requirements 1 and 5 below against `mksquashfs` on a real Debian root
+filesystem and finds both met · **Supersedes:**
+[0004](0004-squashfs-writer.md)
 
 ## Context
 

@@ -1,9 +1,12 @@
 # 0110 -- The Clocks' clock is the kernel's timers, watched on GLib's loop
 
 **Date:** 2026-12-18 · **Status:** proposed (the block's: the port of GNOME
-Clocks 51.0, within the owner's decision of 2026-12-18 that the GNOME desktop
-is rewritten in Rust) · **Paragraphs:** §3, §4 ·
-[porting specification](../desktop/ports/clocks.md)
+Clocks 51.0, within the owner's decision of 2026-12-18 that the GNOME
+desktop is rewritten in Rust); superseded in part by 0125, amended by 0138 ·
+**Paragraphs:** §3, §4 · [porting specification](../desktop/ports/clocks.md)
+· **Superseded in part by:** [0125](0125-atomos-syscall.md) · **Amended
+by:**
+[0138](0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md)
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

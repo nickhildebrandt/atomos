@@ -1,23 +1,25 @@
 # 0068 -- Every program names its exact version and commit
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13, an implementation
-detail the developer session decided for the release step's identity check
-(roadmap M2.11); amended the same day after its review -- a stated commit
-held to the repository, untracked files, `--from-record`'s rule -- and
-renumbered from 0065, which the TPM vault's decision holds; amended again
-the same day by the owner's decision that gitoxide reads the repository,
-not a reader of atomos's own, and on 2026-12-14 after QA's findings on what
-the build script watched and the security review's on the clone's
-configuration (see Alternatives); **amended 2026-12-20 by the owner's
-decision** (research `build-identity-without-gix`, roadmap M2.15): the
-tooling computes the revision with Git itself and states it, the build
+**Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13, an
+implementation detail the developer session decided for the release step's
+identity check (roadmap M2.11); amended the same day after its review -- a
+stated commit held to the repository, untracked files, `--from-record`'s
+rule -- and renumbered from 0065, which the TPM vault's decision holds;
+amended again the same day by the owner's decision that gitoxide reads the
+repository, not a reader of atomos's own, and on 2026-12-14 after QA's
+findings on what the build script watched and the security review's on the
+clone's configuration (see Alternatives); **amended 2026-12-20 by the
+owner's decision** (research `build-identity-without-gix`, roadmap M2.15):
+the tooling computes the revision with Git itself and states it, the build
 reads the statement alone, and gitoxide leaves the workspace -- the rule
 that "stating vouches for nothing" is reversed: the tooling vouches, by
 computing the statement itself and refusing another · **Amends:**
 [§5](../../CONTRIBUTING.md#5-workspace-and-dependency-direction) (two
 crates), the record of a build ([the manifest](../build/manifest.md)) and
 `--from-record` ([Q-328](../QUESTIONS.md)); Q-423 and Q-491 as amended
-2026-12-20 · **Paragraphs:** §3, §5, §13
+2026-12-20 · **Paragraphs:** §3, §5, §13 · **Amended by:** the owner's
+decision of 2026-12-20 (research `build-identity-without-gix`, roadmap
+M2.15: the revision computed by Git and stated, gitoxide gone)
 
 ## Context
 

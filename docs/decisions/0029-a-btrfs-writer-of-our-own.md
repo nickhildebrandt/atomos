@@ -3,6 +3,7 @@
 **Date:** 2026-10-11 · **Status:** superseded by
 [0054](0054-zfs-the-one-filesystem.md) (Q-367, Q-370, 2026-12-12): pools are
 ZFS, created on the machine at its first start · **Questions:** Q-114, Q-118
+· **Superseded by:** [0054](0054-zfs-the-one-filesystem.md)
 
 ## Context
 

@@ -1,8 +1,8 @@
 # 0096 — The administrators' rights: a fixed catalogue in the signed list
 
-**Date:** 2026-12-16
-**Status:** accepted
-**Paragraphs:** §4, §5, §12, §13
+**Date:** 2026-12-16 · **Status:** amended; accepted · **Paragraphs:** §4, §5,
+§12, §13 · **Amended by:**
+[0229](0229-ssh-keys-are-declared-and-outside-the-home.md)
 
 > **Amended 2026-12-20** (reconciliation R-26; Q-587): three answers of
 > research `admin-rights.md` §7, decided by the coordinator on 2026-12-16

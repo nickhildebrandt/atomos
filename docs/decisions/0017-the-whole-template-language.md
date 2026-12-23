@@ -1,12 +1,15 @@
 # 0017 — The whole template language in the configuration
 
-**Date:** 2026-09-28
-**Status:** accepted — supersedes the part of
-[0016](0016-the-resolution-phase.md) that restricted a tag to a name; its
-bullet on errors is superseded by [0018](0018-what-a-template-error-says.md),
-and how a value is printed is [0021](0021-a-value-is-one-value.md); the
-engine is atomos's own since [0030](0030-the-template-engine-is-ours.md), and
-what is said here of MiniJinja's behaviour holds for it
+**Date:** 2026-09-28 · **Status:** superseded in part; accepted — supersedes
+the part of [0016](0016-the-resolution-phase.md) that restricted a tag to a
+name; its bullet on errors is superseded by
+[0018](0018-what-a-template-error-says.md), and how a value is printed is
+[0021](0021-a-value-is-one-value.md); the engine is atomos's own since
+[0030](0030-the-template-engine-is-ours.md), and what is said here of
+MiniJinja's behaviour holds for it · **Supersedes in part:**
+[0016](0016-the-resolution-phase.md) (that a tag is a name alone) ·
+**Superseded in part by:** [0018](0018-what-a-template-error-says.md) ·
+**Amended by:** [0021](0021-a-value-is-one-value.md)
 
 ## Context
 

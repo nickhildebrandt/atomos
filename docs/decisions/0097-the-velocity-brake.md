@@ -1,8 +1,9 @@
 # 0097 — The velocity brake: security-critical acts counted per administrator and project, blocked at a limit, released by four eyes
 
-**Date:** 2026-12-16
-**Status:** accepted
-**Paragraphs:** §3, §4, §6a, §12
+**Date:** 2026-12-16 · **Status:** amended; accepted · **Paragraphs:** §3, §4,
+§6a, §12 · **Amended by:** the owner, 2026-12-20 (opening a person's data by
+escrow is a security act under the brake);
+[0161](0161-graded-containment.md)
 
 > **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
 > - **"The containment engine (F25)"** named below as an executor is

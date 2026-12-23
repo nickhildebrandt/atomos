@@ -1,11 +1,11 @@
 # 0126 -- atomos reads its YAML with a reader of its own
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: a reader of
-atomos's own in place of `serde-saphyr` and `granit-parser` by the owner's
-voice ("everything we can get out of it": speed, stability, security,
-messages, integration, the developer's experience); the subset, the
-spellings, the limits and the error model the implementer's, within it ·
-**Supersedes:** [0007](0007-initial-dependencies.md)'s `serde-saphyr`,
+**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: a reader of atomos's
+own in place of `serde-saphyr` and `granit-parser` by the owner's voice
+("everything we can get out of it": speed, stability, security, messages,
+integration, the developer's experience); the subset, the spellings, the
+limits and the error model the implementer's, within it · **Supersedes in
+part:** [0007](0007-initial-dependencies.md)'s `serde-saphyr`,
 [0021](0021-a-value-is-one-value.md)'s and
 [0101](0101-the-configuration-editor.md)'s `granit-parser` · **Paragraphs:**
 §4, §5, §6, §13 · [measurement 0111](../measurements/0111-atomos-yaml.md)

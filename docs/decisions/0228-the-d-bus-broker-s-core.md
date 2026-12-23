@@ -1,11 +1,12 @@
 # 0228 -- The D-Bus broker's core: `atomos-bus`
 
-**Date:** 2026-12-21 · **Status:** accepted. The broker design's row B2,
-assigned as M22.36, is built here. The process, its launcher and its
-policy come with B3. · **Paragraphs:** §3, §5, §14 · amends
-[decision 0150](0150-atomos-dbus.md) ·
-[measurement 0162](../measurements/0162-the-broker-s-in-place-body-check.md) ·
-Q-590
+**Date:** 2026-12-21 · **Status:** accepted. The broker design's
+row B2, assigned as M22.36, is built here. The process, its launcher and its
+policy come with B3. · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
+0150](0150-atomos-dbus.md) · [measurement
+0162](../measurements/0162-the-broker-s-in-place-body-check.md) · Q-590 ·
+**Amended by:**
+[0240](0240-the-broker-s-name-ownership-and-each-connection-s-budget.md)
 
 ## Context
 

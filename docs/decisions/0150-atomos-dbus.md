@@ -1,10 +1,11 @@
 # 0150 -- D-Bus as atomos speaks it: the `atomos-dbus` crate, its codec and its synchronous client
 
-**Date:** 2026-12-20 · **Status:** accepted (the D-Bus broker design's
-rows B1 and B7, assigned as M22.35 and M22.41) · **Paragraphs:** §3, §4,
-§5, §7, §14, §15 · amends [decision 0041](0041-libdbus.md) ·
+**Date:** 2026-12-20 · **Status:** amended; accepted (the D-Bus broker
+design's rows B1 and B7, assigned as M22.35 and M22.41) · **Paragraphs:**
+§3, §4, §5, §7, §14, §15 · **Amends:** [decision 0041](0041-libdbus.md) and
+[0039](0039-linked-against-debian.md) (the keyring links libdbus no more) ·
 [measurement 0138](../measurements/0138-the-keyring-on-atomos-dbus.md) ·
-Q-552
+Q-552 · **Amended by:** [0228](0228-the-d-bus-broker-s-core.md)
 
 ## Context
 

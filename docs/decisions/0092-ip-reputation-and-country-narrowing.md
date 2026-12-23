@@ -1,23 +1,23 @@
 # 0092 -- IP reputation sets and country narrowing in the firewall
 
-**Date:** 2026-12-15 · **Status:** accepted 2026-12-15, by the owner's voice
-(IP reputation lists from reliable sources wanted; geo-IP as an additional
-factor and never the whole of the security; every list self-maintaining;
-every feature with its metrics for the central Grafana); built 2026-12-15
-on `feat/ip-reputation`, its review round the same day (the floor of
-countries, the bounds in addresses, the connections forgotten, the reload,
-the per-set gauges, the crate renamed `atomos-feeds`, the coordinator's
-answers); hardened 2026-12-16 after the security review (a first version
-and every version bounded in addresses, the loader measuring again what
-it can trust, ranges of a country and sets of countries bounded in
-growth, the addresses resolved bounded per name); the countries' window
-closed 2026-12-16 by the coordinator's answer to the hardening report
-(each set of countries declared and filled from the floor in the
-ruleset's own transaction, never `0.0.0.0/0`; the loader's last resort
-leaving a set unchanged); the virtual-machine scenario waiting for
-stage 3 ·
-**Research:** atomos-coordination `research/gateway-security.md` §3 (G3) ·
-**Paragraphs:** §3, §5, §6a, §12, §12b
+**Date:** 2026-12-15 · **Status:** superseded in part; accepted 2026-12-15,
+by the owner's voice (IP reputation lists from reliable sources wanted;
+geo-IP as an additional factor and never the whole of the security; every
+list self-maintaining; every feature with its metrics for the central
+Grafana); built 2026-12-15 on `feat/ip-reputation`, its review round the
+same day (the floor of countries, the bounds in addresses, the connections
+forgotten, the reload, the per-set gauges, the crate renamed `atomos-feeds`,
+the coordinator's answers); hardened 2026-12-16 after the security review (a
+first version and every version bounded in addresses, the loader measuring
+again what it can trust, ranges of a country and sets of countries bounded
+in growth, the addresses resolved bounded per name); the countries' window
+closed 2026-12-16 by the coordinator's answer to the hardening report (each
+set of countries declared and filled from the floor in the ruleset's own
+transaction, never `0.0.0.0/0`; the loader's last resort leaving a set
+unchanged); the virtual-machine scenario waiting for stage 3 · **Research:**
+atomos-coordination `research/gateway-security.md` §3 (G3) · **Paragraphs:**
+§3, §5, §6a, §12, §12b · **Superseded in part by:**
+[0125](0125-atomos-syscall.md)
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

@@ -1,13 +1,14 @@
 # 0060 -- The administrators' keys, their signatures and the vault encrypted to them
 
-**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, the builder's
+**Date:** 2026-12-12 · **Status:** amended; accepted 2026-12-12, the builder's
 (M18.24, M18.25; the renewal M18.29, recorded at Q-389; the recovery key
 M18.28, recorded at Q-384), as
 [0057](0057-the-administrators-trust-model.md) left the formats to the
 builder · **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
-· **Paragraphs:** §11d, §12
+· **Paragraphs:** §11d, §12 · **Amended by:**
+[0270](0270-one-password-policy-enforced-through-the-login-daemon.md)
 
 ## Context
 

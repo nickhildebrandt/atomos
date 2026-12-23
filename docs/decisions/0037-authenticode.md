@@ -1,9 +1,11 @@
 # 0037 — The UKI is signed for Secure Boot by atomos itself
 
-**Date:** 2026-10-18 · **Status:** accepted; since 2026-10-19 RSA, PEM and the certificate's fields
-are OpenSSL's and the DER is written here, without `ring`, `yasna` and `pem`
-([0040](0040-openssl-everywhere.md)) · **Paragraphs:** §3, §4 ·
-[decision 0036](0036-rcgen.md), [Q-137](../planning/decided.md#q-137--secure-boot)
+**Date:** 2026-10-18 · **Status:** superseded in part; accepted; since
+2026-10-19 RSA, PEM and the certificate's fields are OpenSSL's and the DER
+is written here, without `ring`, `yasna` and `pem`
+([0040](0040-openssl-everywhere.md)) · **Paragraphs:** §3, §4 · [decision
+0036](0036-rcgen.md), [Q-137](../planning/decided.md#q-137--secure-boot) ·
+**Superseded in part by:** [0040](0040-openssl-everywhere.md)
 
 ## Context
 

@@ -1,16 +1,16 @@
 # 0156 -- The simplification audit's first measured cuts: clap's colour, `secrecy`, the installer stub and the JUnit oracle
 
-**Date:** 2026-12-20 · **Status:** accepted (the coordinator's, under the
+**Date:** 2026-12-20 · **Status:** amended; accepted (the coordinator's, under the
 owner's standing "always get every optimisation out", 2026-12-20; E1 the
 owner's, by voice, 2026-12-20: dropped) · **Paragraphs:** §3, §4, §5, §6b,
-§7 · roadmap M0.90 to M0.94 · amends
-[0012](0012-the-vault-format.md) (`secrecy`),
-[0028](0028-one-way-of-speaking.md) (`atomos-tui`'s secret) and
+§7 · roadmap M0.90 to M0.94 · **Amends:** [0012](0012-the-vault-format.md)
+(`secrecy`), [0028](0028-one-way-of-speaking.md) (`atomos-tui`'s secret) and
 [Q-054](../QUESTIONS.md#settled) (the installer's crate) · the
-simplification audit of 2026-12-20 (`atomos-coordination/research/simplification-audit.md`,
-findings E1, E8 D3/D8, X10/I5 and C9) · *amended 2026-12-22:* the box moved
-to the leaf crate `atomos-secret`, with the one credential reader
-(archreview-r1, the coordinator's call)
+simplification audit of 2026-12-20
+(`atomos-coordination/research/simplification-audit.md`, findings E1, E8
+D3/D8, X10/I5 and C9) · **Amended by:** archreview-r1 (2026-12-22, the
+coordinator's call: the box moved to the leaf crate `atomos-secret`, with
+the one credential reader)
 
 ## Context
 
