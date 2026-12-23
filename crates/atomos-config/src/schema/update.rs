@@ -45,7 +45,7 @@ pub struct Updates {
 
 /// Where an image carries `atomos-update`, which writes a newer version into
 /// the machine's free slot.
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-update";
+pub const PROGRAM: &str = atomos_programs::UPDATE.path;
 
 /// Where the build tells it the project and the machine.
 pub const SETTINGS: &str = "/etc/atomos/update";

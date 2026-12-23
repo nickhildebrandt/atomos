@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Determines the public address and keeps the record current"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+role = "service"
+
 [dependencies]
 # HMAC-SHA256 for TSIG, the randomness of a message's id, base64, and the
 # TLS client RFC 2136's DNS over TLS is spoken with: the policy's (decision

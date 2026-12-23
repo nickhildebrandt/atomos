@@ -1461,8 +1461,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | Option | |
 | --- | --- |
 | `--output`, `-o` | What to name the files, before their endings: the UKI, `gw.efi`, the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, for a machine that takes updates the manifest that proves its version, `gw.update-manifest`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. The UKI's ending is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
-| `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
-| `--time` | The time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)). Defaults to `atomos-time` beside this program |
+| `--program <name>=<path>` | Where a program of atomos's own the image is built with is, by its name: `atomos-init`, the program that becomes PID 1 inside the image; `atomos-time`, the time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)); `atomos-keyring`, which opens the machine's vault at boot and holds it ([the keyring](boot/atomos-keyring.md)); `atomos-dyndns`, which keeps the instance's domain pointing at the machine ([dyndns](modules/dyndns.md)); `atomos-node`, which ships the machine's journal to the project's telemetry receiver; `atomos-pools`, which looks at a pool's disks before the machine creates the pool at its first start ([atomos-pools](boot/atomos-pools.md)); `atomos-update`, which writes a newer version into the machine's free slot and receives what an administrator pushes ([updates](modules/updates.md)); `atomos-feeds`, which fetches the DNS threat feeds; `atomos-ingress`, which loads, pins and attaches the XDP ingress program; `atomos-reflect`, which reflects multicast DNS and SSDP between the networks a router provides, one way along its routes; and `atomos-testd`, the daemon laid over the image for its test and over the prober, with `--test` alone. Each one not given is the one beside this program. Given again for each, once each: a name of no such program, and one given twice, are refused, naming it. The form is interim until roadmap M3.41, which makes these paths one `--programs <directory>` |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The command collects once it ends, whatever became of its builds, and its `Cache collected` summary says what that freed and under which cap; where a cap is set it makes room once more, as its first build begins: never between two of its machines, and what its project's earlier builds reached is held until it ends |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
@@ -1472,13 +1471,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). A record whose atomos did not know its commit is refused, as is a build by an atomos that does not know its own; one of a tree that was not its commit (`-dirty`) is taken with a warning (decision 0068). One machine at a time |
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
-| `--testd` | The daemon laid over the image for its test, and over the prober. Defaults to `atomos-testd` beside this program; refused without `--test` |
 | `--report <format>=<file>` | A report of the test, as [`atomos test`](#atomos-test-file) writes it ([the record of a run](#the-record-of-a-run)); given again for each, refused without `--test` |
-| `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
-| `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
-| `--node` | The program that ships the machine's journal to the project's telemetry receiver, for a machine of a project with a `telemetry` block whose vault opens at boot. Defaults to `atomos-node` beside this program |
-| `--pools` | The program that looks at a pool's disks before the machine creates the pool at its first start, for a configuration with a pool ([atomos-pools](boot/atomos-pools.md)). Defaults to `atomos-pools` beside this program |
-| `--update` | The program that writes a newer version into the machine's free slot and receives what an administrator pushes, for a machine of a project that admits an administrator ([updates](modules/updates.md)). Defaults to `atomos-update` beside this program |
 
 A build's version is the minute it is made (Q-325), unless
 `ATOMOS_BUILD_VERSION` names another: a moment to the minute, written as a
@@ -1584,7 +1577,7 @@ release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
 there; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--init`, `--time`, `--testd`, `--keyring`, `--dyndns`, `--node`, `--pools` or `--update`. The init and
+and passes `--program atomos-init=target/release/atomos-init`, one `--program` for each. The init and
 the time service every build reads; each other is asked for only by a
 configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather
@@ -1670,7 +1663,7 @@ $ atomos lock update examples/office
 | --- | --- |
 | `--cache` | Where the images are built, and results kept between builds, as `build`'s |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
-| `--init`, `--time`, `--keyring`, `--dyndns`, `--node`, `--pools`, `--update` | The programs the images carry, as `build`'s |
+| `--program <name>=<path>` | The programs the images carry, as `build`'s, every one but `atomos-testd` |
 
 ## `atomos scan --bill-of-materials <file>`
 
@@ -2561,14 +2554,14 @@ that is removed.
 | `--memory <MiB>` | The image's memory, instead of 3.5 GiB and its UKI twice |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
-| `--init <file>`, `--time <file>`, `--testd <file>` | The init and the time service the prober is built with, as every image is, and the daemon laid over it and over the image; beside this program when not said |
+| `--program <name>=<path>` | Where a program of atomos's own is, as [`atomos build`](#atomos-build-config) takes it: `atomos-init` and `atomos-time`, which the prober is built with too, as every image is, `atomos-testd`, the daemon laid over it and over the image, and, for a configuration, the programs its image carries; each beside this program when not said |
 | `--report <format>=<file>` | A report of the run, every claim in every phase and its answer, for a CI or an agent to read: `ctrf`, `junit`, `tap` or `events` ([the record of a run](#the-record-of-a-run)); `coverage`, the ports that took a connection while a test of the project's was asked, for [`atomos coverage show --record`](#atomos-coverage-show). Given again for each |
 | `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `delay`, `loss`, `cables`, `provider`, `air`, `uplink`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
 | `--unbroken <claims>` | Claims the breaking run answers and does not break -- one by its id, or every claim whose id begins so where it ends in `:` or `/` (`firewall:answers/`) -- said among what was not broken, with the flag that said it. For a run that leaves to another the proof that they can fail: the release tier's tests leave `firewall:answers/`, a scan of every port twice for each network, to the gateway's ([measurement 0073](measurements/0073-where-a-breaking-boot-spends-its-time.md)). One that names no claim the image makes is refused, and so is any beside `--leave-out breaking`; given again for each |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with, which an image's test is refused without. Its db key's certificate is what the firmware enrols ([under Secure Boot](#atomos-test-file)). The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
-| `--keyring`, `--dyndns`, `--node`, `--pools`, `--update`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
+| `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes it for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, swtpm for every machine's
 TPM and swtpm-tools' `swtpm_setup`, which manufactures it as a PC's TPM is,
@@ -3207,16 +3200,7 @@ before anything is asked: update them by their installer stick.
 | `--port <port>` | The port its receiver is reached on, 7443 by default -- its own, or one a forwarding between answers on |
 | `--image <uki>` | A finished build's UKI, `<machine>.efi`, its record, its system and its verity partition beside it, as `atomos build` wrote them, rather than a build made here |
 | `--settings <file>` | The settings file of the computer that builds, as for [`atomos install`](#atomos-install-config---settings-file); required without `--image` |
-| `--init <program>` | The init that becomes PID 1 inside the image, for a build made here. Defaults to `atomos-init` beside this program |
-| `--time <program>` | The time service every image carries, for a build made here. Defaults to `atomos-time` beside this program |
-| `--keyring <program>` | The keyring that opens the vault at boot, for a build made here. Defaults to `atomos-keyring` beside this program |
-| `--dyndns <program>` | The program that keeps the instance's domain, for a build made here. Defaults to `atomos-dyndns` beside this program |
-| `--node <program>` | The program that ships the machine's journal, for a build made here. Defaults to `atomos-node` beside this program |
-| `--pools <program>` | The program that looks at a pool's disks, for a build made here. Defaults to `atomos-pools` beside this program |
-| `--update <program>` | The program that takes the version pushed into the machine's free slot, for a build made here. Defaults to `atomos-update` beside this program |
-| `--threats <program>` | The program that fetches the DNS threat feeds, for a build made here. Defaults to `atomos-feeds` beside this program |
-| `--ingress <program>` | The program that loads, pins and attaches the XDP ingress program, for a build made here. Defaults to `atomos-ingress` beside this program |
-| `--reflect <program>` | The program that reflects multicast DNS and SSDP between the networks a router provides, one way along its routes, for a build made here. Defaults to `atomos-reflect` beside this program |
+| `--program <name>=<path>` | Where a program of atomos's own is, for a build made here, as [`atomos build`](#atomos-build-config) takes it -- every one but `atomos-testd`, which no machine that ships carries. Each one not given is the one beside this program |
 | `--cache <dir>` | Where results are kept between builds, for a build made here. Defaults to the user cache |
 | `--keys <dir>` | The keys directory the db certificate is in, and where the versions published are kept, where it is not the machine's |
 | `--planned` | Hold each hop's manifest back as `manifest.planned` in the versions kept of the machine, and push nothing, until [`atomos approve`](#atomos-approve-statement) approves it; a publication that wants four eyes or the recovery key is held back without it |

@@ -31,9 +31,10 @@
 
 use std::collections::BTreeMap;
 
+use atomos_config::schema::Config;
 use atomos_graph::{Builder, Relation};
 
-use crate::module::Module;
+use crate::module::{Module, Runs};
 
 /// What the standard library works out of a module from its sources,
 /// never written by the module (§13, Q-082).
@@ -227,6 +228,32 @@ impl Registry {
     /// each with what was worked out of it.
     pub fn derived(&self) -> impl ExactSizeIterator<Item = (&dyn Module, Derived)> {
         self.ordered().zip(self.derived.iter().copied())
+    }
+
+    /// The programs of atomos's own the modules run for `config`, in the
+    /// modules' order: of each module's [`Module::programs`], those it
+    /// [`Module::runs`] -- never one it does not name.
+    #[must_use]
+    pub fn runs(&self, config: &Config) -> Vec<Runs> {
+        self.ordered()
+            .flat_map(|module| {
+                module
+                    .programs()
+                    .iter()
+                    .filter(move |runs| module.runs(config, runs.program))
+                    .copied()
+            })
+            .collect()
+    }
+
+    /// Every program of atomos's own a module runs for some configuration
+    /// ([`Module::programs`]), in the modules' order: what a release puts
+    /// beside the command line for the modules.
+    #[must_use]
+    pub fn programs(&self) -> Vec<&'static atomos_programs::Program> {
+        self.ordered()
+            .flat_map(|module| module.programs().iter().map(|runs| runs.program))
+            .collect()
     }
 
     /// The order's levels by name: each module one level after the last of
