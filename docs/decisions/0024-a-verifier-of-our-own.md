@@ -125,3 +125,30 @@ O1: nothing weak or outdated anywhere atomos builds):
   over SHA-1 as well: a rule that ignored that revocation would ignore it
   exactly where pinning exists. MD5 and RIPEMD-160 stay out: RFC 9580
   forbids making a signature with either.
+
+**2026-12-23.** One verifier of a **release**, on this reader (roadmap M24.2;
+debianexit's addendum, item 4): `atomos_engine::release::verify(source, …)` holds a
+release of the base line to its pin -- its SHA-256 and size -- and to its
+project's word, in the one way its recipe names:
+- a **detached signature** over the file, or over the file decompressed
+  where the project signs the uncompressed tar (util-linux, kernel.org);
+- a **clear-signed list of checksums** naming the file's SHA-256
+  (`release::listed`, which needs no release and is asked before one
+  is fetched);
+- a **signed tag**: the tag object pinned by its SHA-256, naming the pinned
+  commit and the recipe's tag, its signature verified over its payload as a
+  detached one. That the release archive is the tag's tree is proven once,
+  when the source is pinned, and repeated by every bump of the pin.
+
+The detached path now hashes the signed data part by part and bounds only
+the signature, which it parses: a release is as large as it is, and hashing
+it costs its length. No SHA-1 check is added for a tag's object name; the tag
+object is pinned by SHA-256. Its consumers, each through that one function
+and none with a reader of its own: the build facility's pinned sources
+(`facility::signed_for` is `listed`), the watch of new releases (onewatch,
+M24.9) and the security supplier's intake of fixed releases
+(securitysupplier), and the bump of a pin (M24.12). One check of a release
+stays outside it: the manual's build checks the Wayland protocols' tarball
+it reads (`atomos-manual-build`, `wayland.rs`) with this reader's
+`verify_detached` directly, under keys it pins by the same SHA-256 -- until
+that tarball is a recipe's source.
