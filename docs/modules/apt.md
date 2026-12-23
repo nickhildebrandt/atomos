@@ -193,6 +193,7 @@ dpkg runs, and for a package atomos built itself (`atomos-openzfs`).
 | `/usr/share/lintian/overrides/*`, `/usr/share/linda/*` | Packaging metadata, meaningless on a machine that never builds a package |
 | `/usr/share/doc/kde/HTML/*/*`, `/usr/share/gnome/help/*/*`, `/usr/share/omf/*/*-*.emf` | The help of desktops no image runs; GNOME's own help is in `/usr/share/help`, which stays |
 | `/usr/lib/modules/*/<module>.ko*`, for every module of the blocklist | The kernel modules no atomos machine loads are not shipped either (the owner, 2026-12-20; [kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
+| `/usr/share/dbus-1/system.d/wpa_supplicant.conf` | `wpasupplicant`'s bus policy, which lets the group `netdev` call the supplicant: the bus merges every policy file into one set of rules and applies a group's after the default context's, so its grant would override the denial of the policy atomos writes whole for the name, which lets what drives the radio alone call it ([drivers](drivers.md#hardening), decision 0243, point 9) |
 
 **Every package's translations are kept**, on every image (the owner,
 2026-12-20, amending [Q-055](../QUESTIONS.md#settled)): a machine speaks the
@@ -319,7 +320,7 @@ and what it checks is what the module decides:
 | `the_packages_are_installed_by_dpkg_from_what_the_build_handed_it` | `/usr/bin/dpkg --install --force-confold`, from `/var/cache/atomos/packages`, each the work alone — a command, not a shell line |
 | `the_extractor_chooses_the_build_fetches_and_dpkg_installs_in_that_order` | For the root: fetched, the essential packages laid, then dpkg; for an install: resolved, fetched, then dpkg (§15.5) |
 | `what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either` | What the extractor lays is held to dpkg's filters: lintian's overrides and old desktop help left out, translations, manual pages and documentation kept |
-| `how_a_package_is_installed_is_this_projects_decision` | The filters name no translation, and every blocked kernel module by a `path-exclude` of its own |
+| `how_a_package_is_installed_is_this_projects_decision` | The filters name no translation, every blocked kernel module by a `path-exclude` of its own, and `wpasupplicant`'s bus policy, `/usr/share/dbus-1/system.d/wpa_supplicant.conf` (decision 0243, point 9) |
 | `no_service_starts_while_dpkg_runs_and_no_image_forbids_one_to` | The policy is there, `exit 101`, during every run of dpkg, and gone after it |
 | `what_no_caller_can_ask_for_is_on_every_command_line`, `nothing_may_ask_a_question` | The fixed arguments and environment |
 | `how_a_package_is_installed_is_this_projects_decision` | Ours are there; the manual pages are not excluded |
@@ -371,8 +372,11 @@ identity, that `pipewire`'s maintainer script keeps the user unit it enables,
 that the shared package pool works, that real dpkg keeps every package's
 translations -- coreutils' in the root, a catalogue in a package atomos
 built -- and unpacks no blocked kernel module of such a package while the
-module beside it arrives, and that the same request twice gives the same
-tree. `tests/machine_unique.rs` builds a whole configuration with
+module beside it arrives, that the wifi image's whole package set (every
+package a step of the laptop example's plan installs) with its drivers'
+step leaves atomos's the one bus policy that names `fi.w1.wpa_supplicant1`
+([drivers](drivers.md#hardening)), and that the same request twice gives
+the same tree. `tests/machine_unique.rs` builds a whole configuration with
 `postgresql-17` as a plain package, whose dependency ssl-cert makes the
 snakeoil pair as it is installed: the build succeeds, the audit finds
 nothing, and neither the key, the certificate, a link to it nor a unit that
