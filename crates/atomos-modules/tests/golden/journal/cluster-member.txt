@@ -119,6 +119,14 @@ Defined-By: atomos
 The hardware test harness measured one claim of this machine's hardware -- sleep, the lid, power, heat, the GPU, the input's latency -- and recorded it here, beside what the machine's services said at the time. ATOMOS_CLAIM names the claim, ATOMOS_VERDICT says whether it held, failed, was unmet or invalid, or was recorded for its trend, ATOMOS_REQUIREMENTS names what it verifies, each ATOMOS_MEASURE_ field is a measure with its unit, and ATOMOS_RECORD is the record whole.
 
 What to do: Nothing, where it held or was recorded. Where it failed, read the record's evidence and the entries of the machine's services around it; where it was invalid, measure it again; where it was unmet, give the claim what it needs.
+
+-- 45442b8452934b0ba8f91088937db3d3
+Subject: A step of a hardware measurement on this machine
+Defined-By: atomos
+
+The hardware test harness began or ended one step of a run on this machine -- a recording of its displays, its sleep or its gestures -- and said so as it happened, so that the entries of the machine's services between a step's start and its end are read beside it. The record of the claim the step measured follows as a hardware-claim entry.
+
+What to do: Nothing: the entry marks a step. Where a step began and no end follows, the harness stopped within it; read its controller's output.
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

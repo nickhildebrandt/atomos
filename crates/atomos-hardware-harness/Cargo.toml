@@ -73,6 +73,9 @@ atomos-namespace = { workspace = true }
 # The program run to its end, and what it is linked against (decision
 # 0039).
 atomos-testkit = { workspace = true }
+# A capture's recording read as `libinput replay` reads it, by the
+# workspace's one reader of YAML (decision 0126).
+atomos-yaml = { workspace = true }
 # Property tests over the readers and the judgements (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
