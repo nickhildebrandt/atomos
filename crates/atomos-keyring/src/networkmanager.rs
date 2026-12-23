@@ -14,6 +14,17 @@
 //! Each answer goes to the journal by network and setting, never with the
 //! secret: what a person reads to know which network got its password, and
 //! what the claim `networks:secret_from_vault` looks for.
+//!
+//! The bus is asked once ([`agent`]). It ends where the connection to the
+//! bus ended or failed: the bus's daemon died -- the keyring's unit stops
+//! before the system bus, so a machine that stops is not it -- or a message
+//! could not be read or an answer not sent on it. Each is a fault: Debian's
+//! `dbus.service` names no `Restart=`, and a daemon its socket starts again
+//! holds none of the names the machine's services held. The agent is not
+//! asked again then: its end is detected and warned of -- said once, with
+//! what answers NetworkManager again, and shown as the unit's status --
+//! never mended by itself, and the vault is held for its other callers all
+//! the same.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -26,6 +37,7 @@ use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
+use atomos_journal::notify::Supervisor;
 use atomos_vault::Vault;
 
 use crate::say;
@@ -277,7 +289,9 @@ impl Agent {
 
     /// Who holds NetworkManager's name now, as `change` -- the bus's
     /// `NameOwnerChanged` of it, name, old and new holder -- says: whether
-    /// somebody does.
+    /// somebody new does. The holder the bus named when it was asked, its
+    /// word of that holder's arrival queued behind the answer, is no new
+    /// one, and is not registered with twice.
     fn follow(&mut self, change: &Message) -> bool {
         // A body that breaks the rules says nobody holds it.
         let holder = change
@@ -285,10 +299,52 @@ impl Agent {
             .unwrap_or_default()
             .get(2)
             .and_then(Value::string)
-            .filter(|holder| !holder.is_empty());
-        self.network_manager = holder.map(str::to_owned);
-        self.network_manager.is_some()
+            .filter(|holder| !holder.is_empty())
+            .map(str::to_owned);
+        let new = holder.is_some() && holder != self.network_manager;
+        self.network_manager = holder;
+        new
     }
+}
+
+/// Why NetworkManager is no longer answered: the connection to the bus could
+/// not be made, or it ended or failed.
+#[derive(Debug, thiserror::Error)]
+#[error("NetworkManager is no longer answered")]
+struct Unanswered(#[source] Error);
+
+/// The secret agent for as long as it lasts: [`answer`] on the bus at
+/// `address` -- the system bus where none is named -- with `systemd` told,
+/// each time NetworkManager took the keyring, the unit's status after
+/// `open`, what it said before; and, once it ended, why: told `systemd`
+/// after `open`, and said once through `say` at [`Priority::Error`], with
+/// what answers NetworkManager again.
+///
+/// Asked once: an end is a fault to be warned of, not mended by the keyring
+/// (the module's documentation). NetworkManager's own restarts are followed
+/// within [`answer`].
+pub fn agent(
+    address: Option<&str>,
+    vault: Arc<Vault>,
+    table: Table,
+    open: &str,
+    systemd: &mut dyn Supervisor,
+    say: &mut dyn FnMut(Priority, &str),
+) {
+    let Err(ended) = answer(address, vault, table, &mut || {
+        systemd.tell(&format!(
+            "STATUS={open}; NetworkManager asks it for its networks' secrets"
+        ));
+    });
+    let unanswered = atomos_error::said(&Unanswered(ended));
+    systemd.tell(&format!("STATUS={open}; {unanswered}"));
+    say(
+        Priority::Error,
+        &format!(
+            "{unanswered}; the keyring does not ask the bus again, and a restart of the \
+             machine (`systemctl reboot`) answers NetworkManager again"
+        ),
+    );
 }
 
 /// Answers NetworkManager on the bus at `address` -- the system bus where
@@ -303,7 +359,7 @@ pub fn answer(
     address: Option<&str>,
     vault: Arc<Vault>,
     table: Table,
-    known: &dyn Fn(),
+    known: &mut dyn FnMut(),
 ) -> Result<Infallible, Error> {
     let mut connection = Connection::open(address.unwrap_or(SYSTEM_BUS), PATIENCE)?;
     // Listened for before asking who holds the name now, so that nothing
@@ -358,7 +414,7 @@ pub fn answer(
 /// What failed but NetworkManager's refusal or silence, which is said: it
 /// may be going again already, and whoever holds the name next is asked as
 /// well.
-fn register(connection: &mut Connection, known: &dyn Fn()) -> Result<(), Error> {
+fn register(connection: &mut Connection, known: &mut dyn FnMut()) -> Result<(), Error> {
     let register = Message::method_call(AGENT_MANAGER, "RegisterWithCapabilities")?
         .with_interface(AGENT_MANAGER_INTERFACE)?
         .with_destination(NETWORK_MANAGER)?
@@ -377,9 +433,49 @@ fn register(connection: &mut Connection, known: &dyn Fn()) -> Result<(), Error> 
 
 #[cfg(test)]
 mod tests {
-    use atomos_dbus::value;
+    use std::sync::Arc;
 
-    use super::Refusal;
+    use atomos_cryptography::password::Cost;
+    use atomos_dbus::connection::{BUS, BUS_PATH};
+    use atomos_dbus::message::Message;
+    use atomos_dbus::value;
+    use atomos_secret::SecretBox;
+    use atomos_vault::Vault;
+
+    use super::{Agent, NETWORK_MANAGER, Refusal};
+    use crate::secrets::Table;
+
+    /// Requirement: decision 0032 -- the keyring registers with each
+    /// NetworkManager once, and again whenever another holds its name.
+    /// Technique: state transition over the bus's word of the name, the
+    /// holder the bus named when it was asked arriving after the answer.
+    /// Oracle: the D-Bus specification's `NameOwnerChanged` -- the name, its
+    /// old and its new holder, empty for none.
+    #[test]
+    fn only_a_new_holder_of_network_manager_s_name_is_registered_with() {
+        let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
+        let mut agent = Agent {
+            vault: Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault")),
+            table: Table::new(),
+            network_manager: Some(":1.5".to_owned()),
+        };
+        let change = |old: &str, new: &str| {
+            Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
+                .and_then(|signal| {
+                    signal.with_body(vec![NETWORK_MANAGER.into(), old.into(), new.into()])
+                })
+                .expect("a signal")
+        };
+        // The holder the bus named: registered with already.
+        assert!(!agent.follow(&change("", ":1.5")));
+        assert_eq!(agent.network_manager.as_deref(), Some(":1.5"));
+        // Gone, and nobody to register with.
+        assert!(!agent.follow(&change(":1.5", "")));
+        assert_eq!(agent.network_manager, None);
+        // Another: registered with.
+        assert!(agent.follow(&change("", ":1.7")));
+        assert_eq!(agent.network_manager.as_deref(), Some(":1.7"));
+    }
 
     #[test]
     fn each_refusal_says_why_to_whoever_asked() {
