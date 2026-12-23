@@ -103,12 +103,12 @@
 use std::fmt::Write as _;
 
 use atomos_config::filtering::{self, WINDOW_SCALE};
-use atomos_config::openings::Of;
+use atomos_config::openings::{self, Of};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
     AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, Way,
-    network_concurrent_set, network_limit, network_new_set, nft_named_limit, parse_port,
-    peer_attempts_set, route_limit,
+    network_concurrent_set, network_limit, network_new_set, nft_named_limit, peer_attempts_set,
+    route_limit,
 };
 use atomos_config::schema::networks::{Network, Role};
 use atomos_config::schema::units::Rate;
@@ -1457,14 +1457,8 @@ fn openings(config: &Config) -> Vec<Opening> {
 /// How much of `opening` one client may have, by what it is for.
 fn flood(opening: &atomos_config::openings::Opening) -> Flood {
     let from = &opening.from;
-    // By the protocol, as everywhere: a question over TCP is a handshake and
-    // several packets, and counting them all would hold a client to a
-    // fraction of the rate.
-    let counting = match opening.protocol {
-        Protocol::Tcp => Counting::NewConnection,
-        Protocol::Udp => Counting::EveryPacket,
-    };
     // Named like every set the ruleset declares: see `route_limit`.
+    let per_port = format!("{}{}.{from}", opening.protocol.word(), opening.port);
     let (set, by, rate, because) = match &opening.of {
         Of::Resolver => (
             format!("served.dns.{from}"),
@@ -1540,14 +1534,16 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             WIREGUARD_RATE,
             "flows started from one address",
         ),
+        Of::Reflector => (
+            format!("reflect.{per_port}"),
+            Who::Address,
+            REFLECTOR_RATE,
+            "packets from one client",
+        ),
         // A set for each port: two ports of one service are two rules, and a
         // set is declared once.
         Of::Service(service) => (
-            format!(
-                "service.{service}.{}{}.{from}",
-                opening.protocol.word(),
-                opening.port
-            ),
+            format!("service.{service}.{per_port}"),
             Who::Address,
             SERVICE_RATE,
             match opening.protocol {
@@ -1561,9 +1557,13 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
         by,
         by_prefix: opening.of == Of::Receiver,
         rate,
-        counting: match opening.of {
-            Of::WireGuard(_) | Of::Link(_) => Counting::NewConnection,
-            _ => counting,
+        // By the protocol, as everywhere: a question over TCP is a handshake
+        // and several packets, and counting them all would hold a client to
+        // a fraction of the rate. A tunnel's ceiling counts the flows a peer
+        // starts, never what they carry.
+        counting: match (&opening.of, opening.protocol) {
+            (Of::WireGuard(_) | Of::Link(_), _) | (_, Protocol::Tcp) => Counting::NewConnection,
+            (_, Protocol::Udp) => Counting::EveryPacket,
         },
         because,
     }
@@ -1654,6 +1654,22 @@ const WIREGUARD_RATE: &str = "30/minute";
 /// find too few -- the next slice's to say, with a field of its own if one
 /// is needed.
 const SERVICE_RATE: &str = "300/second burst 50 packets";
+
+/// How many packets one client may send the reflector of multicast DNS and
+/// SSDP (roadmap M5.68), on each of its ports: a set for each, as a
+/// service's -- multicast DNS, SSDP and the answers to the reflector's
+/// searches are three rules.
+///
+/// The reflector holds each sender to its own budget, 20 packets a second
+/// and 50 at once (`atomos_reflect::limit::PER_SENDER`), and drops and
+/// counts what is over it, where a person reading its journal sees who.
+/// This ceiling is the kernel's, deliberately above that one -- five times
+/// the rate, and twice the burst -- so that the reflector's own budget is
+/// what an ordinary chatty device meets, and this one a flood that should
+/// never reach the program at all: a device announcing its services as it
+/// joins a network sends a few dozen packets at once, a phone browsing
+/// asks a few a second.
+const REFLECTOR_RATE: &str = "100/second burst 100 packets";
 
 /// How many echoes one client may send this machine (Q-255).
 ///
@@ -2303,22 +2319,17 @@ struct Carriage {
 
 impl Carriage {
     fn of(route: &Route) -> Self {
+        let carried = openings::carried(route);
         let mut carriage = Self {
-            every: route.ports.is_empty(),
+            every: carried.is_none(),
             tcp: Vec::new(),
             udp: Vec::new(),
         };
-        // Level one accepted every port, so each one parses.
-        for port in route
-            .ports
-            .iter()
-            .filter_map(|port| parse_port(&port.value))
-        {
-            let ports = match port.protocol {
-                Protocol::Tcp => &mut carriage.tcp,
-                Protocol::Udp => &mut carriage.udp,
-            };
-            once(ports, port.number);
+        for (protocol, number) in carried.into_iter().flatten() {
+            match protocol {
+                Protocol::Tcp => carriage.tcp.push(number),
+                Protocol::Udp => carriage.udp.push(number),
+            }
         }
         carriage
     }

@@ -108,6 +108,7 @@
   - [SSH and its keys](foundations/services/ssh.md)
   - [HTTPS, reverse proxies and ACME](foundations/services/https-and-acme.md)
   - [PostgreSQL and the write-ahead log](foundations/services/postgresql.md)
+  - [Discovery across networks: mDNS and SSDP](foundations/services/discovery.md)
 - [Cryptography](foundations/cryptography/index.md)
   - [What cryptography gives](foundations/cryptography/what-cryptography-gives.md)
   - [Hashes and hash trees](foundations/cryptography/hashes-and-hash-trees.md)

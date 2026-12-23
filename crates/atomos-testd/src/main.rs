@@ -270,6 +270,29 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
                 probe::clock::counting(std::path::Path::new(probe::clock::PORT)),
             ),
         ),
+        // A device's announcements by multicast DNS or SSDP, what the
+        // machine's reflector sends a client on another network, and a
+        // flood of one device's announcements (roadmap M5.68).
+        Some("announce") => exited(
+            "announce",
+            probe::reflect::announce(rest, &probe::reflect::ON_THE_WIRE),
+        ),
+        Some("hear-reflections") => exited(
+            "hear-reflections",
+            probe::reflect::hear_reflections(
+                rest,
+                &probe::reflect::ON_THE_WIRE,
+                &mut std::io::stdout(),
+            ),
+        ),
+        Some("flood-announcements") => exited(
+            "flood-announcements",
+            probe::reflect::flood_announcements(
+                rest,
+                &probe::reflect::ON_THE_WIRE,
+                &mut std::io::stdout(),
+            ),
+        ),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),

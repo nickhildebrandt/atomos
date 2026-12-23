@@ -9,7 +9,8 @@
 //! the part the last pointer reached, began, and never into the header. A record's data is read by its type and must be filled
 //! exactly by what that type holds; a type the reader does not decode is
 //! kept as its bytes ([`Data::Other`]) -- but where RFC 1035 lets its names
-//! be compressed (section 3.3), they are written out whole, so that no
+//! be compressed (section 3.3), or multicast DNS an NSEC's next name (RFC
+//! 6762 section 18.14), they are written out whole, so that no
 //! pointer of one message is kept to be read against another (RFC 3597
 //! section 4). A record whose data is empty and whose class is ANY or NONE
 //! is an update's or a prerequisite's, which names a type alone (RFC 2136
@@ -705,6 +706,13 @@ impl Fields<'_> {
             TYPE_MX => Data::Other {
                 kind,
                 data: [&self.word()?.to_be_bytes()[..], self.name()?.wire()].concat(),
+            },
+            // Its next name compressed as multicast DNS lets it be (RFC 6762
+            // section 18.14), though RFC 4034 section 6.2 never does: read
+            // out whole, so that what is written again holds no pointer.
+            TYPE_NSEC => Data::Other {
+                kind,
+                data: [self.name()?.wire(), self.rest()].concat(),
             },
             _ => Data::Other {
                 kind,

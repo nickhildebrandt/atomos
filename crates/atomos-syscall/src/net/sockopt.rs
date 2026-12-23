@@ -6,6 +6,7 @@
 //! A socket's options, socket(7), ip(7) and ipv6(7): each read or set by a
 //! function of its own, with its value's own type.
 
+use std::net::Ipv4Addr;
 use std::os::fd::{AsFd, OwnedFd};
 use std::time::Duration;
 
@@ -178,6 +179,52 @@ pub fn set_socket_reuseport(socket: impl AsFd, reuse: bool) -> Result<(), Errno>
     )
 }
 
+/// `setsockopt(SO_BINDTODEVICE)`: the one network card a socket hears and
+/// sends by, by its name -- what arrives by another is not delivered to it,
+/// and what it sends leaves by this one whatever the routes say (socket(7)).
+/// An empty name unbinds it. Since Linux 5.7 a socket not yet bound to a
+/// card is bound without a privilege; binding it again asks for
+/// `CAP_NET_RAW`.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a name of [`libc::IFNAMSIZ`] bytes or more, or with
+/// a NUL in it, which no card is called; what the kernel answered:
+/// `ENODEV` for no card of that name, `EPERM` for a socket bound to a card
+/// already, by a process without `CAP_NET_RAW`.
+pub fn set_socket_bind_device(socket: impl AsFd, name: &str) -> Result<(), Errno> {
+    if name.len() >= libc::IFNAMSIZ || name.as_bytes().contains(&0) {
+        return Err(Errno::INVAL);
+    }
+    let mut value: [libc::c_char; libc::IFNAMSIZ] = [0; libc::IFNAMSIZ];
+    for (slot, byte) in value.iter_mut().zip(name.bytes()) {
+        *slot = libc::c_char::from_ne_bytes([byte]);
+    }
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_BINDTODEVICE,
+        &value,
+    )
+}
+
+/// `getsockopt(SO_BINDTODEVICE)`: the name of the network card a socket is
+/// bound to, empty for none.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn socket_bind_device(socket: impl AsFd) -> Result<String, Errno> {
+    let value: [libc::c_char; libc::IFNAMSIZ] =
+        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_BINDTODEVICE)?;
+    let bytes: Vec<u8> = value
+        .iter()
+        .map(|byte| byte.to_ne_bytes()[0])
+        .take_while(|byte| *byte != 0)
+        .collect();
+    String::from_utf8(bytes).map_err(|_| Errno::INVAL)
+}
+
 /// `setsockopt(IPV6_V6ONLY)`: whether an IPv6 socket takes IPv6 alone,
 /// not IPv4 mapped into it.
 ///
@@ -194,17 +241,22 @@ pub fn set_ipv6_v6only(socket: impl AsFd, only: bool) -> Result<(), Errno> {
 }
 
 /// `setsockopt(IP_MULTICAST_IF)`: the network card an IPv4 socket's
-/// multicast leaves by, by its index -- a `struct ip_mreqn`, its addresses
-/// left empty; nought for the one the routes pick.
+/// multicast leaves by, by its index -- nought for the one the routes pick
+/// -- and the address it is sent from where the socket is bound to none
+/// of its own: `source`, or with [`Ipv4Addr::UNSPECIFIED`] the one the
+/// kernel picks for the card, which is never one of host scope, the
+/// loopback's (ip(7), a `struct ip_mreqn`).
 ///
 /// # Errors
 ///
 /// [`Errno::INVAL`] for an index no `int` holds; what the kernel answered:
 /// `EADDRNOTAVAIL` for no card of that index.
-pub fn set_ip_multicast_if(socket: impl AsFd, index: u32) -> Result<(), Errno> {
+pub fn set_ip_multicast_if(socket: impl AsFd, index: u32, source: Ipv4Addr) -> Result<(), Errno> {
     let request = libc::ip_mreqn {
         imr_multiaddr: libc::in_addr { s_addr: 0 },
-        imr_address: libc::in_addr { s_addr: 0 },
+        imr_address: libc::in_addr {
+            s_addr: u32::from(source).to_be(),
+        },
         imr_ifindex: libc::c_int::try_from(index).map_err(|_| Errno::INVAL)?,
     };
     raw::net::setsockopt(
@@ -921,7 +973,7 @@ mod tests {
         let port = receiver.local_addr().expect("its port").port();
         let sender =
             crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-        super::set_ip_multicast_if(&sender, 1).expect("the loopback");
+        super::set_ip_multicast_if(&sender, 1, Ipv4Addr::LOCALHOST).expect("the loopback");
         super::set_ip_multicast_ttl(&sender, 255).expect("set");
         assert_eq!(super::ip_multicast_ttl(&sender), Ok(255));
         let sender = UdpSocket::from(sender);
@@ -937,15 +989,22 @@ mod tests {
         };
         assert_eq!(crate::event::poll(&mut ready, Some(&within)), Ok(1));
         let mut buffer = [0_u8; 8];
-        let (length, _) =
-            crate::net::recv(&receiver, &mut buffer, RecvFlags::DONTWAIT).expect("received");
+        let (length, _, from) =
+            crate::net::recvfrom(&receiver, &mut buffer, RecvFlags::DONTWAIT).expect("received");
         assert_eq!(&buffer[..length], b"asked");
+        // Sent from the address given, which the kernel would never pick
+        // for a group: the loopback's is of host scope.
         assert_eq!(
-            super::set_ip_multicast_if(&sender, ABSENT),
+            from.and_then(|from| SocketAddrV4::try_from(from).ok())
+                .map(|from| *from.ip()),
+            Some(Ipv4Addr::LOCALHOST)
+        );
+        assert_eq!(
+            super::set_ip_multicast_if(&sender, ABSENT, Ipv4Addr::UNSPECIFIED),
             Err(Errno::from_raw_os_error(libc::EADDRNOTAVAIL))
         );
         assert_eq!(
-            super::set_ip_multicast_if(&sender, u32::MAX),
+            super::set_ip_multicast_if(&sender, u32::MAX, Ipv4Addr::UNSPECIFIED),
             Err(Errno::INVAL)
         );
         assert_eq!(super::set_ip_multicast_ttl(&sender, 256), Err(Errno::INVAL));
@@ -953,6 +1012,32 @@ mod tests {
             super::set_ip_multicast_ttl(&sender, u32::MAX),
             Err(Errno::INVAL)
         );
+    }
+
+    #[test]
+    fn a_socket_is_bound_to_a_card_by_a_name_a_card_can_have() {
+        // socket(7), SO_BINDTODEVICE: a first binding needs no privilege
+        // (Linux 5.7) and is read back as the card's name; a card that is
+        // not there is the kernel's ENODEV, and a name no card can have is
+        // refused before the kernel is asked.
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        assert_eq!(super::socket_bind_device(&socket), Ok(String::new()));
+        assert_eq!(
+            super::set_socket_bind_device(&socket, "atomos-absent0"),
+            Err(Errno::NODEV)
+        );
+        assert_eq!(
+            super::set_socket_bind_device(&socket, "sixteen-bytes-ab"),
+            Err(Errno::INVAL),
+            "IFNAMSIZ counts the NUL"
+        );
+        assert_eq!(
+            super::set_socket_bind_device(&socket, "l\0o"),
+            Err(Errno::INVAL)
+        );
+        super::set_socket_bind_device(&socket, "lo").expect("bound to the loopback");
+        assert_eq!(super::socket_bind_device(&socket), Ok("lo".to_owned()));
     }
 
     #[test]

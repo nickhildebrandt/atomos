@@ -281,6 +281,9 @@ unsafe impl OptionValue for libc::ucred {}
 // SAFETY: SC-4 -- `struct ip_mreqn`, the type IP_MULTICAST_IF is set with
 // to name a network card by its index (ip(7)).
 unsafe impl OptionValue for libc::ip_mreqn {}
+// SAFETY: SC-4 -- an array of `IFNAMSIZ` `char`s, the type SO_BINDTODEVICE
+// is set and read as: a network card's name, its end a NUL (socket(7)).
+unsafe impl OptionValue for [libc::c_char; libc::IFNAMSIZ] {}
 
 // SAFETY: SC-4 -- an integer: all-zero bytes are its value 0.
 unsafe impl Zeroable for libc::c_int {}

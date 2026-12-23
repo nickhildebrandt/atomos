@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Discovery across networks (manual/src/foundations/services/discovery.md):
+// a reflector on the router between a network of printers and an office
+// network that may reach the printers' IPP port alone. A sequence diagram
+// from the house template (manual/STYLE.md, "Sequence diagrams").
+
+digraph "How a reflector passes a printer's announcement and a laptop's question, as far as the laptop may reach" {
+    class="sequence";
+
+    printer [label="Printer\non printers, 10.0.2.5"];
+    reflector [label="Reflector on the router\noffice may reach printers on tcp/631", class="accent"];
+    laptop [label="Laptop\non office"];
+
+    edge [style=invis];
+    {rank=same; printer -> reflector -> laptop;}
+    subgraph instants {
+        node [shape=point, class="instant"];
+        {rank=same; printer_1 -> reflector_1 -> laptop_1;}
+        {rank=same; printer_2 -> reflector_2 -> laptop_2;}
+        {rank=same; printer_3 -> reflector_3 -> laptop_3;}
+        {rank=same; printer_4 -> reflector_4 -> laptop_4;}
+        {rank=same; printer_5 -> reflector_5 -> laptop_5;}
+        {rank=same; printer_6 -> reflector_6 -> laptop_6;}
+    }
+
+    edge [style=solid, class="lifeline", arrowhead=none, weight=100];
+    printer -> printer_1 -> printer_2 -> printer_3 -> printer_4 -> printer_5 -> printer_6;
+    reflector -> reflector_1 -> reflector_2 -> reflector_3 -> reflector_4 -> reflector_5 -> reflector_6;
+    laptop -> laptop_1 -> laptop_2 -> laptop_3 -> laptop_4 -> laptop_5 -> laptop_6;
+
+    edge [class="", arrowhead=normal, weight=1];
+    printer_1 -> reflector_1 [label="announcement to the group\nIPP at port 631, SSH at port 22"];
+    reflector_2 -> laptop_2 [label="re-sent from the router\nIPP alone, TTLs kept", class="reply"];
+    laptop_3 -> reflector_3 [label="question to the group\n_ipp._tcp.local?"];
+    reflector_4 -> printer_4 [label="re-sent from the router\nas a plain query"];
+    printer_5 -> reflector_5 [label="answer to the group\nIPP at port 631"];
+    reflector_6 -> laptop_6 [label="re-sent, as far as allowed", class="reply"];
+}

@@ -136,6 +136,11 @@ crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(38)	what a frame pas
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(21)	what a frame dropped cost the stand-in kernel, which the claim says
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_millis(1_500)	how long a run of frames took on the stand-in kernel, which bounds the records it may make
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_millis(500)	how long a run of frames took, which bounds the records it may make
+crates/atomos-testd/src/probe/reflect.rs	Duration::from_millis(2_500)	how long a flood of announcements took: the span the reflector's budget for one sender is computed over
+crates/atomos-testd/src/probe/reflect.rs	Duration::from_millis(2_503)	how long a flood said it took: what its line is read back as
+crates/atomos-testd/src/probe/reflect.rs	Duration::from_nanos(1)	two moments a nanosecond apart: the difference an asking's label is to tell
+crates/atomos-testd/src/probe/reflect.rs	Duration::from_millis(10)	the pace of a test's medium: how far apart a device's announcements and a flood's are, and a client's second search after its first, shortened from seconds over the loopback
+crates/atomos-testd/src/probe/reflect.rs	Duration::from_secs(5)	how long a device of SSDP's answers searches in a test, long past the one search the test sends once it heard the device
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_secs(1)	how long a flood lasts, how long the prober waits into it and a client is awaited: the subjects of the bound, of the pause asked and of a flood that is short
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(100)	how long a test's flood lasts and its offers are counted: what is asked of the flood
 crates/atomos-testd/src/probe/starvation.rs	Duration::from_millis(50)	how long a client is awaited where none comes: the wait whose end is asked
@@ -481,3 +486,13 @@ crates/atomos-cli/tests/acceptance/frames.rs	Duration::from_millis(120)	the gap 
 crates/atomos-compositor/src/scene/mod.rs	Duration::from_secs(2)	the bound on comparing a frame of 50,000 elements, the test's subject: compared in n log n steps it takes milliseconds, in n squared seconds
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(5)	the overview's budget from Super to resting wholly open on a build machine's software rasteriser, its 200 ms passage drawn at the two or three frames it manages: the claim's subject, a bound on the time to rest
 crates/atomos-compositor/tests/windows.rs	Duration::from_secs(2)	how long the overview's 200 ms passage may take driven only at the session's own deadlines, ten times its length: the test's subject, which a passage that stalls or never ends fails
+crates/atomos-reflect/src/serving.rs	Duration::from_millis(10)	the reflector's tick the test sets, shortened from a second so that it looks at its cards at once
+crates/atomos-reflect/src/serving.rs	Duration::from_secs(4)	a watchdog interval the test sets, half of which -- every other tick -- the reflector is to tell it
+crates/atomos-reflect/tests/common/mod.rs	Duration::from_micros(1)	the finest step a token bucket counts in, which the budget tests move the clock by
+crates/atomos-reflect/tests/common/mod.rs	Duration::from_millis(1)	the last moment of a window under test, one millisecond before its end
+crates/atomos-reflect/tests/common/mod.rs	Duration::from_secs(1)	the unit SSDP's MX and max-age are written in, which the windows under test are counted in
+crates/atomos-reflect/tests/mdns.rs	Duration::from_secs(4_501)	a moment past the longest TTL passed (4,500 s), at which every record has expired and no goodbye is left to say
+crates/atomos-reflect/tests/mdns.rs	Duration::from_secs(121)	a moment past the SRV's and the address's TTL (120 s) and before the TXT's, at which the first have expired
+crates/atomos-reflect/tests/mdns.rs	Duration::from_secs(61)	a moment past the claims' TTL (60 s), at which the table of claims has room again
+crates/atomos-reflect/tests/serving.rs	Duration::from_millis(10)	the reflector's tick the tests set, shortened from a second so that each sign of life and count comes at once
+crates/atomos-reflect/tests/serving.rs	Duration::from_millis(20)	the watchdog interval the stand-in supervisor reports, which the reflector is to say a sign of life within

@@ -267,6 +267,8 @@ pub(crate) fn the_prober_asked_every_one(
                     | Check::TlsAudited(_)
                     | Check::AnswersFor { .. }
                     | Check::DhcpFloodWithstood { .. }
+                    | Check::Reflected { .. }
+                    | Check::ReflectedUnderFlood { .. }
             )
         })
         .map(|claim| claim.id.as_str())
@@ -278,6 +280,22 @@ pub(crate) fn the_prober_asked_every_one(
                 .any(|line| line.starts_with(&format!("ok {id} ["))),
             "{id} was not asked by the prober:\n{}",
             tail(prober_said)
+        );
+    }
+    // What the reflector passes from the DMZ into the private network,
+    // which the route between them lets reach three ports (roadmap M5.68):
+    // every kind of its claims but the one within a network, which a
+    // machine of the project's with a fixed address on a network that
+    // keeps its clients apart makes, and the gateway's project has none.
+    for kind in [
+        "reflect:mdns/dmz/private",
+        "reflect:one_way/dmz/private",
+        "reflect:ssdp/dmz/private",
+        "reflect:rate/dmz",
+    ] {
+        assert!(
+            from_a_network.contains(&kind),
+            "the gateway does not claim {kind}: {from_a_network:?}"
         );
     }
     assert!(
