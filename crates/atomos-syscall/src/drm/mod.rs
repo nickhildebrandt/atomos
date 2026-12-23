@@ -43,6 +43,7 @@
 //! would spin.
 
 mod atomic;
+mod formats;
 
 use std::os::fd::{AsFd, AsRawFd as _, RawFd};
 
@@ -51,10 +52,11 @@ use atomos_syscall_process::Errno;
 use crate::raw;
 
 pub use atomic::{
-    AtomicRequest, ClientCapability, Commit, Object, Plane, Property, atomic_commit,
+    AtomicRequest, ClientCapability, Commit, Object, Plane, Property, PropertyKind, atomic_commit,
     create_mode_blob, destroy_blob, get_blob, get_plane, get_plane_resources, get_properties,
     get_property, set_client_capability,
 };
+pub use formats::FormatModifiers;
 
 /// How many times a list is asked for before [`Errno::AGAIN`]: it grows
 /// only by hardware coming in between two askings.
@@ -141,11 +143,17 @@ pub struct PropertyId(u32);
 pub struct BlobId(u32);
 
 impl CrtcId {
-    /// The CRTC numbered `id`, for a fake card in tests alone: a program
-    /// takes a CRTC's ID only from the kernel's answers.
+    /// The CRTC the device numbers `id`: one described, not asked -- a
+    /// recorded device's, or a test's.
     #[must_use]
     pub const fn new(id: u32) -> Self {
         Self(id)
+    }
+
+    /// The number the device gave it.
+    #[must_use]
+    pub const fn id(self) -> u32 {
+        self.0
     }
 
     /// The CRTC as a property's value: what a connector's or a plane's
@@ -153,6 +161,48 @@ impl CrtcId {
     #[must_use]
     pub const fn value(self) -> u64 {
         self.0 as u64
+    }
+}
+
+impl ConnectorId {
+    /// The connector the device numbers `id`, described, not asked.
+    #[must_use]
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+
+    /// The number the device gave it.
+    #[must_use]
+    pub const fn id(self) -> u32 {
+        self.0
+    }
+}
+
+impl PlaneId {
+    /// The plane the device numbers `id`, described, not asked.
+    #[must_use]
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+
+    /// The number the device gave it.
+    #[must_use]
+    pub const fn id(self) -> u32 {
+        self.0
+    }
+}
+
+impl PropertyId {
+    /// The property the device numbers `id`, described, not asked.
+    #[must_use]
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+
+    /// The number the device gave it.
+    #[must_use]
+    pub const fn id(self) -> u32 {
+        self.0
     }
 }
 
@@ -190,6 +240,20 @@ impl BlobId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CrtcMask(u32);
 
+impl CrtcMask {
+    /// The CRTCs `bits` name, described, not asked.
+    #[must_use]
+    pub const fn new(bits: u32) -> Self {
+        Self(bits)
+    }
+
+    /// Its bits: bit `n` for the `n`th CRTC.
+    #[must_use]
+    pub const fn bits(self) -> u32 {
+        self.0
+    }
+}
+
 /// A device's CRTCs and connectors, in the kernel's order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resources {
@@ -198,6 +262,13 @@ pub struct Resources {
 }
 
 impl Resources {
+    /// A device's CRTCs and connectors described, not asked: a device
+    /// recorded, or a test's.
+    #[must_use]
+    pub const fn new(crtcs: Vec<CrtcId>, connectors: Vec<ConnectorId>) -> Self {
+        Self { crtcs, connectors }
+    }
+
     /// The connectors.
     #[must_use]
     pub fn connectors(&self) -> &[ConnectorId] {
@@ -1907,7 +1978,7 @@ mod tests {
         use super::{
             CrtcId, CrtcMask, Encoder, FramebufferId, Mode, ModeInfo, Resources, connector_of, mode,
         };
-        use crate::drm::{BlobId, ConnectorKind};
+        use crate::drm::{BlobId, ConnectorId, ConnectorKind};
 
         #[test]
         fn a_mode_says_what_the_kernel_listed() {
@@ -1935,10 +2006,8 @@ mod tests {
         #[test]
         fn an_encoder_s_possible_crtcs_are_the_device_s_by_their_bits() {
             let crtcs: Vec<CrtcId> = (100..140).map(CrtcId).collect();
-            let resources = Resources {
-                crtcs: crtcs.clone(),
-                connectors: Vec::new(),
-            };
+            let resources = Resources::new(crtcs.clone(), vec![ConnectorId(7)]);
+            assert_eq!(resources.connectors(), [ConnectorId(7)]);
             let encoder = Encoder {
                 possible_crtcs: CrtcMask(0b1010 | (1 << 31)),
             };
