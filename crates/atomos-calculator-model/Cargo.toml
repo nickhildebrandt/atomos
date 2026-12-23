@@ -33,7 +33,9 @@ atomos-error = { workspace = true }
 # development dependency, as the model never links Giac.
 atomos-giac = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
-# bus of the machine's reaches it (CONTRIBUTING.md §7).
+# bus of the machine's reaches it (CONTRIBUTING.md §7);
+# and whether the run compares with its golden files or blesses them, the
+# one reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The directories the stores of variables and functions are written into

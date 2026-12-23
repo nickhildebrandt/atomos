@@ -1189,7 +1189,7 @@ fn pap_written_is_the_password_in_the_clear_held_for_its_network_until_acknowled
     }
     let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden/pppoe-password-in-the-clear/held.txt");
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|bless| bless == "1") {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::create_dir_all(golden.parent().expect("a directory")).expect("its directory");
         std::fs::write(&golden, format!("{held}\n")).expect("the golden copy written");
     } else {
