@@ -2531,16 +2531,19 @@ inherited from the workspace, each by the crate it is:
   `atomos-dbus`, whose synchronous client its `wifi` claim asks
   `wpa_supplicant` over the system bus with, on `atomos-mounts`, whose table
   says where its rollback finds the ESP the boot loader started from, on
-  `atomos-journal`, whose entry and catalogue each record is said to the
-  machine's journal as (decision 0256), on `atomos-node`, whose reader of
-  the journal's files -- the journal's one reader of their format (decision
-  0095) -- its `renderer` claim reads the compositor's lines with (decision
-  0263, amended 2026-12-23), on `atomos-syscall-process`, `atomos-version`
-  and `atomos-error`, as every program does; nothing depends on it but its
-  fuzz targets. It is a program of its own, not a task of `atomos-ci`,
-  because it links `atomos-syscall`, which the driver may not (decision
-  0059): `cargo xtask hardware` copies it to the machine under test for one
-  run and keeps the records it writes, by its own copy of their format
+  `atomos-cryptography` and `atomos-secret`, whose one password derivation
+  its `kdf` capture times on the machine (M19.28, decision 0263 amended
+  2026-12-23), on `atomos-journal`, whose entry and catalogue each record
+  is said to the machine's journal as (decision 0256), on `atomos-node`,
+  whose reader of the journal's files -- the journal's one reader of their
+  format (decision 0095) -- its `renderer` claim reads the compositor's
+  lines with (decision 0263, amended 2026-12-23), on
+  `atomos-syscall-process`, `atomos-version` and `atomos-error`, as every
+  program does; nothing depends on it but its fuzz targets. It is a program
+  of its own, not a task of `atomos-ci`, because it links `atomos-syscall`,
+  which the driver may not (decision 0059): `cargo xtask hardware` copies
+  it to the machine under test for one run and keeps the records it writes,
+  by its own copy of their format
   ([decision 0263](docs/decisions/0263-the-hardware-test-harness.md)). No
   image carries it.
 - `atomos-testkit` is the exception that proves it: **it

@@ -107,7 +107,8 @@ topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
         --seconds: the suspend claim's), gestures (--seconds recorded while a
         person at the machine follows the script, said here before it starts,
-        then as the recording starts and ends)
+        then as the recording starts and ends), tpm, variables, sound, camera,
+        wifi, bluetooth, devices, kdf
 the trend: --trend, or $XDG_STATE_HOME/atomos/hardware/<host>/trend.jsonl
 the captures: --archive, or $XDG_STATE_HOME/atomos/hardware/<host>/captures/
 
@@ -356,7 +357,7 @@ pub enum Error {
     Claim(String),
     /// A topic the harness does not capture.
     #[error(
-        "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend or gestures)"
+        "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
     )]
     Topic(String),
     /// A number a capture's topic does not take: `frames` and `suspend`
