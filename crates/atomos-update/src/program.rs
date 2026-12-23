@@ -2,20 +2,17 @@
 
 //! The program's parts, and which of them runs: its first argument says
 //! (decision 0067). What each says goes to the journal, a line with its
-//! priority on standard error (§5d rule 27); what the fetcher fetches goes
-//! to its standard output, the socket, and what a device is linked by to
-//! udev's.
+//! priority on standard error (§5d rule 27); what a part says for its
+//! caller -- the report, the brake, a device's link for udev -- goes to its
+//! standard output.
 //!
 //! | Started as | By | It |
 //! | --- | --- | --- |
-//! | `atomos-update free <slot>` | nothing on a machine today: the fetcher's way of decision 0067, which a machine takes again once a Management Server hands it an address to fetch from (M9.2), the writer's instance for `<slot>` as its first `ExecCondition=` | exits 0 where `<slot>` is the free slot, 1 where it is the one the machine runs from, or none -- systemd then starts nothing -- and 255 where the machine runs from no slot |
-//! | `atomos-update newer` | nothing on a machine today: the same way's writer instance, as its second `ExecCondition=` | exits 0 where a newer version is signed for the machine and the velocity brake passed it -- said as a warning where its acts reach half a limit -- or one is written and in place, never started, the version that runs not yet ranked below it -- the write's last step cut short -- which `write` then finishes; 1 where there is none, where the version that runs is on trial, where the newest one's writing failed and it waits to be tried again, where it is written already and another version was started over it, where the update address could not be reached or handed a file over in part -- a warning, tried again at the next pass -- where the manifest is past its day, a warning too, or where the velocity brake blocked the newest version -- said at the highest priority with how to release it, at every pass until an approval names it; and 255 where the manifest is refused otherwise, or the brake could not judge it |
-//! | `atomos-update write <slot>` | nothing on a machine today: the same way's writer instance | writes it into `<slot>`, which has to be the free one -- or ranks the version that runs below the one written there -- 0; 1 where nothing was written |
-//! | `atomos-update fetch` | nothing on a machine today: the same way's fetcher, once for each question | reads the question on its standard input, fetches the file onto its standard output; 1 where it could not |
 //! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter and the kernel was asked whether the clock is set -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the manifest beside the UKI of the version that runs refuses it -- or none is there and the minimum is anchored, a proven version having raised it -- or the version is of an earlier day: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and the clock's keeper did not set the clock: 1, said at the highest priority. No manifest there and the minimum not anchored -- taken away before the first boot was marked good --: its name held to the minimum instead, said at the highest priority (decision 0078) |
 //! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | says on its standard output the count the counter is raised to, the day of the version that runs as the manifest beside its UKI proves it, 0 -- the count it has where no manifest is there and the minimum is not anchored, said at the highest priority; 1 where it is raised to none: for a version the manifest refuses, or none proves once the minimum is anchored, of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start |
-//! | `atomos-update trial` | the unit that starts the machine again, as its `ExecCondition=`, outside the sandbox | exits 0 where the boot that runs is counted, not marked since, and a version's UKI on the ESP keeps a try; 1 where it is not counted or marked, and 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left; 255 where the ESP or the firmware's variable does not read |
-//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the fetcher -- and says its verdict on the connection last: 0 where it wrote, said as a warning where its acts reach half a limit; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial; 1 where writing failed |
+//! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]) where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the unit that starts the machine again is started on it once this ends -- 0; 0 where it is not counted, or renamed since; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
+//! | `atomos-update marked-good` | `atomos-update-raise.service`, confined, as its first `ExecCondition=` | exits 0 where the version that runs is marked good, as the Boot Loader Interface's assessment says it -- on this boot (`good`) or before it (`clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`); 255 where that cannot be said -- the firmware's variable or the ESP unread, the file counted in under none of the names its assessment gives it -- said at an alert's priority |
+//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]), which the unit its success starts is started on; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
 //! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0; 1 where it could not be read, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first; then holds it to what the version that runs needs, as the manifest that proves it signs it: 0 where it holds; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to what the version that runs needs alone -- where Secure Boot is off or in setup mode, or where the machine was read to lack what the version that runs needs: a reader misread it, or the machine changed, and no update is refused for it |
@@ -25,7 +22,7 @@
 //! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- reset the record beside it, define and count it once, and write its count into the record ([`atomos_image::floor::first`]) -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
 
 use std::ffi::OsString;
-use std::io::{BufRead, Read as _, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -34,13 +31,12 @@ use atomos_ledger::anchor::{self, Anchor as _};
 use atomos_vault::administrator::Day;
 
 use crate::braked::Clocks;
-use crate::fetch::{self, Request};
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
-use crate::machine::{Machine, Runs, Sensing, SlotName};
+use crate::machine::{Machine, Restart, Runs, Sensing, SlotName};
 use crate::proof::Unproven;
 use crate::push::{Pushed, Verdict};
-use crate::source::{self, Fetcher};
-use crate::written::{self, Delivery, Newest};
+use crate::source;
+use crate::written;
 
 /// What `take` exits with where it took nothing and nothing is wrong with
 /// the machine: what its unit counts as a success (`SuccessExitStatus=`),
@@ -55,19 +51,18 @@ pub const PUSHED_AT: &str = "run/atomos-update/push-";
 /// root.
 pub const REPORTED_AT: &str = "run/atomos-update/report";
 
-/// What a run is given beside its arguments: on a machine, its root, the
-/// HTTPS client, today, how long the fetcher may be silent and where
+/// What a run is given beside its arguments: on a machine, its root,
+/// today, how long an administrator's command may be silent and where
 /// systemd put the unit's credentials; in a test, what the test stands in
 /// for.
 #[derive(Debug, Clone)]
 pub struct Context {
     /// The machine's root: `/`.
     pub root: PathBuf,
-    /// What the fetcher asks with.
-    pub agent: ureq::Agent,
     /// The day a signature is judged on.
     pub today: Day,
-    /// How long the writer waits on a fetcher that says nothing.
+    /// How long the writer waits on an administrator's command that says
+    /// nothing.
     pub idle: Duration,
     /// The unit's credentials, where systemd gave it any
     /// (`$CREDENTIALS_DIRECTORY`): the receiver's key.
@@ -90,67 +85,187 @@ pub const RECEIVER_KEY: &str = "receiver.key";
 pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
     let context = Context {
         root: root.to_path_buf(),
-        agent: fetch::agent(),
         today: Day::of(std::time::SystemTime::now()),
         idle: source::IDLE,
         credentials: atomos_secret::credential::directory(),
         clocks: Clocks::read,
     };
-    run_with(
-        arguments,
-        &context,
-        &mut std::io::stdin().lock(),
-        &mut std::io::stdout().lock(),
-    )
+    run_with(arguments, &context, &mut std::io::stdout().lock())
 }
 
-/// [`run`], given its context, its standard input and its standard output.
+/// Who starts the program in a mode ([`MODES`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Starter {
+    /// A unit the updates module writes.
+    Unit,
+    /// The udev rule the updates module writes.
+    Udev,
+    /// A person, a test or monitoring, on the machine.
+    Person,
+}
+
+/// A mode the program runs in: the words that start it in it -- one in
+/// angle brackets a word its starter gives -- who starts it, and what it
+/// runs, handed the words given.
+#[derive(Debug, Clone, Copy)]
+pub struct Mode {
+    /// The words, as the module's table says them: `take <slot>`.
+    words: &'static [&'static str],
+    /// Who starts it.
+    starter: Starter,
+    /// What it runs, on the machine, in its context, with the words given
+    /// and its standard output.
+    run: fn(&Machine, &Context, &[&str], &mut dyn Write) -> u8,
+}
+
+impl Mode {
+    /// The words that start the program in it, as the module's table says
+    /// them: `take <slot>`.
+    #[must_use]
+    pub const fn words(&self) -> &'static [&'static str] {
+        self.words
+    }
+
+    /// Who starts it.
+    #[must_use]
+    pub const fn starter(&self) -> Starter {
+        self.starter
+    }
+
+    /// The words `arguments` give where they start the program in this
+    /// mode: none where they do not.
+    fn given<'a>(&self, arguments: &[&'a str]) -> Option<Vec<&'a str>> {
+        if arguments.len() != self.words.len() {
+            return None;
+        }
+        let mut given = Vec::new();
+        for (word, argument) in self.words.iter().zip(arguments) {
+            if word.starts_with('<') {
+                given.push(*argument);
+            } else if word != argument {
+                return None;
+            }
+        }
+        Some(given)
+    }
+}
+
+/// Every mode the program runs in, and the one list it is started by: a
+/// mode is one only where it is here (the module's table says what each
+/// does).
+pub const MODES: &[Mode] = &[
+    Mode {
+        words: &["take", "<slot>"],
+        starter: Starter::Unit,
+        run: |machine, context, given, _| {
+            connection().map_or_else(unconnected, |stream| {
+                take(machine, context, given[0], stream)
+            })
+        },
+    },
+    Mode {
+        words: &["report"],
+        starter: Starter::Unit,
+        run: |machine, _, _, output| report(machine, output),
+    },
+    Mode {
+        words: &["receive"],
+        starter: Starter::Unit,
+        run: |machine, context, _, _| receive(machine, context),
+    },
+    Mode {
+        words: &["floor", "held"],
+        starter: Starter::Unit,
+        run: |machine, context, _, _| floor_held(machine, context),
+    },
+    Mode {
+        words: &["floor", "record"],
+        starter: Starter::Unit,
+        run: |machine, context, _, _| floor_record(machine, context.today),
+    },
+    Mode {
+        words: &["floor", "raise"],
+        starter: Starter::Unit,
+        run: |machine, context, _, output| floor_raise(machine, context.today, output),
+    },
+    Mode {
+        words: &["hardware"],
+        starter: Starter::Unit,
+        run: |machine, _, _, _| hardware(machine),
+    },
+    Mode {
+        words: &["trial"],
+        starter: Starter::Unit,
+        run: |machine, _, _, _| trial(machine),
+    },
+    Mode {
+        words: &["marked-good"],
+        starter: Starter::Unit,
+        run: |machine, _, _, _| marked_good(machine),
+    },
+    Mode {
+        words: &["brake", "anchor"],
+        starter: Starter::Unit,
+        run: |machine, context, _, output| brake(machine, context, Shown::Anchor, output),
+    },
+    Mode {
+        words: &["slot-of", "<device>"],
+        starter: Starter::Udev,
+        run: |machine, _, given, output| slot_of(machine, given[0], output),
+    },
+    Mode {
+        words: &["brake"],
+        starter: Starter::Person,
+        run: |machine, context, _, output| brake(machine, context, Shown::Plainly, output),
+    },
+    Mode {
+        words: &["brake", "metrics"],
+        starter: Starter::Person,
+        run: |machine, context, _, output| brake(machine, context, Shown::AsMetrics, output),
+    },
+];
+
+/// [`run`], given its context and its standard output: the mode of
+/// [`MODES`] its arguments start it in run, and 2 where they start it in
+/// none, said with the modes it has.
 pub fn run_with(
     arguments: impl IntoIterator<Item = OsString>,
     context: &Context,
-    input: &mut dyn BufRead,
     output: &mut dyn Write,
 ) -> u8 {
     let rest: Vec<OsString> = arguments.into_iter().skip(1).collect();
     let machine = Machine::under(&context.root);
-    let fetcher = Fetcher::at(&context.root.join(source::SOCKET), context.idle);
-    match rest
-        .iter()
-        .map(|argument| argument.to_str())
-        .collect::<Vec<_>>()[..]
-    {
-        [Some("free"), Some(slot)] => free(&machine, slot),
-        [Some("newer")] => newer(&machine, &fetcher, context),
-        [Some("write"), Some(slot)] => write(&machine, &fetcher, context, slot),
-        [Some("take"), Some(slot)] => {
-            connection().map_or_else(unconnected, |stream| take(&machine, context, slot, stream))
-        }
-        [Some("report")] => report(&machine, output),
-        [Some("receive")] => receive(&machine, context),
-        [Some("brake")] => brake(&machine, context, Shown::Plainly, output),
-        [Some("brake"), Some("metrics")] => brake(&machine, context, Shown::AsMetrics, output),
-        [Some("brake"), Some("anchor")] => brake(&machine, context, Shown::Anchor, output),
-        [Some("fetch")] => fetched(&machine, &context.agent, input, output),
-        [Some("slot-of"), Some(device)] => slot_of(&machine, device, output),
-        [Some("floor"), Some("held")] => floor_held(&machine, context),
-        [Some("trial")] => trial(&machine),
-        [Some("floor"), Some("record")] => floor_record(&machine, context.today),
-        [Some("floor"), Some("raise")] => floor_raise(&machine, context.today, output),
-        [Some("hardware")] => hardware(&machine),
-        _ => {
-            say(
-                Priority::Error,
-                format_args!(
-                    "asked {rest:?}: atomos-update is started as `free <slot>`, `newer`, \
-                     `write <slot>`, `take <slot>`, `report`, `receive`, `fetch`, `floor held`, \
-                     `floor record`, `floor raise`, `hardware` or `trial` by its units, as \
-                     `slot-of <device>` by udev, as `brake anchor` by the brake's units, and as \
-                     `brake` or `brake metrics` by a person or monitoring"
-                ),
-            );
-            2
-        }
+    let words: Option<Vec<&str>> = rest.iter().map(|argument| argument.to_str()).collect();
+    let started = words.as_deref().and_then(|words| {
+        MODES
+            .iter()
+            .find_map(|mode| mode.given(words).map(|given| (mode, given)))
+    });
+    if let Some((mode, given)) = started {
+        return (mode.run)(&machine, context, &given, output);
     }
+    say(
+        Priority::Error,
+        format_args!(
+            "asked {rest:?}: atomos-update is started as {} by its units, as {} by udev, and \
+             as {} by a person or monitoring",
+            started_by(Starter::Unit),
+            started_by(Starter::Udev),
+            started_by(Starter::Person)
+        ),
+    );
+    2
+}
+
+/// The modes `starter` starts the program in, said: `` `take <slot>`,
+/// `report` ``.
+fn started_by(starter: Starter) -> String {
+    MODES
+        .iter()
+        .filter(|mode| mode.starter == starter)
+        .map(|mode| format!("`{}`", mode.words.join(" ")))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Says `text` to the journal at `priority`, through the process's
@@ -159,30 +274,6 @@ pub fn run_with(
 #[track_caller]
 pub(crate) fn say(priority: Priority, text: impl std::fmt::Display) {
     atomos_journal::say(priority, &format!("atomos-update: {text}"));
-}
-
-/// `free <slot>`: whether `slot` is the free slot -- the condition systemd
-/// starts the writer's instance for it on, so that of the two instances the
-/// timer's unit asks for, the free slot's alone runs.
-fn free(machine: &Machine, slot: &str) -> u8 {
-    let free = match machine.free_slot() {
-        Ok(free) => free,
-        Err(error) => {
-            say(Priority::Error, atomos_error::said(&error));
-            return 255;
-        }
-    };
-    if SlotName::read(slot) == Some(free) {
-        return 0;
-    }
-    say(
-        Priority::Info,
-        format_args!(
-            "slot {slot:?} is not the free one, {free}: its writer writes nothing, and the \
-             slot the machine runs from is never written"
-        ),
-    );
-    1
 }
 
 /// What the machine's hardware says of `version` as it is written
@@ -225,130 +316,6 @@ fn said_hardware(version: &str, hardware: &written::Hardware) {
                  written all the same: it runs, as the minimum is met"
             ),
         );
-    }
-}
-
-/// What is said of the minimum version before a pass: one ahead of
-/// tomorrow, and a version that runs that no manifest proves.
-fn minimum_said(machine: &Machine, today: Day) {
-    if let Ok(Minimum::Ahead { day, tomorrow }) = machine.minimum(today) {
-        say(Priority::Critical, Ahead { day, tomorrow });
-    }
-    if let Ok(Runs {
-        proof: Err(unproven),
-        ..
-    }) = machine.runs()
-    {
-        if unproven.absent() {
-            say(Priority::Critical, Unanchored(&unproven));
-        } else {
-            say(Priority::Critical, Refuted(&unproven));
-        }
-    }
-}
-
-/// `newer`: whether a newer version is signed for the machine -- a minimum
-/// version ahead of the clock said first, at the highest priority, as the
-/// writer then holds a version to the one that runs alone.
-fn newer(machine: &Machine, fetcher: &Fetcher, context: &Context) -> u8 {
-    minimum_said(machine, context.today);
-    match fetching(context).and_then(|pass| written::newest(machine, fetcher, pass)) {
-        Ok(Newest::Newer {
-            manifest,
-            signer,
-            hardware,
-            braked,
-            ..
-        }) => {
-            said_hardware(&manifest.version, &hardware);
-            passed_the_brake(&manifest.version, &braked);
-            say(
-                Priority::Notice,
-                format_args!(
-                    "{} is newer than the version that runs, signed by {signer}: it is written \
-                     into the free slot",
-                    manifest.version
-                ),
-            );
-            0
-        }
-        Ok(Newest::Blocked {
-            version,
-            signer,
-            blocked,
-        }) => {
-            blocked_by_the_brake(&version, &signer, &blocked);
-            1
-        }
-        Ok(Newest::Unranked {
-            version, running, ..
-        }) => {
-            say(
-                Priority::Notice,
-                format_args!(
-                    "{version} is written and in place, was never started, and {running}, which \
-                     runs, counts no boots: it was not ranked below it -- the write cut short \
-                     before its last step, or {running} chosen once at the boot loader's menu. \
-                     It is ranked below, and the machine started again into {version}"
-                ),
-            );
-            0
-        }
-        Ok(Newest::Running { version }) => {
-            say(
-                Priority::Info,
-                format_args!("nothing newer than {version}, which runs"),
-            );
-            1
-        }
-        Ok(Newest::Failed { version }) => {
-            say(
-                Priority::Warning,
-                format_args!(
-                    "{version} is the newest version, and it did not start here three times, or \
-                     its bytes were not what it was signed as: it is not tried again, and the \
-                     machine stays on the version that runs"
-                ),
-            );
-            1
-        }
-        Ok(Newest::Passed {
-            version,
-            running,
-            tried,
-        }) => {
-            passed(&version, &running, tried);
-            1
-        }
-        Ok(Newest::Waiting { version, until }) => {
-            say(
-                Priority::Notice,
-                format_args!(
-                    "{version} is the newest version, and writing it failed for what was no \
-                     fault of its: it is tried again on {until}"
-                ),
-            );
-            1
-        }
-        // The version that runs on trial: written once it is marked good.
-        Err(error @ written::Error::OnTrial { .. }) => {
-            say(Priority::Info, atomos_error::said(&error));
-            1
-        }
-        // Nothing wrong on the machine: the address unreachable for now, or
-        // offering nothing signed for a month. Said, and the unit not
-        // failed for it.
-        Err(
-            error @ (written::Error::Asked { .. }
-            | written::Error::Refused(crate::judged::Refusal::Expired { .. })),
-        ) => {
-            say(Priority::Warning, atomos_error::said(&error));
-            1
-        }
-        Err(error) => {
-            say(Priority::Error, atomos_error::said(&error));
-            255
-        }
     }
 }
 
@@ -449,43 +416,51 @@ fn hardware(machine: &Machine) -> u8 {
 }
 
 /// `trial`: whether the machine is to start again, the boot that runs on
-/// trial and its boot not complete -- the condition of the unit that starts
-/// it again (decision 0067): 0 where a version's UKI keeps a try, so that a
-/// start again starts this version's next try or the version before; 1
-/// where the boot is not counted, or marked since, and 1 where no version
-/// keeps a try -- a start again would start this one again, or one no
-/// better, for ever -- said at the highest priority: the machine stays
-/// where it is, and a person decides. 255 where the ESP or the firmware's
-/// variable does not read.
+/// trial and its boot not complete -- what the unit that starts it again
+/// runs (decision 0067), confined, reading the firmware's variable and the
+/// ESP itself: where a version's UKI keeps a try -- so that a start again
+/// starts this version's next try or the version before -- the reason left
+/// for the unit that starts the machine again ([`Restart::Trial`]), 0;
+/// where the boot is not counted, or its file renamed since, nothing, 0;
+/// where no version keeps a try -- a start again would start this one
+/// again, or one no better, for ever -- said at the highest priority, the
+/// machine left where it is and the unit failed, 1: a person decides. 1 as
+/// well where the ESP, the firmware's variable or the reason's file does
+/// not read or write, said. Every reason earlier runs left is taken away
+/// first ([`Machine::restart_cleared`]), and where it cannot be, nothing is
+/// decided, 1.
 fn trial(machine: &Machine) -> u8 {
     use crate::esp::{Esp, Trial};
-    let variable = machine
-        .path(crate::machine::EFIVARS)
-        .join(atomos_init::slot::LOADER_BOOT_COUNT_PATH);
-    let counted = match std::fs::read(&variable) {
-        Ok(variable) => atomos_init::slot::counted_file(&variable).map(|counted| counted.name),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => {
-            say(
-                Priority::Error,
-                format_args!(
-                    "{} does not read, so the machine is not started again: {error}",
-                    variable.display()
-                ),
-            );
-            return 255;
-        }
-    };
-    match Esp::at(&machine.path(crate::machine::ESP)).trial(counted.as_deref()) {
+    if let Err(error) = machine.restart_cleared() {
+        say(Priority::Error, uncleared(&error));
+        return 1;
+    }
+    let esp = Esp::at(&machine.path(crate::machine::ESP));
+    let trial = machine
+        .counted()
+        .map_err(|error| atomos_error::said(&error))
+        .and_then(|counted| {
+            esp.trial(counted.as_ref())
+                .map_err(|error| atomos_error::said(&error))
+        });
+    match trial {
         Ok(Trial::Restarted) => {
-            say(
-                Priority::Warning,
-                "the version that runs is on trial, and its boot did not complete: the machine \
-                 starts again, a try counted off",
-            );
+            const SAID: &str = "the version that runs is on trial, and its boot did not \
+                                complete: the machine starts again, a try counted off";
+            if let Err(error) = machine.restart_for(Restart::Trial, SAID) {
+                say(
+                    Priority::Error,
+                    format_args!(
+                        "{}, so the machine is not started again",
+                        atomos_error::said(&error)
+                    ),
+                );
+                return 1;
+            }
+            say(Priority::Warning, SAID);
             0
         }
-        Ok(Trial::Uncounted | Trial::Marked) => 1,
+        Ok(Trial::Uncounted | Trial::Marked) => 0,
         Ok(Trial::Exhausted) => {
             say(
                 Priority::Critical,
@@ -496,74 +471,75 @@ fn trial(machine: &Machine) -> u8 {
             );
             1
         }
-        Err(error) => {
+        Err(why) => {
             say(
                 Priority::Error,
-                format_args!(
-                    "{}, so the machine is not started again",
-                    atomos_error::said(&error)
-                ),
+                format_args!("{why}, so the machine is not started again"),
             );
-            255
-        }
-    }
-}
-
-/// What `newer` says of `version`, written and in place while `running`
-/// runs, started where `tried` says: neither written again nor the machine
-/// started again for it.
-fn passed(version: &str, running: &str, tried: bool) {
-    if tried {
-        say(
-            Priority::Notice,
-            format_args!(
-                "{version} is written and in place, was started, and {running} was started \
-                 after it -- a choice at the boot menu: it is not written again, nor the \
-                 machine started again for it"
-            ),
-        );
-    } else {
-        say(
-            Priority::Warning,
-            format_args!(
-                "{version} is written and in place, and was never started: the machine was \
-                 not started again after it was written, or the boot loader started \
-                 {running} instead -- a choice at its menu: it is not written again, nor the \
-                 machine started again for it"
-            ),
-        );
-    }
-}
-
-/// `write <slot>`: the newest version written into `slot`, the free one.
-fn write(machine: &Machine, fetcher: &Fetcher, context: &Context, slot: &str) -> u8 {
-    let Some(slot) = SlotName::read(slot) else {
-        say(
-            Priority::Error,
-            format_args!("asked to write into {slot:?}, which is no slot: nothing is written"),
-        );
-        return 1;
-    };
-    match fetching(context).and_then(|pass| written::written(machine, fetcher, pass, slot)) {
-        Ok(written) => {
-            said_written(&written, Delivery::Fetched);
-            0
-        }
-        Err(error) => {
-            say(Priority::Error, atomos_error::said(&error));
             1
         }
     }
 }
 
-/// How a pass of the fetcher's way judges what it is offered: by
-/// `context`'s day, and its clocks read now.
-fn fetching(context: &Context) -> Result<written::Pass, written::Error> {
-    Ok(written::Pass {
-        today: context.today,
-        now: (context.clocks)()?,
-        delivery: Delivery::Fetched,
-    })
+/// `marked-good`: whether the version that runs is marked good -- on this
+/// boot, or before it, so that the boot counts no try -- as the Boot Loader
+/// Interface's assessment says it ([`crate::esp::Esp::assessment`]): the
+/// condition the minimum is raised on (decision 0078), read confined. 0
+/// where it is (`good`, `clean`); 1 where it is on trial or marked bad
+/// (`indeterminate`, `bad`), which skips the raise; 255 where it cannot be
+/// said -- the variable or the ESP unread, the file under none of its
+/// names -- at an alert's priority, which fails the raise's unit rather than
+/// skip it: a minimum never raised and nobody told would be no minimum.
+fn marked_good(machine: &Machine) -> u8 {
+    let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
+    let assessed = machine
+        .counted()
+        .map_err(|error| atomos_error::said(&error))
+        .and_then(|counted| {
+            esp.assessment(counted.as_ref())
+                .map(|assessment| (assessment, counted))
+                .map_err(|error| atomos_error::said(&error))
+        });
+    let (status, said) = marked_good_judged(assessed);
+    if let Some((priority, line)) = said {
+        say(priority, line);
+    }
+    status
+}
+
+/// What [`marked_good`] ends with where the boot's assessment read as
+/// `assessed` -- the assessment and the file counted in, or why it was not
+/// read -- and what it says, at which priority.
+fn marked_good_judged(
+    assessed: Result<
+        (
+            crate::esp::Assessment,
+            Option<atomos_init::slot::CountedFile>,
+        ),
+        String,
+    >,
+) -> (u8, Option<(Priority, String)>) {
+    use crate::esp::Assessment;
+    let why = match assessed {
+        Ok((Assessment::Good | Assessment::Clean, _)) => return (0, None),
+        Ok((Assessment::Indeterminate | Assessment::Bad, _)) => return (1, None),
+        Ok((Assessment::Renamed, counted)) => format!(
+            "the boot loader counted this boot's try in {}, which the ESP holds under none of \
+             the names its assessment gives it",
+            counted.map_or_else(String::new, |counted| counted.to_string())
+        ),
+        Err(why) => why,
+    };
+    (
+        255,
+        Some((
+            Priority::Alert,
+            format!(
+                "{why}: whether the version that runs is marked good is not known, so the \
+                 minimum is not raised"
+            ),
+        )),
+    )
 }
 
 /// What is said where the boot's clock, which the velocity brake counts
@@ -590,7 +566,7 @@ impl std::fmt::Display for Unsensed<'_> {
     }
 }
 
-/// What `newer` says of the brake's passing `version`: an epoch begun, at
+/// What a writer says of the brake's passing `version`: an epoch begun, at
 /// the highest priority; an approval that let it pass; and every act at
 /// half a limit or more, a warning -- what every administrator reading the
 /// machine sees.
@@ -669,9 +645,9 @@ fn passed_said(version: &str, braked: &crate::braked::Passed) -> Vec<(Priority, 
     said
 }
 
-/// What `newer` says of the brake's blocking `version`, signed by
+/// What a writer says of the brake's blocking `version`, signed by
 /// `signer`: which acts past which limit or wanting which consent, and how
-/// it is released -- at every pass, until an approval names it.
+/// it is released -- at every push of it, until an approval names it.
 fn blocked_by_the_brake(version: &str, signer: &str, blocked: &crate::braked::Blocked) {
     for (priority, line) in blocked_said(version, signer, blocked) {
         say(priority, line);
@@ -805,40 +781,6 @@ fn brake(machine: &Machine, context: &Context, shown: Shown, output: &mut dyn Wr
     };
     match output.write_all(text.as_bytes()) {
         Ok(()) => 0,
-        Err(error) => {
-            say(Priority::Error, atomos_error::said(&error));
-            1
-        }
-    }
-}
-
-/// `fetch`: the file the writer asks for on `input`, fetched with `agent`
-/// onto `output`.
-fn fetched(
-    machine: &Machine,
-    agent: &ureq::Agent,
-    input: &mut dyn BufRead,
-    output: &mut dyn Write,
-) -> u8 {
-    let mut asked = || -> Result<(String, u64), fetch::Error> {
-        let settings = machine.settings()?;
-        let mut line = String::new();
-        input
-            .take(256)
-            .read_line(&mut line)
-            .map_err(fetch::Error::Asked)?;
-        let request = Request::read(&line)?;
-        let copied = fetch::fetched(agent, &settings, &request, output)?;
-        Ok((settings.url(&request.file()).unwrap_or_default(), copied))
-    };
-    match asked() {
-        Ok((url, copied)) => {
-            say(
-                Priority::Info,
-                format_args!("{url}: {copied} bytes handed on"),
-            );
-            0
-        }
         Err(error) => {
             say(Priority::Error, atomos_error::said(&error));
             1
@@ -1032,26 +974,6 @@ impl std::fmt::Display for Unanchored<'_> {
     }
 }
 
-/// What is said of the version that runs where the manifest beside its UKI
-/// refuses it, or none is there once the minimum is anchored: no version
-/// is believed to run, and an update is held to the minimum alone, its own
-/// manifest proving it on its trial -- rather than every update refused
-/// until the machine is installed again -- so said at the highest priority.
-struct Refuted<'a>(&'a Unproven);
-
-impl std::fmt::Display for Refuted<'_> {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "{}: the version that runs is not proven, so no version is believed to run -- an \
-             update is judged by the minimum this machine's TPM holds alone, and proves itself \
-             by its own manifest on its trial, and the minimum is raised by no version until \
-             one is proven (decision 0078)",
-            atomos_error::said(self.0)
-        )
-    }
-}
-
 /// `floor record`: the record of the last version proven and marked good
 /// beside the minimum raised to the day of the version that runs, marked
 /// good and proven by the manifest beside its UKI -- where it is of a later
@@ -1205,27 +1127,20 @@ fn connection() -> Result<std::os::unix::net::UnixStream, std::io::Error> {
     Ok(std::io::stdin().as_fd().try_clone_to_owned()?.into())
 }
 
-/// What a writer said once it wrote, `delivery` as the version came: what
-/// it left untidy, and the version it wrote and where.
-fn said_written(written: &written::Written, delivery: Delivery) {
+/// What a writer said once it wrote: what the machine's hardware and the
+/// velocity brake said of the version, what it left untidy, and the
+/// version it wrote and where.
+fn said_written(written: &written::Written) {
     said_hardware(&written.version, &written.hardware);
     for untidy in &written.untidy {
         say(Priority::Warning, untidy);
     }
-    // What the velocity brake decided of a pushed version, said as the
-    // fetcher's `newer` says it before the same pass writes.
-    if delivery == Delivery::Pushed {
-        passed_the_brake(&written.version, &written.braked);
-    }
-    let how = match delivery {
-        Delivery::Fetched => "signed",
-        Delivery::Pushed => "pushed and signed",
-    };
+    passed_the_brake(&written.version, &written.braked);
     say(
         Priority::Notice,
         format_args!(
-            "{}, {how} by {}, is written into {} and {}: the machine starts it next, and keeps it \
-             once it starts with no unit failed",
+            "{}, pushed and signed by {}, is written into {} and {}: the machine starts it next, \
+             and keeps it once it starts with no unit failed",
             written.version,
             written.signer,
             written.system.display(),
@@ -1251,7 +1166,9 @@ fn unconnected(error: std::io::Error) -> u8 {
 /// `take <slot>`: what an administrator pushes over `stream`, written into
 /// `slot`, the free one, and the verdict said on it last (decision 0098):
 /// 0 where it wrote, [`REFUSED`] where it took nothing and nothing is
-/// wrong with the machine, 1 where writing failed.
+/// wrong with the machine, 1 where writing failed -- or where the reasons
+/// to start the machine again earlier runs left, taken away first
+/// ([`Machine::restart_cleared`]), could not be.
 #[must_use]
 pub fn take(
     machine: &Machine,
@@ -1260,10 +1177,41 @@ pub fn take(
     stream: std::os::unix::net::UnixStream,
 ) -> u8 {
     let pushed = Pushed::over(stream, context.idle);
+    let (verdict, status) = match machine.restart_cleared() {
+        Err(error) => {
+            let said = uncleared(&error);
+            say(Priority::Error, &said);
+            (Verdict::Failed { said }, 1)
+        }
+        Ok(()) => taken(machine, context, slot, &pushed),
+    };
+    if let Err(error) = pushed.told(&verdict) {
+        say(
+            Priority::Warning,
+            format_args!("telling the administrator's command what was done: {error}"),
+        );
+    }
+    status
+}
+
+/// What a run that decides whether the machine starts again says where
+/// the reasons earlier runs left could not be taken away
+/// ([`Machine::restart_cleared`]): it decides nothing, and fails.
+fn uncleared(error: &crate::machine::Error) -> String {
+    format!(
+        "{}: a reason to start the machine again an earlier run left is not taken away, so \
+         this run decides nothing and fails",
+        atomos_error::said(error)
+    )
+}
+
+/// `take <slot>`'s verdict and status, the reasons earlier runs left taken
+/// away ([`take`]).
+fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (Verdict, u8) {
     // Read as the push arrives: today's word on the clock, however long
     // after the boot.
     let clocks = (context.clocks)();
-    let (verdict, status) = match SlotName::read(slot) {
+    match SlotName::read(slot) {
         None => (
             Verdict::Failed {
                 said: format!("asked to write into {slot:?}, which is no slot"),
@@ -1282,23 +1230,17 @@ pub fn take(
                 let pass = written::Pass {
                     today: context.today,
                     now,
-                    delivery: Delivery::Pushed,
                 };
-                written::written(machine, &pushed, pass, slot)
+                written::written(machine, pushed, pass, slot)
             });
             match written {
                 Ok(written) => {
-                    said_written(&written, Delivery::Pushed);
-                    (
-                        Verdict::Written {
-                            version: written.version,
-                        },
-                        0,
-                    )
+                    said_written(&written);
+                    restarted_into(machine, written.version)
                 }
-                // Blocked by the velocity brake: said as `newer` says it, at
-                // the highest priority, and refused -- nothing is wrong
-                // with the machine.
+                // Blocked by the velocity brake: said at the highest
+                // priority with how it is released, and refused -- nothing
+                // is wrong with the machine.
                 Err(
                     ref error @ written::Error::Blocked {
                         ref version,
@@ -1326,14 +1268,28 @@ pub fn take(
                 }
             }
         }
-    };
-    if let Err(error) = pushed.told(&verdict) {
-        say(
-            Priority::Warning,
-            format_args!("telling the administrator's command what was done: {error}"),
-        );
     }
-    status
+}
+
+/// The verdict on `version`, written: the reason the machine starts again
+/// into it left for the unit that does once the writer ended
+/// ([`Restart::Written`]), 0 -- and where it could not be left, a failure
+/// said, 1: the version is in place, and the machine starts it at its next
+/// start alone.
+fn restarted_into(machine: &Machine, version: String) -> (Verdict, u8) {
+    let reason = format!("{version} is written: the machine starts again into it, on trial");
+    match machine.restart_for(Restart::Written, &reason) {
+        Ok(()) => (Verdict::Written { version }, 0),
+        Err(error) => {
+            let said = format!(
+                "{version} is written and in place, and the machine is not started again into \
+                 it -- {} -- so it starts {version} at its next start alone",
+                atomos_error::said(&error)
+            );
+            say(Priority::Error, &said);
+            (Verdict::Failed { said }, 1)
+        }
+    }
 }
 
 /// What a push is refused with where the kernel does not say the clock is
@@ -1427,7 +1383,10 @@ mod tests {
     use atomos_brake::limits::{Scope, Window};
     use atomos_journal::Priority;
 
-    use super::{blocked_said, passed_said, unclocked, unconnected};
+    use super::{
+        MODES, Mode, Starter, blocked_said, marked_good_judged, passed_said, started_by, unclocked,
+        unconnected,
+    };
     use crate::braked::{Blocked, Kept, Passed};
 
     #[test]
@@ -1582,6 +1541,98 @@ mod tests {
                     .to_owned()
             )
         );
+    }
+
+    /// Requirement: decision 0067 -- the program is started in a mode by
+    /// its words alone, each mode by words no other takes, each word its
+    /// starter gives handed to it. Technique: each mode's words, those it
+    /// names given as a starter gives them, and each one short. Oracle: the
+    /// list itself, which no two modes may share an argument list of.
+    #[test]
+    fn each_mode_is_started_by_its_own_words_and_hands_on_what_is_given() {
+        for mode in MODES {
+            let arguments: Vec<&str> = mode
+                .words()
+                .iter()
+                .map(|word| if word.starts_with('<') { "given" } else { word })
+                .collect();
+            let taking: Vec<&[&str]> = MODES
+                .iter()
+                .filter(|other| other.given(&arguments).is_some())
+                .map(Mode::words)
+                .collect();
+            assert_eq!(taking, [mode.words()], "{arguments:?}");
+            let named = mode
+                .words()
+                .iter()
+                .filter(|word| word.starts_with('<'))
+                .count();
+            assert_eq!(
+                mode.given(&arguments),
+                Some(vec!["given"; named]),
+                "{arguments:?}"
+            );
+            assert_eq!(mode.given(&arguments[1..]), None, "{arguments:?}");
+        }
+        let udev: Vec<&[&str]> = MODES
+            .iter()
+            .filter(|mode| mode.starter() == Starter::Udev)
+            .map(Mode::words)
+            .collect();
+        assert_eq!(udev, [["slot-of", "<device>"]]);
+        assert_eq!(started_by(Starter::Udev), "`slot-of <device>`");
+        assert_eq!(started_by(Starter::Person), "`brake`, `brake metrics`");
+    }
+
+    /// Requirement: decision 0078 -- where whether the version that runs
+    /// is marked good cannot be said, the raise's unit fails, said at an
+    /// alert's priority, and the minimum is not raised; marked good or not
+    /// counted, it is; on trial or marked bad, it skips, unsaid. Technique:
+    /// equivalence partitioning over the assessment and its two faults.
+    /// Oracle: systemd.service(5) (`ExecCondition=`: 1 to 254 skip, 255
+    /// fails) and sd-daemon(3) (`<1>`, `SD_ALERT`).
+    #[test]
+    fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
+        use crate::esp::Assessment;
+        let counted = atomos_init::slot::CountedFile {
+            directory: "/EFI/Linux".to_owned(),
+            name: "atomos_2+2-1.efi".to_owned(),
+        };
+        for (assessment, status) in [
+            (Assessment::Good, 0),
+            (Assessment::Clean, 0),
+            (Assessment::Indeterminate, 1),
+            (Assessment::Bad, 1),
+        ] {
+            assert_eq!(
+                marked_good_judged(Ok((assessment, Some(counted.clone())))),
+                (status, None)
+            );
+        }
+        let unknown = " whether the version that runs is marked good is not known, so the \
+                       minimum is not raised";
+        assert_eq!(
+            marked_good_judged(Ok((Assessment::Renamed, Some(counted)))),
+            (
+                255,
+                Some((
+                    Priority::Alert,
+                    format!(
+                        "the boot loader counted this boot's try in /EFI/Linux/atomos_2+2-1.efi, \
+                         which the ESP holds under none of the names its assessment gives \
+                         it:{unknown}"
+                    )
+                ))
+            )
+        );
+        assert_eq!(
+            marked_good_judged(Err("reading the variable".to_owned())),
+            (
+                255,
+                Some((Priority::Alert, format!("reading the variable:{unknown}")))
+            )
+        );
+        assert_eq!(Priority::Alert.to_string(), "<1>");
     }
 
     #[test]

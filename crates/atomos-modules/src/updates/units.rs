@@ -5,24 +5,24 @@
 //! atomos's carries (§12): the receiver's socket an administrator's
 //! `atomos publish` reaches and the receiver it starts, each slot's socket
 //! the receiver hands a pushed version to and the writer it starts, the
-//! report's socket and its reporter, the reboot and the velocity brake's
-//! clock -- where versions are pushed -- and on every
-//! machine an administrator signs versions for, the fallback and its
-//! deadline, the minimum's two and the hardware's. Those of root's run as
+//! report's socket and its reporter, the velocity brake's clock -- where
+//! versions are pushed -- and on every machine an administrator signs
+//! versions for, the fallback and its deadline, the reboot, the minimum's
+//! two and the hardware's. Those of root's run as
 //! the unit module's case [`Root::Update`]: each to its end, alone in a PID
 //! namespace of its own, with no capability and local sockets alone.
 
 use atomos_config::schema::update::{
     BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT,
-    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, REPORTED_AT, REPORTER, SLOTS, SOCKETS,
-    TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
+    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, REPORTED_AT, REPORTER, RESTART, SLOTS,
+    SOCKETS, TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
 
 use crate::systemd::{
     Accepting, Address, Answers, ClockAccess, Command, Deadline, DevSeen, Device, Kind, Network,
-    Outside, Pids, Restart, Root, Service, Shown, Starts, Stopped, User,
+    Pids, Restart, Root, Service, Shown, Starts, Stopped, Succeeding, User,
 };
 
 /// The variable the velocity brake's clock is handed the boot's identifier
@@ -61,11 +61,11 @@ pub(super) fn services(pushed: bool, settable: bool) -> Vec<Service> {
     if pushed {
         services.push(receiver());
         services.extend(SLOTS.into_iter().map(slot_writer));
-        services.push(reboot());
         services.push(brake_clock());
         services.push(reporter());
     }
     services.push(fallback());
+    services.push(reboot());
     services.push(floor(settable));
     services.push(raise(settable));
     services.push(hardware());
@@ -91,17 +91,30 @@ fn name_of<'a>(unit: &'a str, suffix: &str) -> &'a str {
 
 /// A service of root's for the updater ([`Root::Update`]): a oneshot run to
 /// its end, never started again by itself, in a network namespace of its
-/// own and with no socket of any family to open. What it asks systemd or
-/// the boot loader it asks by a command run outside the sandbox (`+`), and
-/// a connection systemd accepted for it is handed in, never opened: a
-/// socket it could open would reach `/run/systemd/private`, where systemd
-/// takes root for an administrator.
+/// own and with no socket of any family to open. The firmware's variables
+/// and the ESP it reads inside it; a connection systemd accepted for it is
+/// handed in, never opened: a socket it could open would reach
+/// `/run/systemd/private`, where systemd takes root for an administrator.
+/// Nothing of the updater's asks systemd: where one decides that the
+/// machine starts again, it leaves its reason ([`deciding_a_restart`]).
 fn of_root(name: &str, description: &str) -> Service {
     let mut service = Service::new(name_of(name, ".service"), description);
     service.kind = Kind::Oneshot;
     service.user = User::Root(Root::Update);
     service.restart = Restart::Never;
     service.network = Network::None;
+    service
+}
+
+/// `service`, which decides whether the machine starts again: where it
+/// does, it leaves its reason in [`RESTART`], its runtime directory, kept
+/// past its run, and once it succeeded systemd starts [`REBOOT`], which
+/// starts the machine again where a reason is there and is skipped by its
+/// condition where none is.
+fn deciding_a_restart(mut service: Service) -> Service {
+    service.directories.runtime = vec![RESTART.trim_start_matches("/run/").to_owned()];
+    service.directories.runtime_preserved = true;
+    service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
     service
 }
 
@@ -188,21 +201,24 @@ fn receiver() -> Service {
 /// and the boot and the TPM's clock for the velocity brake
 /// (decision 0097) -- wanted, not required: a push without them counts no
 /// time as gone, and says so. The machine started again into what it
-/// wrote by a unit that can ask systemd -- a refusal ends
-/// [`TAKE_REFUSED`], a success too, and starts nothing.
+/// wrote by [`REBOOT`], on the reason it left ([`deciding_a_restart`]) --
+/// a refusal ends [`TAKE_REFUSED`], a success too, and leaves none.
 ///
 /// Root's, alone in a PID namespace of its own, killed at once at a stop,
 /// for a day at most; its slot's two partitions -- not the other slot's,
 /// nor the disk, whose table no update writes -- its one device, on a
 /// read-only `/dev`; of `/run` an empty one, with what the units before it
-/// left read-only; `/efi` the one path it writes.
+/// left read-only and its reason's directory; `/efi` the one path it
+/// writes.
 fn slot_writer(slot: &'static str) -> Service {
     let name = name_of(&writer(slot), "@.service").to_owned();
-    let mut service = of_root(
-        &name,
-        &format!("Write a version an administrator pushes into slot {slot}"),
-    )
-    .running(&[PROGRAM, "take", slot]);
+    let mut service = deciding_a_restart(
+        of_root(
+            &name,
+            &format!("Write a version an administrator pushes into slot {slot}"),
+        )
+        .running(&[PROGRAM, "take", slot]),
+    );
     service.accepting = Some(Accepting {
         at: Address::Path {
             path: pushed_at(slot),
@@ -222,7 +238,6 @@ fn slot_writer(slot: &'static str) -> Service {
     ]
     .map(str::to_owned)
     .to_vec();
-    service.then_starts = Some(name_of(REBOOT, "@.service").to_owned());
     service.refused_status = Some(TAKE_REFUSED);
     service.devices = vec![Device::Slot(slot)];
     service.dev = DevSeen::ReadOnly;
@@ -246,23 +261,19 @@ fn slot_writer(slot: &'static str) -> Service {
     service
 }
 
-/// The reboot each writer starts once it ends (decision 0098): the machine
-/// started again into what it wrote, where it wrote -- a writer that
-/// refused ended [`TAKE_REFUSED`], a success too. What it ended with is
-/// told the command of an `OnSuccess=` unit alone, not its conditions, and
-/// to one of its own alone, as the instance named for the writer's is.
+/// The unit that starts the machine again where the updater decided it
+/// (decisions 0067 and 0098): each writer's and the fallback's
+/// `OnSuccess=`, running nothing -- systemd starts the machine again as it
+/// succeeds -- and started on a condition of systemd's alone, that a reason
+/// is in [`RESTART`]. A writer that refused, a version not on trial, leave
+/// none, and it is skipped.
 fn reboot() -> Service {
     let mut service = of_root(
         name_of(REBOOT, ".service"),
-        "Start this machine again into the version a push wrote",
+        "Start this machine again where the updater left a reason to",
     );
-    service.commands = vec![
-        shell(
-            "[ \"$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot \
-             --no-block",
-        )
-        .outside(Outside::AsksTheManager),
-    ];
+    service.succeeding = Succeeding::Restarts;
+    service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
     service
 }
 
@@ -356,26 +367,26 @@ fn reporter() -> Service {
     service
 }
 
-/// The unit that starts the machine again where the version that runs is
-/// on trial and its boot did not complete -- at once for a check that
-/// failed for good, the unit module's checks' `OnFailure=` -- and on
-/// trial and not marked good -- `systemd-bless-boot` marks it once
-/// `boot-complete.target` is reached, which a failed unit holds back -- and
-/// a version's UKI keeping a try: where none does, a start again starts
-/// what has no try left, for ever, and the machine stays, said. With
-/// `atomos-init` and its drop-in for a unit that stops the machine, a
-/// version that never completes a boot runs out of tries (decision 0067).
+/// The unit that decides whether the machine starts again where the
+/// version that runs is on trial and its boot did not complete -- at once
+/// for a check that failed for good, the unit module's checks'
+/// `OnFailure=` -- and on trial and not marked good -- `systemd-bless-boot`
+/// marks it once `boot-complete.target` is reached, which a failed unit
+/// holds back -- and a version's UKI keeping a try: where none does, a
+/// start again starts what has no try left, for ever, and the machine
+/// stays, said, the unit failed. Confined, reading the firmware's variable
+/// and the ESP itself (`atomos-update trial`), its decision the reason it
+/// leaves for [`REBOOT`] ([`deciding_a_restart`]). With `atomos-init` and
+/// its drop-in for a unit that stops the machine, a version that never
+/// completes a boot runs out of tries (decision 0067).
 fn fallback() -> Service {
-    let mut service = of_root(
-        FALLBACK,
-        "Start a version on trial again whose boot did not complete",
-    );
-    service.run_if = vec![Command::of(&[PROGRAM, "trial"]).outside(Outside::ReadsTheBootLoader)];
-    service.commands = vec![
-        Command::of(&["/usr/bin/systemctl", "reboot", "--no-block"])
-            .outside(Outside::AsksTheManager),
-    ];
-    service
+    deciding_a_restart(
+        of_root(
+            FALLBACK,
+            "Start a version on trial again whose boot did not complete",
+        )
+        .running(&[PROGRAM, "trial"]),
+    )
 }
 
 /// What the minimum's units share (decision 0078): the TPM's, their
@@ -429,7 +440,13 @@ fn floor(settable: bool) -> Service {
 /// record of the last version proven and marked good beside it first, in the
 /// TPM as well ([`atomos_image::floor::proven`], decision 0094), where
 /// nothing else keeps it from one start to the next. Marked good on this
-/// boot, or never on trial: a version on trial raises nothing.
+/// boot, or never on trial, as `atomos-update marked-good` reads the boot's
+/// assessment, confined -- the firmware's variables read through the
+/// read-only `/sys` `ProtectKernelTunables=` leaves, the ESP through the
+/// read-only `/efi` -- a version on trial raises nothing, and where the
+/// assessment cannot be read, the unit fails, said at an alert's priority,
+/// rather than skip as on trial: a minimum never raised and nobody told
+/// would be no minimum.
 ///
 /// No default dependencies: `multi-user.target`, which wants it, would be
 /// ordered after it and so after `boot-complete.target` -- a cycle with
@@ -450,7 +467,7 @@ fn raise(settable: bool) -> Service {
         "systemd-bless-boot.service".to_owned(),
     ];
     service.run_if = vec![
-        shell(MARKED_GOOD).outside(Outside::ReadsTheBootLoader),
+        Command::of(&[PROGRAM, "marked-good"]),
         clock_waited(settable, RAISE_CLOCK_PATIENCE),
     ];
     service.commands = vec![
@@ -499,23 +516,6 @@ fn hardware() -> Service {
     service
 }
 
-/// The condition [`RAISE`] runs on: the version that runs marked good, as
-/// `systemd-bless-boot` says -- on this boot, `good`, or before it, `clean`
-/// -- outside the sandbox, as it reads the firmware's variables and the
-/// ESP. Where it cannot say -- the ESP not mounted, the variables unread --
-/// the unit fails, said at an alert's priority, rather than skip as on
-/// trial: a minimum never raised and nobody told would be no minimum.
-/// `SYSTEMD_RELAX_ESP_CHECKS=1` spares it the probe of the ESP's block
-/// device, which the unit's `DevicePolicy=closed` denies a `+` command as
-/// well -- the device cgroup holds the whole unit; the ESP is the one
-/// mounted at `/efi`.
-pub(super) const MARKED_GOOD: &str = "status=$(SYSTEMD_RELAX_ESP_CHECKS=1 \
-                           /usr/lib/systemd/systemd-bless-boot status) && \
-                           [ -n \"$status\" ] || { echo \"<1>atomos-update: \
-                           systemd-bless-boot could not say whether the version that runs \
-                           is marked good, so the minimum is not raised\" >&2; exit 255; }; \
-                           case \"$status\" in good|clean) ;; *) exit 1;; esac";
-
 /// The wait for the clock to be set that the minimum's units run, inside
 /// their sandboxes: `atomos-time wait` -- the kernel asked whether the
 /// clock is set, a second of error at most, which its keeper marks only
@@ -536,8 +536,8 @@ mod tests {
     //! reads a unit: each command line unquoted by systemd.service(5)'s rules
     //! for command lines, each list by systemd.unit(5)'s, the confinement held
     //! to the baseline of CONTRIBUTING section 12. The oracles that hand the
-    //! units to `systemd-analyze verify`, and the raise's condition to a shell,
-    //! are ignored here and run by the mechanism stage.
+    //! units to `systemd-analyze verify` are ignored here and run by the
+    //! mechanism stage.
 
     use std::collections::BTreeMap;
 
@@ -556,7 +556,7 @@ mod tests {
     use atomos_modulekit::written::Written;
 
     use crate::systemd::{BOOT_CHECK, DIRECTORY};
-    use crate::updates::units::{self, MARKED_GOOD};
+    use crate::updates::units;
     use crate::updates::{PUSHED, Updates, units_step};
 
     /// The baseline of CONTRIBUTING section 12, line by line, as every unit of
@@ -799,11 +799,6 @@ mod tests {
         (String::new(), argv)
     }
 
-    /// A command run outside the unit's confinement (`+`).
-    fn outside(argv: Vec<String>) -> (String, Vec<String>) {
-        ("+".to_owned(), argv)
-    }
-
     /// The units that read whether the kernel says the clock is set, inside
     /// their sandboxes (decision 0207, `ClockAccess::Read`): the minimum's
     /// read and raise, which wait for it, and what runs `atomos-update` with
@@ -833,10 +828,11 @@ mod tests {
     /// Requirement: §12b -- a process of root's that reaches systemd's
     /// private socket or D-Bus is taken for an administrator, so a unit of
     /// root's may open a socket only where it answers or asks over one; none
-    /// of the updater's does inside its sandbox (it asks systemd and the boot
-    /// loader by commands outside it, and is handed its connections).
-    /// Technique: exhaustive over every service the updates module writes,
-    /// on each kind of machine (the clock settable or not,
+    /// of the updater's does inside its sandbox (systemd starts the machine
+    /// again as one succeeds, the boot loader's variables are read inside,
+    /// and the connections are handed in). Technique: exhaustive over every
+    /// service the updates module writes, on each kind of machine (the clock
+    /// settable or not,
     /// pushed to or not). Oracle: §12b's rule -- every unit of root's opens
     /// no socket of any family (`RestrictAddressFamilies=none`), and every
     /// one but the hardware's, which lists the machine's interfaces, runs in
@@ -881,12 +877,13 @@ mod tests {
     /// of that slot's own, started for a connection its socket accepts, the
     /// receiver's account's alone and one at a time; it reads the push and
     /// answers over it, reaches its own slot's two partitions and nothing else,
-    /// runs nothing outside its sandbox, and starts the reboot as it succeeds.
-    /// Technique: equivalence partitioning over the two slots, each held to
-    /// the other's absence. Oracle: decision 0098, systemd.socket(5)
+    /// runs nothing outside its sandbox, leaves its reason to start the
+    /// machine again in a directory of its own, and starts the reboot as it
+    /// succeeds. Technique: equivalence partitioning over the two slots, each
+    /// held to the other's absence. Oracle: decision 0098, systemd.socket(5)
     /// (`Accept=yes`, the socket's owner and mode), systemd.exec(5) (the
-    /// streams of a socket's instance) and systemd.unit(5) (`OnSuccess=`, with
-    /// `%p` and `%i`).
+    /// streams of a socket's instance, `RuntimeDirectory=`) and
+    /// systemd.unit(5) (`OnSuccess=`).
     #[test]
     fn each_slot_s_writer_is_started_for_a_connection_on_a_socket_of_its_own() {
         let rootfs = written(true, true);
@@ -938,10 +935,13 @@ mod tests {
                 !text.contains(&format!("/dev/disk/atomos/{other}")),
                 "{text}"
             );
-            assert_eq!(
-                listed(&text, "OnSuccess"),
-                ["atomos-update-reboot@%p-%i.service"]
-            );
+            assert_eq!(listed(&text, "OnSuccess"), [REBOOT]);
+            for line in [
+                "RuntimeDirectory=atomos-update-restart",
+                "RuntimeDirectoryPreserve=yes",
+            ] {
+                assert!(has(&text, line), "{line}:\n{text}");
+            }
             let socket = unit(&rootfs, &push_socket(slot));
             let listens = format!("ListenStream=/run/atomos-update/push-{slot}");
             for line in [
@@ -1033,31 +1033,35 @@ mod tests {
 
     /// The reboot and the reporter.
     ///
-    /// Requirement: decision 0098 -- the machine is started again after a write
-    /// alone, by a unit that reads what the writer ended with; the reporter
-    /// reads, as root, writes nothing and reaches no device, on a socket of the
-    /// receiving account's, a few connections at a time; and nothing asks for a
-    /// version by itself. Technique: specification-based checks, and the
-    /// absence of every unit the pull model had. Oracle: systemd.service(5)
-    /// (`$MONITOR_EXIT_STATUS` is given to the commands of an `OnSuccess=`
-    /// unit, not to its conditions) and decision 0098.
+    /// Requirement: decisions 0067 and 0098 -- the machine is started again
+    /// after a write, or a fallback, alone: by a unit that runs nothing and
+    /// is started on the reason the unit that decided left, which a writer
+    /// that refused and a version not on trial leave none of; the reporter
+    /// reads, as root, writes nothing and reaches no device, on a socket of
+    /// the receiving account's, a few connections at a time. Technique:
+    /// specification-based checks. Oracle:
+    /// systemd.unit(5) (`SuccessAction=`, `ConditionDirectoryNotEmpty=`), the
+    /// measurement of 2026-12-23 on systemd 257 (a unit skipped by its
+    /// `ExecCondition=` triggers its `OnSuccess=`, one skipped by a
+    /// condition of systemd's does not), and decision 0098.
     #[test]
     fn the_reboot_follows_a_write_alone_and_the_reporter_reads_alone() {
         let rootfs = written(true, true);
         let reboot = unit(&rootfs, REBOOT);
         assert_confined(REBOOT, &reboot);
+        for line in [
+            "Type=oneshot",
+            "SuccessAction=reboot",
+            "ConditionDirectoryNotEmpty=/run/atomos-update-restart",
+        ] {
+            assert!(has(&reboot, line), "{line}:\n{reboot}");
+        }
         assert_eq!(
-            commands(&reboot, "ExecStart"),
-            [outside(shell(
-                "[ \"$MONITOR_EXIT_STATUS\" = 0 ] || exit 0; exec /usr/bin/systemctl reboot --no-block"
-            ))]
-        );
-        assert!(commands(&reboot, "ExecCondition").is_empty(), "{reboot}");
-        assert!(
-            has(
-                &reboot,
-                "# Outside the sandbox (+): it asks systemd, which nothing in the sandbox reaches."
-            ),
+            reboot
+                .lines()
+                .filter(|line| line.starts_with("Exec"))
+                .collect::<Vec<_>>(),
+            Vec::<&str>::new(),
             "{reboot}"
         );
         let reporter = unit(&rootfs, REPORTER);
@@ -1101,18 +1105,6 @@ mod tests {
             ),
             Some(beside(REPORT_SOCKET))
         );
-        for gone in [
-            "atomos-update.timer",
-            "atomos-update.service",
-            "atomos-update-fetch.socket",
-            "atomos-update-fetch@.service",
-            "timers.target.wants/atomos-update.timer",
-        ] {
-            assert!(
-                link(&rootfs, &format!("{DIRECTORY}/{gone}")).is_none(),
-                "{gone}"
-            );
-        }
     }
 
     /// The slots' udev rules.
@@ -1252,12 +1244,12 @@ mod tests {
     /// Requirement: decision 0067 -- a version on trial whose boot did not
     /// complete within the trial window is started again, and nothing else is;
     /// the window counted from when the vault is open, the boot not held back
-    /// for it; a unit that would stop the machine starts it again on trial,
-    /// and emergency and rescue mode do too within the window. Technique:
-    /// specification-based checks of the fallback, the timer and the two
-    /// drop-ins `atomos-init` lays. Oracle: decision 0067, systemd.timer(5)
-    /// (`OnActiveSec=`, `Unit=`, default dependencies) and systemd.unit(5)
-    /// (`FailureAction=`, `SuccessAction=`).
+    /// for it; what decides runs confined; a unit that would stop the machine
+    /// starts it again on trial, and emergency and rescue mode do too within
+    /// the window. Technique: specification-based checks of the fallback, the
+    /// timer and the two drop-ins `atomos-init` lays. Oracle: decision 0067,
+    /// systemd.timer(5) (`OnActiveSec=`, `Unit=`, default dependencies) and
+    /// systemd.unit(5) (`FailureAction=`, `SuccessAction=`, `OnSuccess=`).
     #[test]
     fn a_version_on_trial_whose_boot_does_not_complete_falls_back_by_itself() {
         let rootfs = written(true, true);
@@ -1270,26 +1262,22 @@ mod tests {
         ] {
             assert!(has(&fallback, line), "{line}:\n{fallback}");
         }
-        assert_eq!(
-            commands(&fallback, "ExecCondition"),
-            [outside(words(&[PROGRAM, "trial"]))]
-        );
+        // It decides, confined, and leaves its reason for the reboot.
         assert_eq!(
             commands(&fallback, "ExecStart"),
-            [outside(words(&[
-                "/usr/bin/systemctl",
-                "reboot",
-                "--no-block"
-            ]))]
+            [inside(words(&[PROGRAM, "trial"]))]
         );
-        // Every command of the reboot's and the fallback's runs outside the
-        // sandbox, and so none is given a /run of its own: systemd mounts it
-        // for those commands too.
-        for text in [&unit(&rootfs, REBOOT), &fallback] {
-            assert!(!text.contains("TemporaryFileSystem=/run"), "{text}");
-            for line in text.lines().filter(|line| line.starts_with("Exec")) {
-                assert!(line.contains("=+"), "{line}");
-            }
+        assert!(
+            commands(&fallback, "ExecCondition").is_empty(),
+            "{fallback}"
+        );
+        assert_eq!(listed(&fallback, "OnSuccess"), [REBOOT]);
+        for line in [
+            "Type=oneshot",
+            "RuntimeDirectory=atomos-update-restart",
+            "RuntimeDirectoryPreserve=yes",
+        ] {
+            assert!(has(&fallback, line), "{line}:\n{fallback}");
         }
         let timer = unit(&rootfs, FALLBACK_TIMER);
         assert!(
@@ -1427,6 +1415,41 @@ mod tests {
         assert!(
             said.iter()
                 .any(|line| line.contains(RAISE) && line.contains("ExecConditon")),
+            "{said:?}"
+        );
+    }
+
+    /// The units that decide whether the machine starts again, and the one
+    /// that does, read by systemd.
+    ///
+    /// Requirement: decisions 0067 and 0098 -- the reboot, which runs no
+    /// command, the fallback and a writer, which leave its reason, are loaded
+    /// whole: a oneshot with no command but `SuccessAction=` is one systemd
+    /// takes. Technique: every unit of the restart, and a mutant -- a
+    /// misspelled condition -- that proves the check reads. Oracle:
+    /// `systemd-analyze verify`, systemd's own reader.
+    #[test]
+    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+    fn systemd_verifies_every_line_of_the_units_that_start_the_machine_again() {
+        let rootfs = written(true, true);
+        let units: Vec<(String, String)> = [REBOOT, FALLBACK]
+            .into_iter()
+            .map(str::to_owned)
+            .chain([writer("a")])
+            .map(|name| {
+                let text = unit(&rootfs, &name);
+                (name, text)
+            })
+            .collect();
+        assert_eq!(unread_settings(&units), Vec::<String>::new());
+        let broken = [(
+            REBOOT.to_owned(),
+            unit(&rootfs, REBOOT).replace("ConditionDirectoryNotEmpty=", "ConditionDirectoryEmty="),
+        )];
+        let said = unread_settings(&broken);
+        assert!(
+            said.iter()
+                .any(|line| line.contains(REBOOT) && line.contains("ConditionDirectoryEmty")),
             "{said:?}"
         );
     }
@@ -1752,7 +1775,7 @@ mod tests {
         assert_eq!(
             commands(&raise, "ExecCondition"),
             [
-                outside(shell(MARKED_GOOD)),
+                inside(words(&[PROGRAM, "marked-good"])),
                 inside(words(&["/usr/lib/atomos/atomos-time", "wait", "300"]))
             ]
         );
@@ -1808,9 +1831,9 @@ mod tests {
     /// A machine updated by stick alone.
     ///
     /// Requirement: decision 0098 -- `updates.reachable_from: []` keeps the
-    /// minimum read and raised, the fallback and its deadline, and the
-    /// hardware's record, and writes no socket, writer, clock, report or
-    /// reboot. Technique: boundary value -- the empty list -- against the
+    /// minimum read and raised, the fallback, its deadline and the reboot it
+    /// starts, and the hardware's record, and writes no socket, writer, clock
+    /// or report. Technique: boundary value -- the empty list -- against the
     /// units a pushed machine has. Oracle: decision 0098.
     #[test]
     fn a_machine_updated_by_stick_alone_keeps_the_minimum_and_listens_for_no_push() {
@@ -1820,20 +1843,13 @@ mod tests {
             .keys()
             .filter(|path| path.starts_with(&DIRECTORY[1..]))
             .collect();
-        for kept in [FLOOR, RAISE, FALLBACK, FALLBACK_TIMER, HARDWARE] {
+        for kept in [FLOOR, RAISE, FALLBACK, FALLBACK_TIMER, REBOOT, HARDWARE] {
             assert!(
                 units.iter().any(|path| path.ends_with(&format!("/{kept}"))),
                 "{kept}: {units:?}"
             );
         }
-        for absent in [
-            "push",
-            "report",
-            "receive",
-            "reboot",
-            BRAKE_CLOCK,
-            "sockets.target",
-        ] {
+        for absent in ["push", "report", "receive", BRAKE_CLOCK, "sockets.target"] {
             assert!(
                 !units.iter().any(|path| path.contains(absent)),
                 "{absent}: {units:?}"
@@ -1973,6 +1989,103 @@ mod tests {
         );
     }
 
+    /// The words `text` starts the program with wherever it names it: each
+    /// word after [`PROGRAM`] on its line up to the first that is not one
+    /// -- what a shell's `)`, `;` or quote ends.
+    fn programs_started(text: &str) -> Vec<Vec<String>> {
+        text.match_indices(PROGRAM)
+            .map(|(at, _)| {
+                let mut words = Vec::new();
+                let rest = &text[at + PROGRAM.len()..];
+                let line = rest.split('\n').next().unwrap_or_default();
+                for token in line.split_whitespace() {
+                    let word: String = token
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '%'))
+                        .collect();
+                    let whole = word.len() == token.len();
+                    if !word.is_empty() {
+                        words.push(word);
+                    }
+                    if !whole {
+                        break;
+                    }
+                }
+                words
+            })
+            .collect()
+    }
+
+    /// Whether `words` start the program in `mode`: each word its own, or
+    /// any where the mode names one its starter gives (`<slot>`).
+    fn in_mode(words: &[String], mode: &atomos_update::program::Mode) -> bool {
+        words.len() == mode.words().len()
+            && words
+                .iter()
+                .zip(mode.words())
+                .all(|(word, named)| named.starts_with('<') || word == named)
+    }
+
+    /// Requirement: decisions 0067, 0078, 0097, 0098 and 0099 -- every way
+    /// `atomos-update` is started is a mode it has, and every mode it has is
+    /// started by a unit or a rule the step writes, or is a person's: no
+    /// mode is left that nothing starts, and no unit starts one the program
+    /// does not have. Technique: the closure of the two sets over every file
+    /// the step writes, on a machine pushed to and one taken by stick alone.
+    /// Oracle: the program's own list of its modes, by which it dispatches
+    /// (`atomos_update::program::MODES`), and who it says starts each -- a
+    /// udev rule (`*.rules`) or a unit, as the file that starts it is one.
+    #[test]
+    fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_else() {
+        use atomos_update::program::{MODES, Starter};
+        let mut started: Vec<(String, Vec<String>)> = Vec::new();
+        for pushed in [true, false] {
+            let rootfs = written(true, pushed);
+            for (path, entry) in rootfs.entries() {
+                let Content::File(bytes) = &entry.content else {
+                    continue;
+                };
+                let text = String::from_utf8_lossy(bytes);
+                started.extend(
+                    programs_started(&text)
+                        .into_iter()
+                        .map(|words| (path.clone(), words)),
+                );
+            }
+        }
+        let starting = |path: &str| {
+            if std::path::Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension == "rules")
+            {
+                Starter::Udev
+            } else {
+                Starter::Unit
+            }
+        };
+        for (path, words) in &started {
+            assert!(
+                MODES
+                    .iter()
+                    .any(|mode| mode.starter() == starting(path) && in_mode(words, mode)),
+                "/{path} starts the program as {words:?}, which is no mode of its {:?}",
+                starting(path)
+            );
+        }
+        for mode in MODES {
+            let by_us = started
+                .iter()
+                .any(|(path, words)| starting(path) == mode.starter() && in_mode(words, mode));
+            assert_eq!(
+                by_us,
+                mode.starter() != Starter::Person,
+                "{:?}, started by {:?}",
+                mode.words(),
+                mode.starter()
+            );
+        }
+    }
+
     /// Every unit the updater's units pull in.
     ///
     /// Requirement: decision 0098 -- a unit required that the image does not
@@ -2026,59 +2139,6 @@ mod tests {
                     "{name} needs {needed}, which the image may not carry"
                 );
             }
-        }
-    }
-
-    /// How [`MARKED_GOOD`] ends where `systemd-bless-boot status` says `said`
-    /// and exits `exit`: its exit status, and what it said on standard error.
-    /// Run as the raise's condition is run -- the script the unit hands
-    /// `/bin/sh` -- with a stand-in for `systemd-bless-boot`.
-    fn marked_good(said: &str, exit: u8) -> (Option<i32>, String) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let bless = directory.path().join("systemd-bless-boot");
-        atomos_testkit::executable::write(
-            &bless,
-            format!("#!/bin/sh\n[ \"$1\" = status ] || exit 9\nprintf '{said}'\nexit {exit}\n"),
-            0o755,
-        );
-        let script = MARKED_GOOD.replace(
-            "/usr/lib/systemd/systemd-bless-boot",
-            &bless.display().to_string(),
-        );
-        let out = atomos_testkit::run::command("/bin/sh")
-            .args(["-c", &script])
-            .output()
-            .expect("sh runs");
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        )
-    }
-
-    /// The raise's condition, run.
-    ///
-    /// Requirement: decision 0078 -- the minimum is raised for a version marked
-    /// good on this boot or never on trial, skipped on trial or marked bad, and
-    /// where `systemd-bless-boot` cannot say, the unit fails with an alert
-    /// rather than skip: a minimum never raised and nobody told would be no
-    /// minimum. Technique: equivalence partitioning over what
-    /// `systemd-bless-boot status` says and how it exits. Oracle:
-    /// systemd-bless-boot.service(8) (`good`, `bad`, `indeterminate`, `clean`)
-    /// and systemd.service(5) (`ExecCondition=`: 1 to 254 skip, 255 fails).
-    #[test]
-    #[ignore = "an oracle: needs a shell, and the mechanism stage runs it"]
-    fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
-        assert_eq!(marked_good("good\\n", 0), (Some(0), String::new()));
-        assert_eq!(marked_good("clean\\n", 0), (Some(0), String::new()));
-        assert_eq!(marked_good("indeterminate\\n", 0), (Some(1), String::new()));
-        assert_eq!(marked_good("bad\\n", 0), (Some(1), String::new()));
-        for (said, exit) in [("", 1), ("", 0), ("good\\n", 1)] {
-            let (status, alert) = marked_good(said, exit);
-            assert_eq!(status, Some(255), "{said:?} {exit}");
-            assert!(
-                alert.starts_with("<1>atomos-update: systemd-bless-boot could not say"),
-                "{alert}"
-            );
         }
     }
 }

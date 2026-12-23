@@ -76,7 +76,7 @@ use session::{SESSION_UNSET, session_confined};
 
 pub use accepting::{Accepting, Address, Answers};
 pub use clock::ClockAccess;
-pub use commands::{Command, Outside};
+pub use commands::Command;
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
     Protection, UPHOLDS, alias, boot_critical, boot_verdict, bound, carried, change, condition,
@@ -327,10 +327,10 @@ pub struct Service {
     pub start_patience: Option<Patience>,
     /// How often it may be started ([`Starts`]).
     pub starts: Starts,
-    /// The template, by its name without `@.service`, whose instance
-    /// named for this unit and its own instance (`%p-%i`) systemd starts
-    /// once it succeeded (`OnSuccess=`): a step that has to run where this
-    /// one cannot reach, told how this one ended.
+    /// The service, by its name without `.service`, systemd starts once
+    /// this one succeeded (`OnSuccess=`): a step that has to run where this
+    /// one cannot reach -- the machine started again, on a reason this one
+    /// left ([`Succeeding::Restarts`]).
     pub then_starts: Option<String>,
     /// What pulls it in. Empty means nothing starts it, which is right for a
     /// service a timer or a socket activates.
@@ -441,9 +441,13 @@ pub enum Succeeding {
     Said,
     /// The machine starts again (`SuccessAction=reboot`): for what is put in
     /// place only as the machine starts, once what it needs is ready -- a
-    /// restore (Q-300). Only a unit with no command of its own that decides
-    /// whether it runs: `ExecCondition=` would end it in success, a condition
-    /// of systemd's does not start it at all.
+    /// restore (Q-300), a version written or fallen back to (decisions 0067
+    /// and 0098). Only a oneshot with no command at all, started on a
+    /// condition of systemd's alone, which a unit that decided left for it:
+    /// any end of a command but a failure -- an `ExecCondition=` that skips
+    /// among them -- is a success, and would start the machine again
+    /// whatever it said, where a condition of systemd's does not start the
+    /// unit at all (measurement 0234, systemd 257).
     Restarts,
 }
 
@@ -609,8 +613,9 @@ pub enum Root {
     /// ESP, which are root's, says the machine's report from them, keeps the
     /// minimum version and the velocity brake's anchor in the TPM, reads the
     /// firmware's variables, and starts the machine again. Each runs to its
-    /// end and opens no socket: what it asks systemd or the boot
-    /// loader it asks by a command outside the sandbox, and a connection
+    /// end and opens no socket: the machine started again systemd does as
+    /// one succeeds, the boot loader's variables it reads in its sandbox,
+    /// and a connection
     /// systemd accepted for it is handed in. Of `/run` the writer and the
     /// reporter see an empty one of their own.
     Update,
@@ -1501,10 +1506,8 @@ fn what_it_is(out: &mut String, service: &Service) {
     if service.restart == Restart::OnceABoot {
         let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
     }
-    if let Some(template) = &service.then_starts {
-        // The instance is named for this unit and its own instance, which
-        // systemd puts in as it loads it.
-        let _ = writeln!(out, "OnSuccess={template}@%p-%i.service");
+    if let Some(then) = &service.then_starts {
+        let _ = writeln!(out, "OnSuccess={then}.service");
     }
     let shutdown: Vec<String> = if service.early {
         vec![SHUTDOWN.to_owned()]
