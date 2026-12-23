@@ -228,3 +228,5 @@ Realistic: [the office's file server](../../examples/office/files.atomos.yaml).
 [`storage`](storage.md), [`kernel`](kernel.md), [`apt`](apt.md),
 [the cache](../build/cache.md), measurement
 [0087](../measurements/0087-openzfs-built-in-the-sandbox.md).
+OpenZFS is the component this module declares, and its versions may be
+skipped freely: [migrations](../build/migrations.md).

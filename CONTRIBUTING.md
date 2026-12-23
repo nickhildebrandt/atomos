@@ -7446,10 +7446,21 @@ understood.
 
 **From 1.0 on, the part that reads a file keeps itself compatible with every
 earlier form of it**: the reader of the settings, the reader of the
-configuration, the reader of the vault — each migrates what it finds by itself,
-or simply still reads it, and a newer atomos never refuses a file an older one
-wrote. That is the contract in place of a version number, and it binds the
-reader, because the reader is the one that knows both forms.
+configuration, the reader of the vault — each still reads what it finds, and a
+newer atomos never refuses a file an older one wrote. That is the contract in
+place of a version number, and it binds the reader, because the reader is the
+one that knows both forms. **But a reader never rewrites what it reads**: every
+rewrite of stored state into a new form is a declared migration
+([the migrations](docs/build/migrations.md), roadmap M16.1), which the
+executor runs as the plan says. Its progress is marked on the data as the form
+the data is in, never as a version number, and it waits for the group's
+finalisation if it is irreversible. A reader that rewrites on its own is a
+migration inside a service's own start, which happens unplanned, while older
+instances still serve, and with nothing to halt it (atomos-migrations §2.3
+rule 8, amended here 2026-12-23). **Before 1.0, none of this applies to
+atomos's own formats** (Q-452, decision 0082): they break freely, as the next
+paragraph says. The migrations built before 1.0 carry third-party state
+alone (Q-506).
 
 **Before 1.0 — atomos is 0.x — a format may break.** A change to what a file
 says needs no compatibility with what it said before, and the owner says when
