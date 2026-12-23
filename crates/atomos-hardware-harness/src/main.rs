@@ -12,7 +12,18 @@ use std::process::ExitCode;
 
 use atomos_hardware_harness::command::{self, Asked, WRONG};
 use atomos_hardware_harness::machine::Machine;
-use atomos_hardware_harness::{claims, journal};
+use atomos_hardware_harness::{capture, claims, journal};
+
+/// `record` said to `machine`'s journal and written out: the status the
+/// program ends with.
+fn answer(record: &atomos_hardware_harness::record::Record, machine: &Machine) -> ExitCode {
+    ExitCode::from(command::answered(
+        record,
+        &mut std::io::stdout().lock(),
+        &machine.path(journal::SOCKET),
+        &mut std::io::stderr(),
+    ))
+}
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -31,13 +42,15 @@ fn main() -> ExitCode {
             root,
         }) => {
             let machine = root.map_or_else(Machine::this, Machine::under);
-            let record = claims::run(claim, &machine, &settings);
-            ExitCode::from(command::answered(
-                &record,
-                &mut std::io::stdout().lock(),
-                &machine.path(journal::SOCKET),
-                &mut std::io::stderr(),
-            ))
+            answer(&claims::run(claim, &machine, &settings), &machine)
+        }
+        Ok(Asked::Capture {
+            topic,
+            settings,
+            root,
+        }) => {
+            let machine = root.map_or_else(Machine::this, Machine::under);
+            answer(&capture::run(topic, &machine, &settings), &machine)
         }
         Err(error) => {
             eprintln!("atomos-hardware-harness: {}", atomos_error::said(&error));

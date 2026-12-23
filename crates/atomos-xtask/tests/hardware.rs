@@ -26,9 +26,11 @@ const NEW: &str = "22222222-2222-4222-8222-222222222222";
 /// another image), `garbage`, `down` (no connection) or `key` (another host
 /// key), the last repeated -- `states`, what the claim's unit is each time
 /// it is looked at -- `running`, `exited`, `failed`, `down` or `key`, the
-/// last repeated -- `record`, what the claim wrote to its output, `exit`,
+/// last repeated -- `record`, what the claim wrote to its output, `archive`,
+/// the archive a capture wrote, `exit`,
 /// the status its program ended with, and a status file per step that is
-/// to fail; `record.<claim>`, where there is one, is what that claim wrote.
+/// to fail (`remove`, set, the connection lost as a capture's archive is
+/// taken away); `record.<claim>`, where there is one, is what that claim wrote.
 const SSH: &str = r#"#!/bin/sh
 for command; do :; done
 printf '%s\n' "ssh $*" >> "$FAKE_DIR/log"
@@ -64,6 +66,8 @@ case "$command" in
     echo "atomos-hardware-harness 0.1.0 (test)" ;;
   "systemctl stop atomos-hardware-harness-"*|"systemctl reset-failed atomos-hardware-harness-"*)
     echo "Unit not loaded." >&2; exit "$(status stop)" ;;
+  "rm -f -- /run/atomos-hardware-harness/"*.tar)
+    [ "$(status remove)" = 0 ] || unreached ;;
   "rm -f -- /run/atomos-hardware-harness/"*) ;;
   "systemd-run "*)
     echo "systemd-run said this" >&2; exit "$(status start)" ;;
@@ -81,6 +85,7 @@ case "$command" in
     if [ -f "$FAKE_DIR/record.$claim" ]; then cat "$FAKE_DIR/record.$claim"; else cat "$FAKE_DIR/record" 2>/dev/null; fi
     true ;;
   "cat -- /run/atomos-hardware-harness/"*.err) echo "claim said this on its errors" ;;
+  "cat -- /run/atomos-hardware-harness/"*.tar) cat "$FAKE_DIR/archive" ;;
   "logger "*) echo "logger: socket /dev/log: No such file or directory" >&2; exit "$(status logger)" ;;
   "cat /run/"*)
     printf 'kept %s\n' "$(echo "$command" | cut -d' ' -f2)"
@@ -994,5 +999,209 @@ fn a_rollback_stopped_before_its_restart_takes_its_trial_away_and_is_invalid() {
     assert_ne!(status, Some(0));
     assert!(errors.contains("socket /dev/log"), "{errors}");
     assert!(!case.log().contains("systemctl reboot"), "{}", case.log());
+    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+}
+
+/// A capture's record of `verdict`, saying its archive is `bytes` long.
+fn capture_record(verdict: &str, bytes: usize) -> String {
+    format!(
+        "{{\"claim\":\"capture-power\",\"requirements\":[\"M22.186\",\"M22.33\",\"0263\"],\
+         \"verdict\":\"{verdict}\",\"measures\":[{{\"name\":\"archive-bytes\",\"value\":{bytes},\
+         \"unit\":\"bytes\"}}],\"evidence\":[\"1 members, no identifier of the machine in any of them\"]}}\n"
+    )
+}
+
+/// `capture power` of the case, with `more` words.
+fn capture(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
+    let program = case.path("program");
+    let mut words = vec![
+        "capture",
+        "--machine",
+        "root@192.0.2.7",
+        "--program",
+        program.to_str().expect("text"),
+        "power",
+    ];
+    words.extend(more);
+    case.run(&words)
+}
+
+/// A directory outside every Git repository, where a capture may be kept:
+/// the system's temporary directory, as `CARGO_TARGET_TMPDIR` is inside
+/// the checkout, where the driver refuses to keep one.
+fn private() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("atomos-captures-")
+        .tempdir()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+#[test]
+fn a_capture_is_pulled_into_the_private_archive_for_its_owner_alone_and_taken_away() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let case = Case::new("old");
+    case.set("archive", "the archive's bytes");
+    case.set("record", &capture_record("recorded", 19));
+    let kept = private();
+    let archive = kept.path().join("laptop");
+    let (status, _, errors) = capture(&case, &["--archive", archive.to_str().expect("text")]);
+    assert_eq!(status, Some(0), "{errors}");
+    let log = case.log();
+    let asked: Vec<&str> = log
+        .lines()
+        .map(|line| line.split_once(" -- ").map_or(line, |(_, asked)| asked))
+        .collect();
+    assert!(
+        asked.contains(
+            &"root@192.0.2.7 systemd-run --quiet --unit=atomos-hardware-harness-capture-power \
+              --property=RemainAfterExit=yes \
+              --property=StandardOutput=file:/run/atomos-hardware-harness/capture-power.out \
+              --property=StandardError=file:/run/atomos-hardware-harness/capture-power.err \
+              /run/atomos-hardware-harness/atomos-hardware-harness capture power"
+        ),
+        "{log}"
+    );
+    assert_eq!(
+        asked[asked.len() - 2..],
+        [
+            "root@192.0.2.7 cat -- /run/atomos-hardware-harness/capture-power.tar",
+            "root@192.0.2.7 rm -f -- /run/atomos-hardware-harness/capture-power.tar",
+        ]
+    );
+    let files: Vec<std::path::PathBuf> = std::fs::read_dir(&archive)
+        .expect("the archive's directory")
+        .map(|entry| entry.expect("an entry").path())
+        .collect();
+    assert_eq!(files.len(), 1);
+    let name = files[0]
+        .file_name()
+        .expect("a name")
+        .to_string_lossy()
+        .into_owned();
+    assert!(name.ends_with("Z-power.tar") && name.len() == 26, "{name}");
+    assert_eq!(
+        std::fs::read(&files[0]).expect("read"),
+        b"the archive's bytes"
+    );
+    let mode = |path: &std::path::Path| {
+        std::fs::metadata(path).expect("there").permissions().mode() & 0o777
+    };
+    assert_eq!(mode(&files[0]), 0o600);
+    assert_eq!(mode(&archive), 0o700);
+    let rows = case.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["record"]["verdict"], "recorded");
+    let evidence = rows[0]["record"]["evidence"].to_string();
+    assert!(
+        evidence.contains(&format!("kept in {}", files[0].display())),
+        "{evidence}"
+    );
+    assert!(
+        errors.contains("capture-power recorded: archive-bytes 19 bytes"),
+        "{errors}"
+    );
+}
+
+#[test]
+fn a_capture_whose_archive_is_not_taken_away_on_the_machine_is_kept_and_its_row_says_so() {
+    let case = Case::new("old");
+    case.set("archive", "the archive's bytes");
+    case.set("record", &capture_record("recorded", 19));
+    case.set("remove", "255");
+    let kept = private();
+    let archive = kept.path().join("captures");
+    let (status, _, errors) = capture(&case, &["--archive", archive.to_str().expect("text")]);
+    assert_eq!(status, Some(0), "{errors}");
+    assert_eq!(
+        std::fs::read_dir(&archive).expect("there").count(),
+        1,
+        "the archive kept"
+    );
+    let rows = case.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["record"]["verdict"], "recorded");
+    let evidence = rows[0]["record"]["evidence"].to_string();
+    assert!(
+        evidence.contains(
+            "/run/atomos-hardware-harness/capture-power.tar was not taken away on the machine: \
+             root@192.0.2.7 could not be reached: ssh: connect to host 192.0.2.7 port 22: No \
+             route to host"
+        ),
+        "{evidence}"
+    );
+    assert!(evidence.contains("kept in "), "{evidence}");
+}
+
+#[test]
+fn a_capture_that_cannot_be_kept_privately_or_whole_fails_and_is_taken_away_on_the_machine() {
+    // Kept by default under the user's state, which the case lays out in
+    // its directory inside the checkout: a repository, refused.
+    let case = Case::new("old");
+    case.set("archive", "the archive's bytes");
+    case.set("record", &capture_record("recorded", 19));
+    let (status, _, errors) = capture(&case, &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(errors.contains("inside the Git repository at"), "{errors}");
+    assert!(
+        case.log()
+            .contains("rm -f -- /run/atomos-hardware-harness/capture-power.tar"),
+        "{}",
+        case.log()
+    );
+    assert_eq!(case.rows()[0]["record"]["verdict"], "failed");
+    // An archive shorter than its record says.
+    let case = Case::new("old");
+    case.set("archive", "cut short");
+    case.set("record", &capture_record("recorded", 19));
+    let kept = private();
+    let (status, _, errors) = capture(&case, &["--archive", kept.path().to_str().expect("text")]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains("the archive read is 9 bytes and its record says 19"),
+        "{errors}"
+    );
+    assert_eq!(
+        std::fs::read_dir(kept.path()).expect("there").count(),
+        0,
+        "nothing kept"
+    );
+}
+
+#[test]
+fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() {
+    let case = Case::new("old");
+    case.set("record", &capture_record("failed", 0));
+    case.set("exit", "1");
+    let (status, _, errors) = capture(&case, &[]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(!case.log().contains(".tar"), "{}", case.log());
+    let case = Case::new("old");
+    let (status, _, errors) = case.run(&["capture", "--machine", "m", "--program", "/p", "camera"]);
+    assert_eq!(status, Some(3));
+    assert!(
+        errors.contains(
+            "no capture is called \"camera\" (firmware, display, frames, input or power)"
+        ),
+        "{errors}"
+    );
+    assert_eq!(case.log(), "", "nothing is asked of a machine");
+    // A number of the claims `frames` runs, given another topic.
+    let case = Case::new("old");
+    let (status, _, errors) = capture(&case, &["--samples", "3"]);
+    assert_eq!(status, Some(3));
+    assert!(
+        errors.contains("capture power takes no --samples (capture frames alone takes"),
+        "{errors}"
+    );
+    assert_eq!(case.log(), "", "nothing is asked of a machine");
+    // A machine that cannot be reached: said, and nothing kept.
+    let case = Case::new("down");
+    let (status, _, errors) = capture(&case, &[]);
+    assert_eq!(status, Some(75), "{errors}");
+    assert!(
+        errors.contains("could not be reached: ssh: connect to host"),
+        "{errors}"
+    );
     assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
 }

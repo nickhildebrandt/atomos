@@ -3,8 +3,10 @@
 //! What the machine's hardware lets the profiles change, found under its
 //! sysfs, and the rows written for it (decision 0202): against the tree of
 //! this repository's development host, an AMD desktop under
-//! `amd-pstate-epp`; an Intel laptop's and an older desktop's, made after
-//! the kernel's ABI; and the build VM's, which offers nothing.
+//! `amd-pstate-epp`; the test laptop's, an `HP EliteBook 650 G10`, taken by
+//! the hardware harness's `capture power`; an Intel laptop's and an older
+//! desktop's, made after the kernel's ABI; and the build VM's, which offers
+//! nothing.
 
 mod common;
 
@@ -109,6 +111,50 @@ fn every_row_of_the_development_host_reads_back_as_written() {
             );
         }
     }
+}
+
+#[test]
+fn the_test_laptop_is_found_as_twelve_intel_policies_without_a_platform_profile() {
+    // The HP EliteBook 650 G10 (Core i5 of Raptor Lake, intel_pstate active,
+    // Linux 6.12) as `capture power` took it on 2026-12-22: no platform
+    // profile, its turbo said, no lap.
+    let root = common::directory();
+    common::copied("hp-elitebook-650-g10", root.path());
+    let machine = Machine::found(root.path());
+    let numbers: Vec<u32> = machine
+        .policies
+        .iter()
+        .map(|policy| policy.number)
+        .collect();
+    assert_eq!(numbers, (0..12).collect::<Vec<_>>());
+    for policy in &machine.policies {
+        assert_eq!(policy.driver, Driver::IntelPstate);
+        assert!(policy.preference && !policy.boost);
+        assert_eq!(policy.floor, None);
+        assert!(policy.offers("powersave") && policy.offers("performance"));
+    }
+    assert_eq!(machine.biased, (0..12).collect::<Vec<_>>());
+    assert_eq!(machine.platform, None);
+    assert!(machine.turbo && !machine.lap && !machine.boost);
+    assert_eq!(machine.degraded(root.path()), []);
+    assert_eq!(offered(&machine), Profile::ALL);
+
+    let saving = row(&machine, Profile::PowerSaver, true);
+    assert_eq!(
+        values(&saving, "energy_performance_preference"),
+        vec!["power"; 12]
+    );
+    assert_eq!(values(&saving, "energy_perf_bias"), vec!["15"; 12]);
+    assert_eq!(values(&saving, "platform_profile"), [""; 0]);
+    let performance = row(&machine, Profile::Performance, false);
+    assert_eq!(
+        values(&performance, "scaling_governor"),
+        vec!["powersave"; 12]
+    );
+    assert_eq!(
+        values(&performance, "energy_performance_preference"),
+        vec!["performance"; 12]
+    );
 }
 
 #[test]

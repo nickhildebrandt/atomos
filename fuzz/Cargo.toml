@@ -248,7 +248,9 @@ atomos-frametrace = { path = "../crates/atomos-frametrace" }
 # What the hardware test harness reads of a machine under test (decision
 # 0263): a DRM descriptor's fdinfo (`read_drm_fdinfo`), the kernel's
 # interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
-# (`read_sound_cards`).
+# (`read_sound_cards`); and what its captures read: a display's EDID,
+# scrubbed of its serial (`scrub_edid`), and a TPM's public area
+# (`read_tpm_public`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
 # (`read_proxy`), the heads atomos exchanges with a proxy
@@ -1611,3 +1613,11 @@ path = "targets/decode_encrypted_key.rs"
 [[bin]]
 name = "decode_key"
 path = "targets/decode_key.rs"
+
+[[bin]]
+name = "scrub_edid"
+path = "targets/scrub_edid.rs"
+
+[[bin]]
+name = "read_tpm_public"
+path = "targets/read_tpm_public.rs"

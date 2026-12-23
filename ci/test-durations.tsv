@@ -481,6 +481,7 @@ crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(500)	a delay h
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(300)	a delay handed to the derivation, between a plain and a TLS page's round trips in a second
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(1)	the spacing of a stream of frames handed to the delay's course
 crates/atomos-ci/tests/replay.rs	Duration::from_secs(2)	the clock's bound a waiting fuzz target is to run past, handed to the replay: the subject of the test
+crates/atomos-ci/src/hardware/capture.rs	Duration::from_secs(3_600)	the deadline a capture's command line names with --within 3600, the grammar's subject
 crates/atomos-ci/src/hardware/mod.rs	Duration::from_secs(90)	the deadline a command line names with --within 90, the grammar's subject
 crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(10)	the deadline a reboot is given when none is named, the grammar's default
 crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(15)	the deadline a rollback is given when none is named, the grammar's default

@@ -132,6 +132,7 @@ use atomos_syscall_process::Errno;
 pub(crate) mod console;
 pub(crate) mod dmabuf;
 pub(crate) mod drm;
+pub(crate) mod evdev;
 pub(crate) mod event;
 pub(crate) mod fs;
 pub(crate) mod io;

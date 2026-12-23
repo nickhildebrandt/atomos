@@ -12,18 +12,20 @@
 //! given a trace at least and whose trigger has a name a mark can carry,
 //! or a usage error; `fold`'s merges some path or checks a commit onto a
 //! stack; `bless`'s names a package and a test, no option among them, or a
-//! list; `hardware`'s asks a claim the harness knows of a machine SSH
-//! cannot take for an option, or reboots one for a reason that is not
-//! blank and restores runtime files under `/run/` alone, or is a usage
-//! error; `schedule`'s runs a job of the definition, the advisories'
-//! refresh alone given a checkout that is no option or a lock and a Rust
-//! release; and `continuous`'s records a campaign only for a target's name
-//! and a revision.
+//! list; `hardware`'s asks a claim the harness knows, or captures a topic
+//! it knows -- the claims' numbers given to `frames` alone, which runs
+//! claims -- of a machine SSH cannot take for an option, or reboots one for
+//! a reason that is not blank and restores runtime files under `/run/`
+//! alone, or is a usage error; `schedule`'s runs a job of the definition,
+//! the advisories' refresh alone given a checkout that is no option or a
+//! lock and a Rust release; and `continuous`'s records a campaign only for
+//! a target's name and a revision.
 
 use atomos_ci::bless;
 use atomos_ci::continuous::{self, is_name, is_revision};
 use atomos_ci::fold;
 use atomos_ci::frametrace::{self, Asked, Task};
+use atomos_ci::hardware::capture::{FRAMES, TOPICS};
 use atomos_ci::hardware::{self, CLAIMS};
 use atomos_ci::model::Stage;
 use atomos_ci::schedule;
@@ -118,6 +120,21 @@ fn exercise(data: &[u8]) {
                     .iter()
                     .all(|path| path.starts_with("/run/") && !path.contains("/../")),
                 "only runtime files are restored"
+            );
+        }
+        Ok(hardware::Task::Capture(capture)) => {
+            assert!(
+                TOPICS.contains(&capture.topic),
+                "a topic the harness captures"
+            );
+            assert!(
+                capture.topic == FRAMES
+                    || (capture.numbers.samples.is_none() && capture.numbers.cycles.is_none()),
+                "the claims' numbers for the topic that runs claims alone"
+            );
+            assert!(
+                !capture.remote.destination.starts_with('-'),
+                "no machine SSH takes for an option"
             );
         }
         Ok(hardware::Task::Help) | Err(_) => {}

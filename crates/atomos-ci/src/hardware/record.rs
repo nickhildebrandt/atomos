@@ -92,6 +92,8 @@ pub enum Unit {
     PerMille,
     /// A count.
     Count,
+    /// Bytes.
+    Bytes,
 }
 
 impl Unit {
@@ -106,6 +108,7 @@ impl Unit {
             Self::Millicelsius => "millicelsius",
             Self::PerMille => "per-mille",
             Self::Count => "count",
+            Self::Bytes => "bytes",
         }
     }
 }
@@ -236,17 +239,24 @@ pub fn append(path: &Path, row: &Row) -> std::io::Result<()> {
         .write_all(row.line().as_bytes())
 }
 
-/// Where the trend of the machine `host` is kept: `atomos/hardware/<host>/
-/// trend.jsonl` under the user's state, `XDG_STATE_HOME` where it is
-/// absolute -- a relative one is none, as the specification says -- or
+/// Where what is kept of the machine `host` is: `atomos/hardware/<host>`
+/// under the user's state, `XDG_STATE_HOME` where it is absolute -- a
+/// relative one is none, as the specification says -- or
 /// `~/.local/state`; none where neither is known.
 #[must_use]
-pub fn trend(state: Option<&Path>, home: Option<&Path>, host: &str) -> Option<PathBuf> {
+pub fn machine_state(state: Option<&Path>, home: Option<&Path>, host: &str) -> Option<PathBuf> {
     state
         .filter(|state| state.is_absolute())
         .map(Path::to_path_buf)
         .or_else(|| home.map(|home| home.join(".local/state")))
-        .map(|state| state.join("atomos/hardware").join(host).join("trend.jsonl"))
+        .map(|state| state.join("atomos/hardware").join(host))
+}
+
+/// Where the trend of the machine `host` is kept: `trend.jsonl` in its
+/// [`machine_state`].
+#[must_use]
+pub fn trend(state: Option<&Path>, home: Option<&Path>, host: &str) -> Option<PathBuf> {
+    machine_state(state, home, host).map(|place| place.join("trend.jsonl"))
 }
 
 /// `seconds` after the epoch in UTC, as RFC 3339 writes it:
@@ -364,6 +374,7 @@ mod tests {
             Unit::Millicelsius,
             Unit::PerMille,
             Unit::Count,
+            Unit::Bytes,
         ] {
             assert_eq!(
                 serde_json::to_string(&unit).expect("a word"),

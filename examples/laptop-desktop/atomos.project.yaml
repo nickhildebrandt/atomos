@@ -27,8 +27,12 @@ networks:
     internet: outbound
     range: 192.168.1.0/24
 
+# The machine's name is its host name (docs/modules/hostname.md), and so
+# one of the identifiers the hardware harness's capture refuses an archive
+# for (decision 0263): a name that is no word, so that no sentence a program
+# writes about a laptop holds it.
 machines:
-  - name: laptop
+  - name: kq7zvx
     instances: one
 
 time:

@@ -353,7 +353,7 @@ fn each_machine_s_derived_facts_are_what_its_files_say() {
             "what its networks name",
         ),
         (
-            "laptop-desktop/laptop.atomos.yaml",
+            "laptop-desktop/kq7zvx.atomos.yaml",
             false,
             false,
             true,

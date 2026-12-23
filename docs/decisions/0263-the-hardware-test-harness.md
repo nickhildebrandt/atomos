@@ -242,3 +242,120 @@ are installed beside, so the trial is made of what it runs.
   with the measurement they rest on (0184).
 - The dashboard's hardware panel and the diagnostics standard read the
   same records; neither needs a second format.
+
+## Amended 2026-12-22: captures, with a privacy check that refuses the archive
+
+The decemberplan (its section 2, accepted by the owner 2026-12-22; block
+laptopcapture1, roadmap [M22.186](../planning/roadmap.md)): the test
+laptop goes on 2026-12-31, and what only it can show -- its firmware's
+versions, its panel's EDID, its i915 frame traces, its input devices'
+descriptors, its power and thermal files -- is recorded now, so that
+fixtures, fuzz seeds and QEMU replays stand in for it from January. **One
+more claim kind, not a second tool**: `capture <topic>` of the same
+program, asked as a claim is, and `cargo xtask hardware capture` beside
+`run` and `reboot`.
+
+**The topics** (tier 1 of the plan; tiers 2 to 4 extend the same
+mechanism):
+
+| Topic | What it records | For |
+| --- | --- | --- |
+| `firmware` | DMI strings without serials, the microcode, the Management Engine, the ESRT's entries, each disk's model and firmware revision (sysfs alone), the kernel log's lines about firmware and each firmware file they name by name, size and SHA-256 -- never its bytes | M17.3's inventory, M9.9's canary keys, Q-594 |
+| `display` | each connector's status, modes and EDID with the panel's serial taken out and its checksum made again -- an EDID with a DisplayID extension, whose own serial is not taken out, is not kept at all; each card's PCI ids and driver; i915's PSR and DMC state from debugfs's read-only files | the EDID reader's seed (`read_edid`), M22.9, M22.33's PSR |
+| `frames` | the `pointer-latency`, `touchpad-latency`, `overview` and `window-switcher` claims run as they run alone, every trace each records kept (the idle baselines among them), its record, and each motion trace's latencies a line each | `atomos-frametrace`'s i915 fixtures, re-judged offline (M22.31, M22.102) |
+| `input` | each device's sysfs description, capabilities and properties, its event node's udev properties without serials, its HID report descriptor, and each absolute axis by `EVIOCGABS` -- never an event: no typing, no motion | M22.102's cloned devices, M22.163 |
+| `power` | every file of the directories `atomos-power` reads its settings in -- the frequency policies and their driver's, each processor's power directory, the firmware's ACPI directory without its tables, a ThinkPad firmware's `thinkpad_acpi` -- copied whole, so that no source but `atomos-power` names a setting's file (decision 0202); the thermal zones and trips, the cooling devices, RAPL's zones and limits, the backlights; a supply's serial never | `atomos-power`'s laptop fixture (M12.48, M12.50) |
+
+**The privacy check comes first, and refuses.** Before a topic reads
+anything, the program gathers on the machine every identifier it holds
+(`capture::identifiers`): the DMI serials, asset tags and product UUID;
+every MAC -- the interfaces', the radios', a Bluetooth adapter's from
+debugfs, the ARP neighbours' -- each with the IPv6 interface identifier
+made of it; disk serials, WWNs, EUIs and NGUIDs, partition, partition
+table and file system UUIDs from sysfs and udev's database (the internal
+disk and its Windows by those alone, never their sectors); the machine
+id and the boot id; the TPM's endorsement keys, made again by
+`TPM2_CreatePrimary` with the TCG's default L-1 and L-2 templates under
+the endorsement hierarchy and flushed at once -- the same key every
+time, persisted or not, and nothing of the TPM written -- and systemd's
+storage root key; the host names; the people's user names, real names
+and their words (UID 1000 to 60513, as decision 0122 counts them, from
+the password file, userdb and `/home`); every network and access point
+`wpa_supplicant` knows, neighbours' among them; batteries', USB devices'
+(a root hub's is its controller's PCI address, the same on every machine
+of a model, and is none), displays' and input devices' serials; the
+global IPv6 addresses and their 64-bit prefixes. Beyond the plan's list,
+the last five kinds are there because the machine holds them and each
+tells it apart.
+
+Each identifier is searched in every form a program writes it in
+(`capture::privacy`): text in any ASCII case, and in UTF-16LE as
+Windows' registry and UEFI write it; bytes raw, reversed (Bluetooth's
+order) and in hexadecimal bare, by colons, by dashes and parted once by
+a dash (a FAT volume's serial, an MBR partition's id); a UUID in network
+order, in a GUID's mixed order (GPT, SMBIOS, UEFI) and as text; a
+number's bytes and its digits; a key by every piece of 32 bytes at every
+8, raw and in hexadecimal. A value read as a number whose eight digits
+or more are also whole hexadecimal bytes -- a WWN
+`naa.5000039781234567`, an MBR table's id `00123456` -- is searched as
+both, since its digits do not say which it is. The archive is refused --
+nothing written, the record `failed` naming the kind, the member, the
+offset and the form, never the value -- where any occurs in a member's
+name or bytes or in the archive's own bytes; and every record the
+capture says, whatever its verdict, is held to the same check before it
+leaves: one that would name an identifier -- a refused member named for
+a Bluetooth mouse's address, an unread userdb record named for its
+person -- says only that its evidence was withheld. **It fails closed**:
+a source -- a file or a directory -- that is there and cannot be read
+makes the capture `invalid` (the check would not know what to look for),
+and an identifier shorter than four bytes -- a host named `pc` -- cannot
+be told apart from other bytes and fails it. So does an identifier that
+is a word the program writes itself: the test laptop was named `laptop`,
+and its first `frames` capture was refused for the touchpad claim's own
+sentence about "the laptop's own touchpad" -- the check cannot tell the
+program's words from the machine's, and refuses rather than guesses. The
+program's sentences are not bent around a host's name, nor its own prose
+exempted (a record names members and paths): a machine the harness
+captures is named with a name that is no word, the test laptop `kq7zvx`
+since 2026-12-23 (the coordinator's decision on the block's review,
+taking effect with its next image). What identifies nothing is left out
+by construction: firmware placeholders (`To be filled by O.E.M.`), a
+value all of one byte (the loopback's MAC), a number below 2^24. The
+breakers are one test a kind, each laying out the kind's source,
+gathering, and refusing an archive that holds it as a program writes it:
+in `capture::tests`, but for the networks and access points the
+supplicant knows and the endorsement key as the TPM makes it, which are
+gathered through a supplicant and a TPM of the test's own and so are in
+`capture::identifiers::tests`.
+
+**Two tiers.** The program writes an archive the check passed to
+`/run/atomos-hardware-harness/capture-<topic>.tar` (mode 0600, atomos's
+own tar writer, decision 0135, every member dated the epoch and owned by
+root, so that the same files are the same bytes). The controller pulls it
+over a fresh connection, holds it to the length the record says, keeps it
+in the private archive -- `$XDG_STATE_HOME/atomos/hardware/<host>/
+captures/` or `--archive`, a directory of the user's alone (0700) that
+is refused where it is inside a Git repository, since the repository is
+mirrored publicly within minutes -- as a file of mode 0600 named for its
+time and topic, and takes it away on the machine. Only small files derived
+from a capture are committed, each beside its generator (§5d rule 32).
+
+**Never captured**: no ACPI table is read in tier 1, so neither the
+Windows product key (MSDM) nor HP's AML or logo; firmware files are named
+and hashed, never copied; no camera frame; no input event; foreign
+networks' names are gathered only to be refused.
+
+**Two calls the program makes, placed where they belong.** The kernel's
+SHA-256 (`AF_ALG`), which PID 1 had alone, moved to
+`atomos_syscall::net::alg`, written once for both (§5d rule 28); and
+`EVIOCGABS`, an event device's absolute axis, is `atomos_syscall::evdev`,
+the request's one `unsafe` site named in the count of `atomos-syscall`'s
+`raw` modules.
+
+**What it does not catch.** An identifier in a form the table does not
+list -- base64, a hash of it (systemd's application-specific machine ids),
+a compressed stream -- and one the machine does not hold when it captures.
+A capture of tier 2 that reads the TPM's event log or the Secure Boot
+variables (laptopcapture2b) adds the forms those hold -- base64 among
+them -- to the table before it is written.
+

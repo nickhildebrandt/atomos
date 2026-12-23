@@ -233,9 +233,13 @@ mod tests {
             "OptionValue for [c_char; IFNAMSIZ]",
             // a connected pair of sockets, the archive reader's channel
             // (decision 0139, roadmap M12.26): the call, and its two
-            // descriptors owned.
+            // descriptors owned;
             "socketpair",
             "socketpair's descriptors",
+            // evdev's `EVIOCGABS`, an event device's absolute axis, which
+            // the hardware harness's input capture reads (decision 0263,
+            // its capture of 2026-12-22).
+            "EVIOCGABS",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

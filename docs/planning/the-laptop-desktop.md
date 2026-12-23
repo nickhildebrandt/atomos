@@ -22,6 +22,13 @@ The owner's own copy differs from the example in what is the owner's alone
 and nothing else: the owner's SSH key where the example's stands in, the
 Ethernet card's own hardware address, and the owner's entry as the
 project's administrator (below, [Afterwards](#afterwards-every-change-is-an-update)).
+Since 2026-12-23 its machine is named `kq7zvx`, a name that is no word, and
+its file is `kq7zvx.atomos.yaml`: the machine's name is its host name, which
+the hardware harness's capture refuses every archive and record for
+([decision 0263](../decisions/0263-the-hardware-test-harness.md)), and as
+`laptop` it was refused in the harness's own sentences about a laptop. The
+steps below were run under the former name, `laptop.atomos.yaml` and
+`dist/laptop.efi`; the name takes effect with the next image.
 
 ## What is on the laptop
 

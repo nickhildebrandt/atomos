@@ -6,13 +6,16 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; never shipped"
+description = "The hardware test harness: the program a machine under test runs as root, copied there for one run and never installed, that asks the machine's hardware its claims -- sleep and resume, power, heat, the GPU, input to latch through uinput, the lid, the camera, sound and Wi-Fi, and a rollback through the machine's own boot counting -- each a record traced to its requirements, said to the machine's journal and handed to `cargo xtask hardware`, which keeps their trend; and captures what the hardware is into an archive written only where no identifier of the machine occurs in it; never shipped"
 
 [[bin]]
 name = "atomos-hardware-harness"
 path = "src/main.rs"
 
 [dependencies]
+# A capture's archive, a tar written by atomos's own writer (decision
+# 0135).
+atomos-archive = { workspace = true }
 # wpa_supplicant asked over the system bus what it agreed with its
 # network, as the configuration's expectations ask it (decision 0150's
 # synchronous client).
@@ -33,6 +36,12 @@ atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
+# A capture's identifiers written as hexadecimal, as programs write them
+# (§5d rule 28).
+hex = { workspace = true }
+# The privacy check's search of a capture for each of the machine's
+# identifiers.
+memchr = { workspace = true }
 # A record, one JSON object a line (decision 0263).
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

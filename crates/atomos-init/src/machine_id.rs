@@ -773,7 +773,8 @@ fn tops(root: &atomos_init::verity::Root, verity: &Path) -> Result<bool, Error> 
     if read.is_err() {
         return Ok(false);
     }
-    let digest = sys::sha256(&root.top(&top)).map_err(|why| Error::Unhashed { why })?;
+    let digest =
+        atomos_syscall::net::alg::sha256(&root.top(&top)).map_err(|why| Error::Unhashed { why })?;
     Ok(root.tops(&digest))
 }
 

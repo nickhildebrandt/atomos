@@ -42,10 +42,16 @@
 //! counted, the loader's ESP not on the disk the machine runs from -- is
 //! the record, and nothing restarts.
 //!
+//! `capture` asks the harness's `capture <topic>` ([`capture`]): what the
+//! machine's hardware is, written into an archive the harness's privacy
+//! check passed, pulled into the developer's private archive and taken
+//! away on the machine.
+//!
 //! Exit: 0 the claim held or was recorded, 1 it failed, 2 it was unmet --
 //! a skip, as the CI's 2 is -- 3 a usage error, and 75 (`EX_TEMPFAIL`) the
 //! machine could not be reached or the measure was invalid: run it again.
 
+pub mod capture;
 pub mod record;
 pub mod remote;
 
@@ -79,12 +85,22 @@ commands:
                      the unit a drop-in among them belongs to restarted; with --rollback,
                      a version that cannot start put on trial first through the machine's
                      own boot counting, and the machine back on the version it ran (900 s)
+  capture --machine <user@host> --program <file> [--known-hosts <file>] [--trend <file>]
+      [--archive <directory>] [--within <seconds>] <topic> [--samples <n>] [--cycles <n>]
+                     what the machine's hardware is, captured by the harness into an
+                     archive its privacy check found no identifier of the machine in,
+                     pulled into the private archive (--archive, or the machine's state:
+                     a directory of yours alone, never inside a Git repository) as a file
+                     of mode 0600, and taken away on the machine
   help               this
 
 claims: suspend, power, thermal, gpu, pointer-latency, touchpad-latency, overview,
         window-switcher, lid, camera, sound, wifi, and rollback, which judges a trial
         reboot --rollback left on the machine and takes it away
+topics: firmware, display, frames (--samples: each latency claim's motions,
+        --cycles: each animation's runs), input, power
 the trend: --trend, or $XDG_STATE_HOME/atomos/hardware/<host>/trend.jsonl
+the captures: --archive, or $XDG_STATE_HOME/atomos/hardware/<host>/captures/
 
 exit: 0 held or recorded, 1 failed, 2 unmet (a skip), 3 usage,
       75 the machine unreachable or the measure invalid: run again
@@ -276,13 +292,15 @@ pub enum Task {
     Run(Run),
     /// The machine restarted.
     Reboot(Reboot),
+    /// A topic captured.
+    Capture(capture::Capture),
 }
 
 /// Why a command line does not read: a usage error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// No command.
-    #[error("hardware names no command (run, reboot or help)")]
+    #[error("hardware names no command (run, reboot, capture or help)")]
     NoCommand,
     /// A command that is none.
     #[error("unknown hardware command: {0}")]
@@ -326,6 +344,20 @@ pub enum Error {
         "no claim is called {0:?} (suspend, power, thermal, gpu, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi or rollback)"
     )]
     Claim(String),
+    /// A topic the harness does not capture.
+    #[error("no capture is called {0:?} (firmware, display, frames, input or power)")]
+    Topic(String),
+    /// A number a capture's topic does not take: `frames` alone runs
+    /// claims, and takes their numbers.
+    #[error(
+        "capture {topic} takes no {option} (capture frames alone takes --samples and --cycles, for the claims it runs)"
+    )]
+    Untaken {
+        /// The topic.
+        topic: &'static str,
+        /// The option.
+        option: &'static str,
+    },
     /// A machine SSH could take for an option, or one no file can be
     /// named by.
     #[error("{0:?} is no machine: a user@host or a host, not beginning with -, without / or space")]
@@ -424,6 +456,7 @@ pub fn read(arguments: &[String]) -> Result<Task, Error> {
         },
         "run" => read_run(rest).map(Task::Run),
         "reboot" => read_reboot(rest).map(Task::Reboot),
+        "capture" => capture::read(rest).map(Task::Capture),
         other => Err(Error::Command(other.to_owned())),
     }
 }
@@ -826,15 +859,35 @@ fn waited(remote: &Remote, unit: &str, started: Instant, within: Duration) -> Re
 }
 
 /// `run`'s claim asked of the machine: the trend's row.
-///
-/// The claim runs detached, as a transient unit of the machine's own whose
-/// output and errors go to files beside the program: a claim that sleeps
-/// the machine for minutes outlives any connection, so none carries it.
-/// The unit is looked at with fresh connections until it ended, its files
-/// read, and then the unit and the files taken away.
 fn asked(run: &Run) -> Result<Row, Fault> {
-    let remote = &run.remote;
-    let program = &run.program;
+    asked_of(
+        &run.remote,
+        &run.program,
+        &[run.claim],
+        run.claim,
+        &run.numbers,
+        run.within,
+    )
+}
+
+/// The harness's program asked `asked` -- a claim, or `capture` and its
+/// topic -- of `remote` with `numbers`, its unit and files named for
+/// `label`: the trend's row.
+///
+/// The program runs detached, as a transient unit of the machine's own
+/// whose output and errors go to files beside the program: a claim that
+/// sleeps the machine for minutes outlives any connection, so none carries
+/// it. The unit is looked at with fresh connections until it ended -- within
+/// `within`, or what `numbers` size -- its files read, and then the unit and
+/// the files taken away.
+fn asked_of(
+    remote: &Remote,
+    program: &Path,
+    asked: &[&str],
+    label: &str,
+    numbers: &Numbers,
+    within: Option<Duration>,
+) -> Result<Row, Fault> {
     let before = identity(remote, CONNECT, STEP)?;
     step(
         remote,
@@ -844,7 +897,7 @@ fn asked(run: &Run) -> Result<Row, Fault> {
         STEP,
     )?;
     let bytes = std::fs::read(program).map_err(|source| Fault::Unread {
-        path: program.clone(),
+        path: program.to_path_buf(),
         source,
     })?;
     step(
@@ -855,14 +908,14 @@ fn asked(run: &Run) -> Result<Row, Fault> {
         COPY,
     )?;
     let version = text(&step(remote, CONNECT, &[PROGRAM, "--version"], None, STEP)?);
-    let unit = format!("atomos-hardware-harness-{}", run.claim);
-    let standard_output = format!("{DIRECTORY}/{}.out", run.claim);
-    let standard_error = format!("{DIRECTORY}/{}.err", run.claim);
+    let unit = format!("atomos-hardware-harness-{label}");
+    let standard_output = format!("{DIRECTORY}/{label}.out");
+    let standard_error = format!("{DIRECTORY}/{label}.err");
     cleared(remote, &unit, [&standard_output, &standard_error])?;
     let named = format!("--unit={unit}");
     let output = format!("--property=StandardOutput=file:{standard_output}");
     let errors = format!("--property=StandardError=file:{standard_error}");
-    let options = run.numbers.options();
+    let options = numbers.options();
     let mut words = vec![
         "systemd-run",
         "--quiet",
@@ -871,12 +924,12 @@ fn asked(run: &Run) -> Result<Row, Fault> {
         output.as_str(),
         errors.as_str(),
         PROGRAM,
-        run.claim,
     ];
+    words.extend(asked);
     words.extend(options.iter().map(String::as_str));
     let started = Instant::now();
     step(remote, CONNECT, &words, None, STEP)?;
-    let within = run.within.unwrap_or_else(|| run.numbers.within());
+    let within = within.unwrap_or_else(|| numbers.within());
     let status = match waited(remote, &unit, started, within) {
         Ok(status) => status,
         Err(fault) => {
@@ -897,7 +950,7 @@ fn asked(run: &Run) -> Result<Row, Fault> {
     cleared(remote, &unit, [&standard_output, &standard_error])?;
     let record =
         record::read(&String::from_utf8_lossy(&said)).map_err(|source| Fault::Unrecorded {
-            claim: run.claim.to_owned(),
+            claim: label.to_owned(),
             status,
             errors: text(&errors),
             source,
@@ -1319,6 +1372,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
         }
         Ok(Task::Run(run)) => ran(&run, &output),
         Ok(Task::Reboot(reboot)) => rebooted(&reboot, &output),
+        Ok(Task::Capture(capture)) => capture::made(&capture, &output),
         Err(error) => {
             output.error(&atomos_error::said(&error));
             output.relayed(USAGE);
