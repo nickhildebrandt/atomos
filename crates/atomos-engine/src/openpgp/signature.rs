@@ -361,16 +361,14 @@ impl Signature {
             return false;
         }
         // The data, then the hashed part of the signature, then the trailer:
-        // 0x04, 0xff, and the length of that hashed part (RFC 9580, 5.2.4).
-        let mut message =
-            Vec::with_capacity(data.iter().map(|part| part.len()).sum::<usize>() + 64);
-        for part in data {
-            message.extend_from_slice(part);
-        }
-        message.extend_from_slice(&self.hashed);
-        message.extend_from_slice(&self.trailer);
+        // 0x04, 0xff, and the length of that hashed part (RFC 9580, 5.2.4)
+        // -- fed in part by part, never copied into one: a release signed
+        // detached is as large as the release.
+        let mut message: Vec<&[u8]> = data.to_vec();
+        message.push(&self.hashed);
+        message.push(&self.trailer);
 
-        let Ok(hashed) = openssl::hash::hash(digest, &message) else {
+        let Ok(hashed) = digested(digest, &message) else {
             return false;
         };
         if hashed[..2] != self.left {
@@ -437,13 +435,26 @@ fn rsa_counts(bits: i32) -> bool {
     RSA_BITS.contains(&bits)
 }
 
-/// Whether the RSA key `(modulus, exponent)` signed `message` with
-/// `signature`, PKCS #1 v1.5 over `hash` -- and is of a size in
-/// [`RSA_BITS`], outside which a key's signature vouches for nothing.
+/// `message`'s parts, one after another, hashed with `digest`.
+fn digested(
+    digest: openssl::hash::MessageDigest,
+    message: &[&[u8]],
+) -> Result<openssl::hash::DigestBytes, openssl::error::ErrorStack> {
+    let mut hasher = openssl::hash::Hasher::new(digest)?;
+    for part in message {
+        hasher.update(part)?;
+    }
+    hasher.finish()
+}
+
+/// Whether the RSA key `(modulus, exponent)` signed `message`, its parts
+/// one after another, with `signature`, PKCS #1 v1.5 over `hash` -- and is
+/// of a size in [`RSA_BITS`], outside which a key's signature vouches for
+/// nothing.
 fn rsa_verifies(
     digest: openssl::hash::MessageDigest,
     (modulus, exponent): (&[u8], &[u8]),
-    message: &[u8],
+    message: &[&[u8]],
     signature: &[u8],
 ) -> Result<bool, openssl::error::ErrorStack> {
     use openssl::bn::BigNum;
@@ -455,7 +466,9 @@ fn rsa_verifies(
     let key = openssl::pkey::PKey::from_rsa(key)?;
     let mut verifier = openssl::sign::Verifier::new(digest, &key)?;
     verifier.set_rsa_padding(openssl::rsa::Padding::PKCS1)?;
-    verifier.update(message)?;
+    for part in message {
+        verifier.update(part)?;
+    }
     verifier.verify(signature)
 }
 

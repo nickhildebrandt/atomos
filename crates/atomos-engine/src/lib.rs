@@ -45,6 +45,7 @@ pub mod programs;
 pub mod progress;
 pub mod proof;
 pub mod recorded;
+pub mod release;
 pub mod rescue;
 pub mod resolve;
 pub mod run;
