@@ -6,6 +6,17 @@ brief named the direction, Q-533 logs it) · **Measured by:**
 [the prober](../boot/testd.md#the-worlds-clock), [the long
 run](../planning/the-long-run.md)
 
+> **Amended 2026-12-23** (disturbancecost, roadmap M3.197): **the scan of
+> every port sends SYNs of its own on either clock**, not only on the
+> virtual one (item 6). The mechanism item 6 found on the virtual clock --
+> a probe by connecting holds one of nmap's 1,014 sockets until it is
+> answered or given up, so the scan runs at those sockets over a probe's
+> wait -- holds wherever answers come slowly, and the `delay` disturbance
+> (M3.175) makes them so on the real clock: a desk's scan took 124 to 140 s
+> under the delay against 13 s on a clear link (measurement 0199, its
+> amendment). The waits of item 6 stay the virtual clock's alone; one
+> port asked alone (`port-open`) is still asked by connecting, one socket.
+
 ## Context
 
 The long run boots the router on QEMU's virtual clock (`-icount
@@ -89,7 +100,8 @@ machine's hypervisor at every moment it is needed.**
    up, and nmap watches at most 1,014 (`FD_SETSIZE` less ten), so that at a
    second each the scan ran at a thousand ports a second; a SYN nmap sends
    and hears itself holds none, and the scan keeps its rate. The real
-   clock's scan is as measurement 0060 tuned it.
+   clock's scan is as measurement 0060 tuned it, by SYNs since 2026-12-23
+   (the amendment above).
 
 On the real clock nothing of this runs. The prober's QEMU is given no port,
 and the port's absence is what the daemon reads: it keeps no clock and

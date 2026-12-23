@@ -897,8 +897,6 @@ pub(super) fn asked_by_both(
     {
         Vec::new()
     } else {
-        let mut held = report::held(&image_said, "TESTD ");
-        held.extend(report::held(&prober_said, "TESTD probed "));
         disturbing::disturbed(
             output,
             display,
@@ -911,7 +909,7 @@ pub(super) fn asked_by_both(
                 links,
                 claims: &carried.claims,
             },
-            &held,
+            &disturbing::Held::of(&image_said, &prober_said),
             disturbing,
         )?
     };

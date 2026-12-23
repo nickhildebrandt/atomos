@@ -14,12 +14,24 @@ use super::building::{every_machine_keyed, every_program, signing_keys};
 
 /// `atomos test` on an image, as an operator runs it: with the init and the
 /// daemon a release puts beside the program, and a cache of its own, where
-/// the prober is built. What it printed, and whether it passed.
+/// the prober is built. What it printed, and whether it passed. A degraded
+/// link's rounds left out: they are the project test's to prove
+/// (`atomos_test_boots_a_project_s_machines_beside_each_other`), and what is
+/// asked here is the run around the machine.
 pub(crate) fn atomos_test(image: &Path, at: &Path) -> (String, bool) {
     atomos_test_told(
         image,
         at,
-        &["--leave-out", "breaking", "--leave-out", "disk"],
+        &[
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            "disk",
+            "--leave-out",
+            "delay",
+            "--leave-out",
+            "loss",
+        ],
         &[],
     )
 }
