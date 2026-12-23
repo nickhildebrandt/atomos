@@ -27,6 +27,7 @@ pub mod boot_count;
 pub mod long_names;
 pub mod medium;
 pub mod shared;
+pub mod trial;
 
 /// The variable systemd-stub sets, as efivarfs names it: the GUID of the
 /// partition the UKI was loaded from, under systemd's vendor GUID.
