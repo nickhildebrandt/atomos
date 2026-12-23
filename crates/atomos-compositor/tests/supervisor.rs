@@ -10,10 +10,11 @@ use std::ffi::OsString;
 use std::io::Read as _;
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
+use atomos_compositor::session::SessionLocations;
 use atomos_compositor::shell::backoff::{FIRST_DELAY_US, RESTARTS};
 use atomos_compositor::shell::supervisor::{
     PASSED, PROGRAM, SHELL_SOCKET, SHELL_SOCKET_NUMBER, Started, Supervisor, WAYLAND_SOCKET,
@@ -46,15 +47,30 @@ fn read(stream: &mut UnixStream) -> String {
     text
 }
 
-/// The compositor's environment as the tests give it: two variables a
-/// component is handed and one it is not.
+/// The compositor's environment as the tests give it, as PAM leaves it in
+/// a session's unit: a variable a component is handed, one it is not, and
+/// the session's runtime directory and bus, which are the
+/// [`SessionLocations`]' to say.
 fn environment() -> Vec<(OsString, OsString)> {
     vec![
         ("HOME".into(), "/home/ada".into()),
         ("XDG_RUNTIME_DIR".into(), "/run/user/1000".into()),
         ("JOURNAL_STREAM".into(), "8:1234".into()),
+        (
+            "DBUS_SESSION_BUS_ADDRESS".into(),
+            "unix:path=/run/user/1000/bus".into(),
+        ),
         ("SECRET".into(), "never passed".into()),
     ]
+}
+
+/// Where the compositor's unit told it the session is: its runtime
+/// directory, and the person's bus bound into it.
+fn located() -> SessionLocations {
+    SessionLocations {
+        runtime_directory: PathBuf::from("/run/atomos-desktop"),
+        bus: Some("unix:path=/run/atomos-desktop/bus".to_owned()),
+    }
 }
 
 /// The supervisor reaped until `done` holds of it, or the test fails:
@@ -115,7 +131,7 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
         "shell",
         &format!("{{ echo \"$1\"; env | sort; }} >&${SHELL_SOCKET}\nprintf w >&${WAYLAND_SOCKET}"),
     );
-    let mut supervisor = Supervisor::new(&shell, &ROLES, environment());
+    let mut supervisor = Supervisor::new(&shell, &ROLES, environment(), &located());
     let mut started: Vec<Started> = Vec::new();
     supervisor.start(0, &mut |component| started.push(component));
     let processes: Vec<Rc<OwnedFd>> = started
@@ -141,12 +157,13 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
         .map(|line| line.split_once('=').map_or(line, |(name, _)| name))
         .filter(|name| !["PWD", "SHLVL", "_"].contains(name))
         .collect();
-    // The shell's own (PWD, SHLVL, _) aside: what was passed, and the two
-    // sockets.
+    // The shell's own (PWD, SHLVL, _) aside: what was passed, the session's
+    // locations, and the two sockets.
     assert_eq!(
         variables,
         [
             "ATOMOS_SHELL_SOCKET",
+            "DBUS_SESSION_BUS_ADDRESS",
             "HOME",
             "JOURNAL_STREAM",
             "WAYLAND_SOCKET",
@@ -157,6 +174,16 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
     // The journal's stream its standard error is, the compositor's: a
     // component says its entries to journald as the compositor does.
     assert!(told.contains("JOURNAL_STREAM=8:1234\n"));
+    // The runtime directory and the bus the compositor's unit told it, not
+    // those its own environment names.
+    assert!(
+        told.contains("\nXDG_RUNTIME_DIR=/run/atomos-desktop\n"),
+        "{told}"
+    );
+    assert!(
+        told.contains("\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus\n"),
+        "{told}"
+    );
     assert!(told.contains(&format!("{SHELL_SOCKET}={SHELL_SOCKET_NUMBER}\n")));
     assert!(told.contains(&format!("{WAYLAND_SOCKET}={WAYLAND_SOCKET_NUMBER}\n")));
     // Its shell socket held open while it writes: a component is started
@@ -180,8 +207,43 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
     assert_eq!(supervisor.deadline(), Some(1_000 + FIRST_DELAY_US));
     supervisor.stop();
     assert_eq!(supervisor.deadline(), None);
-    assert!(PASSED.contains(&"DBUS_SESSION_BUS_ADDRESS") && !PASSED.contains(&"SECRET"));
+    assert!(PASSED.contains(&"HOME") && !PASSED.contains(&"SECRET"));
     assert_eq!(PROGRAM, "/usr/lib/atomos/atomos-shell");
+}
+
+#[test]
+fn a_component_of_a_session_without_a_bus_is_told_its_runtime_directory_alone() {
+    // A compositor its unit named no bus -- a kiosk's, a headless run --
+    // tells its components none, whatever its own environment says.
+    let directory = tempfile::tempdir().expect("a directory");
+    let shell = program(
+        directory.path(),
+        "shell",
+        &format!("env | sort >&${SHELL_SOCKET}"),
+    );
+    let locations = SessionLocations {
+        bus: None,
+        ..located()
+    };
+    let mut supervisor = Supervisor::new(&shell, &ROLES[..1], environment(), &locations);
+    let mut started: Vec<Started> = Vec::new();
+    supervisor.start(0, &mut |component| started.push(component));
+    assert_eq!(
+        supervisor.take_said(),
+        [(Priority::Info, "started the shell's panel".to_owned())]
+    );
+    let panel = started.pop().expect("the panel");
+    let [mut told, _wayland] = panel.sockets;
+    let told = read(&mut told);
+    let session: Vec<&str> = told
+        .lines()
+        .filter(|line| line.starts_with("XDG_") || line.starts_with("DBUS_"))
+        .collect();
+    assert_eq!(session, ["XDG_RUNTIME_DIR=/run/atomos-desktop"], "{told}");
+    reaped_until(&mut supervisor, 1_000, &[panel.process], |said| {
+        said.len() == 1
+    });
+    supervisor.stop();
 }
 
 /// The ID of the process `pidfd` names, as its descriptor's information
@@ -230,7 +292,7 @@ fn a_component_holds_the_standard_streams_and_its_two_sockets_and_nothing_else()
     // holds the loader's files (/etc/ld.so.cache, the C library) at the
     // lowest free number for a moment after its name is in /proc.
     let shell = program(directory.path(), "shell", "exec /bin/sh -c 'kill -STOP $$'");
-    let mut supervisor = Supervisor::new(&shell, &ROLES[..1], environment());
+    let mut supervisor = Supervisor::new(&shell, &ROLES[..1], environment(), &located());
     let mut started: Vec<Started> = Vec::new();
     supervisor.start(0, &mut |component| started.push(component));
     let component = started.pop().expect("the panel");
@@ -272,7 +334,7 @@ fn a_component_holds_the_standard_streams_and_its_two_sockets_and_nothing_else()
 fn an_ending_component_comes_back_with_backoff_and_is_given_up_at_its_sixth_end() {
     let directory = tempfile::tempdir().expect("a directory");
     let shell = program(directory.path(), "shell", "exit 3");
-    let mut supervisor = Supervisor::new(&shell, &ROLES[..1], environment());
+    let mut supervisor = Supervisor::new(&shell, &ROLES[..1], environment(), &located());
     let mut starts = 0;
     let mut now = 0;
     // Each start's pidfd, which the test waits on for its end.
@@ -317,7 +379,7 @@ fn an_ending_component_comes_back_with_backoff_and_is_given_up_at_its_sixth_end(
 fn a_program_that_cannot_be_started_is_tried_again_with_backoff_then_given_up() {
     let directory = tempfile::tempdir().expect("a directory");
     let missing = directory.path().join("missing");
-    let mut supervisor = Supervisor::new(&missing, &ROLES[..1], environment());
+    let mut supervisor = Supervisor::new(&missing, &ROLES[..1], environment(), &located());
     let mut inserted = 0;
     supervisor.start(0, &mut |_| inserted += 1);
     let said = supervisor.take_said();
@@ -353,7 +415,7 @@ fn a_program_that_cannot_be_started_is_tried_again_with_backoff_then_given_up() 
 fn a_running_component_ends_with_the_compositor() {
     let directory = tempfile::tempdir().expect("a directory");
     let shell = program(directory.path(), "shell", "exec sleep 600");
-    let mut supervisor = Supervisor::new(&shell, &ROLES, environment());
+    let mut supervisor = Supervisor::new(&shell, &ROLES, environment(), &located());
     let mut near = Vec::new();
     supervisor.start(0, &mut |component| near.extend(component.sockets));
     supervisor.reap(1);

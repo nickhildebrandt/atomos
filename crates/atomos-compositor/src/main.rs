@@ -26,7 +26,10 @@
 //! again before it ends. Its standard input, where
 //! it is a virtual terminal, is the session's console, on which a switch of
 //! the virtual terminal is made (`console`). It serves Wayland on the first
-//! free `wayland-N` under `$XDG_RUNTIME_DIR`, a kiosk on `wayland-0`, and
+//! free `wayland-N` in its runtime directory, a kiosk on `wayland-0` -- the
+//! directory systemd makes for its unit and names in `$RUNTIME_DIRECTORY`
+//! (`RuntimeDirectory=`), never the session's `XDG_RUNTIME_DIR`, which PAM
+//! sets last of all to a directory its confinement hides -- and
 //! names it in its line `<6>serving wayland-N on ...` -- a kiosk's
 //! `<6>serving the kiosk on ..., at PATH` -- said once it is ready, when it
 //! also tells systemd it is (`READY=1`, where `NOTIFY_SOCKET` names
@@ -39,14 +42,17 @@
 //! built to abort. SIGUSR1 switches the check of every frame drawn by its
 //! damage against it drawn whole on, and off again
 //! (`atomos_compositor::compose`). It serves its privileged interfaces on
-//! the session's bus, `DBUS_SESSION_BUS_ADDRESS`, where there is one
-//! (`interfaces`). It says its entries through atomos-journal (`journal`,
-//! decision 0256): by journald's native protocol where its standard error
-//! is journald's stream, as `sd-daemon(3)` text elsewhere; Mesa may write
-//! its own lines on that standard error before it.
+//! the session's bus `--bus ADDRESS` names, where it names one
+//! (`interfaces`), which comes after the screen. The shell's components are
+//! told the same runtime directory and bus (`shell::supervisor`). It says
+//! its entries through atomos-journal (`journal`, decision 0256): by
+//! journald's native protocol where its standard error is journald's
+//! stream, as `sd-daemon(3)` text elsewhere; Mesa may write its own lines on
+//! that standard error before it.
 
 #![forbid(unsafe_code)]
 
+use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -64,7 +70,7 @@ use atomos_compositor::journal::say;
 use atomos_compositor::kiosk::{self, KIOSK_SOCKET, Kiosk};
 use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::logind::{self, Logind};
-use atomos_compositor::session::{self, Seat, Session};
+use atomos_compositor::session::{self, Seat, Session, SessionLocations};
 use atomos_compositor::time::now_us;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
@@ -86,16 +92,16 @@ enum Profile {
     Kiosk(Kiosk),
 }
 
-/// What the compositor was asked for: by its command line the screen, and
-/// what the compositor is on it; by its environment the session's bus,
-/// where it names one.
+/// What the compositor was asked for: by its command line the screen, the
+/// session's bus where it names one, and what the compositor is on the
+/// screen; by systemd the runtime directory of its unit.
 #[derive(Debug, PartialEq, Eq)]
 struct Asked {
     screen: Screen,
     profile: Profile,
-    /// `DBUS_SESSION_BUS_ADDRESS`, the bus the privileged interfaces are
-    /// served on.
-    bus: Option<String>,
+    /// Where it binds its socket and where the session's bus is, as its
+    /// unit told it.
+    locations: SessionLocations,
 }
 
 /// Why the compositor did not start or stopped.
@@ -103,13 +109,32 @@ struct Asked {
 enum Error {
     /// An argument it does not know.
     #[error(
-        "unknown argument {0:?}; known: --headless, --device PATH, --administrator-key CHORD, \
-         --blank-after SECONDS, --shell PATH, --kiosk"
+        "unknown argument {0:?}; known: --headless, --device PATH, --bus ADDRESS, \
+         --administrator-key CHORD, --blank-after SECONDS, --shell PATH, --kiosk"
     )]
     Unknown(String),
     /// `--device` without the path after it.
     #[error("--device needs the path of a DRM device")]
     NoDevicePath,
+    /// `--bus` without the address after it.
+    #[error("--bus needs the session bus's address, a D-Bus address such as unix:path=...")]
+    NoBusAddress,
+    /// No runtime directory named.
+    #[error(
+        "no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of the \
+         unit's RuntimeDirectory=, is unset"
+    )]
+    NoRuntimeDirectory,
+    /// A runtime directory that is no absolute path.
+    #[error("RUNTIME_DIRECTORY needs an absolute path, not {0:?}")]
+    RelativeRuntimeDirectory(PathBuf),
+    /// Several runtime directories, which systemd joins with `:` where a
+    /// unit names more than one: the compositor binds in one alone.
+    #[error(
+        "RUNTIME_DIRECTORY names more than one directory, {0:?}, as systemd joins a unit's \
+         RuntimeDirectory= entries with ':': the compositor's unit names one"
+    )]
+    JoinedRuntimeDirectories(PathBuf),
     /// `--shell` without the path after it.
     #[error("--shell needs the path of the shell's program")]
     NoShellPath,
@@ -159,7 +184,7 @@ enum Error {
     Console(#[source] std::io::Error),
     /// No socket could be bound.
     #[error("no Wayland socket could be bound")]
-    Socket(#[source] wayland_server::BindError),
+    Socket(#[source] atomos_wayland::socket::Unbound),
     /// A kiosk's socket could not be opened to its group.
     #[error("the kiosk's socket could not be opened to its group")]
     SocketMode(#[source] std::io::Error),
@@ -202,7 +227,7 @@ fn run() -> Result<(), Error> {
     say(ISOLATION.0, ISOLATION.1);
     let asked = asked(
         std::env::args().skip(1),
-        std::env::var("DBUS_SESSION_BUS_ADDRESS").ok(),
+        std::env::var_os("RUNTIME_DIRECTORY"),
     )?;
     // Before the screen, whose driver starts threads of its own.
     let signals = session::signals()?;
@@ -210,7 +235,7 @@ fn run() -> Result<(), Error> {
         signals,
         keyboard: machine_keyboard()?,
         profile: asked.profile,
-        bus: asked.bus,
+        locations: asked.locations,
         firmware: None,
     };
     match asked.screen {
@@ -257,8 +282,9 @@ struct Serving {
     keyboard: Keyboard,
     /// What the compositor is.
     profile: Profile,
-    /// The session's bus, where the environment named one.
-    bus: Option<String>,
+    /// Its runtime directory, and the session's bus where the command line
+    /// named one.
+    locations: SessionLocations,
     /// The directory of the firmware's BGRT, for a screen the firmware or
     /// another session handed over: a DRM device's (decision 0269).
     firmware: Option<PathBuf>,
@@ -281,7 +307,7 @@ fn serve<S: session::Screen + 'static>(
         signals,
         keyboard,
         profile,
-        bus,
+        locations,
         firmware,
     } = serving;
     let shown: Vec<String> = screen
@@ -311,16 +337,16 @@ fn serve<S: session::Screen + 'static>(
     // first, as its unit names it.
     let (socket, serving) = match &profile {
         Profile::Desktop { .. } => {
-            let socket = ListeningSocketSource::bind_free().map_err(Error::Socket)?;
+            let socket = ListeningSocketSource::bind_free(&locations.runtime_directory)
+                .map_err(Error::Socket)?;
             let serving = format!("serving {} on {}", socket.name(), shown.join("; "));
             (socket, serving)
         }
         Profile::Kiosk(kiosk) => {
             session.set_kiosk(*kiosk, now_us()?);
-            let socket = ListeningSocketSource::bind(KIOSK_SOCKET).map_err(Error::Socket)?;
-            // Bound: the runtime directory is set.
-            let path = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default())
-                .join(KIOSK_SOCKET);
+            let socket = ListeningSocketSource::bind(&locations.runtime_directory, KIOSK_SOCKET)
+                .map_err(Error::Socket)?;
+            let path = locations.runtime_directory.join(KIOSK_SOCKET);
             // The program runs as an account of its own, in the
             // compositor's group: the socket is the group's to connect to,
             // which connect(2) asks write permission on it for. Everything
@@ -338,7 +364,7 @@ fn serve<S: session::Screen + 'static>(
     // The loop first: from here SIGTERM, SIGINT and SIGHUP are its own, and
     // stop the compositor cleanly, socket removed, however soon they come.
     let (mut event_loop, listening) = session::event_loop(&mut session, socket, signals)?;
-    serve_interfaces(&event_loop.handle(), bus.clone())?;
+    serve_interfaces(&event_loop.handle(), locations.bus.clone())?;
     say(Priority::Info, &session.machine().said());
     // Said at once: what starts the compositor waits for this line, or for
     // systemd to be told.
@@ -359,7 +385,7 @@ fn serve<S: session::Screen + 'static>(
         shell: Some(program),
     } = profile
     {
-        session.start_shell(&program, now_us()?);
+        session.start_shell(&program, &locations, now_us()?);
     }
     session::serve(
         &mut session,
@@ -372,7 +398,7 @@ fn serve<S: session::Screen + 'static>(
         &mut session,
         &mut event_loop,
         listening,
-        bus.as_deref(),
+        locations.bus.as_deref(),
         say,
     )?;
     Ok(())
@@ -389,7 +415,7 @@ fn serve_interfaces<S: session::Screen + 'static>(
     let Some(address) = address else {
         say(
             Priority::Notice,
-            "no session bus (DBUS_SESSION_BUS_ADDRESS): the privileged interfaces are not served",
+            "no session bus (--bus): the privileged interfaces are not served",
         );
         return Ok(());
     };
@@ -405,10 +431,14 @@ const KIOSK_SOCKET_MODE: u32 = 0o660;
 const KIOSK_OPTIONS: [&str; 2] = ["--administrator-key", "--blank-after"];
 
 /// What the compositor was asked: by the command line's `arguments`, the
-/// screen first, where they name one; then a kiosk's options, each once,
-/// where they name them; then the shell or the kiosk, where they name one;
-/// by its environment, the session's `bus`, where it names one.
-fn asked(arguments: impl Iterator<Item = String>, bus: Option<String>) -> Result<Asked, Error> {
+/// screen first, where they name one; then the session's bus, where they
+/// name one; then a kiosk's options, each once, where they name them; then
+/// the shell or the kiosk, where they name one; by systemd, the unit's
+/// `runtime` directory (`$RUNTIME_DIRECTORY`), which it needs.
+fn asked(
+    arguments: impl Iterator<Item = String>,
+    runtime: Option<OsString>,
+) -> Result<Asked, Error> {
     let mut arguments = arguments.peekable();
     let screen = if arguments
         .next_if(|argument| argument == "--headless")
@@ -422,6 +452,11 @@ fn asked(arguments: impl Iterator<Item = String>, bus: Option<String>) -> Result
         Screen::Device(PathBuf::from(arguments.next().ok_or(Error::NoDevicePath)?))
     } else {
         Screen::Device(PathBuf::from("/dev/dri/card0"))
+    };
+    let bus = if arguments.next_if(|argument| argument == "--bus").is_some() {
+        Some(arguments.next().ok_or(Error::NoBusAddress)?)
+    } else {
+        None
     };
     let mut kiosk = Kiosk::default();
     let mut options = Vec::new();
@@ -457,13 +492,29 @@ fn asked(arguments: impl Iterator<Item = String>, bus: Option<String>) -> Result
     if let (Profile::Desktop { .. }, Some(option)) = (&profile, options.first()) {
         return Err(Error::NotKiosk(option));
     }
-    match arguments.next() {
-        None => Ok(Asked {
-            screen,
-            profile,
+    if let Some(extra) = arguments.next() {
+        return Err(unread(&extra));
+    }
+    Ok(Asked {
+        screen,
+        profile,
+        locations: SessionLocations {
+            runtime_directory: runtime_directory(runtime)?,
             bus,
-        }),
-        Some(extra) => Err(unread(&extra)),
+        },
+    })
+}
+
+/// The runtime directory systemd named, `runtime`: an absolute path, or
+/// none.
+fn runtime_directory(runtime: Option<OsString>) -> Result<PathBuf, Error> {
+    let runtime = PathBuf::from(runtime.ok_or(Error::NoRuntimeDirectory)?);
+    if runtime.as_os_str().as_encoded_bytes().contains(&b':') {
+        Err(Error::JoinedRuntimeDirectories(runtime))
+    } else if runtime.is_absolute() {
+        Ok(runtime)
+    } else {
+        Err(Error::RelativeRuntimeDirectory(runtime))
     }
 }
 
@@ -473,6 +524,7 @@ fn unread(argument: &str) -> Error {
     let known = [
         "--headless",
         "--device",
+        "--bus",
         "--administrator-key",
         "--blank-after",
         "--shell",
@@ -490,15 +542,27 @@ mod tests {
     use std::path::PathBuf;
 
     use atomos_compositor::kiosk::Kiosk;
+    use atomos_compositor::session::SessionLocations;
     use atomos_kiosk_options::Chord;
 
     use super::{Asked, Error, Profile, Screen, asked};
 
+    /// The runtime directory the tests' systemd names.
+    const RUNTIME: &str = "/run/atomos-desktop";
+
     fn read(arguments: &[&str]) -> Result<Asked, Error> {
         asked(
             arguments.iter().map(|argument| (*argument).to_owned()),
-            None,
+            Some(RUNTIME.into()),
         )
+    }
+
+    /// The locations of a session in [`RUNTIME`], with `bus`.
+    fn located(bus: Option<&str>) -> SessionLocations {
+        SessionLocations {
+            runtime_directory: PathBuf::from(RUNTIME),
+            bus: bus.map(str::to_owned),
+        }
     }
 
     fn refused(arguments: &[&str]) -> String {
@@ -514,7 +578,7 @@ mod tests {
             profile: Profile::Desktop {
                 shell: shell.map(PathBuf::from),
             },
-            bus: None,
+            locations: located(None),
         }
     }
 
@@ -529,40 +593,109 @@ mod tests {
     }
 
     #[test]
-    fn the_session_s_bus_is_the_environment_s_beside_whatever_the_command_line_asks() {
-        let bus = String::from("unix:path=/run/atomos-desktop/bus");
+    fn the_session_s_bus_follows_the_screen_beside_whatever_the_command_line_asks() {
+        let bus = "unix:path=/run/atomos-desktop/bus";
         for (arguments, screen, profile) in [
             (
-                &[][..],
+                &["--bus", bus][..],
                 Screen::Device(PathBuf::from("/dev/dri/card0")),
                 Profile::Desktop { shell: None },
             ),
             (
-                &["--headless", "--shell", "/usr/lib/atomos/atomos-shell"][..],
+                &[
+                    "--headless",
+                    "--bus",
+                    bus,
+                    "--shell",
+                    "/usr/lib/atomos/atomos-shell",
+                ][..],
                 Screen::Headless,
                 Profile::Desktop {
                     shell: Some(PathBuf::from("/usr/lib/atomos/atomos-shell")),
                 },
             ),
             (
-                &["--headless", "--kiosk"][..],
+                &["--headless", "--bus", bus, "--kiosk"][..],
                 Screen::Headless,
                 Profile::Kiosk(Kiosk::default()),
             ),
         ] {
             assert_eq!(
-                asked(
-                    arguments.iter().map(|argument| (*argument).to_owned()),
-                    Some(bus.clone())
-                )
-                .ok(),
+                read(arguments).ok(),
                 Some(Asked {
                     screen,
                     profile,
-                    bus: Some(bus.clone())
-                })
+                    locations: located(Some(bus)),
+                }),
+                "{arguments:?}"
             );
         }
+        for (arguments, said) in [
+            (
+                &["--bus"][..],
+                "--bus needs the session bus's address, a D-Bus address such as unix:path=...",
+            ),
+            (
+                &["--bus", bus, "--headless"][..],
+                "unexpected argument \"--headless\"",
+            ),
+            (
+                &["--headless", "--bus", bus, "--bus", bus][..],
+                "unexpected argument \"--bus\"",
+            ),
+        ] {
+            assert_eq!(refused(arguments), said, "{arguments:?}");
+        }
+    }
+
+    #[test]
+    fn the_runtime_directory_is_the_one_systemd_names_for_the_unit() {
+        // Systemd's for the unit, whatever else the command line asks.
+        for runtime in ["/run/atomos-desktop", "/run/atomos-kiosk"] {
+            assert_eq!(
+                asked(
+                    ["--headless".to_owned(), "--kiosk".to_owned()].into_iter(),
+                    Some(runtime.into())
+                )
+                .ok()
+                .map(|asked| asked.locations.runtime_directory),
+                Some(PathBuf::from(runtime))
+            );
+        }
+        // Read after the command line, whose errors come first.
+        for (runtime, said) in [
+            (
+                None,
+                "no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of \
+                 the unit's RuntimeDirectory=, is unset",
+            ),
+            (
+                Some("run/atomos-desktop"),
+                "RUNTIME_DIRECTORY needs an absolute path, not \"run/atomos-desktop\"",
+            ),
+            // Two RuntimeDirectory= entries, as systemd joins them.
+            (
+                Some("/run/atomos-desktop:/run/atomos-shader-cache"),
+                "RUNTIME_DIRECTORY names more than one directory, \
+                 \"/run/atomos-desktop:/run/atomos-shader-cache\", as systemd joins a unit's \
+                 RuntimeDirectory= entries with ':': the compositor's unit names one",
+            ),
+        ] {
+            let error = asked(
+                ["--headless".to_owned()].into_iter(),
+                runtime.map(Into::into),
+            )
+            .err()
+            .map(|error| error.to_string());
+            assert_eq!(error.as_deref(), Some(said), "{runtime:?}");
+        }
+        assert_eq!(
+            asked(["--device".to_owned()].into_iter(), None)
+                .err()
+                .map(|error| error.to_string())
+                .as_deref(),
+            Some("--device needs the path of a DRM device")
+        );
     }
 
     #[test]
@@ -609,7 +742,7 @@ mod tests {
             (&["--headless", "word"][..], "unexpected argument \"word\""),
             (
                 &["--window"][..],
-                "unknown argument \"--window\"; known: --headless, --device PATH, \
+                "unknown argument \"--window\"; known: --headless, --device PATH, --bus ADDRESS, \
                  --administrator-key CHORD, --blank-after SECONDS, --shell PATH, --kiosk",
             ),
         ] {
@@ -635,7 +768,7 @@ mod tests {
                     administrator_key: Chord::read("Ctrl+Alt+F12").ok(),
                     blank_after_us: Some(600_000_000),
                 }),
-                bus: None,
+                locations: located(None),
             })
         );
         // Without a screen named, and without the kiosk's options.
@@ -644,7 +777,7 @@ mod tests {
             Some(Asked {
                 screen: Screen::Device(PathBuf::from("/dev/dri/card0")),
                 profile: Profile::Kiosk(Kiosk::default()),
-                bus: None,
+                locations: located(None),
             })
         );
     }

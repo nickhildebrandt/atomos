@@ -341,6 +341,15 @@ pub(crate) fn nothing_but_the_program(kiosk: &OneProgram, now: &Running) {
             && !words.contains("foot"),
         "{words}"
     );
+    // Told its runtime directory by systemd, the unit's own: of the
+    // session's variables PAM set, none it could not reach is left.
+    let told = kiosk.as_root(&format!(
+        "tr '\\0' '\\n' < /proc/{}/environ | grep -E '^{}=' | sort",
+        now.compositor,
+        super::SESSION_VARIABLES
+    ));
+    println!("the kiosk's compositor's session variables:\n{told}");
+    assert_eq!(told, "RUNTIME_DIRECTORY=/run/atomos-kiosk", "{told}");
     // Named by the kernel's 15 characters of a process's name.
     let shell = kiosk.as_root(&format!(
         "{PROCESSES_NAMED}; named atomos-shell; named atomos-notifica"
