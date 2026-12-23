@@ -288,7 +288,7 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "docs/modules/README.md",
-        "| [ssh](ssh.md#summary) | the shell |\n",
+        "| [ssh](ssh.md#summary) | the shell |\n\nThe units' baseline: [systemd-unit](systemd-unit.md).\n",
     ),
     // The brain's entry, every page above linked from it (C-DOCS-1).
     (
@@ -298,15 +298,16 @@ const CONFORMANT: &[(&str, &str)] = &[
          [the modules](modules/README.md), [the warnings](warnings/README.md), \
          [a warning](warnings/a.md), [the API standard](api/standard.md), \
          [the database's design](database/design.md), [its access](database/access.md), \
-         [its review](database/review.md)\n",
+         [its review](database/review.md), [the test kinds](test-kinds.md)\n",
     ),
     (
         "docs/modules/ssh.md",
         "# ssh\n\n## Summary\n\n## Parameters\n\n## Prerequisites\n\n## Declared ports\n\n\
          ## Hardening\n\n## Tests\n\n## Pitfalls\n\n## Example\n\n## See also\n",
     ),
-    // The lists and the table the lint rules hold the tree to, the module's
-    // golden cases, and a crate a secret passes through.
+    // The lists and the table the lint rules hold the tree to, and the
+    // module's golden cases; the crate a secret passes through is the deps
+    // fixture's member, its manifest the one the workspace's lock holds.
     (
         "ci/core-paths.tsv",
         "# The core.\n# kind: data\n# columns:\tpath\twhy\ncrates/atomos-modules/src/ssh.rs\tthe module\n",
@@ -314,10 +315,6 @@ const CONFORMANT: &[(&str, &str)] = &[
     (
         "ci/oracles.tsv",
         "# The oracle groups.\n# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n",
-    ),
-    (
-        "crates/atomos-secret/Cargo.toml",
-        "[package]\nname = \"atomos-secret\"\n",
     ),
     (
         "crates/atomos-modules/tests/golden.rs",
@@ -328,9 +325,12 @@ const CONFORMANT: &[(&str, &str)] = &[
         "docs/test-kinds.md",
         concat!(
             "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
+            "| atomos-alpha | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-cli | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-engine | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-epoch | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
@@ -387,9 +387,15 @@ impl Fixture {
                 "docs/README.md",
                 "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
                  [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
-                 [the modules](modules/README.md)\n",
+                 [the modules](modules/README.md), [the test kinds](test-kinds.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
+            // The table of test kinds, which the deps fixture adds its
+            // crates' rows to (\u{a7}7 test kinds).
+            (
+                "docs/test-kinds.md",
+                "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
+            ),
         ] {
             fixture.write(path, text);
         }
@@ -769,7 +775,7 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     assert!(all.contains("the pipeline failed at lint/rules"), "{all}");
     // Nothing under a rule's places: no pass, though the others read the
     // files left.
-    fixture.git(&["rm", "-q", "--cached", "-r", "crates"]);
+    fixture.git(&["rm", "-q", "--cached", "-r", "crates", "fuzz"]);
     let said = fixture.xtask(&["ci", "lint"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
