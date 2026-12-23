@@ -98,7 +98,7 @@ fn what_validate_prints_of_the_workloads_is_the_golden_copy() {
         assert!(!printed.contains(later), "{later}:\n{printed}");
     }
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/workloads/shown.txt");
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(&golden, &printed).expect("written");
         return;
     }

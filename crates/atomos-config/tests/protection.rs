@@ -350,7 +350,7 @@ fn the_manual_s_page_is_the_matrix_the_claims_make() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../manual/src/reference/protection-matrix.md");
     let generated = page(&by_name());
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(&path, &generated).expect("the manual's page written");
         return;
     }

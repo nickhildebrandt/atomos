@@ -4,12 +4,12 @@
 //! commits, every language's catalogue, the list of messages new in the
 //! port that no catalogue need translate, and `LINGUAS`.
 
-use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use atomos_gettext::{Catalogue, Entry, Message};
+use atomos_testkit::golden::Mode;
 
 use super::template::Template;
 use super::{Error, named, unreadable, unwritten};
@@ -23,35 +23,6 @@ const UNTRANSLATED: &str = "untranslated.tsv";
 
 /// The list of the languages that ship.
 const LINGUAS: &str = "LINGUAS";
-
-/// What reading a `po/` directory does with the files the sources make.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
-    /// It reads them, to be held to the sources.
-    Compare,
-    /// It writes them from the sources, as `ATOMOS_BLESS=1` asks: the
-    /// template, every catalogue merged with it in the canonical form,
-    /// and `LINGUAS`.
-    Bless,
-}
-
-impl Mode {
-    /// The mode the environment's `ATOMOS_BLESS` asks for.
-    #[must_use]
-    pub fn from_environment() -> Self {
-        Self::asked(std::env::var_os("ATOMOS_BLESS").as_deref())
-    }
-
-    /// The mode `ATOMOS_BLESS` asks for where it is `bless`: [`Mode::Bless`]
-    /// where it is `1`, else [`Mode::Compare`].
-    fn asked(bless: Option<&OsStr>) -> Self {
-        if bless.is_some_and(|value| value == "1") {
-            Self::Bless
-        } else {
-            Self::Compare
-        }
-    }
-}
 
 /// A language's catalogue, as the file holds it.
 #[derive(Debug)]
@@ -1166,13 +1137,6 @@ mod tests {
         );
         let absent = refused(&directory.path().join("absent"));
         assert!(matches!(absent, Error::Unreadable { .. }), "{absent:?}");
-    }
-
-    #[test]
-    fn bless_is_asked_by_one_alone() {
-        assert_eq!(Mode::asked(Some(OsStr::new("1"))), Mode::Bless);
-        assert_eq!(Mode::asked(Some(OsStr::new("0"))), Mode::Compare);
-        assert_eq!(Mode::asked(None), Mode::Compare);
     }
 
     #[test]

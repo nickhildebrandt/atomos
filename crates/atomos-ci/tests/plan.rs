@@ -28,7 +28,7 @@ fn golden(name: &str, said: &str) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden/plan")
         .join(name);
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(&path, said).expect("the golden file written");
     }
     let kept = std::fs::read_to_string(&path).unwrap_or_default();
@@ -89,7 +89,7 @@ fn the_page_shows_the_stages_as_the_driver_lists_them() {
     let listed = plan::listed();
     let written =
         with_list(&page, &listed).expect("docs/ci.md has a text block under \"The stages\"");
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(PAGE, &written).expect("docs/ci.md written");
     }
     assert!(

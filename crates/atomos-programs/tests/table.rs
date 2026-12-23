@@ -353,7 +353,7 @@ fn the_table_is_what_the_workspace_s_manifests_declare() {
     let programs = derived(&root).unwrap_or_else(|why| panic!("{why}"));
     for (file, text) in [(TABLE, written(&programs)), (LINES, lines(&programs))] {
         let at = root.join(file);
-        if std::env::var_os("ATOMOS_BLESS").is_some() {
+        if atomos_testkit::golden::Mode::asked().blesses() {
             std::fs::write(&at, &text)
                 .unwrap_or_else(|error| panic!("{}: {}", at.display(), atomos_error::said(&error)));
         }

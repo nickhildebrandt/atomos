@@ -85,7 +85,7 @@ fn the_fuzzer_s_seeds_are_written_by_the_writer() {
         ("uscan-answer.bin", answer.bytes().expect("written")),
         ("uscan-compressed.bin", compressed),
     ];
-    let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
+    let blessing = atomos_testkit::golden::Mode::asked().blesses();
     for (file, bytes) in &seeds {
         let path = directory.join(file);
         if blessing {
