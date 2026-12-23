@@ -203,7 +203,7 @@ byte now writes five at the most.
 - The broker (Q-629 b): a sender's bus name is taken as the app's identity
   until the broker verifies it, and refuses confined apps the names under
   `de.ts13.atomos`, `de.ts13.atomos.Shell` among them.
-- The desktop machine: D-Bus activation of the daemon
+- A machine with a desktop session: D-Bus activation of the daemon
   (`org.freedesktop.Notifications.service`) and its place in the bundle.
 - The shell's banner and list (R21.2's second point), Settings' per-app
   switches and the lock screen's count.

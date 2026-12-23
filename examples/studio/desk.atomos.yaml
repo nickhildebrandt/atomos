@@ -13,4 +13,4 @@ hardware: [intel_graphics, audio]
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
-sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

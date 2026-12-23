@@ -641,10 +641,12 @@ its steps. Mutation testing tests the tests.
   time is said before it runs.
 - Endurance is the long run Q-266 already asks, widened by the owner on
   2026-12-20: at least 36 hours of machine time on the virtual clock for
-  every image kind, nightly in the release tier (M0.78). This adds no run
+  every image of the example library (M0.46), so that every module runs
+  the long run, nightly in the release tier (M0.78). This adds no run
   of its own; M0.138 judges the long run's resource samples by their
   slope. It boots on a build VM, as Q-516 has every machine booted
-  there, not on the router's VM, which the brief named.
+  there, not on the router's VM, which the brief named. **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): 
+  "every image kind" became every image of the example library.
 - A survivor of critical code is the next task with a red run's priority;
   mutation still runs in no stage.
 
