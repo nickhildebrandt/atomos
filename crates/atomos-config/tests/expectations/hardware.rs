@@ -158,3 +158,63 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
             .any(|expectation| expectation.id == "hardware:wifi/country")
     );
 }
+
+#[test]
+fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() {
+    // Decision 0243, point 9: what drives the radio alone calls the
+    // supplicant on the system bus -- never a member of `netdev`, as
+    // Debian's policy has it. Asked as such a process, of nobody's: the bus's
+    // refusal, as `busctl` says it of any bus, is the answer asked for.
+    let told = claims_on(
+        "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
+        "hardware: [audio, wifi]\n",
+    );
+    let claim = told
+        .iter()
+        .find(|expectation| expectation.id == "hardware:wifi/supplicant_callers")
+        .expect("the callers' claim");
+    assert_eq!(claim.level, atomos_config::expectations::Level::Three);
+    assert_eq!(
+        (claim.origin.field.as_str(), claim.origin.line),
+        ("hardware", Some(1))
+    );
+    assert_eq!(
+        claim.check,
+        Check::CommandRefused {
+            argv: [
+                "setpriv",
+                "--reuid=65534",
+                "--regid=65534",
+                "--groups=netdev",
+                "busctl",
+                "--system",
+                "--timeout=5",
+                "call",
+                "fi.w1.wpa_supplicant1",
+                "/fi/w1/wpa_supplicant1",
+                "org.freedesktop.DBus.Properties",
+                "Get",
+                "ss",
+                "fi.w1.wpa_supplicant1",
+                "Interfaces",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "Call failed: Access denied".to_owned(),
+        }
+    );
+    // Broken by Debian's grant to the group written back beside atomos's
+    // policy and the bus told to read it, and mended by its removal.
+    assert_eq!(
+        claim.breaker,
+        atomos_config::expectations::Breaker::Commands {
+            breaks: "printf '%s\\n' '<busconfig><policy group=\"netdev\"><allow \
+                     send_destination=\"fi.w1.wpa_supplicant1\"/></policy></busconfig>' > \
+                     /etc/dbus-1/system.d/zz-atomos-broken.conf && systemctl reload dbus.service"
+                .to_owned(),
+            mends: "rm /etc/dbus-1/system.d/zz-atomos-broken.conf && systemctl reload \
+                    dbus.service"
+                .to_owned(),
+        }
+    );
+}

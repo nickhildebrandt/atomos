@@ -336,13 +336,30 @@ const DPKG_BLOCKED_MODULES: &str = "\
 # on its command line.
 ";
 
+/// What follows the blocked modules: the bus policies of packages whose
+/// names atomos's own policy covers whole.
+const DPKG_REPLACED_BUS_POLICIES: &str = "\
+# A package's policy for a name on the system bus that atomos's own policy
+# covers whole is not unpacked: the bus merges every policy file into one
+# set of rules and applies a group's or a user's after the default
+# context's, so a package's grant would override atomos's denial.
+# wpasupplicant's lets the group netdev call the supplicant; atomos's lets
+# what drives the radio alone call it (decision 0243, point 9).
+";
+
 /// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
-/// each blocked kernel module.
+/// each blocked kernel module, and one for each package's bus policy that
+/// atomos's own replaces.
 fn dpkg_settings() -> String {
     let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
     for name in blocklist::names() {
         let _ = writeln!(settings, "path-exclude {MODULE_TREE}/*/{name}.ko*");
     }
+    let _ = write!(
+        settings,
+        "\n{DPKG_REPLACED_BUS_POLICIES}path-exclude {}\n",
+        crate::drivers::DEBIAN_S_SUPPLICANT_POLICY
+    );
     settings
 }
 
