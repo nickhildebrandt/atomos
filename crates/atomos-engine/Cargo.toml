@@ -60,6 +60,12 @@ atomos-image = { workspace = true }
 # XDP program the ingress module compiles (decision 0086), and where that
 # program's object lies, which the record names as laid (roadmap M4.102).
 atomos-ingress = { workspace = true }
+# The hash dm-verity holds the system to and the names the kernel's crypto
+# API asks its implementations by, which the initramfs carries for PID 1
+# (roadmap M15.87); and, in the tests, where atomos-init finds what a build
+# carries for a boot on trial (decision 0067), held equal to where the build
+# writes it. The build knows what runs on the target, never the other way.
+atomos-init = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
 # The keys a build makes or is handed -- SSH's, WireGuard's, Secure Boot's
@@ -109,10 +115,6 @@ atomos-config = { workspace = true, features = ["recommended"] }
 # The bill of materials held to CycloneDX's own JSON Schema, as published and
 # pinned by its hashes (decisions 0046 and 0119): no network, no TLS.
 atomos-cyclonedx = { workspace = true }
-# Where atomos-init finds what a build carries for a boot on trial
-# (decision 0067), held equal to where the build writes it -- the same
-# direction as the keyring's below.
-atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
 # The places the keyring answers at and reads from, held equal to the ones a
 # build writes into the image's units. §5 permits the edge in this direction
