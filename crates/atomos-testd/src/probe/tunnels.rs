@@ -301,7 +301,7 @@ mod tests {
             "external\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\t-\n",
         )
         .expect("networks");
-        let tunnels = crate::probe::world::world("tunnel\tvpn\t10.99.0.1/24\t51820\t-\n")
+        let tunnels = crate::probe::world::world("tunnel\tvpn\t10.99.0.1/24\t51820\t-\t-\n")
             .expect("the world")
             .tunnels;
         let handed = "vpn\tsensor-hall\t10.99.0.2\tcHJpdmF0ZQ==\tc2VydmVy\t51820\t10.99.0.0/24, \
@@ -319,7 +319,7 @@ mod tests {
         assert_eq!(stood[0].port, 51820);
         let why = devices("vpn\tsensor-hall\n", &networks, &tunnels).expect_err("refused");
         assert!(
-            crate::probe::world::world("tunnel\tvpn\tnowhere\t51820\t-\n")
+            crate::probe::world::world("tunnel\tvpn\tnowhere\t51820\t-\t-\n")
                 .expect_err("refused")
                 .contains("no address with a prefix")
         );

@@ -84,6 +84,9 @@ atomos-programs = { workspace = true }
 # and the PCR policy's private halves -- in the one box, wiped and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
+# A tunnel's profile with the test's own device let in, as the writer of
+# every profile writes a peer's group (Q-251).
+atomos-settings = { workspace = true }
 # The build sandbox's namespaces, mounts, capabilities and root, and a
 # file's extended attributes (decision 0125).
 atomos-syscall = { workspace = true }

@@ -478,6 +478,7 @@ dependencies = [
  "atomos-oci",
  "atomos-programs",
  "atomos-secret",
+ "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-template",
