@@ -1093,6 +1093,13 @@ impl X509VerifyResult {
         X509VerifyResult(code)
     }
 
+    /// OpenSSL's code of the result (`X509_V_OK`, `X509_V_ERR_*`), for a
+    /// caller that tells one failure from another.
+    #[must_use]
+    pub fn as_raw(self) -> c_int {
+        self.0
+    }
+
     /// The result's sentence in OpenSSL's words
     /// (`X509_verify_cert_error_string`).
     #[must_use]
@@ -1735,6 +1742,7 @@ mod tests {
         let (valid, result, depth, current) = verified(&root, &leaf, LEAF_END + 1, |_| {});
         assert!(!valid);
         assert_eq!(result, X509VerifyResult::from_raw(EXPIRED));
+        assert_eq!(result.as_raw(), EXPIRED);
         assert_eq!(result.to_string(), "certificate has expired");
         assert_eq!(depth, 0);
         assert_eq!(

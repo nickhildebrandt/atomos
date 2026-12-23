@@ -102,4 +102,6 @@ crates/atomos-openssl/src/raw/error.rs:ERR	OpenSSL's err.h functions it calls: E
 crates/atomos-openssl/src/raw/bio.rs:buf	OpenSSL's bio.h function BIO_new_mem_buf (decision 0261)
 crates/atomos-openssl/src/raw/x509/mod.rs:ERR	OpenSSL's err.h library code ERR_LIB_PEM (decision 0261)
 crates/atomos-openssl/src/raw/x509/mod.rs:idx	OpenSSL's ssl.h function SSL_get_ex_data_X509_STORE_CTX_idx (decision 0261)
+crates/atomos-openssl/src/raw/ssl/callbacks.rs:ERR	OpenSSL's tls1.h constants SSL_TLSEXT_ERR_OK and SSL_TLSEXT_ERR_ALERT_FATAL, what a server's ALPN choice answers OpenSSL (decision 0261)
+crates/atomos-openssl/src/raw/ssl/mod.rs:ERR	OpenSSL's tls1.h constant SSL_TLSEXT_ERR_ALERT_FATAL, the refusal a server's ALPN choice answers (decision 0261)
 crates/atomos-cryptography/src/tls/audit.rs:err	std's Result::err, passed as a function

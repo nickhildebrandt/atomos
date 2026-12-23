@@ -327,7 +327,7 @@ mod tests {
         (
             "EVP_CIPHER_fetch",
             Offered::Standard,
-            "AES-256-GCM-SIV, by the crate's own name alone",
+            "AES-256-GCM-SIV, and AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915), each by the crate's own name alone",
         ),
         (
             "EVP_KDF_fetch",

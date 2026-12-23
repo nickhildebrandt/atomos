@@ -234,6 +234,18 @@ pub type SSL_verify_cb = ::std::option::Option<
         x509_ctx: *mut X509_STORE_CTX,
     ) -> ::std::os::raw::c_int,
 >;
+/// OpenSSL's `SSL_CTX_alpn_select_cb_func`, declared in `<openssl/ssl.h>`.
+pub type SSL_CTX_alpn_select_cb_func = ::std::option::Option<
+    // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+    unsafe extern "C" fn(
+        ssl: *mut SSL,
+        out: *mut *const ::std::os::raw::c_uchar,
+        outlen: *mut ::std::os::raw::c_uchar,
+        in_: *const ::std::os::raw::c_uchar,
+        inlen: ::std::os::raw::c_uint,
+        arg: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int,
+>;
 /// OpenSSL's `OTHERNAME`, declared in `<openssl/x509v3.h>`.
 pub type OTHERNAME = otherName_st;
 /// OpenSSL's `EDIPARTYNAME`, declared in `<openssl/x509v3.h>`.
@@ -596,6 +608,8 @@ pub struct stack_st_GENERAL_NAME {
 }
 /// OpenSSL's `CRYPTO_EX_INDEX_SSL`, defined in `<openssl/crypto.h>`.
 pub const CRYPTO_EX_INDEX_SSL: i32 = 0;
+/// OpenSSL's `CRYPTO_EX_INDEX_SSL_CTX`, defined in `<openssl/crypto.h>`.
+pub const CRYPTO_EX_INDEX_SSL_CTX: i32 = 1;
 /// OpenSSL's `OPENSSL_INIT_NO_ATEXIT`, defined in `<openssl/crypto.h>`.
 pub const OPENSSL_INIT_NO_ATEXIT: i32 = 524288;
 /// OpenSSL's `BIO_TYPE_NONE`, defined in `<openssl/bio.h>`.
@@ -734,6 +748,10 @@ pub const SSL_MODE_RELEASE_BUFFERS: i32 = 16;
 pub const SSL_SESS_CACHE_OFF: i32 = 0;
 /// OpenSSL's `TLSEXT_NAMETYPE_host_name`, defined in `<openssl/tls1.h>`.
 pub const TLSEXT_NAMETYPE_host_name: i32 = 0;
+/// OpenSSL's `SSL_TLSEXT_ERR_OK`, defined in `<openssl/tls1.h>`.
+pub const SSL_TLSEXT_ERR_OK: i32 = 0;
+/// OpenSSL's `SSL_TLSEXT_ERR_ALERT_FATAL`, defined in `<openssl/tls1.h>`.
+pub const SSL_TLSEXT_ERR_ALERT_FATAL: i32 = 2;
 /// OpenSSL's `SSL_VERIFY_NONE`, defined in `<openssl/ssl.h>`.
 pub const SSL_VERIFY_NONE: i32 = 0;
 /// OpenSSL's `SSL_VERIFY_PEER`, defined in `<openssl/ssl.h>`.
@@ -2252,6 +2270,35 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_CTX_set_options`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_options(ctx: *mut SSL_CTX, op: u64) -> u64;
+    /// OpenSSL's `SSL_CTX_set_alpn_protos`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CTX_set_alpn_protos(
+        ctx: *mut SSL_CTX,
+        protos: *const ::std::os::raw::c_uchar,
+        protos_len: ::std::os::raw::c_uint,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_CTX_set_alpn_select_cb`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CTX_set_alpn_select_cb(
+        ctx: *mut SSL_CTX,
+        cb: SSL_CTX_alpn_select_cb_func,
+        arg: *mut ::std::os::raw::c_void,
+    );
+    /// OpenSSL's `SSL_get0_alpn_selected`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_get0_alpn_selected(
+        ssl: *const SSL,
+        data: *mut *const ::std::os::raw::c_uchar,
+        len: *mut ::std::os::raw::c_uint,
+    );
+    /// OpenSSL's `SSL_export_keying_material`, declared in `<openssl/tls1.h>`.
+    pub fn SSL_export_keying_material(
+        s: *mut SSL,
+        out: *mut ::std::os::raw::c_uchar,
+        olen: usize,
+        label: *const ::std::os::raw::c_char,
+        llen: usize,
+        context: *const ::std::os::raw::c_uchar,
+        contextlen: usize,
+        use_context: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_CTX_set_cipher_list`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_cipher_list(
         arg1: *mut SSL_CTX,
@@ -2367,6 +2414,17 @@ unsafe extern "C" {
     /// OpenSSL's `SSL_get_ex_data`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get_ex_data(
         ssl: *const SSL,
+        idx: ::std::os::raw::c_int,
+    ) -> *mut ::std::os::raw::c_void;
+    /// OpenSSL's `SSL_CTX_set_ex_data`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CTX_set_ex_data(
+        ssl: *mut SSL_CTX,
+        idx: ::std::os::raw::c_int,
+        data: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_CTX_get_ex_data`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CTX_get_ex_data(
+        ssl: *const SSL_CTX,
         idx: ::std::os::raw::c_int,
     ) -> *mut ::std::os::raw::c_void;
     /// OpenSSL's `SSL_get_ex_data_X509_STORE_CTX_idx`, declared in `<openssl/ssl.h>`.
