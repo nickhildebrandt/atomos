@@ -36,6 +36,10 @@
 //! - **R6.5** of the desktop's rulebook, the gtk-rs macros an allow-list:
 //!   only those `ci/gtk-macros.tsv` names are written, each by its path
 //!   ([`gtk`](self)).
+//! - **§5d.32**, the YAML differential reads every YAML file: each one
+//!   outside `fuzz/`, which its script freezes, lies beneath a place of
+//!   atomos-yaml's corpus test, the one list of them
+//!   ([`yaml_corpus`](self));
 //! - **§5d.48**, no secret printed: outside the tests, no type that derives
 //!   `Debug` has a field named as a secret that holds it as plain text or
 //!   bytes ([`secrets`](self));
@@ -107,6 +111,7 @@ pub mod secret_scan;
 mod secrets;
 pub mod syntax;
 mod unsafety;
+mod yaml_corpus;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -290,8 +295,9 @@ pub struct Rule {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
-    /// program, no secret printed, the desktop's one motion, no
-    /// conflict's marker and an index's id naming one row.
+    /// program, every YAML file beneath a place of the YAML differential,
+    /// no secret printed, the desktop's one motion, no conflict's marker
+    /// and an index's id naming one row.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -309,6 +315,7 @@ pub const RULES: &[Rule] = &[
     order::DERIVES,
     order::IMPORTS,
     programs::RULE,
+    yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
     markers::RULE,
@@ -414,6 +421,7 @@ mod tests {
                 "\u{a7}5d rule 24",
                 "\u{a7}5d rule 25",
                 "\u{a7}15.15",
+                "\u{a7}5d.32",
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
                 "\u{a7}9",
