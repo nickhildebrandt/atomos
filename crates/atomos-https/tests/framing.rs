@@ -37,6 +37,36 @@ fn a_response_ends_after_its_length_or_its_last_chunk() {
     assert_eq!(framed(false, &[empty]), (Ok(()), empty.to_vec(), true));
 }
 
+// Requirement: RFC 9112 9.8 -- at an incomplete close a response is
+// complete where it brought as much as its Content-Length said, or its
+// terminal chunk; short of either it is not. Technique: boundary values,
+// each response cut one byte before and at its boundary.
+#[test]
+fn a_response_is_complete_at_a_close_from_its_length_or_its_terminal_chunk_on() {
+    let complete = |head_request: bool, bytes: &[u8]| {
+        let mut framing = Framing::new(head_request);
+        framing.take(bytes, &mut Vec::new()).expect("framed");
+        framing.complete_by_its_framing()
+    };
+    assert!(complete(false, LENGTH), "at its Content-Length");
+    assert!(
+        !complete(false, &LENGTH[..LENGTH.len() - 1]),
+        "one byte short"
+    );
+    let terminal = CHUNKED.len() - b"Expires: never\r\n\r\n".len();
+    assert!(
+        complete(false, &CHUNKED[..terminal]),
+        "at its terminal chunk"
+    );
+    assert!(complete(false, CHUNKED), "with its trailer");
+    assert!(
+        !complete(false, &CHUNKED[..terminal - 1]),
+        "one byte short of its terminal chunk's line"
+    );
+    assert!(complete(true, &LENGTH[..LENGTH.len() - 5]), "a HEAD's head");
+    assert!(!complete(false, b"HTTP/1.1 200 OK\r\n"), "a head cut");
+}
+
 // Requirement: RFC 9112 6.3 rules 1 and 2 -- no body after HEAD, 1xx, 204
 // and 304, whatever the head says; a 1xx is followed by the final head.
 // Technique: partition of the bodiless cases.

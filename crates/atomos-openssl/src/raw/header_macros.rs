@@ -307,6 +307,10 @@ pub(crate) unsafe fn EVP_PKEY_bits(pkey: *const EVP_PKEY) -> c_int {
 pub(crate) const SSL_OP_TLSEXT_PADDING: u64 = 1 << 4;
 /// ssl.h: `SSL_OP_SAFARI_ECDHE_ECDSA_BUG`, `SSL_OP_BIT(6)`.
 pub(crate) const SSL_OP_SAFARI_ECDHE_ECDSA_BUG: u64 = 1 << 6;
+/// ssl.h: `SSL_OP_IGNORE_UNEXPECTED_EOF`, `SSL_OP_BIT(7)`: a stream that
+/// ends without the peer's `close_notify` read as closed. Never set by
+/// atomos; cleared from every context (decision 0261, amended 2026-12-23).
+pub(crate) const SSL_OP_IGNORE_UNEXPECTED_EOF: u64 = 1 << 7;
 /// ssl.h: `SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS`, `SSL_OP_BIT(11)`.
 pub(crate) const SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS: u64 = 1 << 11;
 /// ssl.h: `SSL_OP_NO_TICKET`, `SSL_OP_BIT(14)`.
@@ -490,7 +494,7 @@ mod tests {
 
     use super::{
         ERR_GET_LIB, ERR_GET_REASON, ERR_LIB_SYS, ERR_SYSTEM_FLAG, SSL_OP_ALL,
-        SSL_OP_NO_COMPRESSION, SSL_OP_NO_TICKET,
+        SSL_OP_IGNORE_UNEXPECTED_EOF, SSL_OP_NO_COMPRESSION, SSL_OP_NO_TICKET,
     };
 
     #[test]
@@ -512,6 +516,7 @@ mod tests {
     fn the_options_are_the_header_s_bits() {
         assert_eq!(SSL_OP_ALL, 0x8000_0850);
         assert_eq!(SSL_OP_NO_TICKET, 0x4000);
+        assert_eq!(SSL_OP_IGNORE_UNEXPECTED_EOF, 0x80);
         assert_eq!(SSL_OP_NO_COMPRESSION, 0x2_0000);
     }
 }
