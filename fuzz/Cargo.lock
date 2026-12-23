@@ -465,6 +465,7 @@ dependencies = [
 name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
  "atomos-publicsuffix",

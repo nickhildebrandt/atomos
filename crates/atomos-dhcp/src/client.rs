@@ -41,6 +41,7 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use atomos_cryptography::random::Seeded;
 use atomos_publicsuffix::SuffixList;
 
 use crate::acd::{self, Authority};
@@ -922,7 +923,11 @@ impl Client {
     /// the project's own network; on a foreign one in the transaction's
     /// order, the options asked for in another of it (RFC 7844, sections 3.1
     /// and 3.6) -- one order for a transaction, as a retransmission that
-    /// differed from its first would tell a randomising client apart.
+    /// differed from its first would tell a randomising client apart. A
+    /// code's place on a foreign network is the first draw of the stream
+    /// seeded by the transaction's key and the code: every bit of either
+    /// moves about half of the draw's, so no two keys give the same order
+    /// but by chance.
     fn send(&self, mut message: Message, to: Destination, out: &mut Vec<Output>) {
         let options = &mut message.options;
         let codes: Vec<u8> = options.codes().collect();
@@ -931,7 +936,7 @@ impl Client {
             if own {
                 u64::from(code)
             } else {
-                mixed(key ^ u64::from(code))
+                Seeded::new(key ^ u64::from(code)).draw()
             }
         };
         let mut order: Vec<usize> = (0..codes.len()).collect();
@@ -969,15 +974,4 @@ fn backoff(sent: u32, random: &mut dyn Randomness) -> Duration {
         .saturating_mul(1 << sent.min(5))
         .min(LONGEST_RETRANSMISSION)
         + acd::between(Duration::ZERO, RETRANSMISSION_SPREAD, random)
-}
-
-/// `value` mixed so that every bit of it moves about half of the result's:
-/// `SplitMix64`'s finaliser (Steele, Lea and Flood, 2014), which orders a
-/// transaction's options by a key drawn at random -- no two keys alike in
-/// the order they give but by chance.
-fn mixed(value: u64) -> u64 {
-    let mut value = value.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    value ^ (value >> 31)
 }

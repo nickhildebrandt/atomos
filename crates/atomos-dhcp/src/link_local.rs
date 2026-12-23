@@ -23,6 +23,8 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_cryptography::random::Seeded;
+
 use crate::Randomness;
 use crate::acd::{self, Authority, Detector};
 use crate::arp::Packet;
@@ -73,7 +75,7 @@ pub enum Output {
 #[derive(Debug, Clone)]
 pub struct LinkLocal {
     hardware: HardwareAddress,
-    generator: Generator,
+    candidates: Seeded,
     detector: Detector,
     address: Ipv4Addr,
     /// Conflicts in a row.
@@ -89,11 +91,11 @@ impl LinkLocal {
     /// chosen.
     #[must_use]
     pub fn new(hardware: HardwareAddress) -> Self {
-        let mut generator = Generator::seeded(hardware);
-        let address = generator.candidate();
+        let mut candidates = candidates(hardware);
+        let address = candidate(&mut candidates);
         Self {
             hardware,
-            generator,
+            candidates,
             detector: Detector::new(address, hardware, Authority::Learnt),
             address,
             conflicts: 0,
@@ -173,7 +175,7 @@ impl LinkLocal {
         }
         if self.detector.has_ended() {
             self.conflicts += 1;
-            self.address = self.generator.candidate();
+            self.address = candidate(&mut self.candidates);
             self.detector = Detector::new(self.address, self.hardware, Authority::Learnt);
             if self.conflicts >= MOST_CONFLICTS {
                 let until = now + RATE_LIMIT_INTERVAL;
@@ -193,30 +195,22 @@ impl LinkLocal {
     }
 }
 
-/// The generator of candidate addresses: `SplitMix64`, seeded from the
-/// card's address -- a choice that need be unpredictable to nobody, only
-/// spread over the range and the same for the same card (RFC 3927, section
-/// 2.1).
-#[derive(Debug, Clone)]
-struct Generator(u64);
+/// The stream candidate addresses are drawn from, seeded by the card's
+/// address -- a choice that need be unpredictable to nobody, only spread
+/// over the range and the same for the same card (RFC 3927, section 2.1).
+fn candidates(hardware: HardwareAddress) -> Seeded {
+    let mut seed = [0u8; 8];
+    seed[2..].copy_from_slice(&hardware.0);
+    Seeded::new(u64::from_be_bytes(seed))
+}
 
-impl Generator {
-    /// Seeded from `hardware`.
-    fn seeded(hardware: HardwareAddress) -> Self {
-        let mut seed = [0u8; 8];
-        seed[2..].copy_from_slice(&hardware.0);
-        Self(u64::from_be_bytes(seed))
-    }
-
-    /// The next candidate.
-    fn candidate(&mut self) -> Ipv4Addr {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
-        // Below the range's count, which fits.
-        let offset = u32::try_from(z % COUNT).unwrap_or(0);
-        Ipv4Addr::from(FIRST + offset)
-    }
+/// The next candidate drawn from `candidates`, any address of the range
+/// as likely as another.
+fn candidate(candidates: &mut Seeded) -> Ipv4Addr {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a draw below the range's count, which fits 16 bits"
+    )]
+    let offset = candidates.up_to(COUNT - 1) as u32;
+    Ipv4Addr::from(FIRST + offset)
 }

@@ -9,6 +9,11 @@ rust-version.workspace = true
 description = "DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains"
 
 [dependencies]
+# The workspace's one seeded stream, which link-local's candidates and a
+# foreign network's order of options are drawn from (CONTRIBUTING.md §5d
+# rule 28); and in the tests, the oracle's packet socket read with its
+# timeout through `Uninterrupted`, which a signal never ends (§5d rule 38).
+atomos-cryptography = { workspace = true }
 # DNS's names and the one reader of a compressed one, which option 119's
 # search list is (decision 0271).
 atomos-dns = { workspace = true }
@@ -21,9 +26,6 @@ atomos-publicsuffix = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The oracle's packet socket read with its timeout through `Uninterrupted`,
-# which a signal never ends (§5d rule 38).
-atomos-cryptography = { workspace = true }
 # The oracle's sockets, through the kernel's interface as atomos calls it
 # (decision 0125): a datagram socket bound to the client's card
 # (`SO_BINDTODEVICE`), and a packet socket that hears what Kea answers
