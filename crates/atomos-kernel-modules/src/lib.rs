@@ -28,7 +28,6 @@
 //!   `modprobe` loads a module in, and the modules a set of roots carries.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod aliases;
 pub mod builtin;

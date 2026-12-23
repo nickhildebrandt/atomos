@@ -70,7 +70,7 @@ pub trait Store {
     /// # Errors
     ///
     /// The store's, where it cannot read.
-    fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>>;
+    fn read(&self, key: &str) -> Result<Option<Vec<u8>>, io::Error>;
 
     /// `bytes` written at `key` where nothing is there, durably before it
     /// returns.
@@ -78,7 +78,7 @@ pub trait Store {
     /// # Errors
     ///
     /// The store's, where it cannot write.
-    fn create(&self, key: &str, bytes: &[u8]) -> io::Result<Created>;
+    fn create(&self, key: &str, bytes: &[u8]) -> Result<Created, io::Error>;
 
     /// `key` taken away, durably; nothing where it is not there. A key
     /// beyond the head, or one pruned below the log's minimum, alone.
@@ -86,7 +86,7 @@ pub trait Store {
     /// # Errors
     ///
     /// The store's, where it cannot remove.
-    fn remove(&self, key: &str) -> io::Result<()>;
+    fn remove(&self, key: &str) -> Result<(), io::Error>;
 
     /// The names directly below the key `prefix`, in order; none where
     /// nothing is.
@@ -94,14 +94,14 @@ pub trait Store {
     /// # Errors
     ///
     /// The store's, where it cannot list.
-    fn list(&self, prefix: &str) -> io::Result<Vec<String>>;
+    fn list(&self, prefix: &str) -> Result<Vec<String>, io::Error>;
 
     /// The head, none where none was ever swapped in.
     ///
     /// # Errors
     ///
     /// The store's, where it cannot read.
-    fn head(&self) -> io::Result<Option<Vec<u8>>>;
+    fn head(&self) -> Result<Option<Vec<u8>>, io::Error>;
 
     /// The head moved from `expected` -- none for a log with no head yet --
     /// to `head`, durably, where it is still `expected`.
@@ -109,7 +109,7 @@ pub trait Store {
     /// # Errors
     ///
     /// The store's, where it cannot read or write.
-    fn swap(&self, expected: Option<&[u8]>, head: &[u8]) -> io::Result<Swapped>;
+    fn swap(&self, expected: Option<&[u8]>, head: &[u8]) -> Result<Swapped, io::Error>;
 }
 
 /// The head's name in a directory, as tlog-tiles serves it.
@@ -142,7 +142,7 @@ impl Directory {
     /// # Errors
     ///
     /// Where the directory or its lock cannot be made or taken.
-    pub fn open(root: &Path) -> io::Result<Self> {
+    pub fn open(root: &Path) -> Result<Self, io::Error> {
         fs::create_dir_all(root)?;
         let lock = OpenOptions::new()
             .create(true)
@@ -171,7 +171,7 @@ impl Directory {
     /// # Errors
     ///
     /// Where `root` is no directory that can be read.
-    pub fn read_only(root: &Path) -> io::Result<Self> {
+    pub fn read_only(root: &Path) -> Result<Self, io::Error> {
         fs::read_dir(root)?;
         Ok(Self {
             root: root.to_owned(),
@@ -182,7 +182,7 @@ impl Directory {
     }
 
     /// Whether the store is open to write; refused where it is open to read.
-    fn writable(&self) -> io::Result<()> {
+    fn writable(&self) -> Result<(), io::Error> {
         if self.lock.is_some() {
             Ok(())
         } else {
@@ -194,7 +194,7 @@ impl Directory {
     }
 
     /// The path of `key`, which is relative and names no `.` or `..`.
-    fn path(&self, key: &str) -> io::Result<PathBuf> {
+    fn path(&self, key: &str) -> Result<PathBuf, io::Error> {
         let relative = Path::new(key);
         let plain = !key.is_empty()
             && !key.starts_with('.')
@@ -212,7 +212,7 @@ impl Directory {
     }
 
     /// `bytes` in a staging file of its own, synced.
-    fn staged(&self, bytes: &[u8]) -> io::Result<PathBuf> {
+    fn staged(&self, bytes: &[u8]) -> Result<PathBuf, io::Error> {
         let number = self.staged.fetch_add(1, Ordering::Relaxed);
         let path = self.root.join(STAGING).join(number.to_string());
         let mut file = OpenOptions::new()
@@ -228,7 +228,7 @@ impl Directory {
     /// and each one's name durable in the one above it: synced there once
     /// while the store is open -- the directory made now, or one a writer
     /// cut off made and may not have synced.
-    fn made(&self, path: &Path) -> io::Result<()> {
+    fn made(&self, path: &Path) -> Result<(), io::Error> {
         let mut durable = self.durable.lock().unwrap_or_else(PoisonError::into_inner);
         let directories: Vec<&Path> = path
             .ancestors()
@@ -252,12 +252,12 @@ impl Directory {
 
 /// `directory` synced, so that what was linked, renamed or removed in it
 /// stays.
-fn synced(directory: &Path) -> io::Result<()> {
+fn synced(directory: &Path) -> Result<(), io::Error> {
     File::open(directory)?.sync_all()
 }
 
 impl Store for Directory {
-    fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
+    fn read(&self, key: &str) -> Result<Option<Vec<u8>>, io::Error> {
         match fs::read(self.path(key)?) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
@@ -265,7 +265,7 @@ impl Store for Directory {
         }
     }
 
-    fn create(&self, key: &str, bytes: &[u8]) -> io::Result<Created> {
+    fn create(&self, key: &str, bytes: &[u8]) -> Result<Created, io::Error> {
         self.writable()?;
         let path = self.path(key)?;
         self.made(&path)?;
@@ -291,7 +291,7 @@ impl Store for Directory {
         }
     }
 
-    fn remove(&self, key: &str) -> io::Result<()> {
+    fn remove(&self, key: &str) -> Result<(), io::Error> {
         self.writable()?;
         let path = self.path(key)?;
         let removed = if path.is_dir() {
@@ -310,7 +310,7 @@ impl Store for Directory {
         }
     }
 
-    fn list(&self, prefix: &str) -> io::Result<Vec<String>> {
+    fn list(&self, prefix: &str) -> Result<Vec<String>, io::Error> {
         let entries = match fs::read_dir(self.path(prefix)?) {
             Ok(entries) => entries,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -330,11 +330,11 @@ impl Store for Directory {
         Ok(names)
     }
 
-    fn head(&self) -> io::Result<Option<Vec<u8>>> {
+    fn head(&self) -> Result<Option<Vec<u8>>, io::Error> {
         self.read(HEAD)
     }
 
-    fn swap(&self, expected: Option<&[u8]>, head: &[u8]) -> io::Result<Swapped> {
+    fn swap(&self, expected: Option<&[u8]>, head: &[u8]) -> Result<Swapped, io::Error> {
         self.writable()?;
         let found = self.head()?;
         if found.as_deref() != expected {

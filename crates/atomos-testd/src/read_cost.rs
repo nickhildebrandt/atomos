@@ -400,9 +400,9 @@ const REOPENINGS: u32 = 3;
 /// opened after it writes. A failed write wrote nothing, so the text goes
 /// on where it stopped, in one piece on the line.
 fn written<W: std::io::Write>(
-    mut open: impl FnMut() -> std::io::Result<W>,
+    mut open: impl FnMut() -> Result<W, std::io::Error>,
     text: &[u8],
-) -> std::io::Result<()> {
+) -> Result<(), std::io::Error> {
     let mut at = 0;
     let mut reopened = 0;
     let mut file = open()?;

@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	be73df488e718a00
+inputs	cfadd3d3901c7720
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -88,8 +88,10 @@ workspace	atomos-init 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
+workspace	atomos-kernel-modules 0.1.0	-
 workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
+workspace	atomos-ledger 0.1.0	-
 workspace	atomos-location 0.1.0	-
 workspace	atomos-login 0.1.0	-
 workspace	atomos-login-client 0.1.0	-
@@ -131,6 +133,7 @@ workspace	atomos-provider-simulator 0.1.0	-
 workspace	atomos-pulseaudio 0.1.0	-
 workspace	atomos-qemu 0.1.0	-
 workspace	atomos-qr 0.1.0	-
+workspace	atomos-realtime 0.1.0	-
 workspace	atomos-reflect 0.1.0	-
 workspace	atomos-removal 0.1.0	-
 workspace	atomos-replication 0.1.0	-
@@ -165,6 +168,7 @@ workspace	atomos-text-editor-model 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-tui 0.1.0	-
 workspace	atomos-update 0.1.0	-
+workspace	atomos-usb 0.1.0	-
 workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
@@ -527,8 +531,10 @@ workspace-tests	atomos-init 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
+workspace-tests	atomos-kernel-modules 0.1.0	-
 workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
+workspace-tests	atomos-ledger 0.1.0	-
 workspace-tests	atomos-location 0.1.0	-
 workspace-tests	atomos-login 0.1.0	-
 workspace-tests	atomos-login-client 0.1.0	-
@@ -570,6 +576,7 @@ workspace-tests	atomos-provider-simulator 0.1.0	-
 workspace-tests	atomos-pulseaudio 0.1.0	-
 workspace-tests	atomos-qemu 0.1.0	-
 workspace-tests	atomos-qr 0.1.0	-
+workspace-tests	atomos-realtime 0.1.0	-
 workspace-tests	atomos-reflect 0.1.0	-
 workspace-tests	atomos-removal 0.1.0	-
 workspace-tests	atomos-replication 0.1.0	-
@@ -604,6 +611,7 @@ workspace-tests	atomos-text-editor-model 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
+workspace-tests	atomos-usb 0.1.0	-
 workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
@@ -905,6 +913,7 @@ atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
 atomos-cli	atomos-crc 0.1.0	-
 atomos-cli	atomos-cryptography 0.1.0	-
+atomos-cli	atomos-dbus 0.1.0	-
 atomos-cli	atomos-debian 0.1.0	-
 atomos-cli	atomos-dns 0.1.0	-
 atomos-cli	atomos-engine 0.1.0	-
@@ -921,7 +930,9 @@ atomos-cli	atomos-init 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
 atomos-cli	atomos-jsonpath 0.1.0	-
+atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-kiosk-options 0.1.0	-
+atomos-cli	atomos-ledger 0.1.0	-
 atomos-cli	atomos-matching 0.1.0	-
 atomos-cli	atomos-mdns 0.1.0	-
 atomos-cli	atomos-modulekit 0.1.0	-
@@ -938,6 +949,7 @@ atomos-cli	atomos-pools 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
+atomos-cli	atomos-realtime 0.1.0	-
 atomos-cli	atomos-reflect 0.1.0	-
 atomos-cli	atomos-removal 0.1.0	-
 atomos-cli	atomos-revision 0.1.0	-
@@ -1042,6 +1054,7 @@ atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-config 0.1.0	-
 atomos-manual-build	atomos-crc 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	-
+atomos-manual-build	atomos-dbus 0.1.0	-
 atomos-manual-build	atomos-debian 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
 atomos-manual-build	atomos-engine 0.1.0	-
@@ -1059,7 +1072,9 @@ atomos-manual-build	atomos-init 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-
+atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-
+atomos-manual-build	atomos-ledger 0.1.0	-
 atomos-manual-build	atomos-manual-build 0.1.0	-
 atomos-manual-build	atomos-matching 0.1.0	-
 atomos-manual-build	atomos-mdns 0.1.0	-
@@ -1078,6 +1093,7 @@ atomos-manual-build	atomos-pools 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-
+atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-reflect 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-

@@ -19,7 +19,6 @@
 //! holds no device and leaves no transfer pending (SC-16).
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod attached;
 pub mod descriptor;
