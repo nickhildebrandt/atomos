@@ -9,8 +9,13 @@
 //!
 //! - **Its settings**, `/etc/atomos/telemetry`, written by the program's own
 //!   writer ([`atomos_node::settings::Settings::written`]): the receiver,
-//!   and the directory journald keeps the journal in -- on the pool where
-//!   the machine keeps it there, in memory otherwise. Names only, never a
+//!   the file of the one authority the receiver is taken by (decision
+//!   0122, item 7) -- the project's root, which the `trust` module puts
+//!   there, for a receiver under the project's domain, and the receiver's
+//!   own authority as the project names it, written here
+//!   ([`atomos_config::schema::telemetry::AUTHORITY`]), for one outside it -- and the
+//!   directory journald keeps the journal in -- on the pool where the
+//!   machine keeps it there, in memory otherwise. Names only, never a
 //!   secret.
 //! - **Its unit**, through the unit module and so under the baseline every
 //!   unit carries: an account of its own, in the journal's group to read
@@ -21,20 +26,25 @@
 //!   machine's certificate and key as the credential the keyring gives it
 //!   as it starts (decision 0033) -- read into the unit's own credential
 //!   directory, in memory. It tells systemd it is ready and that it is
-//!   alive, and is started again after it failed or hung.
+//!   alive, and is started again after it failed or hung. Its memory is
+//!   held to what one round holds at its largest
+//!   ([`atomos_node::program::MEMORY`]), which the journal's reader bounds
+//!   whatever the files it reads say.
 //! - **The keyring's table** for it: the unit's credential is the machine's
 //!   own entry of the project's vault (`telemetry_<machine>`), and nothing
 //!   else is given it.
-//! - **Debian's libraries and certificates**: the OpenSSL it speaks TLS
-//!   with, the two decompressors of what journald compressed, and the
-//!   authorities a receiver outside the project is checked against.
+//! - **Debian's libraries**: the OpenSSL it speaks TLS with, and the two
+//!   decompressors of what journald compressed. Not Debian's
+//!   `ca-certificates`: no authority of the machine's store is one the
+//!   shipper takes the receiver by.
 //!
 //! The program itself is not written here: it is one of the programs atomos
 //! ships for the target, beside the keyring, and the build puts it into the
 //! image with the vault it needs.
 
+use atomos_config::project::Trust;
 use atomos_config::schema::journal::GROUP;
-use atomos_config::schema::telemetry::{PROGRAM, UNIT, entry};
+use atomos_config::schema::telemetry::{AUTHORITY, PROGRAM, UNIT, entry};
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
 use atomos_config::state::CURSOR;
@@ -43,11 +53,12 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
+use atomos_node::program::MEMORY;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Directories, Kind, Network, Recovery, Restart, Service, User};
+use crate::systemd::{self, Directories, Kind, Limits, Network, Recovery, Restart, Service, User};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -55,9 +66,8 @@ pub const ID: &str = "telemetry";
 
 /// The libraries the program is linked against (decision 0039): Debian's
 /// OpenSSL, and its Zstandard and XZ, which journald compresses a field
-/// with -- and the certificates a receiver whose authority is not the
-/// project's own is checked against.
-const PACKAGES: [&str; 4] = ["libssl3t64", "libzstd1", "liblzma5", "ca-certificates"];
+/// with.
+const PACKAGES: [&str; 3] = ["libssl3t64", "libzstd1", "liblzma5"];
 
 /// How long the shipper may go without a sign of life before systemd takes
 /// it for hung: it says one at every round and every half of this while it
@@ -82,6 +92,10 @@ const JOURNAL: &str = "journal";
 /// The input naming the vault's entry the keyring gives the unit.
 const ENTRY: &str = "entry";
 
+/// The input holding the authority a receiver outside the project's domain
+/// is certified by, where the project names one.
+const RECEIVER_AUTHORITY: &str = "authority";
+
 /// The program's part of the keyring's table.
 fn table() -> String {
     format!("{CREDENTIAL_TABLES}/telemetry")
@@ -105,6 +119,12 @@ fn unit(journal: &str) -> Service {
             ..Directories::default()
         },
         credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
+        // What one round holds at its largest, which the reader bounds
+        // whatever the journal's files say (`atomos_node::program::MEMORY`).
+        limits: Limits {
+            memory: Some(format!("{}M", MEMORY >> 20)),
+            ..Limits::default()
+        },
         after: vec![
             "systemd-journal-flush.service".to_owned(),
             "network-online.target".to_owned(),
@@ -175,6 +195,12 @@ impl Module for Telemetry {
         .with(TO, to.value.as_str())
         .with(JOURNAL, journal)
         .with(ENTRY, entry(&config.name.value));
+        if let Some(authority) = &telemetry.value.authority {
+            step = step
+                .writes(Place::path(AUTHORITY))
+                .declared("telemetry.authority", at(authority))
+                .with(RECEIVER_AUTHORITY, authority.value.as_str());
+        }
         for place in systemd::written_by(&unit(journal)) {
             step = step.writes(place);
         }
@@ -185,8 +211,8 @@ impl Module for Telemetry {
             apt::installing(
                 Step::new(
                     ID,
-                    "Install the OpenSSL, Zstandard and XZ atomos-node links, and certificates \
-                     HTTPS is checked against, and make its account",
+                    "Install the OpenSSL, Zstandard and XZ atomos-node links, and make its \
+                     account",
                     crate::limits::INSTALLS,
                 ),
                 PACKAGES,
@@ -209,12 +235,32 @@ impl Module for Telemetry {
             })
         };
         let (to, journal, entry) = (input(TO)?, input(JOURNAL)?, input(ENTRY)?);
+        // The one authority the receiver is taken by: its own, where the
+        // project names one for a receiver outside its domain, and the
+        // project's root, which the trust module puts there, where not.
+        let root = match step.inputs.get(RECEIVER_AUTHORITY) {
+            Some(authority) => {
+                systemfile::install_value(
+                    build.image,
+                    &SystemFile {
+                        path: AUTHORITY.to_owned(),
+                        contents: authority.clone(),
+                        because: "the authority atomos-node takes the receiver by, outside the \
+                                  project's domain (telemetry.authority)"
+                            .to_owned(),
+                    },
+                )?;
+                AUTHORITY
+            }
+            None => Trust::FILE,
+        };
         systemfile::install(
             build.image,
             &SystemFile {
                 path: FILE.to_owned(),
                 contents: Settings {
                     to: to.clone(),
+                    root: root.to_owned(),
                     journal: journal.clone(),
                 }
                 .written(),

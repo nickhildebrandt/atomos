@@ -68,8 +68,9 @@ pub struct World {
     /// from (Q-454), a machine of its project, which a test boots beside it.
     pub hub: Option<Pulling>,
     /// The receiver it ships its journal to (roadmap M7.5), by the address
-    /// the project names: a test's own receiver stands there, and the
-    /// shipper is told the authority the world certifies it by.
+    /// the project names: a test's own receiver stands there, at the
+    /// receiver's name, certified by the one authority the shipper takes it
+    /// by -- one the world's authority certifies it refuses.
     pub telemetry: Option<String>,
     /// The files its operator's tests place (roadmap M3.151), which `atomos
     /// test` reads from the project and lays in the test's layer.

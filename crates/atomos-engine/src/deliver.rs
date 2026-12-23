@@ -1633,10 +1633,23 @@ const THREATS_TRUSTS: &str = "/etc/systemd/system/atomos-feeds.service.d/95-atom
 
 /// Where `atomos-node`, shipping the journal to the receiver a test stands
 /// at the address the project names (roadmap M7.5), is told the authority
-/// the world certifies that receiver by: a drop-in of the test's over its
-/// unit.
+/// the world certifies servers by, as its store would hold any other: a
+/// drop-in of the test's over its unit, so that a receiver the world
+/// certified is one the shipper's store would take -- and which it refuses,
+/// taking the receiver by the project's root alone (decision 0122, item 7).
 const TELEMETRY_TRUSTS: &str =
     "/etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf";
+
+/// Where a test stands the receiver a machine ships its journal to: on the
+/// host, which a guest on QEMU's user network reaches at this address.
+const RECEIVER_AT: &str = "10.0.2.2";
+
+/// The names the shipper resolves in a test, which its drop-in lays over
+/// `/etc/hosts` for its unit alone: the receiver's name, under the
+/// project's domain as the project's CA certifies it (Q-365), at
+/// [`RECEIVER_AT`] -- the world's resolver of a guest on QEMU's user
+/// network is the host's, which knows no name of the project's.
+const TELEMETRY_HOSTS: &str = "/usr/lib/atomos/test-world/hosts";
 
 /// Where the resolver a machine that serves a network runs reads a fragment
 /// of the test's own, after what atomos wrote: Unbound's.
@@ -1654,8 +1667,10 @@ const RESOLVER_TRUSTS: &str = "/etc/systemd/system/unbound.service.d/95-atomos-t
 /// authority the machine trusts; `atomos-dyndns`, where it asks its domain's
 /// provider over HTTPS, for the provider the world stands for (Q-135);
 /// `atomos-feeds`, for the DNS threat feeds the world serves (decision
-/// 0089); `atomos-node`, for the receiver it ships the journal to, which a
-/// test stands (roadmap M7.5); the daemon, where a claim asks a page the
+/// 0089); `atomos-node`, as its store would hold another authority than the
+/// project's, which it must not take the receiver it ships the journal to
+/// by (roadmap M7.5), and the receiver's name, at the host the test stands
+/// it on; the daemon, where a claim asks a page the
 /// project's tests name, which the world serves (M1.7), or a resolver over
 /// TLS; and the resolver, where it asks the world's resolvers over TLS
 /// (RFC 7858). OpenSSL, which
@@ -1746,10 +1761,21 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
         ));
     }
     let ships = read.telemetry.is_some();
-    if ships {
+    if let Some(to) = &read.telemetry {
         out.push((
             TELEMETRY_TRUSTS.to_owned(),
-            trusting("the receiver the journal is shipped to"),
+            format!(
+                "{}BindReadOnlyPaths={TELEMETRY_HOSTS}:/etc/hosts\n",
+                trusting("a receiver the shipper refuses")
+            ),
+        ));
+        out.push((
+            TELEMETRY_HOSTS.to_owned(),
+            format!(
+                "# Written by atomos for a test: the receiver of the journal, which the test \
+                 stands on the host.\n127.0.0.1\tlocalhost\n{RECEIVER_AT}\t{}\n",
+                atomos_config::schema::telemetry::host_of(to)
+            ),
         ));
     }
     if keeps || ships || !asked.is_empty() || !read.feeds.is_empty() {

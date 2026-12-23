@@ -10,7 +10,8 @@
 //! [`Role`] -- an authority's `keyCertSign` and `cRLSign` under a critical
 //! `basicConstraints` with a path length, or a leaf's `digitalSignature`
 //! under a critical one that is no authority -- its handshakes by a
-//! [`Purpose`], its names, a permitted DNS subtree where one is given, a
+//! [`Purpose`], its names, a permitted DNS subtree where one is given --
+//! and with it every address excluded -- a
 //! `subjectKeyIdentifier` always and an `authorityKeyIdentifier` where an
 //! authority signs. It is signed in the scheme of the issuing key's
 //! [`Kind`]: Ed25519 pure, ECDSA P-384 over SHA-384, RSA PKCS #1 v1.5 over
@@ -221,6 +222,23 @@ impl Certificate {
         })
     }
 
+    /// Whether it signed itself, as a root does: its issuer is its subject,
+    /// and its own key verifies its signature (RFC 5280, 6.1) -- not merely
+    /// self-issued, which another key may sign. A signature its own key
+    /// cannot check at all -- one of another algorithm than the key's, which
+    /// OpenSSL counts an error rather than a mismatch -- is another key's
+    /// too.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not write its names or read its key.
+    pub fn signed_itself(&self) -> Result<bool, Refused> {
+        let issued_itself =
+            self.x509.subject_name().to_der()? == self.x509.issuer_name().to_der()?;
+        let key = self.x509.public_key()?;
+        Ok(issued_itself && self.x509.verify(&key).is_ok_and(|verified| verified))
+    }
+
     /// Whether `key` is the private half of the key this certifies.
     #[must_use]
     pub fn certifies(&self, key: &PrivateKey) -> bool {
@@ -319,7 +337,9 @@ pub struct Request<'a> {
     /// anything else a `dNSName`. None where it is empty.
     pub names: &'a [&'a str],
     /// Its `nameConstraints`, critical, where it has them: this DNS subtree
-    /// alone is permitted below it.
+    /// alone is permitted below it, and every IPv4 and IPv6 address is
+    /// excluded -- a permitted DNS subtree alone leaves addresses free (RFC
+    /// 5280, 4.2.1.10), and a server below it is asked by its name.
     pub permitted: Option<&'a str>,
 }
 
@@ -339,7 +359,7 @@ pub enum Issuer<'a> {
 /// [`Role`] says, `subjectKeyIdentifier` always, `authorityKeyIdentifier`
 /// (`keyid`) where an authority signs, `extendedKeyUsage` where a
 /// [`Purpose`] is given, `subjectAltName` where names are, and
-/// `nameConstraints` where a subtree is permitted.
+/// `nameConstraints` where a subtree is permitted, every address excluded.
 ///
 /// # Errors
 ///
@@ -456,13 +476,20 @@ pub fn issue(
     })
 }
 
-/// Names under `domain`, and no others: the name constraints extension,
-/// critical, permitting the one DNS subtree. Its DER is written here -- a
-/// structure, not cryptography -- since OpenSSL's builders have none for it.
+/// Names under `domain`, and no others, and no address at all: the name
+/// constraints extension (RFC 5280, 4.2.1.10), critical, permitting the one
+/// DNS subtree and excluding every IPv4 and every IPv6 address. Its DER is
+/// written here -- a structure, not cryptography -- since OpenSSL's
+/// builders have none for it.
 fn within(domain: &str) -> Result<X509Extension, Refused> {
-    // permittedSubtrees [0], one GeneralSubtree, a dNSName [2] IMPLICIT.
-    let name = tagged(0x82, domain.as_bytes());
-    let constraints = tagged(0x30, &tagged(0xa0, &tagged(0x30, &name)));
+    // permittedSubtrees [0]: one GeneralSubtree, a dNSName [2] IMPLICIT.
+    let permitted = tagged(0xa0, &tagged(0x30, &tagged(0x82, domain.as_bytes())));
+    // excludedSubtrees [1]: two GeneralSubtrees, each an iPAddress [7]
+    // IMPLICIT of an address and its mask, all noughts -- 0.0.0.0/0 and
+    // ::/0, every address of either family.
+    let every = |bytes: usize| tagged(0x30, &tagged(0x87, &vec![0; bytes]));
+    let excluded = tagged(0xa1, &[every(8), every(32)].concat());
+    let constraints = tagged(0x30, &[permitted, excluded].concat());
     let name = Asn1Object::from_str("2.5.29.30")?;
     let value = Asn1OctetString::new_from_bytes(&constraints)?;
     Ok(X509Extension::new_from_der(&name, true, &value)?)
@@ -603,6 +630,21 @@ mod tests {
         std::fs::write(path.join(name), certificate.pem().expect("PEM")).expect("written");
     }
 
+    /// A server's leaf under `names`, Ed25519, issued by `middle`.
+    fn served(names: &[&str], middle: &Certificate, middle_key: &PrivateKey) -> Certificate {
+        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        issue(
+            &Request {
+                purpose: Some(Purpose::Server),
+                names,
+                ..request(names[0], Role::Leaf)
+            },
+            &key.public().expect("public"),
+            Issuer::Authority(middle, middle_key),
+        )
+        .expect("issued")
+    }
+
     /// A chain of every kind: a P-384 root, an RSA intermediate, an
     /// Ed25519 server; with the intermediate's key.
     fn chain() -> (Certificate, Certificate, PrivateKey, Certificate) {
@@ -617,17 +659,7 @@ mod tests {
             Issuer::Authority(&root, &root_key),
         )
         .expect("issued");
-        let leaf_key = PrivateKey::generate(Kind::Ed25519).expect("a key");
-        let leaf = issue(
-            &Request {
-                purpose: Some(Purpose::Server),
-                names: &["a.example.test", "192.0.2.1", "2001:db8::1"],
-                ..request("a.example.test", Role::Leaf)
-            },
-            &leaf_key.public().expect("public"),
-            Issuer::Authority(&middle, &middle_key),
-        )
-        .expect("issued");
+        let leaf = served(&["a.example.test"], &middle, &middle_key);
         (root, middle, middle_key, leaf)
     }
 
@@ -639,23 +671,8 @@ mod tests {
         kept(path, "root.pem", &root);
         kept(path, "middle.pem", &middle);
         kept(path, "leaf.pem", &leaf);
-        let at = (FROM + 86_400).to_string();
-        let said = openssl(
-            path,
-            &[
-                "verify",
-                "-attime",
-                &at,
-                "-CAfile",
-                "root.pem",
-                "-untrusted",
-                "middle.pem",
-                "-purpose",
-                "sslserver",
-                "leaf.pem",
-            ],
-        );
-        assert!(said.contains("leaf.pem: OK"), "{said}");
+        let (ok, said) = verified_by_the_command(path, "leaf.pem");
+        assert!(ok && said.contains("leaf.pem: OK"), "{said}");
         let text = |name: &str| openssl(path, &["x509", "-noout", "-text", "-in", name]);
         let root_text = text("root.pem");
         for meant in [
@@ -664,7 +681,8 @@ mod tests {
             "X509v3 Basic Constraints: critical\n                CA:TRUE, pathlen:1",
             "X509v3 Subject Key Identifier",
             "X509v3 Name Constraints: critical",
-            "Permitted:\n                  DNS:example.test",
+            "Permitted:\n                  DNS:example.test\n                Excluded:\n                  \
+             IP:0.0.0.0/0.0.0.0\n                  IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0\n",
             "Serial Number: 1 (0x1)",
             "Issuer: CN=a root",
         ] {
@@ -690,7 +708,7 @@ mod tests {
             "X509v3 Key Usage: critical\n                Digital Signature",
             "X509v3 Basic Constraints: critical\n                CA:FALSE",
             "X509v3 Extended Key Usage: \n                TLS Web Server Authentication\n",
-            "DNS:a.example.test, IP Address:192.0.2.1, IP Address:2001:DB8:0:0:0:0:0:1",
+            "DNS:a.example.test\n",
             "X509v3 Subject Key Identifier",
             "X509v3 Authority Key Identifier",
         ] {
@@ -701,6 +719,75 @@ mod tests {
         let (ed25519, _) = rooted(Kind::Ed25519);
         kept(path, "ed25519.pem", &ed25519);
         assert!(text("ed25519.pem").contains("Signature Algorithm: ED25519"));
+    }
+
+    /// Whether the `openssl` command verifies `leaf` in `path` against
+    /// `root.pem` there, with `middle.pem` above it, for a TLS server, a day
+    /// after [`FROM`]; and all it said.
+    fn verified_by_the_command(path: &Path, leaf: &str) -> (bool, String) {
+        let at = (FROM + 86_400).to_string();
+        let done = atomos_testkit::run::command("openssl")
+            .args([
+                "verify",
+                "-attime",
+                &at,
+                "-CAfile",
+                "root.pem",
+                "-untrusted",
+                "middle.pem",
+                "-purpose",
+                "sslserver",
+                leaf,
+            ])
+            .current_dir(path)
+            .output()
+            .expect("openssl runs");
+        (
+            done.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&done.stdout),
+                String::from_utf8_lossy(&done.stderr)
+            ),
+        )
+    }
+
+    #[test]
+    fn an_address_below_a_permitted_subtree_is_written_and_refused_by_the_openssl_command() {
+        // Boundary of the name constraints (RFC 5280, 4.2.1.10), the oracle
+        // the `openssl` command: a leaf naming an address of either family
+        // beside a name under the subtree is issued, the address written as
+        // one, and refused by the chain as an excluded subtree.
+        let (root, middle, middle_key, _) = chain();
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path();
+        kept(path, "root.pem", &root);
+        kept(path, "middle.pem", &middle);
+        for (leaf, address, written) in [
+            (
+                "v4.pem",
+                "192.0.2.1",
+                "DNS:a.example.test, IP Address:192.0.2.1\n",
+            ),
+            (
+                "v6.pem",
+                "2001:db8::1",
+                "DNS:a.example.test, IP Address:2001:DB8:0:0:0:0:0:1\n",
+            ),
+        ] {
+            kept(
+                path,
+                leaf,
+                &served(&["a.example.test", address], &middle, &middle_key),
+            );
+            let text = openssl(path, &["x509", "-noout", "-text", "-in", leaf]);
+            assert!(text.contains(written), "{written}: {text}");
+            let (ok, said) = verified_by_the_command(path, leaf);
+            assert!(
+                !ok && said.contains("excluded subtree violation"),
+                "{leaf}: {said}"
+            );
+        }
     }
 
     #[test]
@@ -769,6 +856,21 @@ mod tests {
             at,
         ));
         assert!(said.contains("permitted subtree"), "{said}");
+        // An address beside a name under it, of either family: every one
+        // is excluded.
+        for address in ["192.0.2.1", "2001:db8::1"] {
+            let addressed = served(&["a.example.test", address], &middle, &middle_key);
+            let said = unverified(verify(
+                &addressed,
+                std::slice::from_ref(&middle),
+                std::slice::from_ref(&root),
+                at,
+            ));
+            assert!(
+                said.contains("excluded subtree violation"),
+                "{address}: {said}"
+            );
+        }
         // What a leaf issued is no certificate: a leaf is no authority.
         let below = issue(
             &request("below a leaf", Role::Leaf),
@@ -1037,6 +1139,45 @@ mod tests {
             refused.to_string(),
             "a key of a kind the policy does not name signs no certificate"
         );
+    }
+
+    #[test]
+    fn a_root_signed_itself_and_neither_an_intermediate_nor_another_key_s_namesake_did() {
+        let (root, middle, middle_key, leaf) = chain();
+        assert!(root.signed_itself().expect("checked"));
+        assert!(!middle.signed_itself().expect("checked"));
+        assert!(!leaf.signed_itself().expect("checked"));
+        // Self-issued -- its issuer named as its subject -- but signed by
+        // another key: of its own key's kind (P-384 by P-384), whose
+        // signature verifies false, and of another (P-384 by RSA), which its
+        // own key cannot check at all -- no root either way.
+        let (other_root, other_root_key) = rooted(Kind::EcdsaP384);
+        let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let namesake = |subject: &str, by: &Certificate, by_key: &PrivateKey| {
+            issue(
+                &request(subject, Role::Authority { path_length: 0 }),
+                &key.public().expect("public"),
+                Issuer::Authority(by, by_key),
+            )
+            .expect("issued")
+        };
+        for (namesake, signer) in [
+            (
+                namesake("a root", &other_root, &other_root_key),
+                "a key of its kind",
+            ),
+            (
+                namesake("an intermediate", &middle, &middle_key),
+                "a key of another kind",
+            ),
+        ] {
+            assert_eq!(
+                namesake.subject_common_name(),
+                namesake.issuer_common_name(),
+                "{signer}"
+            );
+            assert!(!namesake.signed_itself().expect("checked"), "{signer}");
+        }
     }
 
     #[test]

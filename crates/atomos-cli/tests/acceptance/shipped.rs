@@ -31,13 +31,15 @@ const SHIPPED: &str = "data/machines/shipped";
 /// Its machine's file.
 const MACHINE: &str = "shipped.atomos.yaml";
 
-/// The receiver the fixture's project names, in whose place the test
-/// writes its own.
-const NAMED: &str = "https://10.0.2.2:4318";
+/// The receiver's name under the fixture's domain, its certificate's
+/// subject: the project's CA certifies names under the domain alone, never
+/// an address -- the test image names it at the host, where the test
+/// stands it.
+const RECEIVER: &str = "telemetry.shipped.example.com";
 
-/// Where a guest on QEMU's user network finds the host, which the
-/// receiver's certificate is for.
-const THE_HOST: &str = "10.0.2.2";
+/// The receiver the fixture's project names, in whose place the test
+/// writes its own port.
+const NAMED: &str = "https://telemetry.shipped.example.com:4318";
 
 /// What the shipper says, at a warning, when the receiver did not take a
 /// batch: once, as the receiver stops taking it.
@@ -76,11 +78,12 @@ pub(crate) fn shipped_card(network: Network) -> Card {
     card("52:54:00:00:0b:01", Some(0x10), network)
 }
 
-/// The certificate the test's receiver presents, and its key: the test
-/// world's, for the address a guest reaches the host at -- the authority a
-/// test image's shipper is told beside the machine's own.
-pub(crate) fn presented() -> (String, String) {
-    let world = atomos_engine::world::signed(SystemTime::now(), &[THE_HOST.to_owned()])
+/// A certificate of another authority than the project's for the
+/// receiver's name, and its key: the test world's, which a test image's
+/// shipper's store is told beside the machine's own -- an authority it
+/// would take the receiver by, did it ask its store.
+pub(crate) fn certified_by_the_world() -> (String, String) {
+    let world = atomos_engine::world::signed(SystemTime::now(), &[RECEIVER.to_owned()])
         .expect("the world's certificate");
     let key = world
         .clock
@@ -99,20 +102,26 @@ pub(crate) fn another_project_s_root() -> String {
 }
 
 /// What a build of the shipping machine leaves a test: the machine's own
-/// passphrase, which its hypervisor is handed, and its project's root,
-/// which a receiver asks the machine's certificate to be issued by.
+/// passphrase, which its hypervisor is handed, its project's root, which a
+/// receiver asks the machine's certificate to be issued by, and the
+/// receiver's own certificate, which the project's CA issued.
 pub(crate) struct Built {
     /// The machine's passphrase.
     pub(crate) own: String,
     /// The root of the project's internal CA, PEM.
     pub(crate) roots: String,
+    /// The receiver's certificate, the chain above it and its key, PEM: of
+    /// the project's CA, for its name under the project's domain -- the one
+    /// the shipper takes it by.
+    pub(crate) receiver: (String, String),
 }
 
-/// The fixture's project in `at`, shipping to `receiver` -- the test's
-/// own, at its port -- with an administrator admitted, built: the build
+/// The fixture's project in `at`, shipping to the receiver's name at
+/// `port` -- the test's own, on the host -- with an administrator
+/// admitted, built: the build
 /// makes the project's vault, its internal CA's root and the machine's
 /// certificate, which it keeps beside the project's keys, public.
-pub(crate) fn shipping_built(at: &Path, receiver: &str) -> Built {
+pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
     std::fs::create_dir_all(at).expect("a directory for the project");
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(SHIPPED);
     let project = std::fs::read_to_string(fixture.join(atomos_config::project::FILE))
@@ -122,7 +131,7 @@ pub(crate) fn shipping_built(at: &Path, receiver: &str) -> Built {
         edited(
             &project,
             &format!("  to: {NAMED}\n"),
-            &format!("  to: {receiver}\n"),
+            &format!("  to: https://{RECEIVER}:{port}\n"),
         ),
     )
     .expect("the project");
@@ -142,10 +151,23 @@ pub(crate) fn shipping_built(at: &Path, receiver: &str) -> Built {
     let issued = std::fs::read_to_string(keys.join("telemetry-shipped.crt"))
         .expect("the machine's certificate");
     assert!(issued.contains("-----BEGIN CERTIFICATE-----"), "{issued}");
+    // The receiver certified as the project's own: by its CA's servers'
+    // intermediate, from the root the build made in the vault.
+    let root = atomos_vault::authority::Root::read(vault_secret(at, "ca_root").as_bytes())
+        .expect("the internal CA's root");
+    let now = SystemTime::now();
+    let receiver = root
+        .servers(now)
+        .and_then(|servers| servers.server(&[RECEIVER], now))
+        .expect("the receiver's certificate");
     Built {
         own,
         roots: std::fs::read_to_string(keys.join("ca-root.crt"))
             .expect("the internal CA's root, which the build made"),
+        receiver: (
+            receiver.certificate().to_owned(),
+            receiver.key().expose_secret().to_owned(),
+        ),
     }
 }
 
@@ -247,18 +269,20 @@ pub(crate) fn taken_until(
     }
 }
 
-/// Waits until `received` refused a connection, or `patience` is over, and
-/// fails with what `machine` said then: how long the wait was.
+/// Waits until `received` counted more connections refused -- by itself
+/// or by the client, a handshake that did not complete -- than `before`,
+/// or `patience` is over, and fails with what `machine` said then: how long
+/// the wait was.
 pub(crate) fn refused_within(
     received: &Received,
     machine: &Machine,
-    patience: Duration,
+    (before, patience): (usize, Duration),
 ) -> Duration {
     let started = Instant::now();
-    while received.refused() == 0 {
+    while received.refused() <= before {
         assert!(
             started.elapsed() < patience,
-            "no connection refused within {patience:?}\n{}",
+            "no more than {before} connections refused within {patience:?}\n{}",
             tail(&plain(&machine.said()))
         );
         std::thread::sleep(Duration::from_millis(500));

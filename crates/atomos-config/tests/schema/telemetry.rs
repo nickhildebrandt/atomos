@@ -46,13 +46,182 @@ fn a_receiver_over_https_is_taken_with_its_host_port_and_path() {
         RECEIVER,
         "https://telemetry.office.example.com:4318/otlp",
         "https://telemetry.office.example.com/",
-        "https://192.0.2.10:4318",
+        "https://office.example.com",
+        "https://Telemetry.Office.Example.com",
     ] {
         let config = on(&received_at(to), POOLED)
             .unwrap_or_else(|error| panic!("{to} is taken:\n{}", atomos_error::said(&error)));
         let telemetry = config.telemetry.as_ref().expect("copied into the machine");
         assert_eq!(telemetry.value.to.value, to);
         assert!(config.ships_its_journal(), "{to}");
+    }
+}
+
+/// The certificate of an authority outside the project, PEM, as an
+/// operator copies it in: a root of another domain's.
+fn another_authority() -> String {
+    atomos_vault::authority::Root::made("logs", "example.net", std::time::SystemTime::now())
+        .and_then(|root| root.certificate())
+        .expect("an authority")
+}
+
+/// The project's lines naming the receiver at `to` and `authority` beside
+/// it, a block of its lines, under the domain.
+fn received_with(to: &str, authority: &str) -> String {
+    let indented = authority.trim_end().replace('\n', "\n    ");
+    format!("{}  authority: |\n    {indented}\n", received_at(to))
+}
+
+#[test]
+fn a_receiver_named_by_an_address_is_refused_with_its_name_to_write() {
+    // Q-365 as the coordinator ruled it (2026-12-23): no certificate the
+    // shipper takes names an address -- with an authority named or not,
+    // and however the address is written: each form a resolver reads as
+    // one (WHATWG URL, "ends in a number"; inet_aton), and IPv6's literal.
+    let authority = another_authority();
+    for to in [
+        "https://192.0.2.10:4318",
+        "https://167772674:4318",
+        "https://010.0.2.2:4318",
+        "https://10.2",
+        "https://0xa.0.2.2:4318",
+        "https://logs.example.0x1f",
+        "https://192.0.2.10./otlp",
+        "https://[2001:db8::1]:4318",
+        "https://[2001:db8::1]",
+    ] {
+        for blocks in [received_at(to), received_with(to, &authority)] {
+            let refused = expect_invalid_on(&blocks, POOLED);
+            assert_eq!(refused.field, "telemetry.to", "{to}");
+            assert_eq!(refused.location.line, 3, "{to}");
+            assert_eq!(refused.problem, "a receiver named by an address", "{to}");
+            assert_eq!(refused.found, format!("{to:?}"));
+            assert_eq!(
+                refused.expected,
+                "the receiver's name: https://telemetry.office.example.com:4318"
+            );
+            assert!(
+                refused.remedy.starts_with(
+                    "name the receiver: no certificate the shipper takes names an address"
+                ),
+                "{}",
+                refused.remedy
+            );
+        }
+    }
+    // A name whose labels hold digits, its last no number, is a name.
+    for to in [
+        "https://10gw.office.example.com",
+        "https://telemetry.office.example.com1",
+    ] {
+        let said = on(&received_at(to), POOLED)
+            .err()
+            .map(|error| atomos_error::said(&error));
+        assert!(
+            said.as_deref()
+                .is_none_or(|said| !said.contains("named by an address")),
+            "{to}: {said:?}"
+        );
+    }
+}
+
+#[test]
+fn a_receiver_outside_the_domain_names_its_authority_or_is_refused() {
+    // Outside the domain the project's CA certifies nothing: without its
+    // authority named, refused with the way out; with it, taken -- and the
+    // project's root is not trusted for it.
+    for to in [
+        "https://logs.example.net:4318",
+        "https://notoffice.example.com",
+        "https://example.com",
+    ] {
+        let refused = expect_invalid_on(&received_at(to), POOLED);
+        assert_eq!(refused.field, "telemetry.to", "{to}");
+        assert_eq!(refused.location.line, 3, "{to}");
+        assert_eq!(
+            refused.problem,
+            "a receiver outside the project's domain office.example.com, with no authority named",
+            "{to}"
+        );
+        assert!(
+            refused
+                .remedy
+                .starts_with("name the authority that certifies the receiver"),
+            "{to}: {}",
+            refused.remedy
+        );
+    }
+    let authority = another_authority();
+    let config = on(
+        &received_with("https://logs.example.net:4318", &authority),
+        POOLED,
+    )
+    .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+    let telemetry = &config.telemetry.as_ref().expect("copied").value;
+    assert_eq!(
+        telemetry
+            .authority
+            .as_ref()
+            .map(|written| written.value.trim_end()),
+        Some(authority.trim_end())
+    );
+    assert!(config.ships_its_journal());
+    assert!(config.trust.is_none(), "{:?}", config.trust);
+}
+
+#[test]
+fn an_authority_beside_a_receiver_under_the_domain_is_refused() {
+    let refused = expect_invalid_on(&received_with(RECEIVER, &another_authority()), POOLED);
+    assert_eq!(refused.field, "telemetry.authority");
+    assert_eq!(refused.location.line, 4);
+    assert_eq!(
+        refused.problem,
+        "an authority for telemetry.office.example.com, which the project's CA certifies"
+    );
+    assert!(
+        refused
+            .remedy
+            .starts_with("take it out: a receiver under the project's domain"),
+        "{}",
+        refused.remedy
+    );
+}
+
+#[test]
+fn an_authority_that_is_no_root_alone_is_refused() {
+    // Error guessing: what an operator might paste -- no certificate, two,
+    // a key beside the one, or the intermediate that issued the receiver's
+    // certificate rather than the root above it, which a client trusting it
+    // alone completes no chain from.
+    let authority = another_authority();
+    let now = std::time::SystemTime::now();
+    let intermediate = atomos_vault::authority::Root::made("logs", "example.net", now)
+        .and_then(|root| root.servers(now))
+        .expect("an intermediate")
+        .certificate()
+        .to_owned();
+    for (written, blocks) in [
+        ("not PEM at all".to_owned(), 0),
+        (format!("{authority}{authority}"), 2),
+        (
+            format!("{authority}-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"),
+            2,
+        ),
+        (intermediate, 1),
+    ] {
+        let refused = expect_invalid_on(
+            &received_with("https://logs.example.net:4318", &written),
+            POOLED,
+        );
+        assert_eq!(refused.field, "telemetry.authority", "{written}");
+        assert!(
+            refused
+                .problem
+                .starts_with("not a root the shipper can take the receiver by alone: "),
+            "{}",
+            refused.problem
+        );
+        assert_eq!(refused.found, format!("{blocks} PEM block(s)"));
     }
 }
 

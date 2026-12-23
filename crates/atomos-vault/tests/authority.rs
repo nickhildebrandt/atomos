@@ -198,8 +198,9 @@ fn openssl(arguments: &[&str], files: &[&Path]) -> (bool, String) {
 
 /// A server's leaf for `name`, signed by the intermediate `by` -- as a
 /// keyring would issue one, but under no name the intermediate itself chose:
-/// its name as the name it serves.
-fn leaf(by: &Issued, name: &str) -> String {
+/// its name as the name it serves -- and `address` beside it, where one is
+/// given, as whoever holds the intermediate's key could sign it.
+fn leaf(by: &Issued, name: &str, address: Option<&str>) -> String {
     let issuing =
         PrivateKey::read_pem(by.key().expose_secret().as_bytes()).expect("the intermediate's key");
     let issuer = Certificate::read_pem(by.certificate().as_bytes()).expect("its certificate");
@@ -218,7 +219,7 @@ fn leaf(by: &Issued, name: &str) -> String {
         until: now + 30 * 86_400,
         role: Role::Leaf,
         purpose: Some(Purpose::Server),
-        names: &[name],
+        names: &address.map_or_else(|| vec![name], |address| vec![name, address]),
         permitted: None,
     };
     certificate::issue(
@@ -280,20 +281,165 @@ fn openssl_holds_the_servers_to_the_domain() {
     let scratch = Scratch::new("names");
     let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
     let by = scratch.file("servers.pem", servers.certificate());
-    let verify = |file: &str, name: &str| {
-        let leaf = scratch.file(file, &leaf(&servers, name));
+    let verify = |file: &str, name: &str, address: Option<&str>| {
+        let leaf = scratch.file(file, &leaf(&servers, name, address));
         openssl(
             &["verify", "-purpose", "sslserver", "-CAfile"],
             &[&root_file, Path::new("-untrusted"), &by, &leaf],
         )
     };
-    let (ok, said) = verify("ours.pem", "grafana.office.example.com");
+    let (ok, said) = verify("ours.pem", "grafana.office.example.com", None);
     assert!(ok, "a name under the domain: {said}");
-    let (ok, said) = verify("theirs.pem", "bank.example.net");
+    let (ok, said) = verify("theirs.pem", "bank.example.net", None);
     assert!(
         !ok && said.contains("permitted subtree violation"),
         "{said}"
     );
+    // A name under the domain with an address beside it, of either family:
+    // every address is excluded.
+    for (file, address) in [("v4.pem", "192.0.2.7"), ("v6.pem", "2001:db8::7")] {
+        let (ok, said) = verify(file, "telemetry.office.example.com", Some(address));
+        assert!(
+            !ok && said.contains("excluded subtree violation"),
+            "{address}: {said}"
+        );
+    }
+}
+
+#[test]
+fn a_leaf_asked_for_an_address_is_refused_wherever_it_names_it() {
+    // Equivalence partitioning of a leaf's names, the oracle Q-365 as the
+    // coordinator ruled it (2026-12-23): names under the domain alone, so
+    // an address of either family, first or after a name, of a server, a
+    // pair's member or a client -- refused, naming the address.
+    let root = made();
+    let now = SystemTime::now();
+    let (servers, clients) = (
+        root.servers(now).expect("issued"),
+        root.clients(now).expect("issued"),
+    );
+    let peers = pair_authority().peers_lasting(now, 86_400).expect("issued");
+    for address in ["192.0.2.7", "2001:db8::7"] {
+        for refused in [
+            servers.server(&[address], now),
+            servers.server(&["telemetry.office.example.com", address], now),
+            peers.peer(&["gw-a.lan.office.example.com", address], now),
+            clients.client(address, now),
+        ] {
+            let refused = refused.expect_err("an address");
+            assert!(
+                refused.to_string().contains(&format!(
+                    "{address} is an address, which the instance's CA certifies for nobody"
+                )),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+    // Names alone are certified, each a dNSName.
+    let server = servers
+        .server(&["telemetry.office.example.com"], now)
+        .expect("issued");
+    let leaf = Certificate::read_pem(server.certificate().as_bytes()).expect("the leaf");
+    assert_eq!(leaf.dns_names(), ["telemetry.office.example.com"]);
+}
+
+#[test]
+fn a_root_alone_is_one_certificate_that_signed_itself_within_its_lifetime() {
+    // Equivalence partitioning of what an operator names as the authority
+    // a receiver outside the domain is taken by (decision 0122, item 7):
+    // a root, the oracle RFC 5280's self-issued, self-signed anchor -- and
+    // boundary values of its lifetime, the clock a second inside either end
+    // and a day past it.
+    use atomos_vault::authority::a_root_alone;
+
+    let now = SystemTime::now();
+    let root = made();
+    let pem = root.certificate().expect("its certificate");
+    assert!(a_root_alone(&pem, now).is_ok());
+    let refused = |pem: &str, at: SystemTime| {
+        let error = a_root_alone(pem, at).expect_err("refused");
+        atomos_error::said(&error)
+    };
+    let servers = root.servers(now).expect("issued");
+    let server = servers
+        .server(&["logs.office.example.com"], now)
+        .expect("issued");
+    let (leaf, _) = server.certificate().split_at(
+        server
+            .certificate()
+            .find("-----END CERTIFICATE-----")
+            .expect("one")
+            + 26,
+    );
+    for (pem, why) in [
+        (servers.certificate().to_owned(), "it did not sign itself"),
+        (leaf.to_owned(), "it did not sign itself"),
+        (format!("{pem}{pem}"), "it holds 2 PEM block(s)"),
+        (
+            format!("{pem}{}", servers.key().expose_secret()),
+            "it holds 2 PEM block(s)",
+        ),
+        (String::new(), "it holds 0 PEM block(s)"),
+    ] {
+        let said = refused(&pem, now);
+        assert!(said.contains(why), "{why}: {said}");
+    }
+    let begins = Certificate::read_pem(pem.as_bytes())
+        .and_then(|root| root.not_before())
+        .expect("its beginning");
+    let ends = begins + ROOT_DAYS * DAY;
+    assert!(refused(&pem, moment(begins - DAY)).contains("it has not begun"));
+    assert!(a_root_alone(&pem, moment(begins + 1)).is_ok());
+    assert!(a_root_alone(&pem, moment(ends - 1)).is_ok());
+    assert!(refused(&pem, moment(ends + DAY)).contains("it has ended"));
+}
+
+/// A day, in seconds.
+const DAY: i64 = 86_400;
+
+/// The moment `seconds` after 1970.
+fn moment(seconds: i64) -> SystemTime {
+    SystemTime::UNIX_EPOCH
+        .checked_add(Duration::from_secs(
+            u64::try_from(seconds).expect("after 1970"),
+        ))
+        .expect("a moment")
+}
+
+#[test]
+fn an_address_an_intermediate_s_key_signs_verifies_nowhere() {
+    // Breaker of the constraint (RFC 5280, 4.2.1.10), the oracle OpenSSL's
+    // own verifier: whoever takes an intermediate's key from a machine
+    // signs a leaf for a name under the domain and an address beside it --
+    // refused against the root as an excluded subtree, of either family,
+    // where the same leaf without the address verifies.
+    let root = made();
+    let servers = root.servers(SystemTime::now()).expect("issued");
+    let anchor = Certificate::read_pem(root.certificate().expect("its certificate").as_bytes())
+        .expect("the root");
+    let intermediate =
+        Certificate::read_pem(servers.certificate().as_bytes()).expect("the intermediate");
+    let verified = |address: Option<&str>| {
+        let leaf = Certificate::read_pem(
+            leaf(&servers, "telemetry.office.example.com", address).as_bytes(),
+        )
+        .expect("the leaf");
+        certificate::verify(
+            &leaf,
+            std::slice::from_ref(&intermediate),
+            std::slice::from_ref(&anchor),
+            None,
+        )
+    };
+    verified(None).expect("a name alone verifies");
+    for address in ["192.0.2.7", "2001:db8::7"] {
+        let said = verified(Some(address)).expect_err("an address").to_string();
+        assert!(
+            said.starts_with("excluded subtree violation"),
+            "{address}: {said}"
+        );
+    }
 }
 
 #[test]

@@ -21,8 +21,13 @@ away misses nothing journald still keeps.
 What the build writes for it:
 
 - **Its settings**, `/etc/atomos/telemetry`, by the program's own writer: the
-  receiver, and the directory journald keeps the journal in -- on the pool
-  where the machine keeps it there, in memory otherwise. Names only. A line
+  receiver, the file of the one authority the receiver is taken by -- the
+  project's root, which the [`trust`](trust.md) module puts there, for a
+  receiver under the project's domain; for one outside it, the authority
+  the project names, `telemetry.authority`, written to
+  `/etc/atomos/telemetry-authority.pem` -- and the directory
+  journald keeps the journal in -- on the pool where the machine keeps it
+  there, in memory otherwise. Names only. A line
   ends at its line feed alone, as the writer ends it, and a line that holds
   a control character -- a carriage return among them -- is refused there,
   so that the program never reads an address other than the build wrote it.
@@ -33,14 +38,14 @@ What the build writes for it:
   its cursor in a state directory that shares the journal's fate (kept on the
   pool where the journal is, decision 0094), started once journald moved what
   it kept in memory to the pool, once there is a way out and once the
-  keyring answers.
+  keyring answers; its memory held to what one round holds at its largest
+  (`MemoryMax=`, below).
 - **The keyring's table** for it, `/etc/atomos/credentials.d/telemetry`: the
   credential `telemetry-client` is the machine's own entry of the project's
   vault, `telemetry_<machine>` -- its certificate, the chain above it and its
   key -- and nothing else is given it.
-- **Debian's libraries and certificates**: OpenSSL, Zstandard and XZ (journald
-  compresses a long field with one of them), and the authorities a receiver
-  outside the project is checked against.
+- **Debian's libraries**: OpenSSL, Zstandard and XZ (journald compresses a
+  long field with one of them).
 
 The program is one atomos ships beside `atomos-keyring`, put into the image
 with the vault it needs -- beside the `atomos` binary in a release, or named
@@ -53,7 +58,8 @@ The block is the project file's
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `telemetry.to` | `https://` URL | required in the block | The receiver: its host, its port where it is not 443, a path where it is under one; `/v1/logs` follows it |
+| `telemetry.to` | `https://` URL | required in the block | The receiver: its host -- a name, never an address -- its port where it is not 443, a path where it is under one; `/v1/logs` follows it |
+| `telemetry.authority` | a certificate, PEM | none: the receiver is under the project's domain | The authority that certifies a receiver outside the project's domain, the one the shipper takes it by for its host alone; refused beside a receiver under the domain, required for one outside it |
 
 Decided here and not offered:
 
@@ -91,9 +97,37 @@ Decided here and not offered:
   none, keeps the cursor and asks again after a wait that doubles from 1 s
   to 5 min, or the `Retry-After` of a 429, 502, 503 or 504 where that is
   longer. A redirect is not followed.
-- **HTTPS only**, checked against the machine's own trust store, which holds
-  the project's root; the machine shows the certificate the project's CA
-  issued it, which the build issues anew within 30 days of its end.
+- **HTTPS only, the receiver taken by one authority alone**: the shipper
+  sends it every machine's whole journal -- so no other authority the
+  machine's store holds, Debian's among them, is asked: a certificate one
+  of them issued for the receiver's name, by mistake or by force, is
+  refused (decision 0122, item 7, amended 2026-12-23). Under the project's
+  domain the receiver is the project's own service, certified by the
+  project's CA (§12f), and that authority is the project's root; outside
+  it, the authority the project names for it, for its host alone. Never an
+  address: the project's CA excludes every address in its name
+  constraints, so that a certificate a stolen intermediate signs for one
+  verifies nowhere, and `atomos validate` refuses a receiver named by one.
+  The machine shows
+  the certificate the project's CA issued it, which the build issues anew
+  within 30 days of its end.
+- **One entry read to a bound, whatever the file says**: an object larger
+  than 16 MiB is not read, nor more than 64 MiB of one entry's fields --
+  one budget for the small fields the selection reads first and the large
+  ones read where the entry leaves, each item charged at least the 16 bytes
+  of its object's header and each field not read the words said of it, so
+  that an entry that names one field again and again is read to the bound
+  and the rest said in one line. A small field past what is left is said
+  unread, so that the selection draws the line on the person's side.
+- **Its memory held** to 336 MiB (`MemoryMax=`, `atomos_node::program::MEMORY`):
+  what one round holds at its largest -- fewer than 16 MiB of fields before
+  its last entry and 64 MiB of that one, as entries and again as the
+  request's records, each field's bookkeeping less than four times the
+  least a field is charged -- and the program's own; measured at 181 to
+  270 MiB over the largest rounds of large, small and unpacked fields,
+  with a scripted receiver in the process. Not in the bound: the entry
+  array each open file keeps, at most 16 MiB each and as many as there are
+  files, some kilobytes each in the files journald writes.
 - **What the stores keep, and for how long**, is the receiver's: retention
   lives with VictoriaLogs (roadmap M7.6).
 
@@ -125,8 +159,13 @@ lets out what the machine starts.
   key from then on, and wipes it when it goes.
 - **The journal read, never written**: in `systemd-journal`'s group, the
   directory read-only.
-- **Every receiver checked**: no switch turns the check off, and no
-  certificate is accepted that the trust store does not vouch for.
+- **Every receiver checked, by one authority alone**: no switch turns the
+  check off, and no certificate is accepted that the project's CA -- or,
+  outside its domain, the receiver's named authority -- did not issue: not
+  one of an authority the machine's store holds besides.
+- **Its memory bounded**: one entry's fields to 64 MiB whatever a forged
+  file says, and the unit to `MemoryMax=` above it, so that a journal file
+  whoever was root wrote cannot take the machine's memory.
 
 ## Cut to atomos
 
@@ -142,6 +181,8 @@ severity mapping, and journald's file format as systemd documents it
 | --- | --- | --- |
 | Security | The machine's certificate a credential the keyring gives the unit | No file on the machine holds the key, and no other unit can ask for it |
 | Security | A person's entries only from a warning up | What people do stays on the machine; what is wrong with it leaves |
+| Security | The receiver taken by one authority alone -- the project's root, or the one the project names for a receiver outside its domain -- not the machine's store; never by an address | A certificate any other authority issued for the receiver's name would be shown every machine's journal, and one a stolen intermediate signed for an address would too |
+| Stability | One entry's fields read to one bound, each item charged its header; the unit's memory held to a round's at its largest | A forged file's entry naming a field a million times reads 64 MiB, not gigabytes, and the shipper stays within its ceiling |
 | Stability | The journal is the buffer, the cursor written atomically and moved only past what was answered or passed over: a 2xx, a 400 in protocol buffers, a single entry too large, entries the selection keeps or that never mend | Nothing is lost while the receiver is away, and nothing is kept twice on the machine |
 | Stability | A round bound to what it reads, those passed over counted; systemd told within it | A person's flood of what nobody ships cannot stall the system's lines, nor the watchdog end the shipper |
 | Stability | A file the cursor names forgotten only when two looks in a row miss it | A file journald renames while the directory is listed is neither said lost nor shipped again |
@@ -160,7 +201,15 @@ which nothing here unpacks, shipped without that field and said; the OTLP
 writer against Debian's `protoc`, Google's own protobuf runtime, over
 opentelemetry-proto's schema pinned by hash (an oracle: decoded field by
 field, encoded again to the same bytes, read without a schema to the same
-numbers); a round's cost against a person's flood of large fields; the readers fuzzed (`read_journal_entries`, `read_otlp_request`,
+numbers); a round's cost against a person's flood of large fields; one
+entry's fields read to the bound and a byte past it, an entry naming one
+small field again and again, and a property over generated entries of every
+kind of field that the bytes read of the file never pass the bound (measured
+by the file, apart from the reader's own count); a round at its largest held
+under the unit's ceiling, each of four kinds of field in a process of its
+own; the receiver taken by the project's root and one another authority
+certified for the same name refused; a receiver outside the domain taken by
+the authority the project names, written where the settings name it; the readers fuzzed (`read_journal_entries`, `read_otlp_request`,
 `read_otlp_answer`, `read_shipper_state`); every answer of a receiver and what
 it means; and the rounds end to end against a receiver of the test's on the
 loopback that asks every client for a certificate: every entry arrives once
@@ -172,10 +221,10 @@ project's certificate, with another project's or with a server's is refused.
 | Assertion | Why it is there |
 | --- | --- |
 | The settings the build writes are what the program's own reader reads | One format, both sides |
-| The unit runs the program, reads the journal's directory, keeps its cursor beside it, is given the credential, and is watched | What it needs, and only where it needs it |
+| The unit runs the program, reads the journal's directory, keeps its cursor beside it, is given the credential, is watched, and is held to its memory | What it needs, and only where it needs it |
 | The cursor is kept on the pool where the journal is, and in memory where it is | The cursor shares the journal's fate |
 | The keyring's table gives the unit the machine's own entry and nothing else, root's alone | The one secret, to the one unit |
-| The libraries the program links, and the authorities, are installed | What `linked.rs` reads from its ELF |
+| The libraries the program links are installed | What `linked.rs` reads from its ELF |
 | A machine that ships nothing has none of it; a step without what it names is refused | Nothing without the block |
 
 **Derived claims**, asked on the running machine:
@@ -183,22 +232,38 @@ project's certificate, with another project's or with a server's is refused.
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `telemetry:reads/to` | L3 | What the shipper says it ships to as it starts, in its journal: the receiver `telemetry.to` names |
+| `telemetry:authority` | L2 | Where the receiver is outside the project's domain: the file the settings name holds the authority the project names, as it names it |
 | `telemetry:given` | L3 | The unit holds a certificate in its credential directory -- which only the keyring can have given it |
 | `hardening:confined/atomos-node-journal.service`, `hardening:running/atomos-node-journal.service` | L3 | It runs, under its ceiling |
 
-**Booted** (`crates/atomos-cli/tests/qemu.rs`,
+**Booted** (`crates/atomos-cli/tests/qemu/shipping.rs`,
 `a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away`):
-a machine of a project whose receiver is the harness's, on the host. First
+a machine of a project whose receiver is the harness's, on the host, named
+by its name under the project's domain and certified by the project's CA
+for that name -- the test image names it at the host for the shipper's unit
+alone (`/usr/lib/atomos/test-world/hosts`), as a guest on QEMU's user
+network has no resolver that knows the project's names. First
 the receiver asks for another project's certificates and refuses the
-machine's, taking nothing; then it asks for the project's on the same port
-and takes the journal from its first entry; then it goes away for 40 s while
+machine's, taking nothing; then it shows the test world's certificate --
+an authority the test image's drop-in puts where the shipper's OpenSSL
+would look -- and admits the project's clients, and the shipper ends the
+handshake, sending nothing; then it shows the project's certificate again,
+asks for the project's on the same port and takes the journal from its
+first entry; then it goes away for 40 s while
 the machine writes on (its cable pulled for 3 s), and comes back. The
 machine's journal, read back as root, is held to what arrived: every entry
 the shipper's own selection lets leave the machine taken exactly once, none
 it keeps, none the journal does not hold. Measured on the build VM
 (2026-12-20): refused 9.5 s after QEMU started, booted after 69 s, the
 journal caught up 18 s after the receiver came back, 1381 entries taken,
-164.8 s for the test.
+164.8 s for the test. With the receiver taken by one authority alone and
+named by its name (atomos-build11, 2026-12-23, on the code of index tree
+`3a1a444b6723`; what changed after it -- the check of a named authority
+and its claim -- concerns a receiver outside the domain, which this test
+does not name): refused 17.0 s after QEMU
+started, the world's receiver refused twice within 2.0 s and nothing sent
+to it, booted after 93.5 s, caught up 9.5 s after the receiver came back,
+1386 entries taken, 232.6 s for the test.
 
 ## Pitfalls
 

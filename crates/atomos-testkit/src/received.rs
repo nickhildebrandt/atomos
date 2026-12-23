@@ -2,8 +2,9 @@
 
 //! A receiver of OpenTelemetry's logs, a test's: what a machine's shipper
 //! sends to (roadmap M7.5), stood up by the harness on the host, where a
-//! guest on QEMU's user network reaches it at `10.0.2.2`, or by a test of
-//! the shipper itself on the loopback.
+//! guest on QEMU's user network reaches it by the receiver's name, which
+//! the test image names at the host, or by a test of the shipper itself on
+//! the loopback.
 //!
 //! It speaks OTLP/HTTP as far as a shipper needs: TLS with a certificate
 //! the test gives it, a certificate asked of every client and checked
@@ -31,9 +32,6 @@ use std::time::Duration;
 use atomos_cryptography::tls::{Server, Uninterrupted};
 
 use crate::timeout::Timeout;
-
-/// Where a guest on QEMU's user network finds the host.
-const THE_HOST: &str = "10.0.2.2";
 
 /// The most bytes of a request's head read.
 const HEAD: usize = 64 << 10;
@@ -172,13 +170,6 @@ impl Received {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .refused
-    }
-
-    /// Where a guest on QEMU's user network sends to it: `https://`, the
-    /// host as the guest sees it, and the port.
-    #[must_use]
-    pub fn for_a_guest(&self) -> String {
-        format!("https://{THE_HOST}:{}", self.address.port())
     }
 
     /// Where it is on the host.
@@ -457,7 +448,6 @@ mod tests {
         );
         assert_eq!(received.address().port(), port);
         assert_eq!(refused(&received, 2), 2, "and again, by the other roots");
-        assert_eq!(received.for_a_guest(), format!("https://10.0.2.2:{port}"));
         assert_eq!(received.bodies(), Vec::<(u16, Vec<u8>)>::new());
         // Back while it serves is no rebinding: the same listener answers
         // on the same port. Away twice is away. (Away and back again is the
