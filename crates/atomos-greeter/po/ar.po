@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2019-03-18 14:37+0200\n"
+"Last-Translator: Khaled Hosny\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "غير مدرج؟"
+
+msgid "Username"
+msgstr ""
+
+msgid "Password"
+msgstr "كلمة السر"
+
+msgid "Cancel"
+msgstr "ألغِ"
+
+msgid "Authentication error"
+msgstr "خطأ في الاستيثاق"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "للأسف لم يُفلح هذا. أعِد المحاولة."
+
+msgid "Login Window"
+msgstr "نافذة الولوج"
+
+msgid "Accessibility"
+msgstr "الإتاحة"
+
+msgid "Large Text"
+msgstr "نص كبير"
+
+msgid "High Contrast"
+msgstr "تباين عال"
+
+msgid "Power Off…"
+msgstr ""
+
+msgid "Restart…"
+msgstr ""
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "إطفاء الحاسوب"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "إعادة التشغيل"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "أطفئ"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "أعِد التشغيل"
+
+msgid "Power Off Menu"
+msgstr ""
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%-Oe %B_%OH∶‎%OM"
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

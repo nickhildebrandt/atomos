@@ -120,6 +120,9 @@ atomos-matching = { path = "../crates/atomos-matching" }
 # A journal file's header as the format reads it, which the shipper's reader
 # must refuse exactly where it does (`read_journal_entries`).
 atomos-journal = { path = "../crates/atomos-journal" }
+# A reply of the login daemon's, as the greeter reads it for the call it
+# answers (`read_login_reply`).
+atomos-greeter-model = { path = "../crates/atomos-greeter-model" }
 # A call to the login daemon, as the greeter and a lock screen send it
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
@@ -364,8 +367,9 @@ wayland-server = "0.31.14"
 # `read_position`).
 atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
-# A Varlink message, a call or a reply (`read_varlink_message`), and the
-# login daemon's replies read back (`read_login_call`).
+# A Varlink message, a call or a reply (`read_varlink_message`), the
+# login daemon's replies read back (`read_login_call`), and the frame of a
+# reply the greeter reads (`read_login_reply`).
 atomos-varlink = { path = "../crates/atomos-varlink" }
 # The location service's calls, a geolocation service's answer, its
 # settings and the offset it keeps (`read_location_call`,
@@ -442,6 +446,10 @@ path = "targets/read_layer.rs"
 [[bin]]
 name = "read_login_call"
 path = "targets/read_login_call.rs"
+
+[[bin]]
+name = "read_login_reply"
+path = "targets/read_login_reply.rs"
 
 [[bin]]
 name = "read_password_blocklist"

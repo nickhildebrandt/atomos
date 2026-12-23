@@ -158,6 +158,9 @@ members = [
     "crates/atomos-microphones",
     "crates/atomos-cargo-configuration",
     "crates/atomos-reflect",
+    "crates/atomos-greeter-model",
+    "crates/atomos-greeter",
+    "crates/atomos-login-client",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -403,6 +406,7 @@ atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
 atomos-frametrace = { path = "crates/atomos-frametrace", version = "0.1.0" }
 atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
+atomos-greeter-model = { path = "crates/atomos-greeter-model", version = "0.1.0" }
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
@@ -423,6 +427,7 @@ atomos-kiosk-options = { path = "crates/atomos-kiosk-options", version = "0.1.0"
 atomos-mdns = { path = "crates/atomos-mdns", version = "0.1.0" }
 atomos-reflect = { path = "crates/atomos-reflect", version = "0.1.0" }
 atomos-login = { path = "crates/atomos-login", version = "0.1.0" }
+atomos-login-client = { path = "crates/atomos-login-client", version = "0.1.0" }
 atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.1.0" }
 atomos-matching = { path = "crates/atomos-matching", version = "0.1.0" }
 atomos-search-feed = { path = "crates/atomos-search-feed", version = "0.1.0" }

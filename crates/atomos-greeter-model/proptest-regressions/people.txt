@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7fc9389427d531c7aea9b9fe89f17f3396416ffdb6447deff536fd0bcbe698c8 # shrinks to people = [("c", "c"), ("c", ""), ("a", "")], seed = 6392513695673529867

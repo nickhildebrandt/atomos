@@ -981,6 +981,9 @@ can test.
 | `atomos-microphones` | The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
 | `atomos-cargo-configuration` | The workspace's one reader of Cargo's configuration, `.cargo/config.toml`: the keys the repository's configuration may hold, each read strictly and every other line refused, for the CI's deps stage and the image programs' build |
+| `atomos-greeter-model` | The greeter's model, without a screen: GNOME's login screen as one state machine, the login daemon's replies read and bounded for the call they answer, the people's order and the messages |
+| `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus |
+| `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1244,13 +1247,15 @@ inherited from the workspace, each by the crate it is:
   daemon on a machine, and a desktop model without a screen read the
   same lines by one code.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
-  the descriptors beside them, and on
-  `atomos-syscall-process`, the error number they fail with (decision
-  0136). The Network Manager serves over it, and its engines, the firewall's
-  writer and the agents that read the model call over it; the forecast
-  service serves over it, and the Weather calls over it (decision 0206); it
-  knows no interface but Varlink's own service interface, and names no
-  caller: a service names who connected by `atomos-peer` (decision 0216).
+  the descriptors beside them, on `atomos-syscall-process`, the error
+  number they fail with (decision 0136), and on `atomos-secret`, whose
+  memory, wiped when it goes, holds a call that carries a secret and every
+  message until it is sent. The Network Manager serves over it, and its
+  engines, the firewall's writer and the agents that read the model call
+  over it; the forecast service serves over it, and the Weather calls over
+  it (decision 0206); it knows no interface but Varlink's own service
+  interface, and names no caller: a service names who connected by
+  `atomos-peer` (decision 0216).
 - `atomos-power` depends on `atomos-journal`, through which it says what it
   does and tells systemd it is ready, on `atomos-error`, which says an
   error with its causes, on `atomos-syscall` and `atomos-syscall-process`,
@@ -1694,6 +1699,25 @@ inherited from the workspace, each by the crate it is:
   `atomos-shell-interface`, on `atomos-shell-model` alone, whose
   `provided` module reads and bounds an item: the shell and every
   provider depend on both, and no provider on the shell.
+  The greeter, `atomos-greeter`, depends on its model,
+  `atomos-greeter-model` -- the login screen's state machine, the login
+  daemon's replies read and bounded, on `atomos-gettext` alone -- on
+  `atomos-desktop-kit`, `atomos-gettext`, `atomos-error`,
+  `atomos-journal` and `atomos-version`, as every program of the desktop
+  does, on `atomos-shell-model`, whose clock it shows as the shell's top
+  bar does, on `atomos-login-client`, over whose connection it speaks to
+  the login daemon and whose prompt it shows, and on
+  `atomos-syscall-process`, which takes the signals that end it; nothing
+  depends on it. The login client, `atomos-login-client`, is what the
+  greeter and the lock screen both are to the daemon: it depends on
+  `atomos-greeter-model`, whose screens its prompt shows and whose reader
+  its replies go to, on `atomos-desktop-kit` for the one motion, on
+  `atomos-varlink`, over which it speaks, on `atomos-syscall`, which takes
+  the connection a session's leader hands on, and on `atomos-secret`, whose
+  box keeps what a person types into its password entry; only programs
+  depend on it. Both speak the daemon's interface by the model's reader,
+  depending on no crate of the daemon's -- the greeter's tests do, to hold
+  that reader to the daemon's own replies.
   `atomos-textdomain` depends on nothing of this project: it is the C
   library's two calls that bind a domain, behind a safe interface, and
   nothing else (§3).

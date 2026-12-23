@@ -616,6 +616,7 @@ dependencies = [
  "atomos-giac",
  "atomos-graph",
  "atomos-graphics",
+ "atomos-greeter-model",
  "atomos-hardware",
  "atomos-hardware-harness",
  "atomos-https",
@@ -725,6 +726,16 @@ name = "atomos-graphics"
 version = "0.1.0"
 dependencies = [
  "atomos-syscall",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-greeter-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -1589,6 +1600,7 @@ dependencies = [
 name = "atomos-varlink"
 version = "0.1.0"
 dependencies = [
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "serde_json",

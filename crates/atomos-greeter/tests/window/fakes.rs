@@ -1,0 +1,685 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What the greeter's tests play: the login daemon on the other end of a
+//! socket pair, as the test scripts it ([`Peer`]), with the greeter shown
+//! beside it ([`Rig`]); the real daemon on a socket of the test's own with a
+//! PAM stack of the test's own ([`Daemon`]); logind on the display's private
+//! bus ([`Logind`]); and the journal, recorded ([`Said`]).
+
+use std::cell::{Cell, RefCell};
+use std::io::{ErrorKind, Read as _, Write as _};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::rc::Rc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::{Arc, Mutex, Once};
+use std::time::{Duration, Instant};
+
+use adw::prelude::*;
+use atomos_greeter::greeter::Greeter;
+use atomos_greeter::program;
+use atomos_greeter::window::{Journal, Window};
+use atomos_greeter_model::conversation::Finish;
+use atomos_journal::Priority;
+use atomos_login::caller::Caller;
+use atomos_login::server::{self, Daemon as Served};
+use atomos_login::session::Sessions;
+use atomos_password_policy::blocklist::Blocklist;
+use atomos_password_policy::throttle::Throttle;
+use atomos_testkit::timeout::Timeout;
+use atomos_varlink::message::{self, Message};
+use serde_json::{Value, json};
+
+use crate::{settled, until};
+
+/// The interface's name, before each method's and each error's.
+pub(crate) const INTERFACE: &str = "io.atomos.Login";
+
+/// What the journal was told, in order.
+#[derive(Clone, Default)]
+pub(crate) struct Said(Rc<RefCell<Vec<(Priority, String)>>>);
+
+impl Said {
+    /// The journal that records here.
+    pub(crate) fn journal(&self) -> Journal {
+        let lines = self.0.clone();
+        Rc::new(move |priority, text| lines.borrow_mut().push((priority, text.to_owned())))
+    }
+
+    /// Every line said.
+    pub(crate) fn lines(&self) -> Vec<(Priority, String)> {
+        self.0.borrow().clone()
+    }
+
+    /// Whether a line said holds `part`.
+    pub(crate) fn holds(&self, part: &str) -> bool {
+        self.0.borrow().iter().any(|(_, line)| line.contains(part))
+    }
+}
+
+/// The login daemon, played by the test on the other end of the greeter's
+/// connection: what the greeter writes is read here a call at a time,
+/// while the main loop runs, and what the test answers is written back.
+pub(crate) struct Peer {
+    stream: Option<UnixStream>,
+    buffer: Vec<u8>,
+}
+
+impl Peer {
+    /// The daemon's end, and the greeter's.
+    pub(crate) fn pair() -> (Self, UnixStream) {
+        let (ours, theirs) =
+            UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        ours.set_nonblocking(true)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        (
+            Self {
+                stream: Some(ours),
+                buffer: Vec::new(),
+            },
+            theirs,
+        )
+    }
+
+    fn stream(&self) -> &UnixStream {
+        self.stream
+            .as_ref()
+            .unwrap_or_else(|| panic!("the daemon's end is closed"))
+    }
+
+    /// The next whole frame the greeter wrote, read while the main loop
+    /// runs; `None` where the greeter closed its end first.
+    fn frame(&mut self) -> Option<Vec<u8>> {
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        let context = glib::MainContext::default();
+        loop {
+            if let Some(end) = self.buffer.iter().position(|byte| *byte == 0) {
+                let frame: Vec<u8> = self.buffer.drain(..=end).collect();
+                return Some(frame[..end].to_vec());
+            }
+            let mut chunk = vec![0_u8; 65536];
+            match self.stream().read(&mut chunk) {
+                Ok(0) => return None,
+                Ok(read) => self.buffer.extend_from_slice(&chunk[..read]),
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                    assert!(
+                        Instant::now() < deadline,
+                        "the greeter made no call in time"
+                    );
+                    context.iteration(false);
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Err(error) => panic!("{}", atomos_error::said(&error)),
+            }
+        }
+    }
+
+    /// The next call the greeter made: its method without the
+    /// interface's name, and its parameters.
+    #[track_caller]
+    pub(crate) fn called(&mut self) -> (String, Value) {
+        let frame = self
+            .frame()
+            .unwrap_or_else(|| panic!("the greeter closed its connection"));
+        let Ok(Message::Call(call)) = message::read(&frame) else {
+            panic!(
+                "the greeter wrote no call: {}",
+                String::from_utf8_lossy(&frame)
+            );
+        };
+        assert!(
+            !call.oneway && !call.more && !call.upgrade,
+            "a plain call: {call:?}"
+        );
+        let method = call
+            .method
+            .strip_prefix(INTERFACE)
+            .and_then(|method| method.strip_prefix('.'))
+            .unwrap_or_else(|| panic!("a method of the interface: {}", call.method))
+            .to_owned();
+        (method, Value::Object(call.parameters))
+    }
+
+    /// Holds the next call to `method` with `parameters`.
+    #[track_caller]
+    pub(crate) fn expect(&mut self, method: &str, parameters: &Value) {
+        assert_eq!(self.called(), (method.to_owned(), parameters.clone()));
+    }
+
+    /// Whether the greeter wrote nothing more once the main loop settled.
+    pub(crate) fn quiet(&mut self) -> bool {
+        settled();
+        let mut chunk = [0_u8; 4096];
+        match self.stream().read(&mut chunk) {
+            Ok(read) => {
+                self.buffer.extend_from_slice(&chunk[..read]);
+                self.buffer.is_empty()
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock => self.buffer.is_empty(),
+            Err(error) => panic!("{}", atomos_error::said(&error)),
+        }
+    }
+
+    /// Writes `bytes` as they are.
+    pub(crate) fn send(&mut self, bytes: &[u8]) {
+        self.stream()
+            .write_all(bytes)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+
+    /// Writes the reply `parameters`, an object.
+    pub(crate) fn reply(&mut self, parameters: &Value) {
+        let mut frame = serde_json::to_vec(&json!({ "parameters": parameters }))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        frame.push(0);
+        self.send(&frame);
+    }
+
+    /// Writes the error `name` of the interface with `parameters`.
+    pub(crate) fn refuse(&mut self, name: &str, parameters: &Value) {
+        let mut frame = serde_json::to_vec(
+            &json!({ "error": format!("{INTERFACE}.{name}"), "parameters": parameters }),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        frame.push(0);
+        self.send(&frame);
+    }
+
+    /// The daemon's end closed: the daemon ended.
+    pub(crate) fn close(&mut self) {
+        self.stream = None;
+    }
+}
+
+/// A step: `notes` and the prompt, where there is one.
+pub(crate) fn step(notes: &Value, prompt: Option<(&str, &str)>) -> Value {
+    let mut step = json!({ "notes": notes });
+    if let Some((style, text)) = prompt {
+        step["prompt"] = json!({ "style": style, "text": text });
+    }
+    json!({ "step": step })
+}
+
+/// PAM's password prompt, as `pam_unix` and `pam_exec` ask it.
+pub(crate) fn password() -> Value {
+    step(&json!([]), Some(("secret", "Password: ")))
+}
+
+/// The people the daemon lists in the scripted tests: in the daemon's
+/// order, which is not the screen's.
+pub(crate) fn people() -> Value {
+    json!([
+        {"account": "bob", "name": ""},
+        {"account": "alice", "name": "Alice Example"},
+    ])
+}
+
+/// The greeter's look, given once.
+pub(crate) fn styled() {
+    static STYLED: Once = Once::new();
+    STYLED.call_once(program::styled);
+}
+
+/// A clock that always says Tuesday, 22 December 2026, 09:41.
+pub(crate) fn fixed_clock() -> atomos_greeter::clock::Now {
+    Rc::new(|| glib::DateTime::from_utc(2026, 12, 22, 9, 41, 0.0).ok())
+}
+
+/// The greeter in its window, speaking to a daemon the test plays.
+pub(crate) struct Rig {
+    pub(crate) window: Window,
+    /// Held: the window reaches it only weakly.
+    _greeter: Greeter,
+    pub(crate) peer: Peer,
+    pub(crate) said: Said,
+    pub(crate) finished: Rc<RefCell<Vec<Finish>>>,
+}
+
+impl Rig {
+    /// The greeter started, its daemon given an answer's timeout to reply.
+    pub(crate) fn new() -> Self {
+        Self::within(Timeout::Answer.duration())
+    }
+
+    /// The greeter started, waiting `within` for each reply.
+    pub(crate) fn within(within: Duration) -> Self {
+        let (peer, stream) = Peer::pair();
+        Self::on(peer, stream, within)
+    }
+
+    /// The greeter started on `stream`, `peer` its daemon.
+    pub(crate) fn on(peer: Peer, stream: UnixStream, within: Duration) -> Self {
+        styled();
+        let window = Window::new();
+        window.follow_clock(fixed_clock());
+        let said = Said::default();
+        let finished: Rc<RefCell<Vec<Finish>>> = Rc::default();
+        let told = finished.clone();
+        let greeter = Greeter::new(&window, stream, within, said.journal(), move |finish| {
+            told.borrow_mut().push(finish);
+        });
+        assert_eq!(format!("{greeter:?}"), "Greeter { .. }");
+        window.present();
+        greeter.start();
+        Self {
+            window,
+            _greeter: greeter,
+            peer,
+            said,
+            finished,
+        }
+    }
+
+    /// The greeter started, and the people of [`people`] listed.
+    pub(crate) fn listed() -> Self {
+        let mut rig = Self::new();
+        rig.list(&people());
+        rig
+    }
+
+    /// `people` given as the list's.
+    pub(crate) fn list(&mut self, people: &Value) {
+        self.peer.expect("ListPeople", &json!({}));
+        self.peer.reply(&json!({ "people": people }));
+        until("the list is shown", || {
+            self.window.page().as_deref() != Some("loading")
+        });
+    }
+
+    /// The person of the list's row `index` chosen, as Enter on it chooses.
+    pub(crate) fn choose(&self, index: i32) {
+        let row = self
+            .window
+            .people_list()
+            .row_at_index(index)
+            .unwrap_or_else(|| panic!("a row {index}"));
+        row.emit_activate();
+        settled();
+    }
+
+    /// Alice chosen and asked for her password.
+    pub(crate) fn asked() -> Self {
+        let mut rig = Self::listed();
+        rig.choose(0);
+        rig.peer.expect("Begin", &json!({"account": "alice"}));
+        rig.peer.reply(&password());
+        rig.until_open();
+        rig
+    }
+
+    /// Whether an entry is shown open.
+    pub(crate) fn is_open(&self) -> bool {
+        self.window
+            .prompt()
+            .shown_entry()
+            .is_some_and(|entry| entry.is_sensitive())
+    }
+
+    /// Waits until an entry is shown open.
+    #[track_caller]
+    pub(crate) fn until_open(&self) {
+        until("an entry opens", || self.is_open());
+    }
+
+    /// `text` typed into the entry shown, and Enter pressed in it.
+    pub(crate) fn answer(&self, text: &str) {
+        self.type_in(text);
+        self.enter();
+    }
+
+    /// `text` typed into the entry shown.
+    pub(crate) fn type_in(&self, text: &str) {
+        let entry = self
+            .window
+            .prompt()
+            .shown_entry()
+            .and_downcast::<gtk::Editable>()
+            .unwrap_or_else(|| panic!("an entry is shown"));
+        entry.set_text(text);
+    }
+
+    /// Enter pressed in the entry shown.
+    pub(crate) fn enter(&self) {
+        let shown = self
+            .window
+            .prompt()
+            .shown_entry()
+            .unwrap_or_else(|| panic!("an entry is shown"));
+        shown.emit_by_name::<()>("activate", &[]);
+        settled();
+    }
+
+    /// Escape pressed: the shortcut's action.
+    pub(crate) fn escape(&self) {
+        WidgetExt::activate_action(&self.window, "greeter.back", None)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        settled();
+    }
+
+    /// The message line's text.
+    pub(crate) fn message(&self) -> String {
+        self.window.prompt().message_label().label().to_string()
+    }
+
+    /// Whether the message line shows a warning.
+    pub(crate) fn warned(&self) -> bool {
+        self.window
+            .prompt()
+            .message_label()
+            .has_css_class("login-dialog-message-warning")
+    }
+
+    /// What both entries hold as GTK has it -- the password entry's text
+    /// as its mask, of as many characters.
+    pub(crate) fn typed(&self) -> String {
+        let prompt = self.window.prompt();
+        format!(
+            "{}{}",
+            prompt.password_entry().text(),
+            prompt.visible_entry().text()
+        )
+    }
+
+    /// Waits until the window shows `page`.
+    #[track_caller]
+    pub(crate) fn until_page(&self, page: &str) {
+        until(&format!("the page {page}"), || {
+            self.window.page().as_deref() == Some(page)
+        });
+    }
+
+    /// Waits until the greeter ends as `finish`.
+    #[track_caller]
+    pub(crate) fn until_finished(&self, finish: Finish) {
+        until(&format!("the greeter's end {finish:?}"), || {
+            self.finished.borrow().contains(&finish)
+        });
+        assert_eq!(*self.finished.borrow(), vec![finish], "told once");
+    }
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        self.window.destroy();
+        settled();
+    }
+}
+
+/// The accounts the real daemon reads: two persons, the greeter's, root.
+pub(crate) const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
+                                 atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
+                                 bob:x:1001:1001:Bob Example:/home/bob:/bin/bash\n\
+                                 alice:x:1000:1000:Alice Example:/home/alice:/bin/bash\n";
+
+/// A stack that authenticates by a checker's verdict: `pam_exec` runs the
+/// shell with the password on its standard input and a NUL after it, told
+/// to accept exactly `right` -- a bracketed argument of a PAM stack is one
+/// argument (pam.conf(5)) -- with `before` the lines ahead of it and
+/// `after` the lines a success passes through.
+pub(crate) fn checked(before: &str, right: &str, after: &str) -> String {
+    format!(
+        "{before}\
+         auth [success=1 default=ignore] pam_exec.so expose_authtok quiet /bin/sh -c [test \"$(tr -d '\\000')\" = {right}]\n\
+         auth requisite pam_deny.so\n\
+         {after}\
+         auth required pam_permit.so\n\
+         account required pam_permit.so\n"
+    )
+}
+
+/// The time the real daemon's clock says, fixed.
+pub(crate) const NOW: u64 = 1_800_000_000;
+
+/// The sessions the real daemon started, by account.
+#[derive(Default)]
+pub(crate) struct Started(pub(crate) Mutex<Vec<String>>);
+
+/// The sessions started, shared with the daemon.
+struct Shared(Arc<Started>);
+
+impl Sessions for Shared {
+    fn start(&self, account: &str) -> Result<(), atomos_dbus::connection::Error> {
+        self.0
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(account.to_owned());
+        Ok(())
+    }
+}
+
+/// The real login daemon, served from a thread on a socket in a directory
+/// of the test's own, every connection taken for the greeter's.
+pub(crate) struct Daemon {
+    pub(crate) directory: tempfile::TempDir,
+    pub(crate) started: Arc<Started>,
+    served: Arc<Served>,
+}
+
+impl Drop for Daemon {
+    /// The test's directory kept until the daemon is done with it: no
+    /// connection served and no transaction running, an answer's timeout
+    /// at most -- the greeter, made after the daemon, is gone first.
+    fn drop(&mut self) {
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        while self
+            .served
+            .served
+            .load(std::sync::atomic::Ordering::Acquire)
+            > 0
+            || self
+                .served
+                .running
+                .load(std::sync::atomic::Ordering::Acquire)
+                > 0
+        {
+            if Instant::now() > deadline {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+impl Daemon {
+    /// The daemon on `stack`, its attempts' file holding `attempts`.
+    pub(crate) fn serve(stack: &str, attempts: &str) -> Self {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-greeter-")
+            .tempdir()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let root = directory.path();
+        let write = |path: &std::path::Path, text: &str| {
+            std::fs::write(path, text).unwrap_or_else(|error| {
+                panic!("{}: {}", path.display(), atomos_error::said(&error))
+            });
+        };
+        write(&root.join("passwd"), PASSWD);
+        let pam = root.join("pam.d");
+        std::fs::create_dir(&pam).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        write(&pam.join("atomos-login"), stack);
+        write(&root.join("attempts"), attempts);
+        let started = Arc::new(Started::default());
+        let daemon = Arc::new(Served {
+            passwd: root.join("passwd"),
+            confdir: Some(pam),
+            throttle: Mutex::new(Throttle::open(&root.join("attempts"), NOW).0),
+            list: Blocklist::shipped()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            sessions: Box::new(Shared(Arc::clone(&started))),
+            clock: || NOW,
+            answer_within: Timeout::Answer.duration(),
+            step_within: Timeout::Answer.duration(),
+            identify: Box::new(|_, _, _| Caller::Greeter),
+            served: AtomicUsize::new(0),
+            running: Arc::default(),
+        });
+        let listener = UnixListener::bind(root.join("socket"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let serving = Arc::clone(&daemon);
+        std::thread::spawn(move || server::serve(&listener, &serving));
+        Self {
+            directory,
+            started,
+            served: daemon,
+        }
+    }
+
+    /// A connection to it, as the compositor makes one for the greeter.
+    pub(crate) fn connect(&self) -> UnixStream {
+        UnixStream::connect(self.directory.path().join("socket"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// The attempts' file.
+    pub(crate) fn attempts(&self) -> String {
+        std::fs::read_to_string(self.directory.path().join("attempts")).unwrap_or_default()
+    }
+
+    /// The sessions started.
+    pub(crate) fn sessions(&self) -> Vec<String> {
+        self.started
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+}
+
+/// A cable between the greeter and the real daemon, relayed by two
+/// threads, whose daemon's end the test cuts as the daemon's process
+/// ending cuts it.
+pub(crate) struct Relay {
+    daemon: UnixStream,
+}
+
+impl Relay {
+    /// The greeter's end of a cable to `daemon`.
+    pub(crate) fn to(daemon: UnixStream) -> (Self, UnixStream) {
+        let failed =
+            |error: std::io::Error| -> UnixStream { panic!("{}", atomos_error::said(&error)) };
+        let (greeter, ours) =
+            UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // Each direction copied until its source ends; then both ends are
+        // shut down, so that the other side reads the end too.
+        let copied = |from: UnixStream, to: UnixStream| {
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut &from, &mut &to);
+                let _ = to.shutdown(std::net::Shutdown::Both);
+                let _ = from.shutdown(std::net::Shutdown::Both);
+            });
+        };
+        copied(
+            ours.try_clone().unwrap_or_else(failed),
+            daemon.try_clone().unwrap_or_else(failed),
+        );
+        copied(daemon.try_clone().unwrap_or_else(failed), ours);
+        (Self { daemon }, greeter)
+    }
+
+    /// The daemon's end shut down.
+    pub(crate) fn cut(&self) {
+        self.daemon
+            .shutdown(std::net::Shutdown::Both)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+}
+
+/// A connection of its own to the run's system bus.
+pub(crate) fn connection() -> gio::DBusConnection {
+    let address = std::env::var(atomos_testkit::bus::SYSTEM_BUS)
+        .unwrap_or_else(|error| panic!("the system bus: {}", atomos_error::said(&error)));
+    gio::DBusConnection::for_address_sync(
+        &address,
+        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+        None,
+        gio::Cancellable::NONE,
+    )
+    .unwrap_or_else(|error| panic!("the system bus: {}", atomos_error::said(&error)))
+}
+
+/// logind's manager, the part the greeter calls.
+const MANAGER_XML: &str = r#"<node>
+  <interface name="org.freedesktop.login1.Manager">
+    <method name="CanPowerOff"><arg type="s" direction="out"/></method>
+    <method name="CanReboot"><arg type="s" direction="out"/></method>
+    <method name="PowerOff"><arg type="b" direction="in"/></method>
+    <method name="Reboot"><arg type="b" direction="in"/></method>
+  </interface>
+</node>"#;
+
+/// logind, played on the run's system bus: `CanPowerOff` and `CanReboot`
+/// answer as the test says, `PowerOff` and `Reboot` are recorded with
+/// their argument, or refused.
+pub(crate) struct Logind {
+    connection: gio::DBusConnection,
+    registration: RefCell<Option<gio::RegistrationId>>,
+    /// The calls of `PowerOff` and `Reboot`, with their argument.
+    pub(crate) done: Rc<RefCell<Vec<(String, bool)>>>,
+    /// Whether `PowerOff` and `Reboot` are refused.
+    pub(crate) refusing: Rc<Cell<bool>>,
+}
+
+impl Logind {
+    /// logind, owning its name, answering `CanPowerOff` with `power_off`
+    /// and `CanReboot` with `reboot`.
+    pub(crate) fn start(power_off: &'static str, reboot: &'static str) -> Self {
+        let connection = connection();
+        let info = gio::DBusNodeInfo::for_xml(MANAGER_XML)
+            .ok()
+            .and_then(|node| node.lookup_interface(atomos_greeter::power::MANAGER))
+            .unwrap_or_else(|| panic!("logind's interface reads"));
+        let done: Rc<RefCell<Vec<(String, bool)>>> = Rc::default();
+        let refusing: Rc<Cell<bool>> = Rc::default();
+        let recorded = done.clone();
+        let refused = refusing.clone();
+        let registration = connection
+            .register_object(atomos_greeter::power::PATH, &info)
+            .method_call(
+                move |_, _, _, _, method, parameters, invocation| match method {
+                    "CanPowerOff" => invocation.return_value(Some(&(power_off,).to_variant())),
+                    "CanReboot" => invocation.return_value(Some(&(reboot,).to_variant())),
+                    _ if refused.get() => invocation.return_dbus_error(
+                        "org.freedesktop.login1.BlockedByInhibitor",
+                        "refused by the test",
+                    ),
+                    _ => {
+                        let (interactive,) = parameters.get::<(bool,)>().unwrap_or_default();
+                        recorded.borrow_mut().push((method.to_owned(), interactive));
+                        invocation.return_value(None);
+                    }
+                },
+            )
+            .build()
+            .unwrap_or_else(|error| panic!("logind's object: {}", atomos_error::said(&error)));
+        let answer = connection
+            .call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "RequestName",
+                Some(&(atomos_greeter::power::LOGIND, 4_u32).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                -1,
+                gio::Cancellable::NONE,
+            )
+            .unwrap_or_else(|error| panic!("logind's name: {}", atomos_error::said(&error)));
+        assert_eq!(answer.get::<(u32,)>(), Some((1,)), "logind owns its name");
+        Self {
+            connection,
+            registration: RefCell::new(Some(registration)),
+            done,
+            refusing,
+        }
+    }
+}
+
+impl Drop for Logind {
+    fn drop(&mut self) {
+        if let Some(registration) = self.registration.take() {
+            let _ = self.connection.unregister_object(registration);
+        }
+        let _ = self.connection.close_sync(gio::Cancellable::NONE);
+    }
+}

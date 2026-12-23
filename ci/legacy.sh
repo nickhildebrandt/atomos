@@ -1105,10 +1105,12 @@ check_anyhow() {
 # with why: the polkit agent has no window of an app's, no menu, no entry
 # and no help (decision 0244); the apps' microphones are a library of the
 # Sound Recorder's and the Camera's, with no window, whose own conformance
-# calls hold the windows that show them (decision 0266).
+# calls hold the windows that show them (decision 0266); the greeter is the
+# login screen, which has none either, and the login client is no program
+# but the prompt the greeter and the lock screen show.
 check_desktop_conformance() {
     local manifest crate apps=0
-    local -a components=(crates/atomos-polkit-agent crates/atomos-microphones)
+    local -a components=(crates/atomos-polkit-agent crates/atomos-microphones crates/atomos-greeter crates/atomos-login-client)
     while IFS= read -r manifest; do
         crate="$(dirname "$(rel "$manifest")")"
         [ "$crate" = crates/atomos-desktop-testkit ] && continue
@@ -1647,7 +1649,7 @@ check_dependency_direction() {
         # that passes descriptors beside them, a client and the service
         # interface. A leaf but for the kernel's interface, which every
         # Varlink service and client of atomos's may reach.
-        "atomos-varlink: atomos-syscall atomos-syscall-process"
+        "atomos-varlink: atomos-syscall atomos-syscall-process atomos-secret"
         # The power service (decision 0202): what it says and systemd told,
         # the kernel's announcements of its devices and its loop's poll, the
         # interface it serves over Varlink, its caller named by atomos-peer
@@ -2151,6 +2153,9 @@ check_dependency_direction() {
         # journal and the kernel's interface for its own user and signals.
         "atomos-polkit-agent-model: atomos-accounts atomos-gettext atomos-secret"
         "atomos-polkit-agent: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-polkit-agent-model atomos-syscall atomos-syscall-process atomos-secret"
+        "atomos-greeter-model: atomos-gettext"
+        "atomos-greeter: atomos-desktop-kit atomos-error atomos-gettext atomos-greeter-model atomos-journal atomos-login-client atomos-shell-model atomos-syscall-process atomos-version"
+        "atomos-login-client: atomos-desktop-kit atomos-greeter-model atomos-secret atomos-syscall atomos-varlink"
         # The Document Scanner (M22.25, decision 0246): the model on the
         # desktop's message type alone (R3.1); the scan service's client
         # apart, on the model's records and the Varlink it speaks with the
