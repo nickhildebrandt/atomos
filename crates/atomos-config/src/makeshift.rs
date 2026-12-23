@@ -334,9 +334,6 @@ pub enum Makeshift {
     /// The reboot after a version that failed its trial: `+/bin/sh -c` around `systemctl reboot`
     /// (F7).
     UpdateReboot,
-    /// The wait for a set clock before the updater judges: `+/bin/sh -c` around `chronyc waitsync`
-    /// (F5).
-    UpdateClock,
     /// The fallback to the version before: `+atomos-update trial` and `+systemctl reboot` (F7).
     UpdateFallback,
     /// The minimum version in the TPM: its NV index read and defined in a shell, and the wait for
@@ -464,7 +461,6 @@ impl Makeshift {
     /// Every member, in the order of the list.
     pub const ALL: &'static [Self] = &[
         Self::UpdateReboot,
-        Self::UpdateClock,
         Self::UpdateFallback,
         Self::UpdateFloor,
         Self::UpdateRaise,
@@ -517,7 +513,6 @@ impl Makeshift {
     pub const fn record(self) -> Record {
         match self {
             Self::UpdateReboot => UPDATE_REBOOT,
-            Self::UpdateClock => UPDATE_CLOCK,
             Self::UpdateFallback => UPDATE_FALLBACK,
             Self::UpdateFloor => UPDATE_FLOOR,
             Self::UpdateRaise => UPDATE_RAISE,
@@ -574,15 +569,6 @@ const UPDATE_REBOOT: Record = Record {
     what: "the reboot of a failed trial, a shell run as root past the unit",
     until: "2027-01-15",
     carriers: &["M4.145", "M9.2", "M9.22"],
-};
-
-/// The record of [`Makeshift::UpdateClock`].
-const UPDATE_CLOCK: Record = Record {
-    places: &["etc/systemd/system/atomos-update-clock.service"],
-    kinds: &[Kind::Interpreted, Kind::Privileged],
-    what: "the wait for the clock, a shell run as root past the unit",
-    until: "2027-01-15",
-    carriers: &["M9.75"],
 };
 
 /// The record of [`Makeshift::UpdateFallback`].

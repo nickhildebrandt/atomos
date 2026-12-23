@@ -481,6 +481,27 @@ journal's retention drops -- the first held to them failed on v18's
 breaking run, as the run forgets every unit's result before each breaker;
 what the raise said is told where they fail.
 
+**Amended 2026-12-23 (block `clockwait`), the wait for the clock holds no
+privilege:** the wait above ran outside the unit's sandbox (`+`), as did the
+raise's and the push's clock unit's -- since the time service (decision
+0207) `atomos-time wait` around a shell, and before it `chronyc` -- and held
+every capability, `CAP_BPF` and `CAP_SYS_ADMIN` among them, for up to two
+and five minutes at each boot (`ingress:privilege_unheld`). Now each unit
+that waits runs `atomos-time wait` as a typed step of its own, inside its
+sandbox, granted the reading of the clock's discipline and nothing to change
+it (`ClockAccess::Read`: no `ProtectClock=`, `@clock` allowed, no
+`CAP_SYS_TIME`): the floor's unit two minutes at most, its end never failing
+the unit (`ExecStart=-`), the raise five (`ExecCondition=`, a clock not set
+skipping the pass, said by the wait), once where nothing can set the clock.
+No mark is left: `atomos-update floor held` asks the kernel itself, by the
+time service's one rule (`STA_UNSYNC` clear, a second of error at most),
+and the table above reads "the kernel says the clock is set" for "chrony
+set the clock". Where nothing can set the clock, the raise's words are the
+wait's ("the clock is not synchronised after 0 s"), not "nothing this
+machine reaches can set its clock". `Outside::AsksTheClock` left the closed
+list. The claim `updates:clock_wait_unprivileged` holds every process of
+the updater's units to no capability while the floor's unit waits.
+
 ### The boot assessment by role
 
 systemd's own: `boot-complete.target` requires each check, and

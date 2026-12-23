@@ -9,10 +9,8 @@
 //!   who can sign a version and push it (decisions 0067 and 0098): the
 //!   writer, which alone writes the disk, reaches no network -- a namespace
 //!   of its own with nothing in it, and Unix sockets alone, the push's
-//!   connection -- and no device but its slot's two partitions, and the
-//!   clock's to read, which systemd allows every unit it gives
-//!   `ProtectClock=` (`char-rtc r`). Claimed of slot A's template, as every
-//!   instance is the template's.
+//!   connection -- and no device but its slot's two partitions. Claimed of
+//!   slot A's template, as every instance is the template's.
 //! - `updates:writer_unreached`: what runs in the writer's sandbox, as
 //!   root, cannot ask systemd anything -- `/run` holds no socket, none of
 //!   systemd's or of the bus, and `systemctl` reaches no manager. Asked of what reaches, not of what is
@@ -28,22 +26,22 @@
 //!   are -- the slots' among them, which every instance of the writer is
 //!   allowed its partitions by. Asked the same way, and broken by a drop-in
 //!   that takes back the read-only bind over `/dev`.
-//! - `updates:writer_clock` (decision 0098): and it sees, in its sandbox,
-//!   that the clock is set it judges a manifest's days and its
-//!   signer's by, as the clock's unit it starts after asked just before.
-//!   Asked the same way, and broken the same way: without the bind, it sees
-//!   no clock set, and refuses every push.
+//! - `updates:writer_clock` (decisions 0098 and 0207): and it asks the
+//!   kernel, in its sandbox, whether the clock is set that it judges a
+//!   manifest's days and its signer's by -- the reading granted it, and
+//!   nothing to change the clock -- and hears that it is, or, where nothing
+//!   the machine reaches can set the clock, that it is not: answered either
+//!   way, never refused. Asked the same way, and broken by a drop-in that
+//!   gives it `ProtectClock=` again, which refuses the reading, so that it
+//!   would refuse every push.
 //!
 //!   Each of these four starts an instance of the writer, which starts
-//!   after the clock's unit: answered at once where the clock is set,
-//!   after its five minutes where it is not. So they are claimed after
-//!   `updates:units`, which waits for the clock to be set and says where
-//!   it is not, and after the claims of the minimum, which wait for its
-//!   raise. Each asks the kernel first, as the clock's unit does, and fails
-//!   at once where the clock is not set -- a push there waits five minutes
-//!   and is refused -- and waits for its start as long as the clock's unit
-//!   may take, `CLOCK_TIMEOUT`: the instance stopped, should it not have
-//!   started by then, and its drop-in taken away all the same.
+//!   after the minimum's units and the velocity brake's clock. So they are
+//!   claimed after `updates:units`, which waits for the clock to be set
+//!   and says where it is not, and after the claims of the minimum, which
+//!   wait for its raise; each waits for its start as long as the velocity
+//!   brake's clock may take, `WRITER_START`: the instance stopped, should it
+//!   not have started by then, and its drop-in taken away all the same.
 //! - `updates:by_stick_alone`, for a machine of a project with an
 //!   administrator that runs no receiver -- `updates.reachable_from: []`,
 //!   no network derived, a class, no vault (decision 0098): nothing listens for a push -- neither the receiver's
@@ -80,15 +78,15 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::update::{
-    BRAKE_CLOCK, CLOCK_TIMEOUT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE, REBOOT,
-    RECEIVE_ACCOUNT, RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS, SLOTS,
-    TAKE_REFUSED, push_socket, pushed_at, writer,
+    BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE, REBOOT, RECEIVE_ACCOUNT,
+    RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS, SLOTS, TAKE_REFUSED,
+    push_socket, pushed_at, writer,
 };
 
-/// And the writer's, beside its slot's devices: the real-time clock's, to
-/// read, among them, which systemd allows every unit whose device policy is
-/// closed and which it gives `ProtectClock=` -- the clock is its to read
-/// and no other's to set. No socket of any family to open
+/// And the writer's: its slot's devices alone -- not the real-time clock's,
+/// which systemd allows a unit it gives `ProtectClock=`, left out of the
+/// writer's as it reads the kernel's discipline of the clock
+/// (`updates:writer_clock`). No socket of any family to open
 /// (`RestrictAddressFamilies=none`, said by `systemctl show --all` as an
 /// empty list, as the hardware's is): the connection it serves is handed
 /// in, and a socket of root's could reach systemd's private one (§12b).
@@ -96,9 +94,6 @@ const WRITER_CONFINED: &[&str] = &[
     "PrivateNetwork=yes",
     "RestrictAddressFamilies=",
     "DevicePolicy=closed",
-    // What `ProtectClock=yes` allows by itself: reading the real-time
-    // clock, never setting it.
-    "DeviceAllow=char-rtc r",
 ];
 
 /// What the writer's sandbox is asked, in it: that `/run` holds no socket,
@@ -116,21 +111,27 @@ const ALONE: &str = "[ $$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null";
 const DEV_READ_ONLY: &str = "for at in /dev /dev/disk; do [ ! -w $at ] || \
      { echo \"$at is writable to the writer\" >&2; exit 1; }; done";
 
-/// And that it sees, in it, that the clock it judges a manifest's days and
-/// its signer's by is set, as the clock's unit it starts after asked
-/// (decision 0098) -- on a machine whose claims the clock is set for, as
-/// `updates:units` asks.
-const CLOCK_SEEN: &str = "[ -e /run/atomos-update-clock/synchronised ] || \
-     { echo \"the writer sees no clock set\" >&2; exit 1; }";
-
-/// Or, on a machine whose clock nothing it reaches can set
-/// ([`crate::schema::time::settable`]), that it sees the clock's unit's
-/// answer, and that the answer is no clock set: what it refuses every push
-/// by (decision 0098).
-const CLOCK_UNSET_SEEN: &str = "[ -d /run/atomos-update-clock ] || \
-     { echo \"the writer sees no answer of atomos-update-clock.service\" >&2; exit 1; }; \
-     [ ! -e /run/atomos-update-clock/synchronised ] || \
-     { echo \"the writer sees a clock set where nothing can set it\" >&2; exit 1; }";
+/// And that it asks the kernel, in it, whether the clock it judges a
+/// manifest's days and its signer's by is set (decisions 0098 and 0207) --
+/// the time service's own command, once -- and hears what is expected: on a
+/// machine whose claims the clock is set for, as `updates:units` asks,
+/// that it is (0); on one whose clock nothing it reaches can set
+/// ([`crate::schema::time::settable`]), that it is not (3) -- what it
+/// refuses every push by. Either way answered: 1 is the kernel refusing
+/// the reading, which would refuse every push for the sandbox's doing.
+fn clock_asked(settable: bool) -> String {
+    let (expected, what) = if settable {
+        (0, "set")
+    } else {
+        (crate::schema::time::NOT_YET, "not set")
+    };
+    format!(
+        "{}; said=$?; [ $said = {expected} ] || {{ echo \"the writer asked the kernel whether \
+         the clock is set and heard status $said, where the clock is {what} ({expected})\" >&2; \
+         exit 1; }}",
+        crate::schema::time::waited(0)
+    )
+}
 
 /// What the drop-in a claim asked in the writer's sandbox starts its
 /// instance with is named: not as a breaker's, which systemd would read the
@@ -139,7 +140,7 @@ const ASKED_DROP_IN: &str = "atomos-asked";
 
 /// What `updates:units` asks: each of the updater's units, and each unit
 /// one of them requires or wants, loaded -- the first that is not said --
-/// and the question the writer's clock is asked answered, `waited` -- the
+/// and the clock set, as the minimum's units wait for it, `waited` -- the
 /// command that waits for the kernel to say the clock is set,
 /// [`crate::schema::time::waited`] -- asked two minutes at most. The names
 /// `systemctl show` says are read back by the shell (`eval`), as systemd
@@ -247,24 +248,20 @@ pub(super) fn writer_claims(origin: &Origin, settable: bool) -> Vec<Expectation>
             DEV_READ_ONLY,
             "BindReadOnlyPaths=\n",
         ),
-        (
-            "updates:writer_clock",
-            "clock",
-            if settable {
-                CLOCK_SEEN
-            } else {
-                CLOCK_UNSET_SEEN
-            },
-            "BindReadOnlyPaths=\n",
-        ),
     ] {
         out.push(in_the_sandbox(
             id,
-            (&the_writer(&template, settable), instance, script),
+            (&the_writer(&template), instance, script),
             undone,
             origin.clone(),
         ));
     }
+    out.push(in_the_sandbox(
+        "updates:writer_clock",
+        (&the_writer(&template), "clock", &clock_asked(settable)),
+        "ProtectClock=yes\n",
+        origin.clone(),
+    ));
     out
 }
 
@@ -459,29 +456,24 @@ struct Waits<'a> {
     seconds: u32,
 }
 
-/// What a writer's start waits for: the clock's unit, which answers at once
-/// where the clock is set -- as the unit asks the kernel, a second of error
-/// at most ([`crate::schema::time::waited`]) -- and after five minutes
-/// where it is not. Where it did not,
-/// a writer's claim fails at once and says so: every push waits those five
-/// minutes and is refused (decision 0098), and `updates:units` says why.
-const CLOCK_SET: &str = "/usr/lib/atomos/atomos-time wait 0 || { echo \
-     \"the clock is not set, which every start of the writer waits five minutes for \
-     (updates:units)\" >&2; exit 1; }";
+/// How long a writer's start may wait, in seconds: for the velocity
+/// brake's clock, which it starts after -- its three minutes at most of the
+/// TPM's tries -- and a minute for the hardware's read beside it. The
+/// minimum's units, which wait for the clock, ran at the boot, before the
+/// claims.
+const WRITER_START: u32 = 240;
 
 /// Slot A's writer, standing for both: a oneshot, what held ending as a
 /// refusal does -- a success, which the reboot the writer's success starts
-/// reads and starts nothing for. Where nothing the machine reaches can set
-/// its clock (`settable` false), the clock's unit asks the kernel once and
-/// answers at once, and nothing is asked first.
-fn the_writer(template: &str, settable: bool) -> Sandboxed<'_> {
+/// reads and starts nothing for. Nothing asked first: it waits for no clock.
+fn the_writer(template: &str) -> Sandboxed<'_> {
     Sandboxed {
         template,
         started: "StandardInput=null\nStandardOutput=journal\n",
         held: TAKE_REFUSED,
         waits: Some(Waits {
-            ready: settable.then_some(CLOCK_SET),
-            seconds: CLOCK_TIMEOUT,
+            ready: None,
+            seconds: WRITER_START,
         }),
     }
 }
@@ -657,6 +649,7 @@ mod tests {
             .into_iter()
             .map(str::to_owned)
             .chain(Class::ALL.map(|class| format!("updates:brake_{}", class.word())))
+            .chain(["updates:clock_wait_unprivileged".to_owned()])
             .collect::<Vec<_>>()
         );
         let stick = &claims[3];
@@ -704,7 +697,7 @@ mod tests {
         // Pushed to and receiving: the writer's claims, which each start a
         // writer, after what a writer starts after -- the minimum's claims,
         // which wait for its raise, and `updates:units`, which waits for
-        // the clock to be set, as the clock's unit asks.
+        // the clock to be set, as the minimum's units wait for it.
         assert_eq!(
             claims
                 .iter()
@@ -746,19 +739,16 @@ mod tests {
         let Check::CommandSucceeds { argv } = &unreached.check else {
             panic!("{:?}", unreached.check);
         };
-        // Waited for as long as its start waits for the clock's unit at
-        // most, and half a minute to take the drop-in away after.
-        assert_eq!(argv[..4], ["timeout", "390", "bash", "-c"]);
-        assert_eq!(super::CLOCK_TIMEOUT + 30, 390);
+        // Waited for as long as its start waits for the velocity brake's
+        // clock at most, and half a minute to take the drop-in away after.
+        assert_eq!(argv[..4], ["timeout", "270", "bash", "-c"]);
+        assert_eq!(super::WRITER_START + 30, 270);
         let script = &argv[4];
-        // The kernel asked first, whether the clock the writer's start waits
-        // for is set.
+        // Nothing asked first: the writer's start waits for no clock.
         assert!(
-            script.starts_with(&format!(
-                "{}; mkdir -p '/run/systemd/system/atomos-update-push-a@claim.service.d' && \
-                 printf %s ",
-                super::CLOCK_SET
-            )),
+            script.starts_with(
+                "mkdir -p '/run/systemd/system/atomos-update-push-a@claim.service.d' && printf %s "
+            ),
             "{script}"
         );
         // Started by hand, with no connection to read or answer on.
@@ -772,9 +762,9 @@ mod tests {
         assert!(script.contains("; } && exit 3; exit 1"), "{script}");
         assert!(
             script.ends_with(
-                "timeout 360 systemctl start atomos-update-push-a@claim.service; reached=$?; \
+                "timeout 240 systemctl start atomos-update-push-a@claim.service; reached=$?; \
                  [ $reached -ne 124 ] || { echo 'atomos-update-push-a@claim.service did not \
-                 start within 360 seconds' >&2; systemctl stop \
+                 start within 240 seconds' >&2; systemctl stop \
                  atomos-update-push-a@claim.service; }; rm \
                  '/run/systemd/system/atomos-update-push-a@claim.service.d'/atomos-asked.conf \
                  && systemctl daemon-reload; exit $reached"
@@ -885,9 +875,9 @@ mod tests {
     fn the_writer_is_claimed_alone_and_dev_read_only_in_its_own_sandbox() {
         let config = receiving();
         let claims = super::super::derive(&config);
-        // Alone in its PID namespace, /dev read-only, and the clock set
-        // seen: each asked in an instance of its own, each broken by
-        // taking back what holds it.
+        // Alone in its PID namespace, /dev read-only, and the clock asked:
+        // each asked in an instance of its own, each broken by taking back
+        // what holds it.
         for (claim, id, instance, asked, undone) in [
             (
                 claimed(&claims, "updates:writer_alone"),
@@ -908,16 +898,17 @@ mod tests {
                 claimed(&claims, "updates:writer_clock"),
                 "updates:writer_clock",
                 "clock",
-                "[ -e /run/atomos-update-clock/synchronised ] || { echo \"the writer sees no \
-                 clock set\" >&2; exit 1; }",
-                "BindReadOnlyPaths=\n",
+                "/usr/lib/atomos/atomos-time wait 0; said=$$?; [ $$said = 0 ] || { echo \"the \
+                 writer asked the kernel whether the clock is set and heard status $$said, where \
+                 the clock is set (0)\" >&2; exit 1; }",
+                "ProtectClock=yes\n",
             ),
         ] {
             assert_eq!(claim.id, id);
             let Check::CommandSucceeds { argv } = &claim.check else {
                 panic!("{:?}", claim.check);
             };
-            assert_eq!(argv[..2], ["timeout", "390"]);
+            assert_eq!(argv[..2], ["timeout", "270"]);
             assert!(
                 argv[4].contains(&format!("atomos-update-push-a@{instance}.service.d")),
                 "{}",
@@ -926,7 +917,7 @@ mod tests {
             assert!(argv[4].contains(asked), "{}", argv[4]);
             assert!(
                 argv[4].contains(&format!(
-                    "timeout 360 systemctl start atomos-update-push-a@{instance}.service;"
+                    "timeout 240 systemctl start atomos-update-push-a@{instance}.service;"
                 )),
                 "{}",
                 argv[4]
@@ -971,22 +962,11 @@ mod tests {
     }
 
     #[test]
-    fn the_writer_s_claims_ask_the_clock_as_every_unit_does() {
-        // One command waits for the clock, the time service's own: what the
-        // writer's claims ask first is it, asked once.
-        assert!(
-            super::CLOCK_SET.starts_with(&format!("{} || ", crate::schema::time::waited(0))),
-            "{}",
-            super::CLOCK_SET
-        );
-    }
-
-    #[test]
-    fn a_writer_whose_clock_nothing_can_set_is_claimed_to_see_none_set() {
-        // Its claims ask nothing of the clock first, as the clock's unit answers
-        // at once; and the writer sees the clock's unit's answer, which is
-        // no clock set -- every push refused (decision 0098). Broken as on
-        // any machine: without the bind it sees no answer at all.
+    fn a_writer_whose_clock_nothing_can_set_is_claimed_to_hear_it_unset() {
+        // Its claims ask nothing of the clock first, as the writer waits for
+        // none; and the writer asks the kernel and hears no clock set --
+        // every push refused (decision 0098). Broken as on any machine: with
+        // `ProtectClock=` again it hears no answer at all.
         let claims = super::super::derive(&unclocked());
         for id in [
             "updates:writer_unreached",
@@ -997,50 +977,58 @@ mod tests {
             let Check::CommandSucceeds { argv } = &claimed(&claims, id).check else {
                 panic!("{id}");
             };
-            assert_eq!(argv[..2], ["timeout", "390"], "{id}");
+            assert_eq!(argv[..2], ["timeout", "270"], "{id}");
             assert!(
                 argv[4].starts_with("mkdir -p '/run/systemd/system/"),
                 "{id}: {}",
                 argv[4]
             );
-            assert!(!argv[4].contains("atomos-time"), "{id}: {}", argv[4]);
+            assert_eq!(
+                argv[4].contains("atomos-time"),
+                id == "updates:writer_clock",
+                "{id}: {}",
+                argv[4]
+            );
         }
         let clock = claimed(&claims, "updates:writer_clock");
         let Check::CommandSucceeds { argv } = &clock.check else {
             panic!("a command");
         };
         assert!(
-            argv[4].contains(&super::CLOCK_UNSET_SEEN.replace('$', "$$"))
-                && !argv[4].contains(&super::CLOCK_SEEN.replace('$', "$$")),
+            argv[4].contains(&super::clock_asked(false).replace('$', "$$"))
+                && argv[4].contains("[ $$said = 3 ]"),
             "{}",
             argv[4]
         );
         let Breaker::Commands { breaks, .. } = &clock.breaker else {
             panic!("{:?}", clock.breaker);
         };
-        assert!(breaks.contains("BindReadOnlyPaths=\n"), "{breaks}");
+        assert!(breaks.contains("ProtectClock=yes\n"), "{breaks}");
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, mkdir and touch, and the mechanism stage runs it"]
-    fn the_writer_sees_no_clock_set_where_the_clock_s_unit_answered_none() {
-        // What the writer's sandbox is asked on a machine whose clock
-        // nothing can set, under a /run of the test's own: the answer's
-        // directory and no mark holds; the mark, or no directory, not.
-        let asked = |directory: bool, mark: bool| {
+    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    fn the_writer_s_question_of_the_clock_holds_where_its_answer_is_the_one_expected() {
+        // What the writer's sandbox is asked, the time service's command a
+        // stand-in of the test's own that ends `status`: set, not set, and
+        // the reading refused, on a machine whose clock something can set
+        // and on one whose clock nothing can. Technique: decision table over
+        // the three answers and the two machines. Oracle: decision 0098 --
+        // the clock set where it can be, unset where it cannot, and a
+        // refused reading never taken for either.
+        let asked = |settable: bool, status: u8| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
-            let clock = at.path().join("atomos-update-clock");
-            if directory {
-                std::fs::create_dir(&clock).expect("made");
-            }
-            if mark {
-                std::fs::write(clock.join("synchronised"), b"").expect("written");
-            }
+            let program = at.path().join("atomos-time");
+            atomos_testkit::executable::write(
+                &program,
+                format!("#!/bin/sh\nexit {status}\n"),
+                0o755,
+            );
             let out = atomos_testkit::run::command("bash")
                 .args([
                     "-c",
-                    &super::CLOCK_UNSET_SEEN
-                        .replace("/run/atomos-update-clock", &clock.display().to_string()),
+                    &super::clock_asked(settable)
+                        .replace(crate::schema::time::PROGRAM, &program.display().to_string()),
                 ])
                 .output()
                 .expect("bash runs");
@@ -1049,21 +1037,26 @@ mod tests {
                 String::from_utf8_lossy(&out.stderr).into_owned(),
             )
         };
-        assert_eq!(asked(true, false), (true, String::new()));
-        assert_eq!(
-            asked(false, false),
-            (
-                false,
-                "the writer sees no answer of atomos-update-clock.service\n".to_owned()
-            )
-        );
-        assert_eq!(
-            asked(true, true),
-            (
-                false,
-                "the writer sees a clock set where nothing can set it\n".to_owned()
-            )
-        );
+        assert_eq!(asked(true, 0), (true, String::new()));
+        assert_eq!(asked(false, 3), (true, String::new()));
+        for (settable, status, what, expected) in [
+            (true, 3, "set", 0),
+            (true, 1, "set", 0),
+            (false, 0, "not set", 3),
+            (false, 1, "not set", 3),
+        ] {
+            assert_eq!(
+                asked(settable, status),
+                (
+                    false,
+                    format!(
+                        "the writer asked the kernel whether the clock is set and heard status \
+                         {status}, where the clock is {what} ({expected})\n"
+                    )
+                ),
+                "{settable} {status}"
+            );
+        }
     }
 
     #[test]
@@ -1217,32 +1210,20 @@ echo '{said}'
         )
     }
 
-    /// What `updates:writer_unreached` asks on a machine whose clock is set
-    /// where `set`, and whose `systemctl` starts an instance in
-    /// `start` seconds, ending `ended`:
+    /// What `updates:writer_unreached` asks of `config`'s machine, whose
+    /// `systemctl` starts an instance in `start` seconds, ending `ended`:
     /// its drop-ins under a directory of the test's own in place of
-    /// systemd's, and the start waited for a second in place of the clock's
-    /// timeout. How the claim ended, what it said, what it asked
-    /// `systemctl`, and whether its drop-in is still there.
-    fn writer_started(set: bool, start: u32, ended: u8) -> (Option<i32>, String, String, bool) {
-        writer_started_on(&receiving(), set, start, ended)
-    }
-
-    /// What [`writer_started`] says of `config`'s claim.
+    /// systemd's, and the start waited for a second in place of
+    /// [`super::WRITER_START`]. How the claim ended, what it said, what it
+    /// asked `systemctl`, and whether its drop-in is still there.
     fn writer_started_on(
         config: &crate::schema::Config,
-        set: bool,
         start: u32,
         ended: u8,
     ) -> (Option<i32>, String, String, bool) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
         let asked = at.join("asked");
-        atomos_testkit::executable::write(
-            at.join("atomos-time"),
-            format!("#!/bin/sh\nexit {}\n", u8::from(!set)),
-            0o755,
-        );
         atomos_testkit::executable::write(
             at.join("systemctl"),
             format!(
@@ -1262,11 +1243,7 @@ echo '{said}'
                 "/run/systemd/system",
                 &at.join("units").display().to_string(),
             )
-            .replace(
-                crate::schema::time::PROGRAM,
-                &at.join("atomos-time").display().to_string(),
-            )
-            .replace(&super::CLOCK_TIMEOUT.to_string(), "1");
+            .replace(&super::WRITER_START.to_string(), "1");
         let out = atomos_testkit::run::command("bash")
             .args(["-c", &script])
             .env(
@@ -1290,12 +1267,13 @@ echo '{said}'
 
     #[test]
     #[ignore = "an oracle: needs bash, timeout, sleep, mkdir, printf and rm, and the mechanism stage runs it"]
-    fn a_writer_s_start_is_waited_for_as_long_as_the_clock_s_unit_and_its_drop_in_goes_whatever_came_of_it()
+    fn a_writer_s_start_is_waited_for_as_long_as_it_may_wait_and_its_drop_in_goes_whatever_came_of_it()
      {
         let instance = "atomos-update-push-a@claim.service";
+        let writer_started = |start, ended| writer_started_on(&receiving(), start, ended);
         // Started at once: what the start ended with, the drop-in gone.
         assert_eq!(
-            writer_started(true, 0, 0),
+            writer_started(0, 0),
             (
                 Some(0),
                 String::new(),
@@ -1304,7 +1282,7 @@ echo '{said}'
             )
         );
         assert_eq!(
-            writer_started(true, 0, 1),
+            writer_started(0, 1),
             (
                 Some(1),
                 String::new(),
@@ -1312,10 +1290,10 @@ echo '{said}'
                 false
             )
         );
-        // Not started within the clock's timeout: said, its job stopped,
-        // and the drop-in gone all the same.
+        // Not started within its time: said, its job stopped, and the
+        // drop-in gone all the same.
         assert_eq!(
-            writer_started(true, 5, 0),
+            writer_started(5, 0),
             (
                 Some(124),
                 format!("{instance} did not start within 1 seconds\n"),
@@ -1323,22 +1301,10 @@ echo '{said}'
                 false
             )
         );
-        // No clock set: said at once, and nothing started.
+        // Where nothing can set the clock, the same: nothing is asked
+        // first, and the writer is started.
         assert_eq!(
-            writer_started(false, 0, 0),
-            (
-                Some(1),
-                "the clock is not set, which every start of the writer waits five minutes for \
-                 (updates:units)\n"
-                    .to_owned(),
-                String::new(),
-                false
-            )
-        );
-        // Where nothing can set the clock, nothing is asked first: the
-        // clock's unit answers at once, and the writer is started.
-        assert_eq!(
-            writer_started_on(&unclocked(), false, 0, 0),
+            writer_started_on(&unclocked(), 0, 0),
             (
                 Some(0),
                 String::new(),

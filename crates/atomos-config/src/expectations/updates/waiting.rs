@@ -1,0 +1,393 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The claim of the updater's wait for the clock (decisions 0078, 0098 and
+//! 0207):
+//!
+//! - `updates:clock_wait_unprivileged`, on a machine an administrator signs
+//!   versions for whose clock something can set: while the raise of the
+//!   minimum waits for the clock to be set, no process of any unit of the
+//!   updater's holds a capability -- permitted, in effect or ambient -- as
+//!   `/proc/<pid>/status` says of each process in the units' own groups.
+//!   The wait is made to happen first: the clock's keeper stopped, so that
+//!   nothing marks the clock set again, and the clock stepped to the time
+//!   it gives, which the kernel marks unsynchronised; the raise started --
+//!   a oneshot that ran at the boot, its version marked good, as
+//!   `updates:blessed` holds before -- and its `atomos-time wait` found
+//!   among its processes. A claim that found no wait says so and holds
+//!   nothing. The keeper started again afterwards, whatever it found, the
+//!   clock waited for until it is set, and the raise, which then does what
+//!   it did at the boot again -- the record and the counter already at the
+//!   day, nothing counted -- a minute at most. Broken by the wait run
+//!   outside the unit's sandbox again (`+`), as the raise's ran until
+//!   2026-12-23 -- holding every capability, `CAP_BPF` and `CAP_SYS_ADMIN`
+//!   among them, for up to five minutes at each boot, which
+//!   `ingress:privilege_unheld` caught; the minimum's read waits the same
+//!   way, a typed step of the same sandbox, which the units' own tests hold.
+//!
+//! Where nothing the machine reaches can set its clock, the units ask once
+//! and wait for nothing, so there is no wait to look at: the units' own
+//! tests hold their confinement there, as everywhere.
+
+use super::{Check, Expectation, Level, Origin};
+use crate::schema::Config;
+use crate::schema::update::RAISE;
+
+/// How long the claim waits for the raise to begin its wait, in seconds:
+/// its condition before it, `systemd-bless-boot status`, a moment.
+const PATIENCE: u32 = 30;
+
+/// How long the claim waits, at its end, for the raise to end once the
+/// clock is set again, in seconds.
+const ENDED: u32 = 60;
+
+/// How long the claim may take, in seconds: the wait looked for, the clock
+/// waited for again afterwards, two minutes at most, the raise's end, and
+/// half a minute.
+const BOUND: u32 = PATIENCE + 120 + ENDED + 30;
+
+/// The program that waits, as the kernel names its process: the first word
+/// of the one command that waits ([`crate::schema::time::waited`]), its
+/// directory left off.
+fn waiting_program() -> &'static str {
+    let program = crate::schema::time::PROGRAM;
+    program.rsplit('/').next().unwrap_or(program)
+}
+
+/// What `updates:clock_wait_unprivileged` asks, by `bash`: `keeper`
+/// stopped -- started again at the end, however the script ends, the
+/// clock waited for, and the raise's end for [`ENDED`] seconds -- and the
+/// clock stepped, until the kernel says it is not set; the raise started;
+/// its wait found among its processes; and then every
+/// process of every unit of the updater's -- its services and its
+/// templates' instances -- held to no capability, each one that holds one
+/// said by its unit, its number and its sets. The wait looked for
+/// `patience` seconds at most ([`PATIENCE`]).
+fn script(keeper: &str, patience: u32) -> String {
+    let program = waiting_program();
+    let once = crate::schema::time::waited(0);
+    let again = crate::schema::time::waited(120);
+    let not_yet = crate::schema::time::NOT_YET;
+    format!(
+        "trap '{{ systemctl start {keeper}; {again}; i=0; while [ $i -lt {ENDED} ] && \
+         [ \"$(systemctl show -P ActiveState {RAISE})\" = activating ]; do sleep 1; \
+         i=$((i + 1)); done; }} >/dev/null 2>&1' EXIT; \
+         systemctl stop {keeper} || {{ echo '{keeper} would not stop'; exit 1; }}; \
+         now=$(date +%s.%N) && date -s \"@$now\" >/dev/null || \
+         {{ echo 'the clock would not be stepped'; exit 1; }}; \
+         {once} >/dev/null 2>&1; said=$?; [ $said = {not_yet} ] || \
+         {{ echo \"the kernel still says the clock is set, or would not say ($said)\"; \
+         exit 1; }}; \
+         systemctl start --no-block {RAISE} || exit 1; \
+         i=0; waiting=; while [ -z \"$waiting\" ]; do \
+         for pid in $(cat /sys/fs/cgroup/system.slice/{RAISE}/cgroup.procs 2>/dev/null); do \
+         [ \"$(cat /proc/$pid/comm 2>/dev/null)\" != {program} ] || waiting=$pid; done; \
+         [ -n \"$waiting\" ] || [ $i -lt {patience} ] || \
+         {{ echo 'the clock is not set, and {RAISE} does not wait for it'; exit 1; }}; \
+         [ -n \"$waiting\" ] || sleep 1; i=$((i + 1)); done; \
+         held=; for procs in /sys/fs/cgroup/system.slice/atomos-update*/cgroup.procs \
+         /sys/fs/cgroup/system.slice/system-atomos*update*.slice/*/cgroup.procs; do \
+         [ -e \"$procs\" ] || continue; unit=${{procs%/cgroup.procs}}; unit=${{unit##*/}}; \
+         for pid in $(cat \"$procs\"); do \
+         sets=$(awk '/^Cap(Prm|Eff|Amb):/ {{ printf \"%s %s \", $1, $2 }}' /proc/$pid/status \
+         2>/dev/null); \
+         [ -z \"$(awk '/^Cap(Prm|Eff|Amb):/ {{ print $2 }}' /proc/$pid/status 2>/dev/null | \
+         tr -d '0\\n')\" ] || \
+         held=\"$held; $unit ($pid, $(cat /proc/$pid/comm 2>/dev/null)): $sets\"; \
+         done; done; \
+         [ -z \"$held\" ] || {{ echo \"while {RAISE} waits for the clock (its {program}, \
+         $waiting), processes of the updater's units hold capabilities$held\"; exit 1; }}"
+    )
+}
+
+/// The claim `updates:clock_wait_unprivileged` ([`script`]), on a machine
+/// whose clock something can set, under a timeout the daemon waits out:
+/// broken by a drop-in that makes the raise's one condition its wait for
+/// the clock run outside the unit's sandbox (`+`), as it ran until
+/// 2026-12-23.
+pub(super) fn unprivileged(config: &Config, origin: Origin) -> Option<Expectation> {
+    if !crate::schema::time::settable(config) {
+        return None;
+    }
+    Some(Expectation {
+        breaker: crate::expectations::dropped_in(
+            RAISE,
+            crate::expectations::Section::Service,
+            &format!(
+                "ExecCondition=\nExecCondition=+{}\n",
+                crate::schema::time::waited(300)
+            ),
+        ),
+        id: "updates:clock_wait_unprivileged".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "timeout".to_owned(),
+                BOUND.to_string(),
+                "bash".to_owned(),
+                "-c".to_owned(),
+                script(crate::schema::time::SYNCHRONISER_UNIT, PATIENCE),
+            ],
+        },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    //! The claim run by `bash` against stand-ins for what it asks -- the
+    //! clock's keeper, the clock, systemd and the kernel's view of the
+    //! units' processes -- in a directory of the test's own (technique:
+    //! state transitions of the clock and of the unit's wait, and
+    //! equivalence partitioning over the processes' capability sets;
+    //! oracle: the claim's exit status and what it says).
+
+    use std::fmt::Write as _;
+    use std::path::Path;
+
+    use super::{script, waiting_program};
+
+    /// A process of a unit's, as the stand-in kernel lists it: its unit's
+    /// group, its number, its program and its capability sets.
+    struct Process<'a> {
+        group: &'a str,
+        pid: u32,
+        comm: &'a str,
+        sets: [&'a str; 3],
+    }
+
+    /// No capability at all, in each of the three sets the claim reads.
+    const NONE: [&str; 3] = ["0000000000000000"; 3];
+
+    /// Every capability, as a command run with `+` holds them.
+    const EVERY: [&str; 3] = ["000001ffffffffff", "000001ffffffffff", "0000000000000000"];
+
+    /// The claim's script with every absolute path it reads under `root`:
+    /// the time service's program, the units' groups and the processes.
+    fn rooted(root: &Path) -> String {
+        let at = root.display();
+        script("atomos-time.service", 2)
+            .replace(
+                crate::schema::time::PROGRAM,
+                &format!("{at}/bin/atomos-time"),
+            )
+            .replace("/sys/fs/cgroup", &format!("{at}/sys/fs/cgroup"))
+            .replace("/proc/", &format!("{at}/proc/"))
+    }
+
+    /// What the claim says and how it ends, run with the clock set until it
+    /// is stepped where `steps` (and never otherwise), set again once the
+    /// keeper starts, and the raise's processes and the others `processes`
+    /// once it is started -- none where `waits` is false.
+    /// And whether the keeper was started again at the end.
+    fn asked(steps: bool, waits: bool, processes: &[Process<'_>]) -> (bool, String, bool) {
+        let root = tempfile::tempdir().expect("a directory");
+        let at = root.path();
+        let bin = at.join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        let unset = at.join("unset");
+        let kept = at.join("kept");
+        atomos_testkit::executable::write(
+            bin.join("atomos-time"),
+            format!(
+                "#!/bin/sh\n[ ! -e {unset} ] || exit 3\nexit 0\n",
+                unset = unset.display()
+            ),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            bin.join("date"),
+            format!(
+                "#!/bin/sh\ncase \"$1\" in -s) {} ;; *) echo 1797163200.000000000 ;; esac\n",
+                if steps {
+                    format!(": >{}", unset.display())
+                } else {
+                    String::new()
+                }
+            ),
+            0o755,
+        );
+        let mut laid = String::new();
+        if waits {
+            for process in processes {
+                let group = at.join("sys/fs/cgroup/system.slice").join(process.group);
+                let proc = at.join("proc").join(process.pid.to_string());
+                let _ = write!(
+                    laid,
+                    "mkdir -p '{group}' '{proc}'; echo {pid} >>'{group}/cgroup.procs'; \
+                     echo {comm} >'{proc}/comm'; printf 'Name:\\t{comm}\\nCapInh:\\t0000000000000000\\n\
+                     CapPrm:\\t{}\\nCapEff:\\t{}\\nCapBnd:\\t000001ffffffffff\\nCapAmb:\\t{}\\n' \
+                     >'{proc}/status'; ",
+                    process.sets[0],
+                    process.sets[1],
+                    process.sets[2],
+                    group = group.display(),
+                    proc = proc.display(),
+                    pid = process.pid,
+                    comm = process.comm,
+                );
+            }
+        }
+        atomos_testkit::executable::write(
+            bin.join("systemctl"),
+            format!(
+                "#!/bin/sh\ncase \"$1 $2\" in \
+                 'start atomos-time.service') rm -f {unset}; : >{kept} ;; \
+                 'start --no-block') {laid};; esac\nexit 0\n",
+                unset = unset.display(),
+                kept = kept.display(),
+            ),
+            0o755,
+        );
+        let ran = atomos_testkit::run::command("bash")
+            .args(["-c", &rooted(at)])
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .output()
+            .expect("bash runs");
+        assert!(!unset.exists(), "the clock set again, whatever was found");
+        (
+            ran.status.success(),
+            String::from_utf8_lossy(&ran.stdout).into_owned(),
+            kept.exists(),
+        )
+    }
+
+    /// Requirement: decisions 0078 and 0098, and the finding of 2026-12-23
+    /// -- the raise waits for the clock holding no capability, and
+    /// no other unit of the updater's holds one meanwhile; a wait run with
+    /// `+` fails the claim naming its process.
+    #[test]
+    #[ignore = "an oracle: needs bash, awk, cat, tr, sleep and mkdir, and the mechanism stage runs it"]
+    fn a_wait_with_no_capability_holds_and_one_holding_them_fails_naming_it() {
+        let raise = "atomos-update-raise.service";
+        let waiting = |sets| Process {
+            group: raise,
+            pid: 41,
+            comm: "atomos-time",
+            sets,
+        };
+        let writer = |sets| Process {
+            group: "system-atomos\\x2dupdate\\x2dpush\\x2da.slice/atomos-update-push-a@1.service",
+            pid: 52,
+            comm: "atomos-update",
+            sets,
+        };
+        assert_eq!(
+            asked(true, true, &[waiting(NONE), writer(NONE)]),
+            (true, String::new(), true)
+        );
+        let (held, said, kept) = asked(true, true, &[waiting(EVERY)]);
+        assert!(!held && kept);
+        assert!(
+            said.contains(&format!(
+                "while {raise} waits for the clock (its atomos-time, 41)"
+            )) && said.contains(&format!(
+                "{raise} (41, atomos-time): CapPrm: 000001ffffffffff"
+            )),
+            "{said}"
+        );
+        let (held, said, _) = asked(true, true, &[waiting(NONE), writer(EVERY)]);
+        assert!(!held);
+        assert!(
+            said.contains("atomos-update-push-a@1.service (52, atomos-update)"),
+            "{said}"
+        );
+        // An ambient capability alone is one held.
+        let (held, _, _) = asked(
+            true,
+            true,
+            &[waiting([
+                "0000000000000000",
+                "0000000000000000",
+                "0000000000001000",
+            ])],
+        );
+        assert!(!held);
+    }
+
+    /// Requirement: the claim holds only of a wait it saw -- a clock the
+    /// kernel still says is set, or a raise that does not wait, fails it and
+    /// says which; the keeper started again either way.
+    #[test]
+    #[ignore = "an oracle: needs bash, awk, cat, tr, sleep and mkdir, and the mechanism stage runs it"]
+    fn a_claim_that_finds_no_wait_holds_nothing_and_says_why() {
+        assert_eq!(
+            asked(false, true, &[]),
+            (
+                false,
+                "the kernel still says the clock is set, or would not say (0)\n".to_owned(),
+                true
+            )
+        );
+        assert_eq!(
+            asked(true, false, &[]),
+            (
+                false,
+                "the clock is not set, and atomos-update-raise.service does not wait for it\n"
+                    .to_owned(),
+                true
+            )
+        );
+    }
+
+    #[test]
+    fn the_wait_is_found_by_the_program_the_one_command_runs() {
+        assert_eq!(waiting_program(), "atomos-time");
+        assert!(crate::schema::time::waited(0).starts_with(crate::schema::time::PROGRAM));
+    }
+
+    /// Requirement: decision 0078's amendment of 2026-12-23 -- where
+    /// something can set the clock, the claim is placed under a timeout,
+    /// the keeper the machine's own, and broken by the raise's wait run
+    /// with `+`;
+    /// where nothing can, the units ask once and there is no wait to look
+    /// at. Technique: equivalence partitioning over the clock settable and
+    /// not, and the machine serving time and not. Oracle: the claims
+    /// derived.
+    #[test]
+    fn the_claim_is_placed_where_the_raise_waits_and_broken_by_a_plus() {
+        use crate::expectations::{Breaker, Check};
+        let receiving = super::super::tests::receiving();
+        let claims = super::super::derive(&receiving);
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == "updates:clock_wait_unprivileged")
+            .expect("claimed");
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{:?}", claim.check);
+        };
+        assert_eq!(argv[..4], ["timeout", "240", "bash", "-c"]);
+        assert_eq!(super::BOUND, 240);
+        // The machine provides its network, and so serves time: the time
+        // service keeps its clock there too (roadmap M5.155).
+        assert!(crate::schema::time::serves(&receiving));
+        assert!(
+            argv[4].starts_with(
+                "trap '{ systemctl start atomos-time.service; /usr/lib/atomos/atomos-time wait \
+                 120; i=0; while [ $i -lt 60 ] && [ \"$(systemctl show -P ActiveState \
+                 atomos-update-raise.service)\" = activating ]; do sleep 1; i=$((i + 1)); done; } \
+                 >/dev/null 2>&1' EXIT; \
+                 systemctl stop atomos-time.service || "
+            ),
+            "{}",
+            argv[4]
+        );
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{:?}", claim.breaker);
+        };
+        assert!(
+            breaks.contains("atomos-update-raise.service.d")
+                && breaks.contains("[Service]")
+                && breaks.contains(
+                    "ExecCondition=\nExecCondition=+/usr/lib/atomos/atomos-time wait 300"
+                ),
+            "{breaks}"
+        );
+        assert!(mends.ends_with("systemctl daemon-reload"), "{mends}");
+        let unclocked = super::super::derive(&super::super::tests::unclocked());
+        assert!(
+            !unclocked
+                .iter()
+                .any(|claim| claim.id == "updates:clock_wait_unprivileged")
+        );
+    }
+}

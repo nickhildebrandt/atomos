@@ -24,7 +24,6 @@ use crate::program::say;
 use crate::saved::{self, Saver};
 use crate::steered::{self, Steered};
 use crate::steering::{Leap, Moment, Request, SMALLEST_STEP};
-use crate::waiting;
 
 impl Synchroniser {
     /// The clock set since the machine booted: from now on the controller
@@ -188,12 +187,12 @@ impl Synchroniser {
 
     /// Whether the clock is synchronised, so that its time is saved: the
     /// quorum met, and the kernel -- `kernel`, its state -- saying it is,
-    /// within a second ([`waiting::synchronised`]).
+    /// within a second ([`atomos_syscall::time::synchronised`]).
     #[must_use]
     pub fn synchronised(&self, kernel: Result<(bool, i64), Errno>) -> bool {
         self.system.system_snapshot().synchronised
             && kernel.is_ok_and(|(unsynchronised, maximum_error)| {
-                waiting::synchronised(unsynchronised, maximum_error)
+                atomos_syscall::time::synchronised(unsynchronised, maximum_error)
             })
     }
 
