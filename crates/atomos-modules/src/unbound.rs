@@ -66,9 +66,6 @@ pub const CONFIGURATION: &str = "/etc/unbound/unbound.conf";
 /// moment.
 pub const FRAGMENTS: &str = "/etc/unbound/atomos.d";
 
-/// The socket Unbound is driven over: its account's and its group's alone.
-pub const CONTROL: &str = "/run/unbound/control";
-
 /// The root's keys, as Debian's `dns-root-data` ships them.
 const ROOT_KEYS: &str = "/usr/share/dns/root.key";
 
@@ -104,8 +101,11 @@ pub(crate) const UNIT: &str = "unbound.service";
 /// The resolver itself, which its unit starts.
 const PROGRAM: &str = "/usr/sbin/unbound";
 
-/// Its control program: what its unit's reload asks it through, as the
-/// names of DHCP's leases and the threat feeds' loader reach it.
+/// Its control program, Debian's: what its unit's reload asks it through,
+/// as the names of DHCP's leases still reach it -- until 04-leasenames moves
+/// both onto atomos's own client, which the threat feeds' loader speaks
+/// already, and takes the program out of the image (decision 0313's
+/// departure, ending no later than 2027-01-15).
 const CONTROL_PROGRAM: &str = "/usr/sbin/unbound-control";
 
 /// The account it runs as, its package's, and the group whose members
@@ -432,7 +432,8 @@ pub fn configuration(upstream: &Upstream) -> String {
          remote-control:\n\
          \x20   # Driven over a socket of its own, which its account and its group alone open.\n\
          \x20   control-enable: yes\n\
-         \x20   control-interface: {CONTROL}"
+         \x20   control-interface: {}",
+        atomos_unbound_control::SOCKET
     );
     if !upstream.resolvers.is_empty() {
         out.push_str(

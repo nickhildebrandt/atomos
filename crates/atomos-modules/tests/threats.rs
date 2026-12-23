@@ -200,6 +200,7 @@ fn threats_writes_its_goldens() {
     common::built_assembled(of_a_project(CLUB, CLUB_ROUTER)).golden("threats", "threats/club");
 }
 
+/// Verifies: REQ-UNBOUND-5. Technique: scenario. Oracle: specification.
 #[test]
 fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
     let image = build_config(&on(OFFICE, ROUTER), &Nothing);
@@ -225,25 +226,17 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
     let timer = text(&image, "/etc/systemd/system/atomos-feeds.timer");
     assert!(timer.contains("\nOnCalendar=*:0/15\n"), "{timer}");
     let loader = text(&image, "/etc/systemd/system/atomos-feeds-load.service");
-    // The fetcher's request taken first, before any zone is read again.
+    // The fetcher's request taken first; then the resolver told, by the
+    // program's own client, to read each feed's zone again, the versions'
+    // last.
     assert!(
         loader.contains(
             "\nExecStartPre=/usr/lib/atomos/atomos-feeds take changed\n\
-             ExecStartPre=/usr/sbin/unbound-control auth_zone_reload feodo.threats.atomos.ts13.de\n"
+             ExecStart=/usr/lib/atomos/atomos-feeds reload feodo.threats.atomos.ts13.de \
+             versions.threats.atomos.ts13.de\n"
         ),
         "{loader}"
     );
-    for (line, zone) in [
-        ("ExecStartPre", "feodo.threats.atomos.ts13.de"),
-        ("ExecStart", "versions.threats.atomos.ts13.de"),
-    ] {
-        assert!(
-            loader.contains(&format!(
-                "\n{line}=/usr/sbin/unbound-control auth_zone_reload {zone}\n"
-            )),
-            "{loader}"
-        );
-    }
     assert!(
         loader.contains("\nSupplementaryGroups=unbound atomos-feeds\n"),
         "{loader}"
@@ -258,12 +251,11 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
         assert!(loader.contains(line), "{line:?} in:\n{loader}");
     }
     assert!(loader.contains("\nDynamicUser=yes\n"), "{loader}");
-    // No network of its own; netlink, over which unbound-control lists the
-    // machine's addresses to resolve Unbound's control-interface:, and
-    // refuses to ask where it cannot.
+    // No network of its own, and no address family but the local one: the
+    // resolver's socket alone.
     for line in [
         "\nPrivateNetwork=yes\n",
-        "\nRestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
+        "\nRestrictAddressFamilies=AF_UNIX\n",
     ] {
         assert!(loader.contains(line), "{line:?} in:\n{loader}");
     }
@@ -768,11 +760,10 @@ fn systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings() {
         let temporary = scratch(&format!("atomos-feeds-units-{name}-"));
         let root = temporary.path();
         laid_out(&image, &["etc/systemd/system/"], root);
-        for program in ["usr/lib/atomos/atomos-feeds", "usr/sbin/unbound-control"] {
-            let at = root.join(program);
-            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
-            std::fs::write(&at, b"").expect("the program");
-        }
+        // The program both units run.
+        let program = root.join("usr/lib/atomos/atomos-feeds");
+        std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
+        std::fs::write(&program, b"").expect("the program");
         for (unit, ceiling) in [
             ("atomos-feeds.service", THREATS_EXPOSURE),
             ("atomos-feeds-load.service", THREATS_LOADER_EXPOSURE),
