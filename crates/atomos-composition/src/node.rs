@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The composition's nodes (decision 0264's node table, as decision 0275
-//! point 5 amends it; 0275 proposed, not yet on develop): artefacts, roots of intent, components, interfaces,
+//! point 5 amends it): artefacts, roots of intent, components, interfaces,
 //! owned objects and files, each with one text.
 //!
 //! A node's text says its kind first and its identity after it, each
@@ -19,18 +19,18 @@
 //! | build product | `component:product:<step>` |
 //! | crate | `component:crate:serde@1.0.228` |
 //! | interface | `interface:soname:libssl.so.3`, `interface:slot:pam:pam_systemd.so` |
-//! | owned object | `object:sysctl:net.ipv4.ip_forward`, `object:listen:tcp:[::]:22` |
+//! | owned object | `object:sysctl:net.ipv4.ip_forward`, `object:listen:inet:host:tcp/22:[::]` ([`Object`]) |
 //! | file | `file:system:/usr/bin/env` |
 //!
 //! Only the last field of a text may hold a `:`; the fields before it are
 //! names that hold none.
 
 use std::fmt;
-use std::net::SocketAddr;
 
+use crate::name::{Invalid, ModuleName, Name, PackageName, UnitName, debian_name};
 use crate::namespace::Namespace;
-use crate::number::decimal;
-use crate::path::TreePath;
+use crate::object::{Aggregate, DbusName, Object};
+use crate::path::{NormalPath, TreePath};
 
 /// A node of the composition.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -43,7 +43,8 @@ pub enum Node {
     Component(Component),
     /// What is needed, met by providers: a group of one of n.
     Interface(Interface),
-    /// What one resource decides exclusively (decision 0275 point 5 (a)).
+    /// What one resource decides exclusively, or an owner composes from
+    /// contributions (decision 0275 point 5 (a)).
     Object(Object),
     /// A file in a tree.
     File(File),
@@ -103,7 +104,7 @@ pub enum Component {
     /// What a module declared, identified by the object it claims: the
     /// "module output" of decision 0264, as decision 0275 point 5 (c)
     /// makes it a resource.
-    Resource(Resource),
+    Resource(ResourceIdentity),
     /// What a build step makes and no package ships, by the step's name:
     /// `ld.so.cache`, `gschemas.compiled`, the CA bundle.
     Product(String),
@@ -131,11 +132,12 @@ pub struct Crate {
     pub version: String,
 }
 
-/// A resource: what a module declared, identified by its kind and the
-/// object it claims exclusively (decision 0275 point 1; 0275 proposed, not
-/// yet on develop).
+/// A resource as a component of the composition: its kind and the object
+/// it is identified by (decision 0275 point 1), which it claims. Its
+/// parameters are the declaration's ([`crate::Resource`]), whose
+/// [`crate::Resource::identity`] this is.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Resource {
+pub struct ResourceIdentity {
     /// Its kind.
     pub kind: ResourceKind,
     /// The object it is identified by, in its kind's namespace
@@ -143,11 +145,9 @@ pub struct Resource {
     pub object: Object,
 }
 
-/// The kinds of resource no open question of decision 0275 (proposed, not
-/// yet on develop) holds and an image's own tree holds; the held ones --
-/// permissions, edits and alternatives (its F1 and F5), the command (F2) --
-/// and the download, a blob by its digest rather than an object of the
-/// tree, join with their rows (roadmap M3.136). A kind is written with its
+/// The closed set of resource kinds (decision 0275 point 2): what an image
+/// holds, the aggregates' owners and contributions, an edit of a file's
+/// key, a download and the opaque command. A kind is written with its
 /// namespace's word where the two name one thing (`kmod`, `cmdline`).
 ///
 /// **No package kind, deliberately.** `package` is an interface only
@@ -155,7 +155,8 @@ pub struct Resource {
 /// two modules that both want libc6 agree rather than contradict, as two
 /// exclusive claims would. A module that wants a package states a need on
 /// `interface:package:<name>`, which the package installed meets (decision
-/// 0264, amending 0275 point 1's list of claimed namespaces).
+/// 0264, amending 0275 point 1's list of claimed namespaces); recipes and
+/// their sources are atomos-recipe's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ResourceKind {
     /// A file, whole.
@@ -182,11 +183,25 @@ pub enum ResourceKind {
     Cmdline,
     /// A tmpfiles entry.
     Tmpfiles,
+    /// A firewall's opening of a port, contributed to the ruleset.
+    Opening,
+    /// A credential the keyring hands a unit, contributed to its table.
+    Credential,
+    /// A unit whose failure fails the boot's assessment.
+    BootCritical,
+    /// An aggregate's owner.
+    Owns,
+    /// A structured edit of one key of a file.
+    Edit,
+    /// A download, pinned by the lock.
+    Download,
+    /// The opaque command (decision 0275 point 8).
+    Command,
 }
 
 impl ResourceKind {
     /// Every kind, once.
-    pub const EVERY: [Self; 12] = [
+    pub const EVERY: [Self; 19] = [
         Self::File,
         Self::Directory,
         Self::Link,
@@ -199,6 +214,13 @@ impl ResourceKind {
         Self::KernelModule,
         Self::Cmdline,
         Self::Tmpfiles,
+        Self::Opening,
+        Self::Credential,
+        Self::BootCritical,
+        Self::Owns,
+        Self::Edit,
+        Self::Download,
+        Self::Command,
     ];
 
     /// The word a file writes the kind with.
@@ -217,25 +239,74 @@ impl ResourceKind {
             Self::KernelModule => "kmod",
             Self::Cmdline => "cmdline",
             Self::Tmpfiles => "tmpfiles",
+            Self::Opening => "opening",
+            Self::Credential => "credential",
+            Self::BootCritical => "boot-critical",
+            Self::Owns => "owns",
+            Self::Edit => "edit",
+            Self::Download => "download",
+            Self::Command => "command",
         }
     }
 
     /// The namespace of the object a resource of the kind is identified
     /// by: a file, a directory, a link, a drop-in and an enablement by
-    /// their path; the others by the object they are.
+    /// their path, an edit by its key, an opening by its socket, a
+    /// boot-critical unit by its unit, an owner by its aggregate, the
+    /// others by the object they are. A download and a command are
+    /// identified by no object -- a blob of the cache, a program run -- so
+    /// they are no component of a composition; what a command leaves in
+    /// the tree is lifted into resources of their own (roadmap M15.95).
     #[must_use]
-    pub fn namespace(self) -> Namespace {
-        match self {
+    pub fn namespace(self) -> Option<Namespace> {
+        Some(match self {
             Self::File | Self::Directory | Self::Link | Self::DropIn | Self::Enablement => {
                 Namespace::Path
             }
-            Self::Unit => Namespace::Unit,
+            Self::Unit | Self::BootCritical => Namespace::Unit,
             Self::Account => Namespace::Account,
             Self::Group => Namespace::Group,
             Self::Sysctl => Namespace::Sysctl,
             Self::KernelModule => Namespace::KernelModule,
             Self::Cmdline => Namespace::Cmdline,
             Self::Tmpfiles => Namespace::Tmpfiles,
+            Self::Opening => Namespace::Listen,
+            Self::Credential => Namespace::Credential,
+            Self::Owns => Namespace::Aggregate,
+            Self::Edit => Namespace::Key,
+            Self::Download | Self::Command => return None,
+        })
+    }
+
+    /// The aggregate a resource of the kind contributes the object it is
+    /// identified by to, where it does not claim that object exclusively:
+    /// an account, a group and its identifier to the accounts, a parameter
+    /// to the command line, an opening to the firewall, a credential to the
+    /// credentials, a boot-critical unit to boot assessment. Others of
+    /// these kinds contribute beside it, and one exclusive claimant may
+    /// hold the object too: a unit and its being boot-critical are two
+    /// resources, never a contradiction (the review's finding D4).
+    #[must_use]
+    pub const fn aggregate(self) -> Option<Aggregate> {
+        match self {
+            Self::Account | Self::Group => Some(Aggregate::Accounts),
+            Self::Cmdline => Some(Aggregate::Cmdline),
+            Self::Opening => Some(Aggregate::Firewall),
+            Self::Credential => Some(Aggregate::Credentials),
+            Self::BootCritical => Some(Aggregate::BootAssessment),
+            Self::File
+            | Self::Directory
+            | Self::Link
+            | Self::Unit
+            | Self::DropIn
+            | Self::Enablement
+            | Self::Sysctl
+            | Self::KernelModule
+            | Self::Tmpfiles
+            | Self::Owns
+            | Self::Edit
+            | Self::Download
+            | Self::Command => None,
         }
     }
 }
@@ -243,8 +314,8 @@ impl ResourceKind {
 /// An interface: what a need names and providers meet (decision 0264).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Interface {
-    /// A path.
-    Path(TreePath),
+    /// A path, in merged `/usr`'s one spelling.
+    Path(NormalPath),
     /// A shared object by its soname.
     Soname(String),
     /// A plugin slot.
@@ -254,17 +325,17 @@ pub enum Interface {
     /// A firmware file, by its name beneath the firmware directory.
     Firmware(String),
     /// A unit.
-    Unit(String),
-    /// A D-Bus name.
-    Dbus(String),
+    Unit(UnitName),
+    /// A D-Bus name on its bus.
+    Dbus(DbusName),
     /// A kernel module.
-    KernelModule(String),
+    KernelModule(ModuleName),
     /// An account.
-    Account(String),
+    Account(Name),
     /// A group.
-    Group(String),
+    Group(Name),
     /// A package name, real or virtual.
-    Package(String),
+    Package(PackageName),
 }
 
 /// A plugin slot: the registry's family and the key a plugin fills.
@@ -353,81 +424,13 @@ pub struct Feature {
     pub name: String,
 }
 
-/// An owned object: what one resource decides exclusively (decision 0275
-/// points 1 and 5 (a)).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Object {
-    /// A path of the system tree.
-    Path(TreePath),
-    /// A key inside a file.
-    Key {
-        /// The file.
-        path: TreePath,
-        /// The key, in the file's own format.
-        key: String,
-    },
-    /// A unit, or one directive of it a drop-in sets.
-    Unit {
-        /// The unit's name.
-        name: String,
-        /// `<Section>.<Directive>`, for a drop-in's directive.
-        directive: Option<String>,
-    },
-    /// A D-Bus name's ownership.
-    Dbus(String),
-    /// A kernel module's loading, options and blocking.
-    KernelModule(String),
-    /// An account.
-    Account(String),
-    /// A group.
-    Group(String),
-    /// A user identifier.
-    Uid(u32),
-    /// A group identifier.
-    Gid(u32),
-    /// A kernel parameter.
-    Sysctl(String),
-    /// A parameter of the kernel's command line.
-    Cmdline(String),
-    /// A Debian alternative.
-    Alternative(String),
-    /// A path tmpfiles makes.
-    Tmpfiles(TreePath),
-    /// A socket listened on.
-    Listen {
-        /// Its protocol.
-        protocol: Protocol,
-        /// Its address and port.
-        address: SocketAddr,
-    },
-}
-
-/// The protocol of a socket listened on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Protocol {
-    /// TCP.
-    Tcp,
-    /// UDP.
-    Udp,
-}
-
-impl Protocol {
-    /// The word a file writes the protocol with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Tcp => "tcp",
-            Self::Udp => "udp",
-        }
-    }
-}
-
 /// A file: its tree and its path in it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct File {
     /// The tree it is in.
     pub tree: Tree,
-    /// Its path there.
+    /// Its path there; in the system tree in the merged `/usr`'s one
+    /// spelling ([`NormalPath`]), as every path of it is claimed.
     pub path: TreePath,
 }
 
@@ -461,55 +464,6 @@ impl Interface {
             Self::Group(_) => Namespace::Group,
             Self::Package(_) => Namespace::Package,
         }
-    }
-}
-
-impl Object {
-    /// Its namespace.
-    #[must_use]
-    pub fn namespace(&self) -> Namespace {
-        match self {
-            Self::Path(_) => Namespace::Path,
-            Self::Key { .. } => Namespace::Key,
-            Self::Unit { .. } => Namespace::Unit,
-            Self::Dbus(_) => Namespace::Dbus,
-            Self::KernelModule(_) => Namespace::KernelModule,
-            Self::Account(_) => Namespace::Account,
-            Self::Group(_) => Namespace::Group,
-            Self::Uid(_) => Namespace::Uid,
-            Self::Gid(_) => Namespace::Gid,
-            Self::Sysctl(_) => Namespace::Sysctl,
-            Self::Cmdline(_) => Namespace::Cmdline,
-            Self::Alternative(_) => Namespace::Alternative,
-            Self::Tmpfiles(_) => Namespace::Tmpfiles,
-            Self::Listen { .. } => Namespace::Listen,
-        }
-    }
-
-    /// Its text after `object:`: the namespace's word and its key.
-    fn text(&self) -> String {
-        let key = match self {
-            Self::Path(path) | Self::Tmpfiles(path) => path.to_string(),
-            Self::Key { path, key } => format!("{path}#{key}"),
-            Self::Unit {
-                name,
-                directive: Some(directive),
-            } => format!("{name}#{directive}"),
-            Self::Unit {
-                name,
-                directive: None,
-            }
-            | Self::Dbus(name)
-            | Self::KernelModule(name)
-            | Self::Account(name)
-            | Self::Group(name)
-            | Self::Sysctl(name)
-            | Self::Cmdline(name)
-            | Self::Alternative(name) => name.clone(),
-            Self::Uid(id) | Self::Gid(id) => id.to_string(),
-            Self::Listen { protocol, address } => format!("{}:{address}", protocol.word()),
-        };
-        format!("{}:{key}", self.namespace().word())
     }
 }
 
@@ -551,7 +505,7 @@ impl fmt::Display for Node {
                     formatter,
                     "component:resource:{}:{}",
                     resource.kind.word(),
-                    resource.object.text()
+                    resource.object
                 ),
                 Component::Product(step) => write!(formatter, "component:product:{step}"),
                 Component::Crate(identity) => {
@@ -567,14 +521,12 @@ impl fmt::Display for Node {
                     Interface::Path(path) => path.to_string(),
                     Interface::Slot(slot) => format!("{}:{}", slot.family.word(), slot.key),
                     Interface::Feature(feature) => format!("{}:{}", feature.owner, feature.name),
-                    Interface::Soname(name)
-                    | Interface::Firmware(name)
-                    | Interface::Unit(name)
-                    | Interface::Dbus(name)
-                    | Interface::KernelModule(name)
-                    | Interface::Account(name)
-                    | Interface::Group(name)
-                    | Interface::Package(name) => name.clone(),
+                    Interface::Soname(name) | Interface::Firmware(name) => name.clone(),
+                    Interface::Unit(unit) => unit.to_string(),
+                    Interface::Dbus(name) => name.to_string(),
+                    Interface::KernelModule(name) => name.to_string(),
+                    Interface::Account(name) | Interface::Group(name) => name.to_string(),
+                    Interface::Package(name) => name.to_string(),
                 };
                 write!(
                     formatter,
@@ -582,7 +534,7 @@ impl fmt::Display for Node {
                     interface.namespace().word()
                 )
             }
-            Self::Object(object) => write!(formatter, "object:{}", object.text()),
+            Self::Object(object) => write!(formatter, "object:{object}"),
             Self::File(file) => match &file.tree {
                 Tree::System => write!(formatter, "file:system:{}", file.path),
                 Tree::Initramfs => write!(formatter, "file:initramfs:{}", file.path),
@@ -697,11 +649,9 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// An identifier in decimal without a leading zero.
-    fn identifier(&self, text: &str) -> Result<u32, NoNode> {
-        decimal(text).ok_or_else(|| {
-            self.refused("an identifier is no number in decimal without a leading zero")
-        })
+    /// A value of a validated type, its refusal naming the whole text.
+    fn valid<T>(&self, value: Result<T, Invalid>) -> Result<T, NoNode> {
+        value.map_err(|error| self.refused(error.why))
     }
 
     fn artefact(&self, rest: &str) -> Result<Artefact, NoNode> {
@@ -750,13 +700,13 @@ impl<'t> Reader<'t> {
                     .into_iter()
                     .find(|kind| kind.word() == word)
                     .ok_or_else(|| self.refused("no such kind of resource"))?;
-                let object = self.object(object)?;
-                if object.namespace() != kind.namespace() {
+                let object = self.valid(Object::read(object))?;
+                if kind.namespace() != Some(object.namespace()) {
                     return Err(
                         self.refused("a resource of the kind is identified by no such object")
                     );
                 }
-                Component::Resource(Resource { kind, object })
+                Component::Resource(ResourceIdentity { kind, object })
             }
             "product" => Component::Product(self.name(identity)?),
             "crate" => Component::Crate(self.crate_identity(identity)?),
@@ -772,7 +722,13 @@ impl<'t> Reader<'t> {
             .filter(|namespace| namespace.needed())
             .ok_or_else(|| self.refused("no namespace of interfaces is so named"))?;
         Ok(match namespace {
-            Namespace::Path => Interface::Path(self.path(key)?),
+            Namespace::Path => {
+                Interface::Path(self.valid(NormalPath::read(key).map_err(|error| Invalid {
+                    text: error.text,
+                    what: "path",
+                    why: error.why,
+                }))?)
+            }
             Namespace::Soname => Interface::Soname(self.name_without(key, '/')?),
             Namespace::Slot => {
                 let (family, key) = self.split(key, "a slot names no family")?;
@@ -793,73 +749,13 @@ impl<'t> Reader<'t> {
                 })
             }
             Namespace::Firmware => Interface::Firmware(self.name(key)?),
-            Namespace::Unit => Interface::Unit(self.name_without(key, '#')?),
-            Namespace::Dbus => Interface::Dbus(self.name(key)?),
-            Namespace::KernelModule => Interface::KernelModule(self.name(key)?),
-            Namespace::Account => Interface::Account(self.name(key)?),
-            Namespace::Group => Interface::Group(self.name(key)?),
+            Namespace::Unit => Interface::Unit(self.valid(UnitName::read(key))?),
+            Namespace::Dbus => Interface::Dbus(self.valid(DbusName::read(key))?),
+            Namespace::KernelModule => Interface::KernelModule(self.valid(ModuleName::read(key))?),
+            Namespace::Account => Interface::Account(self.valid(Name::read(key))?),
+            Namespace::Group => Interface::Group(self.valid(Name::read(key))?),
             // `needed` leaves the package's namespace alone among these.
-            _ => {
-                if !debian_name(key) {
-                    return Err(
-                        self.refused("a package's name is not in Debian Policy's characters")
-                    );
-                }
-                Interface::Package(key.to_owned())
-            }
-        })
-    }
-
-    fn object(&self, rest: &str) -> Result<Object, NoNode> {
-        let (word, key) = self.split(rest, "an object names no namespace")?;
-        let namespace = word
-            .parse::<Namespace>()
-            .ok()
-            .filter(|namespace| namespace.claimed())
-            .ok_or_else(|| self.refused("no namespace of objects is so named"))?;
-        Ok(match namespace {
-            Namespace::Path => Object::Path(self.path(key)?),
-            Namespace::Key => {
-                let (path, key) = key
-                    .rsplit_once('#')
-                    .ok_or_else(|| self.refused("a key is not path#key"))?;
-                Object::Key {
-                    path: self.path(path)?,
-                    key: self.name(key)?,
-                }
-            }
-            Namespace::Unit => match key.split_once('#') {
-                None => Object::Unit {
-                    name: self.name(key)?,
-                    directive: None,
-                },
-                Some((name, directive)) => Object::Unit {
-                    name: self.name(name)?,
-                    directive: Some(self.name_without(directive, '#')?),
-                },
-            },
-            Namespace::Dbus => Object::Dbus(self.name(key)?),
-            Namespace::KernelModule => Object::KernelModule(self.name(key)?),
-            Namespace::Account => Object::Account(self.name(key)?),
-            Namespace::Group => Object::Group(self.name(key)?),
-            Namespace::Uid => Object::Uid(self.identifier(key)?),
-            Namespace::Gid => Object::Gid(self.identifier(key)?),
-            Namespace::Sysctl => Object::Sysctl(self.name(key)?),
-            Namespace::Cmdline => Object::Cmdline(self.name(key)?),
-            Namespace::Alternative => Object::Alternative(self.name(key)?),
-            Namespace::Tmpfiles => Object::Tmpfiles(self.path(key)?),
-            // `claimed` leaves the socket's namespace alone among these.
-            _ => {
-                let (protocol, address) = self.split(key, "a socket names no protocol")?;
-                let protocol = [Protocol::Tcp, Protocol::Udp]
-                    .into_iter()
-                    .find(|candidate| candidate.word() == protocol)
-                    .ok_or_else(|| self.refused("no such protocol"))?;
-                let address: SocketAddr = address
-                    .parse()
-                    .map_err(|_| self.refused("a socket's address and port cannot be read"))?;
-                Object::Listen { protocol, address }
-            }
+            _ => Interface::Package(self.valid(PackageName::read(key))?),
         })
     }
 
@@ -875,24 +771,14 @@ impl<'t> Reader<'t> {
             }
             _ => return Err(self.refused("no such tree")),
         };
-        Ok(File {
-            tree,
-            path: self.path(path)?,
-        })
+        let path = self.path(path)?;
+        if tree == Tree::System && NormalPath::from(path.clone()).path() != &path {
+            return Err(
+                self.refused("a file of the system tree is not in the merged /usr's one spelling")
+            );
+        }
+        Ok(File { tree, path })
     }
-}
-
-/// Whether a text is a package's name in Debian Policy's characters
-/// (5.6.1): two or more, lower-case letters, digits, `+`, `-` and `.`,
-/// beginning with a letter or a digit.
-fn debian_name(text: &str) -> bool {
-    text.len() >= 2
-        && text.starts_with(|first: char| first.is_ascii_lowercase() || first.is_ascii_digit())
-        && text.chars().all(|character| {
-            character.is_ascii_lowercase()
-                || character.is_ascii_digit()
-                || "+-.".contains(character)
-        })
 }
 
 impl Node {
@@ -909,7 +795,7 @@ impl Node {
             "intent" => Self::Intent(reader.intent(rest)?),
             "component" => Self::Component(reader.component(rest)?),
             "interface" => Self::Interface(reader.interface(rest)?),
-            "object" => Self::Object(reader.object(rest)?),
+            "object" => Self::Object(reader.valid(Object::read(rest))?),
             "file" => Self::File(reader.file(rest)?),
             _ => return Err(reader.refused("no such kind of node")),
         })
@@ -930,17 +816,30 @@ impl atomos_graph::Canonical for Node {
 
 #[cfg(test)]
 mod tests {
-    use std::net::SocketAddr;
-
     use super::{
-        Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Object,
-        Package, Protocol, Resource, ResourceKind, Slot, Tree,
+        Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node,
+        Package, ResourceIdentity, ResourceKind, Slot, Tree,
     };
+    use crate::name::{Invalid, ModuleName, Name, PackageName, UnitName};
     use crate::namespace::{Namespace, Role};
-    use crate::path::TreePath;
+    use crate::object::{DbusName, Object};
+    use crate::path::{NormalPath, TreePath};
 
     fn path(text: &str) -> TreePath {
         TreePath::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    fn normal(text: &str) -> NormalPath {
+        NormalPath::from(path(text))
+    }
+
+    /// The object a text spells, read by its own reader.
+    fn object(text: &str) -> Object {
+        Object::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    fn valid<T>(value: Result<T, Invalid>) -> T {
+        value.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     fn package(name: &str, version: &str, architecture: &str) -> Package {
@@ -949,11 +848,6 @@ mod tests {
             version: version.to_owned(),
             architecture: architecture.to_owned(),
         }
-    }
-
-    fn address(text: &str) -> SocketAddr {
-        text.parse()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// One node of every variant, with the text the module's table gives
@@ -1005,9 +899,9 @@ mod tests {
                 "component:local:atomos-keyring_1:0.1.0+g1a2b~1_amd64",
             ),
             (
-                Node::Component(Component::Resource(Resource {
+                Node::Component(Component::Resource(ResourceIdentity {
                     kind: ResourceKind::File,
-                    object: Object::Path(path("/etc/hosts")),
+                    object: Object::Path(normal("/etc/hosts")),
                 })),
                 "component:resource:file:path:/etc/hosts",
             ),
@@ -1023,7 +917,7 @@ mod tests {
                 "component:crate:serde_json@1.0.145+x-1",
             ),
             (
-                Node::Interface(Interface::Path(path("/usr/bin/env"))),
+                Node::Interface(Interface::Path(normal("/usr/bin/env"))),
                 "interface:path:/usr/bin/env",
             ),
             (
@@ -1049,104 +943,128 @@ mod tests {
                 "interface:firmware:i915/tgl_dmc.bin",
             ),
             (
-                Node::Interface(Interface::Unit("dbus.socket".to_owned())),
+                Node::Interface(Interface::Unit(valid(UnitName::read("dbus.socket")))),
                 "interface:unit:dbus.socket",
             ),
             (
-                Node::Interface(Interface::Dbus("org.freedesktop.login1".to_owned())),
-                "interface:dbus:org.freedesktop.login1",
+                Node::Interface(Interface::Dbus(valid(DbusName::read(
+                    "system:org.freedesktop.login1",
+                )))),
+                "interface:dbus:system:org.freedesktop.login1",
             ),
             (
-                Node::Interface(Interface::KernelModule("dm_verity".to_owned())),
+                Node::Interface(Interface::KernelModule(valid(ModuleName::read(
+                    "dm_verity",
+                )))),
                 "interface:kmod:dm_verity",
             ),
             (
-                Node::Interface(Interface::Account("unbound".to_owned())),
+                Node::Interface(Interface::Account(valid(Name::read("unbound")))),
                 "interface:account:unbound",
             ),
             (
-                Node::Interface(Interface::Group("render".to_owned())),
+                Node::Interface(Interface::Group(valid(Name::read("render")))),
                 "interface:group:render",
             ),
             (
-                Node::Interface(Interface::Package("logind".to_owned())),
+                Node::Interface(Interface::Package(valid(PackageName::read("logind")))),
                 "interface:package:logind",
             ),
             (
-                Node::Object(Object::Path(path("/etc/motd"))),
+                Node::Object(object("path:/etc/motd")),
                 "object:path:/etc/motd",
             ),
             (
-                Node::Object(Object::Key {
-                    path: path("/etc/a#b.conf"),
-                    key: "Section.name".to_owned(),
-                }),
+                Node::Object(object("path:/srv/data/")),
+                "object:path:/srv/data/",
+            ),
+            (Node::Object(object("path://")), "object:path://"),
+            (
+                Node::Object(object("key:/etc/a#b.conf#Section.name")),
                 "object:key:/etc/a#b.conf#Section.name",
             ),
             (
-                Node::Object(Object::Unit {
-                    name: "getty@tty1.service".to_owned(),
-                    directive: None,
-                }),
+                Node::Object(object("unit:getty@tty1.service")),
                 "object:unit:getty@tty1.service",
             ),
             (
-                Node::Object(Object::Unit {
-                    name: "nftables.service".to_owned(),
-                    directive: Some("Service.ExecStart".to_owned()),
-                }),
+                Node::Object(object("unit:nftables.service#Service.ExecStart")),
                 "object:unit:nftables.service#Service.ExecStart",
             ),
             (
-                Node::Object(Object::Dbus("org.freedesktop.NetworkManager".to_owned())),
-                "object:dbus:org.freedesktop.NetworkManager",
+                Node::Object(object("unit:logind.conf#Login.HandleLidSwitch")),
+                "object:unit:logind.conf#Login.HandleLidSwitch",
             ),
             (
-                Node::Object(Object::KernelModule("usb_storage".to_owned())),
+                Node::Object(object("unit:99-default.link#Link.NamePolicy")),
+                "object:unit:99-default.link#Link.NamePolicy",
+            ),
+            (
+                Node::Object(object("dbus:system:org.freedesktop.NetworkManager")),
+                "object:dbus:system:org.freedesktop.NetworkManager",
+            ),
+            (
+                Node::Object(object("dbus:session:org.gnome.Shell")),
+                "object:dbus:session:org.gnome.Shell",
+            ),
+            (
+                Node::Object(object("kmod:usb_storage")),
                 "object:kmod:usb_storage",
             ),
             (
-                Node::Object(Object::Account("kea".to_owned())),
-                "object:account:kea",
+                Node::Object(object("kmod:usb_storage#options")),
+                "object:kmod:usb_storage#options",
             ),
+            (Node::Object(object("account:kea")), "object:account:kea"),
+            (Node::Object(object("group:kea")), "object:group:kea"),
             (
-                Node::Object(Object::Group("kea".to_owned())),
-                "object:group:kea",
+                Node::Object(object("group:video#alice")),
+                "object:group:video#alice",
             ),
-            (Node::Object(Object::Uid(0)), "object:uid:0"),
+            (Node::Object(object("uid:0")), "object:uid:0"),
             (
-                Node::Object(Object::Gid(4_294_967_295)),
+                Node::Object(object("gid:4294967295")),
                 "object:gid:4294967295",
             ),
             (
-                Node::Object(Object::Sysctl("net.ipv4.ip_forward".to_owned())),
+                Node::Object(object("sysctl:net.ipv4.ip_forward")),
                 "object:sysctl:net.ipv4.ip_forward",
             ),
             (
-                Node::Object(Object::Cmdline("console".to_owned())),
+                Node::Object(object("cmdline:console")),
                 "object:cmdline:console",
             ),
             (
-                Node::Object(Object::Alternative("editor".to_owned())),
+                Node::Object(object("alternative:editor")),
                 "object:alternative:editor",
             ),
             (
-                Node::Object(Object::Tmpfiles(path("/var/lib/kea"))),
+                Node::Object(object("tmpfiles:/var/lib/kea")),
                 "object:tmpfiles:/var/lib/kea",
             ),
             (
-                Node::Object(Object::Listen {
-                    protocol: Protocol::Tcp,
-                    address: address("[::]:22"),
-                }),
-                "object:listen:tcp:[::]:22",
+                Node::Object(object("listen:inet:host:tcp/22:[::]")),
+                "object:listen:inet:host:tcp/22:[::]",
             ),
             (
-                Node::Object(Object::Listen {
-                    protocol: Protocol::Udp,
-                    address: address("0.0.0.0:53"),
-                }),
-                "object:listen:udp:0.0.0.0:53",
+                Node::Object(object("listen:unix:/run/x.socket")),
+                "object:listen:unix:/run/x.socket",
+            ),
+            (
+                Node::Object(object("control:dhcpv4@lan")),
+                "object:control:dhcpv4@lan",
+            ),
+            (
+                Node::Object(object("credential:kea-dhcp4.service#tsig")),
+                "object:credential:kea-dhcp4.service#tsig",
+            ),
+            (
+                Node::Object(object("aggregate:accounts")),
+                "object:aggregate:accounts",
+            ),
+            (
+                Node::Object(object("aggregate:drop-ins:nftables.service")),
+                "object:aggregate:drop-ins:nftables.service",
             ),
             (
                 Node::File(File {
@@ -1217,25 +1135,34 @@ mod tests {
 
     #[test]
     fn a_resource_of_each_kind_is_identified_by_an_object_of_its_namespace() {
-        let namespaces: Vec<(&str, &str)> = ResourceKind::EVERY
+        // Oracle: decision 0275 point 1, the kind's identifying object, and
+        // the closed set of point 2.
+        let namespaces: Vec<(&str, Option<&str>)> = ResourceKind::EVERY
             .into_iter()
-            .map(|kind| (kind.word(), kind.namespace().word()))
+            .map(|kind| (kind.word(), kind.namespace().map(Namespace::word)))
             .collect();
         assert_eq!(
             namespaces,
             [
-                ("file", "path"),
-                ("directory", "path"),
-                ("link", "path"),
-                ("unit", "unit"),
-                ("drop-in", "path"),
-                ("enablement", "path"),
-                ("account", "account"),
-                ("group", "group"),
-                ("sysctl", "sysctl"),
-                ("kmod", "kmod"),
-                ("cmdline", "cmdline"),
-                ("tmpfiles", "tmpfiles"),
+                ("file", Some("path")),
+                ("directory", Some("path")),
+                ("link", Some("path")),
+                ("unit", Some("unit")),
+                ("drop-in", Some("path")),
+                ("enablement", Some("path")),
+                ("account", Some("account")),
+                ("group", Some("group")),
+                ("sysctl", Some("sysctl")),
+                ("kmod", Some("kmod")),
+                ("cmdline", Some("cmdline")),
+                ("tmpfiles", Some("tmpfiles")),
+                ("opening", Some("listen")),
+                ("credential", Some("credential")),
+                ("boot-critical", Some("unit")),
+                ("owns", Some("aggregate")),
+                ("edit", Some("key")),
+                ("download", None),
+                ("command", None),
             ]
         );
         for kind in ResourceKind::EVERY {
@@ -1331,10 +1258,7 @@ mod tests {
             ),
             ("interface:soname", "an interface names no namespace"),
             ("interface:uid:0", "no namespace of interfaces is so named"),
-            (
-                "interface:path:usr/bin",
-                "a path is not absolute in its one spelling",
-            ),
+            ("interface:path:usr/bin", "it does not start with /"),
             (
                 "interface:soname:lib/x.so",
                 "a name holds a character its field cannot",
@@ -1344,18 +1268,33 @@ mod tests {
             ("interface:feature:systemd", "a feature names no owner"),
             (
                 "interface:unit:a#b",
-                "a name holds a character its field cannot",
+                "it holds a character other than a letter, a digit, :, _, ., \\, - and @",
             ),
             (
                 "interface:package:X",
-                "a package's name is not in Debian Policy's characters",
+                "it is not two or more lower-case letters, digits, +, - and ., starting with a letter or a digit",
             ),
-            ("object:uid", "an object names no namespace"),
+            ("interface:path:/x/", "a component is empty, . or .."),
+            (
+                "interface:dbus:org.x",
+                "it names neither the system bus nor the session bus",
+            ),
+            (
+                "interface:kmod:a.b",
+                "it holds a character other than a letter, a digit, _ and -",
+            ),
+            (
+                "interface:account:a b",
+                "it holds a character other than a letter, a digit, _, ., +, @ and -",
+            ),
+            ("interface:group:", "it is empty or longer than 255 bytes"),
+            ("object:uid", "it names no namespace"),
             ("object:package:x", "no namespace of objects is so named"),
-            ("object:key:/etc/x", "a key is not path#key"),
+            ("object:key:/etc/x", "it is not <name>#<key>"),
+            ("object:key:#k", "it is not <name>#<key>"),
             (
                 "object:unit:a#b#c",
-                "a name holds a character its field cannot",
+                "a directive is not <Section>.<Directive>",
             ),
             (
                 "object:uid:01",
@@ -1369,14 +1308,24 @@ mod tests {
                 "object:uid:-1",
                 "an identifier is no number in decimal without a leading zero",
             ),
-            ("object:listen:tcp", "a socket names no protocol"),
-            ("object:listen:sctp:[::]:1", "no such protocol"),
+            ("object:listen:tcp", "it names no class of socket"),
             (
-                "object:listen:tcp:localhost:22",
-                "a socket's address and port cannot be read",
+                "object:listen:inet:host:sctp/1:[::]",
+                "its transport is neither tcp nor udp",
             ),
+            (
+                "object:kmod:x#load",
+                "a kernel module's aspect is not options",
+            ),
+            ("object:path:x", "it does not start with /"),
+            ("object:aggregate:x", "it names no aggregate"),
+            ("object:credential:x", "it is not <name>#<key>"),
             ("file:system", "a file names no tree"),
             ("file:boot:/x", "no such tree"),
+            (
+                "file:system:/lib/x",
+                "a file of the system tree is not in the merged /usr's one spelling",
+            ),
             ("file:container:ca", "a container's file names no path"),
             (
                 "file:system:/x/",
@@ -1397,10 +1346,5 @@ mod tests {
             Node::read("thing:x").map_err(|error| error.to_string()),
             Err("\"thing:x\" is no node of the composition: no such kind of node".to_owned())
         );
-    }
-
-    #[test]
-    fn protocols_are_written_by_their_words() {
-        assert_eq!((Protocol::Tcp.word(), Protocol::Udp.word()), ("tcp", "udp"));
     }
 }

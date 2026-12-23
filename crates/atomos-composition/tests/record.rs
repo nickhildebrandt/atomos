@@ -31,7 +31,7 @@ const PACKAGES: [&str; 5] = [
 
 /// A resource's kind and the object it is identified by, `{at}` its
 /// number: every kind, so every namespace a resource is identified in.
-const KINDS: [(&str, &str); 12] = [
+const KINDS: [(&str, &str); 17] = [
     ("file", "path:/etc/r{at}"),
     ("directory", "path:/srv/r{at}"),
     ("link", "path:/etc/l{at}"),
@@ -50,17 +50,26 @@ const KINDS: [(&str, &str); 12] = [
     ("kmod", "kmod:r{at}"),
     ("cmdline", "cmdline:r{at}"),
     ("tmpfiles", "tmpfiles:/var/lib/r{at}"),
+    ("opening", "listen:inet:host:tcp/2{at}:[::]"),
+    ("credential", "credential:r{at}.service#c"),
+    ("boot-critical", "unit:b{at}.service"),
+    ("owns", "aggregate:drop-ins:r{at}.service"),
+    ("edit", "key:/etc/e{at}#k"),
 ];
 
-/// An object a resource claims besides its own, in the namespaces no kind
-/// is identified in.
-const CLAIMS: [&str; 6] = [
+/// An object a resource claims besides its own: in the namespaces no kind
+/// is identified in, and the further objects of the namespaces some are.
+const CLAIMS: [&str; 10] = [
     "key:/etc/r{at}.conf#Section.k",
-    "dbus:org.r{at}",
+    "dbus:system:org.r{at}",
     "uid:100{at}",
     "gid:100{at}",
     "alternative:r{at}",
-    "listen:tcp:[::]:100{at}",
+    "listen:inet:host:udp/100{at}:[::]",
+    "control:dhcpv4@r{at}",
+    "unit:r{at}.service#Service.User",
+    "group:r{at}#a{at}",
+    "path:/srv/s{at}/",
 ];
 
 /// An interface of every namespace of interfaces, as a need names it.
@@ -71,7 +80,7 @@ const NEEDS: [&str; 11] = [
     "feature:systemd:tpm2",
     "firmware:i915/tgl_dmc.bin",
     "unit:dbus.socket",
-    "dbus:org.freedesktop.login1",
+    "dbus:system:org.freedesktop.login1",
     "kmod:dm_verity",
     "account:unbound",
     "group:render",
