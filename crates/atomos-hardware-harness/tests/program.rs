@@ -4,10 +4,11 @@
 //! a claim -- which would ask the machine the test runs on: to `--version`
 //! the one line every atomos program says (decision 0068); to `list` its
 //! claims; to a command line that does not read, why, with exit code 2.
-//! And what it is linked against: the C library's own parts alone -- libc,
-//! its maths library and GCC's unwinder, which every Debian 13 machine has
-//! -- so that the one file runs on any of them it is copied to (decision
-//! 0263).
+//! And what it is linked against: the C library's own parts -- libc, its
+//! maths library and GCC's unwinder -- and the two decompressors of
+//! journald's fields, liblzma and libzstd, which every Debian 13 machine
+//! has, dpkg pre-depending on them, so that the one file runs on any of
+//! them it is copied to (decision 0263).
 
 use atomos_testkit::run::Run;
 
@@ -38,7 +39,7 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\n"
+        "suspend\npower\nthermal\ngpu\nrenderer\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
@@ -58,12 +59,18 @@ fn a_command_line_that_does_not_read_ends_with_two_and_says_why() {
 }
 
 #[test]
-fn the_program_links_the_c_library_s_own_parts_alone() {
+fn the_program_links_the_c_library_s_own_parts_and_journald_s_decompressors() {
     let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     assert_eq!(
         linked.libraries,
-        ["libc.so.6", "libgcc_s.so.1", "libm.so.6"]
+        [
+            "libc.so.6",
+            "libgcc_s.so.1",
+            "liblzma.so.5",
+            "libm.so.6",
+            "libzstd.so.1"
+        ]
     );
 }
 
