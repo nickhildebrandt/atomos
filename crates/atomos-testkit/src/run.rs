@@ -69,6 +69,11 @@
 //! unwaited: its end is the test's to see before it is reaped, as a zombie
 //! whose pidfd is readable and whose number nobody else has yet.
 //!
+//! A wait on such a child's state that has no bound of its own -- for its
+//! stop, which no descriptor makes readable -- is bounded by [`watched`]: a
+//! watchdog thread kills the child once the bound has passed, which ends
+//! the wait, and the test fails by its own assertion.
+//!
 //! What it does not cover: a process that leaves the group -- a `setsid`, a
 //! daemon's double fork -- is not ended with it; the run still ends at its
 //! deadline, and the thread that reads what that process holds ends when it
@@ -82,6 +87,7 @@
 
 use std::ffi::OsStr;
 use std::io::{PipeReader, PipeWriter, Write};
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -671,6 +677,48 @@ pub fn ceiling(bound: Duration) -> Duration {
 /// then too.
 pub fn ended(child: &Child, within: Timeout) -> std::io::Result<bool> {
     ended_within(child, within.duration()).map(|ended| ended.is_ok())
+}
+
+/// What `wait` answers, the wait bounded: `process` -- a pidfd of a child
+/// the test started -- is killed by `SIGKILL` once `within` has passed by
+/// the clock while `wait` still waits, which ends every wait on the child's
+/// state: a wait for its stop then answers that it ended, and the test
+/// names what it waited for instead of hanging until its stage's deadline.
+/// A wait that answers in time leaves the child as it is.
+///
+/// # Errors
+///
+/// Where the pidfd cannot be copied for the watching thread, or that
+/// thread cannot be made; `wait` has not run then.
+pub fn watched<T>(
+    process: BorrowedFd<'_>,
+    within: Timeout,
+    wait: impl FnOnce() -> T,
+) -> std::io::Result<T> {
+    watched_for(process, within.duration(), wait)
+}
+
+/// [`watched`] with a bound of any length.
+pub(crate) fn watched_for<T>(
+    process: BorrowedFd<'_>,
+    bound: Duration,
+    wait: impl FnOnce() -> T,
+) -> std::io::Result<T> {
+    let watched: OwnedFd = process.try_clone_to_owned()?;
+    let (answered, heard) = mpsc::channel::<()>();
+    let watchdog = std::thread::Builder::new()
+        .name("watchdog".to_owned())
+        .spawn(move || {
+            // Nothing is ever sent: the channel closes when the wait
+            // answered, and only a bound that passed first kills.
+            if heard.recv_timeout(bound) == Err(mpsc::RecvTimeoutError::Timeout) {
+                let _ = atomos_syscall::process::pidfd_send_signal(&watched, Signal::KILL);
+            }
+        })?;
+    let answer = wait();
+    drop(answered);
+    let _ = watchdog.join();
+    Ok(answer)
 }
 
 /// This test binary started for the test `test` alone, with `variable` set
@@ -1466,5 +1514,57 @@ mod tests {
                 let _ = program.wait();
             }
         }
+    }
+
+    #[test]
+    fn a_watched_wait_that_answers_in_time_leaves_its_child_as_it_is() {
+        use std::os::fd::AsFd as _;
+
+        use atomos_syscall::process::{ChildStatus, waitid_pidfd, waitid_pidfd_stopped};
+        use atomos_syscall_process::process::{Signal, WaitIdOptions};
+
+        let child = atomos_syscall::spawn::pidfd_spawn(
+            c"/bin/sh",
+            &[c"sh", c"-c", c"kill -STOP $$"],
+            &[],
+            &[],
+        )
+        .expect("started");
+        let stopped = super::watched(child.as_fd(), Timeout::Start, || {
+            waitid_pidfd_stopped(&child)
+        });
+        // Still there, stopped and unkilled, once the watchdog is gone.
+        let running = waitid_pidfd(&child, WaitIdOptions::EXITED | WaitIdOptions::NOHANG);
+        atomos_syscall::process::pidfd_send_signal(&child, Signal::KILL).expect("killed");
+        assert_eq!(stopped.expect("watched"), Ok(Some(Signal::STOP)));
+        assert_eq!(running, Ok(None));
+        assert_eq!(
+            waitid_pidfd(&child, WaitIdOptions::EXITED),
+            Ok(Some(ChildStatus::Killed(Signal::KILL)))
+        );
+    }
+
+    #[test]
+    fn a_watched_wait_past_its_bound_ends_with_its_child_killed() {
+        use std::os::fd::AsFd as _;
+
+        use atomos_syscall::process::{ChildStatus, waitid_pidfd, waitid_pidfd_stopped};
+        use atomos_syscall_process::process::{Signal, WaitIdOptions};
+
+        // Never stops: without the watchdog the wait for its stop would
+        // last its ten minutes.
+        let child =
+            atomos_syscall::spawn::pidfd_spawn(c"/bin/sleep", &[c"sleep", c"600"], &[], &[])
+                .expect("started");
+        let started = Instant::now();
+        let stopped = super::watched_for(child.as_fd(), Duration::from_millis(100), || {
+            waitid_pidfd_stopped(&child)
+        });
+        assert_eq!(stopped.expect("watched"), Ok(None));
+        assert!(started.elapsed() >= Duration::from_millis(100));
+        assert_eq!(
+            waitid_pidfd(&child, WaitIdOptions::EXITED),
+            Ok(Some(ChildStatus::Killed(Signal::KILL)))
+        );
     }
 }

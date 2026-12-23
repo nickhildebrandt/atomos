@@ -8,9 +8,10 @@
 
 use std::ffi::OsString;
 use std::io::Read as _;
+use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use atomos_compositor::shell::backoff::{FIRST_DELAY_US, RESTARTS};
 use atomos_compositor::shell::supervisor::{
@@ -18,6 +19,9 @@ use atomos_compositor::shell::supervisor::{
     WAYLAND_SOCKET_NUMBER,
 };
 use atomos_journal::Priority;
+use atomos_syscall::process::waitid_pidfd_stopped;
+use atomos_syscall_process::process::Signal;
+use atomos_testkit::run::watched;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland_protocols::role::ShellRole;
 
@@ -138,15 +142,24 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
     assert_eq!(PROGRAM, "/usr/lib/atomos/atomos-shell");
 }
 
-/// The process `id`'s descriptors once it runs `program`: their numbers,
-/// each with what it names.
-fn descriptors_once_it_runs(id: &str, program: &str) -> Vec<(i32, String)> {
-    let deadline = Instant::now() + Timeout::Start.duration();
-    let comm = format!("/proc/{id}/comm");
-    while std::fs::read_to_string(&comm).is_ok_and(|name| name.trim_end() != program) {
-        assert!(Instant::now() < deadline, "{id} never ran {program}");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+/// The ID of the process `pidfd` names, as its descriptor's information
+/// in /proc says it, read by the compositor's own reader of it.
+fn process_id(pidfd: &OwnedFd) -> u32 {
+    let information = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd()))
+        .expect("the pidfd's information");
+    atomos_peer::fdinfo::read(&information).expect("its process")
+}
+
+/// The target of the symbolic link at `path`, as /proc says it.
+fn target_of(path: &str) -> String {
+    std::fs::read_link(path)
+        .expect("what it names")
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The process `id`'s descriptors: their numbers, each with what it names.
+fn descriptors(id: u32) -> Vec<(i32, String)> {
     let mut held: Vec<(i32, String)> = std::fs::read_dir(format!("/proc/{id}/fd"))
         .expect("its descriptors")
         .map(|entry| {
@@ -156,8 +169,7 @@ fn descriptors_once_it_runs(id: &str, program: &str) -> Vec<(i32, String)> {
                 .to_string_lossy()
                 .parse()
                 .expect("a number");
-            let named = std::fs::read_link(entry.path()).expect("what it names");
-            (number, named.to_string_lossy().into_owned())
+            (number, target_of(&entry.path().to_string_lossy()))
         })
         .collect();
     held.sort();
@@ -169,34 +181,49 @@ fn a_component_holds_the_standard_streams_and_its_two_sockets_and_nothing_else()
     let directory = tempfile::tempdir().expect("a directory");
     // The test process holds many descriptors -- its harness's, the
     // directory's, other tests' sockets running beside -- none of which
-    // may reach a component. The script says its process down the
-    // private socket, then becomes a program that opens nothing.
-    let shell = program(
-        directory.path(),
-        "shell",
-        &format!("echo $$ >&{SHELL_SOCKET_NUMBER}\nexec sleep 600"),
-    );
+    // may reach a component. The script becomes a shell that opens
+    // nothing of its own -- no script file, as the first one does -- and
+    // stops itself once it runs: a stopped process holds still, so that
+    // its table is read whole and at rest. A program still being loaded
+    // holds the loader's files (/etc/ld.so.cache, the C library) at the
+    // lowest free number for a moment after its name is in /proc.
+    let shell = program(directory.path(), "shell", "exec /bin/sh -c 'kill -STOP $$'");
     let mut supervisor = Supervisor::new(&shell, &ROLES[..1], environment());
     let mut started: Vec<Started> = Vec::new();
     supervisor.start(0, &mut |component| started.push(component));
-    let [mut private, _gtk] = started.pop().expect("the panel").sockets;
-    let mut id = String::new();
-    let mut byte = [0_u8; 1];
-    while private.read(&mut byte).expect("its process") == 1 && byte[0] != b'\n' {
-        id.push(char::from(byte[0]));
-    }
-    let held = descriptors_once_it_runs(&id, "sleep");
+    let component = started.pop().expect("the panel");
+    // The script can only stop or end, and either ends the wait; a
+    // component that does neither is killed at the bound, which ends it
+    // too. Where it did not stop it has ended, and nothing is left behind.
+    let stopped = watched(component.process.as_fd(), Timeout::Start, || {
+        waitid_pidfd_stopped(component.process.as_ref())
+    })
+    .expect("watched");
+    assert_eq!(stopped, Ok(Some(Signal::STOP)));
+    // Read before the stopped component is ended, so that a failed
+    // assertion leaves no stopped process behind.
+    let held = descriptors(process_id(&component.process));
+    let ours = [target_of("/proc/self/fd/1"), target_of("/proc/self/fd/2")];
+    supervisor.stop();
     let numbers: Vec<i32> = held.iter().map(|(number, _)| *number).collect();
     assert_eq!(
         numbers,
-        [0, 1, 2, SHELL_SOCKET_NUMBER, WAYLAND_SOCKET_NUMBER]
-    );
-    assert_eq!(held[0].1, "/dev/null");
-    assert!(
-        held[3].1.starts_with("socket:[") && held[4].1.starts_with("socket:["),
+        [0, 1, 2, SHELL_SOCKET_NUMBER, WAYLAND_SOCKET_NUMBER],
         "{held:?}"
     );
-    supervisor.stop();
+    // Standard input nothing, output and error the compositor's own.
+    let [output, error] = ours;
+    assert_eq!(
+        held[..3],
+        [(0, "/dev/null".to_owned()), (1, output), (2, error)]
+    );
+    let (shell_socket, wayland_socket) = (&held[3].1, &held[4].1);
+    assert!(
+        shell_socket.starts_with("socket:[")
+            && wayland_socket.starts_with("socket:[")
+            && shell_socket != wayland_socket,
+        "{held:?}"
+    );
 }
 
 #[test]
