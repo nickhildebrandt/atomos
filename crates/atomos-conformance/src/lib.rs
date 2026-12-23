@@ -28,6 +28,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accepted;
+mod accuracy;
 mod attributes;
 mod binaries;
 mod catalogue;
@@ -306,7 +307,8 @@ pub enum Set {
     /// the modules' and items' docs, the names of §5d rules 14 to 19, the
     /// helpers written once, the hardening of the units atomos writes, and
     /// the rules of the licence headers, the processor level, the language,
-    /// the data's places and the desktop's apps.
+    /// the data's places and the desktop's apps, and the
+    /// accuracy statement.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -334,6 +336,7 @@ pub const RULES: &[Rule] = &[
     specification::levels::RULE,
     markers::RULE,
     records::RULE,
+    accuracy::RULE,
     catalogue::RULE,
     accepted::RULE,
     surfaces::RULE,
@@ -517,6 +520,7 @@ mod tests {
                 "\u{a7}7a.10",
                 "\u{a7}9",
                 "\u{a7}8 records",
+                "\u{a7}7 accuracy statement",
                 "\u{a7}13",
                 "\u{a7}10",
                 "\u{a7}5d rule 11",
@@ -821,6 +825,9 @@ mod tests {
             // The gtk-rs macros' list, which R6.5 finds absent otherwise,
             // and the macros' list, which rule 46 does.
             tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+            // The accuracy statement's list, which its rule finds absent
+            // otherwise.
+            tree.insert("ci/accuracy.tsv", "# None.\n");
             // The oracle groups, which §5d rule 33 finds absent otherwise.
             tree.insert("ci/oracles.tsv", "");
             // The core's list, which the core's rule finds absent otherwise.

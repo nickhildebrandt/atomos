@@ -124,7 +124,7 @@ entered by the block that adds it.
 | [0103](../decisions/0103-the-desktop-s-licence-boundary.md) | - | in force | REQ-CI-531, REQ-DEP-3; owed: DEP, DESKTOP |
 | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md) | amended 2026-12-21 | in force | owed: DESKTOP, DEP |
 | [0105](../decisions/0105-the-message-catalogues-are-ours.md) | - | in force | owed: FORMAT, DESKTOP |
-| [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | amended by [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | in force | owed: DESKTOP, DEP |
+| [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | amended by [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | in force | REQ-NUM-7, REQ-NUM-8, REQ-NUM-9, REQ-NUM-10; owed: DESKTOP, DEP |
 | [0107](../decisions/0107-the-clocks-count-time-with-jiff.md) | - | in force | owed: DESKTOP |
 | [0108](../decisions/0108-the-clocks-places-are-libgweather-s.md) | amended by [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | in force | owed: DESKTOP |
 | [0109](../decisions/0109-an-app-s-own-icons-and-sounds-are-a-compiled-gresource.md) | - | in force | owed: DESKTOP, BUILD |
@@ -144,7 +144,7 @@ entered by the block that adds it.
 | [0126](../decisions/0126-atomos-yaml.md) | - | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22, REQ-CI-31; owed: CONFIG |
 | [0127](../decisions/0127-volumes-replicated-by-atomos.md) | - | in force | REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9, REQ-SIMULATION-5; owed: CLUSTER, STORAGE |
 | [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | amended 2026-12-20 | in force | REQ-FIREWALL-37, REQ-VAULT-84, REQ-VAULT-148, REQ-VAULT-150, REQ-VAULT-151; owed: NET, CLUSTER |
-| [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | - | in force | owed: DESKTOP, DEP |
+| [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | - | in force | REQ-NUM-1, REQ-NUM-2, REQ-NUM-3, REQ-NUM-4, REQ-NUM-5, REQ-NUM-6, REQ-NUM-7; owed: DESKTOP, DEP |
 | [0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md) | - | in force | owed: TEST |
 | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force | REQ-SIGN-62, REQ-SIGN-63, REQ-SIGN-68, REQ-UPDATE-16; owed: INSTALL, IMAGE, CLI |
 | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | - | in force | owed: FORMAT |
