@@ -1,11 +1,12 @@
 # 0044 — One atomos, one Debian: trixie
 
-**Date:** 2026-11-02 · **Status:** accepted, built; its base image,
-`debian:trixie-slim`, **superseded by
+**Date:** 2026-11-02 · **Status:** superseded in part; accepted, built; its
+base image, `debian:trixie-slim`, **superseded by
 [0055](0055-packages-extracted-and-installed-by-dpkg.md)** (2026-12-12): the
 base is laid by atomos's extractor from the lock list (M15.28); the one
-Debian, by its name in one place, stands ·
-**Paragraphs:** §12c, §13 · round 15's 3.5
+Debian, by its name in one place, stands · **Paragraphs:** §12c, §13 · round
+15's 3.5 · **Superseded in part by:**
+[0055](0055-packages-extracted-and-installed-by-dpkg.md)
 
 ## Context
 

@@ -1,13 +1,16 @@
 # 0034 — apt reaches no network
 
-**Date:** 2026-10-17 · **Status:** accepted, built; **superseded in part by
+**Date:** 2026-10-17 · **Status:** superseded in part; accepted, built;
+**superseded in part by
 [0055](0055-packages-extracted-and-installed-by-dpkg.md)** (2026-12-12): no
-apt will run in a build -- atomos's extractor fetches every package the
-lock list names, and dpkg installs -- so the indexes put where apt reads
-them and the `--print-uris` question go once M15.21 lands; until then this
-is what runs. The programs' network namespace with nothing in it, and each
-host looked up once per HTTP client, stand · **Paragraphs:** §15.5, §13, §14 ·
-[decision 0010](0010-the-tree-is-data.md), [decision 0011](0011-rustix-for-the-sandbox.md)
+apt will run in a build -- atomos's extractor fetches every package the lock
+list names, and dpkg installs -- so the indexes put where apt reads them and
+the `--print-uris` question go once M15.21 lands; until then this is what
+runs. The programs' network namespace with nothing in it, and each host
+looked up once per HTTP client, stand · **Paragraphs:** §15.5, §13, §14 ·
+[decision 0010](0010-the-tree-is-data.md), [decision
+0011](0011-rustix-for-the-sandbox.md) · **Superseded in part by:**
+[0055](0055-packages-extracted-and-installed-by-dpkg.md)
 
 ## Context
 

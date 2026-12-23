@@ -1,15 +1,15 @@
 # 0059 -- The test strategy: three stages, and fuzzing and mutation on the server
 
-**Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice: the three
-stages, their triggers and scope, the roles, fuzzing and mutation on the
-server alone; the refinements marked as the builder's are his process
+**Date:** 2026-12-12 · **Status:** amended; accepted 2026-12-12, by voice:
+the three stages, their triggers and scope, the roles, fuzzing and mutation
+on the server alone; the refinements marked as the builder's are his process
 decisions; **targeted acceptance tests per block are a proposal, not
-decided**; the pipeline not yet reworked to it (M0.20, M0.38) ·
-**amended 2026-12-17** by voice (Q-516): where each stage runs -- the
-development machine boots no virtual machine; a build VM runs every test
-that boots one, a block's own QEMU tests before handover and stage 3's
-acceptance tests; the test laptop makes the releases and the nightly
-builds alone · **amended 2026-12-18** by voice ([decision
+decided**; the pipeline not yet reworked to it (M0.20, M0.38) · **amended
+2026-12-17** by voice (Q-516): where each stage runs -- the development
+machine boots no virtual machine; a build VM runs every test that boots one,
+a block's own QEMU tests before handover and stage 3's acceptance tests; the
+test laptop makes the releases and the nightly builds alone · **amended
+2026-12-18** by voice ([decision
 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)):
 the releases are built on `atomos-build4` and rebuilt on the router VM;
 the test laptop signs them and tests hardware · **amended 2026-12-22**
@@ -18,7 +18,11 @@ by [decision 0259](0259-the-test-strategy-requirements-traced-designed-judged.md
 tested are added to these stages; sanitizer runs and bounded proofs would
 join fuzzing and mutation outside them, on the owner's answer ·
 **Supersedes:** Q-326's tiers and Q-327's "development aid, no stage" ·
-**Paragraphs:** §7, §9, §10
+**Paragraphs:** §7, §9, §10 ·
+**Amended by:** Q-516 (2026-12-17: where each stage runs);
+[0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md);
+[0200](0200-the-ci-in-rust.md);
+[0259](0259-the-test-strategy-requirements-traced-designed-judged.md)
 
 ## Context
 
@@ -126,8 +130,9 @@ release candidate, and only a green run is published. **Amended
 2026-12-17** (Q-516): every part that boots a virtual machine runs on the
 build VM -- the acceptance tests in QEMU, the example library, `atomos
 test`'s arsenal and the images' performance among them -- and the test
-laptop makes the signed release and the nightly builds, where time does not
-matter; until then all of it ran on the test laptop.
+laptop made the signed release and the nightly builds, where time does not
+matter, until the release VM took them on 2026-12-18 (below); before that
+all of it ran on the test laptop.
 Its scope is the whole code and every image; it may take one to two days.
 
 - stages 1 and 2 again, over the whole code;
@@ -197,11 +202,11 @@ the clock, in none of the three stages, not even briefly. It is
 | Development | the development machine | writes the code, runs stage 1 at every commit; never waits -- a block that hangs gives way to the next; leaves a short hand-over note per block in the repository |
 | QA (stage 2) | the development machine | checks every finished block with stage 2 and brings it onto `develop` |
 | Acceptance (stage 3, and a block's own QEMU tests) | the build VM | boots every virtual machine: a block's named QEMU tests before handover; stage 3's acceptance tests and everything else of it that boots an image, against the newest `develop` again and again, reporting what it finds as the next task |
-| Release (stage 3) | the test laptop | makes the signed release and the nightly builds, where time does not matter |
+| Release (stage 3) | the release VM, `atomos-build4`, and the test laptop | the release VM builds the release and the nightly builds, where time does not matter, and the router's VM rebuilds each ([decision 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)); the test laptop keeps the release key in its TPM and only signs |
 | Continuous runs | the server (the router's VM) | fuzzing and mutation, around the clock; once a day, the releases upstream of adopted code, each a dated work item ([decision 0125](0125-atomos-syscall.md) §6, changed 2026-12-22) |
 
-**Amended 2026-12-20** (reconciliation R-41; Q-586): the table's
-*Release* row no longer holds. The owner, 2026-12-18 about 19:10: releases go simply to a new
+**Amended 2026-12-20** (reconciliation R-41; Q-586), the table's
+*Release* row written to it on 2026-12-22. The owner, 2026-12-18 about 19:10: releases go simply to a new
 Azure VM, its price approved, and the laptop is the coordinator's to use
 on its own (translated from the German) -- this amends Q-516. `atomos-build4`, a Spot VM
 addressed by name alone, builds the releases and the nightly builds; the

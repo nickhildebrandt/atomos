@@ -4,11 +4,12 @@
 (about 21:25 to 22:00), its fine-tuning delegated to the coordinator the
 same night; recorded 2026-12-20 by the reconciliation of that day (R-05);
 not built. A study of the state of the art comes first (roadmap M5.127),
-then the engine (M5.127), the internal decoys (M5.128) and the scan
-counters (M5.129) · **Q-row:** Q-564 · **Related:** [decision
+then the engine (M5.127), the internal decoys (M5.128) and the scan counters
+(M5.129) · **Q-row:** Q-564 · **Related:** [decision
 0097](0097-the-velocity-brake.md) (the velocity brake), [decision
 0083](0083-the-incident-assistant.md) (the incident assistant), Q-436 ·
-**Paragraphs:** §6a, §12
+**Paragraphs:** §6a, §12 · **Amends:** [0097](0097-the-velocity-brake.md)
+(the containment engine)
 
 ## Context
 

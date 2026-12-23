@@ -1,15 +1,15 @@
 # 0002 — The `.efi` size limit is 4 GiB minus one byte
 
-**Date:** 2026-09-20
-**Status:** accepted — supersedes measurement task 4.2, which is cancelled ·
-**superseded by [0061](0061-the-system-on-partitions-of-its-own.md)**
-(Q-403, 2026-12-13): the system left the UKI for partitions of its own, so
-the UKI no longer grows with it and FAT32's largest file bounds nothing a
-build makes. A UKI is a kernel, a small initramfs and a command line, about
-forty megabytes. The same number stands in `atomos_image::uki` for another
-reason, the PE format's own -- its file offsets are 32-bit -- and the FAT32
-check this decision made is gone
-**Paragraphs:** §6; master prompt sections 4.2 and 17
+**Date:** 2026-09-20 · **Status:** superseded; accepted — supersedes
+measurement task 4.2, which is cancelled · **superseded by
+[0061](0061-the-system-on-partitions-of-its-own.md)** (Q-403, 2026-12-13):
+the system left the UKI for partitions of its own, so the UKI no longer
+grows with it and FAT32's largest file bounds nothing a build makes. A UKI
+is a kernel, a small initramfs and a command line, about forty megabytes.
+The same number stands in `atomos_image::uki` for another reason, the PE
+format's own -- its file offsets are 32-bit -- and the FAT32 check this
+decision made is gone · **Paragraphs:** §6; master prompt sections 4.2 and 17
+· **Superseded by:** [0061](0061-the-system-on-partitions-of-its-own.md)
 
 ## Context
 

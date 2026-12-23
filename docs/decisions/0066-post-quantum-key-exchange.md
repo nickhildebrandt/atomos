@@ -1,18 +1,21 @@
 # 0066 -- Post-quantum key exchange, and Ed25519 the one signature
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13 by the owner (the
-hybrid key exchange now, Ed25519 the one signature standard with three named
-exceptions, post-quantum signatures later); how and where it is built the
-builder's. **Amended 2026-12-13 by the owner's cryptography standard and
-[0074](0074-the-cryptography-crate.md):** the key-exchange half stands --
-it is what the code does today, TLS 1.2 by ECDHE still taken by the agent --
-and the standard will tighten it (TLS 1.3 alone, hybrid groups alone on
-atomos's servers: phase 2, item 10, roadmap M4.23); **the signature half is
-superseded** -- see
+**Date:** 2026-12-13 · **Status:** superseded in part; accepted 2026-12-13
+by the owner (the hybrid key exchange now, Ed25519 the one signature
+standard with three named exceptions, post-quantum signatures later); how
+and where it is built the builder's. **Amended 2026-12-13 by the owner's
+cryptography standard and [0074](0074-the-cryptography-crate.md):** the
+key-exchange half stands -- it is what the code does today, TLS 1.2 by ECDHE
+still taken by the agent -- and the standard will tighten it (TLS 1.3 alone,
+hybrid groups alone on atomos's servers: phase 2, item 10, roadmap M4.23);
+**the signature half is superseded** -- see
 [Signatures](#signatures-superseded) -- and the constants it names live in
-`atomos-cryptography` · **Paragraphs:** §4 ("Cryptography"), §12 ("What is exposed is
-encrypted") · Q-202, Q-204, Q-237, Q-249; extends
-[0040](0040-openssl-everywhere.md)
+`atomos-cryptography` · **Paragraphs:** §4 ("Cryptography"), §12 ("What is
+exposed is encrypted") · Q-202, Q-204, Q-237, Q-249; extends
+[0040](0040-openssl-everywhere.md) · **Superseded in part by:**
+[0074](0074-the-cryptography-crate.md) · **Amended by:** the reconciliation
+of 2026-12-20 (the WireGuard preshared key decided 2026-12-13, M4.22;
+chrony's NTS exceptions leave with chrony, Q-632)
 
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 

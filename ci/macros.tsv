@@ -1,4 +1,4 @@
-# The files that define macros (CONTRIBUTING.md 5d rule 44, ci/macros.py):
+# The files that define macros (CONTRIBUTING.md §5d rule 46, ci/macros.py):
 # each file, how many `macro_rules!` it defines, and why -- `generated:` for
 # code a generator's macro writes, `repetition:` for the same item written for
 # many types or forms, `debt:` for a macro that is neither, a language of its

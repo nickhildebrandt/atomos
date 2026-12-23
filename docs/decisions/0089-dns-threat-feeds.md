@@ -1,10 +1,12 @@
 # 0089 -- DNS threat feeds: security lists only, fetched by atomos, refused by the resolver
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice;
-built 2026-12-14 on `feat/dns-protection`, reworked the same day after its
-review (bounds, belief, abuse.ch's own zones, the project's allowances and
-off switch); the virtual-machine scenario waiting for stage 3 · **Research:** atomos-coordination
-`research/gateway-security.md` §4 · **Paragraphs:** §3, §5, §6a, §12, §12b
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+owner's voice; built 2026-12-14 on `feat/dns-protection`, reworked the same
+day after its review (bounds, belief, abuse.ch's own zones, the project's
+allowances and off switch); the virtual-machine scenario waiting for stage 3
+· **Research:** atomos-coordination `research/gateway-security.md` §4 ·
+**Paragraphs:** §3, §5, §6a, §12, §12b · **Amended by:**
+[0160](0160-three-retention-classes.md)
 
 > **Amended 2026-12-20** (reconciliation R-03, R-10, R-43). The text below
 > stays for its reasons; these parts of it no longer hold:

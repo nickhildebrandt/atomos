@@ -1,7 +1,15 @@
 # 0015 — Five coarse driver categories, and the Debian standard underneath
 
-**Date:** 2026-09-27
-**Status:** accepted; revised the same day by the owner's answers to Q-064, Q-065 and Q-066 — see the end; what reaches an image from `non-free` and `non-free-firmware` amended by [0118](0118-one-consent-for-everything-proprietary.md); the sound server moved to the `media` module by [0220](0220-the-media-stack-is-a-module-of-its-own.md)
+**Date:** 2026-09-27 · **Status:** superseded in part; accepted;
+revised the same day by the owner's answers to Q-064, Q-065 and Q-066 — see
+the end; what reaches an image from `non-free` and `non-free-firmware`
+amended by [0118](0118-one-consent-for-everything-proprietary.md); the
+sound server moved to the `media` module by
+[0220](0220-the-media-stack-is-a-module-of-its-own.md) ·
+**Amended by:** [0118](0118-one-consent-for-everything-proprietary.md);
+[0220](0220-the-media-stack-is-a-module-of-its-own.md) ·
+**Superseded in part by:** Q-466 (2026-12-16: drivers and firmware derived
+from the configuration)
 
 
 > **Superseded in part 2026-12-16** (Q-466; marked 2026-12-20,

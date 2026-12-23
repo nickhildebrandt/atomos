@@ -1,10 +1,13 @@
 # 0088 -- The norms atomos follows
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
-(Q-451), a standing rule for atomos as a whole; the mapping not built
-(roadmap M4.8) · **Research:** atomos-coordination
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+owner's voice (Q-451), a standing rule for atomos as a whole; the mapping
+not built (roadmap M4.8) · **Research:** atomos-coordination
 `research/incident-assistant.md` §1, `research/continuity-model.md` §1,
-`research/backup-strategy-2.md` §8 · **Paragraphs:** §10, §12, §16
+`research/backup-strategy-2.md` §8 · **Paragraphs:** §10, §12, §16 ·
+**Amended by:** the owner's answer of 2026-12-15 to the gap audit's Q11,
+recorded by reconciliation R-11 (2026-12-20: the Cyber Resilience Act
+answered)
 
 > **Amended 2026-12-20** (reconciliation R-11): **the Cyber Resilience Act
 > is answered.** The owner, voice, 2026-12-15 about 23:55 (gap-audit

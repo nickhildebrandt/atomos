@@ -1,14 +1,17 @@
 # 0074 -- One crate chooses cryptography: `atomos-cryptography`
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13: the owner accepted
+**Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13: the owner accepted
 the cryptography standard the same day, whose phase-2 plan makes this crate
 its first item; how it is cut and built the builder's · **Amends:**
 [§4](../../CONTRIBUTING.md#4-dependencies) (the one cryptography crate),
 [§5](../../CONTRIBUTING.md#5-workspace-and-dependency-direction) (a crate,
-thirty), [0066](0066-post-quantum-key-exchange.md) (its signature half,
-superseded), roadmap M4.13 · **Paragraphs:** §4, §5, §5d · Q-204, Q-205,
-Q-236, Q-237, Q-249; [0001](0001-argon2-parameters.md),
-[0040](0040-openssl-everywhere.md), [0066](0066-post-quantum-key-exchange.md)
+thirty), roadmap M4.13 · **Paragraphs:** §4, §5, §5d · Q-204, Q-205, Q-236,
+Q-237, Q-249; [0001](0001-argon2-parameters.md),
+[0040](0040-openssl-everywhere.md),
+[0066](0066-post-quantum-key-exchange.md) · **Supersedes in part:**
+[0066](0066-post-quantum-key-exchange.md) (its signature half) · **Amended by:**
+archreview-r1 (2026-12-22, the coordinator's call: the wiping box and its
+aliases moved to the leaf crate `atomos-secret`; `secret::equal` stays)
 
 The standard's section 3.0 cites "decision 0067" for the one-policy rule;
 its section 3 says that number stands for the next free one. This is that

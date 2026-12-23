@@ -1,12 +1,15 @@
 # 0099 -- What an image needs of a machine's hardware, derived, signed and held everywhere
 
-**Date:** 2026-12-16 · **Status:** accepted 2026-12-16, the owner's decision
-by voice (extending Q-289, Q-318 and Q-343, M8.12); revised 2026-12-17
-after its review -- the reader by key, the machine an installation is for,
-an update refused only for what it adds, the processor by CPUID, Secure
-Boot's state, one disk rule, the risk analysis's tiers; built by the
-builder; amended 2026-12-20: Debian's kernel enables Intel's IOMMU by
-default, the integrated GPU excepted; the owner's order · **Paragraphs:** §3, §7, §12, §13, §15
+**Date:** 2026-12-16 · **Status:** amended; accepted 2026-12-16, the owner's
+decision by voice (extending Q-289, Q-318 and Q-343, M8.12); revised
+2026-12-17 after its review -- the reader by key, the machine an
+installation is for, an update refused only for what it adds, the processor
+by CPUID, Secure Boot's state, one disk rule, the risk analysis's tiers;
+built by the builder; amended 2026-12-20: Debian's kernel enables Intel's
+IOMMU by default, the integrated GPU excepted; the owner's order ·
+**Paragraphs:** §3, §7, §12, §13, §15 · **Amended by:** reconciliation R-38
+and R-44 (2026-12-20: the Ceph contributor gone; the disk rule by the disk's
+role)
 
 > **Amended 2026-12-20** (reconciliation R-38, R-44): **Ceph is gone**
 > (owner, 2026-12-18, confirmed by voice 2026-12-20): the contributor

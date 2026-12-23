@@ -1,14 +1,17 @@
 # 0028 — One way of speaking: the route, the summary, one switch, nobody there
 
-**Date:** 2026-10-10
-**Status:** accepted (the owner's order of 2026-10-10; supersedes
+**Date:** 2026-10-10 · **Status:** superseded in part; accepted (the owner's
+order of 2026-10-10; supersedes
 [0023](0023-the-command-line-shows-and-says.md) for progress and verbosity —
 its completion scripts stand); since 2026-10-19 the drawing, the colours and
 the widths are written here rather than taken from `indicatif` and `console`
-(Q-205): `atomos-output`'s board, a few lines put back in place with three of
-the terminal's controls, and a step that moves bytes says them in words, with
-no bar (Q-221)
-**Paragraphs:** §4, §5, §6b
+(Q-205): `atomos-output`'s board, a few lines put back in place with three
+of the terminal's controls, and a step that moves bytes says them in words,
+with no bar (Q-221) · **Paragraphs:** §4, §5, §6b · **Supersedes in part:**
+[0023](0023-the-command-line-shows-and-says.md) (progress and verbosity) ·
+**Superseded in part by:** [0125](0125-atomos-syscall.md) · **Amended by:**
+[0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md);
+[0156](0156-simplification-audit-first-measured-cuts.md)
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

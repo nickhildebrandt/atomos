@@ -1,16 +1,17 @@
 # 0098 -- Versions pushed without a Management Server: `atomos publish`, hop by hop
 
-**Date:** 2026-12-16 · **Status:** accepted (the owner's decision by voice,
-2026-12-16; the transport mutual TLS, the owner's decision the same day,
-which withdrew the SSH client's exception -- Q-462; pushable by default,
-the coordinator's answer the same day, Q-463); supersedes `update.from` and
-`atomos release` of [0067](0067-atomos-writes-its-own-updates.md); amended
-the same day by the coordinator's answers to the block's independent review
--- the networks the receiver answers on, the class, the receiver's
-confinement and its key's interim standing · built (M9.5) · amended
-2026-12-17 by [0100](0100-no-implicit-choices.md): `updates.reachable_from`
-is a choice, written where it applies, and the derivation below its
-recommendation · **Paragraphs:** §3, §12b, §12f
+**Date:** 2026-12-16 · **Status:** amended; accepted (the owner's decision
+by voice, 2026-12-16; the transport mutual TLS, the owner's decision the
+same day, which withdrew the SSH client's exception -- Q-462; pushable by
+default, the coordinator's answer the same day, Q-463); amended the same day
+by the coordinator's answers to the block's independent review -- the
+networks the receiver answers on, the class, the receiver's confinement and
+its key's interim standing · built (M9.5) · amended 2026-12-17 by
+[0100](0100-no-implicit-choices.md): `updates.reachable_from` is a choice,
+written where it applies, and the derivation below its recommendation ·
+**Paragraphs:** §3, §12b, §12f · **Supersedes in part:**
+[0067](0067-atomos-writes-its-own-updates.md) (`update.from` and `atomos
+release`) · **Amended by:** [0100](0100-no-implicit-choices.md)
 
 ## Context
 

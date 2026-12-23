@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The program behaviour catalogue's generator, `data/program-behaviour.py`
-//! (decision 0276 point 5, roadmap M3.165), held to fixture packages built
+//! (roadmap M3.165 point 5), held to fixture packages built
 //! here.
 //!
 //! Each fixture package is written for one behaviour and is its own oracle:
@@ -211,7 +211,7 @@ fn unit(service: &str) -> String {
     format!("[Unit]\nDescription=a fixture\n\n[Service]\n{service}\n")
 }
 
-// Requirement (decision 0276 points 1 and 5): an inet listener is recorded
+// Requirement (roadmap M3.165 points 1 and 5): an inet listener is recorded
 // with the address it is bound to, never as its port alone. Technique:
 // equivalence partitioning (a specific address of the dummy link, against
 // the wildcard of the next test). Oracle: the address in the program's own
@@ -237,7 +237,7 @@ fn the_catalogue_observes_a_listener_on_the_address_its_program_names() {
     );
 }
 
-// Requirement (decision 0276 point 1, `listen:` with its bound device): a
+// Requirement (roadmap M3.165 point 1, `listen:` with its bound device): a
 // socket bound to a device is recorded with it. Technique: equivalence
 // partitioning (a device-bound wildcard). Oracle: busybox's udhcpd binds
 // its server port on the interface its configuration names
@@ -270,7 +270,7 @@ fn the_catalogue_observes_the_device_a_listener_is_bound_to() {
     );
 }
 
-// Requirement (decision 0276 point 5, roadmap M3.165, "the attempt is
+// Requirement (roadmap M3.165 point 5, "the attempt is
 // the fact"): a clock adjustment the namespace refuses is recorded as
 // attempted. Technique: equivalence partitioning (a setting call that fails
 // with EPERM in a user namespace). Oracle: adjtimex(2) -- a frequency set
@@ -295,7 +295,7 @@ fn the_catalogue_observes_a_clock_adjustment_the_namespace_refuses() {
     );
 }
 
-// Requirement (decision 0276 point 5): netfilter and rtnetlink writes are
+// Requirement (roadmap M3.165 point 5): netfilter and rtnetlink writes are
 // recorded by their message. Technique: equivalence partitioning (one write
 // of each kind, each by Debian's own tool). Oracle: nft(8) adds a table by
 // NFT_MSG_NEWTABLE; ip-link(8) sets a link's MTU by RTM_NEWLINK.
@@ -333,7 +333,7 @@ fn the_catalogue_observes_netfilter_and_link_writes_by_their_message() {
     }
 }
 
-// Requirement (decision 0276 point 5): writes under /proc/sys, writes to the
+// Requirement (roadmap M3.165 point 5): writes under /proc/sys, writes to the
 // resolver's configuration and an open of the hardware watchdog are each
 // recorded. Technique: equivalence partitioning (one of each, by a shell's
 // redirections). Oracle: the program's own redirections.
@@ -361,7 +361,7 @@ fn the_catalogue_observes_writes_to_the_kernel_the_resolver_and_the_watchdog() {
     );
 }
 
-// Requirement (decision 0276 point 1, `dbus:` scoped to its bus): a bus name
+// Requirement (roadmap M3.165 point 1, `dbus:` scoped to its bus): a bus name
 // a program takes is recorded with its bus, on the system bus and, for a
 // user unit run as the person, on the session bus. Technique: equivalence
 // partitioning over the two buses. Oracle: the RequestName call each
@@ -449,7 +449,7 @@ fn the_catalogue_observes_a_required_unit_started_first_and_each_unit_s_own_name
     );
 }
 
-// Requirement (decision 0276 point 1, `listen:`): a socket is the
+// Requirement (roadmap M3.165 point 1, `listen:`): a socket is the
 // program's whichever of its processes holds it -- a daemon's child that
 // holds what its parent bound, and makes no call the trace shows.
 // Technique: error guessing (the classic daemon, whose parent exits once
@@ -481,7 +481,7 @@ fn the_catalogue_observes_a_socket_a_daemon_s_child_holds() {
     );
 }
 
-// Requirement (decision 0276 point 1, `listen:` with SO_REUSEPORT and Unix
+// Requirement (roadmap M3.165 point 1, `listen:` with SO_REUSEPORT and Unix
 // and abstract sockets): SO_REUSEPORT, which the kernel's socket diagnostics
 // do not report, comes from the traced setsockopt; a named Unix socket and
 // an abstract one are each recorded by their name; a port the kernel chose
@@ -768,13 +768,13 @@ fn unstarted(service: &str) -> String {
     )
 }
 
-// Requirement (decision 0276 point 5, the selection): a package is
+// Requirement (roadmap M3.165 point 5, the selection): a package is
 // selected for each criterion it meets -- units of network or kernel
 // capabilities, root without a bounding set, a socket unit, a bus name on
 // either bus by activation or policy, a role virtual -- and, beyond them
 // (roadmap M3.165), any other system service, said as `system-service`.
 // Technique: equivalence partitioning, one unit or file per criterion.
-// Oracle: the criteria as decision 0276 point 5 and roadmap M3.165 write
+// Oracle: the criteria as roadmap M3.165 point 5 writes
 // them.
 #[test]
 #[ignore = "an oracle: needs python3 and dpkg-deb, and the mechanism stage runs it"]
@@ -850,7 +850,7 @@ fn the_catalogue_reads_each_criterion_a_package_is_selected_by() {
     );
 }
 
-// Requirement (decision 0276 point 1, `listen:` refined): a socket unit's
+// Requirement (roadmap M3.165 point 1, `listen:` refined): a socket unit's
 // listens are recorded as systemd binds them -- a bare port as IPv6's
 // wildcard taking IPv4 too, an address as it is written, a path or an
 // abstract name as a Unix socket, the device, SO_REUSEPORT and IPV6_V6ONLY
@@ -1175,7 +1175,7 @@ fn plan(
     Ok((names("keep"), names("measure")))
 }
 
-// Requirement (decision 0276 point 5 as briefed, "re-run only packages
+// Requirement (roadmap M3.165 point 5 as briefed, "re-run only packages
 // whose version changed"; review of 2026-12-22, findings 1 and 2): a
 // package keeps its rows while its version and the generator's measurement
 // are those they were measured at; `--only` measures what it names and
@@ -1246,7 +1246,7 @@ fn resumed(work: &Path, run: [&str; 6]) -> Vec<String> {
     serde_json::from_str(&said.table).expect("the run's JSON")
 }
 
-// Requirement (decision 0276 point 5: a generation measures each package
+// Requirement (roadmap M3.165 point 5: a generation measures each package
 // once; review of 2026-12-22, finding 1, and its fix round's review): a
 // stopped run goes on as the same run where it is of the same archive
 // state, settle, measurement and generator, and what it measured is kept;

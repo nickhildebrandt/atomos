@@ -1,12 +1,16 @@
 # 0080 -- How physically secured a device is, and the PIN as an option
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
-(Q-431, Q-432); the three levels are the owner's, their spellings and the
-meaning of an absent field the builder's, under the rulebook; not built (roadmap
-M8.21) · **Amends:** the owner's F36 of 2026-12-13 ("no PIN") and roadmap
-M8.13 and [0065](0065-the-signed-pcr-policy.md), which struck the PIN ·
-**Research:** atomos-coordination `research/config-language-audit.md` §5 ·
-**Paragraphs:** §12, §14
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+owner's voice (Q-431, Q-432); the three levels are the owner's, their
+spellings and the meaning of an absent field the builder's, under the
+rulebook; not built (roadmap M8.21) · **Amends:** the owner's F36 of
+2026-12-13 ("no PIN") and roadmap M8.13 and
+[0065](0065-the-signed-pcr-policy.md), which struck the PIN;
+[0063](0063-one-machine-type.md) (TPM and PIN an unlock option, never the
+default) · **Research:** atomos-coordination
+`research/config-language-audit.md` §5 · **Paragraphs:** §12, §14 ·
+**Amended by:** Q-585 (2026-12-20: the PIN follows the place; an absent
+`physical_access` refused)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the PIN follows
 > the place.** The owner, voice, the night of 2026-12-18, read back and

@@ -1,8 +1,7 @@
 # 0090 — `socket2` for a socket bound to its device
 
-**Date:** 2026-12-15
-**Status:** accepted
-**Paragraphs:** §3, §4
+**Date:** 2026-12-15 · **Status:** amended; accepted · **Paragraphs:** §3, §4 ·
+**Amended by:** [0125](0125-atomos-syscall.md)
 
 ## Context
 

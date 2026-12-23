@@ -1,10 +1,10 @@
 # 0093 — A machine's journal verified off the machine, by its own journalctl
 
-**Date:** 2026-12-15
-**Status:** accepted; **verification by journalctl superseded by
+**Date:** 2026-12-15 · **Status:** superseded in part; accepted;
+**verification by journalctl superseded by
 [0095](0095-journal-verification-in-rust.md)** (the owner, 2026-12-16):
-atomos verifies every file itself and runs no program, so the exception,
-the laid root, the cache's root at the lock list and the key on journalctl's
+atomos verifies every file itself and runs no program, so the exception, the
+laid root, the cache's root at the lock list and the key on journalctl's
 command line are gone. The command, the escrow held to the console's
 SHA-256, the strict verdict per file, the active files listed with their
 span and the exits stand -- until **2026-12-22**, when the owner switched
@@ -12,8 +12,9 @@ journald's sealing off (Q-439 as amended): the escrow, its SHA-256 on the
 console, `--from` and `--escrow-sha256`, the verdicts and the codes 0 and 4
 are gone with it; `atomos journal verify` names the machine alone, says
 its journal cannot be verified, and exits with 3 (see the amendment at the
-end).
-**Paragraphs:** §3, §4, §13, §14, §15.14
+end). · **Paragraphs:** §3, §4, §13, §14, §15.14 · **Superseded in part
+by:** [0095](0095-journal-verification-in-rust.md); Q-439 as amended (the
+owner, 2026-12-22: journald's sealing switched off)
 
 ## Context
 

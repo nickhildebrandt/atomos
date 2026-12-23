@@ -1,7 +1,13 @@
 # 0047 -- k3s, and one tool per job in a cluster
 
-**Date:** 2026-12-05 · **Status:** accepted; Kea and Unbound built (M5.4), the rest not ·
-**Paragraphs:** §3, §12 · [round 16](../planning/round-16.md#clusters-and-high-availability)
+**Date:** 2026-12-05 · **Status:** superseded in part; accepted;
+Kea and Unbound built (M5.4), the rest not · **Paragraphs:** §3, §12 ·
+[round 16](../planning/round-16.md#clusters-and-high-availability) ·
+**Amended by:** [0122](0122-the-journal-shipped-by-atomos-node.md) ·
+**Superseded in part by:** the owner, 2026-12-18 to 20 (Rook/Ceph dropped),
+Q-366 (the OpenTelemetry Collector, by `atomos-node`), roadmap M21.11
+(keepalived, by the Network Manager's VRRP) and Q-632 (chrony, by adopted
+ntpd-rs)
 
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 

@@ -1,10 +1,11 @@
 # 0143 -- The Sound Recorder's capture settings: microphone, quality, channels and folder
 
 **Date:** 2026-12-20 · **Status:** accepted (the owner's answers Q10 and
-Q11, 2026-12-20; the rest decided in the block and reported) · amends
+Q11, 2026-12-20; the rest decided in the block and reported) · **Amends:**
 [decision 0111](0111-the-sound-recorder-records-through-gstreamer.md) ·
-[measurement 0132](../measurements/0132-the-sound-recorder-s-quality-steps.md) ·
-roadmap M12.21 · design: `research/desktop-unification.md` §5.3
+[measurement
+0132](../measurements/0132-the-sound-recorder-s-quality-steps.md) · roadmap
+M12.21 · design: `research/desktop-unification.md` §5.3
 
 ## Context
 

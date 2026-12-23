@@ -1,10 +1,12 @@
 # 0070 -- The manual, built by mdBook as a library
 
-**Date:** 2026-12-13 · **Status:** accepted 2026-12-13, by the builder, as
-the implementation of roadmap M14.4 under the documentation design
-(atomos-coordination `research/user-documentation.md`, its toolchain
-decided by the coordinator); the licence exception it needs waits for
-Q-407 · **Paragraphs:** §4, §5, §8, §8a, §11
+**Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13, by the
+builder, as the implementation of roadmap M14.4 under the documentation
+design (atomos-coordination `research/user-documentation.md`, its toolchain
+decided by the coordinator); the licence exception it needs waits for Q-407
+· **Paragraphs:** §4, §5, §8, §8a, §11 · **Amended by:**
+[0087](0087-the-documentation-explains-the-principles.md);
+[0200](0200-the-ci-in-rust.md)
 
 > **Amended 2026-12-20** (reconciliation R-50): **Q-407 is answered** --
 > (a), by the owner's voice, 2026-12-13: mdBook builds the manual, and the

@@ -1,15 +1,15 @@
 # 0001 — Argon2 parameters for the vault
 
-**Date:** 2026-09-20
-**Status:** accepted; `m` lowered to 128 MiB on 2026-10-28 by the owner's
-answer to Q-245, as this decision provides for a machine that cannot afford
-the gibibyte ([measurement 0071](../measurements/0071-the-vault-at-128-mib.md));
-since 2026-10-19 derived by OpenSSL
-([0040](0040-openssl-everywhere.md)), which takes 1.40 s at the default rather
-than about a second: the parameters stay, since lowering `m` weakens the
-derivation and §4 changes a strength only by a decision
-([measurement 0048](../measurements/0048-openssls-argon2id.md))
-**Paragraphs:** §12, §13; master prompt section 20
+**Date:** 2026-09-20 · **Status:** superseded in part; accepted; `m` lowered
+to 128 MiB on 2026-10-28 by the owner's answer to Q-245, as this decision
+provides for a machine that cannot afford the gibibyte ([measurement
+0071](../measurements/0071-the-vault-at-128-mib.md)); since 2026-10-19
+derived by OpenSSL ([0040](0040-openssl-everywhere.md)), which takes 1.40 s
+at the default rather than about a second: the parameters stay, since
+lowering `m` weakens the derivation and §4 changes a strength only by a
+decision ([measurement 0048](../measurements/0048-openssls-argon2id.md)) ·
+**Paragraphs:** §12, §13; master prompt section 20 · **Superseded in part
+by:** [0057](0057-the-administrators-trust-model.md)
 
 ## Context
 

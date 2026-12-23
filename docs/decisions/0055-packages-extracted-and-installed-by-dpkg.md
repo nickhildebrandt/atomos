@@ -3,11 +3,11 @@
 **Date:** 2026-12-12 · **Status:** accepted 2026-12-12, by voice (Q-374,
 Q-375; the daily check for security updates, Q-390); the nightly raise of
 the lock list within the pinned release (Q-372), the base image from the
-extractor and each build's own copy from the global cache the builder's,
-as implementation details; the subordinate ids built and the emulation
-removed (M15.20, M15.23); the extractor built, with no base image anywhere
-(M15.21, M15.28, 2026-12-13; Q-400, agreed by voice 2026-12-13) ·
-**Supersedes:** [0050](0050-owners-as-data.md), and in part
+extractor and each build's own copy from the global cache the builder's, as
+implementation details; the subordinate ids built and the emulation removed
+(M15.20, M15.23); the extractor built, with no base image anywhere (M15.21,
+M15.28, 2026-12-13; Q-400, agreed by voice 2026-12-13) · **Supersedes:**
+[0050](0050-owners-as-data.md) · **Supersedes in part:**
 [0034](0034-apt-reaches-no-network.md) (apt's path) and
 [0044](0044-one-debian-trixie.md) (`debian:trixie-slim` as the base) ·
 **Paragraphs:** §3, §12a, §13, §14 ("The build sandbox"), §15's fourth and

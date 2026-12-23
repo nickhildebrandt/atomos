@@ -1,14 +1,15 @@
 # 0112 -- atomos's own Smithay fork serves the Wayland protocol, and the compositor ports Mutter on it
 
-**Date:** 2026-12-18 · **Status:** accepted (the owner's decision of
-2026-12-18: Smithay as atomos's own trimmed fork in the monorepo, Mutter and
-gnome-shell ported on top, no X11 session) · **Amended:** by [decision
+**Date:** 2026-12-18 · **Status:** amended; accepted (the owner's decision
+of 2026-12-18: Smithay as atomos's own trimmed fork in the monorepo, Mutter
+and gnome-shell ported on top, no X11 session) · **Amended by:** [decision
 0157](0157-kernel-mode-setting-through-atomos-syscall.md), the `drm` crate
-replaced by atomos-syscall's KMS calls; 2026-12-21, hot plug heard from
-udev's monitor group (below) ·
-**Paragraphs:** §3, §4, §5, §11 · [the porting
-record](../desktop/ports/compositor.md) ·
-**amended 2026-12-20** by [decision 0149](0149-the-event-loop-adopted-from-calloop.md)
+replaced by atomos-syscall's KMS calls, and on 2026-12-21 hot plug heard
+from udev's monitor group (below);
+[0149](0149-the-event-loop-adopted-from-calloop.md) · **Paragraphs:** §3,
+§4, §5, §11 · [the porting record](../desktop/ports/compositor.md) ·
+**amended 2026-12-20** by [decision
+0149](0149-the-event-loop-adopted-from-calloop.md)
 
 > **Amendment of 2026-12-20** (decision 0149, Q-596). Superseded in its
 > words and its point 5 by the owner's rule on adopted code (voice,
@@ -155,7 +156,7 @@ The porting record lists them, F-1 to F-10.
      `[patch.crates-io]`. It is no member of either workspace, and no check
      of atomos code reads it: its `unsafe` and its style are upstream's.
      Only the scans of the whole tree, for secrets and stale components,
-     read it, as they read every file. CONTRIBUTING §5d rule 4 makes this
+     read it, as they read every file. CONTRIBUTING §5d rule 47 makes this
      the one way to change another's crate.
    - **The change, its whole diff to upstream** (`ci/forks/calloop.diff`):
 
