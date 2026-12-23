@@ -513,7 +513,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  369                                                                                │
+│ Expectations  368                                                                                │
 │ Build steps   37                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -1791,7 +1791,7 @@ Build [..]/.cache/atomos/prober/prober.atomos.yaml · 40 steps
  ...
  ✓ [40/40] Move outputs into place                                                             0.2 s
 Test gw.efi · 4 steps
-note: 136 claims, each said as it is answered
+note: [..] claims, each said as it is answered
  ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
  ✓ [2/4] Start gw.efi                                                                          0.0 s
      ✓ system:hostname/live [hostname:4] 1 of 136
@@ -2429,7 +2429,7 @@ Break what gw.efi claims · 6 steps
  ✓ [2/6] Start gw.efi again                                                                    0.0 s
  ✓ [3/6] Wait for its answers                                                                 17.2 s
  ✓ [4/6] Wait for the prober's answers                                                        31.0 s
-note: 131 claims, each said as it is broken
+note: [..] claims, each said as it is broken
  ✓ [5/6] Break each the prober asks while it asks, and mend it                              3 min 40 s
      ✓ ssh:reachable/private [ssh.reachable_from:20] 1 of 131: tcp/22 at 192.168.10.1 does not answer from private
      ...

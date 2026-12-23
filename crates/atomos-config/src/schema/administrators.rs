@@ -85,7 +85,7 @@
 //! key, or stands in for one removed -- signs that entry as it is now, and
 //! its `renewed` goes: the chain is theirs to vouch for from then.
 
-use atomos_vault::administrator::rights::{Grant, Grants, Held, Place, Refused, Right, Scope};
+use atomos_vault::administrator::rights::{Grant, Grants, Refused, Right, Scope};
 use atomos_vault::administrator::{self, Appointment, Day, GRACE, PublicKey, Signature};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
@@ -856,52 +856,34 @@ pub fn holds_full(entry: &Administrator) -> bool {
 }
 
 /// An administrator of the project as one of its machines knows them
-/// (decision 0096): their name and key, the rights they hold on the machine,
-/// and -- where the project's file says they are external -- where it says
-/// so, the line the warning of it is raised at.
+/// (decision 0096, amended 2026-12-23): their name, and -- where the
+/// project's file says they are external -- where it says so, the line the
+/// warning of it is raised at. What they hold on the machine, their key and
+/// its days are no part of it: nothing at a machine reads them, and the
+/// first that will -- the admission to the attested report read from afar
+/// (roadmap M17.17) -- brings back what it reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Appointed {
     /// Their name in the project.
     pub name: String,
-    /// Their key.
-    pub key: PublicKey,
-    /// What they hold on the machine.
-    pub held: Held,
-    /// The day their key expires: it opens nothing from then (Q-389).
-    pub expires: Day,
     /// Where `external: true` is written for them.
     pub external: Option<crate::error::Location>,
-    /// Where the list names them.
-    pub defined: crate::error::Location,
 }
 
-/// Every administrator of `list` who is admitted, as the machine at `place`
-/// knows them, scopes read against `places`. Read from a list [`validate`]
+/// Every administrator of `list` who is admitted, as each machine of the
+/// project knows them, in the list's order. Read from a list [`validate`]
 /// passed.
 #[must_use]
-pub fn appointed(
-    path: &str,
-    list: &[Administrator],
-    places: Places<'_>,
-    place: Place<'_>,
-) -> Vec<Appointed> {
+pub fn appointed(list: &[Administrator]) -> Vec<Appointed> {
     list.iter()
         .filter(|entry| entry.admitted.is_some())
-        .filter_map(|entry| {
-            let record = read(path, entry).ok()?;
-            let appointment = appointment(path, entry, places).ok()?;
-            Some(Appointed {
-                name: record.name,
-                key: record.key,
-                held: appointment.rights.on(place),
-                expires: record.expires,
-                external: entry
-                    .external
-                    .as_ref()
-                    .filter(|external| external.value)
-                    .map(at),
-                defined: at(&entry.name),
-            })
+        .map(|entry| Appointed {
+            name: entry.name.value.clone(),
+            external: entry
+                .external
+                .as_ref()
+                .filter(|external| external.value)
+                .map(at),
         })
         .collect()
 }
@@ -1831,9 +1813,7 @@ mod tests {
     }
 
     #[test]
-    fn an_owner_admits_another_to_scoped_rights_and_each_machine_knows_what_they_hold() {
-        use atomos_vault::administrator::rights::{Place, Right};
-
+    fn an_owner_admits_another_to_scoped_rights_and_each_machine_knows_them_by_name() {
         let nick = Person::new("nick");
         let anna = Person::new("anna");
         let (written, appointment) = helpdesk("anna", true);
@@ -1858,31 +1838,37 @@ mod tests {
             super::appointment(path, &read.administrators[1], PLACES).expect("appointed"),
             appointment
         );
-        let gw = Place {
-            machine: "gw",
-            site: Some("office"),
-        };
-        let known = super::appointed(path, &read.administrators, PLACES, gw);
-        assert_eq!(known.len(), 2);
-        assert!(known[0].held.holds(Right::Full) && known[0].external.is_none());
-        assert_eq!(known[1].name, "anna");
-        assert_eq!(known[1].key, anna.key.public().expect("public"));
-        assert!(known[1].held.holds(Right::Lock) && known[1].held.holds(Right::Diagnostics));
-        assert!(!known[1].held.holds(Right::Rollout));
-        assert!(known[1].external.is_some());
-        // Elsewhere, the lock is not hers.
-        let elsewhere = Place {
-            machine: "gw",
-            site: Some("berlin"),
-        };
-        let known = super::appointed(path, &read.administrators, PLACES, elsewhere);
-        assert!(!known[1].held.holds(Right::Lock) && known[1].held.holds(Right::Diagnostics));
+        // Each machine knows them by name, and where anna is said to be
+        // external -- what it holds of them, and no more (decision 0096,
+        // amended 2026-12-23): her rights are the list's, asked of it where
+        // an act uses one.
+        let external = read.administrators[1]
+            .external
+            .as_ref()
+            .map(super::at)
+            .expect("anna is external");
+        assert_eq!(
+            super::appointed(&read.administrators),
+            [
+                super::Appointed {
+                    name: "nick".to_owned(),
+                    external: None,
+                },
+                super::Appointed {
+                    name: "anna".to_owned(),
+                    external: Some(external),
+                },
+            ]
+        );
         // A person who asks is known to no machine.
         let asking =
             project(&[nick.entry(Some(&nick), YEAR), anna.entry(None, YEAR)]).expect("it reads");
         assert_eq!(
-            super::appointed(path, &asking.administrators, PLACES, gw).len(),
-            1
+            super::appointed(&asking.administrators),
+            [super::Appointed {
+                name: "nick".to_owned(),
+                external: None,
+            }]
         );
     }
 
