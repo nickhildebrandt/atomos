@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-12 · **Status:** amended; accepted 2026-12-12, by voice:
 the three stages, their triggers and scope, the roles, fuzzing and mutation
-on the server alone; the refinements marked as the builder's are his process
+on the server, outside the stages (for mutation amended 2026-12-23,
+below); the refinements marked as the builder's are his process
 decisions; **targeted acceptance tests per block are a proposal, not
 decided**; the pipeline not yet reworked to it (M0.20, M0.38) · **amended
 2026-12-17** by voice (Q-516): where each stage runs -- the development
@@ -17,12 +18,27 @@ by [decision 0259](0259-the-test-strategy-requirements-traced-designed-judged.md
 (its section 13): what each test must establish and how deep each part is
 tested are added to these stages; sanitizer runs and bounded proofs would
 join fuzzing and mutation outside them, on the owner's answer ·
+**amended 2026-12-23** by voice (Nick, 08:03, D-20261223-0803): mutation
+testing runs on a block's own diff in stage 2 for critical code, and across
+all of atomos, everywhere, toward 100 % -- fuzzing stays on the server,
+and what the sections below still say of mutation is brought into line by
+the block mutationeverywhere · **amended
+2026-12-23** by voice (Nick, 02:29 and 06:52, D-20261223-0229,
+D-20261223-0652-2): the release key is a file whose security the owner
+looks after, and it signs every version, fix or large, by itself once all
+tests and analyses are green -- no hardware token, no security module, no
+button press; the test laptop's TPM keeps the test key, for tests, until
+2026-12-31 (D-20261222-2202); where the release key is kept and how it
+signs are decision 0115's, which the blocks releasedeploy and
+releasesigner amend ·
 **Supersedes:** Q-326's tiers and Q-327's "development aid, no stage" ·
 **Paragraphs:** §7, §9, §10 ·
 **Amended by:** Q-516 (2026-12-17: where each stage runs);
 [0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md);
 [0200](0200-the-ci-in-rust.md);
-[0259](0259-the-test-strategy-requirements-traced-designed-judged.md)
+[0259](0259-the-test-strategy-requirements-traced-designed-judged.md);
+D-20261223-0803 (2026-12-23: mutation); D-20261223-0229 and
+D-20261223-0652-2 (2026-12-23: the release key)
 
 ## Context
 
@@ -49,7 +65,9 @@ times.
 commit need not hold working code and costs at most two to three minutes,
 under one the aim. A finished feature works and is checked in full. A
 release checks everything. Fuzzing and mutation run in no stage, only on
-the server, around the clock.
+the server, around the clock. (**Amended 2026-12-23**, D-20261223-0803:
+mutation runs in stage 2 too, on a block's own diff for critical code,
+and across all of atomos toward 100 %; fuzzing stays on the server.)
 
 ### Stage 1 -- commit
 
@@ -181,6 +199,12 @@ candidate gets a tag; a green run moves `main`.
 
 ### Fuzzing and mutation, on the server alone
 
+**Amended 2026-12-23** (Nick, voice, 08:03, D-20261223-0803): mutation
+testing runs on a block's own diff in stage 2 for critical code, and across
+all of atomos, everywhere, toward 100 %; what this section says of
+mutation holds of fuzzing alone, and the block mutationeverywhere writes
+how mutation runs.
+
 A virtual machine on the owner's router (6 vCPUs, 44 GiB) runs both around
 the clock, in none of the three stages, not even briefly. It is
 **permanent**, no longer a development aid that goes.
@@ -202,8 +226,8 @@ the clock, in none of the three stages, not even briefly. It is
 | Development | the development machine | writes the code, runs stage 1 at every commit; never waits -- a block that hangs gives way to the next; leaves a short hand-over note per block in the repository |
 | QA (stage 2) | the development machine | checks every finished block with stage 2 and brings it onto `develop` |
 | Acceptance (stage 3, and a block's own QEMU tests) | the build VM | boots every virtual machine: a block's named QEMU tests before handover; stage 3's acceptance tests and everything else of it that boots an image, against the newest `develop` again and again, reporting what it finds as the next task |
-| Release (stage 3) | the release VM, `atomos-build4`, and the test laptop | the release VM builds the release and the nightly builds, where time does not matter, and the router's VM rebuilds each ([decision 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)); the test laptop keeps the release key in its TPM and only signs |
-| Continuous runs | the server (the router's VM) | fuzzing and mutation, around the clock; once a day, the releases upstream of adopted code, each a dated work item ([decision 0125](0125-atomos-syscall.md) §6, changed 2026-12-22) |
+| Release (stage 3) | the release VM, `atomos-build4`, and the test laptop | the release VM builds the release and the nightly builds, where time does not matter, and the router's VM rebuilds each ([decision 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)); the release key, a file, signs each version by itself once all tests and analyses are green (2026-12-23, D-20261223-0229, D-20261223-0652-2; interim until releasedeploy and releasesigner); the test laptop keeps the test key in its TPM, for tests, until 2026-12-31 (D-20261222-2202), signs no release, and tests hardware |
+| Continuous runs | the server (the router's VM) | fuzzing and mutation, around the clock; mutation also in stage 2 on a block's own diff for critical code, and across all of atomos toward 100 % (2026-12-23, D-20261223-0803); once a day, the releases upstream of adopted code, each a dated work item ([decision 0125](0125-atomos-syscall.md) §6, changed 2026-12-22) |
 
 **Amended 2026-12-20** (reconciliation R-41; Q-586), the table's
 *Release* row written to it on 2026-12-22. The owner, 2026-12-18 about 19:10: releases go simply to a new
@@ -212,8 +236,12 @@ on its own (translated from the German) -- this amends Q-516. `atomos-build4`, a
 addressed by name alone, builds the releases and the nightly builds; the
 router's VM rebuilds each from the same commit and lock list ([decision
 0115](0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md));
-the test laptop keeps the release key sealed in its TPM, only signs, and
-runs the hardware tests -- suspend, battery, power, GPU reset, dock, 60 Hz
+the test laptop was to sign with a key sealed in its TPM -- since
+2026-12-22 22:02 the test key, for tests, until 2026-12-31, signing no
+release (D-20261222-2202), and since 2026-12-23 the release key is a file
+that signs by itself (D-20261223-0229, D-20261223-0652-2, above), until
+the blocks releasedeploy and releasesigner build it -- and runs the
+hardware tests -- suspend, battery, power, GPU reset, dock, 60 Hz
 fluidity.
 
 **Amended 2026-12-17** (Q-516): the development machine boots no virtual
