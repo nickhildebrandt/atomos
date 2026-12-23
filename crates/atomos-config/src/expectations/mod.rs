@@ -1635,7 +1635,12 @@ const SEALED_POOL: &str = "an encrypted pool's keys are derived from the vault, 
 
 /// The claims of a machine with a pool that are about the machine, not about
 /// a pool on it: they hold before any pool is made.
-const NEEDS_NO_POOL: &[&str] = &["storage:hostid", "storage:arc", "storage:zed_said"];
+const NEEDS_NO_POOL: &[&str] = &[
+    "storage:hostid",
+    "storage:arc",
+    "storage:zed_said",
+    "storage:zed_runtime",
+];
 
 /// Every claim a pool declares -- its own, and the journal's and the vault's
 /// runtime half kept on it -- said to be not built where it does not hold: where

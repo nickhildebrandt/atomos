@@ -706,16 +706,20 @@ fn every_pool_is_scrubbed_trimmed_and_its_health_and_room_checked() {
 #[test]
 fn zed_is_started_confined_with_its_state_where_it_may_write() {
     let image = build(INSTALLED, &Recording::default());
+    // Started by the command OpenZFS's unit carries, once the module is
+    // loaded: the drop-in orders it, and says nothing else of its start.
     let started = text(
         &image,
         "/etc/systemd/system/zfs-zed.service.d/20-atomos.conf",
     );
-    assert!(
-        started.contains(
-            "ExecStart=\nExecStart=/usr/sbin/zed -F -p /run/zfs-zed/zed.pid -s \
-             /run/zfs-zed/zed.state\n"
-        ),
-        "{started}"
+    assert_eq!(
+        started,
+        "# Written by atomos: what this image changes of zfs-zed.service.\n\
+         # Changes here are replaced on the next build; change the configuration instead.\n\
+         # zed reads the pools' events from the module this image loads: it starts\n\
+         # once the module is loaded, or its unit's condition finds no ZFS.\n\
+         [Unit]\n\
+         After=systemd-modules-load.service\n"
     );
     let hardened = text(
         &image,

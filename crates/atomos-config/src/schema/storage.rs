@@ -137,6 +137,13 @@ pub const ENCRYPTION: &str = "aes-256-gcm";
 /// what the pools go through.
 pub const ZED: &str = "zfs-zed.service";
 
+/// The runtime directory systemd makes for [`ZED`] under `/run`, and the
+/// run-state directory OpenZFS is built with (`--runstatedir`): `zed`
+/// keeps its process ID (`zed.pid`) and its state (`zed.state`) there, the
+/// rest of `/run` being read-only around it, so that its unit starts it by
+/// OpenZFS's own command.
+pub const ZED_RUNTIME: &str = "zfs-zed";
+
 /// The unit that creates the pool `pool` at the machine's first start
 /// (Q-370): on the partitions the build or the installer marked as its
 /// members, once `atomos-init` found every one there and empty; and at every
