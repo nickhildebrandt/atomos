@@ -339,6 +339,29 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
 }
 
 #[test]
+fn a_link_named_as_a_pod_s_interface_is_refused_at_its_name() {
+    // Requirement (decision 0309, amended 2026-12-24): every interface whose
+    // name begins `veth` is a pod's to a cluster member's firewall, so a
+    // link's tunnel -- an interface of that name on both ends -- never is.
+    let Err(Error::Invalid(invalid)) = two_sites(
+        &LINKED.replace("ber-ham", "veth-ber"),
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    ) else {
+        panic!("a link named as a pod's interface");
+    };
+    assert_eq!(invalid.field, "links.name", "{invalid}");
+    assert!(
+        invalid.problem.contains("as a pod's interface's name does"),
+        "{invalid}"
+    );
+}
+
+#[test]
 fn a_link_s_end_whose_vault_does_not_say_how_it_opens_is_refused_at_the_link() {
     // Its key is a secret of its vault's, and how the vault opens has no
     // default: an end that writes nothing of it is refused at the link's

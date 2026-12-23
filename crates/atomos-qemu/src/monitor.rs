@@ -284,6 +284,19 @@ pub fn reset(socket: &Path) -> Result<(), Error> {
     Qmp::connect(socket)?.execute(r#"{"execute":"system_reset"}"#)
 }
 
+/// Stop the machine where it is, or let it run on from there: stopped, its
+/// processors and its clock stand still and its cards answer nothing -- to
+/// the machines beside it, a machine gone -- and run on, it carries on as
+/// though no time had passed.
+///
+/// # Errors
+///
+/// When QEMU cannot be asked.
+pub fn paused(socket: &Path, paused: bool) -> Result<(), Error> {
+    let command = if paused { "stop" } else { "cont" };
+    Qmp::connect(socket)?.execute(&format!(r#"{{"execute":"{command}"}}"#))
+}
+
 /// What a reboot the guest asks for does: start it again in place, or -- as
 /// for a machine started with `-no-reboot` -- end QEMU. In place for a
 /// reboot a test asks for, and back to ending it after, so that a machine
@@ -358,7 +371,7 @@ mod tests {
     use std::os::unix::net::UnixListener;
     use std::time::Duration;
 
-    use super::{Error, Qmp, behind, behind_in, cable, named, reset};
+    use super::{Error, Qmp, behind, behind_in, cable, named, paused, reset};
 
     #[test]
     fn how_far_a_machine_s_clock_is_behind_is_read_from_qemu_s_account_of_it() {
@@ -552,6 +565,45 @@ mod tests {
         assert_eq!(none.to_string(), "QMP, waiting for WAKEUP: timed out");
         drop(qmp);
         qemu.join().expect("QEMU's side");
+    }
+
+    #[test]
+    fn a_machine_is_stopped_where_it_is_and_run_on_from_there() {
+        // QEMU's side, played: greeted, negotiated, and each command
+        // answered, on a connection of its own.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = directory.path().join("qmp.sock");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let mut heard = Vec::new();
+            for _ in 0..2 {
+                let (stream, _) = listener.accept().expect("connected");
+                let mut writer = stream.try_clone().expect("cloned");
+                let mut reader = BufReader::new(stream);
+                writer
+                    .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                    .expect("greeted");
+                for _ in 0..2 {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).expect("heard");
+                    heard.push(line);
+                    writer.write_all(b"{\"return\": {}}\n").expect("said");
+                }
+            }
+            heard
+        });
+        paused(&socket, true).expect("stopped");
+        paused(&socket, false).expect("run on");
+        let heard = qemu.join().expect("QEMU's side");
+        assert_eq!(
+            heard,
+            [
+                "{\"execute\":\"qmp_capabilities\"}\n",
+                "{\"execute\":\"stop\"}\n",
+                "{\"execute\":\"qmp_capabilities\"}\n",
+                "{\"execute\":\"cont\"}\n",
+            ]
+        );
     }
 
     #[test]

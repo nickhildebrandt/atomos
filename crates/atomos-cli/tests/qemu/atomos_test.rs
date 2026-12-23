@@ -18,10 +18,10 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
-    THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test, atomos_test_told, broken_and_mended, declined_for, hung_up, its_mounts_held,
-    names_in, provider_saw, release_tier, tested_elsewhere_it_places_nothing,
-    the_prober_held_its_own_claims, the_test_image_is_kept_for_the_image_placed,
-    zfs_loaded_under_secure_boot,
+    THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test, atomos_test_told, broken_and_mended,
+    declined_for, hung_up, its_mounts_held, names_in, provider_saw, release_tier,
+    tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    the_test_image_is_kept_for_the_image_placed, zfs_loaded_under_secure_boot,
 };
 use crate::acceptance::building::{
     atomos_build, built_answering, enrolled_firmware, its_raw_disk, output, shipped, signing_keys,

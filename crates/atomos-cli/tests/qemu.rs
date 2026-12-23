@@ -205,7 +205,7 @@ use acceptance::prober::{
     the_prober_asked_every_one,
 };
 use acceptance::projects::{
-    APART, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
+    APART, BEHIND, CLUSTER, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
     with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::rights::{
@@ -1953,6 +1953,113 @@ fn a_link_follows_the_dialling_end_to_its_next_way_out_and_back() {
             "{claim}:\n{said}"
         );
     }
+}
+
+#[test]
+fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone() {
+    // M5.1 (decision 0148): three servers of one site, each a member of the
+    // cluster's embedded etcd, its CAs the site's from the vault. The second
+    // is the one under test: the first founds the cluster beside it, and it
+    // joins. Every claim of k3s holds on it -- its release, its API server
+    // ready, its node Ready, the three voters, TLS 1.3 by ML-KEM alone on
+    // the API server, the kubelet and etcd's two ports, k3s and its pods in
+    // the workload's slice below the base, which serves while k3s is frozen
+    // and killed, no namespace labelled below the restricted standard,
+    // its pods held to its own subnet, and how it started, read back from
+    // its journal. Then the
+    // founder is stopped where it is a minute, and every claim is asked
+    // again while it is gone: two of three keep the quorum. Each claim is
+    // broken and mended, k3s stopped and started again from its data each
+    // time, and the machine rebooted: a member that joined starts again
+    // from etcd's data, its authorities as the vault holds them.
+    let at = workspace();
+    let project = with_its_vault(
+        CLUSTER,
+        &[
+            "atomos.project.yaml",
+            "node1.atomos.yaml",
+            "node2.atomos.yaml",
+            "node3.atomos.yaml",
+        ],
+        &at.join("cluster"),
+    );
+    // Left out besides what a member's world does not have: its links
+    // delayed and lossy, which the gateway's test does to a wired machine,
+    // and the catalogue of exhaustion attacks, which the flagship's tests
+    // ask once for every image -- each a round of every claim again, k3s's
+    // among them, past the time a member's test is given.
+    let arguments = [
+        "--yes",
+        "--leave-out",
+        "time",
+        "--leave-out",
+        "cables",
+        "--leave-out",
+        "disk",
+        "--leave-out",
+        "reset",
+        "--leave-out",
+        "delay",
+        "--leave-out",
+        "loss",
+        "--leave-out",
+        THE_FLAGSHIP_ATTACKS,
+    ];
+    let (said, passed) = atomos_test_run(
+        &project.join("node2.atomos.yaml"),
+        &at,
+        (&arguments, &[PASSPHRASE]),
+        "real",
+    );
+    // Everything it said, for whoever reads the run's log.
+    println!("{said}");
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(said.contains("Disturbing passed"), "{said}");
+    assert!(said.contains("a member of its cluster gone"), "{said}");
+    let claims = [
+        "k3s:release",
+        "k3s:running",
+        "k3s:ready",
+        "k3s:node",
+        "k3s:voters",
+        "k3s:memory",
+        "k3s:started",
+        "k3s:below_the_base",
+        "k3s:tls/api",
+        "k3s:tls/kubelet",
+        "k3s:tls/etcd",
+        "k3s:tls/etcd_peers",
+        "k3s:pod_security_labels",
+        "k3s:pod_sources",
+        "storage:owned/var/lib/rancher/k3s",
+    ];
+    for claim in claims {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim}:\n{said}"
+        );
+    }
+    // Each claim of the running cluster broken -- k3s stopped, the labels'
+    // policy bound to warn alone, or the pods' set emptied -- asked
+    // failing, and mended: k3s started again, from etcd's data, the policy
+    // bound to refuse, or the set loaded again.
+    broken_and_mended(
+        &said,
+        &[
+            "k3s:running",
+            "k3s:ready",
+            "k3s:node",
+            "k3s:voters",
+            "k3s:below_the_base",
+            "k3s:tls/api",
+            "k3s:tls/etcd",
+            "k3s:pod_security_labels",
+            "k3s:pod_sources",
+        ],
+    );
+    // And rebooted: the member that joined starts again from etcd's data,
+    // and every claim holds after.
+    assert!(said.contains("rebooted"), "{said}");
 }
 
 #[test]

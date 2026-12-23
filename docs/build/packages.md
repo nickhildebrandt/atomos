@@ -210,11 +210,14 @@ that names the month. Nothing vouches for such a file but the hash of the
 copy atomos first fetched, so that hash is what the lock list keeps.
 
 A module asks for one in its step, `Step::downloading(Wanted { name,
-template, most })`: a name of lower-case letters, digits and hyphens, an
-`https://` address in which `{month}` stands for the month in UTC as
-`YYYY-MM`, and the most bytes it takes. The plan refuses a name, address or
-bound that is amiss, and one name wanted at two addresses or bounds: one
-name is one file for the project. The step's input `download.<name>` holds
+template, most, sha256 })`: a name of lower-case letters, digits and
+hyphens, an `https://` address in which `{month}` stands for the month in
+UTC as `YYYY-MM`, the most bytes it takes, and -- for a release the module
+names by an address of its own, reviewed as it is -- the SHA-256 the
+module pins itself (k3s's binary, [decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md)).
+The plan refuses a name, address, bound or SHA-256 that is amiss -- a
+SHA-256 beside an address that names the month among them -- and one name
+wanted at two addresses or bounds: one name is one file for the project. The step's input `download.<name>` holds
 what keys it:
 
 - **Unresolved**, `unresolved <template> <most>`, in a plan that fetches
@@ -244,6 +247,12 @@ stage of its own (`Pin downloads: <names>`):
 - **`atomos lock update`** fetches every download afresh, as a build with no
   pin does, and says which were repinned, added, removed or moved between
   images.
+- **A release its module pins** is held to that SHA-256 at every one of
+  these: a file fetched that is another fails the build, naming both
+  hashes, and a pin of the lock list that is another is no pin of it -- a
+  build that keeps the lock list fetches the file again, and one held to
+  it is refused, naming the hash it pins. So a lock list kept anew never
+  pins, at a reviewed release's address, a file nobody reviewed.
 
 As the step runs, the module takes the bytes from the build,
 `Build::downloaded(name)` -- only a download its step names. They come

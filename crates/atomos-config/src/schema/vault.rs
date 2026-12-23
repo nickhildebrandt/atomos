@@ -107,6 +107,24 @@ pub fn pair_authority_file(pair: &str) -> String {
     format!("pair-{pair}.crt")
 }
 
+/// The entry of the project's vault the cluster of the site `site` is kept
+/// in (roadmap M5.1, decision 0148): the token its members join with, the
+/// five authorities k3s signs its own certificates with, and the key the
+/// service accounts' tokens are signed with -- the cluster's own, never the
+/// internal CA's. Made by the build, carried in every member's vault.
+#[must_use]
+pub fn cluster_entry(site: &str) -> String {
+    atomos_vault::authority::cluster_entry(site)
+}
+
+/// The file beside the project's keys the certificate of the cluster of
+/// `site`'s servers' authority is kept in ([`cluster_entry`]): what a
+/// client of its API server trusts.
+#[must_use]
+pub fn cluster_file(site: &str) -> String {
+    format!("k3s-{site}-ca.crt")
+}
+
 /// The file beside the project's keys the public half of `machine`'s
 /// receiver's key is kept in ([`receiver_entry`]), a public key in PEM.
 #[must_use]

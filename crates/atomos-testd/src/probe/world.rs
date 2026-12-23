@@ -145,9 +145,10 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // DNS threat feed, whose page the test hands as a `page` line; the
             // receiver the machine ships its journal to, which a test of its
             // own stands up (roadmap M7.5); a file an operator's test places,
-            // which the machine's own daemon places (roadmap M3.151); and a
-            // screen the machine shows on, which the test gives it a display
-            // adapter for.
+            // which the machine's own daemon places (roadmap M3.151); a screen
+            // the machine shows on, which the test gives it a display adapter
+            // for; and another member of its cluster, which the test boots
+            // beside it (decision 0148).
             (
                 Kind::Provider
                 | Kind::Hub
@@ -161,7 +162,8 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                 | Kind::Feed
                 | Kind::Telemetry
                 | Kind::Fixture
-                | Kind::Screen,
+                | Kind::Screen
+                | Kind::Member,
                 _,
             ) => {}
             // A clock with no server, or a vault that opens in no way a
@@ -1133,6 +1135,7 @@ mod tests {
                 Kind::Telemetry => &["https://telemetry.example.com:4318"],
                 Kind::Fixture => &["tests:imported", "/srv/import/readings.csv", "-", "root"],
                 Kind::Screen => &["kiosk"],
+                Kind::Member => &["node2"],
             };
             let line = atomos_test_world::written(kind, fields);
             assert!(super::world(&line).is_ok(), "{line}");

@@ -165,10 +165,11 @@ impl Module for Telemetry {
         }]
     }
 
-    /// Where the machine ships its journal: the condition its units are
-    /// written on.
+    /// Where the machine ships its journal, the condition its units are
+    /// written on, or is a member of a site's cluster, whose units of k3s's
+    /// run it to lay the cluster's authorities down (decision 0148).
     fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
-        config.ships_its_journal()
+        config.runs_node()
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {

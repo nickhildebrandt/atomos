@@ -149,6 +149,12 @@ fn a_bond_is_named_once_and_bundles_sockets() {
             "bonds.sockets",
             "not a socket",
         ),
+        // A pod's interface's beginning (decision 0309, amended 2026-12-24).
+        (
+            "bonds:\n  - name: veth0\n    mode: lacp\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+            "bonds.name",
+            "as a pod's interface's name does",
+        ),
     ] {
         let invalid = expect_invalid(bonds);
         assert_eq!(invalid.field, field, "{bonds}");

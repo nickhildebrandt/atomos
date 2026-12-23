@@ -191,6 +191,20 @@ impl<S: Socket> Uninterrupted<S> {
         self.retried(&Self::READ, receive)
     }
 
+    /// `send` -- a datagram socket's `send` or `send_to` -- made within the
+    /// bound, and again where a signal interrupts it, as a write is.
+    ///
+    /// # Errors
+    ///
+    /// `TimedOut` where the peer took nothing within the bound -- a full
+    /// queue it does not read; whatever else `send` failed with.
+    pub fn sent<T>(
+        &mut self,
+        send: impl FnMut(&mut S) -> Result<T, std::io::Error>,
+    ) -> Result<T, std::io::Error> {
+        self.retried(&Self::WRITE, send)
+    }
+
     /// A read's, or a receive's, way.
     const READ: Direction<S> = Direction {
         unmet: "nothing arrived",
@@ -650,5 +664,21 @@ mod tests {
             .expect_err("nothing more");
         assert_eq!(nothing.kind(), ErrorKind::TimedOut);
         assert_eq!(nothing.to_string(), "nothing arrived within 20ms");
+
+        // A datagram sent where the peer reads, and none where its queue
+        // is full and it does not: the send waits out the bound, and no
+        // longer.
+        let (one, other) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
+        let mut one = Uninterrupted::new(one, Duration::from_millis(20));
+        assert_eq!(one.sent(|socket| socket.send(b"s")).expect("sent"), 1);
+        assert_eq!(other.recv(&mut frame).expect("received"), 1);
+        one.get_ref().set_nonblocking(true).expect("not waiting");
+        while one.get_ref().send(b"f").is_ok() {}
+        one.get_ref().set_nonblocking(false).expect("waiting");
+        let full = one
+            .sent(|socket| socket.send(b"f"))
+            .expect_err("nothing taken");
+        assert_eq!(full.kind(), ErrorKind::TimedOut);
+        assert_eq!(full.to_string(), "nothing could be sent within 20ms");
     }
 }

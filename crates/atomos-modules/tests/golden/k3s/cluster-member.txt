@@ -1,0 +1,241 @@
+== /etc/atomos/credentials.d/k3s  file, 0600, 0:0
+# Written by atomos: the cluster's authorities and its token, the site's
+# entry of the project's vault, given to the unit that lays them down
+# where k3s finds them (decision 0148).
+give	atomos-k3s-authorities.service	cluster	k3s_lab
+== /etc/rancher/k3s/admission.yaml  file, 0644, 0:0
+# Written by atomos: what every pod is held to as it is admitted (decision 0148).
+# Changes here are replaced on the next build; change the configuration instead.
+# Written by atomos: every pod is held to the restricted standard (decision 0148).
+apiVersion: apiserver.config.k8s.io/v1
+kind: AdmissionConfiguration
+plugins:
+  - name: PodSecurity
+    configuration:
+      apiVersion: pod-security.admission.config.k8s.io/v1
+      kind: PodSecurityConfiguration
+      defaults:
+        enforce: restricted
+        enforce-version: latest
+        audit: restricted
+        audit-version: latest
+        warn: restricted
+        warn-version: latest
+      exemptions:
+        usernames: []
+        runtimeClasses: []
+        namespaces: []
+== /etc/rancher/k3s/audit-policy.yaml  file, 0644, 0:0
+# Written by atomos: what the API server audits (decision 0148).
+# Changes here are replaced on the next build; change the configuration instead.
+# Written by atomos: what the API server audits (decision 0148).
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages:
+  - RequestReceived
+rules:
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: [secrets]
+  - level: None
+    resources:
+      - group: coordination.k8s.io
+        resources: [leases]
+      - group: ""
+        resources: [events, nodes/status, pods/status]
+      - group: events.k8s.io
+        resources: [events]
+  - level: None
+    verbs: [get, list, watch]
+  - level: Metadata
+== /etc/rancher/k3s/config.yaml  file, 0644, 0:0
+# Written by atomos: how k3s runs a server of the site's cluster (decision 0148).
+# Changes here are replaced on the next build; change the configuration instead.
+# Written by atomos: a server of the site's cluster (decision 0148). How it
+# joins is a drop-in of its start's own, in config.yaml.d.
+node-name: node1
+node-ip: 10.9.1.11
+advertise-address: 10.9.1.11
+flannel-iface: lab
+flannel-backend: wireguard-native
+cluster-cidr: 10.42.0.0/16
+service-cidr: 10.43.0.0/16
+cluster-dns: 10.43.0.10
+token-file: /run/atomos-k3s/token
+write-kubeconfig-mode: "0600"
+protect-kernel-defaults: true
+secrets-encryption: true
+secrets-encryption-provider: secretbox
+disable-default-registry-endpoint: true
+disable-helm-controller: true
+disable:
+  - traefik
+  - servicelb
+  - local-storage
+  - metrics-server
+  - coredns
+  - gateway-api-crd
+kube-apiserver-arg:
+  - tls-min-version=VersionTLS13
+  - profiling=false
+  - audit-log-path=-
+  - audit-policy-file=/etc/rancher/k3s/audit-policy.yaml
+  - admission-control-config-file=/etc/rancher/k3s/admission.yaml
+kube-controller-manager-arg:
+  - profiling=false
+kube-scheduler-arg:
+  - profiling=false
+etcd-arg:
+  - tls-min-version=TLS1.3
+kubelet-arg:
+  - tls-min-version=VersionTLS13
+  - streaming-connection-idle-timeout=5m
+  - cgroup-root=/workload
+  - kube-reserved=memory=1073741824
+== /etc/rancher/k3s/config.yaml.d  link to /run/atomos-k3s/config.yaml.d, 0777, 0:0
+== /etc/rancher/k3s/pod-security-labels.yaml  file, 0644, 0:0
+# Written by atomos: no namespace labelled with less than the restricted standard (decision 0148).
+# Changes here are replaced on the next build; change the configuration instead.
+# Written by atomos: no namespace is labelled with less than the restricted
+# standard (decision 0148).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-pod-security-labels
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [namespaces, namespaces/status, namespaces/finalize]
+  validations:
+    - expression: >-
+        !has(object.metadata.labels) ||
+        ['enforce', 'audit', 'warn'].all(mode,
+        (!(('pod-security.kubernetes.io/' + mode) in object.metadata.labels) ||
+        object.metadata.labels['pod-security.kubernetes.io/' + mode] == 'restricted') &&
+        (!(('pod-security.kubernetes.io/' + mode + '-version') in object.metadata.labels) ||
+        object.metadata.labels['pod-security.kubernetes.io/' + mode + '-version'] == 'latest'))
+      message: >-
+        a namespace is held to the restricted standard of the latest version
+        (decision 0148)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-pod-security-labels
+spec:
+  policyName: atomos-pod-security-labels
+  validationActions: [Deny]
+== /etc/rancher/k3s/registries.yaml  file, 0644, 0:0
+# Written by atomos: the registries k3s may pull from: none (decision 0148).
+# Changes here are replaced on the next build; change the configuration instead.
+# Written by atomos: no registry is asked for an image (decision 0148).
+mirrors: {}
+configs: {}
+== /etc/rancher/node  link to /var/lib/rancher/k3s/node, 0777, 0:0
+== /etc/systemd/system/atomos-k3s-authorities.service  file, 0644, 0:0
+# Written by atomos: the atomos-k3s-authorities service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Lay the cluster's authorities down where k3s finds them
+StartLimitIntervalSec=0
+After=atomos-keyring.service
+RequiresMountsFor=/var/lib/rancher/k3s
+
+[Service]
+Type=oneshot
+Slice=workload.slice
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-node cluster-authorities
+Restart=on-failure
+RestartSec=5s
+RestartSteps=4
+RestartMaxDelaySec=1min
+# As root (§12b): this unit lays the cluster's authorities down, which k3s reads and nobody else may: root's, never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
+LoadCredential=cluster:/run/atomos-keyring/give
+RuntimeDirectory=atomos-k3s
+ReadWritePaths=/var/lib/rancher/k3s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/k3s.service  file, 0644, 0:0
+# Written by atomos: the k3s service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Run k3s, a server of the site's cluster
+StartLimitIntervalSec=0
+PartOf=atomos-k3s-authorities.service
+Wants=atomos-k3s-authorities.service network-online.target
+After=atomos-k3s-authorities.service network-online.target nftables.service
+RequiresMountsFor=/var/lib/rancher/k3s
+
+[Service]
+Type=notify
+Slice=workload.slice
+ExecStartPre=/usr/lib/atomos/atomos-node cluster-join founder 10.9.1.12 10.9.1.13
+ExecStart=/usr/bin/k3s server
+ExecStartPost=/usr/lib/atomos/atomos-node cluster-pods 10.42.0.0/16 120
+ExecStartPost=/usr/sbin/nft -f /run/atomos-k3s-pods/own.nft
+Restart=on-failure
+RestartSec=5s
+RestartSteps=4
+RestartMaxDelaySec=1min
+TimeoutStartSec=infinity
+# As root (§12b): this unit is k3s, which starts every container of the machine's and is root to make each one's namespaces, mounts and control groups (Q-550).
+User=root
+Group=root
+X-AtomosMachinePIDs=it starts every container's processes, and signals and waits for them by their numbers
+LimitNOFILE=1048576
+
+# Decided by atomos, not by the service (§12).
+# No NoNewPrivileges: every process it starts inherits it, and
+# KubeVirt's handler is privileged and its launcher needs file
+# capabilities (decision 0148). A container is held to it by its
+# admission: the restricted standard forbids escalation.
+Delegate=yes
+KillMode=process
+LimitNPROC=infinity
+
+# Excepted from the baseline (§12, §5a): this unit is k3s, the container host of a member of the site's cluster (decision 0148), under the exception granted under Q-550 (CONTRIBUTING §15.17), and therefore has every directive of the baseline lifted, `NoNewPrivileges` too: it makes each container's namespaces, mounts, control groups, interfaces and rules and runs what the container is, which is confined by its own namespaces, control group and system call filter and held to Kubernetes's restricted standard where its namespace is not labelled otherwise.
+X-AtomosWholeProc=a granted exception of CONTRIBUTING §15
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/k3s.service  link to ../k3s.service, 0777, 0:0
+== /usr/bin/k3s  file, 0755, 0:0
+k3s, as a test's build stands it in

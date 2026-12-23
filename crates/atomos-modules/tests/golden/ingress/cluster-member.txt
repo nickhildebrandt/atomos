@@ -1,0 +1,272 @@
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-ingress:x:487:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-ingress:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-ingress:!:::::::
+== /etc/systemd/network/73-usb-net-by-mac.link.d/atomos-ingress.conf  file, 0644, 0:0
+# Written by atomos: the XDP ingress program reads a frame's VLAN tag in the
+# frame (decision 0086), which a card that takes it off in hardware hides.
+[Link]
+ReceiveVLANCTAGHardwareAcceleration=false
+== /etc/systemd/network/99-default.link.d/atomos-ingress.conf  file, 0644, 0:0
+# Written by atomos: the XDP ingress program reads a frame's VLAN tag in the
+# frame (decision 0086), which a card that takes it off in hardware hides.
+[Link]
+ReceiveVLANCTAGHardwareAcceleration=false
+== /etc/systemd/system/atomos-ingress-assessment.service  file, 0644, 0:0
+# Written by atomos: the atomos-ingress-assessment service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Assess the networks the XDP ingress program protects
+Wants=atomos-ingress@lab.service
+After=atomos-ingress.service atomos-ingress@lab.service
+Before=boot-complete.target
+RequiresMountsFor=/run/atomos-ingress/bpf
+
+[Service]
+Type=oneshot
+Slice=base-network.slice
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-ingress assess 1:lab=early
+Restart=no
+User=atomos-ingress
+Group=atomos-ingress
+ReadOnlyPaths=/run/atomos-ingress/bpf
+MemoryMax=64M
+TasksMax=4
+TimeoutStartSec=5min
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=bpf
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit tells the XDP program the clients that hold a lease, through the one table of it the file system hands its group (decision 0086), with no capability, and therefore makes the bpf system call, which @system-service leaves out.
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-ingress-assessment.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: atomos-ingress-assessment.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+StartLimitIntervalSec=1min
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+RestartMode=direct
+== /etc/systemd/system/atomos-ingress.service  file, 0644, 0:0
+# Written by atomos: the atomos-ingress service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Load the XDP ingress program in front of the network stack
+Wants=atomos-ingress@lab.service
+RequiresMountsFor=/run/atomos-ingress/bpf
+
+[Service]
+Type=oneshot
+Slice=base-network.slice
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-ingress load
+ExecStopPost=/usr/lib/atomos/atomos-ingress unload
+Restart=no
+User=atomos-ingress
+Group=atomos-ingress
+ReadWritePaths=/run/atomos-ingress/bpf
+MemoryMax=64M
+TasksMax=4
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_BPF
+AmbientCapabilities=CAP_NET_ADMIN CAP_BPF
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=bpf
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-ingress.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: atomos-ingress.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+StartLimitIntervalSec=1min
+StartLimitBurst=3
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+RestartMode=direct
+== /etc/systemd/system/atomos-ingress@lab.service  file, 0644, 0:0
+# Written by atomos: the atomos-ingress@lab service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Protect lab by the XDP ingress program
+Requires=atomos-ingress.service
+BindsTo=sys-subsystem-net-devices-lab.device
+PartOf=atomos-ingress.service
+After=atomos-ingress.service sys-subsystem-net-devices-lab.device
+RequiresMountsFor=/run/atomos-ingress/bpf
+
+[Service]
+Type=oneshot
+Slice=base-network.slice
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-ingress attach 1:lab=early
+ExecStopPost=/usr/lib/atomos/atomos-ingress detach 1:lab=early
+Restart=no
+User=atomos-ingress
+Group=atomos-ingress
+RuntimeDirectory=atomos-ingress/protected/lab
+ReadWritePaths=/run/atomos-ingress/bpf
+MemoryMax=64M
+TasksMax=4
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_BPF
+AmbientCapabilities=CAP_NET_ADMIN CAP_BPF
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=bpf
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
+== /etc/systemd/system/boot-complete.target.requires/atomos-ingress-assessment.service  link to ../atomos-ingress-assessment.service, 0777, 0:0
+== /etc/systemd/system/boot-complete.target.requires/atomos-ingress.service  link to ../atomos-ingress.service, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/run-atomos\x2dingress-bpf.mount  link to ../run-atomos\x2dingress-bpf.mount, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-ingress-assessment.service  link to ../atomos-ingress-assessment.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-ingress.service  link to ../atomos-ingress.service, 0777, 0:0
+== /etc/systemd/system/run-atomos\x2dingress-bpf.mount  file, 0644, 0:0
+# Written by atomos: the mount at /run/atomos-ingress/bpf.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The XDP ingress program's pins
+JobRunningTimeoutSec=10s
+
+[Mount]
+What=bpf
+Where=/run/atomos-ingress/bpf
+Type=bpf
+Options=nodev,nosuid,noexec,mode=0750,uid=487,gid=487
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/sys-subsystem-net-devices-lab.device.d/10-atomos-upholds.conf  file, 0644, 0:0
+# Written by atomos: the ingress program protects a network whenever its interface is there.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Upholds=atomos-ingress@lab.service
+== /etc/udev/rules.d/90-atomos-ingress.rules  file, 0644, 0:0
+# Written by atomos: the ingress program follows an interface that appears anew.
+# Changes here are replaced on the next build; change the configuration instead.
+== /usr/lib/atomos/xdp/ingress.o  file, 0644, 0:0
+ELF ingress
+(no newline at the end)

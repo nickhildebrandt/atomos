@@ -1187,7 +1187,11 @@ impl<'t> Reader<'t> {
         let token = self.next("an interface's name")?;
         match token.kind {
             // nftables reads `*` at a name's end as "any name beginning so",
-            // and `\` as what makes a `*` a letter: a pattern, not a name.
+            // which the space models (`space::prefix_of`); a `*` elsewhere,
+            // or `\` that makes a `*` a letter, it does not.
+            Kind::Quoted(name) | Kind::Word(name) if crate::space::prefix_of(&name).is_some() => {
+                Ok(name)
+            }
             Kind::Quoted(name) | Kind::Word(name) if name.contains(['*', '\\']) => {
                 Err(Error::Unmodelled {
                     line: token.line,
