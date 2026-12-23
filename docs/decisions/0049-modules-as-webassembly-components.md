@@ -3,7 +3,8 @@
 **Date:** 2026-12-05 · **Status:** superseded by
 [0311](0311-no-plugins-and-no-webassembly.md) (2026-12-23), never built ·
 **Paragraphs:** §5 · [round 16](../planning/round-16.md#third-party-modules);
-supersedes the master prompt's "no plugin ABI" (D-23)
+supersedes the master prompt's "no plugin ABI" (D-23) ·
+**Superseded by:** [0311](0311-no-plugins-and-no-webassembly.md)
 
 > **Superseded.** The owner, 2026-12-23: atomos has no plugins and no
 > WebAssembly; whoever wants more clones atomos and adds a module where

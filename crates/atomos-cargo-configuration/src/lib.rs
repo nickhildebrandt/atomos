@@ -59,7 +59,6 @@
 //! toolchain's pin, the lock and the members' manifest take too.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 /// The table of the target's settings, as the file heads it.
 const TARGET_TABLE: &str = "[target.x86_64-unknown-linux-gnu]";
