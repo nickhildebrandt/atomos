@@ -74,8 +74,15 @@ each release under `/usr/lib/modules`:
   `modinfo` over every module of the build machine's kernel, and fuzzed
   (`read_modinfo`).
 
-The blocklist in `/etc/modprobe.d` stays, as defence in depth: a module that
-reaches the image another way is refused all the same.
+- **No blocked module is built into the kernel**, as `modules.builtin` lists
+  it: a module built in is never loaded, so the kernel's refusal by name
+  never meets it. Debian 13's kernel builds none of them in.
+
+The kernel refuses every blocked module by its name as well, as defence in
+depth: `module_blacklist=` on its command line
+([the blocklist](hardening.md#the-blocklist)) -- a module that reaches the
+machine another way, `insmod` from any path among them, is refused all the
+same.
 
 ## Parameters
 

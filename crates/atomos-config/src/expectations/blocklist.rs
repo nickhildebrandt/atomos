@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `blocklist` -- the kernel modules no atomos machine loads, and no image
+//! carries.
+//!
+//! One list, read three ways:
+//!
+//! - **Not shipped.** dpkg leaves each module's file out of the kernel's
+//!   package as it unpacks it, by a `path-exclude` of `atomos_modules::apt`'s
+//!   (the owner, 2026-12-20): nothing is deleted from what a package laid
+//!   (§12a), the files never arrive, and the kernel's own `postinst` lists
+//!   the modules that did with `depmod`, so `modules.dep` and its siblings
+//!   name no module that is not there.
+//! - **Proven not missed, and not built in.** After the kernel is installed,
+//!   `atomos_modules::kernel` reads every module that stayed for the modules
+//!   it needs, as the kernel's build wrote them into its `.modinfo`, and
+//!   refuses an image in which a module that stayed needs one that did not:
+//!   dropping a module never breaks another. It refuses a kernel whose
+//!   `modules.builtin` names a blocked module too: a module built in is
+//!   never loaded, so nothing that refuses a load reaches it.
+//! - **Refused by the kernel**, by name, whoever asks and from wherever:
+//!   [`WORD`], `module_blacklist=` on the kernel's command line, which the
+//!   signed UKI carries ([`super::KERNEL_COMMAND_LINE`]) -- defence in depth
+//!   for a module that reaches the machine another way.
+//!
+//! ## Why the kernel's own list, and not `modprobe`'s
+//!
+//! kmod's `install <module> /bin/false` ran a shell line for every load it
+//! refused (`modprobe.d(5)`: an `install` command is run through
+//! `/bin/sh -c`), and it refused only what asked `modprobe`: a signed copy
+//! of a blocked module loaded by hand with `insmod`, from any path, was not
+//! refused at all. The kernel reads `module_blacklist=` once, as it boots,
+//! into a parameter nobody can change while it runs (`core_param`, mode
+//! 0400: `/sys/module/kernel/parameters/module_blacklist`), and
+//! `load_module()` compares every module's name with it before anything of
+//! the module runs (`early_mod_check()`, right after the signature is
+//! checked): a listed name is refused with `EPERM` and `Module <name> is
+//! blacklisted` in the kernel's log, for `init_module` and `finit_module`
+//! alike -- the kernel's own `request_module`, `modprobe` from udev by an
+//! alias, a dependency `modprobe` loads first, and `insmod` from anywhere.
+//! `blacklisted()` compares the name byte for byte, as Kbuild spells it --
+//! with `_` where a file's name has `-` -- so [`WORD`] lists each name
+//! [`normalised`]. Read in Debian's own source of its kernel,
+//! `linux-source-6.12` 6.12.122-1, `kernel/module/main.c`:
+//! `blacklisted()` and its `core_param` at lines 2561 to 2578, its call in
+//! `early_mod_check()` at 3036 to 3038, which `load_module()` makes at 3097,
+//! after `module_sig_check()` at 3084; `init_module` (3278) and
+//! `finit_module` (3432) both end in `load_module()`. The message is in
+//! the binary of Debian's `6.12.121+deb13-amd64` too, and the testkit's
+//! QEMU guest sees the refusal, the message and the parameter's value.
+//!
+//! The categories are the owner's (Q-064, Q-074); the names are the Debian
+//! kernel's, each root with everything that depends on it.
+
+/// What no atomos machine loads, by category, with the reason each category is
+/// here.
+///
+/// Signed is not the same as wanted: every one of these is a Debian module
+/// with a Debian signature, and every one of them is attack surface on a
+/// machine that has no use for it. The categories are the owner's (Q-064); the
+/// names are the Debian kernel's, each root with everything that depends on it.
+pub const BLOCKED: &[(&str, &[&str])] = &[
+    (
+        "network protocols no atomos machine speaks and no hardware needs, and \
+         the drivers that exist only to carry them. CAN, ATM, 802.15.4, NFC, \
+         Phonet, L2TP and qrtr are not here: each is also how a real device talks",
+        &[
+            // Transports nothing here uses, each a history of remote bugs.
+            "dccp",
+            "dccp_diag",
+            "dccp_ipv4",
+            "dccp_ipv6",
+            "sctp",
+            "sctp_diag",
+            "rds",
+            "rds_rdma",
+            "rds_tcp",
+            "tipc",
+            "tipc_diag",
+            "kcm",
+            "smc",
+            "smc_diag",
+            "llc2",
+            // AppleTalk, and the 802.2 helpers only it and IPX use. `llc`
+            // itself stays: the bridge's spanning tree needs it.
+            "appletalk",
+            "psnap",
+            "p8022",
+            // AFS's transport, and the filesystem that is its only user.
+            "rxrpc",
+            "kafs",
+            // Amateur radio, and the drivers that exist only to carry it.
+            "ax25",
+            "netrom",
+            "rose",
+            "6pack",
+            "baycom_par",
+            "baycom_ser_fdx",
+            "baycom_ser_hdx",
+            "bpqether",
+            "hdlcdrv",
+            "mkiss",
+            "yam",
+        ],
+    ),
+    (
+        "FireWire: a bus with direct memory access and no use on these machines. \
+         Thunderbolt is not here -- docks and displays use it",
+        &[
+            "firewire-core",
+            "firewire-ohci",
+            "firewire-sbp2",
+            "firewire-net",
+            "sbp_target",
+            "firedtv",
+            "snd-firewire-lib",
+            "snd-bebob",
+            "snd-dice",
+            "snd-fireface",
+            "snd-firewire-digi00x",
+            "snd-firewire-motu",
+            "snd-firewire-tascam",
+            "snd-fireworks",
+            "snd-isight",
+            "snd-oxfw",
+        ],
+    ),
+    (
+        "old filesystems a machine has no reason to mount, and whose parsers are \
+         a way in for a crafted disk. squashfs is not here: the image is one. \
+         Nor is udf: DVDs, Blu-ray discs and Windows' installation media are \
+         UDF, and udisks mounts it read-only alone (Q-636)",
+        &[
+            // Not built in Debian's kernel today; listed so that it stays out
+            // if it ever is.
+            "cramfs",
+            // Built, and refused: a Mac's HFS and HFS+ among them, which stay
+            // blocked (Q-636).
+            "freevxfs", "jffs2", "hfs", "hfsplus", "gfs2",
+            // And the rest of the exotic ones no atomos machine mounts (Q-074).
+            "adfs", "affs", "befs", "bfs", "efs", "hpfs", "minix", "nilfs2", "omfs", "qnx4", "qnx6",
+            "romfs", "sysv", "ufs",
+        ],
+    ),
+    (
+        "a virtual video device for testing drivers, which has been the way in \
+         for more than one privilege escalation",
+        &["vivid"],
+    ),
+];
+
+/// Every name [`BLOCKED`] lists, in its order.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    BLOCKED
+        .iter()
+        .flat_map(|(_, modules)| modules.iter().copied())
+}
+
+/// A module's name as Kbuild spells it, and so as the kernel compares it
+/// byte for byte: every `-` a `_`. `modprobe` takes either for the other;
+/// the kernel does not, so [`WORD`] lists each name so spelt.
+#[must_use]
+pub fn normalised(name: &str) -> String {
+    name.replace('-', "_")
+}
+
+/// Whether `name`, spelt with dashes or underscores, is a module
+/// [`BLOCKED`] lists.
+#[must_use]
+pub fn blocked(name: &str) -> bool {
+    let name = normalised(name);
+    names().any(|blocked| normalised(blocked) == name)
+}
+
+/// The kernel's parameter that refuses a module by its name, as
+/// `kernel/module/main.c` declares it.
+pub const PARAMETER: &str = "module_blacklist";
+
+/// The word of the kernel's command line that refuses every module
+/// [`BLOCKED`] lists: [`PARAMETER`], `=`, and each name [`normalised`],
+/// apart by commas, in [`BLOCKED`]'s order -- what `blacklisted()` splits
+/// at commas and compares byte for byte. Built from [`BLOCKED`] as the
+/// crate is compiled, so that the list is the one source of both.
+pub const WORD: &str = match core::str::from_utf8(&SPELT) {
+    Ok(word) => word,
+    // Every byte is one of the list's ASCII names, a comma or the
+    // parameter: a list that broke that would stop the build here.
+    Err(_) => panic!("the module blocklist's word is not text"),
+};
+
+/// What [`WORD`] gives [`PARAMETER`]: every name, as the running kernel
+/// reports them in `/sys/module/kernel/parameters/module_blacklist`.
+pub const LISTED: &str = WORD.split_at(PARAMETER.len() + 1).1;
+
+/// [`WORD`]'s bytes.
+const SPELT: [u8; WORD_LENGTH] = spelt();
+
+/// How long [`WORD`] is: the parameter, `=`, every name and a comma
+/// between each two.
+const WORD_LENGTH: usize = word_length();
+
+/// [`WORD_LENGTH`], counted.
+const fn word_length() -> usize {
+    let mut length = PARAMETER.len() + 1;
+    let mut listed = 0;
+    let mut category = 0;
+    while category < BLOCKED.len() {
+        let modules = BLOCKED[category].1;
+        let mut module = 0;
+        while module < modules.len() {
+            length += modules[module].len();
+            listed += 1;
+            module += 1;
+        }
+        category += 1;
+    }
+    length + listed - 1
+}
+
+/// [`WORD`], written byte by byte: each name's `-` a `_`, as
+/// [`normalised`] spells it.
+const fn spelt() -> [u8; WORD_LENGTH] {
+    let mut out = [0_u8; WORD_LENGTH];
+    let mut at = 0;
+    let parameter = PARAMETER.as_bytes();
+    while at < parameter.len() {
+        out[at] = parameter[at];
+        at += 1;
+    }
+    out[at] = b'=';
+    at += 1;
+    let mut category = 0;
+    while category < BLOCKED.len() {
+        let modules = BLOCKED[category].1;
+        let mut module = 0;
+        while module < modules.len() {
+            if out[at - 1] != b'=' {
+                out[at] = b',';
+                at += 1;
+            }
+            let name = modules[module].as_bytes();
+            let mut byte = 0;
+            while byte < name.len() {
+                out[at] = if name[byte] == b'-' { b'_' } else { name[byte] };
+                at += 1;
+                byte += 1;
+            }
+            module += 1;
+        }
+        category += 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        BLOCKED, LISTED, SPELT, WORD, WORD_LENGTH, blocked, names, normalised, spelt, word_length,
+    };
+
+    #[test]
+    fn the_word_is_built_as_it_runs_as_it_was_built_as_the_crate_compiled() {
+        // The two `const fn`s run here as well as in the compiler: what
+        // they give at run time is what the constants hold, and that is the
+        // list joined the plain way (oracle: `names`, `normalised`, `join`).
+        assert_eq!(word_length(), WORD_LENGTH);
+        assert_eq!(spelt(), SPELT);
+        let joined: Vec<String> = names().map(normalised).collect();
+        assert_eq!(WORD, format!("module_blacklist={}", joined.join(",")));
+        assert_eq!(LISTED, joined.join(","));
+    }
+
+    #[test]
+    fn a_name_is_blocked_however_its_separators_are_spelt() {
+        assert!(blocked("firewire-core"));
+        assert!(blocked("firewire_core"));
+        assert!(blocked("snd_firewire_lib"));
+        assert!(blocked("sbp-target"));
+        assert!(!blocked("squashfs"));
+        assert!(!blocked("firewire"));
+        // UDF is mounted, read-only (Q-636); HFS+ is not.
+        assert!(!blocked("udf"));
+        assert!(blocked("hfsplus"));
+        assert_eq!(normalised("snd-firewire-lib"), "snd_firewire_lib");
+    }
+
+    #[test]
+    fn every_name_is_listed_once_and_every_category_says_why() {
+        let mut seen: Vec<String> = names().map(normalised).collect();
+        let listed = seen.len();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), listed, "a module listed twice");
+        assert_eq!(
+            listed,
+            BLOCKED
+                .iter()
+                .map(|(_, modules)| modules.len())
+                .sum::<usize>()
+        );
+        for (why, modules) in BLOCKED {
+            assert!(!why.is_empty() && !modules.is_empty(), "{why}");
+        }
+    }
+}

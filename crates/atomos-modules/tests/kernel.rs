@@ -281,7 +281,17 @@ fn xz(bytes: &[u8]) -> Vec<u8> {
 
 /// The kernel step alone, run against the stand-in image with a kernel whose
 /// module tree holds `modules`: the image it left, or why it refused.
-fn kernel_with(modules: Vec<(&'static str, Vec<u8>)>) -> Result<Rootfs, String> {
+fn kernel_with(mut modules: Vec<(&'static str, Vec<u8>)>) -> Result<Rootfs, String> {
+    // Every kernel's build writes modules.builtin beside its modules: a
+    // case that does not name its own gets one, of a module that stays.
+    if !modules.iter().any(|(path, _)| *path == "modules.builtin") {
+        modules.push(("modules.builtin", b"kernel/fs/ext4/ext4.ko\n".to_vec()));
+    }
+    kernel_exactly(modules)
+}
+
+/// The kernel step run over a tree that holds `modules` and nothing more.
+fn kernel_exactly(modules: Vec<(&'static str, Vec<u8>)>) -> Result<Rootfs, String> {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Module as _;
 
@@ -348,7 +358,10 @@ fn a_module_that_needs_a_blocked_one_refuses_the_image_naming_both() {
     .expect_err("a module that needs one the image does not carry");
     assert!(why.contains("hfs_helper needs hfs"), "{why}");
     assert!(why.contains(RELEASE), "{why}");
-    assert!(why.contains("crate::blocklist"), "{why}");
+    assert!(
+        why.contains("atomos_config::expectations::blocklist"),
+        "{why}"
+    );
 }
 
 #[test]
@@ -368,6 +381,61 @@ fn a_blocked_module_the_filter_did_not_keep_out_refuses_the_image() {
             "{why}"
         );
     }
+}
+
+#[test]
+fn a_kernel_with_a_blocked_module_built_in_refuses_the_image_naming_it() {
+    // A module built into the kernel is never loaded, so the kernel's own
+    // refusal by name never meets it: a kernel built so is refused, the
+    // name found however modules.builtin spells it (technique: equivalence
+    // classes of the spelling -- dashes, underscores; a module that stays,
+    // built in, as the control).
+    for (listed, named) in [
+        ("kernel/drivers/firewire/firewire-core.ko", "firewire_core"),
+        ("kernel/fs/hfsplus/hfsplus.ko", "hfsplus"),
+    ] {
+        let why = kernel_with(vec![
+            ("kernel/net/llc/llc.ko", object(&["name=llc", "depends="])),
+            (
+                "modules.builtin",
+                format!("kernel/fs/ext4/ext4.ko\n{listed}\n").into_bytes(),
+            ),
+        ])
+        .expect_err("a blocked module built in");
+        assert!(
+            why.contains(&format!(
+                "the kernel for {RELEASE} has {named} built in, a module every image blocks"
+            )),
+            "{why}"
+        );
+        assert!(
+            why.contains(&format!("usr/lib/modules/{RELEASE}/modules.builtin")),
+            "{why}"
+        );
+    }
+    kernel_with(vec![
+        ("kernel/net/llc/llc.ko", object(&["name=llc", "depends="])),
+        ("modules.builtin", b"kernel/fs/ext4/ext4.ko\n".to_vec()),
+    ])
+    .expect("a kernel with no blocked module built in");
+}
+
+#[test]
+fn a_tree_of_modules_without_modules_builtin_refuses_the_image() {
+    // Without the file, no module built in could be proven not blocked:
+    // refused, naming the file. (A tree of no module needs none: the
+    // stand-in kernel's case below.)
+    let why = kernel_exactly(vec![(
+        "kernel/net/llc/llc.ko",
+        object(&["name=llc", "depends="]),
+    )])
+    .expect_err("a module tree without modules.builtin");
+    assert!(
+        why.contains(&format!(
+            "the kernel's tree holds modules and no /usr/lib/modules/{RELEASE}/modules.builtin"
+        )),
+        "{why}"
+    );
 }
 
 #[test]
@@ -399,14 +467,14 @@ fn a_module_that_cannot_be_read_refuses_the_image_naming_its_file() {
 fn a_release_with_no_file_is_no_module_tree_and_nothing_is_missing() {
     // The stand-in kernels of every other case: a release's directory with
     // nothing in it, so nothing to read and nothing to refuse.
-    kernel_with(Vec::new()).expect("no module tree");
+    kernel_exactly(Vec::new()).expect("no module tree");
 }
 
 #[test]
 fn a_tree_with_files_and_no_module_the_step_reads_refuses_the_image() {
     // A kernel whose modules all went another way -- or none at all -- would
     // pass every proof of none: refused, saying how many files it held.
-    let why = kernel_with(vec![
+    let why = kernel_exactly(vec![
         ("modules.dep", b"".to_vec()),
         ("modules.order", b"kernel/net/llc/llc.ko\n".to_vec()),
     ])

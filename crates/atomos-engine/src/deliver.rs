@@ -279,10 +279,11 @@ const MICROCODE: &[(&str, &str, &str)] = &[
 /// and every service running, where 80 % left it none and the kernel killed
 /// NetworkManager and the clock (Q-229, measurement 0052).
 ///
-/// What follows it hardens the kernel ([`KERNEL_COMMAND_LINE`]): the two that
-/// decide which modules may load (§12) -- module loading stays open, because
-/// hot-plug has to work, and only a **signed** module loads; Debian signs
-/// every module it builds -- and what the Kernel Self-Protection Project
+/// What follows it hardens the kernel ([`KERNEL_COMMAND_LINE`]): the three
+/// that decide which modules may load (§12) -- module loading stays open,
+/// because hot-plug has to work, and only a **signed** module loads, Debian
+/// signing every module it builds, and of those none the blocklist names
+/// (`module_blacklist=`) -- and what the Kernel Self-Protection Project
 /// recommends that an atomos machine can afford (measurement 0063). The list
 /// is the claims', which ask the running kernel rather than read this line.
 const UPPER_SIZE: &str = "atomos.upper_size=50%";

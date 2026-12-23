@@ -381,8 +381,8 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
         ],
         HardeningPlace {
             place: "a modprobe.d directory",
-            read_by: "modprobe reads every file there, so one can load what the blocklist \
-                      keeps out",
+            read_by: "modprobe reads every file there, and runs an `install` line's command \
+                      through a shell for the module it names",
             instead: Some("hardware"),
         },
     ),
