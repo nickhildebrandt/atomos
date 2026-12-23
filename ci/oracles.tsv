@@ -179,7 +179,6 @@ atomos-config	bash timeout sleep mkdir printf rm	filter: a_writer_s_start_is_wai
 atomos-config	bash sh	filter: the_writer_s_question_of_the_clock_holds_	And what the writer's sandbox asks the kernel of the clock, the time service's command stood in for by a script of the test's own.
 atomos-config	bash sh awk cat tr sleep mkdir printf rm	filter: a_wait_with_no_capability_holds_	And the wait for the clock held to no capability, the clock's keeper, the clock, systemd and the units' processes stood in for.
 atomos-config	bash sh awk cat tr sleep mkdir printf rm	filter: a_claim_that_finds_no_wait_holds_	And a claim that finds no wait for the clock holds nothing and says why, the same programs stood in for.
-atomos-modules	sh	filter: the_minimum_is_raised_marked_good	the shell runs the claim that the minimum is raised once marked good, and skipped on trial
 atomos-modules	pinned /usr/sbin/nft /usr/sbin/ip unshare nsenter timeout python3	filter: the_kernel_decides_every_packet_where_the_evaluation_says	The proof's evaluation held to the kernel's (decision 0309): each ruleset compiled by the nft the image loads it with, and every packet the evaluation decides sent through it.
 atomos-config	bash sed	filter: the_root_s_claims_are_bash	bash runs the root's claims, as the image's own shell will
 atomos-config	bash sed awk head cat	filter: the_hash_driver_claim_holds_where_dm_verity_took	The claim that dm-verity took the processor's best hash driver, asked as the claim asks it, of the kernel's crypto table as a test of its own writes it.

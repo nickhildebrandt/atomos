@@ -12,8 +12,8 @@ mod common;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
     self, Accepting, Address, Answers, Command, Deadline, DevSeen, Device, Directories,
-    GroupAccess, Kind, Limits, Network, Outside, Patience, Pids, Recovery, Restart, Root, Service,
-    Shown, Starts, Stopped, SystemCalls, User,
+    GroupAccess, Kind, Limits, Network, Patience, Pids, Recovery, Restart, Root, Service, Shown,
+    Starts, Stopped, SystemCalls, User,
 };
 
 use common::units::{plain, unit_of};
@@ -51,27 +51,20 @@ fn update_steps(commands: Vec<Command>) -> Service {
 // --- the steps of a oneshot, and what decides whether it runs -----------
 
 /// Requirement: section 12b -- a oneshot runs its steps in order, what
-/// decides whether it runs first, and a step outside the sandbox says why.
-/// Technique: one representative of every command a unit has, the order
-/// of their lines compared. Oracle: systemd.service(5) -- `ExecCondition=`
-/// runs before `ExecStartPre=`, several `ExecStart=` of a oneshot run one
-/// after another, `-` ignores a failure and `+` runs with full privileges,
-/// and the two combine.
+/// decides whether it runs first. Technique: one representative of every
+/// command a unit has, the order of their lines compared. Oracle:
+/// systemd.service(5) -- `ExecCondition=` runs before `ExecStartPre=`,
+/// several `ExecStart=` of a oneshot run one after another, and `-`
+/// ignores a failure.
 #[test]
 fn a_oneshot_runs_its_steps_in_order_after_what_decides_whether_it_runs() {
     let service = Service {
-        run_if: vec![
-            Command::of(&["/usr/bin/test", "-e", "/run/x"]).outside(Outside::ReadsTheBootLoader),
-        ],
+        run_if: vec![Command::of(&["/usr/bin/test", "-e", "/run/x"])],
         start_before: vec![vec!["/usr/bin/pre".to_owned()]],
         start_after: vec![vec!["/usr/bin/post".to_owned()]],
-        // A unit the closed list of makeshifts still admits `+` in.
-        name: "atomos-update-raise".to_owned(),
         ..update_steps(vec![
             Command::of(&["/usr/bin/first"]),
-            Command::of(&["/usr/bin/second", "a b"])
-                .may_fail()
-                .outside(Outside::AsksTheManager),
+            Command::of(&["/usr/bin/second", "a b"]).may_fail(),
         ])
     };
     let unit = unit_of(&service);
@@ -82,33 +75,21 @@ fn a_oneshot_runs_its_steps_in_order_after_what_decides_whether_it_runs() {
     assert_eq!(
         commands,
         [
-            "ExecCondition=+/usr/bin/test -e /run/x",
+            "ExecCondition=/usr/bin/test -e /run/x",
             "ExecStartPre=/usr/bin/pre",
             "ExecStart=/usr/bin/first",
-            "ExecStart=-+/usr/bin/second \"a b\"",
+            "ExecStart=-/usr/bin/second \"a b\"",
             "ExecStartPost=/usr/bin/post",
         ],
         "{unit}"
     );
-    // Each command outside the sandbox says why, on the line before it.
-    let outside: Vec<&str> = unit
-        .lines()
-        .filter(|line| line.starts_with("# Outside the sandbox (+): "))
-        .collect();
-    assert_eq!(outside.len(), 2, "{unit}");
-    assert!(
-        unit.contains(".\nExecCondition=+") && unit.contains(".\nExecStart=-+"),
-        "{unit}"
-    );
 }
 
-/// Requirement: section 12b -- a step is a oneshot's alone, outside the
-/// sandbox only for a unit of root's, and named by its path. Technique:
-/// equivalence partitioning of each rule, a case each way it is broken.
-/// Oracle: systemd.service(5) -- several `ExecStart=` only for
-/// `Type=oneshot`; `+` runs a command "with full privileges", as root
-/// whatever `User=`; a command is an absolute path (or one systemd looks
-/// up, which a unit of atomos's does not rely on).
+/// Requirement: section 12b -- a step is a oneshot's alone, and named by
+/// its path. Technique: equivalence partitioning of each rule, a case each
+/// way it is broken. Oracle: systemd.service(5) -- several `ExecStart=`
+/// only for `Type=oneshot`; a command is an absolute path (or one systemd
+/// looks up, which a unit of atomos's does not rely on).
 #[test]
 fn a_step_a_unit_cannot_run_as_it_was_described_is_refused() {
     let at = |argv: &[&str]| Command::of(argv);
@@ -129,21 +110,6 @@ fn a_step_a_unit_cannot_run_as_it_was_described_is_refused() {
                 ..update_steps(vec![at(&["/usr/bin/a"])])
             },
             "steps beside its program",
-        ),
-        (
-            Service {
-                user: User::Dynamic,
-                ..update_steps(vec![at(&["/usr/bin/a"]).outside(Outside::AsksTheManager)])
-            },
-            "outside the sandbox",
-        ),
-        (
-            Service {
-                user: User::Fixed("thing".to_owned()),
-                run_if: vec![at(&["/usr/bin/a"]).outside(Outside::ReadsTheBootLoader)],
-                ..plain()
-            },
-            "outside the sandbox",
         ),
         (
             update_steps(vec![at(&["bin/a"])]),
@@ -295,8 +261,8 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
             root(Root::Storage, Kind::Oneshot, Network::Unix),
             "may open sockets (AF_UNIX)",
         ),
-        // The updater's units ask systemd and the time service outside their
-        // sandbox and are handed their connections: no case for a socket.
+        // The updater's units ask nothing over a socket and are handed
+        // their connections: no case for a socket.
         (
             root(Root::Update, Kind::Oneshot, Network::Unix),
             "may open sockets (AF_UNIX)",
@@ -729,29 +695,30 @@ fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_depende
     );
 }
 
-/// Requirement: what follows a unit's success is an instance of a
-/// template, named for the unit that succeeded. Technique: equivalence
-/// partitioning of a template's name -- one that is, empty, a space, an
-/// `@`, a `/`. Oracle: systemd.unit(5) -- `OnSuccess=`, the specifiers
-/// `%p` and `%i`, and a unit name's characters.
+/// Requirement: what follows a unit's success is a service systemd starts
+/// by its name, a template's instance among them. Technique: equivalence
+/// partitioning of a service's name -- one that is, an instance, empty, a
+/// space, a bare template, a `/`, one with its suffix. Oracle:
+/// systemd.unit(5) -- `OnSuccess=` and a unit name's characters.
 #[test]
-fn what_follows_a_success_is_an_instance_named_for_the_unit_that_succeeded() {
-    let unit = unit_of(&Service {
-        then_starts: Some("atomos-after_1.x".to_owned()),
-        ..plain()
-    });
-    assert_eq!(
-        values_of(&unit, "OnSuccess"),
-        ["atomos-after_1.x@%p-%i.service"],
-        "{unit}"
-    );
-    for template in ["", "a b", "a@b", "a/b"] {
+fn what_follows_a_success_is_a_service_named_as_systemd_starts_it() {
+    for (then, written) in [
+        ("atomos-after_1.x", "atomos-after_1.x.service"),
+        ("atomos-after@one", "atomos-after@one.service"),
+    ] {
+        let unit = unit_of(&Service {
+            then_starts: Some(then.to_owned()),
+            ..plain()
+        });
+        assert_eq!(values_of(&unit, "OnSuccess"), [written], "{unit}");
+    }
+    for then in ["", "a b", "a@", "a/b", "a.service"] {
         let said = refused(&Service {
-            then_starts: Some(template.to_owned()),
+            then_starts: Some(then.to_owned()),
             ..plain()
         });
         assert!(
-            said.contains(&format!("{template:?} is not a template's name")),
+            said.contains(&format!("{then:?} is not a service's name")),
             "{said}"
         );
     }
@@ -788,10 +755,9 @@ fn verified_shapes() -> [Service; 3] {
         ..program("path-thing")
     };
     let update = Service {
-        // A unit the closed list of makeshifts still admits `+` in.
         name: "atomos-update-raise".to_owned(),
         network: Network::None,
-        run_if: vec![Command::of(&["/usr/bin/true", "if"]).outside(Outside::ReadsTheBootLoader)],
+        run_if: vec![Command::of(&["/usr/bin/true", "if"])],
         own_run: Some(vec![
             Shown {
                 path: "/run/systemd/journal".to_owned(),
@@ -814,7 +780,7 @@ fn verified_shapes() -> [Service; 3] {
             ..Limits::default()
         },
         ..update_steps(vec![
-            Command::of(&["/usr/bin/true", "first"]).outside(Outside::AsksTheManager),
+            Command::of(&["/usr/bin/true", "first"]),
             Command::of(&["/usr/bin/true", "second"]).may_fail(),
         ])
     };
@@ -823,7 +789,7 @@ fn verified_shapes() -> [Service; 3] {
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_verifies_sockets_that_accept_steps_outside_the_sandbox_and_a_deadline() {
+fn systemd_verifies_sockets_that_accept_steps_and_a_deadline() {
     // Requirement: sections 12 and 12b, every new directive read as written.
     // Technique: one unit of each shape the steps, root's update case and
     // the accepting sockets give. Oracle: `systemd-analyze verify`, which
