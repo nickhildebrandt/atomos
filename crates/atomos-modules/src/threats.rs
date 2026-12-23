@@ -93,9 +93,6 @@ const RETRYING: Backoff = Backoff {
     last: LAST_RETRY,
 };
 
-/// Unbound's own client of its control socket.
-const CONTROL: &str = "/usr/sbin/unbound-control";
-
 /// The firewall's own tool, which loads the sets' transaction.
 const NFT: &str = "/usr/sbin/nft";
 
@@ -576,42 +573,29 @@ fn take(request: &str) -> Vec<String> {
 }
 
 /// The loader, started while the request the fetcher leaves where a zone
-/// changed is there: the request taken, then each feed's zone read again,
-/// and the versions' last.
+/// changed is there: the request taken, then the resolver told to read
+/// each feed's zone again, and the versions' last, over its control socket
+/// by the program's own client (decision 0313) -- no program of Unbound's,
+/// and no address family but the local one.
 fn loader(build: &mut Build<'_>, feeds: &[Feed]) -> Result<(), Error> {
-    let zones: Vec<String> = feeds
-        .iter()
-        .map(|feed| feed.zone())
+    let reload: Vec<String> = [PROGRAM.to_owned(), "reload".to_owned()]
+        .into_iter()
+        .chain(feeds.iter().map(|feed| feed.zone()))
         .chain([atomos_feeds::zone::VERSIONS.to_owned()])
         .collect();
-    let mut loads: Vec<Vec<String>> = zones
-        .iter()
-        .map(|zone| {
-            vec![
-                CONTROL.to_owned(),
-                "auth_zone_reload".to_owned(),
-                zone.clone(),
-            ]
-        })
-        .collect();
-    let last = loads.pop().unwrap_or_default();
-    loads.insert(0, take(CHANGED));
     let (mut groups, writable) = taking();
     groups.insert(0, unbound::ACCOUNT.to_owned());
     systemd::install(
         build.image,
         &Service {
             kind: Kind::Oneshot,
-            start_before: loads,
-            start: last,
+            start_before: vec![take(CHANGED)],
+            start: reload,
             groups,
             writable,
             leaves_nothing: Some(format!(
                 "it writes nothing in {REQUESTS} but takes the request the fetcher left there"
             )),
-            // unbound-control lists the machine's addresses (getifaddrs) to
-            // resolve Unbound's control-interface:, and stops where it cannot.
-            netlink: true,
             after: vec![unbound::UNIT.to_owned()],
             ..Service::new(
                 LOADER,

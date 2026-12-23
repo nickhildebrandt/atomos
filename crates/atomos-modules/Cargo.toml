@@ -129,6 +129,10 @@ atomos-realtime = { workspace = true }
 # telemetry module's is with its shipper.
 atomos-reflect = { workspace = true }
 atomos-template = { workspace = true }
+# Unbound's control socket, which the resolver's configuration names and the
+# threat feeds' loader tells it over: one place, as the ingress module's
+# names are with its loader (decision 0313).
+atomos-unbound-control = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
 # the administrators' keys and the principals they hold, written as
 # atomos-vault's `ssh` module reads them.
