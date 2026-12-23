@@ -30,6 +30,7 @@ retention:
 machines:
   - name: gateway
     instances: one
+plane: gateway  # where the atomos Management Plane runs, whole
 sites:
   - name: gateway
     timezone: UTC  # the machines' clocks: the zone they stand in

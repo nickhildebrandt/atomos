@@ -7,8 +7,8 @@ root-hash 5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a
 system 60000 1111111111111111111111111111111111111111111111111111111111111111
 verity 20000 2222222222222222222222222222222222222222222222222222222222222222
 uki 4096 3333333333333333333333333333333333333333333333333333333333333333
-hardware-minimum boot 146468808 memory 1342177280 cores 1 disks 20000000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
-hardware-recommended boot 146468808 memory 1342177280 cores 1 disks 20000000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-minimum boot 146468808 memory 1342177280 cores 1 disks 20000000000 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 146468808 memory 1342177280 cores 1 disks 20000000000 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 expires 2027-01-12
 administrator nick 2026-12-01 2027-12-01 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBwvAJEY9TcLIajTgYv1Ce27Z/sZorKquysIWQpO4nCu
 recovery ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBIHryu0bs/+pS2g2jph2vHDUVZl2uX2rPMh/5W91jTj

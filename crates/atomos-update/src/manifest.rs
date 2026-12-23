@@ -17,8 +17,8 @@
 //! system 734003200 2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
 //! verity 6332416 fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9
 //! uki 41943040 baa5a0964d3320fbc0c6a922140453c8513ea24ab8fd0577034804a967248096
-//! hardware-minimum boot 125829120 memory 1342177280 cores 1 disks 20000000000 ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
-//! hardware-recommended boot 125829120 memory 1342177280 cores 1 disks 20000000000 ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+//! hardware-minimum boot 125829120 memory 1342177280 cores 1 disks 20000000000 nvme 0 ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+//! hardware-recommended boot 125829120 memory 1342177280 cores 1 disks 20000000000 nvme 0 ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 //! expires 2027-01-12
 //! administrator nick 2026-12-01 2027-12-01 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...
 //! recovery ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...
@@ -743,6 +743,7 @@ mod tests {
                 cores: 1,
                 capabilities: [Capability::MicroarchitectureLevel, Capability::Tpm2].into(),
                 disks: vec![20_000_000_000],
+                nvme: 0,
                 ports: 2,
             },
             &Level {

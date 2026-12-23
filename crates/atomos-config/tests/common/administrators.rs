@@ -9,6 +9,8 @@
 //! a helper two crates' tests need goes, depends on that crate, so each
 //! holds it (§5d rule 30).
 
+use std::fmt::Write as _;
+
 use atomos_vault::administrator::{Administrator, Appointment, Day, PrivateKey};
 
 /// The mail of the administrator [`admitting`] admits.
@@ -46,6 +48,47 @@ fn admitting() -> &'static str {
         }
         lines
     })
+}
+
+/// The lines that admit two administrators: `tester`, who admitted
+/// themselves as the project's owner, and `second`, whom `tester` admitted
+/// as an owner too -- two identities, each its own key (Q-515). Made anew
+/// for each call.
+pub(crate) fn admitting_two() -> String {
+    let first = PrivateKey::generate().expect("a key of the test's own");
+    let second = PrivateKey::generate().expect("another");
+    let created = Day::of(std::time::SystemTime::now());
+    let record = |name: &str, key: &PrivateKey| Administrator {
+        name: name.to_owned(),
+        key: key.public().expect("its public half"),
+        created,
+        expires: created.years_later(1),
+    };
+    let mut lines = "administrators:\n".to_owned();
+    for (name, mail, key) in [
+        ("tester", MAIL, &first),
+        ("second", "second@example.org", &second),
+    ] {
+        let entry = record(name, key);
+        let signature = entry
+            .admitted_by(&first, &Appointment::owner(mail))
+            .expect("signed")
+            .to_string();
+        write!(
+            lines,
+            "  - name: {name}\n    mail: {mail}\n    key: {}\n    created: {created}\n    \
+             expires: {}\n    rights:\n      - right: full\n    admitted:\n      by: tester\n      \
+             signature: |\n",
+            entry.key, entry.expires
+        )
+        .expect("a string takes every write");
+        for line in signature.lines() {
+            lines.push_str("        ");
+            lines.push_str(line);
+            lines.push('\n');
+        }
+    }
+    lines
 }
 
 /// The project's file `project`, with the administrator [`admitting`]

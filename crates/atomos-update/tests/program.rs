@@ -109,6 +109,7 @@ fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
                 name: "vda".to_owned(),
                 bytes: 32 << 30,
                 identity: "vda".to_owned(),
+                nvme: false,
             }],
             ports: vec!["enp0s2".to_owned()],
         }

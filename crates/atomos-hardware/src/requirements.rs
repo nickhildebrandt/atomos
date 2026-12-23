@@ -10,14 +10,15 @@
 //! Derived, never written by hand: each part of a machine's configuration
 //! contributes a [`Level`] at each level (`atomos_config::requirements`),
 //! and [`Level::joined`] adds them up -- memory added, processors the most
-//! any part needs, capabilities together, disks listed, ports added.
+//! any part needs, capabilities together, disks listed, the `NVMe` disk the
+//! largest any part needs, ports added.
 //!
 //! Signed in the image's manifest (decisions 0067 and 0078) as two lines,
 //! the one way each is written, which [`read`] reads and nothing else:
 //!
 //! ```text
-//! hardware-minimum boot 402653184 memory 1342177280 cores 1 disks 20000000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
-//! hardware-recommended boot 402653184 memory 2147483648 cores 2 disks 20000000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+//! hardware-minimum boot 402653184 memory 17179869184 cores 1 disks 20000000000 nvme 256000000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+//! hardware-recommended boot 402653184 memory 17179869184 cores 2 disks 20000000000 nvme 256000000000 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 //! ```
 
 use std::collections::BTreeSet;
@@ -52,13 +53,17 @@ pub struct Level {
     /// The disks, each by the least it holds in bytes, the largest first:
     /// how many and how large.
     pub disks: Vec<u64>,
+    /// The least the largest `NVMe` disk of the machine's own holds, in
+    /// bytes; 0 where it asks for none. A property of one disk, which may
+    /// be one of [`Level::disks`], never a disk more.
+    pub nvme: u64,
     /// The network ports: wired sockets of the machine's own.
     pub ports: u32,
 }
 
 impl Level {
     /// This and `other` together: memory added, the more processors,
-    /// capabilities and disks together, ports added.
+    /// capabilities and disks together, the larger `NVMe` disk, ports added.
     #[must_use]
     pub fn joined(&self, other: &Self) -> Self {
         let mut disks = [self.disks.as_slice(), other.disks.as_slice()].concat();
@@ -73,6 +78,7 @@ impl Level {
                 .copied()
                 .collect(),
             disks,
+            nvme: self.nvme.max(other.nvme),
             ports: self.ports.saturating_add(other.ports),
         }
     }
@@ -95,6 +101,7 @@ impl Level {
             disks: (0..count)
                 .map(|at| disk(&self.disks, at).max(disk(&floor.disks, at)))
                 .collect(),
+            nvme: self.nvme.max(floor.nvme),
             ports: self.ports.max(floor.ports),
         }
     }
@@ -110,11 +117,12 @@ impl Level {
             }
         };
         format!(
-            "boot {} memory {} cores {} disks {} ports {} capabilities {}",
+            "boot {} memory {} cores {} disks {} nvme {} ports {} capabilities {}",
             self.boot,
             self.memory,
             self.cores,
             listed(self.disks.iter().map(u64::to_string).collect()),
+            self.nvme,
             self.ports,
             listed(
                 self.capabilities
@@ -225,10 +233,10 @@ impl Requirements {
                 "Disks".to_owned(),
                 format!(
                     "{}{}",
-                    disks(&minimum.disks),
+                    disks(minimum),
                     more(
-                        disks(&recommended.disks),
-                        recommended.disks != minimum.disks
+                        disks(recommended),
+                        recommended.disks != minimum.disks || recommended.nvme > minimum.nvme
                     )
                 ),
             ],
@@ -292,20 +300,28 @@ fn listed(capabilities: &[Capability]) -> String {
     }
 }
 
-/// Disks as a person reads them: how many, and the least each holds.
-fn disks(disks: &[u64]) -> String {
-    let sizes: Vec<String> = disks.iter().map(|bytes| gigabytes(*bytes)).collect();
-    match sizes.as_slice() {
-        [] => "none".to_owned(),
-        [one] => format!("1 of at least {one}"),
+/// A level's disks as a person reads them: how many, the least each
+/// holds, and the least the one on `NVMe` holds where it asks for one.
+fn disks(level: &Level) -> String {
+    let sizes: Vec<String> = level.disks.iter().map(|bytes| gigabytes(*bytes)).collect();
+    let listed = match sizes.as_slice() {
+        [] => None,
+        [one] => Some(format!("1 of at least {one}")),
         [first, rest @ ..] if rest.iter().all(|size| size == first) => {
-            format!("{} of at least {first} each", sizes.len())
+            Some(format!("{} of at least {first} each", sizes.len()))
         }
-        [first @ .., last] => format!(
+        [first @ .., last] => Some(format!(
             "{} of at least {} and {last}",
             sizes.len(),
             first.join(", ")
-        ),
+        )),
+    };
+    let nvme = gigabytes(level.nvme);
+    match (listed, level.nvme > 0) {
+        (None, false) => "none".to_owned(),
+        (None, true) => format!("1 on NVMe of at least {nvme}"),
+        (Some(listed), false) => listed,
+        (Some(listed), true) => format!("{listed}, one of them on NVMe of at least {nvme}"),
     }
 }
 
@@ -382,7 +398,7 @@ pub fn read(text: &str) -> Result<Requirements, Error> {
             line,
             expected: format!(
                 "the {} requirements, `{} boot <bytes> memory <bytes> cores <count> disks \
-                 <bytes,...> ports <count> capabilities <word,...>`",
+                 <bytes,...> nvme <bytes> ports <count> capabilities <word,...>`",
                 bound.word(),
                 bound.key()
             ),
@@ -423,6 +439,7 @@ fn level(words: &str) -> Option<Level> {
     let disks = list(value("disks")?, |disk| {
         number(disk).filter(|bytes| *bytes > 0)
     })?;
+    let nvme = number(value("nvme")?)?;
     let ports = u32::try_from(number(value("ports")?)?).ok()?;
     let capabilities = list(value("capabilities")?, |word| word.parse().ok())?;
     let in_order = disks.windows(2).all(|pair| pair[0] >= pair[1])
@@ -434,6 +451,7 @@ fn level(words: &str) -> Option<Level> {
         cores,
         capabilities: capabilities.into_iter().collect(),
         disks,
+        nvme,
         ports,
     })
 }
@@ -480,6 +498,7 @@ mod tests {
             ]
             .into(),
             disks: vec![20_000_000_000],
+            nvme: 0,
             ports: 2,
         };
         let recommended = Level {
@@ -497,17 +516,18 @@ mod tests {
         let lines = requirements.lines();
         assert_eq!(
             lines,
-            "hardware-minimum boot 402653184 memory 1342177280 cores 1 disks 20000000000 ports \
-             2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot\nhardware-recommended boot \
-             402653184 memory 2147483648 cores 2 disks 20000000000 ports 2 capabilities \
-             x86-64-v3,aes,virtualisation,tpm-2.0,uefi,secure-boot\n"
+            "hardware-minimum boot 402653184 memory 1342177280 cores 1 disks 20000000000 nvme 0 \
+             ports 2 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot\nhardware-recommended \
+             boot 402653184 memory 2147483648 cores 2 disks 20000000000 nvme 0 ports 2 \
+             capabilities x86-64-v3,aes,virtualisation,tpm-2.0,uefi,secure-boot\n"
         );
         assert_eq!(read(&lines), Ok(requirements));
         let none = Requirements::default();
         assert_eq!(
             none.lines(),
-            "hardware-minimum boot 0 memory 0 cores 0 disks none ports 0 capabilities none\n\
-             hardware-recommended boot 0 memory 0 cores 0 disks none ports 0 capabilities none\n"
+            "hardware-minimum boot 0 memory 0 cores 0 disks none nvme 0 ports 0 capabilities \
+             none\nhardware-recommended boot 0 memory 0 cores 0 disks none nvme 0 ports 0 \
+             capabilities none\n"
         );
         assert_eq!(read(&none.lines()), Ok(none));
     }
@@ -543,6 +563,7 @@ mod tests {
             cores: 2,
             capabilities: [Capability::Aes].into(),
             disks: vec![5],
+            nvme: 0,
             ports: 1,
         };
         let other = Level {
@@ -551,6 +572,7 @@ mod tests {
             cores: 1,
             capabilities: [Capability::Tpm2].into(),
             disks: vec![9, 3],
+            nvme: 0,
             ports: 2,
         };
         assert_eq!(
@@ -561,6 +583,7 @@ mod tests {
                 cores: 2,
                 capabilities: [Capability::Aes, Capability::Tpm2].into(),
                 disks: vec![9, 5, 3],
+                nvme: 0,
                 ports: 3,
             }
         );
@@ -663,6 +686,144 @@ mod tests {
         );
     }
 
+    /// What a machine hosting the atomos Management Plane needs of its
+    /// disks: one on `NVMe` of 256 GB, beside the image's own 20 GB.
+    fn plane() -> Level {
+        Level {
+            disks: vec![20_000_000_000],
+            nvme: 256_000_000_000,
+            ..Level::default()
+        }
+    }
+
+    // Q-513, amended by Q-622: a machine hosting the plane has
+    // an NVMe disk of at least 256 GB -- one disk, however many parts ask
+    // for one. Technique: partition (the larger on either side, both equal,
+    // none asked). Oracle: specification.
+    /// Verifies: REQ-PLANE-15. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_nvme_disk_asked_for_is_the_larger_of_two_levels() {
+        let smaller = Level {
+            nvme: 128_000_000_000,
+            ..Level::default()
+        };
+        for (one, other) in [(&plane(), &smaller), (&smaller, &plane())] {
+            assert_eq!(one.joined(other).nvme, 256_000_000_000);
+            assert_eq!(one.at_least(other).nvme, 256_000_000_000);
+        }
+        assert_eq!(plane().joined(&plane()).nvme, 256_000_000_000);
+        assert_eq!(Level::default().joined(&Level::default()).nvme, 0);
+        assert_eq!(Level::default().at_least(&Level::default()).nvme, 0);
+        // The recommended level is raised to the minimum's NVMe disk.
+        let made = Requirements::new(&plane(), &smaller);
+        assert_eq!(made.recommended.nvme, 256_000_000_000);
+    }
+
+    // decision 0099 and Q-513: each requirements line has one
+    // way of being written, the NVMe disk's bytes after the disks' and
+    // before the ports'; anything else is refused. Technique: syntax (the
+    // word in its place, missing, misplaced, doubled, renamed, its value
+    // mutated). Oracle: specification.
+    /// Verifies: REQ-PLANE-15. Technique: syntax. Oracle: specification.
+    #[test]
+    fn the_nvme_word_stands_after_the_disks_and_nowhere_else() {
+        let requirements = Requirements::new(&plane(), &Level::default());
+        let lines = requirements.lines();
+        assert_eq!(
+            lines,
+            "hardware-minimum boot 0 memory 0 cores 0 disks 20000000000 nvme 256000000000 ports \
+             0 capabilities none\nhardware-recommended boot 0 memory 0 cores 0 disks \
+             20000000000 nvme 256000000000 ports 0 capabilities none\n"
+        );
+        assert_eq!(read(&lines), Ok(requirements));
+        let (first, second) = lines.split_once('\n').expect("two lines");
+        let second = second.strip_suffix('\n').expect("ended");
+        for wrong in [
+            first.replace(" nvme 256000000000", ""),
+            first.replace(
+                "disks 20000000000 nvme 256000000000",
+                "nvme 256000000000 disks 20000000000",
+            ),
+            first.replace("nvme 256000000000 ports 0", "ports 0 nvme 256000000000"),
+            first.replace(" nvme 256000000000", "") + " nvme 256000000000",
+            first.replace("nvme 256000000000", "nvme 256000000000 nvme 256000000000"),
+            first.replace("nvme 256000000000", "NVMe 256000000000"),
+            first.replace("nvme 256000000000", "nvme 0256000000000"),
+            first.replace("nvme 256000000000", "nvme 256,000,000,000"),
+            first.replace("nvme 256000000000", "nvme none"),
+            first.replace("nvme 256000000000", "nvme"),
+            first.replace("nvme 256000000000", "nvme 18446744073709551616"),
+        ] {
+            assert!(
+                matches!(
+                    read(&format!("{wrong}\n{second}\n")),
+                    Err(Error::Line { line: 1, .. })
+                ),
+                "{wrong}"
+            );
+        }
+        // The recommended level asking a smaller NVMe disk than the
+        // minimum is below it.
+        let below = format!(
+            "{first}\n{}\n",
+            second.replace("nvme 256000000000", "nvme 255999999999")
+        );
+        assert_eq!(read(&below), Err(Error::BelowMinimum));
+        assert!(
+            read("")
+                .expect_err("refused")
+                .to_string()
+                .contains("disks <bytes,...> nvme <bytes> ports <count>")
+        );
+    }
+
+    // Q-513: a build's summary says the NVMe disk an image
+    // needs, at the minimum and where the recommended level asks more.
+    // Technique: partition (asked beside other disks, asked alone, asked
+    // more at the recommended level, not asked). Oracle: specification.
+    /// Verifies: REQ-PLANE-15. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_summary_says_the_nvme_disk_asked_for() {
+        let disks = |minimum: &Level, recommended: &Level| {
+            Requirements::new(minimum, recommended).rows()[3][1].clone()
+        };
+        assert_eq!(
+            disks(&plane(), &Level::default()),
+            "1 of at least 20.0 GB, one of them on NVMe of at least 256.0 GB"
+        );
+        assert_eq!(
+            disks(
+                &Level {
+                    nvme: 256_000_000_000,
+                    ..Level::default()
+                },
+                &Level::default()
+            ),
+            "1 on NVMe of at least 256.0 GB"
+        );
+        assert_eq!(
+            disks(
+                &plane(),
+                &Level {
+                    nvme: 512_000_000_000,
+                    ..Level::default()
+                }
+            ),
+            "1 of at least 20.0 GB, one of them on NVMe of at least 256.0 GB; 1 of at least 20.0 \
+             GB, one of them on NVMe of at least 512.0 GB recommended"
+        );
+        assert_eq!(
+            disks(
+                &Level {
+                    disks: vec![20_000_000_000],
+                    ..Level::default()
+                },
+                &Level::default()
+            ),
+            "1 of at least 20.0 GB"
+        );
+    }
+
     #[test]
     fn sizes_are_said_rounded_up() {
         assert_eq!(mebibytes(1), "1 MiB");
@@ -692,15 +853,17 @@ mod tests {
             0_u32..512,
             proptest::sample::subsequence(Capability::ALL.to_vec(), 0..=7),
             proptest::collection::vec(1_u64..1 << 50, 0..6),
+            prop_oneof![Just(0_u64), 1_u64..1 << 50],
             0_u32..64,
         )
-            .prop_map(|(boot, memory, cores, capabilities, disks, ports)| {
+            .prop_map(|(boot, memory, cores, capabilities, disks, nvme, ports)| {
                 Level {
                     boot,
                     memory,
                     cores,
                     capabilities: capabilities.into_iter().collect::<BTreeSet<_>>(),
                     disks,
+                    nvme,
                     ports,
                 }
                 .joined(&Level::default())
@@ -723,20 +886,24 @@ mod tests {
             prop_assert!(joined.cores >= one.cores.max(other.cores));
             prop_assert!(joined.capabilities.is_superset(&one.capabilities));
             prop_assert_eq!(joined.disks.len(), one.disks.len() + other.disks.len());
+            prop_assert_eq!(joined.nvme, one.nvme.max(other.nvme));
             prop_assert_eq!(joined.clone(), other.joined(&one));
         }
     }
 
-    /// The fuzz target's seed is read, so that its runs start from
-    /// requirements a machine takes, not from a refusal.
+    /// The fuzz target's seeds are read, so that its runs start from
+    /// requirements a machine takes, not from a refusal: a gateway's, which
+    /// asks no `NVMe` disk, and a plane machine's, which does.
     #[test]
-    fn the_fuzzers_seed_is_read() {
-        let seed = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../fuzz/corpus/read_requirements/gateway.txt"
-        ))
-        .expect("the seed");
-        let read = read(&seed).expect("read");
-        assert_eq!(read.lines(), seed);
+    fn the_fuzzers_seeds_are_read() {
+        for name in ["gateway.txt", "plane.txt"] {
+            let seed = std::fs::read_to_string(format!(
+                "{}/../../fuzz/corpus/read_requirements/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed");
+            let read = read(&seed).expect(name);
+            assert_eq!(read.lines(), seed);
+        }
     }
 }
