@@ -66,7 +66,7 @@ each field:
 
 | Field | Module | What it writes here |
 | --- | --- | --- |
-| `name`, `description` | [identity](identity.md) | `/usr/lib/os-release` |
+| `name`, `description` | [identity](identity.md) | `/usr/lib/os-release`, `/etc/issue`, `/etc/issue.net`, `/etc/machine-info` |
 | `hostname`, `domain` | [hostname](hostname.md) | `/etc/hostname` (a value), `/etc/hosts` |
 | `timezone` | [timezone](timezone.md) | `/etc/localtime` (a link) |
 | `keyboard` | [keyboard](keyboard.md) | `/etc/default/keyboard`, `/etc/vconsole.conf` (a link) |

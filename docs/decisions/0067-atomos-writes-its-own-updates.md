@@ -280,7 +280,14 @@ and starting the machine again would end there again, for ever. "By
 itself" needs one step of the writer's (found by the stage-3 boots,
 2026-12-14): systemd-boot 257 ranks an entry that counts no boots above
 one that does where both say the same version, and every UKI of atomos's
-says Debian's, a version of atomos's being in no byte of them (Q-325;
+says Debian's -- *since 2026-12-23 (M24.56) none: the UKI's `.osrel` is
+the image's `os-release` without the fields systemd-boot takes a version
+from, so that the release of atomos it names (`VERSION_ID`) ranks nothing;
+the comparison below is the same for two entries that say none; a
+machine whose ESP still holds a UKI of before, one that says Debian's
+`VERSION_ID`, would rank that one above every new one, which says none,
+so such a machine is installed again (no compatibility before 1.0)* -- a
+version of atomos's being in no byte of them (Q-325;
 decision 0078 proves it by the manifest beside the UKI, which systemd-boot
 does not read). So
 the version marked good, uncounted, was started again in place of the new
