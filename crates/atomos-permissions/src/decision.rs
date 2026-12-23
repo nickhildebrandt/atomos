@@ -17,6 +17,12 @@
 //!    system service has no person to ask.
 //! 3. **The person's answer**, for an app, a unit or a program: granted as
 //!    answered, or denied, and not asked again.
+//!
+//! Neither table answers for a subject that is not remembered
+//! ([`crate::subject::Subject::remembered`]): an app told by a unit the
+//! image did not install -- a transient scope a person named as the app --
+//! has neither the project's grant of the app nor the person's, and is
+//! asked "only this time".
 //! 4. **"Only this time"**, for the instance that asks.
 //! 5. Otherwise the person is **asked**.
 //!
@@ -146,7 +152,9 @@ pub fn decide(tables: Tables<'_>, key: &Key, instance: u64, asked: Access) -> Ve
             Verdict::Granted(access.min(asked), source)
         })
     };
-    if !key.subject().consent_only()
+    let remembered = key.subject().remembered();
+    if remembered
+        && !key.subject().consent_only()
         && let Some(answer) = tables.project.answer(key)
     {
         return given(answer, Source::Project);
@@ -154,7 +162,7 @@ pub fn decide(tables: Tables<'_>, key: &Key, instance: u64, asked: Access) -> Ve
     if !key.subject().asks_the_person() {
         return Verdict::Denied;
     }
-    if let Some(answer) = tables.person.answer(key) {
+    if remembered && let Some(answer) = tables.person.answer(key) {
         return given(answer, Source::Person);
     }
     match tables.once.access(key, instance) {
@@ -694,5 +702,93 @@ mod tests {
         let project = project();
         let tables = Tables::new(&project, &person, &once).unwrap();
         assert_eq!(decide(tables, &unlinked, 2, Access::Whole), Verdict::Ask);
+    }
+
+    /// The unit `id` as its manager describes it: the image's where
+    /// `installed`, else made at a call.
+    fn unit(id: &str, installed: bool) -> atomos_peer::unit::Unit {
+        atomos_peer::unit::Unit {
+            id: id.to_owned(),
+            transient: !installed,
+            fragment: if installed {
+                format!("/usr/lib/systemd/user/{id}")
+            } else {
+                String::new()
+            },
+            drop_ins: Vec::new(),
+        }
+    }
+
+    /// Verifies: R22.35. Technique: breaker. Oracle: specification --
+    /// decision 0274 as the review of decision 0227's amendment rules it: a
+    /// remembered grant holds only for an app's unit as the image installed
+    /// it; the scope a person makes with `systemd-run --user --scope
+    /// --slice=app.slice --unit=app-org.example.Maps-1` is Maps asked "only
+    /// this time", never given what the person granted Maps for good, nor
+    /// what the project declared of an app.
+    #[test]
+    fn a_transient_unit_named_as_an_app_is_asked_only_this_time() {
+        let mut person = Table::new(Origin::Person);
+        let mut once = Once::new();
+        let maps = Subject::app(&unit("app-org.example.Maps.service", true)).unwrap();
+        assert_eq!(maps, Subject::from_str("app:org.example.Maps").unwrap());
+        let granted = Key::new(maps, Resource::Location, None).unwrap();
+        replied(
+            &mut person,
+            &mut once,
+            granted.clone(),
+            1,
+            Reply::Always(Access::Whole),
+        )
+        .unwrap();
+        assert_eq!(
+            decided(&person, &once, &granted, Access::Whole),
+            Verdict::Granted(Access::Whole, Source::Person)
+        );
+        let scope = Subject::app(&unit("app-org.example.Maps-1.scope", false)).unwrap();
+        assert_eq!(scope.to_string(), "app:org.example.Maps");
+        assert!(!scope.remembered());
+        let asking = Key::new(scope, Resource::Location, None).unwrap();
+        assert_eq!(
+            decided(&person, &once, &asking, Access::Whole),
+            Verdict::Ask
+        );
+        assert_eq!(
+            replied(
+                &mut person,
+                &mut once,
+                asking.clone(),
+                2,
+                Reply::Always(Access::Whole)
+            ),
+            Err(Refused::Unremembered(asking.subject().clone()))
+        );
+        assert_eq!(person.len(), 1);
+        replied(
+            &mut person,
+            &mut once,
+            asking.clone(),
+            2,
+            Reply::OnlyThisTime(Access::Whole),
+        )
+        .unwrap();
+        let project = project();
+        let tables = Tables::new(&project, &person, &once).unwrap();
+        assert_eq!(
+            decide(tables, &asking, 2, Access::Whole),
+            Verdict::Granted(Access::Whole, Source::Once)
+        );
+        assert_eq!(decide(tables, &asking, 3, Access::Whole), Verdict::Ask);
+        // What the project declares of an app on a machine without a
+        // person is not a scope's of its name either.
+        let kiosk = Subject::app(&unit("app-org.example.Kiosk-1.scope", false)).unwrap();
+        let kiosk = Key::new(kiosk, Resource::Location, None).unwrap();
+        assert_eq!(declared(&person, &kiosk, Access::Whole), Verdict::Ask);
+        let installed = Subject::app(&unit("app-org.example.Kiosk.service", true)).unwrap();
+        let installed = Key::new(installed, Resource::Location, None).unwrap();
+        assert_eq!(
+            declared(&person, &installed, Access::Whole),
+            Verdict::Granted(Access::Approximate, Source::Project)
+        );
     }
 }

@@ -29,9 +29,10 @@ use std::path::Path;
 
 use atomos_console_model::interface;
 use atomos_console_model::status::Status;
-use atomos_console_model::unit::{self, Unit};
+use atomos_console_model::unit;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_peer::unit::Unit;
 use gio::prelude::*;
 
 /// The version of VTE a shell is told it runs in, `VTE_VERSION`: the

@@ -29,10 +29,11 @@
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
-use atomos_console_model::unit::{self, Unit};
+use atomos_console_model::unit;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_peer::unit::Unit;
 
 use crate::manager;
 
@@ -120,7 +121,7 @@ pub fn identify(
         return Err(Refusal::Elsewhere { unit: placed.unit });
     }
     let unit = manager::described(connection, &object)?;
-    unit::console(&unit)?;
+    unit::console(&unit, &atomos_peer::unit::app_unit(unit::CONSOLE_ID))?;
     // R22.35: the process placed is still there after the check.
     if atomos_syscall::process::pidfd_ended(&process) != Ok(false) {
         return Err(Refusal::Ended);
