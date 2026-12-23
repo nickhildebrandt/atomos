@@ -533,9 +533,9 @@ mod tests {
                 "{} rule(s) over {} file(s) of the index, and stage 1's bound against the \
                  change's base's: 0 finding(s)",
                 atomos_conformance::of(Set::Lint).len(),
-                // The records, the lock, the lists, what the rules lint, and
-                // stage 1's bound.
-                RECORDS.len() + 3 + linted().len() + 1
+                // The records, the lock, the lists, the registry of generated
+                // files, what the rules lint, and stage 1's bound.
+                RECORDS.len() + 4 + linted().len() + 1
             )),
             "{said}"
         );
@@ -781,6 +781,16 @@ mod tests {
              measured in [0001](../measurements/0001-kiosk.md).\n\n**Checked:** 2026-01-01\n",
         ),
         ("docs/measurements/0001-kiosk.md", "# 0001\n"),
+        // The brain's entry, every page reached from it (C-DOCS-1), and the
+        // manual's.
+        (
+            "docs/README.md",
+            "# The brain\n\n[The warnings](warnings/README.md), [a](warnings/a.md), \
+             [the API](api/standard.md), [the design](database/design.md), \
+             [the access](database/access.md), [the review](database/review.md), \
+             [the modules](modules/README.md)\n",
+        ),
+        ("manual/src/SUMMARY.md", "# Summary\n"),
     ];
 
     /// Verifies: REQ-CI-25. Technique: state-transition. Oracle: specification.
