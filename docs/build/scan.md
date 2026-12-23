@@ -9,6 +9,11 @@ is [in the command line's page](../cli.md#atomos-scan---bill-of-materials-file);
 the choices, [decision 0075](../decisions/0075-the-vulnerability-scan.md) and,
 for how current a feed is, [decision 0147](../decisions/0147-a-feed-is-current-by-its-content.md).
 
+Once the base is built from upstream releases ([decision
+0300](../decisions/0300-the-exit-from-debian.md)), its components are
+matched by their upstream identity, and the scan is one step of the way
+[from an upstream release to a signed patch version](upstream-sources.md).
+
 ## What is matched
 
 Debian files a vulnerability against a **source package**, and an image

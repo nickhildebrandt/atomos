@@ -325,6 +325,24 @@ program carrying a C library of its own. It follows that:
 checked; the last bundled C, `ring` under `rustls`, went when HTTPS moved to
 OpenSSL ([Q-237](docs/QUESTIONS.md#settled), `atomos-https`).
 
+*(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06 -- atomos leaves
+Debian and builds its base from each project's official release,
+unpatched; ~02:30 -- zlib and bzip2 in Rust.)* The rule stays: every C
+library linked dynamically, one copy of it, nothing bundled. Its source
+changes: **every program in an image links atomos's own build of the
+library, made from its project's official release, for the base line the
+image is**, and atomos's patch versions of that line reach every program
+the one way they reach every component. A `*-sys` crate asks `pkg-config`
+for the base line's library; every program is built against the base's SDK
+(roadmap M24.8); none carries a copy of a library the base line builds.
+**zlib and bzip2 are their Rust ports**, zlib-rs and libbz2-rs, for Rust
+crates and, through their C ABI, for the C programs of the base: one
+implementation at one version each (M24.18). `atomos` on the person's own
+computer links that computer's libraries (Debian 13's for its package,
+[decision 0069](docs/decisions/0069-a-debian-package-for-debian-13.md)).
+Until stages B3 and B4 of roadmap M24 build the libraries, the images link
+Debian's, as written above.
+
 ### What the ban is about, and the one module it does not reach
 
 The rule above is about **atomos's own build process**: the tool must not need a
@@ -654,6 +672,17 @@ through another library than OpenSSL, against the first rule above: chrony,
 on GnuTLS, until roadmap M5.133 replaces it by adopted ntpd-rs (Q-632), and
 the kiosk's Chromium, on its bundled BoringSSL (decision 0066) -- open for
 the owner's ruling.
+
+*(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06 and 02:29 --
+OpenSSL alone, GnuTLS and nettle removed, Chromium the one browser and built
+by atomos from its release, unpatched.)* OpenSSL is atomos's build of its
+3.5 LTS release (roadmap M24.18); curl is built on it, and GnuTLS leaves the
+base with its last user. **One exception is named, and bounded: the
+browser's own TLS, as its project releases it.** Chromium carries BoringSSL
+inside it, and atomos builds Chromium from Google's release without a patch,
+so unbundling it is no option (M24.24); BoringSSL serves the browser alone,
+nothing else links it, and its fixes come with Chromium's releases, which
+the base's intake takes as Chromium's normal updates.
 
 ### Own Rust for control logic, established implementations for cryptographic protocols
 
@@ -6766,6 +6795,18 @@ completely, because a minimal, closed configuration is what §12 is for.
 particular): no unit Debian ships is changed and no shipped file is touched;
 what atomos adds are units, drop-ins and files of its own.
 
+*(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06 -- official
+releases only, no patches; old and insecure features left out.)* The
+paragraph holds for every component atomos builds from another project's
+release, as it held for Debian's packages: **no patch of ours**, and the
+units and files the project installs stay untouched. A feature left out by
+the project's own build switch (`-Dfoo=disabled`, `--without-foo`), each
+with its reason in the recipe, is **not built**: that is no removal from
+what the component installs, and no file is deleted afterwards. This is the
+plan's reading of 02:06; the owner's veto changes this note and §12c's
+alone. Until stage B5 of roadmap M24 the images built from Debian's
+packages keep the rule as written for them.
+
 The reason is maintenance, and it is the same reason §3 gives for linking rather
 than invoking: a project that starts editing the units of the distribution it is
 built on has taken over their maintenance without saying so, and every upgrade
@@ -7023,6 +7064,30 @@ Three consequences, and each of them is checkable:
   names what the machine goes without — and what it keeps: Debian builds
   no Mesa without H.264 and H.265 in its Vulkan drivers.
 
+*(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06, 02:29, 04:13.)*
+Once the base is atomos's own (roadmap M24), **nothing is removed from what
+a component's build installs** (§12a), and the image starts from the base
+line's minimal standard, everything else added. A feature left out by the
+component's own build switch, with its reason in the recipe, is not built
+and is no hidden subtraction (§12a, as amended). The three consequences
+read so:
+- **The kernel is atomos's**, built from kernel.org's longterm release,
+  unpatched -- always the newest longterm series compatible with ZFS, now
+  7.3 -- with a configuration of atomos's own; the blocked modules (§12,
+  Q-064) are not built, the kernel's own build runs `depmod`, and every
+  module is signed in the release by that release's ephemeral module key
+  (the plan's, 0300 point 7;
+  [decision 0054](docs/decisions/0054-zfs-the-one-filesystem.md) as
+  amended; M24.13, M24.14). Q-374 is superseded.
+- **The archive's components give way to a licence per component**:
+  firmware, microcode and the codecs under a patent pool are named by the
+  licence field of their recipe or firmware file, and the one consent
+  guards them as before ([decision
+  0118](docs/decisions/0118-one-consent-for-everything-proprietary.md) as
+  amended).
+- **Mesa is atomos's build** (M24.17): its H.264 and H.265 in the Vulkan
+  drivers are a build option set by that consent.
+
 ### Where software comes from
 
 This is a hard rule, not a preference.
@@ -7048,6 +7113,22 @@ named and argued where it is added, never as a general door.
 good alternative — **as long as it comes from official Debian**. Where it comes
 from decides; whether its source is open does not.
 
+*(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06, 02:37.)*
+**Everything central comes from its project's official release**: the
+source pinned by SHA-256 and believed through the project's signature where
+it signs, built by atomos with no patch of its own; in the plan's reading
+(0300, point 1; the owner's open question Q1), a project's own published
+patches and its maintained release branch pinned by tag or hash count as
+its release. **Finished binaries only where the maker keeps them well and
+they are trustworthy**; which ones is the plan's list (0300, point 2):
+firmware from linux-firmware's tags, microcode from Intel and AMD, fonts
+and icon data, the build hosts' release toolchains, Chromium's own
+toolchain, IANA's data. OpenZFS's module is no
+exception any more: it is built in the release with atomos's kernel and
+shipped finished beside it. Proprietary stays acceptable, from its maker's
+official release and behind the consent. Until stage B5 the images built
+from Debian keep the archive as written above.
+
 ### One atomos, one Debian
 
 **One atomos version builds on exactly one Debian version** (round 15's 3.5,
@@ -7065,6 +7146,17 @@ compatibility layer for yesterday's Debian is a second system nobody tests.
 From half a year before Debian's support for it changes -- its security team
 handing it over to LTS, and LTS ending -- every build says so: a pin with no
 end said would be a trap nobody sees close.
+
+*(Superseded 2026-12-23, effective at stage B5 of roadmap M24, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the
+owner, voice, 02:06.)* **One atomos version builds exactly one base line**:
+the set of components, each at one upstream version, that its recipes pin,
+taken by the line's intake ([decision
+0300](docs/decisions/0300-the-exit-from-debian.md), point 9). A component's
+new series is a prepared change: the whole suite green on it, every
+measurement taken again, no code kept for the series before. From half a
+year before a component's upstream support for its pinned series ends,
+every build says so. Debian stable remains only in the dev environments and
+as the host of the command line's package.
 
 ### The display server is not ours to decide
 
@@ -7270,6 +7362,21 @@ rolled out through the waves (Q-385). A build from a list behind the security
 archive says so loudly. So a pin never becomes a pinned vulnerability: it is
 the record of what was taken, and it is moved by a rule rather than by
 somebody remembering to.
+
+*(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06, 02:29; Q-372,
+Q-381, Q-390 as amended.)* Once the base is atomos's own (stage B5 of
+roadmap M24), **the list pins the base line's patch version** the project
+builds on, and with it the digest of every artefact atomos delivers, beside
+the project's own inputs; it moves whenever a component's project
+publishes a fix: atomos's watch and advisory feed find it daily (M24.9,
+M24.10), the fix becomes a patch version of the base line, built by both
+builders, tested by every tier and **signed autonomously once every test
+and analysis is green**, and every Management Server raises its projects'
+lists to it and rolls it out through the waves. The scoped machine key's
+raise is that patch version and its digests, never the configuration. A
+build from a list behind a published patch version says so loudly. Every
+upstream source is kept by its SHA-256 in the download store, so a
+withdrawn tarball breaks no rebuild.
 
 **A file whose publisher signs nothing is pinned in the same list.** A
 module never fetches one itself: its step names it,

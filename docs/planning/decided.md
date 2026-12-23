@@ -1139,6 +1139,14 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   keyring links libdbus no more. *Amended 2026-12-21* (the coordinator):
   libdbus left atomos with the compositor's logind client, and AFL-2.1 left
   §11's list and `deny.toml`.
+- *Amended 2026-12-23* ([decision 0300](../decisions/0300-the-exit-from-debian.md); the owner, voice, 02:06, 02:29,
+  ~02:30): the rule of dynamic linking stays, against **atomos's own builds
+  of each library from its project's official release**, not Debian's;
+  OpenSSL is atomos's build of 3.5 LTS, the one cryptography library,
+  Chromium's own BoringSSL the one named exception (CONTRIBUTING §4); zlib
+  and bzip2 are their Rust ports, zlib-rs and libbz2-rs, for Rust and C
+  alike; liblzma is atomos's build of xz's release. Until stages B3 and B4
+  of roadmap M24, the images link Debian's.
 - **The crypto rule**: always the widespread standard, never home-made,
   everything as strong as possible.
 
@@ -1618,6 +1626,10 @@ reason:
   ([Q-400](../QUESTIONS.md#settled),
   [decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md)),
   and the one Debian is [decision 0044](../decisions/0044-one-debian-trixie.md)'s.
+  **Superseded 2026-12-23** ([decision 0300](../decisions/0300-the-exit-from-debian.md); the owner, voice, 02:06), effective
+  at stage B5 of roadmap M24: one atomos line, one set of component
+  versions, each from its project's official release, and a warning per
+  component whose upstream support for its pinned series nears its end.
 
 ### Answers
 
@@ -1927,6 +1939,12 @@ machine needs.
 
 **Amended 2026-12-23** (owner, voice, 02:29: no CUPS on the GTK-4-only base; [decision 0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) amended): the client below is no longer "the CUPS client library": a machine prints through its own print service, `atomos-printd`, whose one local socket speaks IPP; the machine's dialogs reach it through a CPDB backend (05-printdialogs, M24.26), and libcups exists only inside a person's dev environment, where the service's socket is bound at libcups's path. Onward the service speaks IPPS alone, to a printer of the device directory by the key confirmed for it (Q-487).
 
+**Changed 2026-12-23** ([decision 0300](../decisions/0300-the-exit-from-debian.md); the owner, voice, 02:29: CUPS removed from
+the base): no CUPS client library on the desktop either. The plan: a print
+dialog reaches atomos's print service through the CPDB interface and GTK's
+`cpdb` backend, without libcups (roadmap M24.26); the service itself is
+Q-366's.
+
 A new module in two parts. **The client**: no print service of its own —
 the CUPS client library and one line naming the server, which by the
 principle of the project it does not even need where the project has
@@ -1944,6 +1962,15 @@ which network is atomos's to decide — as simply as possible, ideally
 derived rather than written.
 
 ### Chromium
+
+**Changed 2026-12-23** ([decision 0300](../decisions/0300-the-exit-from-debian.md); the owner, voice, 02:06, 02:29): Chromium
+is the one browser and the one foreign desktop program an image carries,
+**built by atomos from Google's Stable release**, unpatched, against
+atomos's base (roadmap M24.24): no CUPS, no Kerberos, no X11, GTK 4 rather
+than GTK 3, NTLM turned off by policy as it has no build switch, its own
+BoringSSL as the named exception of CONTRIBUTING §4. "Chromium from Debian"
+and Debian's wrapper configuration below give way to atomos's build and its
+launcher; whose key Safe Browsing uses is the module's question (M12.3).
 
 A new module: Chromium from Debian is the default browser, **with a warning
 where no desktop is installed**. Configured by a few fields **or** by a
@@ -2140,6 +2167,11 @@ policy showing "OK". And the owner is told where the research was wrong.
 - **Speed** of our software and of the built system: safe, fast and stable
   defaults, only with what Debian brings — nothing from obscure sources —
   each change named to the owner.
+  *Amended 2026-12-23* ([decision 0300](../decisions/0300-the-exit-from-debian.md); the owner, voice, 02:06, 04:01): only from
+  each project's official release, unpatched, or a finished binary where it
+  is really well kept; nothing from obscure sources. What atomos builds in
+  is optimised for atomos's use: one common build profile, each departure
+  measured (roadmap M24.55).
 - **Cleanup** every iteration: old code, leftovers, what architecture solves
   better; look for everything that can go or become simpler.
 - **Documentation** kept current throughout. `openpgp/mod.rs`'s head comment
@@ -2207,3 +2239,44 @@ entries leave the machine only from a warning up —
   vault an installer opens ship once per-device certificates exist (M18.7,
   M18.10); until then the warning `unbuilt-telemetry`.
 - **Pod logs and metrics** over the same agent (M7.1, M7.2).
+
+## The exit from Debian -- answered 2026-12-23
+
+The owner's decisions of the night of 2026-12-22/23 (voice, 02:06 to
+06:52) are recorded in [decision 0300](../decisions/0300-the-exit-from-debian.md), with the plan's choices marked as such and the
+owner's open questions listed there. None of it is built yet; roadmap M24
+carries it (M24.1 to M24.29, M24.55, M24.56), and atomos's own commands, the
+owner's of 02:51 to 03:55, in corecommands' record 0299 (M24.30 to M24.54). In short:
+
+- **Debian left completely** (02:06): the base built from each project's
+  official release, unpatched; finished binaries only where really well kept
+  and trustworthy; old and insecure features left out; Rust ports preferred.
+- **Signing without a person** (02:29): every version signed autonomously
+  once both builders agree and every test and analysis is green; the
+  release key is a file the owner looks after, no hardware token, no
+  security module, no purchase (06:52).
+- **Dev environments** (02:29, 04:09): environments of the current Debian
+  stable, from Debian's OCI image, persistent on a data pool; foreign
+  programs run there; no compilers or languages in an image; no software
+  catalogue, Chromium alone; no 32-bit.
+- **The base's removals** (02:29): no GTK 2 or 3, CUPS, libsoup and its
+  kin where possible, GnuTLS, nettle, Kerberos, LDAP, NTLM, FireWire, JACK;
+  OpenSSL alone, curl on it, OpenSSH minimal; zlib and bzip2 in Rust.
+- **Nothing compiled at the person's** (02:37, 02:41, 02:43): the release
+  builds everything, OpenZFS's module shipped finished beside atomos's
+  kernel.
+- **File systems of people's media** (03:53, 03:55, 04:17): ext4, exFAT
+  and Btrfs (foreign disks) by their upstream tools behind atomos's
+  dispatcher, FAT by atomos's own tool, NTFS by the kernel's driver alone
+  with no NTFS tool; Apple's file systems out.
+- **The kernel** (04:13): always the newest longterm series compatible with
+  ZFS, now 7.3; no 32-bit (02:29); AppArmor in it (his ask for the plan);
+  each release's module key ephemeral (the plan's, 0300 point 7).
+- **Built for atomos** (04:01): one common build profile, departures
+  measured; the processor baseline x86-64-v3, globally, for everything
+  atomos builds, older hardware not supported (04:39, decision 0301; it
+  replaces 04:01's "only if measured noticeably better").
+- **The name** (04:09): the system names itself atomos, with atomos's
+  version.
+- **Code the exit makes unneeded goes with it** (04:09), in the block that
+  makes it unneeded.
