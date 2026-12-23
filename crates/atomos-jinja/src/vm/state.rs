@@ -4,7 +4,7 @@
 // License 2.0 (ATTRIBUTION.md); changed for atomos: no blocks, macros,
 // temporaries or loaded templates.
 
-//! A render's state as a filter, a test or a formatter sees it: the names in
+//! A render's state as a filter, a test or an object sees it: the names in
 //! scope, how a value is escaped, and the fuel, with the ways to spend it.
 
 use std::borrow::Cow;
@@ -14,14 +14,15 @@ use std::fmt;
 use crate::compiler::instructions::Instructions;
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
-use crate::escaping::AutoEscape;
+use crate::escaping::{AutoEscape, write_escaped};
 use crate::macros::ok;
 use crate::output::Output;
+use crate::undefined::assert_defined;
 use crate::value::{ArgType, Value};
 use crate::vm::context::Context;
-use crate::vm::fuel::{self, FuelTracker};
+use crate::vm::fuel::FuelTracker;
 
-/// A render as it goes: what a formatter or a filter is handed to ask the
+/// A render as it goes: what a filter or an object is handed to ask the
 /// engine where it is -- the names in scope, the escaping, the fuel.
 pub struct State<'template, 'env> {
     pub(crate) ctx: Context<'env>,
@@ -76,11 +77,20 @@ impl<'template, 'env> State<'template, 'env> {
         self.ctx.load(name)
     }
 
-    /// Formats a value to a string using the formatter on the environment.
+    /// Writes a value `{{ }}` printed: Jinja2's finalization, done as the
+    /// value is written rather than as a value made first -- as it displays,
+    /// and HTML-escaped where an `autoescape` block or the environment asks
+    /// for it.
+    pub(crate) fn print(&self, value: &Value, out: &mut Output) -> Result<(), Error> {
+        ok!(assert_defined(value));
+        write_escaped(out, self.auto_escape(), value)
+    }
+
+    /// A value as `{{ }}` prints it, as a string.
     pub(crate) fn format(&self, value: &Value) -> Result<String, Error> {
         let mut rv = String::new();
         let mut out = Output::new(&mut rv);
-        self.env().format(value, self, &mut out).map(|()| rv)
+        self.print(value, &mut out).map(|()| rv)
     }
 
     /// Spends fuel on `bytes` of text written or made.
@@ -88,27 +98,20 @@ impl<'template, 'env> State<'template, 'env> {
         self.fuel_tracker.consume_text(bytes)
     }
 
-    /// A value's text, as `{{ }}` prints it unescaped -- for a formatter that
-    /// writes it some other way. Text is as it is; anything else is written
-    /// out, paid for in fuel.
+    /// A value's text, as `{{ }}` prints it unescaped -- for an operator or a
+    /// test that reads it. Text is as it is; anything else is written out,
+    /// paid for in fuel.
     ///
     /// # Errors
     ///
     /// Text past 16 MiB, which a list holding one list many times over
     /// reaches long before memory runs out; and running out of fuel.
-    pub fn text_of<'v>(&self, value: &'v Value) -> Result<Cow<'v, str>, Error> {
+    pub(crate) fn text_of<'v>(&self, value: &'v Value) -> Result<Cow<'v, str>, Error> {
         let text = ok!(crate::bounds::text_of(value));
         if let Cow::Owned(ref made) = text {
             ok!(self.spend_text(made.len()));
         }
         Ok(text)
-    }
-
-    /// The fuel this render has spent and has left
-    /// ([`Environment::set_fuel`]).
-    #[must_use]
-    pub fn fuel_levels(&self) -> (u64, u64) {
-        (self.fuel_tracker.consumed(), fuel::remaining())
     }
 }
 

@@ -87,13 +87,6 @@ pub struct Config {
     /// own name, `PRETTY_NAME` in `os-release`, is atomos's (M24.56).
     pub description: Option<Spanned<String>>,
 
-    /// Values this configuration looks up once, before anything is built.
-    ///
-    /// Each may be used anywhere in the file as `{{ name }}`: the file is
-    /// rendered with the resolved values and only then parsed (§14b), so what
-    /// reaches the rest of the schema has nothing left to look up.
-    pub variables: std::collections::BTreeMap<String, Spanned<variables::Variable>>,
-
     /// The host name, where it is not the machine's name: a class's, which
     /// each device fills with digits of its machine ID at boot (Q-273). Never
     /// written: derived as the project is assembled.
@@ -919,7 +912,6 @@ impl Config {
         networks::validate(path, &self.networks, &self.bonds, &tunnels)?;
         hardware::validate(path, &self.hardware)?;
         vm::validate(path, &self.pools)?;
-        variables::validate(path, &self.variables)?;
         if let Some(dns) = &self.dns {
             dns::validate(path, dns)?;
         }

@@ -27,7 +27,8 @@ use serde_json::Value as Json;
 
 /// The values an operation writes, the selector byte picking one: plain
 /// words, lines and separators, and every kind of scalar the reader may
-/// take for another type than text, and what the template engine reads.
+/// take for another type than text, and Jinja's forms and a `${`, each text
+/// to the configuration (decision 0282, T2).
 const WRITTEN: [&str; 24] = [
     "v",
     "two\nlines\n",
@@ -69,10 +70,11 @@ fn reading(text: &str) -> Option<Json> {
     atomos_yaml::read(text).ok()
 }
 
-/// `value` as the reader reads it, written.
+/// `value` as the reader reads it, written: a text with each `${` written
+/// `$${`, which substitution reads as these characters (decision 0282, T2).
 fn json_of(value: &Value) -> Option<Json> {
     Some(match value {
-        Value::Scalar(Scalar::Text(text)) => Json::String(text.clone()),
+        Value::Scalar(Scalar::Text(text)) => Json::String(text.replace("${", "$${")),
         Value::Scalar(Scalar::Plain(text)) => reading(&format!("{text}\n"))?,
         Value::Mapping(entries) => Json::Object(
             entries
