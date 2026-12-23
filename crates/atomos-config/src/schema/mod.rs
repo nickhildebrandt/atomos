@@ -519,7 +519,7 @@ impl Config {
     }
 
     /// The pool this machine keeps its runtime vault on (Q-128): the one
-    /// that holds its state ([`Config::state_pool`]), where it has a vault
+    /// that holds its state ([`Config::state_holder`]), where it has a vault
     /// -- the keyring that opens it at boot is what keeps it. None for a
     /// stateless machine, and for one with no vault.
     #[must_use]

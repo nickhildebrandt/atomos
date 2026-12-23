@@ -103,18 +103,21 @@ pub fn derive(config: &Config) -> Vec<Warning> {
 
 /// What the machine's services keep, on a machine with no pool to keep it
 /// on (decision 0094): in memory, by design, and lost at every start -- a
-/// lease another client is handed, a threat feed's zone no longer refused;
-/// every place of the model is one whose loss leaves somebody unprotected.
+/// lease another client is handed, a threat feed's zone no longer refused.
+/// Warned of where a place a pool is declared for is among them
+/// ([`Config::keeps_holding_state`]), naming every place lost -- the
+/// timers' records too, whose loss alone costs upkeep and is said as a
+/// decision.
 fn state_in_memory(config: &Config) -> Option<Warning> {
     if !config.pools.is_empty() {
         return None;
     }
-    let lost: Vec<String> = config
-        .state_places()
-        .into_iter()
+    let places = config.state_places();
+    let lost: Vec<String> = places
+        .iter()
         .map(|place| format!("{} ({})", place.holds, place.lost))
         .collect();
-    (!lost.is_empty()).then(|| {
+    config.keeps_holding_state().then(|| {
         Warning::new(
             &warnings::STATE_IN_MEMORY,
             format!(
@@ -654,6 +657,8 @@ mod tests {
             "Kea's leases (every lease Kea handed out",
             "; the threat feeds' zones and lists and what the fetcher knows of each (every \
              threat feed's zone and list",
+            "; the timers' records (when each timer last fired, so that a run missed while \
+             the machine was off or restarting is not made up",
         ] {
             assert!(lost[0].contains(told), "{told}: {}", lost[0]);
         }
@@ -662,13 +667,11 @@ mod tests {
              path: /srv\n"
         );
         assert_eq!(said(&pooled), Vec::<String>::new());
+        // A machine whose only place is the timers' records: its upkeep
+        // behind, said as a decision, and no build held for it.
         let alone = crate::recommended::on("domain: home.arpa\n", "target: vm\n").expect("parses");
-        assert_eq!(alone.state_places(), Vec::<&crate::state::Place>::new());
-        assert!(
-            super::derive(&alone)
-                .iter()
-                .all(|warning| warning.id() != "state-in-memory")
-        );
+        assert_eq!(alone.state_places(), [&crate::state::TIMERS]);
+        assert_eq!(super::state_in_memory(&alone), None);
     }
 
     #[test]

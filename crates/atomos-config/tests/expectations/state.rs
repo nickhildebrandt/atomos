@@ -127,7 +127,8 @@ fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
         ids,
         [
             "state:in_memory/var/lib/kea",
-            "state:in_memory/var/lib/atomos-feeds"
+            "state:in_memory/var/lib/atomos-feeds",
+            "state:in_memory/var/lib/systemd/timers"
         ]
     );
     let memory = claim(&asked, "state:in_memory/var/lib/kea");
@@ -146,15 +147,41 @@ fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
 }
 
 #[test]
-fn a_machine_that_keeps_nothing_claims_nothing_of_the_state_model() {
-    // A machine on the network, serving nothing: no place, no dataset.
+fn a_machine_that_serves_nothing_keeps_the_timers_records_alone() {
+    // A machine on the network, serving nothing: of the state model only
+    // the timers' records (roadmap M24.61), which every machine keeps --
+    // its dataset root's, and outliving a reboot as root reads and writes
+    // it, the account systemd keeps them as; nothing of the place's own
+    // held besides the witness, as a record is touched again at every run.
     let asked = claims_on(
         "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n",
         &format!("networks:\n  - network: wan\n{POOL}"),
     );
+    let ids: Vec<&str> = asked
+        .iter()
+        .filter(|claim| claim.id.starts_with("state:"))
+        .map(|claim| claim.id.as_str())
+        .collect();
+    assert_eq!(ids, ["state:outlived/var/lib/systemd/timers"]);
+    claim(&asked, "storage:owned/var/lib/systemd/timers");
+    let outlived = claim(&asked, "state:outlived/var/lib/systemd/timers");
+    let Check::CommandSucceeds { argv } = inside(&outlived.check) else {
+        panic!("{:?}", outlived.check);
+    };
     assert!(
-        !asked.iter().any(|claim| claim.id.starts_with("state:")),
-        "{:?}",
-        asked.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+        argv[2].contains("setpriv --reuid=root --regid=root --clear-groups sh -c ")
+            && argv[2].contains("'/var/lib/systemd/timers/.atomos-outlived'"),
+        "{argv:?}"
     );
+    // Without a pool, in memory, as the build says.
+    let alone = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n",
+        "networks:\n  - network: wan\n",
+    );
+    let ids: Vec<&str> = alone
+        .iter()
+        .filter(|claim| claim.id.starts_with("state:"))
+        .map(|claim| claim.id.as_str())
+        .collect();
+    assert_eq!(ids, ["state:in_memory/var/lib/systemd/timers"]);
 }

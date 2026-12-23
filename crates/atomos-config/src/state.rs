@@ -23,19 +23,23 @@
 //!   of the machine.
 //! - **In memory, by design**, on a machine without a pool: the same
 //!   places in the writable layer, lost at every start. Every build says so
-//!   as a decision ([`crate::decisions`]) and warns -- `state-in-memory`, of
-//!   the catalogue's security category, which holds the build until it is
-//!   acknowledged (decision 0154), as every place is one whose loss leaves
-//!   somebody unprotected.
+//!   as a decision ([`crate::decisions`]); where a place whose loss a pool
+//!   is declared for is among them ([`Config::keeps_holding_state`]), it
+//!   warns --
+//!   `state-in-memory`, of the catalogue's security category, which holds
+//!   the build until it is acknowledged (decision 0154) and names every
+//!   place lost. The timers' records ([`TIMERS`]) cost the machine's upkeep
+//!   alone ([`Loss::Upkeep`]): a run missed while it was off is not made up.
 //! - **Anchored**, for what must not be lost even without a pool: the last
 //!   version proven and marked good, which the TPM keeps beside the minimum
 //!   version (decision 0078) -- no place of this model.
 //!
 //! A place is kept where losing it leaves somebody unprotected -- a lease
-//! another client is handed, a zone of threats no longer refused -- or
-//! where it shares the fate of what is kept beside it -- the journal
-//! shipper's cursor, which a journal kept on the pool outlives -- and
-//! nowhere else: what a service makes again at its next start is
+//! another client is handed, a zone of threats no longer refused -- where
+//! it shares the fate of what is kept beside it -- the journal shipper's
+//! cursor, which a journal kept on the pool outlives -- or where systemd
+//! keeps what makes a missed run of a timer up -- a pool's scrub, a backup
+//! -- and nowhere else: what a service makes again at its next start is
 //! [`REBUILT`]. chrony's state is that: systemd requires the mount a
 //! `StateDirectory=` is on, so a kept place would keep the clock from
 //! starting where the pool did not import -- and the floor's check, TLS and
@@ -51,7 +55,6 @@
 //! [`atomos-init`]: ../../../docs/boot/atomos-init.md
 
 use crate::schema::Config;
-use crate::schema::storage::Pool;
 
 /// Whose a place is: the service that keeps it, by which [`Config::keeps`]
 /// says whether a machine runs it.
@@ -68,10 +71,36 @@ pub enum Keeper {
     /// start together, which loses nothing the journal does not -- and no
     /// place is kept.
     Shipper,
+    /// systemd itself, which keeps when each persistent calendar timer last
+    /// fired (systemd.timer(5), `Persistent=`), on every machine: every
+    /// image runs one -- the memory controllers' daily check -- and one with
+    /// a pool runs its scrub, trim and checks, and its backups (roadmap
+    /// M24.61).
+    Timers,
+}
+
+/// What losing a place at a start costs: whether it is what a pool is
+/// declared for, and so holds the build where it is in memory (decision
+/// 0094, "In memory, by design").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Loss {
+    /// What a pool is declared for: its loss leaves somebody unprotected --
+    /// a lease handed to another client, a listed domain answered -- or,
+    /// for the journal shipper's cursor, ships the whole journal the pool
+    /// keeps again, so that the receiver holds every entry many times over
+    /// (the cursor is kept only where that journal is, and so is never in
+    /// memory). In memory, the warning `state-in-memory` holds the build
+    /// until a pool keeps the place or the configuration acknowledges it.
+    Holding,
+    /// The machine's own upkeep falls behind -- a run of a timer missed
+    /// while the machine was off is not made up: said with the build's
+    /// decisions, and named in `state-in-memory` where a place of
+    /// [`Loss::Holding`] holds the build, never holding it alone.
+    Upkeep,
 }
 
 /// A place a service keeps state in that outlives a start where the machine
-/// has a pool: one whose loss leaves somebody unprotected.
+/// has a pool: one whose loss costs what [`Place::loss`] says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Place {
     /// Whose it is.
@@ -84,8 +113,10 @@ pub struct Place {
     pub dataset: &'static str,
     /// The unit that keeps state there, which names it in
     /// `StateDirectory=` -- or, ending in `@`, what the name of each of the
-    /// units that do begins with: one for each network Kea serves.
-    pub unit: &'static str,
+    /// units that do begins with: one for each network Kea serves. None for
+    /// the service manager's own, which systemd writes itself and no unit
+    /// names.
+    pub unit: Option<&'static str>,
     /// Who it belongs to, as the unit's `User=` gives it.
     pub user: &'static str,
     /// Its group, as the unit's `Group=` -- or the user's own -- gives it.
@@ -103,9 +134,11 @@ pub struct Place {
     pub content: Option<&'static str>,
     /// What is kept there, in a few words.
     pub holds: &'static str,
-    /// What is lost with it at a start, where it is in memory, and whom
-    /// that leaves unprotected.
+    /// What is lost with it at a start, where it is in memory, and what
+    /// that costs.
     pub lost: &'static str,
+    /// What losing it costs: whether the build is held for it.
+    pub loss: Loss,
 }
 
 impl Place {
@@ -121,11 +154,13 @@ impl Place {
     /// instances'.
     #[must_use]
     pub fn kept_by(&self, file: &str) -> bool {
-        file == self.unit
-            || (self.unit.ends_with('@')
-                && file.starts_with(self.unit)
-                && file.len() > self.unit.len() + ".service".len()
-                && file.ends_with(".service"))
+        self.unit.is_some_and(|unit| {
+            file == unit
+                || (unit.ends_with('@')
+                    && file.starts_with(unit)
+                    && file.len() > unit.len() + ".service".len()
+                    && file.ends_with(".service"))
+        })
     }
 }
 
@@ -139,7 +174,7 @@ pub const LEASES: Place = Place {
     keeper: Keeper::Leases,
     path: "/var/lib/kea",
     dataset: "atomos-kea",
-    unit: "atomos-kea@",
+    unit: Some("atomos-kea@"),
     user: "_kea",
     group: "_kea",
     // Each network's Kea says `StateDirectoryMode=0750` (decision 0086).
@@ -158,6 +193,7 @@ pub const LEASES: Place = Place {
     holds: "Kea's leases",
     lost: "every lease Kea handed out, so that it may hand an address a client still holds to \
            another (RFC 2131 4.2 asks a server to keep its leases in non-volatile storage)",
+    loss: Loss::Holding,
 };
 
 /// The threat feeds' zones and lists and what the fetcher knows of each
@@ -169,7 +205,7 @@ pub const FEEDS: Place = Place {
     keeper: Keeper::Feeds,
     path: "/var/lib/atomos-feeds",
     dataset: "atomos-feeds",
-    unit: "atomos-feeds.service",
+    unit: Some("atomos-feeds.service"),
     user: crate::threats::ACCOUNT,
     group: crate::threats::ACCOUNT,
     mode: 0o755,
@@ -187,6 +223,7 @@ pub const FEEDS: Place = Place {
     lost: "every threat feed's zone and list, so that the resolver refuses nothing a feed lists, \
            and the firewall drops nothing a list names, from the start until a fetch succeeds \
            -- and nothing while a feed's server is unreachable or limits its rate",
+    loss: Loss::Holding,
 };
 
 /// The journal shipper's cursor (roadmap M7.5): how far each of journald's
@@ -198,7 +235,7 @@ pub const CURSOR: Place = Place {
     keeper: Keeper::Shipper,
     path: "/var/lib/atomos-node",
     dataset: crate::schema::telemetry::STATE,
-    unit: crate::schema::telemetry::UNIT,
+    unit: Some(crate::schema::telemetry::UNIT),
     // An account of its own, named as its directory is, as the fetcher's
     // is: what it keeps outlives each run, and a user of the moment would
     // leave it to whoever is given its uid next (§12b).
@@ -217,10 +254,45 @@ pub const CURSOR: Place = Place {
     lost: "how far each of the journal's files was shipped, which the journal it shares its fate \
            with outlives: every start ships the whole journal the pool keeps again, so that the \
            receiver holds every entry many times over",
+    loss: Loss::Holding,
+};
+
+/// systemd's records of when each persistent calendar timer last fired
+/// (roadmap M24.61): a file `stamp-<timer>` each, whose time is the
+/// moment, which systemd reads as it starts the timer, and touches as it
+/// fires it. A timer that finds its moment passed since then fires once,
+/// soon after the machine starts -- never once for each moment missed --
+/// under its own random delay (systemd.timer(5), `Persistent=`); one that
+/// finds no record waits for its next moment. systemd orders and requires
+/// every persistent timer after the mounts that hold
+/// `/var/lib/systemd/timers` (its `RequiresMountsFor=`), so no timer reads
+/// the directory before its dataset is there -- and none starts where the
+/// pool did not import, as no service whose place is on it does (decision
+/// 0094).
+pub const TIMERS: Place = Place {
+    keeper: Keeper::Timers,
+    path: "/var/lib/systemd/timers",
+    dataset: "atomos-timers",
+    unit: None,
+    // systemd's own, as it makes the directory: PID 1 writes it as root.
+    user: "root",
+    group: "root",
+    mode: 0o755,
+    // An empty file for each timer, its time the record: a few KiB of
+    // metadata -- the least room a place keeps.
+    reservation: 16 << 20,
+    // A record is touched again at every run, and made again by a timer
+    // that finds none: the place's own outliving is what the claim asks.
+    content: None,
+    holds: "the timers' records",
+    lost: "when each timer last fired, so that a run missed while the machine was off or \
+           restarting is not made up -- a machine off at a timer's moment, or started again more \
+           often than its period, never runs it",
+    loss: Loss::Upkeep,
 };
 
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 3] = [LEASES, FEEDS, CURSOR];
+pub const PLACES: [Place; 4] = [LEASES, FEEDS, CURSOR, TIMERS];
 
 /// A state directory that is not a place of the model, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -396,6 +468,17 @@ pub fn class(directory: &str) -> Option<Class> {
 }
 
 impl Config {
+    /// Whether a place this machine keeps is one a pool is declared for
+    /// ([`Loss::Holding`]): what raises `state-in-memory` on a machine
+    /// without a pool, and what makes the state pool one that is mounted on
+    /// a machine with one. The timers' records alone are neither.
+    #[must_use]
+    pub fn keeps_holding_state(&self) -> bool {
+        self.state_places()
+            .iter()
+            .any(|place| place.loss == Loss::Holding)
+    }
+
     /// Whether this machine runs the service `keeper` names, and so keeps
     /// its place.
     #[must_use]
@@ -406,6 +489,9 @@ impl Config {
             // The cursor where the journal is kept: in memory, the two are
             // lost together.
             Keeper::Shipper => self.ships_its_journal() && self.journal_pool().is_some(),
+            // Every image runs a persistent calendar timer of atomos's own:
+            // the memory controllers' daily check (the health module).
+            Keeper::Timers => true,
         }
     }
 
@@ -417,23 +503,13 @@ impl Config {
             .filter(|place| self.keeps(place.keeper))
             .collect()
     }
-
-    /// The pool the places are kept on: the one that holds the machine's
-    /// state ([`Config::state_holder`]), where the machine keeps any. None
-    /// where it keeps none -- and so no dataset for them -- or has no pool,
-    /// and they are in memory.
-    #[must_use]
-    pub fn state_pool(&self) -> Option<&Pool> {
-        self.state_holder()
-            .filter(|_| !self.state_places().is_empty())
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, OWN_DATASETS, PLACES, REBUILT, Unkept,
-        class,
+        CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, OWN_DATASETS, PLACES, REBUILT,
+        TIMERS, Unkept, class,
     };
 
     #[test]
@@ -469,7 +545,7 @@ mod tests {
         assert!(!LEASES.kept_by("atomos-kea@.service"));
         assert!(!LEASES.kept_by("atomos-kea@lan.timer"));
         assert!(!LEASES.kept_by("kea-dhcp4-server.service"));
-        assert!(FEEDS.kept_by(FEEDS.unit));
+        assert!(FEEDS.kept_by("atomos-feeds.service"));
         assert!(!FEEDS.kept_by("atomos-feeds@lan.service"));
         assert!(
             FEEDS
@@ -485,6 +561,65 @@ mod tests {
             (CURSOR.user, CURSOR.group),
             (CURSOR.dataset, CURSOR.dataset)
         );
+        // systemd's own records, where systemd.timer(5) says it keeps them,
+        // as PID 1 makes the directory: kept by no unit, which names none.
+        assert_eq!(TIMERS.directory(), "systemd/timers");
+        assert_eq!(
+            (TIMERS.user, TIMERS.group, TIMERS.mode),
+            ("root", "root", 0o755)
+        );
+        for file in ["", "systemd-timers.service", "atomos-scrub-data.service"] {
+            assert!(!TIMERS.kept_by(file), "{file}");
+        }
+    }
+
+    #[test]
+    fn only_the_timers_records_cost_upkeep_alone_and_every_machine_keeps_them() {
+        // A run missed is upkeep behind; every other place is what a pool
+        // is declared for (decision 0094).
+        for place in PLACES {
+            assert_eq!(
+                place.loss == Loss::Upkeep,
+                place == TIMERS,
+                "{}",
+                place.path
+            );
+        }
+        // Every machine runs the memory controllers' daily check, with a
+        // pool or without.
+        for source in [
+            "target: vm\n",
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+             capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n",
+        ] {
+            let config =
+                crate::recommended::on("domain: home.arpa\n", source).expect("the case reads");
+            assert!(config.keeps(super::Keeper::Timers), "{source}");
+            assert!(config.state_places().contains(&&TIMERS), "{source}");
+        }
+    }
+
+    #[test]
+    fn a_machine_keeps_state_a_pool_is_for_by_its_places_alone() {
+        // The one rule the warning and the pools' coherence ask (decision
+        // 0094): the timers' records alone are not what a pool is for; the
+        // journal shipper's cursor beside them is.
+        let config = |blocks: &str, source: &str| {
+            crate::recommended::on(blocks, source).expect("the case reads")
+        };
+        let pools = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                     capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
+        let alone = config("domain: home.arpa\n", &format!("target: vm\n{pools}"));
+        assert_eq!(alone.state_places(), [&TIMERS]);
+        assert!(!alone.keeps_holding_state());
+        // A vault opened at boot, as a shipping machine has.
+        let shipping = config(
+            "domain: office.example.com\ntelemetry:\n  to: \
+             https://telemetry.office.example.com:4318\n",
+            &format!("target: vm\nvault:\n  unlock: passphrase\n{pools}"),
+        );
+        assert_eq!(shipping.state_places(), [&CURSOR, &TIMERS]);
+        assert!(shipping.keeps_holding_state());
     }
 
     #[test]
@@ -503,22 +638,22 @@ mod tests {
         };
         let kept = config(blocks, &pooled);
         assert!(kept.ships_its_journal());
-        assert_eq!(kept.state_places(), [&CURSOR]);
+        assert_eq!(kept.state_places(), [&CURSOR, &TIMERS]);
         assert_eq!(
-            kept.state_pool().map(|pool| pool.name.value.as_str()),
+            kept.state_holder().map(|pool| pool.name.value.as_str()),
             Some("data")
         );
         // In memory, the cursor is lost with the journal it was of: no
-        // place, and nothing said lost that the journal is not.
+        // place of its, and nothing said lost that the journal is not.
         let in_memory = config(blocks, shipping);
         assert!(in_memory.ships_its_journal());
-        assert_eq!(in_memory.state_places(), Vec::<&super::Place>::new());
+        assert_eq!(in_memory.state_places(), [&TIMERS]);
         // Nor where nothing is shipped: a machine of a project that names
         // no receiver, whose vault would open for nothing.
         let unshipped = pooled.replace("vault:\n  unlock: passphrase\n", "");
         assert_eq!(
             config("domain: office.example.com\n", &unshipped).state_places(),
-            Vec::<&super::Place>::new()
+            [&TIMERS]
         );
     }
 
@@ -544,6 +679,7 @@ mod tests {
         assert_eq!(class("kea"), Some(Class::Kept(&PLACES[0])));
         assert_eq!(class("atomos-feeds:feeds"), Some(Class::Kept(&PLACES[1])));
         assert_eq!(class("atomos-node"), Some(Class::Kept(&PLACES[2])));
+        assert_eq!(class("systemd/timers"), Some(Class::Kept(&TIMERS)));
         assert_eq!(
             class("atomos-lease-names"),
             Some(Class::Rebuilt(&REBUILT[0]))

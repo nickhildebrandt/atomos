@@ -47,7 +47,7 @@ pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
 /// The pooled machine built in `at` for a test, signed with the same key
 /// as the signed image's test signs its own: the passphrase of its own
 /// vault, which its hypervisor is handed.
-fn pooled_built(at: &Path) -> String {
+pub(crate) fn pooled_built(at: &Path) -> String {
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
@@ -64,16 +64,31 @@ fn pooled_built(at: &Path) -> String {
 /// Boot from its disk, its own passphrase `own` handed to it, with what
 /// QEMU keeps of this start in `workspace`: the machine, and the port its
 /// SSH is reached at.
-fn pooled_started(at: &Path, workspace: &Path, own: &str) -> (Machine, u16) {
+pub(crate) fn pooled_started(at: &Path, workspace: &Path, own: &str) -> (Machine, u16) {
+    pooled_started_as(at, workspace, own, (None, &[]))
+}
+
+/// [`pooled_started`], its real-time clock starting at `clock` where one is
+/// given -- the host's moment otherwise -- and `handed` handed to it beside
+/// its passphrase.
+pub(crate) fn pooled_started_as(
+    at: &Path,
+    workspace: &Path,
+    own: &str,
+    (clock, handed): (Option<&machine::Moment>, &[machine::Credential]),
+) -> (Machine, u16) {
     with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             workspace,
             &machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(2048),
+                clock: clock.cloned(),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
-                credentials: vec![credential("atomos.vault", own)],
+                credentials: std::iter::once(credential("atomos.vault", own))
+                    .chain(handed.iter().cloned())
+                    .collect(),
                 ports: vec![asked(workspace)],
                 ..described(workspace)
             },

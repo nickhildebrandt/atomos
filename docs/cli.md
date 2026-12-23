@@ -454,7 +454,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  150                                                                                │
+│ Expectations  151                                                                                │
 │ Build steps   18                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -469,6 +469,12 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │                                              nothing written while it runs outlives a boot, no   │
 │                                              installer is needed, and the checks an installer    │
 │                                              makes of the hardware do not run                    │
+│ state        in memory, lost at every boot:  because no pool is declared to keep it on, so the   │
+│              the timers' records             machine loses when each timer last fired, so that a │
+│                                              run missed while the machine was off or restarting  │
+│                                              is not made up -- a machine off at a timer's        │
+│                                              moment, or started again more often than its        │
+│                                              period, never runs it                               │
 │ journal      in memory, at most 64 MiB, 90   because no pool is declared, so it is lost at every │
 │              days                            boot; `journal.keep` says 90 days, line 15          │
 │ proprietary  both vendors' processor         because the project's `proprietary: true`, line 11  │
@@ -500,7 +506,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  329                                                                                │
+│ Expectations  331                                                                                │
 │ Build steps   36                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -546,8 +552,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ state         kept on the pool system: Kea's  because the machine has a pool, so each place its  │
 │               leases, the threat feeds'       services keep state in is a dataset of its own on  │
 │               zones and lists and what the    it, which outlives a boot: system/atomos-kea at    │
-│               fetcher knows of each           /var/lib/kea, system/atomos-feeds at               │
-│                                               /var/lib/atomos-feeds                              │
+│               fetcher knows of each, the      /var/lib/kea, system/atomos-feeds at               │
+│               timers' records                 /var/lib/atomos-feeds, system/atomos-timers at     │
+│                                               /var/lib/systemd/timers                            │
 │ filesystem    ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build   │
 │               image's kernel                  compiles the OpenZFS release this atomos pins,     │
 │                                               once per kernel, and signs its module with the     │

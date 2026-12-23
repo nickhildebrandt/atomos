@@ -100,15 +100,25 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
         .expect("should parse")
         .early_datasets()
     };
+    // The timers' records too, which every machine keeps (roadmap M24.61):
+    // systemd reads them as the timers start, before the vault is open.
     assert_eq!(
         early("passphrase", true),
-        ["data/atomos-journal", "data/atomos-keyring"]
+        [
+            "data/atomos-journal",
+            "data/atomos-timers",
+            "data/atomos-keyring"
+        ]
     );
     // A vault the TPM opens keeps its runtime vault there as well
     // (decision 0258).
     assert_eq!(
         early("tpm", true),
-        ["data/atomos-journal", "data/atomos-keyring"]
+        [
+            "data/atomos-journal",
+            "data/atomos-timers",
+            "data/atomos-keyring"
+        ]
     );
     // A plain first pool has no early key.
     assert_eq!(early("passphrase", false), Vec::<String>::new());
@@ -132,6 +142,7 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
         [
             "data/atomos-journal",
             "data/atomos-journal-sealing",
+            "data/atomos-timers",
             "data/atomos-keyring"
         ]
     );
@@ -141,11 +152,19 @@ fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s() {
 fn the_state_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
     // Q-287: the journal's sized by the machine from the pool (decision
     // 0100: no field); the runtime vault's 64 MiB where the machine keeps
-    // one.
+    // one; and the timers' records' 16 MiB, which every machine keeps
+    // (decision 0094, roadmap M24.61).
     let reserved = |source: &str| alone(source).expect("should parse").reserved();
     let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
                 datasets:\n      - name: srv\n        path: /srv\n";
-    assert_eq!(reserved(pool), [("data/atomos-journal".to_owned(), None)]);
+    let timers = (
+        "data/atomos-timers".to_owned(),
+        Some(atomos_config::state::TIMERS.reservation),
+    );
+    assert_eq!(
+        reserved(pool),
+        [("data/atomos-journal".to_owned(), None), timers.clone()]
+    );
     assert_eq!(
         reserved(&format!(
             "vault:\n  unlock: passphrase\n{}",
@@ -160,6 +179,7 @@ fn the_state_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
                 "data/atomos-keyring".to_owned(),
                 Some(atomos_config::schema::storage::KEYRING_RESERVATION)
             ),
+            timers,
         ]
     );
     assert_eq!(reserved(""), Vec::new());
@@ -186,12 +206,14 @@ fn each_kept_place_is_an_early_dataset_of_its_own_with_room_of_its_own() {
         [
             "data/atomos-journal",
             "data/atomos-kea",
+            "data/atomos-timers",
             "data/atomos-keyring"
         ]
     );
-    assert_eq!(
-        leased.reserved().last(),
-        Some(&("data/atomos-kea".to_owned(), Some(kea.reservation)))
+    assert!(
+        leased
+            .reserved()
+            .contains(&("data/atomos-kea".to_owned(), Some(kea.reservation)))
     );
     let kept = leased
         .datasets()
@@ -207,6 +229,24 @@ fn each_kept_place_is_an_early_dataset_of_its_own_with_room_of_its_own() {
     assert_eq!(
         kept.because,
         "Kea's leases, in a dataset of its own on the pool data (decision 0094)"
+    );
+    // systemd's timers' records beside it (roadmap M24.61), where
+    // systemd.timer(5) says it keeps them, root's as PID 1 makes them.
+    let timers = atomos_config::state::TIMERS;
+    let records = leased
+        .datasets()
+        .into_iter()
+        .find(|dataset| dataset.name == timers.dataset)
+        .expect("the timers' records' dataset");
+    assert_eq!(records.path, "/var/lib/systemd/timers");
+    assert!(records.noexec);
+    assert_eq!(
+        (records.owner.user, records.owner.group, records.owner.mode),
+        ("root", "root", 0o755)
+    );
+    assert_eq!(
+        records.because,
+        "the timers' records, in a dataset of its own on the pool data (decision 0094)"
     );
 }
 

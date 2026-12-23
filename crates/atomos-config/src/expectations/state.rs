@@ -30,8 +30,8 @@
 //!   mended by the witness given back.
 //! - `state:in_memory<path>`, on a machine without a pool: nothing is
 //!   mounted at the place, which is in the writable layer in memory over
-//!   the root, as the build says and warns. Broken by a filesystem laid over
-//!   the place.
+//!   the root, as the build says -- and warns where the place is one a pool
+//!   is declared for. Broken by a filesystem laid over the place.
 //!
 //! The record of the last version proven, the anchored class, is the
 //! TPM's, and claimed with the minimum beside it (`updates:floor`).
@@ -53,7 +53,7 @@ const BROKEN: &str = "broken";
 /// The claims of every place this machine's services keep state in.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let places = config.state_places();
-    let Some(pool) = config.state_pool() else {
+    let Some(pool) = config.state_holder() else {
         return places
             .into_iter()
             .map(|place| Expectation {

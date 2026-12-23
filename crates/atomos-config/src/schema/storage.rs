@@ -621,7 +621,7 @@ impl super::Config {
                 ),
             });
         }
-        if let Some(pool) = self.state_pool() {
+        if let Some(pool) = self.state_holder() {
             for place in self.state_places() {
                 out.push(MountedDataset {
                     pool,
@@ -756,13 +756,12 @@ impl super::Config {
                 Some(SEALING_RESERVATION),
             ));
         }
-        if self.state_pool().is_some() {
-            out.extend(
-                self.state_places()
-                    .into_iter()
-                    .map(|place| (dataset(name, place.dataset), Some(place.reservation))),
-            );
-        }
+        // The pool holds the state, so every place the services keep it in.
+        out.extend(
+            self.state_places()
+                .into_iter()
+                .map(|place| (dataset(name, place.dataset), Some(place.reservation))),
+        );
         out
     }
 
@@ -822,13 +821,11 @@ impl super::Config {
         if self.seals_its_journal() {
             out.push(dataset(name, super::journal::SEALING_DATASET));
         }
-        if self.state_pool().is_some() {
-            out.extend(
-                self.state_places()
-                    .into_iter()
-                    .map(|place| dataset(name, place.dataset)),
-            );
-        }
+        out.extend(
+            self.state_places()
+                .into_iter()
+                .map(|place| dataset(name, place.dataset)),
+        );
         out.push(dataset(name, super::vault::RUNTIME_DATASET));
         out
     }
@@ -867,6 +864,7 @@ const SYSTEM_PATHS: &[&str] = &[
     "/var/lib/atomos-node",
     "/var/lib/dpkg",
     "/var/lib/kea",
+    "/var/lib/systemd/timers",
     "/var/log/journal",
 ];
 
@@ -1145,10 +1143,11 @@ mod tests {
             assert_eq!(kept.least_member("data"), least, "{layout:?}");
             assert!(reservable(least, devices) >= kept.reserved_on(least));
         }
-        // The size `zpool` says is every device's: the tenth with it.
+        // The size `zpool` says is every device's: the tenth with it, and
+        // the timers' records' room (decision 0094, roadmap M24.61).
         assert_eq!(
             pooled((2, false), false).reserved_on(512 * MIB),
-            992 * MIB / 10
+            992 * MIB / 10 + 16 * MIB
         );
     }
 
@@ -1160,12 +1159,19 @@ mod tests {
             crate::schema::vm::MINIMUM_POOL
         );
         // A journal sized by the pool -- a tenth, at most 4 GiB -- fits in
-        // the least partition a pool is, and with it the runtime vault's.
+        // the least partition a pool is, and with it the runtime vault's and
+        // the timers' records' 16 MiB.
         let tenth = config(true);
         assert_eq!(tenth.least_member("data"), crate::schema::vm::MINIMUM_POOL);
-        assert_eq!(tenth.reserved_on(512 * MIB), 496 * MIB / 10 + 64 * MIB);
-        assert_eq!(tenth.reserved_on(1 << 50), 4 * GIB + 64 * MIB);
-        assert_eq!(config(false).reserved_on(512 * MIB), 496 * MIB / 10);
+        assert_eq!(
+            tenth.reserved_on(512 * MIB),
+            496 * MIB / 10 + 64 * MIB + 16 * MIB
+        );
+        assert_eq!(tenth.reserved_on(1 << 50), 4 * GIB + 64 * MIB + 16 * MIB);
+        assert_eq!(
+            config(false).reserved_on(512 * MIB),
+            496 * MIB / 10 + 16 * MIB
+        );
         // Without a pool, nothing is reserved and any pool is the least.
         let none = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("reads");
         assert_eq!(none.reserved_on(GIB), 0);

@@ -843,9 +843,15 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
 /// A pool with no datasets is formatted, assigned a disk, and never mounted
 /// -- but one that holds the backups, whose datasets are the ones its hub
 /// receives (Q-454), and the one that keeps the state the machine's
-/// services keep, a dataset of its own for each place (decision 0094).
+/// services keep, a dataset of its own for each place (decision 0094) --
+/// where one of them is what a pool is declared for
+/// ([`Config::keeps_holding_state`]). The timers' records, which every
+/// machine with a pool keeps there, are not: a pool that would keep nothing
+/// else is still never mounted.
 fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error> {
-    let keeping = config.state_pool();
+    let keeping = config
+        .state_holder()
+        .filter(|_| config.keeps_holding_state());
     for pool in &config.pools {
         if !pool.datasets.is_empty()
             || pool.holds.is_some()
