@@ -70,6 +70,9 @@ atomos-config = { workspace = true }
 # indexes they name read, a package's files read, and its static busybox
 # taken out -- for the parts the acceptance tests boot.
 atomos-engine = { workspace = true }
+# The baseline's level: the oldest processor of it, a model QEMU is asked
+# to make, held to the level's instruction sets (decision 0301).
+atomos-hardware = { workspace = true }
 # Another system's ESP read back after `atomos install --beside`, by the
 # FAT32 code that wrote it.
 atomos-init = { workspace = true }

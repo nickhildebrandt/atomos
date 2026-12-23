@@ -428,9 +428,14 @@ fn given_what_a_release_is_built_with(built: &Built) {
         format!("ATOMOS_COMMIT: {COMMIT}\nATOMOS_COMMIT_DATE: {COMMIT_DATE}\n"),
         "--locked --offline --manifest-path /atomos/Cargo.toml".to_owned(),
         "directory = \"/cargo/registry/src/index.crates.io-1949cf8c6b5b557f\"".to_owned(),
-        "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]"
-            .to_owned(),
-        "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"".to_owned(),
+        format!(
+            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu={}\"]",
+            atomos_hardware::level::BASELINE.word()
+        ),
+        format!(
+            "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march={}\"",
+            atomos_hardware::level::BASELINE.word()
+        ),
         "[net]\noffline = true".to_owned(),
     ] {
         assert!(given.contains(&said), "{said}, in:\n{given}");

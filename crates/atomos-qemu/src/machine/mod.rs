@@ -308,6 +308,9 @@ pub enum Error {
 pub struct Machine {
     /// How its processors are given it, and so how it keeps time.
     pub accelerator: Accelerator,
+    /// The processor it has: the newest the accelerator gives, or the
+    /// oldest atomos supports.
+    pub processor: Processor,
     /// Its logical processors.
     pub processors: NonZeroU32,
     /// Its memory, in mebibytes.
@@ -380,14 +383,33 @@ pub struct Measurement {
 /// How a machine's processors are given it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Accelerator {
-    /// By KVM, as the processors of the machine running it: everything
-    /// atomos compiles assumes x86-64-v3, which QEMU's default processor
-    /// does not have, and the host's has.
+    /// By KVM, as the processors of the machine running it.
     Kvm,
-    /// Emulated -- QEMU's `max`, which has x86-64-v3 -- on QEMU's virtual
-    /// clock (`icount`), which leaps to the next timer whenever the machine
-    /// idles (measurement 0061), on one host thread, which `icount` needs.
+    /// Emulated on QEMU's virtual clock (`icount`), which leaps to the
+    /// next timer whenever the machine idles (measurement 0061), on one
+    /// host thread, which `icount` needs.
     Emulated,
+}
+
+/// The processor a machine has. Everything atomos compiles assumes its
+/// baseline, x86-64-v3 (decision 0301), which QEMU's default processor,
+/// `qemu64`, does not have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Processor {
+    /// The newest the accelerator gives: KVM's `host`, the processor of the
+    /// machine running it, or the emulator's `max`, every feature QEMU
+    /// emulates -- how most machines atomos runs on are newer than its
+    /// baseline, and how a path chosen for a newer processor is taken.
+    Newest,
+    /// One of QEMU's named models, as `atomos_hardware::level::Level::oldest_model`
+    /// names the oldest processor of a level -- how a machine of the oldest
+    /// processor atomos supports is made. Emulated, an instruction the
+    /// model lacks faults as on the hardware. Under KVM the VEX-encoded
+    /// vector instructions (AVX, AVX2, FMA, F16C) fault, their state never
+    /// enabled for the guest, while BMI1, BMI2, LZCNT and MOVBE run, as KVM
+    /// cannot take an instruction away. LZCNT and TZCNT fault nowhere: a
+    /// processor without them runs BSR and BSF in their place.
+    Model(&'static str),
 }
 
 /// Whether a machine is taken for a virtual machine or for hardware.
@@ -818,7 +840,7 @@ mod tests {
     use super::{
         Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display,
         Error, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, LAST_SLOT, Machine,
-        Moment, Network, Place, Port, Reboot, SATA_PORTS, SERIAL_NUMBER_LENGTH, Serial,
+        Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS, SERIAL_NUMBER_LENGTH, Serial,
         SerialNumber, Sound, Start, TESTD_PORT, Written, bench_table,
     };
     use crate::tpm::Tpm;
@@ -828,6 +850,7 @@ mod tests {
     fn bare() -> Machine {
         Machine {
             accelerator: Accelerator::Kvm,
+            processor: Processor::Newest,
             processors: NonZeroU32::MIN,
             memory: NonZeroU64::new(1024).expect("not zero"),
             identity: Identity::Virtual,
@@ -1055,9 +1078,29 @@ mod tests {
         );
         let kvm = Machine {
             accelerator: Accelerator::Kvm,
-            ..machine
+            ..machine.clone()
         };
         assert!(told(&kvm).starts_with("-accel kvm -cpu host,hypervisor=off "));
+        // A named model, as the oldest processor atomos supports is made,
+        // emulated and under KVM: the model, the one processor said.
+        for (accelerator, told_as) in [
+            (
+                Accelerator::Emulated,
+                "-accel tcg,thread=single -icount shift=auto,sleep=off -cpu Haswell-v2,hypervisor=off ",
+            ),
+            (
+                Accelerator::Kvm,
+                "-accel kvm -cpu Haswell-v2,hypervisor=off ",
+            ),
+        ] {
+            let oldest = told(&Machine {
+                accelerator,
+                processor: Processor::Model("Haswell-v2"),
+                ..machine.clone()
+            });
+            assert!(oldest.starts_with(told_as), "{oldest}");
+            assert_eq!(oldest.matches("-cpu ").count(), 1, "{oldest}");
+        }
     }
 
     #[test]

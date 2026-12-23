@@ -20,7 +20,8 @@ use std::time::{Duration, Instant};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, HardwareAddress,
-    Identity, Network, Port, QEMU, Reboot, Serial, SerialNumber, Sound, Start, TESTD_PORT, Written,
+    Identity, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber, Sound, Start,
+    TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
@@ -156,6 +157,7 @@ pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 pub fn described(workspace: &Path) -> machine::Machine {
     machine::Machine {
         accelerator: Accelerator::Kvm,
+        processor: Processor::Newest,
         processors: NonZeroU32::MIN,
         memory: MEMORY,
         identity: Identity::Virtual,

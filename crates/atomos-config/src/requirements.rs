@@ -405,7 +405,7 @@ fn system(_: &Config, image: &Image) -> Contribution {
             memory: memory(image.uki),
             cores: 1,
             capabilities: [
-                Capability::MicroarchitectureLevel3,
+                Capability::MicroarchitectureLevel,
                 Capability::Aes,
                 Capability::Tpm2,
                 Capability::Uefi,
@@ -495,6 +495,7 @@ fn nothing(_: &Config, _: &Image) -> Contribution {
 #[cfg(test)]
 mod tests {
     use atomos_hardware::capability::Capability;
+    use atomos_hardware::level::BASELINE;
 
     use super::{BOOT_DISK, CONTRIBUTORS, GENERATED, Image, derived, documented, memory};
     use crate::schema::Config;
@@ -528,7 +529,7 @@ mod tests {
         assert_eq!(
             bare.minimum.capabilities,
             [
-                Capability::MicroarchitectureLevel3,
+                Capability::MicroarchitectureLevel,
                 Capability::Aes,
                 Capability::Tpm2,
                 Capability::Uefi,
@@ -742,5 +743,32 @@ mod tests {
                 contributor.name
             );
         }
+    }
+
+    #[test]
+    fn the_system_s_basis_names_the_baseline_s_level() {
+        // The level the capability is written as is the one the reason
+        // gives: the basis says the baseline everything atomos compiles
+        // assumes.
+        let system = CONTRIBUTORS
+            .iter()
+            .find(|contributor| contributor.name == "the system")
+            .expect("the system contributes");
+        assert!(
+            system.basis.contains(&format!(
+                "{}, which everything atomos compiles assumes",
+                BASELINE.word()
+            )),
+            "{}",
+            system.basis
+        );
+        assert!(
+            system.basis.contains(&format!(
+                "every {} processor known has both",
+                BASELINE.word()
+            )),
+            "{}",
+            system.basis
+        );
     }
 }

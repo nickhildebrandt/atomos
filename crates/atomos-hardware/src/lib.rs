@@ -34,6 +34,7 @@ pub mod cpuid;
 pub mod cpulist;
 pub mod inventory;
 pub mod judged;
+pub mod level;
 pub mod requirements;
 pub mod sysfs;
 pub mod transport;

@@ -1586,7 +1586,18 @@ mod tests {
                 .to_string()
                 .starts_with(".cargo/config.toml: line 1")
         );
-        workspace(at, &[(".cargo/config.toml", "")]);
+        let baseline = atomos_hardware::level::BASELINE.word();
+        workspace(
+            at,
+            &[(
+                ".cargo/config.toml",
+                &format!(
+                    "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \
+                     \"target-cpu={baseline}\"]\n[env]\nCFLAGS_x86_64_unknown_linux_gnu = \
+                     \"-march={baseline}\"\n"
+                ),
+            )],
+        );
         let Error::Sandboxed { doing, why } = refused(at, Mode::Kept, &Ready(false)) else {
             panic!("a sandbox that cannot be made");
         };
