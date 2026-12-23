@@ -3,8 +3,10 @@
 //! Fakes of the services a desktop session's apps ask, on the display's
 //! own session bus ([`crate::display`]): GNOME's session manager, which
 //! GTK asks an application's inhibitions of (`gtk::Application::inhibit`),
-//! and the notification server. A test reads back what each was asked, and
-//! which inhibitions the session manager still holds.
+//! and the notification server. A test reads back what each was asked --
+//! the session manager's requests in the order they came, each inhibition
+//! with the cookie it was answered -- and which inhibitions the session
+//! manager still holds.
 //!
 //! The fakes run on a thread, a connection and a main context of their own:
 //! GTK asks the session manager synchronously, which the test's main thread
@@ -72,9 +74,27 @@ pub enum Answer {
     /// It holds the inhibition and hands out its cookie.
     #[default]
     Held,
+    /// It answers the cookie 0, holding nothing: GTK's answer where it
+    /// could not inhibit, which an app takes for no hold.
+    Unheld,
     /// It refuses with an error, as a session manager that cannot hold it
     /// does.
     Refused,
+}
+
+/// What the session manager was asked, in the order it came.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    /// An inhibition, and the cookie it was answered: 0 where it was not
+    /// held, answered so ([`Answer::Unheld`]) or refused.
+    Inhibit {
+        /// The inhibition asked for.
+        inhibition: Inhibition,
+        /// The cookie answered.
+        cookie: u32,
+    },
+    /// An inhibition given back, by its cookie.
+    Uninhibit(u32),
 }
 
 /// What the fakes were asked, in order.
@@ -82,16 +102,37 @@ pub enum Answer {
 struct Asked {
     /// How the session manager answers.
     answer: Answer,
-    /// Every inhibition the session manager was asked for, held or not.
-    inhibited: Vec<Inhibition>,
+    /// What the session manager was asked, in order.
+    requests: Vec<Request>,
     /// The inhibitions the session manager holds, by their cookies.
     held: Vec<(u32, Inhibition)>,
-    /// Each of the session manager's cookies given back.
-    uninhibited: Vec<u32>,
     /// The last cookie the session manager handed out.
     cookie: u32,
     /// Each notification: its summary and body.
     notified: Vec<(String, String)>,
+}
+
+impl Asked {
+    /// The session manager asked for `inhibition`: the cookie it answers,
+    /// as [`Asked::answer`] says, or `None` where it refuses.
+    fn inhibit(&mut self, inhibition: Inhibition) -> Option<u32> {
+        let cookie = match self.answer {
+            Answer::Held => {
+                self.cookie += 1;
+                self.held.push((self.cookie, inhibition.clone()));
+                self.cookie
+            }
+            Answer::Unheld | Answer::Refused => 0,
+        };
+        self.requests.push(Request::Inhibit { inhibition, cookie });
+        (self.answer != Answer::Refused).then_some(cookie)
+    }
+
+    /// The session manager asked to give back the inhibition of `cookie`.
+    fn uninhibit(&mut self, cookie: u32) {
+        self.held.retain(|(held, _)| *held != cookie);
+        self.requests.push(Request::Uninhibit(cookie));
+    }
 }
 
 /// Why the fakes could not be served.
@@ -172,11 +213,25 @@ impl Services {
         self.asked().answer = answer;
     }
 
+    /// What the session manager was asked since the last
+    /// [`Services::forget`], in the order it came.
+    #[must_use]
+    pub fn requests(&self) -> Vec<Request> {
+        self.asked().requests.clone()
+    }
+
     /// Every inhibition the session manager was asked for since the last
     /// [`Services::forget`], held, refused or given back since.
     #[must_use]
     pub fn inhibited(&self) -> Vec<Inhibition> {
-        self.asked().inhibited.clone()
+        self.asked()
+            .requests
+            .iter()
+            .filter_map(|request| match request {
+                Request::Inhibit { inhibition, .. } => Some(inhibition.clone()),
+                Request::Uninhibit(_) => None,
+            })
+            .collect()
     }
 
     /// The inhibitions the session manager holds now: asked for, held, and
@@ -194,7 +249,14 @@ impl Services {
     /// [`Services::forget`].
     #[must_use]
     pub fn uninhibited(&self) -> Vec<u32> {
-        self.asked().uninhibited.clone()
+        self.asked()
+            .requests
+            .iter()
+            .filter_map(|request| match request {
+                Request::Uninhibit(cookie) => Some(*cookie),
+                Request::Inhibit { .. } => None,
+            })
+            .collect()
     }
 
     /// The cookie the session manager handed out last.
@@ -215,8 +277,7 @@ impl Services {
     pub fn forget(&self) {
         let mut asked = self.asked();
         asked.answer = Answer::default();
-        asked.inhibited.clear();
-        asked.uninhibited.clear();
+        asked.requests.clear();
         asked.notified.clear();
     }
 }
@@ -329,8 +390,7 @@ fn served(
                 (_, "Inhibit") => inhibited(&mut asked, &parameters, invocation),
                 (_, "Uninhibit") => {
                     let (cookie,) = parameters.get::<(u32,)>().unwrap_or_default();
-                    asked.held.retain(|(held, _)| *held != cookie);
-                    asked.uninhibited.push(cookie);
+                    asked.uninhibit(cookie);
                     invocation.return_value(None);
                 }
                 _ => {
@@ -352,8 +412,7 @@ fn served(
 }
 
 /// Answers the session manager's `Inhibit(app_id, toplevel_xid, reason,
-/// flags)` as [`Asked::answer`] says: a cookie of an inhibition it holds,
-/// or a refusal.
+/// flags)` as [`Asked::answer`] says: a cookie, or a refusal.
 fn inhibited(asked: &mut Asked, parameters: &glib::Variant, invocation: gio::DBusMethodInvocation) {
     let (application, _, why, flags) = parameters
         .get::<(String, u32, String, u32)>()
@@ -363,14 +422,9 @@ fn inhibited(asked: &mut Asked, parameters: &glib::Variant, invocation: gio::DBu
         why,
         flags,
     };
-    asked.inhibited.push(inhibition.clone());
-    match asked.answer {
-        Answer::Held => {
-            asked.cookie += 1;
-            asked.held.push((asked.cookie, inhibition));
-            invocation.return_value(Some(&(asked.cookie,).to_variant()));
-        }
-        Answer::Refused => invocation.return_gerror(glib::Error::new(
+    match asked.inhibit(inhibition) {
+        Some(cookie) => invocation.return_value(Some(&(cookie,).to_variant())),
+        None => invocation.return_gerror(glib::Error::new(
             gio::DBusError::AccessDenied,
             "the session cannot hold it",
         )),
@@ -384,7 +438,52 @@ mod tests {
 
     use gtk::{gio, glib};
 
-    use super::Error;
+    use super::{Answer, Asked, Error, Inhibition, Request};
+
+    fn asked_by(application: &str) -> Inhibition {
+        Inhibition {
+            application: application.to_owned(),
+            why: String::from("Unsaved"),
+            flags: 1,
+        }
+    }
+
+    #[test]
+    fn the_session_manager_answers_each_inhibition_as_told_and_records_every_request_in_order() {
+        let mut asked = Asked::default();
+        assert_eq!(asked.inhibit(asked_by("held")), Some(1));
+        asked.answer = Answer::Unheld;
+        assert_eq!(asked.inhibit(asked_by("unheld")), Some(0));
+        asked.answer = Answer::Refused;
+        assert_eq!(asked.inhibit(asked_by("refused")), None);
+        asked.answer = Answer::Held;
+        assert_eq!(asked.inhibit(asked_by("again")), Some(2));
+        asked.uninhibit(1);
+        assert_eq!(
+            asked.requests,
+            [
+                Request::Inhibit {
+                    inhibition: asked_by("held"),
+                    cookie: 1
+                },
+                Request::Inhibit {
+                    inhibition: asked_by("unheld"),
+                    cookie: 0
+                },
+                Request::Inhibit {
+                    inhibition: asked_by("refused"),
+                    cookie: 0
+                },
+                Request::Inhibit {
+                    inhibition: asked_by("again"),
+                    cookie: 2
+                },
+                Request::Uninhibit(1),
+            ]
+        );
+        assert_eq!(asked.held, [(2, asked_by("again"))]);
+        assert_eq!(asked.cookie, 2);
+    }
 
     #[test]
     fn a_failure_says_what_failed_with_its_cause() {

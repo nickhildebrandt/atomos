@@ -1421,7 +1421,9 @@ check_dependency_direction() {
         # atomos's own reader (decision 0126): a leaf. And a kiosk's
         # administrator's chord, read by the grammar its compositor reads it
         # by: a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options"
+        # And base-passwd's master files, read as passwd(5) and group(5) by
+        # the one reader of the account databases (decision 0290).
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1434,8 +1436,12 @@ check_dependency_direction() {
         # refusal names (decision 0126).
         # And the test world's names in DNSSEC's canonical order and form,
         # by DNS's one codec (decision 0271).
-        "atomos-engine: atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret"
-        "atomos-modulekit: atomos-config atomos-graph"
+        # And an image's /etc/passwd and /etc/group, read by the one reader
+        # of the account databases (decision 0290).
+        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret"
+        # The module kit names a line of an image's account databases that
+        # is no entry in a module's error (decision 0290).
+        "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
         # order of versions and a moment as a record writes it from the
@@ -1460,7 +1466,9 @@ check_dependency_direction() {
         # broker's socket is, which the desktop's units name (decision 0138).
         # And the reflector's table, written by the reflect module as the
         # reflector reads it, and where it lies (roadmap M5.68).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect"
+        # And an image's /etc/passwd and /etc/group, read and written by the
+        # one reader of the account databases (decision 0290).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1528,7 +1536,9 @@ check_dependency_direction() {
         # And DNS's messages, read and written by the one codec every
         # client of the machine's speaks (decision 0271): the provider's
         # zone server and the world's resolver.
-        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        # And the machine's /etc/passwd and /etc/group, read by the one
+        # reader of the account databases (decision 0290): an owner named.
+        "atomos-testd: atomos-accounts atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -1544,7 +1554,9 @@ check_dependency_direction() {
         # (DQ-12), systemd asked over D-Bus through atomos's own client
         # (decision 0150), and the one password policy, its list and its
         # throttle (decision 0270); nothing from the build side.
-        "atomos-login: atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-password-policy atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-secret"
+        # And the persons' lines of /etc/passwd, read by the one reader of
+        # the account databases (decision 0290).
+        "atomos-login: atomos-accounts atomos-cryptography atomos-dbus atomos-error atomos-journal atomos-password-policy atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version atomos-secret"
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side. A zone's answer read by
@@ -1617,7 +1629,9 @@ check_dependency_direction() {
         # (decision 0216). And Wi-Fi (roadmap M21.12): wpa_supplicant over
         # atomos's own D-Bus client (decision 0150), and a card's address on
         # each network derived by the policy's HKDF.
-        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer atomos-dbus atomos-cryptography atomos-secret"
+        # And the uids its scopes are granted to, read from /etc/passwd by
+        # the one reader of the account databases (decision 0290).
+        "atomos-network-manager: atomos-accounts atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer atomos-dbus atomos-cryptography atomos-secret"
         # Varlink, synchronous (decision 0136): its messages, a connection
         # that passes descriptors beside them, a client and the service
         # interface. A leaf but for the kernel's interface, which every
@@ -1765,8 +1779,10 @@ check_dependency_direction() {
         "atomos-dbus: atomos-syscall atomos-syscall-process"
         # The weather forecasts of a desktop machine (decision 0206): MET
         # Norway's over atomos's HTTPS, served over Varlink, its caller named
-        # by atomos-peer (decision 0216).
-        "atomos-forecasts: atomos-error atomos-https atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
+        # by atomos-peer (decision 0216). And its persons' lines of
+        # /etc/passwd, read by the one reader of the account databases
+        # (decision 0290).
+        "atomos-forecasts: atomos-accounts atomos-error atomos-https atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # atomos's own D-Bus broker, its core (decision 0228): the codec it
         # reads and writes every message by, the sockets and the wait it
         # runs on, and the journal's line a refusal is said in -- reached by
@@ -1827,6 +1843,12 @@ check_dependency_direction() {
         # manual's pictures, an OpenRaster project's layers -- and above the
         # one CRC-32 alone.
         "atomos-png: atomos-crc"
+        # The one reader of the account databases' lines (decision 0290):
+        # an entry of passwd(5) and of group(5), as text. A leaf, so that
+        # the build reading an image's tree, the modules writing it, a
+        # service and the test daemon on a machine, and a desktop model
+        # without a screen read the same lines by the same code.
+        "atomos-accounts:"
         # The decisions of atomos's own replication (decision 0127): the
         # fencing token, the Lease's belief, whom a copy is pulled from, the
         # snapshots' grid. A leaf, which decides and does nothing.
@@ -1885,12 +1907,15 @@ check_dependency_direction() {
         # (rule 28), the catalogues' leaf. An
         # app's model depends on no GTK and nothing of this project but the
         # catalogues' leaf, whose printf filler is the desktop's one (rules
-        # R9.2), and the kernel's interface; its program on its model, the kit and the same leaves. The harness,
+        # R9.2), the kernel's interface and the account databases' reader
+        # (decision 0290); its program on its model, the kit and the same leaves. The harness,
         # atomos-desktop-testkit, is on no line's right-hand side: it is only
         # ever a development dependency (§5d rule 3); it is built on the
         # harness of atomos-testkit, whose timeouts it waits by, says the
         # errors its checks find whole, as the kit does, and holds an app
         # to the kit's program: its common keys, widths and smallest size.
+        # And an app's XML sources, read by atomos's one XML reader for
+        # its translations' template (decision 0248).
         "atomos-gettext:"
         "atomos-textdomain:"
         # The desktop's one motion, its duration and curves, which the kit
@@ -1905,7 +1930,7 @@ check_dependency_direction() {
         # Files and the test kit ask an app.
         "atomos-activation:"
         "atomos-desktop-kit: atomos-gettext atomos-journal atomos-motion atomos-textdomain atomos-version atomos-error"
-        "atomos-desktop-testkit: atomos-activation atomos-desktop-kit atomos-gettext atomos-testkit atomos-error"
+        "atomos-desktop-testkit: atomos-activation atomos-desktop-kit atomos-gettext atomos-testkit atomos-error atomos-xml"
         # The Calculator's numbers: GMP, MPFR and MPC behind the fourth
         # unsafe exception crate (§3, decision 0131), a leaf, which the
         # Calculator's model alone depends on.
@@ -2035,7 +2060,7 @@ check_dependency_direction() {
         # interface; its search by the desktop's one matching (decision
         # 0205); the program on its model and the desktop kit, GPL as it
         # ports GNOME System Monitor.
-        "atomos-system-monitor-model: atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
+        "atomos-system-monitor-model: atomos-accounts atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
         "atomos-system-monitor: atomos-system-monitor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-error"
         # The `PulseAudio` native protocol (decision 0241): a client's
         # packets written and read without a socket, each event loop's
@@ -2092,7 +2117,7 @@ check_dependency_direction() {
         # message type alone; the program GPL as it ports GNOME Shell's
         # agent, on the desktop kit, the peer's session (decision 0216), the
         # journal and the kernel's interface for its own user and signals.
-        "atomos-polkit-agent-model: atomos-gettext atomos-secret"
+        "atomos-polkit-agent-model: atomos-accounts atomos-gettext atomos-secret"
         "atomos-polkit-agent: atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-polkit-agent-model atomos-syscall atomos-syscall-process atomos-secret"
         # The Document Scanner (M22.25, decision 0246): the model on the
         # desktop's message type alone (R3.1); the scan service's client

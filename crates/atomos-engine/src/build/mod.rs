@@ -1212,13 +1212,8 @@ fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
     let passwd = rootfs
         .read("/etc/passwd")
         .map_or_default(String::from_utf8_lossy);
-    let ids: Vec<(&str, u32)> = passwd
-        .lines()
-        .filter_map(|line| {
-            let mut fields = line.split(':');
-            let name = fields.next()?;
-            Some((name, fields.nth(1)?.parse().ok()?))
-        })
+    let ids: Vec<(&str, u32)> = atomos_accounts::passwd::entries(&passwd)
+        .map(|entry| (entry.name, entry.uid))
         .collect();
     let planned = atomos_config::accounts::planned(&config.users);
     let mut told = Vec::new();

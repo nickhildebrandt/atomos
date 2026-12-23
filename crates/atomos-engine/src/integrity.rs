@@ -26,6 +26,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use atomos_accounts::Database;
 use atomos_archive::tar::Kind;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
@@ -118,8 +119,8 @@ struct Override {
 /// that the image does not hold as the package says.
 #[must_use]
 pub fn unlike_their_packages(image: &Rootfs, installed: &[(String, Vec<Shipped>)]) -> Vec<Unlike> {
-    let users = names(image, "etc/passwd");
-    let groups = names(image, "etc/group");
+    let users = names(image, Database::Passwd);
+    let groups = names(image, Database::Group);
     let overrides = overrides(image, &users, &groups);
     let diverted = diversions(image);
     let mut out = Vec::new();
@@ -368,16 +369,14 @@ fn text<'a>(image: &'a Rootfs, path: &str) -> Option<std::borrow::Cow<'a, str>> 
     }
 }
 
-/// Each name a table -- `etc/passwd`, `etc/group` -- defines, and its id.
-fn names(image: &Rootfs, table: &str) -> BTreeMap<String, u32> {
-    text(image, table).map_or_default(|text| {
-        text.lines()
-            .filter_map(|line| {
-                let mut fields = line.split(':');
-                let name = fields.next()?;
-                let id = fields.nth(1)?.parse().ok()?;
-                Some((name.to_owned(), id))
-            })
+/// Each name the image's file of `database` -- `etc/passwd`, `etc/group`,
+/// its path without the leading slash, as the tree names its entries --
+/// defines, and its id, each line read as an entry of it.
+fn names(image: &Rootfs, database: Database) -> BTreeMap<String, u32> {
+    text(image, database.path().trim_start_matches('/')).map_or_default(|text| {
+        database
+            .identities(&text)
+            .map(|identity| (identity.name.to_owned(), identity.id))
             .collect()
     })
 }

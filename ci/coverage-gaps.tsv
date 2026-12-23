@@ -96,7 +96,7 @@ crates/atomos-output/src/summary.rs	2
 crates/atomos-provider-simulator/src/lib.rs	3
 crates/atomos-qemu/src/monitor.rs	5
 crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, which needs the mark of a whole file system that only the first user namespace's root may make, claimed on the image
-crates/atomos-testd/src/answer.rs	67
+crates/atomos-testd/src/answer.rs	61
 crates/atomos-testd/src/asked.rs	27
 crates/atomos-testd/src/breaking.rs	34
 crates/atomos-testd/src/dhcp.rs	5

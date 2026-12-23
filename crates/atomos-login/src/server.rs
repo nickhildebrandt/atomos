@@ -173,12 +173,9 @@ pub fn identified(
 /// The persons of `passwd`, and the greeter's account's uid.
 fn accounts(passwd: &Path) -> (Vec<Account>, Option<u32>) {
     let text = std::fs::read_to_string(passwd).unwrap_or_default();
-    let greeter = text.lines().find_map(|line| {
-        let mut fields = line.split(':');
-        (fields.next() == Some(caller::GREETER_ACCOUNT))
-            .then(|| fields.nth(1).and_then(|uid| uid.parse().ok()))
-            .flatten()
-    });
+    let greeter = atomos_accounts::passwd::entries(&text)
+        .find(|entry| entry.name == caller::GREETER_ACCOUNT)
+        .map(|entry| entry.uid);
     (people::read(&text), greeter)
 }
 

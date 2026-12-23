@@ -16,15 +16,13 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
 use atomos_activation::Request;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::session::{Answer, Inhibition, Request as SessionRequest, Services};
 use atomos_desktop_testkit::{accessibility, activation, picture};
 use atomos_gettext::Message;
 use atomos_testkit::run::{self, Run};
@@ -1467,198 +1465,6 @@ fn sessionless() {
     until("the window closing", || !window.is_visible());
 }
 
-/// What the stand-in session manager was asked.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Asked {
-    /// To hold the logout off.
-    Inhibit {
-        /// The application asking.
-        application: String,
-        /// Why.
-        reason: String,
-        /// What is held off.
-        flags: u32,
-        /// The cookie answered.
-        cookie: u32,
-    },
-    /// To let go of the hold of a cookie.
-    Uninhibit(u32),
-}
-
-/// The session manager's interface, as much of it as GTK asks.
-const SESSION_MANAGER: &str = r#"<node>
-  <interface name="org.gnome.SessionManager">
-    <method name="Inhibit">
-      <arg type="s" name="app_id" direction="in"/>
-      <arg type="u" name="toplevel_xid" direction="in"/>
-      <arg type="s" name="reason" direction="in"/>
-      <arg type="u" name="flags" direction="in"/>
-      <arg type="u" name="inhibit_cookie" direction="out"/>
-    </method>
-    <method name="Uninhibit">
-      <arg type="u" name="inhibit_cookie" direction="in"/>
-    </method>
-  </interface>
-</node>"#;
-
-/// The session manager's bus name, and its object.
-const MANAGER: (&str, &str) = ("org.gnome.SessionManager", "/org/gnome/SessionManager");
-
-/// A stand-in for the desktop's session manager on the test's bus, served
-/// from a thread of its own, since GTK asks it synchronously.
-struct Manager {
-    /// What it was asked.
-    asked: Arc<Mutex<Vec<Asked>>>,
-    /// Whether it answers a hold with no cookie, holding nothing.
-    refusing: Arc<AtomicBool>,
-    /// Whether it is to stop.
-    stop: Arc<AtomicBool>,
-    /// Its thread's context.
-    context: glib::MainContext,
-    /// Its thread.
-    thread: Option<std::thread::JoinHandle<()>>,
-}
-
-impl Manager {
-    /// Starts it, and returns once it owns its name.
-    fn start() -> Self {
-        let asked = Arc::new(Mutex::new(Vec::new()));
-        let refusing = Arc::new(AtomicBool::new(false));
-        let stop = Arc::new(AtomicBool::new(false));
-        let context = glib::MainContext::new();
-        let (ready, started) = std::sync::mpsc::channel();
-        let thread = {
-            let asked = asked.clone();
-            let refusing = refusing.clone();
-            let stop = stop.clone();
-            let context = context.clone();
-            std::thread::spawn(move || {
-                let served = context
-                    .with_thread_default(|| manage(&context, &asked, &refusing, &stop, &ready))
-                    .map_err(|error| said(&error))
-                    .and_then(|served| served.map_err(|error| said(&error)));
-                if let Err(error) = served {
-                    let _ = ready.send(Err(error));
-                }
-            })
-        };
-        let manager = Self {
-            asked,
-            refusing,
-            stop,
-            context,
-            thread: Some(thread),
-        };
-        match started.recv_timeout(Timeout::Answer.duration()) {
-            Ok(Ok(())) => manager,
-            Ok(Err(why)) => panic!("the session manager did not start: {why}"),
-            Err(error) => panic!("the session manager did not start: {}", said(&error)),
-        }
-    }
-
-    /// Answers each hold from now on with no cookie, where `refusing`.
-    fn refuse(&self, refusing: bool) {
-        self.refusing.store(refusing, Ordering::SeqCst);
-    }
-
-    /// What it was asked so far.
-    fn asked(&self) -> Vec<Asked> {
-        self.asked
-            .lock()
-            .map_or_else(|error| panic!("{}", said(&error)), |asked| asked.clone())
-    }
-}
-
-impl Drop for Manager {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        self.context.wakeup();
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
-
-/// The stand-in's thread: its own connection to the bus, the object, the
-/// name, and the loop until it is stopped.
-fn manage(
-    context: &glib::MainContext,
-    asked: &Arc<Mutex<Vec<Asked>>>,
-    refusing: &Arc<AtomicBool>,
-    stop: &AtomicBool,
-    ready: &Sender<Result<(), String>>,
-) -> Result<(), glib::Error> {
-    let address =
-        gio::dbus_address_get_for_bus_sync(gio::BusType::Session, gio::Cancellable::NONE)?;
-    let connection = gio::DBusConnection::for_address_sync(
-        &address,
-        gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
-            | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
-        None,
-        gio::Cancellable::NONE,
-    )?;
-    let node = gio::DBusNodeInfo::for_xml(SESSION_MANAGER)?;
-    let interface = node
-        .lookup_interface(MANAGER.0)
-        .ok_or_else(|| glib::Error::new(gio::IOErrorEnum::NotFound, "no interface"))?;
-    let recorded = asked.clone();
-    let refusing = refusing.clone();
-    let cookies = std::cell::Cell::new(0_u32);
-    let registration = connection
-        .register_object(MANAGER.1, &interface)
-        .method_call(move |_, _, _, _, method, parameters, invocation| {
-            let mut asked = recorded
-                .lock()
-                .unwrap_or_else(|error| panic!("{}", said(&error)));
-            match (method, parameters.get::<(String, u32, String, u32)>()) {
-                ("Inhibit", Some((application, _, reason, flags))) => {
-                    let cookie = if refusing.load(Ordering::SeqCst) {
-                        0
-                    } else {
-                        cookies.set(cookies.get() + 1);
-                        cookies.get()
-                    };
-                    asked.push(Asked::Inhibit {
-                        application,
-                        reason,
-                        flags,
-                        cookie,
-                    });
-                    invocation.return_value(Some(&(cookie,).to_variant()));
-                }
-                ("Uninhibit", _) => {
-                    let (cookie,) = parameters.get::<(u32,)>().unwrap_or_default();
-                    asked.push(Asked::Uninhibit(cookie));
-                    invocation.return_value(None);
-                }
-                _ => {
-                    invocation
-                        .return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method);
-                }
-            }
-        })
-        .build()?;
-    connection.call_sync(
-        Some("org.freedesktop.DBus"),
-        "/org/freedesktop/DBus",
-        "org.freedesktop.DBus",
-        "RequestName",
-        Some(&(MANAGER.0, 4_u32).to_variant()),
-        None,
-        gio::DBusCallFlags::NONE,
-        answer_milliseconds(),
-        gio::Cancellable::NONE,
-    )?;
-    let _ = ready.send(Ok(()));
-    while !stop.load(Ordering::SeqCst) {
-        context.iteration(true);
-    }
-    connection
-        .unregister_object(registration)
-        .map_err(|error| glib::Error::new(gio::IOErrorEnum::Failed, &said(&error)))?;
-    connection.close_sync(gio::Cancellable::NONE)
-}
-
 /// An answer's bound in the milliseconds D-Bus counts in.
 fn answer_milliseconds() -> i32 {
     i32::try_from(Timeout::Answer.duration().as_millis()).unwrap_or(i32::MAX)
@@ -1669,10 +1475,10 @@ fn answer_milliseconds() -> i32 {
 /// modified, and when it goes away holding it. A hold answered with no
 /// cookie holds nothing: nothing is let go, and the next change asks again.
 fn inhibited() {
-    let manager = Manager::start();
+    let services = session_manager();
     let scratch = scratch();
     // GTK looks for the session manager as the application starts: an
-    // application of its own, started while the stand-in runs.
+    // application of its own, started while the fake serves.
     let application = adw::Application::builder()
         .application_id("de.ts13.atomos.TextEditor.Inhibiting")
         .flags(gio::ApplicationFlags::NON_UNIQUE)
@@ -1689,16 +1495,20 @@ fn inhibited() {
         .list()
         .pop()
         .unwrap_or_else(|| panic!("no window was made"));
-    let held = |cookie| Asked::Inhibit {
-        application: "de.ts13.atomos.TextEditor.Inhibiting".to_owned(),
-        reason: translated(messages::UNSAVED_DOCUMENTS),
-        flags: gtk::ApplicationInhibitFlags::LOGOUT.bits(),
+    // The fake is the process's, and its cookies count from its start.
+    let before = services.cookie();
+    let held = |cookie: u32| SessionRequest::Inhibit {
+        inhibition: Inhibition {
+            application: "de.ts13.atomos.TextEditor.Inhibiting".to_owned(),
+            why: translated(messages::UNSAVED_DOCUMENTS),
+            flags: gtk::ApplicationInhibitFlags::LOGOUT.bits(),
+        },
         cookie,
     };
     let first = page(&window).document();
     first.insert_at_cursor("one");
-    until("the logout held off", || manager.asked().len() == 1);
-    assert_eq!(manager.asked(), vec![held(1)]);
+    until("the logout held off", || services.requests().len() == 1);
+    assert_eq!(services.requests(), vec![held(before + 1)]);
     own.new_draft(&window);
     settled();
     let second = page(&window).document();
@@ -1706,40 +1516,73 @@ fn inhibited() {
     settled();
     first.set_modified(false);
     settled();
-    assert_eq!(manager.asked(), vec![held(1)], "held once, and on");
+    assert_eq!(
+        services.requests(),
+        vec![held(before + 1)],
+        "held once, and on"
+    );
     second.set_modified(false);
-    until("the logout let go", || manager.asked().len() == 2);
-    assert_eq!(manager.asked()[1], Asked::Uninhibit(1));
+    until("the logout let go", || services.requests().len() == 2);
+    assert_eq!(
+        services.requests()[1],
+        SessionRequest::Uninhibit(before + 1)
+    );
     first.insert_at_cursor(" more");
-    until("the logout held off again", || manager.asked().len() == 3);
-    assert_eq!(manager.asked()[2], held(2));
+    until("the logout held off again", || {
+        services.requests().len() == 3
+    });
+    assert_eq!(services.requests()[2], held(before + 2));
     first.set_modified(false);
-    until("the logout let go again", || manager.asked().len() == 4);
-    assert_eq!(manager.asked()[3], Asked::Uninhibit(2));
-    manager.refuse(true);
+    until("the logout let go again", || services.requests().len() == 4);
+    assert_eq!(
+        services.requests()[3],
+        SessionRequest::Uninhibit(before + 2)
+    );
+    services.answer(Answer::Unheld);
     first.insert_at_cursor(" refused");
-    until("the hold refused", || manager.asked().len() == 5);
-    assert_eq!(manager.asked()[4], held(0));
+    until("the hold refused", || services.requests().len() == 5);
+    assert_eq!(services.requests()[4], held(0));
     first.set_modified(false);
     first.insert_at_cursor(" asked again");
-    until("the hold asked again", || manager.asked().len() == 6);
+    until("the hold asked again", || services.requests().len() == 6);
     assert_eq!(
-        manager.asked()[5],
+        services.requests()[5],
         held(0),
         "a hold of no cookie was let go, or not asked again"
     );
-    manager.refuse(false);
+    services.answer(Answer::Held);
     first.set_modified(false);
     first.insert_at_cursor(" held");
-    until("the logout held off at last", || manager.asked().len() == 7);
-    assert_eq!(manager.asked()[6], held(3));
+    until("the logout held off at last", || {
+        services.requests().len() == 7
+    });
+    assert_eq!(services.requests()[6], held(before + 3));
     window.destroy();
     drop(window);
     until("the hold let go with the window", || {
-        manager.asked().len() == 8
+        services.requests().len() == 8
     });
-    assert_eq!(manager.asked()[7], Asked::Uninhibit(3));
+    assert_eq!(
+        services.requests()[7],
+        SessionRequest::Uninhibit(before + 3)
+    );
+    assert!(
+        !services
+            .held()
+            .iter()
+            .any(|held| held.application == "de.ts13.atomos.TextEditor.Inhibiting"),
+        "{:?}",
+        services.held()
+    );
     first.set_modified(false);
+}
+
+/// The session manager's fake of the process, serving, with what it was
+/// asked before forgotten.
+fn session_manager() -> Services {
+    let services = Services::get().unwrap_or_else(|error| panic!("{}", said(&error)));
+    services.forget();
+    services
 }
 
 /// The file chooser over `window`, once it is shown.
@@ -2291,7 +2134,7 @@ fn launcher_asked(state: &Path, uri: &str) {
 /// with the modified document holds the logout off; `app.quit` keeps the
 /// session and the draft, and the program ends.
 fn served() {
-    let manager = Manager::start();
+    let services = session_manager();
     let scratch = scratch();
     let home = scratch.path().join("data");
     std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2347,9 +2190,8 @@ fn served() {
     });
     launcher_asked(&state, &uri("launched.txt"));
     until("the logout held off for the piped text", || {
-        manager.asked().iter().any(|asked| {
-            matches!(asked, Asked::Inhibit { reason, flags: 1, .. }
-                if *reason == translated(messages::UNSAVED_DOCUMENTS))
+        services.inhibited().iter().any(|inhibition| {
+            inhibition.flags == 1 && inhibition.why == translated(messages::UNSAVED_DOCUMENTS)
         })
     });
     activate_remotely(SCHEMA, "quit");

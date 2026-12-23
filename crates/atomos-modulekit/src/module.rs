@@ -75,6 +75,21 @@ pub enum Error {
         source: Box<crate::sandbox::Refusal>,
     },
 
+    /// A file of the image's account databases holds a line that is no
+    /// entry (decision 0290): a module adds an account only to a file it
+    /// reads whole, so that no entry it looks for hides in a line it
+    /// cannot read.
+    #[error("{module}: the image's {file} cannot be added to; correct or remove the line")]
+    Accounts {
+        /// Which module.
+        module: &'static str,
+        /// The file, `/etc/passwd` or `/etc/group`.
+        file: &'static str,
+        /// Its line that is no entry, and why.
+        #[source]
+        source: Box<atomos_accounts::Malformed>,
+    },
+
     /// The tree refused something the module asked of it.
     ///
     /// Always a mistake in the module rather than in the configuration: the

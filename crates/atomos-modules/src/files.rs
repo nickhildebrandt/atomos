@@ -29,6 +29,7 @@
 //! thousand, and both dot-file answers are wrong often enough that neither can
 //! be the quiet one. The schema refuses one without the other.
 
+use atomos_accounts::{group, passwd};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -305,13 +306,8 @@ fn on_the_way(to: &str, home: Option<&str>) -> Vec<String> {
 /// somebody happens to be building from.
 fn owner_of(image: &Rootfs, step: &Step) -> Result<Owner, Error> {
     let named = |what: &str| step.inputs.get(what).map_or("root", String::as_str);
-    let uid = resolve(
-        image,
-        (account::PASSWD, ID_FIELD),
-        named("owner"),
-        "account",
-    )?;
-    let gid = resolve(image, (account::GROUP, ID_FIELD), named("group"), "group")?;
+    let uid = resolve(image, Id::User, named("owner"), "account")?;
+    let gid = resolve(image, Id::Group, named("group"), "group")?;
     Ok(Owner::user(uid, gid))
 }
 
@@ -320,30 +316,42 @@ fn owner_of(image: &Rootfs, step: &Step) -> Result<Owner, Error> {
 /// the home itself does, whatever group the copy is given.
 fn own_of(image: &Rootfs, step: &Step) -> Result<Owner, Error> {
     let name = step.inputs.get("owner").map_or("root", String::as_str);
-    let uid = resolve(image, (account::PASSWD, ID_FIELD), name, "account")?;
-    let gid = resolve(image, (account::PASSWD, OWN_GROUP_FIELD), name, "account")?;
+    let uid = resolve(image, Id::User, name, "account")?;
+    let gid = resolve(image, Id::OwnGroup, name, "account")?;
     Ok(Owner::user(uid, gid))
 }
 
-/// The field of `passwd(5)` and `group(5)` that holds the entry's own id.
-const ID_FIELD: usize = 2;
+/// Which id of a name the image's account databases give.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Id {
+    /// An account's user id, from passwd(5).
+    User,
+    /// A group's id, from group(5).
+    Group,
+    /// The id of an account's own group, from passwd(5).
+    OwnGroup,
+}
 
-/// The field of `passwd(5)` that holds the account's own group's id.
-const OWN_GROUP_FIELD: usize = 3;
-
-/// One name, as the image's id for it, from the field `field` of its line in
-/// `file`: the configuration names every account (C-4, Q-337).
-fn resolve(
-    image: &Rootfs,
-    (file, field): (&str, usize),
-    name: &str,
-    what: &str,
-) -> Result<u32, Error> {
-    let contents = image.read(file).unwrap_or_default();
-    let found = String::from_utf8_lossy(contents)
-        .lines()
-        .find(|line| line.split(':').next() == Some(name))
-        .and_then(|line| line.split(':').nth(field).and_then(|id| id.parse().ok()));
+/// One name, as the image's id `id` for it, read from its entry in the
+/// image's `/etc/passwd` or `/etc/group` (`atomos_accounts`): the
+/// configuration names every account (C-4, Q-337).
+fn resolve(image: &Rootfs, id: Id, name: &str, what: &str) -> Result<u32, Error> {
+    let file = match id {
+        Id::User | Id::OwnGroup => account::PASSWD,
+        Id::Group => account::GROUP,
+    };
+    let text = String::from_utf8_lossy(image.read(file).unwrap_or_default());
+    let found = match id {
+        Id::User => passwd::entries(&text)
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.uid),
+        Id::OwnGroup => passwd::entries(&text)
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.gid),
+        Id::Group => group::entries(&text)
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.gid),
+    };
 
     found.ok_or_else(|| Error::Unsupported {
         module: ID,

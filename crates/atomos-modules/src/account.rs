@@ -46,6 +46,7 @@
 
 use std::collections::BTreeSet;
 
+use atomos_accounts::{Database, group, passwd};
 use atomos_config::accounts::{PEOPLE, SERVICES, derived, first_free};
 use atomos_config::expectations::authorised_keys;
 use atomos_config::schema::Config;
@@ -267,8 +268,10 @@ impl From<Ids> for Owner {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] if the name is taken, a group it joins is not in the
-/// image, or the id range is full; [`Error::Tree`] if a path is refused.
+/// [`Error::Accounts`] if a line of the image's `/etc/passwd` or
+/// `/etc/group` is no entry; [`Error::Unsupported`] if the name is taken, a
+/// group it joins is not in the image, or the id range is full;
+/// [`Error::Tree`] if a path is refused.
 pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
     if let Shell::Restricted(program) = account.shell
         && !program
@@ -284,73 +287,29 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
             ),
         });
     }
-    let passwd = read(rootfs, PASSWD);
-    let group = read(rootfs, GROUP);
+    let users = read(rootfs, PASSWD);
+    let groups = read(rootfs, GROUP);
+    admissible(account, &users, &groups)?;
 
-    if let Some(existing) = field(&passwd, &account.name, 2) {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "the image already has an account called {:?}, with id {existing}. Two accounts \
-                 of one name are the same account only by coincidence, so this is refused rather \
-                 than merged",
-                account.name
-            ),
-        });
-    }
-
-    // The account's own group is named after it, so a group of that name
-    // already there would be a second one: two lines in `/etc/group`, and
-    // whichever a tool reads first is the one it believes.
-    if let Some(existing) = field(&group, &account.name, 2) {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "the image already has a group called {:?}, with id {existing}, and an account's \
-                 own group takes the account's name. Give the account another name",
-                account.name
-            ),
-        });
-    }
-
-    let missing: Vec<&String> = account
-        .groups
-        .iter()
-        .filter(|wanted| field(&group, wanted, 2).is_none())
-        .collect();
-    if !missing.is_empty() {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "{} joins {missing:?}, and the image has no such group. {}",
-                account.name,
-                missing.first().map_or_else(String::new, |group| made_by(
-                    atomos_config::accounts::Kind::Group,
-                    group
-                ))
-            ),
-        });
-    }
-
-    let range = match account.realm {
-        Realm::Person => PEOPLE,
-        Realm::Service => SERVICES,
-    };
-    // The id it wants, or the next free one after it where an account the
-    // image already has holds it -- which the build says once the tree is
-    // whole, every time.
-    let uid = first_free(&ids(&passwd, 2), range.clone(), account.wanted)
-        .ok_or_else(|| full(range.clone(), "user"))?;
-    // The same number for the group where it is free, which is what every
-    // tool that creates accounts does and what makes a listing readable.
-    let gid =
-        first_free(&ids(&group, 2), range.clone(), uid).ok_or_else(|| full(range, "group"))?;
+    let Ids { uid, gid } = free_ids(account, &users, &groups)?;
 
     // The four files in one pass, because they are four halves of one fact:
     // an account that reached `passwd` and not `shadow` is an account no tool
     // agrees about.
+    let home = account.directory();
     let lines = [
-        (GROUP, 0o644, format!("{}:x:{gid}:", account.name), group),
+        (
+            GROUP,
+            0o644,
+            group::Entry {
+                name: &account.name,
+                password: "x",
+                gid,
+                member_list: "",
+            }
+            .to_string(),
+            groups,
+        ),
         (
             GSHADOW,
             0o640,
@@ -360,14 +319,17 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
         (
             PASSWD,
             0o644,
-            format!(
-                "{}:x:{uid}:{gid}:{}:{}:{}",
-                account.name,
-                account.comment,
-                account.directory(),
-                account.login_shell()
-            ),
-            passwd,
+            passwd::Entry {
+                name: &account.name,
+                password: "x",
+                uid,
+                gid,
+                gecos: &account.comment,
+                home: &home,
+                shell: account.login_shell(),
+            }
+            .to_string(),
+            users,
         ),
         (
             // The password field is `!` and every ageing field is empty: an
@@ -384,14 +346,97 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
 
     // Both halves of a group say who is in it: `grpck` holds them to one
     // answer, as `usermod -aG` keeps them.
-    join_groups(rootfs, account, GROUP, 0o644)?;
-    join_groups(rootfs, account, GSHADOW, 0o640)?;
+    join_groups(rootfs, account)?;
+    join_gshadow_groups(rootfs, account)?;
 
     let ids = Ids { uid, gid };
     if !matches!(account.home, Home::None) {
         make_home(rootfs, account, ids)?;
     }
     Ok(ids)
+}
+
+/// Whether the account may be added to the image's `users` and `groups`
+/// files: each read whole, and neither holding its name, and every group
+/// it joins there.
+fn admissible(account: &Account, users: &str, groups: &str) -> Result<(), Error> {
+    // Every line an entry, before any is looked for: an account looked for
+    // past a line the reader cannot read would be added a second time.
+    for (file, text, database) in [
+        (PASSWD, users, Database::Passwd),
+        (GROUP, groups, Database::Group),
+    ] {
+        database.check(text).map_err(|malformed| Error::Accounts {
+            module: ID,
+            file,
+            source: Box::new(malformed),
+        })?;
+    }
+
+    if let Some(existing) = identity(users, Database::Passwd, &account.name) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the image already has an account called {:?}, with id {existing}. Two accounts \
+                 of one name are the same account only by coincidence, so this is refused rather \
+                 than merged",
+                account.name
+            ),
+        });
+    }
+
+    // The account's own group is named after it, so a group of that name
+    // already there would be a second one: two lines in `/etc/group`, and
+    // whichever a tool reads first is the one it believes.
+    if let Some(existing) = identity(groups, Database::Group, &account.name) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the image already has a group called {:?}, with id {existing}, and an account's \
+                 own group takes the account's name. Give the account another name",
+                account.name
+            ),
+        });
+    }
+
+    let missing: Vec<&String> = account
+        .groups
+        .iter()
+        .filter(|wanted| identity(groups, Database::Group, wanted).is_none())
+        .collect();
+    if !missing.is_empty() {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "{} joins {missing:?}, and the image has no such group. {}",
+                account.name,
+                missing.first().map_or_else(String::new, |group| made_by(
+                    atomos_config::accounts::Kind::Group,
+                    group
+                ))
+            ),
+        });
+    }
+    Ok(())
+}
+
+/// The ids the account and its own group get, in its realm's range: the
+/// id it wants, or the next free one after it where an account the image
+/// already has holds it -- which the build says once the tree is whole,
+/// every time -- and the same number for the group where it is free, which
+/// is what every tool that creates accounts does and what makes a listing
+/// readable.
+fn free_ids(account: &Account, users: &str, groups: &str) -> Result<Ids, Error> {
+    let range = match account.realm {
+        Realm::Person => PEOPLE,
+        Realm::Service => SERVICES,
+    };
+    let taken = ids(users, Database::Passwd);
+    let uid = first_free(&taken, range.clone(), account.wanted)
+        .ok_or_else(|| full(range.clone(), "user"))?;
+    let gid = first_free(&ids(groups, Database::Group), range.clone(), uid)
+        .ok_or_else(|| full(range, "group"))?;
+    Ok(Ids { uid, gid })
 }
 
 /// The home directory.
@@ -419,8 +464,11 @@ fn make_home(rootfs: &mut Rootfs, account: &Account, ids: Ids) -> Result<(), Err
 /// [`Error::Unsupported`] if there is no such account; [`Error::Tree`] if a
 /// path is refused.
 pub fn authorise(rootfs: &mut Rootfs, name: &str, keys: &[String]) -> Result<(), Error> {
-    let passwd = read(rootfs, PASSWD);
-    let Some(group) = field(&passwd, name, 3).and_then(|gid| gid.parse().ok()) else {
+    let users = read(rootfs, PASSWD);
+    let Some(group) = passwd::entries(&users)
+        .find(|entry| entry.name == name)
+        .map(|entry| entry.gid)
+    else {
         return Err(Error::Unsupported {
             module: ID,
             problem: format!(
@@ -443,17 +491,49 @@ pub fn authorise(rootfs: &mut Rootfs, name: &str, keys: &[String]) -> Result<(),
         .map_err(|source| Error::tree(ID, format!("writing {keys}"), source))
 }
 
-/// Add the account to the groups it joins, in place, in one of the two files
-/// that list a group's members -- the last of their four fields in both.
-fn join_groups(rootfs: &mut Rootfs, account: &Account, path: &str, mode: u32) -> Result<(), Error> {
+/// Add the account to the groups it joins, in place, in `/etc/group`: each
+/// such entry written again with the account after its members.
+fn join_groups(rootfs: &mut Rootfs, account: &Account) -> Result<(), Error> {
     if account.groups.is_empty() {
         return Ok(());
     }
-    let group = read(rootfs, path);
+    let text = read(rootfs, GROUP);
+    let mut out = String::with_capacity(text.len() + account.groups.len() * 16);
+    for line in text.lines() {
+        match group::read(line) {
+            Ok(entry) if account.groups.iter().any(|joining| joining == entry.name) => {
+                let member_list = group::joined(entry.member_list, &account.name);
+                out.push_str(
+                    &group::Entry {
+                        member_list: &member_list,
+                        ..entry
+                    }
+                    .to_string(),
+                );
+            }
+            _ => out.push_str(line),
+        }
+        out.push('\n');
+    }
+    replace(rootfs, GROUP, 0o644, &out)
+}
+
+/// Add the account to the groups it joins, in place, in `/etc/gshadow`,
+/// whose members are the last of its four fields as in `/etc/group`. A
+/// line of gshadow(5) is no line of group(5) -- its third field is the
+/// group's administrators, no id -- and the reader of the account databases
+/// reads neither shadow file (decision 0290): no module asks one for an
+/// account. Its members are joined by group(5)'s rule, `group::joined`,
+/// so that both halves of the group say one thing.
+fn join_gshadow_groups(rootfs: &mut Rootfs, account: &Account) -> Result<(), Error> {
+    if account.groups.is_empty() {
+        return Ok(());
+    }
+    let text = read(rootfs, GSHADOW);
 
     let joining: BTreeSet<&str> = account.groups.iter().map(String::as_str).collect();
-    let mut out = String::with_capacity(group.len() + account.groups.len() * 16);
-    for line in group.lines() {
+    let mut out = String::with_capacity(text.len() + account.groups.len() * 16);
+    for line in text.lines() {
         let mut parts: Vec<&str> = line.split(':').collect();
         let members = match (parts.first(), parts.len()) {
             (Some(name), 4) if joining.contains(name) => parts[3],
@@ -463,19 +543,13 @@ fn join_groups(rootfs: &mut Rootfs, account: &Account, path: &str, mode: u32) ->
                 continue;
             }
         };
-        // The members field is comma-separated and may be empty, which is the
-        // difference between joining a group and being its only member.
-        let joined = if members.is_empty() {
-            account.name.clone()
-        } else {
-            format!("{members},{}", account.name)
-        };
+        let joined = group::joined(members, &account.name);
         parts[3] = &joined;
         out.push_str(&parts.join(":"));
         out.push('\n');
     }
 
-    replace(rootfs, path, mode, &out)
+    replace(rootfs, GSHADOW, 0o640, &out)
 }
 
 /// Append one line to one of the four files, leaving what is there alone.
@@ -525,25 +599,26 @@ fn read(rootfs: &Rootfs, path: &str) -> String {
 /// none.
 #[must_use]
 pub fn uid(rootfs: &Rootfs, name: &str) -> Option<u32> {
-    field(&read(rootfs, PASSWD), name, 2).and_then(|uid| uid.parse().ok())
+    identity(&read(rootfs, PASSWD), Database::Passwd, name)
 }
 
-/// The `index`th field of the line whose first field is `name`.
-fn field<'a>(file: &'a str, name: &str, index: usize) -> Option<&'a str> {
-    file.lines()
-        .find(|line| line.split(':').next() == Some(name))
-        .and_then(|line| line.split(':').nth(index))
+/// The own id of the first entry of `database` in `file` named `name`.
+fn identity(file: &str, database: Database, name: &str) -> Option<u32> {
+    database
+        .identities(file)
+        .find(|identity| identity.name == name)
+        .map(|identity| identity.id)
 }
 
-/// Every id the file uses, so that none of them is handed out again.
-fn ids(file: &str, index: usize) -> BTreeSet<u32> {
-    file.lines()
-        .filter_map(|line| line.split(':').nth(index))
-        .filter_map(|id| id.parse().ok())
+/// Every id the entries of `database` in `file` have, so that none of
+/// them is handed out again.
+fn ids(file: &str, database: Database) -> BTreeSet<u32> {
+    database
+        .identities(file)
+        .map(|identity| identity.id)
         .collect()
 }
 
-/// The lowest id in the range that nothing has.
 /// A range with nothing left in it.
 fn full(range: std::ops::Range<u32>, what: &str) -> Error {
     Error::Unsupported {
