@@ -731,7 +731,7 @@ fn machines_of(source: &str, files: &[(&str, &str)]) -> Vec<atomos_config::schem
     let paths: Vec<(String, String)> = read_project
         .machines
         .iter()
-        .map(|entry| (entry.name.value.clone(), entry.file()))
+        .map(|entry| (entry.name.value.to_string(), entry.file()))
         .collect();
     let machines: Vec<(&str, &str, &str)> = paths
         .iter()

@@ -652,8 +652,12 @@ machine runs.
   `PermitRootLogin prohibit-password`, and the warning
   [`root-over-ssh`](../warnings/root-over-ssh.md) ([`ssh`](../modules/ssh.md));
   root's own public key beside it or in its place since Q-250.
-- **A WireGuard peer is a device or a site** (Q-183), never a person's laptop:
+- **A WireGuard peer is a device or a site** (Q-183), never a person
+  (persons connect through their own network profiles, decision 0245):
   the examples and fixtures become a sensor, a branch office, a camera.
+  **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of
+  machine cannot be known and nothing is built on it): "never a person's
+  laptop" is stated as "never a person".
 
 ### Client certificates
 
@@ -879,9 +883,13 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   true`): DNSSEC loosened for it alone and only until the portal is passed,
   warned at build time; never detected automatically.
 - **A validating resolver on every machine** (Q-191): dnsmasq answers the
-  machine itself. A pure client may fall back to resolving without DNSSEC
-  where nothing else works, every fallback a journal line; a machine in the
-  router or server role — one that serves networks itself — never.
+  machine itself. A machine that only resolves for itself may fall back to
+  resolving without DNSSEC where nothing else works, every fallback a journal
+  line; a machine that answers names for others never falls back.
+  **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of
+  machine cannot be known and nothing is built on it): "a pure client" and
+  "a machine in the router or server role" are stated by what the machine
+  does -- whether it answers names for others.
 
 ### The test foundation
 
@@ -1107,8 +1115,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   **Amended 2026-12-22** (the coordinator's, on QA's proof that the quarter
   starved the desktop test machine's session; [measurement
   0193](../measurements/0193-the-memory-of-a-desktop-session.md)): on a
-  machine with a desktop session, whose person's session is its work and
-  runs in `user.slice` as logins do, every login together holds all but the
+  machine with a desktop session, whose session runs in `user.slice` as
+  logins do, every login together holds all but the
   services' floor -- three fifths in memory and three twentieths more in
   swap, a quarter left -- the services are guaranteed 8 % of the memory and
   the logins protected 30 % from the machine's own background work, and
@@ -1125,6 +1133,11 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   has a least and a most, all written by the unit module's one drop-in
   writer; the network's and the clock's own guarantee holds inside the
   base's network layer, under its floor.
+  **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of
+  machine cannot be known and nothing is built on it): wording only -- what
+  the bound is follows from what the machine runs, never from what the
+  machine is for ("whose person's session is its work" struck); the numbers
+  stand.
   **Amended 2026-12-24** (the coordinator's, D-20261222-2057, on
   desktopkiosk's finding; block kioskmemory, [measurement
   0193](../measurements/0193-the-memory-of-a-desktop-session.md)'s amendment
@@ -2207,7 +2220,7 @@ The owner, by voice (F10, 03:35 to 03:50), after the high-availability
 research: data that does not replicate itself -- a single-instance
 application's acknowledged local volume, a virtual machine's zvol -- is
 snapshotted locally every 15 minutes and copied by incremental raw ZFS
-sends to another server of the site and to other sites; failover is
+sends to another machine of the site and to other sites; failover is
 automatic where three nodes or sites form a majority, by quorum and a
 Lease, so that the old holder stops itself, and manual with two; a planned
 move stops the workload, sends a final snapshot and starts it elsewhere,
@@ -2227,9 +2240,14 @@ programs in the backup's endpoint and hub, the CSI driver, the
 configuration and its continuity table, the site's standing, the claims
 and the virtual-machine fault tests, which wait for k3s (M5.1), the
 workload schema (M5.87) and the CSI driver (M19.29); and the manual
-failover with two servers, whose etcd has no quorum once one fails, so
+failover with two nodes, whose etcd has no quorum once one fails, so
 that no Lease is written and no generation raised -- its design is roadmap
 M5.30's question.
+
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of
+machine cannot be known and nothing is built on it): wording only --
+"another server of the site" and "two servers" read "another machine of the
+site" and "two nodes".
 
 ## Logging — answered 2026-12-20
 

@@ -112,10 +112,10 @@ sites:
     # Where the site is: degrees north and east on WGS 84, as a map shows
     # them, and the radius its machines are within, `m` or `km`. The
     # project's own data, for managing its machines -- the fleet, the risk
-    # analysis, physical security; never where a desktop's applications are
+    # analysis, physical security; never where a desktop session's apps are
     # told the machine is (decision 0201, amended 2026-12-22). Default: none.
     position: { latitude: 52.5200, longitude: 13.4050, radius: 200m }
-    # The site's parts -- server rooms, floors, buildings, failure domains --
+    # The site's parts and failure domains -- a building, a floor, a room --
     # each a name a machine's entry may name, with a position of its own
     # where the project writes one. Default: none.
     rooms:
@@ -236,13 +236,13 @@ proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: pr
 retention:
   security_evidence: 180d
 
-# Whom the project's desktops ask where they are (decision 0201): the
+# Whom the project's desktop sessions ask where they are (decision 0201): the
 # position of the access points around, for an application a person granted
 # its precise position while it asks, and of the public address -- never the
 # sites' positions. A choice, written where a machine of the project has a
 # desktop session: `beacondb`, free and keyless, is recommended; `google`
 # asks with the project's `key` and warns location-on-google-maps-only;
-# `none` asks nobody, and the desktops then know no position.
+# `none` asks nobody, and the desktop sessions then know no position.
 location:
   lookup: google
   # The vault entry of the project's Google API key. Required beside

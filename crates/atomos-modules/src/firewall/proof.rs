@@ -260,7 +260,7 @@ fn clustered(config: &Config) -> Vec<Crossing> {
         }
     }
     let others: Vec<Interval> = cluster
-        .others(&config.name.value)
+        .others(config.name.value.as_reference())
         .filter_map(|member| host(&member.address))
         .collect();
     if !others.is_empty() {

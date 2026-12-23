@@ -1,5 +1,5 @@
 # An architecture studio in Hamburg: twelve people, their desks, a router,
-# and two servers -- files and the intranet -- on a network of their own.
+# and two machines serving the files and the intranet, on a network apart.
 # The example of how a project's machines refer to each other
 # (docs/planning/projects.md): every reference is a name, said once, and what
 # one machine needs of another is derived and printed by `atomos validate`.
@@ -18,7 +18,7 @@
 #   the file server's SSH and the endpoint the intranet pulls its backups
 #   from, and nothing else.
 # - Nobody names where a machine backs up: the intranet's pool holds the
-#   site's backups, so it pulls every server with a pool (Q-454).
+#   site's backups, so it pulls every machine with a pool (Q-454).
 # - A test of one machine is asked by another, named here.
 # - The studio's wiki runs on the servers: its pages in a database of its
 #   own, its attachments in a bucket, each an entry written once and named

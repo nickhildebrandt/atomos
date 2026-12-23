@@ -140,8 +140,9 @@ work; a check too strict throws away a good version over a passing fault.
   `boot-complete.target`, as
   [Updates and boot assessment](../../concepts/updates-and-boot-assessment.md)
   explains.
-- The checks are derived from what the machine is for: a unit its role
-  cannot do without is a requirement of `boot-complete.target`.
+- The checks are derived from what the machine runs: a unit that something
+  its configuration names cannot do without is a requirement of
+  `boot-complete.target`.
 - Once a version is good, its day is written into a counter in the TPM, so
   an older version is refused even though its signature holds.
 - What to do when a machine falls back is in

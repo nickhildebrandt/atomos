@@ -200,7 +200,7 @@ pub(crate) fn documented(
     let mut assembled = atomos_config::recommended::assembled(
         project::FILE,
         &source,
-        &[(entry.name.value.as_str(), at, text)],
+        &[(entry.name.value.host_name(), at, text)],
     )?;
     Ok(assembled.remove(0))
 }
@@ -243,7 +243,7 @@ pub(crate) fn documented_in(
         .iter()
         .map(|entry| {
             let source = if entry.name.value == name { text } else { "" };
-            (entry.name.value.as_str(), at, source)
+            (entry.name.value.host_name(), at, source)
         })
         .collect();
     Ok(atomos_config::recommended::assembled(at, project_text, &machines)?.swap_remove(index))

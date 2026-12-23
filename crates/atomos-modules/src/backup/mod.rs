@@ -156,7 +156,6 @@ impl Module for Backup {
         let Some(backup) = config.backup.as_ref().filter(|_| config.vault.is_some()) else {
             return Ok(Vec::new());
         };
-        let machine = config.name.value.as_str();
         let mut step = apt::installing(
             Step::new(ID, said(config, backup), crate::limits::INSTALLS),
             PACKAGES,
@@ -172,7 +171,7 @@ impl Module for Backup {
                 .as_ref()
                 .map_or(backup.entered, |holding| holding.at),
         )
-        .with("machine", machine.to_owned())
+        .with("machine", config.name.value.to_string())
         .with("every", backup.every.to_string())
         .with("keep", backup.keep.to_string());
         if let Some(hub) = &backup.to {

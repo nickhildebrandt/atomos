@@ -239,8 +239,9 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
 /// down a moment, the TPM silent -- must not fail for good on the first
 /// try, as that costs a version its trial.
 ///
-/// For the units a machine's role cannot do without, each said by the module
-/// that runs it, where it enables it -- the updates module's page lists them.
+/// For the units that something the configuration names cannot do without,
+/// each said by the module that runs it, where it enables it -- the updates
+/// module's page lists them.
 /// A version on trial whose such unit fails to start does not reach the
 /// target, is never marked good by `systemd-bless-boot`, and falls back. On
 /// an ordinary start of a version marked good, nothing pulls the target in,

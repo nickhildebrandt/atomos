@@ -80,10 +80,10 @@ pub const PROCESS_FILE: usize = 64 * 1024;
 pub const SYSTEM_FILE: usize = 4 * 1024 * 1024;
 
 /// The most processes a sample reads: twice the 32,768 IDs Linux gave by
-/// default before `pid_max` grew, and more than a desktop or a server runs
-/// unless something forks without end -- which a person sees in the
-/// processes shown and the count of those left out, while the sample stays
-/// bounded in time and memory.
+/// default before `pid_max` grew, and more than any machine runs unless
+/// something forks without end -- which a person sees in the processes shown
+/// and the count of those left out, while the sample stays bounded in time and
+/// memory.
 pub const PROCESSES: usize = 65_536;
 
 /// The most bytes read of a process's memory maps.

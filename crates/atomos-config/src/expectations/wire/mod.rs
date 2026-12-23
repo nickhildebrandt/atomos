@@ -408,7 +408,7 @@ pub fn world(config: &Config) -> String {
     shipped_to(&mut out, config);
     // The other members of its cluster (decision 0148).
     if let Some(cluster) = &config.cluster {
-        for member in cluster.others(&config.name.value) {
+        for member in cluster.others(config.name.value.as_reference()) {
             world_line(&mut out, Kind::Member, &[&member.name]);
         }
     }
@@ -572,7 +572,7 @@ fn fetched_by(out: &mut String, config: &Config) {
 /// and the machine's own, which a test boots the hub beside.
 fn pulled_by(out: &mut String, config: &Config) {
     if let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) {
-        world_line(out, Kind::Hub, &[&hub.name, &config.name.value]);
+        world_line(out, Kind::Hub, &[&hub.name, config.name.value.host_name()]);
     }
 }
 

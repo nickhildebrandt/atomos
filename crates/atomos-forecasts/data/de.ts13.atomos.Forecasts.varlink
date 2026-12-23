@@ -1,8 +1,8 @@
-# The weather forecasts of a desktop machine (decision 0206): MET Norway's
-# locationforecast, fetched by this one service for a cell 2.2 to 4.5 km
-# wide around the position asked, kept as long as MET says it is current, and
-# served to the Weather app and its search. Units are MET's: degrees
-# Celsius, metres per second, millimetres, hectopascals, percent and
+# The weather forecasts of the atomos Desktop's Weather app (decision 0206):
+# MET Norway's locationforecast, fetched by this one service for a cell 2.2
+# to 4.5 km wide around the position asked, kept as long as MET says it is
+# current, and served to the Weather app and its search. Units are MET's:
+# degrees Celsius, metres per second, millimetres, hectopascals, percent and
 # degrees of the compass. A time is seconds since the Unix epoch, UTC.
 interface de.ts13.atomos.Forecasts
 
