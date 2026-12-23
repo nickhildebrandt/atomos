@@ -1808,6 +1808,44 @@ pub fn udisks_mount_options() -> String {
     out
 }
 
+/// Where udev reads atomos's rule for the graphics cards' primary nodes:
+/// after systemd's `70-uaccess.rules`, which tags them for the person at
+/// the seat, and before `73-seat-late.rules`, whose `uaccess` builtin
+/// grants what the tag says (decision 0293, rule 1).
+pub const GRAPHICS_DEVICE_RULES: &str = "/etc/udev/rules.d/72-atomos-graphics-device.rules";
+
+/// atomos's rule for the graphics cards' primary nodes (decision 0293,
+/// rule 1): no person is granted a card's primary node, `/dev/dri/card*`,
+/// so that the one open of a card a person's program holds is the one
+/// logind hands the session's compositor (`TakeDevice`), and taken back.
+///
+/// Debian's `70-uaccess.rules` tags every card for `uaccess`: the person
+/// in front of the seat is given an ACL entry on the node, by udev's
+/// builtin when the device comes and by logind whenever the seat's active
+/// session changes -- both find the nodes by the tag as it is now, udev's
+/// current tags, which `TAG-=` takes back. Whoever opens a
+/// card while no session holds DRM's master becomes its master, and a
+/// master is handed a handle to every framebuffer of the card
+/// (`DRM_IOCTL_MODE_GETFB2`), every other session's picture among them
+/// (compositortopology's security review, F2). The tag is taken back
+/// here (`TAG-=`), between the rule that sets it and the builtin that
+/// grants it. The GPUs' render nodes keep theirs: a render node draws and
+/// sets no mode, and every app draws on one.
+///
+/// Laid on every machine by the hardening module: a person at a text
+/// console is the seat's active session as much as one at a desktop.
+#[must_use]
+pub fn graphics_device_rules() -> String {
+    String::from(
+        "\
+# Written by atomos: decision 0293, rule 1: no person is granted a graphics
+# card's primary node; the session's compositor is handed it by logind.
+# Changes here are replaced on the next build; change the configuration instead.
+SUBSYSTEM==\"drm\", KERNEL==\"card[0-9]*\", TAG-=\"uaccess\"
+",
+    )
+}
+
 /// The lines that keep UDF read-only through udisks, one after the other
 /// as they are laid and claimed: `[defaults]` allowing no `rw`, and UDF's
 /// defaults ending in `ro`.
@@ -2017,7 +2055,25 @@ fn modules() -> Vec<Expectation> {
     });
     out.extend(module_tree());
     out.extend(filesystems());
+    out.push(graphics_device());
     out
+}
+
+/// The graphics cards' primary nodes granted to no person (decision 0293,
+/// rule 1): udev's rule laid as it is written, the claim the machine is
+/// held to; that a person's process is then refused the card is the
+/// desktop machine's QEMU test's to show, where a person is in front.
+fn graphics_device() -> Expectation {
+    Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "hardening:graphics_device/cards_for_no_person".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::FileEquals {
+            path: GRAPHICS_DEVICE_RULES.to_owned(),
+            content: graphics_device_rules().trim().to_owned(),
+        },
+    }
 }
 
 /// UDF, which no machine blocks, mounted read-only alone (Q-636): by the

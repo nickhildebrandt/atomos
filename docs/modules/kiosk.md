@@ -56,7 +56,13 @@ freely:
 - **No way out by keys**: every key reaches the program — no switch of the
   console, no window switcher, no overview, no closing shortcut, no logout —
   but the administrator's chord, where `administrator_key` names one, which
-  switches to the second console and its login prompt.
+  asks logind for the second console and its login prompt -- logind's
+  `SwitchTo`, the one way of every profile (decision 0293), which logind
+  refuses until atomos's authority answers its question (roadmap M4.125).
+  Refused, the chord leaves the screen as it is and the compositor says why
+  in the journal. **A kiosk is not releasable before M4.125**: until then
+  its administrator has no way to the console by the keyboard (the
+  coordinator, 2026-12-23).
 - **The program as a declared service account**, and never as root
   (Q-226): what a kiosk shows, and whoever gets at it through the screen,
   would have the whole machine.
@@ -490,9 +496,13 @@ prints nothing, with `administrator_key: Ctrl+Alt+F12` and `blank_after:
   `Alt+Escape`, `Super`, `Alt+F4`, `Ctrl+Alt+Backspace` and
   `Ctrl+Alt+Delete`, each pressed: the first console still in front, the same
   compositor and program, the program still filling the screen;
-- **the administrator's key does**: `Ctrl+Alt+F12` puts the second console in
-  front; `Ctrl+Alt+F1` there puts the kiosk back, the same compositor and
-  program, filling the screen again;
+- **the administrator's key is logind's to grant**: `Ctrl+Alt+F12` asks
+  logind for the second console, which it refuses until atomos's authority
+  answers (M4.125; no owner of polkit's name on the bus): every picture taken
+  after it is the program's, the first console stays in front with the same
+  compositor and program, and the compositor says
+  `org.freedesktop.DBus.Error.AccessDenied` in the journal. That the chord
+  reaches the console is the authority's claim (07-authority);
 - **a program killed comes back**: `kill -KILL` of the program, and a new one
   runs beside the same compositor; the program's unit says `Scheduled
   restart job` and the compositor `the kiosk's program left` in the journal,
