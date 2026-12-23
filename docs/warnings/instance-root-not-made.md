@@ -19,7 +19,10 @@ project with no vault yet -- naming the clocks the root is for.
 ## Why it warns
 
 An image built now does not trust the root: a machine of the project that
-asks one of its clocks over NTS refuses the certificate as it would a stranger's. Nothing is wrong with the configuration;
+asks one of its clocks over NTS refuses the certificate as it would a stranger's.
+The warning never concerns a machine's journal shipper: the build of a machine
+that ships its journal makes the root itself, since its vault opens at boot
+([`telemetry`](../modules/telemetry.md)). Nothing is wrong with the configuration;
 something is missing beside it, and the image is built without it rather
 than not at all, so that a project can be built before its CA is made.
 

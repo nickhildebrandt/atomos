@@ -396,7 +396,7 @@ struct Reading {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::Path;
 
     use self::forging::{
@@ -408,7 +408,7 @@ mod tests {
     /// but a test -- or whoever was root -- would: the journal's tests' own
     /// reading of the format, apart from the reader's, so that a mistake in
     /// one is not the other's too.
-    pub(in crate::journal) mod forging {
+    pub(crate) mod forging {
         pub(in crate::journal) use atomos_testkit::journal_files::{
             ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE,
         };
@@ -419,37 +419,37 @@ mod tests {
         }
 
         /// The little-endian number of eight bytes at `at`.
-        pub(in crate::journal) fn number(bytes: &[u8], at: u64) -> u64 {
+        pub(crate) fn number(bytes: &[u8], at: u64) -> u64 {
             let at = index(at);
             u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"))
         }
 
         /// `value` written as eight little-endian bytes at `at`.
-        pub(in crate::journal) fn put(bytes: &mut [u8], at: u64, value: u64) {
+        pub(crate) fn put(bytes: &mut [u8], at: u64, value: u64) {
             let at = index(at);
             bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
         }
 
         /// `value` written as four little-endian bytes at `at`.
-        pub(in crate::journal) fn put32(bytes: &mut [u8], at: u64, value: u32) {
+        pub(crate) fn put32(bytes: &mut [u8], at: u64, value: u32) {
             let at = index(at);
             bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
         }
 
         /// Whether the file's offsets in entries and arrays are of 32 bits.
-        pub(in crate::journal) fn compact(bytes: &[u8]) -> bool {
+        pub(crate) fn compact(bytes: &[u8]) -> bool {
             bytes[12] & 16 != 0
         }
 
         /// The file's identity.
-        pub(in crate::journal) fn id(bytes: &[u8]) -> [u8; 16] {
+        pub(crate) fn id(bytes: &[u8]) -> [u8; 16] {
             bytes[24..40].try_into().expect("sixteen bytes")
         }
 
         /// The offsets of the file's entries, in the order it holds them:
         /// every object from the header to the tail walked, as journald
         /// appended them.
-        pub(in crate::journal) fn entries(bytes: &[u8]) -> Vec<u64> {
+        pub(crate) fn entries(bytes: &[u8]) -> Vec<u64> {
             let tail = number(bytes, 136);
             let mut at = number(bytes, 88);
             let mut found = Vec::new();
@@ -473,7 +473,7 @@ mod tests {
         }
 
         /// The offsets of the data objects of the entry at `entry`.
-        pub(in crate::journal) fn items(bytes: &[u8], entry: u64) -> Vec<u64> {
+        pub(crate) fn items(bytes: &[u8], entry: u64) -> Vec<u64> {
             let size = number(bytes, entry + 8);
             let count = (size - 64) / if compact(bytes) { 4 } else { 16 };
             (0..count)
@@ -485,7 +485,7 @@ mod tests {
         }
 
         /// The item `item` of the entry at `entry` pointed at `offset`.
-        pub(in crate::journal) fn point(bytes: &mut [u8], entry: u64, item: u64, offset: u64) {
+        pub(crate) fn point(bytes: &mut [u8], entry: u64, item: u64, offset: u64) {
             match item_at(bytes, entry, item) {
                 (at, true) => put32(bytes, at, u32::try_from(offset).expect("32 bits")),
                 (at, false) => put(bytes, at, offset),
@@ -495,7 +495,7 @@ mod tests {
         /// `object` put at the end of the file, at a multiple of eight, and
         /// where it is: beyond the tail, where only an offset that names it
         /// reaches it.
-        pub(in crate::journal) fn appended(bytes: &mut Vec<u8>, object: &[u8]) -> u64 {
+        pub(crate) fn appended(bytes: &mut Vec<u8>, object: &[u8]) -> u64 {
             bytes.resize(bytes.len().next_multiple_of(8), 0);
             let at = bytes.len() as u64;
             bytes.extend_from_slice(object);
@@ -503,9 +503,36 @@ mod tests {
             at
         }
 
+        /// The file's first entry made anew, naming the data objects at
+        /// `items`, in that order: its object copied with those items, put
+        /// at the end of the file, and the first entry array's first item
+        /// pointed at it.
+        pub(crate) fn naming(bytes: &mut Vec<u8>, items: &[u64]) {
+            let first = entries(bytes)[0];
+            let start = index(first);
+            let mut object = bytes[start..start + 64].to_vec();
+            for item in items {
+                if compact(bytes) {
+                    object.extend_from_slice(&u32::try_from(*item).expect("32 bits").to_le_bytes());
+                } else {
+                    object.extend_from_slice(&item.to_le_bytes());
+                    object.extend_from_slice(&[0u8; 8]);
+                }
+            }
+            let size = object.len() as u64;
+            put(&mut object, 8, size);
+            let at = appended(bytes, &object);
+            let array = number(bytes, 176) + 24;
+            if compact(bytes) {
+                put32(bytes, array, u32::try_from(at).expect("32 bits"));
+            } else {
+                put(bytes, array, at);
+            }
+        }
+
         /// A data object of the file `bytes` holding `payload`, compressed
         /// as `flags` say.
-        pub(in crate::journal) fn data(bytes: &[u8], flags: u8, payload: &[u8]) -> Vec<u8> {
+        pub(crate) fn data(bytes: &[u8], flags: u8, payload: &[u8]) -> Vec<u8> {
             let start = if compact(bytes) { 72 } else { 64 };
             let mut object = vec![0u8; start];
             object[0] = 1;
@@ -518,7 +545,7 @@ mod tests {
 
         /// The file as its header was when it counted `count` of its
         /// entries: journald writes an entry and links it, then counts it.
-        pub(in crate::journal) fn counting(bytes: &[u8], count: u64) -> Vec<u8> {
+        pub(crate) fn counting(bytes: &[u8], count: u64) -> Vec<u8> {
             let mut earlier = bytes.to_vec();
             put(&mut earlier, 152, count);
             let tail_array = number(bytes, 256) >> 32;
@@ -531,11 +558,7 @@ mod tests {
         }
 
         /// The file with its entry `entry` received at `realtime`.
-        pub(in crate::journal) fn received_at(
-            bytes: &[u8],
-            entry: usize,
-            realtime: u64,
-        ) -> Vec<u8> {
+        pub(crate) fn received_at(bytes: &[u8], entry: usize, realtime: u64) -> Vec<u8> {
             let mut changed = bytes.to_vec();
             put(&mut changed, entries(bytes)[entry] + 24, realtime);
             changed

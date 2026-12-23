@@ -1,2 +1,3 @@
 to https://telemetry.example.org:4318
+root /usr/local/share/ca-certificates/atomos-instance.crt
 journal /var/log/journal

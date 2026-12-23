@@ -22,7 +22,10 @@
 //! every length comes from a file whoever was root could write, and is
 //! checked before a byte is read at it; an object larger than [`LARGEST`]
 //! is not read at all, nor more of one entry's fields than
-//! [`ENTRY_LARGEST`].
+//! [`ENTRY_LARGEST`]: one budget for all of them, whatever their number,
+//! each charged at least the [`OBJECT_HEADER`] that is read of it -- so
+//! that no more than `ENTRY_LARGEST / OBJECT_HEADER` of an entry's items
+//! are followed -- and what is said of one not read charged too.
 //!
 //! A field whose data object is not as the format says is left out of its
 //! entry, said among its [`Entry::unread`], as journalctl leaves it out
@@ -43,9 +46,13 @@ use super::source::Source;
 pub const LARGEST: u64 = 16 << 20;
 
 /// The most bytes the fields of one entry are read to: the data objects
-/// read and, where compressed, what they unpack to -- room for a few fields
-/// as large as [`LARGEST`], and a bound on an entry whose items name one
-/// large field again and again, which journald never writes.
+/// read and, where compressed, what they unpack to, and what is said of a
+/// field not read -- room for a few fields as large as [`LARGEST`], and a
+/// bound on an entry whose items name one field again and again, or more
+/// fields than journald ever writes to one entry. One budget for the
+/// fields read to select the entry and those read where it is shipped;
+/// each item is charged at least its object's header, [`OBJECT_HEADER`]
+/// bytes, which is read of it whatever it holds.
 pub const ENTRY_LARGEST: u64 = 4 * LARGEST;
 
 /// The most bytes a field is read and unpacked to before its entry is
@@ -64,7 +71,9 @@ const _: () = assert!(OBJECT_HEADER == OBJECT_HEADER_BYTES as u64);
 /// An object's compression flags (`OBJECT_COMPRESSED_*`).
 const XZ: u8 = 1 << 0;
 const LZ4: u8 = 1 << 1;
-const ZSTD: u8 = 1 << 2;
+/// Zstandard's flag: the program's tests pack the fields of a round at its
+/// largest with it, to measure what unpacking holds.
+pub(crate) const ZSTD: u8 = 1 << 2;
 
 /// Why an entry of a file could not be read.
 #[derive(Debug, thiserror::Error)]
@@ -201,16 +210,73 @@ pub struct Selected {
     pub entry: Entry,
     /// Whether it leaves the machine.
     pub shipped: bool,
-    /// The bytes read and unpacked for it.
+    /// The bytes read and unpacked for it, and said of the fields not
+    /// read: its object's, and at most [`ENTRY_LARGEST`] for its fields.
     pub cost: u64,
 }
 
-/// One field of an entry before its selection: read, deferred as larger
-/// than [`SMALL`], or not read, with why.
-enum Peeked {
-    Read((String, Vec<u8>)),
-    Deferred,
-    Unread(Unread),
+/// What one entry's fields may still take of [`ENTRY_LARGEST`], and what
+/// reading the entry took.
+#[derive(Debug)]
+struct Budget {
+    /// What its fields may still be read, unpacked and said to.
+    left: u64,
+    /// What reading it took: its object, and what was charged for its
+    /// fields.
+    spent: u64,
+    /// Fields past the bound, neither read nor said yet.
+    past: u64,
+}
+
+impl Budget {
+    /// The budget of an entry whose object is `object` bytes.
+    fn of_an_entry(object: u64) -> Self {
+        Self {
+            left: ENTRY_LARGEST,
+            spent: object,
+            past: 0,
+        }
+    }
+
+    /// Whether nothing more of the entry is read: what is left is less
+    /// than the header that is read of any field.
+    fn spent_out(&self) -> bool {
+        self.left < OBJECT_HEADER
+    }
+
+    /// `read` bytes read and unpacked of a field, charged at least the
+    /// [`OBJECT_HEADER`] read of it: at most what was left, as no read is
+    /// asked for more and none is made where less than a header is left.
+    fn charge(&mut self, read: u64) {
+        let charged = read.max(OBJECT_HEADER);
+        self.left = self.left.saturating_sub(charged);
+        self.spent += charged;
+    }
+
+    /// `why` a field was not read, said among `unread` where what is left
+    /// holds it, and charged; otherwise the field is one past the bound.
+    fn say(&mut self, why: String, unread: &mut Vec<String>) {
+        let size = why.len() as u64;
+        if size > self.left {
+            self.past += 1;
+            return;
+        }
+        self.left -= size;
+        self.spent += size;
+        unread.push(why);
+    }
+
+    /// The fields past the bound, said among `unread` as one line where
+    /// there are any.
+    fn said(&mut self, unread: &mut Vec<String>) {
+        if self.past > 0 {
+            unread.push(format!(
+                "fields past the {ENTRY_LARGEST} bytes the fields of one entry are read to, \
+                 which are not read: {}",
+                std::mem::take(&mut self.past)
+            ));
+        }
+    }
 }
 
 /// A journal file, read where it lies.
@@ -352,21 +418,28 @@ impl<S: Source> File<S> {
     ) -> Result<Selected, Error> {
         let (offset, bytes) = self.entry_object(index)?;
         let object = self.checked(offset, &bytes, Kind::Entry)?;
-        let items: Vec<u64> = object.entry_items().collect();
         let mut boot_id = [0u8; 16];
         boot_id.copy_from_slice(&object.bytes()[entry::BOOT_ID..entry::BOOT_ID + 16]);
         let mut sequence = [0u8; 16];
         sequence.copy_from_slice(self.header.header_bytes(at::SEQNUM_ID, at::SEQNUM_ID + 16));
-        let mut cost = bytes.len() as u64;
-        // The small fields, each read to SMALL at most; the slot of each
-        // larger one kept, so that the entry's fields keep its order.
-        let mut slots: Vec<Option<(String, Vec<u8>)>> = Vec::with_capacity(items.len());
-        let mut deferred = Vec::new();
+        let mut budget = Budget::of_an_entry(bytes.len() as u64);
+        // The small fields, each read to SMALL at most, in the entry's
+        // order; each larger one kept by the number of small fields before
+        // it, where it goes among them.
+        let mut fields = Vec::new();
+        let mut deferred: Vec<(usize, u64)> = Vec::new();
         let mut unread = Vec::new();
-        for item in &items {
-            let mut left = SMALL;
-            let peeked = match self.field(*item, &mut left)? {
-                Ok(field) => Peeked::Read(field),
+        for item in object.entry_items() {
+            if budget.spent_out() {
+                budget.past += 1;
+                continue;
+            }
+            let most = SMALL.min(budget.left);
+            let mut left = most;
+            let field = self.field(item, &mut left)?;
+            budget.charge(most - left);
+            match field {
+                Ok(field) => fields.push(field),
                 // Larger than SMALL, or than anything is read: no field
                 // that decides the selection, read -- or said -- only
                 // where the entry leaves.
@@ -374,77 +447,86 @@ impl<S: Source> File<S> {
                     Unread::PastTheEntry { .. }
                     | Unread::UnpackedPastTheEntry
                     | Unread::Oversized { .. },
-                ) => Peeked::Deferred,
-                Err(why) => Peeked::Unread(why),
-            };
-            cost += (SMALL - left).max(OBJECT_HEADER);
-            match peeked {
-                Peeked::Read(field) => slots.push(Some(field)),
-                Peeked::Deferred => {
-                    deferred.push((slots.len(), *item));
-                    slots.push(None);
-                }
-                Peeked::Unread(why) => {
-                    self.unread(why, &mut unread)?;
-                    slots.push(None);
-                }
+                ) if most == SMALL => deferred.push((fields.len(), item)),
+                // Larger than what is left, which is less than SMALL: it may
+                // be one the selection decides by, and it is said unread.
+                Err(
+                    Unread::PastTheEntry { .. }
+                    | Unread::UnpackedPastTheEntry
+                    | Unread::Oversized { .. },
+                ) => budget.past += 1,
+                Err(why) => self.unread(why, &mut unread, &mut budget)?,
             }
         }
+        // Past the bound among the small ones: less than SMALL is left, so
+        // the larger ones are past it too, and the selection sees that
+        // fields went unread.
+        if budget.past > 0 {
+            budget.past += deferred.len() as u64;
+            deferred.clear();
+        }
+        budget.said(&mut unread);
         let mut read = Entry {
             sequence,
             seqnum: object.field(entry::SEQNUM),
             realtime: object.field(entry::REALTIME),
             monotonic: object.field(entry::MONOTONIC),
             boot_id,
-            fields: slots.iter().flatten().cloned().collect(),
+            fields,
             unread,
         };
         if !shipped(&read) {
             return Ok(Selected {
                 entry: read,
                 shipped: false,
-                cost,
+                cost: budget.spent,
             });
         }
-        // Where it leaves, the larger fields too, all of them to
-        // ENTRY_LARGEST together.
-        let mut left = ENTRY_LARGEST;
-        let mut past = 0u64;
-        for (slot, item) in deferred {
-            if left == 0 {
-                past += 1;
+        // Where it leaves, the larger fields too, from what the small ones
+        // left of the one budget, each moved into its place.
+        let mut small = std::mem::take(&mut read.fields).into_iter();
+        let mut whole = Vec::with_capacity(small.len() + deferred.len());
+        let mut placed = 0;
+        for (before, item) in deferred {
+            whole.extend(small.by_ref().take(before - placed));
+            placed = before;
+            if budget.spent_out() {
+                budget.past += 1;
                 continue;
             }
-            let before = left;
+            let most = budget.left;
+            let mut left = most;
             let field = self.field(item, &mut left)?;
-            cost += (before - left).max(OBJECT_HEADER);
+            budget.charge(most - left);
             match field {
-                Ok(field) => slots[slot] = Some(field),
-                Err(why) => self.unread(why, &mut read.unread)?,
+                Ok(field) => whole.push(field),
+                Err(why) => self.unread(why, &mut read.unread, &mut budget)?,
             }
         }
-        if past > 0 {
-            read.unread.push(format!(
-                "{past} fields past the {ENTRY_LARGEST} bytes the fields of one entry are read \
-                 to, which are not read"
-            ));
-        }
-        read.fields = slots.into_iter().flatten().collect();
+        whole.extend(small);
+        budget.said(&mut read.unread);
+        read.fields = whole;
         Ok(Selected {
             entry: read,
             shipped: true,
-            cost,
+            cost: budget.spent,
         })
     }
 
-    /// A field that could not be read for `why`, said among `unread`; in a
-    /// file journald still writes, one whose object is not as the format
-    /// says is an object not linked yet, and the entry is waited for.
-    fn unread(&self, why: Unread, unread: &mut Vec<String>) -> Result<(), Error> {
+    /// A field that could not be read for `why`, said among `unread` and
+    /// charged to `budget`; in a file journald still writes, one whose
+    /// object is not as the format says is an object not linked yet, and
+    /// the entry is waited for.
+    fn unread(
+        &self,
+        why: Unread,
+        unread: &mut Vec<String>,
+        budget: &mut Budget,
+    ) -> Result<(), Error> {
         match why {
             Unread::Broken(broken) if self.written() => Err(Error::Broken(broken)),
             why => {
-                unread.push(atomos_error::said(&why));
+                budget.say(atomos_error::said(&why), unread);
                 Ok(())
             }
         }
@@ -580,10 +662,15 @@ impl<S: Source> File<S> {
         if size > most {
             return Err(Error::Oversized { at: offset, size });
         }
-        // At most `most`, at most LARGEST, so within a usize.
-        let mut bytes = vec![0u8; usize::try_from(size).unwrap_or(0)];
-        let held = read_at(&self.source, &mut bytes, offset)?;
-        bytes.truncate(held);
+        // At most `most`, at most LARGEST, so within a usize; its header
+        // read once, so that what is read of an object is its size. One
+        // that says it is shorter than its header is as many of its bytes
+        // as it says, which the format's checks refuse.
+        let mut bytes = first.to_vec();
+        bytes.resize(usize::try_from(size).unwrap_or(0), 0);
+        let rest = bytes.get_mut(first.len()..).unwrap_or_default();
+        let held = read_at(&self.source, rest, offset + OBJECT_HEADER)?;
+        bytes.truncate(first.len() + held);
         Ok(bytes)
     }
 }
@@ -618,24 +705,27 @@ fn read_at(source: &impl Source, buffer: &mut [u8], offset: u64) -> Result<usize
 fn unpacked(object: &Object<'_>, left: &mut u64) -> Result<Vec<u8>, Unread> {
     let payload = object.payload();
     let most = LARGEST.min(*left);
-    let mut out = Vec::new();
-    let read = match object.flags() & COMPRESSED {
+    let mut decoder: Box<dyn std::io::Read + '_> = match object.flags() & COMPRESSED {
         0 => return Ok(payload.to_vec()),
-        ZSTD => zstd::stream::read::Decoder::new(payload)
-            .and_then(|decoder| decoder.take(most + 1).read_to_end(&mut out)),
-        XZ => liblzma::read::XzDecoder::new(payload)
-            .take(most + 1)
-            .read_to_end(&mut out),
+        ZSTD => Box::new(zstd::stream::read::Decoder::new(payload).map_err(Unread::Unpacked)?),
+        XZ => Box::new(liblzma::read::XzDecoder::new(payload)),
         LZ4 => return Err(Unread::Lz4),
         // More than one flag: no object journald writes.
         flags => return Err(Unread::Compressions { flags }),
     };
+    // At most `most` unpacked and held, and one byte more asked of the
+    // decoder alone, which says whether there was more.
+    let mut out = Vec::new();
+    let read = (&mut decoder)
+        .take(most)
+        .read_to_end(&mut out)
+        .and_then(|_| decoder.read(&mut [0u8; 1]));
     *left = left.saturating_sub(out.len() as u64);
     match read {
         Err(error) => Err(Unread::Unpacked(error)),
-        Ok(_) if out.len() as u64 > LARGEST => Err(Unread::UnpackedOversized),
-        Ok(_) if out.len() as u64 > most => Err(Unread::UnpackedPastTheEntry),
-        Ok(_) => Ok(out),
+        Ok(0) => Ok(out),
+        Ok(_) if most == LARGEST => Err(Unread::UnpackedOversized),
+        Ok(_) => Err(Unread::UnpackedPastTheEntry),
     }
 }
 
@@ -644,14 +734,15 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::io::Read as _;
 
-    use proptest::prelude::{any, proptest};
+    use atomos_journal::file::OBJECT_HEADER;
+    use proptest::prelude::{ProptestConfig, any, prop_assert, proptest};
 
     use super::super::source::Source;
     use super::super::tests::forging::{
-        ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE, appended, counting, data, entries, id, items,
-        number, point, put,
+        ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE, appended, compact, counting, data, entries,
+        id, items, naming, number, point, put,
     };
-    use super::{ENTRY_LARGEST, Entry, Error, File, LARGEST, LZ4, SMALL, XZ, ZSTD};
+    use super::{ENTRY_LARGEST, Entry, Error, File, LARGEST, LZ4, SMALL, Selected, XZ, ZSTD};
 
     /// The sequence journald numbered the archived, active and restarted
     /// files' entries in; the wide and unsealed files' is another.
@@ -1102,12 +1193,14 @@ mod tests {
         }
         let reads = file.source().reads.borrow().clone();
         for array in arrays {
-            // Its header, then the whole of it: once.
-            assert_eq!(
-                reads.iter().filter(|offset| **offset == array).count(),
-                2,
-                "the array at {array}"
-            );
+            // Its header, then the rest of it: once each.
+            for at in [array, array + 16] {
+                assert_eq!(
+                    reads.iter().filter(|offset| **offset == at).count(),
+                    1,
+                    "the array at {array}, read at {at}"
+                );
+            }
         }
         // Back to the first entry: the chain followed again from its head.
         file.source().reads.borrow_mut().clear();
@@ -1340,8 +1433,8 @@ mod tests {
     fn the_fields_of_one_entry_are_read_to_a_bound_and_the_rest_said() {
         // One field unpacked to the largest a field may be, named again
         // and again; one too large for what is left; and a small one --
-        // read whatever the large ones left, as the small fields are read
-        // first, to select the entry by.
+        // read first, to select the entry by, from the one budget the large
+        // ones are read from after it.
         let mut bytes = ACTIVE.to_vec();
         let mut largest = b"MESSAGE=".to_vec();
         largest.resize(usize::try_from(LARGEST).expect("a size"), b'a');
@@ -1363,9 +1456,13 @@ mod tests {
         for (item, offset) in named.iter().enumerate() {
             point(&mut bytes, first, item as u64, *offset);
         }
-        let read = entry(&bytes, 0);
-        let left = ENTRY_LARGEST - 3 * (size + LARGEST) - (72 + 7);
-        assert!(left < LARGEST);
+        let selected = opened(&bytes).selected(0, &|_| true).expect("selected");
+        let read = selected.entry;
+        // Before the selection, each large one unpacked to SMALL and the
+        // plain one's header read; then three large ones whole, which leave
+        // less than the plain one: it is said, and the fourth large one
+        // unpacks what is left, with no room to say it.
+        assert!(size < SMALL, "{size}");
         assert_eq!(
             read.unread,
             [
@@ -1374,20 +1471,297 @@ mod tests {
                      one entry are read to, which is not read"
                 ),
                 format!(
-                    "a field unpacked past the {ENTRY_LARGEST} bytes the fields of one entry \
-                     are read to, which is not read"
-                ),
-                format!(
-                    "1 fields past the {ENTRY_LARGEST} bytes the fields of one entry are read \
-                     to, which are not read"
+                    "fields past the {ENTRY_LARGEST} bytes the fields of one entry are read to, \
+                     which are not read: 2"
                 ),
             ]
         );
         // The three large ones, the three small ones, and the entry's own
-        // after them.
+        // after them, in the entry's order.
         assert_eq!(read.fields.len(), 3 + 3 + (count - 9));
         assert_eq!(read.field("SMALL"), Some(b"1".as_slice()));
+        let order: Vec<&str> = read.fields[..6]
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(
+            order,
+            ["MESSAGE", "MESSAGE", "MESSAGE", "SMALL", "SMALL", "SMALL"]
+        );
         assert_eq!(read.fields[0].1.len() as u64, LARGEST - 8);
+        // Every byte of the bound spent, and no more.
+        assert_eq!(selected.cost, number(&bytes, first + 8) + ENTRY_LARGEST);
+    }
+
+    /// A file whose bytes read are metered: what reading an entry took of
+    /// it.
+    #[derive(Debug)]
+    struct Metered<'a> {
+        bytes: &'a [u8],
+        read: Cell<u64>,
+    }
+
+    impl Source for Metered<'_> {
+        fn length(&self) -> std::io::Result<u64> {
+            Ok(self.bytes.len() as u64)
+        }
+
+        fn read_at(&self, buffer: &mut [u8], offset: u64) -> std::io::Result<usize> {
+            let held = Source::read_at(&self.bytes, buffer, offset)?;
+            self.read.set(self.read.get() + held as u64);
+            Ok(held)
+        }
+    }
+
+    /// The size of the object of the first entry of `bytes`, as the first
+    /// entry array's first item names it.
+    fn first_object(bytes: &[u8]) -> u64 {
+        let item = number(bytes, number(bytes, 176) + 24);
+        let first = if compact(bytes) {
+            item & 0xffff_ffff
+        } else {
+            item
+        };
+        number(bytes, first + 8)
+    }
+
+    /// The first entry of `bytes` selected by `shipped`, and the bytes read
+    /// of the file for its fields: its array and its object read before, so
+    /// that what is counted is its object read again and its fields.
+    fn first_selected(bytes: &[u8], shipped: bool) -> (Selected, u64) {
+        let mut file = File::open(Metered {
+            bytes,
+            read: Cell::new(0),
+        })
+        .expect("opened");
+        file.received(0).expect("its array and its object");
+        file.source.read.set(0);
+        let selected = file.selected(0, &|_| shipped).expect("selected");
+        (selected, file.source.read.get() - first_object(bytes))
+    }
+
+    #[test]
+    fn an_entry_naming_one_small_field_again_and_again_is_read_to_its_bound() {
+        // Strand F's entry (archreview-r18 R18-21): each item names a field
+        // of SMALL bytes -- read before the selection, each to SMALL -- and
+        // there are more of them than the bound holds. Boundary analysis,
+        // the oracle the module's bound: ENTRY_LARGEST / SMALL of them read,
+        // to the byte, and the rest said in one line.
+        let mut bytes = ACTIVE.to_vec();
+        let mut payload = b"A=".to_vec();
+        payload.resize(usize::try_from(SMALL - 72).expect("a size"), b'a');
+        let object = data(&bytes, 0, &payload);
+        assert_eq!(object.len() as u64, SMALL);
+        let at = appended(&mut bytes, &object);
+        let named = 20_000u64;
+        naming(
+            &mut bytes,
+            &vec![at; usize::try_from(named).expect("a count")],
+        );
+        let read_whole = ENTRY_LARGEST / SMALL;
+        for shipped in [false, true] {
+            let (selected, read) = first_selected(&bytes, shipped);
+            assert_eq!(read, ENTRY_LARGEST, "shipped: {shipped}");
+            assert_eq!(selected.entry.fields.len() as u64, read_whole);
+            assert_eq!(
+                selected.entry.unread,
+                [format!(
+                    "fields past the {ENTRY_LARGEST} bytes the fields of one entry are read to, \
+                     which are not read: {}",
+                    named - read_whole
+                )]
+            );
+        }
+    }
+
+    #[test]
+    fn fields_that_take_exactly_an_entry_s_bound_are_read_whole_and_a_byte_more_is_not() {
+        // Boundary analysis, the oracle the module's bound: three fields of
+        // LARGEST and a fourth of what is left of ENTRY_LARGEST once each
+        // of the four had its header read before the selection -- read
+        // whole; the fourth a byte larger -- said, the three read.
+        let rest = ENTRY_LARGEST - 3 * LARGEST - 4 * OBJECT_HEADER;
+        for (fourth, whole) in [(rest, true), (rest + 1, false)] {
+            let mut bytes = ACTIVE.to_vec();
+            let object = |bytes: &[u8], size: u64| {
+                let mut payload = b"L=".to_vec();
+                payload.resize(usize::try_from(size - 72).expect("a size"), b'l');
+                data(bytes, 0, &payload)
+            };
+            let large = object(&bytes, LARGEST);
+            let large = appended(&mut bytes, &large);
+            let last = object(&bytes, fourth);
+            let last = appended(&mut bytes, &last);
+            naming(&mut bytes, &[large, large, large, last]);
+            let (selected, read) = first_selected(&bytes, true);
+            assert!(read <= ENTRY_LARGEST, "{read}");
+            let sizes: Vec<u64> = selected
+                .entry
+                .fields
+                .iter()
+                .map(|(_, value)| value.len() as u64 + 2)
+                .collect();
+            if whole {
+                assert_eq!(read, ENTRY_LARGEST);
+                assert_eq!(sizes, [LARGEST - 72, LARGEST - 72, LARGEST - 72, rest - 72]);
+                assert_eq!(selected.entry.unread, Vec::<String>::new());
+            } else {
+                assert_eq!(sizes, [LARGEST - 72; 3]);
+                assert_eq!(
+                    selected.entry.unread,
+                    [format!(
+                        "a field of {fourth} bytes, past the {ENTRY_LARGEST} bytes the fields \
+                         of one entry are read to, which is not read"
+                    )]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_small_field_past_what_is_left_is_said_for_the_selection_to_see() {
+        // State transition: once less than SMALL is left before the
+        // selection, a field that does not fit may be one the selection
+        // decides by -- it is said, so that the entry counts as a person's
+        // where it cannot be told; and the larger ones are past it too.
+        let mut bytes = ACTIVE.to_vec();
+        let mut payload = b"A=".to_vec();
+        payload.resize(usize::try_from(SMALL - 72).expect("a size"), b'a');
+        let small = data(&bytes, 0, &payload);
+        let small = appended(&mut bytes, &small);
+        let mut payload = b"B=".to_vec();
+        payload.resize(usize::try_from(2 * SMALL).expect("a size"), b'b');
+        let large = data(&bytes, 0, &payload);
+        let large = appended(&mut bytes, &large);
+        let tiny = data(&bytes, 0, b"T=1");
+        let tiny_size = tiny.len() as u64;
+        let tiny = appended(&mut bytes, &tiny);
+        // The large one's header first, then as many small ones as fit
+        // whole, a small one that does not fit in what is left then, and a
+        // tiny one that still does.
+        let fitting = (ENTRY_LARGEST - OBJECT_HEADER) / SMALL;
+        let left = ENTRY_LARGEST - OBJECT_HEADER - fitting * SMALL;
+        // The small one that does not fit is charged its header read.
+        assert!(
+            left < SMALL && left - OBJECT_HEADER >= tiny_size,
+            "{left} left"
+        );
+        let mut items = vec![large];
+        items.extend(std::iter::repeat_n(
+            small,
+            usize::try_from(fitting).expect("a count"),
+        ));
+        items.extend([small, tiny]);
+        naming(&mut bytes, &items);
+        let asked = RefCell::new(Vec::new());
+        let mut file = opened(&bytes);
+        let selected = file
+            .selected(0, &|entry| {
+                asked.borrow_mut().push(entry.unread.clone());
+                true
+            })
+            .expect("selected");
+        let past = vec![format!(
+            "fields past the {ENTRY_LARGEST} bytes the fields of one entry are read to, which \
+             are not read: 2"
+        )];
+        assert_eq!(asked.into_inner(), std::slice::from_ref(&past));
+        assert_eq!(selected.entry.unread, past);
+        assert_eq!(selected.entry.fields.len() as u64, fitting + 1);
+        assert_eq!(
+            selected.entry.fields.last().map(|(name, _)| name.as_str()),
+            Some("T")
+        );
+    }
+
+    /// A data object of the property's pool, as the file `bytes` holds it.
+    fn pooled(bytes: &[u8], which: usize) -> Vec<u8> {
+        let sized = |name: &[u8], size: u64| {
+            let mut payload = name.to_vec();
+            payload.resize(usize::try_from(size).expect("a size"), b'v');
+            payload
+        };
+        match which {
+            0 => data(bytes, 0, b"TINY=1"),
+            1 => data(bytes, 0, &sized(b"SMALL=", SMALL - 72)),
+            2 => data(bytes, 0, &sized(b"ABOVE=", SMALL + 1)),
+            3 => data(bytes, 0, &sized(b"LARGE=", LARGEST - 72)),
+            4 => data(bytes, ZSTD, &zstd(&sized(b"PACKED=", LARGEST))),
+            5 => data(bytes, XZ, &xz(&sized(b"XZ=", SMALL + 100))),
+            6 => {
+                let mut object = data(bytes, 0, b"OVERSIZED=x");
+                put(&mut object, 8, LARGEST + 8);
+                object
+            }
+            _ => data(bytes, 0, b"UNNAMED"),
+        }
+    }
+
+    proptest! {
+        // Fewer than the tier's count: each case reads an entry of up to
+        // 64 MiB of fields three times over, as an entry, kept and shipped.
+        #![proptest_config(ProptestConfig::with_cases(24))]
+
+        #[test]
+        fn no_entry_is_read_past_its_bound(
+            wide in any::<bool>(),
+            named in proptest::collection::vec((0..9usize, 1..600usize), 1..12),
+            flood in proptest::option::of((0..12usize, 16_420..16_600usize)),
+        ) {
+            // Property, over entries whose items name fields of every size
+            // and kind -- small, deferred, large, unpacked, too large,
+            // broken, unnamed -- each named up to hundreds of times, and
+            // in half of them a run of small ones, among the first items,
+            // that alone takes the bound before the selection -- some of
+            // them then said past it: the invariant the module's bound
+            // (ENTRY_LARGEST), measured by the bytes read of the file, apart
+            // from the reader's own count; and metamorphic, the entry kept
+            // reads no more and costs no more than the entry shipped, and
+            // its fields are among the shipped one's, in their order.
+            let mut bytes = if wide { WIDE } else { ARCHIVED }.to_vec();
+            // The header says XZ is among its compressions.
+            bytes[12] |= 1;
+            let mut pool = Vec::new();
+            for which in 0..8 {
+                let object = pooled(&bytes, which);
+                pool.push(appended(&mut bytes, &object));
+            }
+            // Broken: an object in the file's header.
+            pool.push(8);
+            let mut items = Vec::new();
+            for (which, times) in named {
+                items.extend(std::iter::repeat_n(pool[which], times));
+            }
+            if let Some((at, times)) = flood {
+                let at = at.min(items.len());
+                items.splice(at..at, std::iter::repeat_n(pool[1], times));
+            }
+            naming(&mut bytes, &items);
+            if opened(&bytes).entry(0).is_ok() {
+                let (kept, kept_read) = first_selected(&bytes, false);
+                let (shipped, read) = first_selected(&bytes, true);
+                let fields = shipped.cost - first_object(&bytes);
+                prop_assert!(read <= fields, "{read} read, {fields} charged");
+                prop_assert!(fields <= ENTRY_LARGEST, "{fields}");
+                prop_assert!(kept_read <= read && kept.cost <= shipped.cost);
+                prop_assert!(shipped.entry.size() as u64 <= ENTRY_LARGEST);
+                if flood.is_some() {
+                    prop_assert!(
+                        shipped
+                            .entry
+                            .unread
+                            .iter()
+                            .any(|said| said.starts_with("fields past the ")),
+                        "{:?}",
+                        shipped.entry.unread
+                    );
+                }
+                let mut among = shipped.entry.fields.iter();
+                for field in &kept.entry.fields {
+                    prop_assert!(among.any(|shipped| shipped == field), "{field:?}");
+                }
+            }
+        }
     }
 
     /// A file whose reads fail as `failure` says, after `good` of them.
