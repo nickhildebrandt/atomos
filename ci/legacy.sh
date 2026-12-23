@@ -9018,6 +9018,10 @@ oracle_groups() {
         # 0228); and Debian's dbus-daemon, the reference, held to the broker
         # conversation for conversation (the differential tests).
         "atomos-bus:busctl gdbus dbus-send dbus-daemon"
+        # The manual of systemd's logind, org.freedesktop.login1(5), from the
+        # pinned systemd package: every member the testkit's logind stand-in
+        # answers or sends is listed there with the same signature.
+        "atomos-testkit:pinned /usr/share/man/man5/org.freedesktop.login1.5.gz:the_stand_in_s_interface_is_systemd_s"
         # systemd's own Varlink tool, which validates the forecast service's
         # interface and calls the running program, and systemd's verifier,
         # which reads its units (decision 0206).

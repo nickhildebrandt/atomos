@@ -38,7 +38,7 @@ use wayland_client::protocol::wl_output;
 
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::us;
-use common::logind::{Bus, FakeLogind, Keeping, Say, seat, seat_with};
+use common::logind::{Bus, Keeping, LogindStandIn, Say, seat, seat_with};
 use common::world::{Told, Window, World, last_configure, pixel};
 
 /// The Super key, which a window is dragged by.
@@ -492,7 +492,7 @@ fn a_window_dragged_to_an_edge_is_tiled_on_the_monitor_the_pointer_is_on() {
 #[test]
 fn an_absolute_pointer_reaches_every_monitor() {
     let bus = Bus::start("compositor-logind");
-    let _fake = FakeLogind::start(&bus, Keeping::default());
+    let _stand_in = LogindStandIn::start(&bus, Keeping::default());
     let devices = FakeDevices::holding(vec![Queued::Event(Event::Position {
         time_us: now_us().expect("the clock"),
         x: 600.0,
@@ -906,15 +906,15 @@ fn the_global_of_a_monitor_gone_may_be_bound_until_its_time_is_up() {
     world.until(|told| told.ended, "the client ended");
 }
 
-/// The session sent away from the front by `fake` and back to it; what
+/// The session sent away from the front by `stand_in` and back to it; what
 /// it said meanwhile.
-fn away_and_back(world: &mut World<Pair>, fake: &FakeLogind) -> Vec<(Priority, String)> {
+fn away_and_back(world: &mut World<Pair>, stand_in: &LogindStandIn) -> Vec<(Priority, String)> {
     let mut heard = Vec::new();
     for (active, said) in [
         (false, "the session left the front"),
         (true, "the session is in front again"),
     ] {
-        fake.say(Say::Active(active, !active));
+        stand_in.say(Say::Active(active, !active));
         let started = std::time::Instant::now();
         loop {
             world
@@ -936,7 +936,7 @@ fn away_and_back(world: &mut World<Pair>, fake: &FakeLogind) -> Vec<(Priority, S
 #[test]
 fn a_monitor_plugged_while_the_session_was_away_is_shown_when_it_comes_back() {
     let bus = Bus::start("compositor-logind");
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut pair = Pair::new();
     pair.wiring.plugged = false;
     pair.seen.plugged = false;
@@ -948,7 +948,7 @@ fn a_monitor_plugged_while_the_session_was_away_is_shown_when_it_comes_back() {
     let screen = world.session.screen();
     screen.wiring.plugged = true;
     screen.unreadable = true;
-    let said = away_and_back(&mut world, &fake);
+    let said = away_and_back(&mut world, &stand_in);
     assert!(
         said.contains(&(
             Priority::Warning,
@@ -961,7 +961,7 @@ fn a_monitor_plugged_while_the_session_was_away_is_shown_when_it_comes_back() {
     assert_eq!(world.session.desktop().output_names(), ["LEFT-1"]);
     // Read on coming back: shown.
     world.session.screen().unreadable = false;
-    away_and_back(&mut world, &fake);
+    away_and_back(&mut world, &stand_in);
     assert_eq!(
         world.session.desktop().output_names(),
         ["LEFT-1", "RIGHT-1"]
