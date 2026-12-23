@@ -48,6 +48,10 @@ pub(crate) fn patience_of(argv: &[&str]) -> std::time::Duration {
 #[derive(Debug)]
 pub(crate) struct Running(std::process::Child);
 
+/// How often [`Running::waited`] looks whether its program has ended: a
+/// tenth of a millisecond, below what a cold start is told apart by.
+const ENDING_LOOKED_FOR: std::time::Duration = std::time::Duration::from_micros(100);
+
 impl Running {
     /// Its process's id: whether it is still there is the kernel's to say.
     pub(crate) fn id(&self) -> u32 {
@@ -69,6 +73,28 @@ impl Running {
     /// ended, since nothing empties it before.
     pub(crate) fn errors(&mut self) -> Option<impl std::io::Read + Send + 'static> {
         self.0.stderr.take()
+    }
+
+    /// Waited for until it ends by itself, `patience` at most: how it
+    /// ended, as the kernel says it, or none where it has not ended by
+    /// then -- it is killed and reaped as it is dropped. A program whose
+    /// end the kernel cannot say is waited for as one that has not ended.
+    /// What a program started to be timed is asked; the time is known to
+    /// within [`ENDING_LOOKED_FOR`].
+    pub(crate) fn waited(
+        mut self,
+        patience: std::time::Duration,
+    ) -> Option<std::process::ExitStatus> {
+        let deadline = std::time::Instant::now() + patience;
+        loop {
+            if let Ok(Some(status)) = self.0.try_wait() {
+                return Some(status);
+            }
+            if std::time::Instant::now() >= deadline {
+                return None;
+            }
+            std::thread::sleep(ENDING_LOOKED_FOR);
+        }
     }
 
     /// How it ended, said, where it has: none while it runs.
