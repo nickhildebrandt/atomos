@@ -301,7 +301,7 @@ mod handshake {
         Read, ShutdownResult, Ssl, SslAcceptor, SslAcceptorBuilder, SslConnector,
         SslContextBuilder, SslMethod, SslVerifyMode, SslVersion, Unfinished, Write,
         X509StoreBuilder, callbacks, catch_unwind, certificate, ffi, greeting, key, midway, pair,
-        presenting, root, trusting,
+        presenting, root, serving, trusting,
     };
     use crate::ssl::SslMode;
     use crate::x509::X509VerifyResult;
@@ -570,6 +570,59 @@ mod handshake {
         assert!(cipher.starts_with("ECDHE-RSA-"), "{cipher}");
     }
 
+    /// The group a client that offers `groups` and `ciphers` alone, at
+    /// `newest` at the most, agrees with a server of the fixture's, as the
+    /// client's session names it.
+    fn agreed(groups: &str, ciphers: &str, newest: SslVersion) -> Option<String> {
+        let (socket, server) = serving(presenting().build(), |_| ());
+        let mut client = trusting();
+        client.set_groups_list(groups).expect("the groups");
+        client.set_cipher_list(ciphers).expect("the ciphers");
+        client
+            .set_max_proto_version(Some(newest))
+            .expect("the version");
+        let stream = Ssl::new(&client.build())
+            .expect("a session")
+            .connect(socket)
+            .expect("a handshake");
+        let group = stream.ssl().group_name().map(str::to_owned);
+        drop(stream);
+        server.join().expect("the server").expect("its handshake");
+        group
+    }
+
+    #[test]
+    fn the_group_a_key_was_agreed_in_is_named_by_the_session() {
+        // Oracle: RFC 8446 4.2.7 and 4.2.8, RFC 8422 5.1.1 -- a client that
+        // offers one group agrees in that one -- by the names OpenSSL's
+        // table of groups gives (`openssl list -tls-groups`).
+        for (groups, ciphers, newest, named) in [
+            (
+                "X25519MLKEM768",
+                "DEFAULT",
+                SslVersion::TLS1_3,
+                Some("X25519MLKEM768"),
+            ),
+            ("X25519", "DEFAULT", SslVersion::TLS1_3, Some("x25519")),
+            ("P-384", "DEFAULT", SslVersion::TLS1_3, Some("secp384r1")),
+            // TLS 1.2's ephemeral exchange agrees in a curve too.
+            (
+                "P-256",
+                "ECDHE+AESGCM",
+                SslVersion::TLS1_2,
+                Some("secp256r1"),
+            ),
+            // TLS 1.2's key transport by RSA agrees in none.
+            ("P-256", "AES128-GCM-SHA256", SslVersion::TLS1_2, None),
+        ] {
+            assert_eq!(
+                agreed(groups, ciphers, newest).as_deref(),
+                named,
+                "{groups} {ciphers} {newest:?}"
+            );
+        }
+    }
+
     #[test]
     fn the_modern_server_refuses_a_client_of_tls_1_2() {
         assert_eq!(twelve(SslAcceptor::mozilla_modern_v5), None);
@@ -796,6 +849,10 @@ mod session {
         );
         assert!(session.peer_certificate().is_none());
         assert!(session.peer_cert_chain().is_none());
+        assert!(
+            session.group_name().is_none(),
+            "no group before a handshake, and no read of the session it has not"
+        );
     }
 }
 

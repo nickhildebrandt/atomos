@@ -376,7 +376,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::super::admission::{self, Admission, Admitted, Asked, Credential, Refusal};
-    use super::super::{Error, Uninterrupted, hello};
+    use super::super::{Error, Uninterrupted};
     use super::{Identity, Pin, Pinned, Receiver, now};
 
     /// The administrator `seed`'s key, as a seed, and its public half.
@@ -688,18 +688,14 @@ mod tests {
 
     #[test]
     fn the_receiver_agrees_the_server_profile_s_hybrid_and_suite_with_its_client() {
-        // The bytes the client heard of the server's hello say the group;
-        // the ones it said carry no name of the machine's.
+        // The bytes the client said carry no name of the machine's.
         struct Recorded {
             stream: Uninterrupted<TcpStream>,
-            heard: Vec<u8>,
             said: Vec<u8>,
         }
         impl std::io::Read for Recorded {
             fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-                let read = self.stream.read(buffer)?;
-                self.heard.extend_from_slice(&buffer[..read]);
-                Ok(read)
+                self.stream.read(buffer)
             }
         }
         impl std::io::Write for Recorded {
@@ -727,7 +723,6 @@ mod tests {
                 name,
                 Recorded {
                     stream: connected(port),
-                    heard: Vec::new(),
                     said: Vec::new(),
                 },
             )
@@ -735,11 +730,8 @@ mod tests {
         tls.write_all(b"asked\n").expect("asked");
         let mut answer = String::new();
         tls.read_to_string(&mut answer).expect("answered");
-        let group = hello::read(&tls.get_mut().heard).expect("a hello");
-        assert_eq!(
-            group.map(|group| group.to_string()).as_deref(),
-            Some("SecP384r1MLKEM1024")
-        );
+        // The group the session agreed, as OpenSSL names it.
+        assert_eq!(tls.0.ssl().group_name(), Some("SecP384r1MLKEM1024"));
         let said = &tls.get_mut().said;
         assert!(
             !said

@@ -127,7 +127,7 @@ fn is_crate_manifest(path: &str) -> bool {
 }
 
 /// Every crate's manifest under `crates/`, in the order of their paths.
-fn crate_manifests(tree: &Tree) -> Vec<&str> {
+pub(crate) fn crate_manifests(tree: &Tree) -> Vec<&str> {
     tree.under(&["crates/"])
         .map(|(path, _)| path)
         .filter(|path| is_crate_manifest(path))
@@ -196,7 +196,7 @@ fn expanded(tree: &Tree, pattern: &str) -> Vec<String> {
 }
 
 /// A package's name in its manifest, where it says one.
-fn package_name(manifest: &toml::Table) -> Option<&str> {
+pub(crate) fn package_name(manifest: &toml::Table) -> Option<&str> {
     manifest.get("package")?.get("name")?.as_str()
 }
 
@@ -1063,12 +1063,36 @@ const RECORDED: &str = "§4";
 /// The decisions' directory.
 const DECISIONS: &str = "docs/decisions/";
 
-/// The packages a manifest depends on directly, outside atomos's own: each
-/// by the name of the package -- a dependency renamed is its `package`'s,
-/// written in the entry or, for one inherited, in `inherited`, the root's
-/// `[workspace.dependencies]`, where Cargo reads it -- in every table of
-/// dependencies, a target's included, in order.
-fn dependencies(manifest: &toml::Table, inherited: Option<&toml::Table>) -> BTreeSet<String> {
+/// A dependency a manifest declares, as Cargo reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Declared {
+    /// The key it is declared under: the name the dependent's code and
+    /// features call it by.
+    pub(crate) key: String,
+    /// The package's name: the entry's `package`, written in the entry or,
+    /// for one inherited, in the root's `[workspace.dependencies]`, where
+    /// Cargo reads it -- else the key.
+    pub(crate) package: String,
+    /// The features it enables: the entry's own, and, for one inherited,
+    /// the workspace entry's beside them, as Cargo adds them.
+    pub(crate) features: Vec<String>,
+}
+
+/// The `features` of a dependency's entry.
+fn features_of(entry: &toml::Value) -> impl Iterator<Item = String> + '_ {
+    entry
+        .get("features")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .map(str::to_owned)
+}
+
+/// Every dependency `manifest` declares, in every table of dependencies, a
+/// target's included, in order; one inherited read with `inherited`, the
+/// root's `[workspace.dependencies]`.
+pub(crate) fn declared(manifest: &toml::Table, inherited: Option<&toml::Table>) -> Vec<Declared> {
     let mut tables: Vec<&toml::Table> = DEPENDENCY_TABLES
         .iter()
         .filter_map(|table| manifest.get(*table).and_then(toml::Value::as_table))
@@ -1096,12 +1120,31 @@ fn dependencies(manifest: &toml::Table, inherited: Option<&toml::Table>) -> BTre
             } else {
                 value
             };
-            entry
-                .get("package")
-                .and_then(toml::Value::as_str)
-                .unwrap_or(key)
-                .to_owned()
+            let mut features: Vec<String> = features_of(value).collect();
+            if from_the_workspace {
+                features.extend(features_of(entry));
+                features.sort();
+                features.dedup();
+            }
+            Declared {
+                key: key.clone(),
+                package: entry
+                    .get("package")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or(key)
+                    .to_owned(),
+                features,
+            }
         })
+        .collect()
+}
+
+/// The packages a manifest depends on directly, outside atomos's own, each
+/// by its package's name ([`declared`]).
+fn dependencies(manifest: &toml::Table, inherited: Option<&toml::Table>) -> BTreeSet<String> {
+    declared(manifest, inherited)
+        .into_iter()
+        .map(|dependency| dependency.package)
         .filter(|name| !name.starts_with("atomos-"))
         .collect()
 }
@@ -1556,6 +1599,133 @@ mod tests {
             "deny.toml: mdbook-core may be reached through atomos-cli, which is neither atomos-manual-build nor excepted itself",
         ),
         ("§11", "no configuration to read", "deny.toml is not there"),
+        // C-CRYPTO-1 and C-CRYPTO-2, the two fences ci/cryptography.py
+        // held before them: each breaker by what its finding says.
+        (
+            "C-CRYPTO-1",
+            "a second crate that inherits the binding",
+            "atomos-vault depends on atomos-openssl",
+        ),
+        (
+            "C-CRYPTO-1",
+            "a crate's tests that bind it under another key",
+            "atomos-vault depends on atomos-openssl",
+        ),
+        (
+            "C-CRYPTO-1",
+            "a target's dependency on the binding",
+            "atomos-vault depends on atomos-openssl",
+        ),
+        (
+            "C-CRYPTO-1",
+            "the fuzz targets binding it",
+            "atomos-fuzz depends on atomos-openssl",
+        ),
+        (
+            "C-CRYPTO-1",
+            "the policy without its binding",
+            "atomos-cryptography does not depend on atomos-openssl",
+        ),
+        (
+            "C-CRYPTO-1",
+            "a manifest that is no TOML",
+            "crates/atomos-vault/Cargo.toml is no TOML",
+        ),
+        (
+            "C-CRYPTO-1",
+            "a root that is no TOML",
+            "Cargo.toml is no TOML",
+        ),
+        (
+            "C-CRYPTO-1",
+            "the root's own package binding it",
+            "atomos depends on atomos-openssl",
+        ),
+        (
+            "C-CRYPTO-1",
+            "the fuzz targets inheriting it from their own workspace under another key",
+            "atomos-fuzz depends on atomos-openssl",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate enabling the feature in its dependency",
+            "atomos-vault enables atomos-cryptography's feature `audit`",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate inheriting the feature from the workspace's entry",
+            "atomos-vault enables atomos-cryptography's feature `audit`",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate enabling it by a feature of its own, under another key",
+            "atomos-vault enables atomos-cryptography's feature `audit`",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate naming the module's path",
+            "names atomos-cryptography's tls::audit",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate naming it in a group",
+            "names atomos-cryptography's tls::audit",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate taking every item of tls",
+            "names atomos-cryptography's tls::audit",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate naming tls under another name",
+            "names atomos-cryptography's tls::audit",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate naming tls itself under another name in a group",
+            "names atomos-cryptography's tls::audit",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate naming it in a macro's body",
+            "names atomos-cryptography's tls::audit",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a fuzz target naming it",
+            "names atomos-cryptography's tls::audit",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate naming it by raw identifiers",
+            "names atomos-cryptography's tls::audit",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a crate naming it in a group within a group",
+            "names atomos-cryptography's tls::audit",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a macro naming it by its metavariable",
+            "names atomos-cryptography's tls::audit",
+        ),
+        (
+            "C-CRYPTO-2",
+            "the policy turning it on by default",
+            "atomos-cryptography's feature `default` turns on `audit`",
+        ),
+        (
+            "C-CRYPTO-2",
+            "the policy turning it on by another feature of its own",
+            "atomos-cryptography's feature `checks` turns on `audit`",
+        ),
+        (
+            "C-CRYPTO-2",
+            "a Rust file no lexer reads",
+            "is no Rust the rule can read",
+        ),
     ];
 
     #[test]
