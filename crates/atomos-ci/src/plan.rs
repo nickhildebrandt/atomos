@@ -96,6 +96,9 @@ pub enum Work {
     /// the one committed, byte for byte, by the driver itself
     /// ([`crate::binding`]).
     Binding,
+    /// Every test target in the stages of its suite, on what Cargo says of
+    /// both workspaces' targets ([`crate::suites`]).
+    Suites,
 }
 
 /// What a job needs of the machine while it runs.
@@ -183,6 +186,9 @@ impl Job {
             Work::Deps(job) => job.does().to_owned(),
             Work::Binding => "atomos-openssl's binding generated again and compared byte for \
                               byte, in the driver"
+                .to_owned(),
+            Work::Suites => "cargo metadata of both workspaces, every test target in the stages \
+                             of its suite, in the driver"
                 .to_owned(),
         }
     }
@@ -423,6 +429,17 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        // The script's checks beside the driver's own: every test target in
+        // the stages of its suite, which reads what Cargo says and builds
+        // nothing.
+        Stage::Contract => vec![
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
+            job("suites", Work::Suites, OWN),
+        ],
         _ => vec![job(
             "legacy",
             Work::Legacy { arguments },
@@ -733,6 +750,62 @@ mod tests {
         assert_eq!(planned.tier, Tier::Commit);
     }
 
+    /// Verifies: REQ-CI-587. Technique: partition by tier. Oracle:
+    /// specification -- the contract stage of stages 2 and 3 holds every
+    /// test target to the stages of its suite as the driver's own job, and
+    /// stage 1, which compiles nothing and runs no contract, does not.
+    #[test]
+    fn the_contract_stage_holds_every_test_target_to_its_stages() {
+        let large = machine(64, 128);
+        for tier in Tier::ALL {
+            let planned = plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &large,
+            );
+            let suites = planned
+                .jobs
+                .iter()
+                .find(|job| job.id() == "contract/suites");
+            if tier == Tier::Commit {
+                assert!(suites.is_none());
+                continue;
+            }
+            let suites = suites.unwrap_or_else(|| panic!("contract/suites planned in {tier:?}"));
+            assert_eq!(suites.work, Work::Suites);
+            assert_eq!(suites.need, OWN);
+            assert_eq!(
+                suites.does(),
+                "cargo metadata of both workspaces, every test target in the stages of its \
+                 suite, in the driver"
+            );
+            assert!(planned.jobs.iter().any(|job| job.id() == "contract/legacy"));
+        }
+    }
+
+    /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
+    /// Each set of the rules is run by its own stage's job, and by no other:
+    /// a rule names its set, and the set its stage.
+    #[test]
+    fn each_set_of_the_rules_is_run_by_its_own_stage_alone() {
+        for (stage, set) in [
+            (Stage::Lint, Set::Lint),
+            (Stage::Unsafe, Set::Unsafe),
+            (Stage::Docs, Set::Docs),
+            (Stage::Deps, Set::Deps),
+        ] {
+            let of = |stage| jobs_of(stage, Tier::Release, &machine(8, 16), Vec::new(), "named");
+            let runs: Vec<Stage> = Stage::ALL
+                .into_iter()
+                .filter(|other| of(*other).iter().any(|job| job.work == Work::Rules(set)))
+                .collect();
+            assert_eq!(runs, [stage], "{set:?}");
+            assert!(of(stage).iter().any(|job| job.name == "rules"));
+        }
+    }
+
     /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
     /// Decision 0200, CI-3: stage 1's stages are the driver's own, one case for
     /// each kind of work, each job saying what it does, and a stage of the
@@ -809,22 +882,6 @@ mod tests {
                 arguments: vec!["one".to_owned()]
             }
         );
-        // Each set of the rules is run by its own stage's job, and by no
-        // other: a rule names its set, and the set its stage.
-        for (stage, set) in [
-            (Stage::Lint, Set::Lint),
-            (Stage::Unsafe, Set::Unsafe),
-            (Stage::Docs, Set::Docs),
-            (Stage::Deps, Set::Deps),
-        ] {
-            let of = |stage| jobs_of(stage, Tier::Release, &machine(8, 16), Vec::new(), "named");
-            let runs: Vec<Stage> = Stage::ALL
-                .into_iter()
-                .filter(|other| of(*other).iter().any(|job| job.work == Work::Rules(set)))
-                .collect();
-            assert_eq!(runs, [stage], "{set:?}");
-            assert!(of(stage).iter().any(|job| job.name == "rules"));
-        }
         // The driver's own jobs over the tree need little -- stage 1's, the
         // deps stage's and the generated binding's; a cargo, the replay and
         // the shell's stages need what their stage needs.
@@ -842,6 +899,7 @@ mod tests {
                     | Work::Style
                     | Work::Deps(_)
                     | Work::Binding
+                    | Work::Suites
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }

@@ -5339,21 +5339,63 @@ than after a QEMU boot, and the tiers that run each:
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps, every module's page and its cut to atomos (§12e), the warnings catalogue, the API and database standards' tables, `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
-| `contract` | the contracts between configuration, modules, plan and documentation | feature, release |
+| `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
-| `affected` | the tests of the crates a block changed and of those depending on them | feature |
-| `mechanism` | every L1--L2 test | release |
+| `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them | feature |
+| `mechanism` | every L1--L2 test, every target over the network among them | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
 | `flakes` | the L1--L2 tests and the oracles of the crates changed since the last release, and of those depending on them, run 42 rounds, every binary beside others, each round under another row of thread count, zone, umask and network (`ci/flakes.py`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | release |
-| `effect` | the acceptance tests, L3--L4, machines booted | release |
+| `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
 | `bench` | the performance of atomos: its builds cold, warm, after an archive move and a kernel update, and `atomos test`, whole and by phase, the version before (`main`, the last release, alone) and the candidate run in turn on the build VM against the bench's own still copy of the archive, each run naming the load it shared the machine with; a scenario whose processor time is slower beyond its least change at 99 %, measured again and slower again, fails it unless `ci/bench-accepted.tsv` accepts it for this release; a scenario not compared is a skip that holds `main`, and one that waits for a row of the roadmap is said as not measured until it (`cargo xtask bench`, [docs/ci.md](docs/ci.md#the-performance-gate-bench), roadmap M15.49) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, those of its module `real_world`, as the CI's driver chooses them (`cargo xtask gating --ignored --module real_world`) -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7). What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name -- the fuzz targets' campaigns, and the mutants | -- |
+
+### Every test target is run
+
+A test nobody runs proves nothing, and the requirement it is traced to
+counts as verified wrongly: on 2026-12-23 three targets of `atomos-modules`
+gated on `network` were named by no stage, two of them red unseen, and five
+oracles of files the feature gates were run by no group, whose crate's
+general group is built without it (roadmap M0.256). So **no stage names a
+test target of its own.** Every target is in the suite its gates give it --
+its `required-features`, and the `#![cfg(feature = "...")]` at the head of
+its file, the two places §5d rule 33 lets a test target be gated -- read
+from `cargo metadata` and the file (`atomos_ci::suites`), and each suite
+runs in its stages:
+
+| Suite | Gates | Stages |
+| --- | --- | --- |
+| ordinary | none | `affected` (stage 2), `coverage` (2, 3), `mechanism`, `flakes` (3) |
+| network | `network` | `affected` (2, for the crates it tests), `mechanism` (3) |
+| effect | `qemu`, or `qemu` and `network` | `effect` (3) |
+| measurements | `real-world` (with what it turns on) | `measurements` (3) |
+| by hand | `kms` | none: a guest with a vkms card, decision 0157, until roadmap M22.31 makes them a gate |
+| documentation | a library's examples | `docbuild` (2, 3) |
+| corpus | a fuzz target | `replay` (2, 3) |
+
+The stages of the shell script ask the driver for the targets of their
+suite (`cargo xtask suites network|effect|measurements [<crate>...]`;
+`cargo xtask suites list` shows every unit, its suite and its stages): a
+target added is run where its suite runs, with no word written anywhere
+else. A crate's targets over the network are one step, built once with the
+features they need and run beside the stage's other programs (decision
+0144); a `harness = false` target says libtest's summary line, and a step
+that ran no test fails. Where Debian's archive or the registry is out of
+reach, the step is a skip by name, and a registry's limit on anonymous
+callers is the registry's, a skip by name too. The contract stage holds the
+rest, a job of the driver's own: every test target and every feature of
+rule 33 a crate declares in a suite; a gate no suite runs, a bench or an
+example (which no stage runs), a test target Cargo passes over (`test =
+false`), a feature of rule 33 that gates none of its crate's targets --
+whose tests sit where no stage that turns it on looks -- and a
+`real-world` feature that turns on none of them fail it, each named with
+what to do. An ignored test is §5d rule 33's: an oracle a group
+runs, built with the gate its file needs, or a measurement run by hand.
 
 ### The snapshots, portable jobs
 

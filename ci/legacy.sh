@@ -5084,6 +5084,17 @@ test_step_said() {
     fi
     status="$(cat -- "$TEST_STEPS/$step.status")"
     total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
+    # A registry limits anonymous callers, and a run that gates nine commits
+    # in a row meets that limit: the step of the network's suite that met it
+    # is the registry's quota, said as a skip, never the block's failure. It
+    # is known by what the registry and atomos-oci say of it alone -- the
+    # status, Docker's code -- never by a word a build's output may hold
+    # (OpenZFS's own sources are named zfs_ratelimit.h).
+    if [ "$status" -ne 0 ] && [ -f "$TEST_STEPS/$step.network" ] && ! past_deadline "$log" >/dev/null \
+        && grep -qiE 'answered 429|toomanyrequests' "$log"; then
+        skip "$what: the registry is rate-limiting anonymous callers right now"
+        return 0
+    fi
     if [ "$status" -ne 0 ]; then
         cat -- "$log" >&2
         fail "$(past_deadline "$log" || printf '%s failed' "$what")"
@@ -6322,6 +6333,7 @@ stage_affected() {
         test_steps_begin || return 1
         test_step_record 0 "L1-L2 tests" "no crate has a test yet" cargo test --workspace --lib --bins --tests
         oracle_tests
+        network_steps || { test_steps_end; return 1; }
         test_steps_finish
         return 0
     fi
@@ -6334,7 +6346,48 @@ stage_affected() {
         "none of them has a test yet" \
         cargo test "${AFFECTED_SELECTION[@]}"
     oracle_tests "${crates[@]}"
+    network_steps "${crates[@]}" || { test_steps_end; return 1; }
     test_steps_finish
+}
+
+# The steps of the network's suite (§5d rule 33) of the crates named, or of
+# every crate where none is, recorded among the steps of the open batch and
+# run beside them (decision 0144): a crate's targets one step, built once
+# with the features they need. Which they are is the driver's, from cargo
+# metadata and each test file's head (`cargo xtask suites network`,
+# atomos_ci::suites) -- never a list here, so that a target added is run
+# without a word written anywhere else (roadmap M0.256). A step that runs no
+# test fails: a harness = false target says libtest's summary line. Where
+# Debian's archive or the registry is out of reach, each step is a skip by
+# name, as the acceptance tests' are. Fails, saying why, where the driver
+# cannot say the targets.
+network_steps() {
+    local listing words target
+    if ! listing="$("$ATOMOS_CI_DRIVER" suites network "$@")"; then
+        fail "the network's test targets could not be read; the driver said why above"
+        action "cargo xtask suites network says why"
+        return 1
+    fi
+    local reachable=1 host
+    for host in deb.debian.org registry-1.docker.io; do
+        timeout 10 bash -c "exec 3<>/dev/tcp/$host/443" 2>/dev/null && continue
+        reachable=0
+        break
+    done
+    while IFS=$'\t' read -r -a words; do
+        [ ${#words[@]} -ge 3 ] || continue
+        if [ "$reachable" -eq 0 ]; then
+            skip "${words[0]}'s tests over the network: $host is not reachable from here"
+            continue
+        fi
+        local selected=()
+        for target in "${words[@]:2}"; do
+            selected+=(--test "$target")
+        done
+        test_step_record --machine-network 1 "${words[0]}'s tests over the network" "they ran no test" \
+            cargo test -p "${words[0]}" --features "${words[1]}" "${selected[@]}"
+        : >"$TEST_STEPS/$(( ${#TEST_STEP_NAMES[@]} - 1 )).network"
+    done <<<"$listing"
 }
 
 # The flakes stage (§10, roadmap M0.100, measurement 0154): the L1-L2 tests
@@ -6607,81 +6660,14 @@ stage_mechanism() {
     test_steps_begin || return 1
     test_step_record 0 "L1-L2 tests" "no crate has a test yet" cargo test --workspace --lib --bins --tests
     oracle_tests
+    # And every crate's tests over the network: the registry's conversation,
+    # a package installed for real, names refused against the archive's real
+    # indexes, whole builds of plain packages, OpenZFS and the image
+    # programs built for real, the publishers' feeds -- each crate's one
+    # step beside the others, the targets the driver reads from cargo
+    # metadata (network_steps).
+    network_steps || { test_steps_end; return 1; }
     test_steps_finish
-
-    # Talking to a real registry. The protocol is pure and tested without one;
-    # what these add is the part only a registry can answer -- the challenge it
-    # sends, the token it issues, and whether the blob it serves hashes to its
-    # own name. A machine that cannot reach it gets a named skip rather than a
-    # failure about something it cannot fix.
-    if ! timeout 10 bash -c 'exec 3<>/dev/tcp/registry-1.docker.io/443' 2>/dev/null; then
-        skip "registry tests: registry-1.docker.io is not reachable from here"
-        return
-    fi
-    registry_tests
-}
-
-# The tests that talk to a real registry, with one failure treated as what it
-# is rather than as ours.
-#
-# A registry rate-limits anonymous callers, and a verification run that checks
-# nine commits in a row will meet that limit. Reporting it as a failure blames
-# the commit for somebody else's quota; reporting it as a skip says what
-# happened and what to do about it. Every other failure is still a failure.
-registry_tests() {
-    # The conversation with a registry; a package installed for real; a name
-    # the archive does not have, refused against its real indexes; and a
-    # plain package whose dependency's script makes a key, built whole, with
-    # the key taken out and the unit that makes the machine's own written;
-    # and a plain package whose script enables a service, built whole, with
-    # the service left disabled and the build saying so (Q-398).
-    local suite
-    # One whole build from a configuration to an image is no suite of these
-    # since its root is laid from the test archive (Q-400): atomos-engine's
-    # build test runs offline, with the other tests.
-    for suite in "atomos-oci registry" "atomos-modules apt" "atomos-modules names" "atomos-modules machine_unique" "atomos-modules package_units"; do
-        network_test_suite ${suite}
-    done
-}
-
-# One network test target, with a rate-limited registry treated as what it is
-# rather than as ours.
-#
-# A registry rate-limits anonymous callers, and a verification run that checks
-# nine commits in a row will meet that limit. Reporting it as a failure blames
-# the commit for somebody else's quota; reporting it as a skip says what
-# happened and what to do about it. Every other failure is still a failure.
-network_test_suite() {
-    local crate="$1" target="$2"
-    local log; log="$(mktemp)"
-    if bounded_test_run --machine-network "$crate/$target over the network" "$log" \
-        cargo test -p "$crate" --features network --test "$target"; then
-        local total reason
-        total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
-        # A suite that could not run here says why on a `skipped:` line, and
-        # one that ran nothing is not one that passed: both are skips by name,
-        # as every other stage reports them.
-        while IFS= read -r reason; do
-            skip "$crate/$target: $reason"
-        done < <(sed -n 's/^skipped: //p' "$log")
-        rm -f "$log"
-        if [ "$total" -eq 0 ]; then
-            skip "$crate/$target over the network: nothing ran"
-            return
-        fi
-        note "$crate/$target over the network passed ($total tests)"
-        return
-    fi
-
-    if ! past_deadline "$log" >/dev/null \
-        && grep -qiE 'answered 429|toomanyrequests|rate.?limit' "$log"; then
-        skip "$crate/$target: the registry is rate-limiting anonymous callers right now"
-        rm -f "$log"
-        return
-    fi
-    cat "$log" >&2
-    fail "$(past_deadline "$log" || printf '%s/%s over the network failed' "$crate" "$target")"
-    rm -f "$log"
 }
 
 # What is short of 100 % line coverage, and why (§7): the gaps measured when
@@ -7198,6 +7184,24 @@ coverage_machines() {
 
     release_arguments "the machines' coverage" unmapped || return 1
 
+    # Each acceptance target's features, as the effect stage builds it with
+    # them (`cargo xtask suites effect`).
+    local listing crate features name
+    local -A gated=()
+    if ! listing="$("$ATOMOS_CI_DRIVER" suites effect)"; then
+        fail "the machines' coverage: the acceptance test targets could not be read; the driver said why above"
+        return 1
+    fi
+    while IFS=$'\t' read -r crate features name; do
+        [ -n "$crate" ] && gated["$crate/$name"]="$features"
+    done <<<"$listing"
+    for target in "${order[@]}"; do
+        if [ -z "${gated[$target]+set}" ]; then
+            fail "ci/coverage-machines.tsv names $target, which is no acceptance test target: the qemu feature gates none of that name (§5d rule 33)"
+            return 1
+        fi
+    done
+
     if ! mkdir -p -- "$machines/shares" || ! ln -s -- "$build/release" "$machines/programs"; then
         fail "the machines' coverage: its directory could not be made in $(rel "$machines")"
         return 1
@@ -7222,9 +7226,7 @@ coverage_machines() {
                 --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
         done < <(release_desktop_profiles)
         for target in "${order[@]}"; do
-            asked="${target%%/*}/qemu"
-            grep -q '^network = ' "$REPO_ROOT/crates/${target%%/*}/Cargo.toml" && asked+=",${target%%/*}/network"
-            cargo test --quiet -p "${target%%/*}" --test "${target#*/}" --features "$asked" --no-run \
+            cargo test --quiet -p "${target%%/*}" --test "${target#*/}" --features "${gated[$target]}" --no-run \
                 --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
         done
     ) >"$said" 2>&1; then
@@ -7779,19 +7781,21 @@ release_built() {
 # A machine is booted, which is why this is the release tier.
 stage_effect() {
     if ! have_workspace; then skip "L3-L4 tests: no workspace yet"; return; fi
-    # The acceptance tests are the test targets named qemu*, and nothing else.
+    # The acceptance tests are the test targets gated on the qemu feature,
+    # and nothing else (§5d rule 33): the driver's, from cargo metadata and
+    # each test file's head (`cargo xtask suites effect`, atomos_ci::suites),
+    # a line a target -- its crate, the features it is built with, its name.
     # Running the whole workspace here instead would report "acceptance
     # tests passed" on the strength of unit tests that the `unit` stage has
     # already run -- a green line for work that did not happen, which is the
     # one thing §10 is about.
-    # A target is a file directly in a crate's tests/: by git's glob magic,
-    # whose `*` stays within one directory. A plain pathspec's `*` crosses
-    # them, and took the modules qemu.rs keeps in tests/qemu/ for targets of
-    # a crate named "tests", which never built (from 758cedc9 on).
-    local targets=() target
-    while IFS= read -r target; do
-        targets+=("$target")
-    done < <(tracked_files ':(glob)crates/*/tests/qemu*.rs' | sort)
+    local targets=() listing
+    if ! listing="$("$ATOMOS_CI_DRIVER" suites effect)"; then
+        fail "L3-L4 tests: the acceptance test targets could not be read; the driver said why above"
+        action "cargo xtask suites effect says why"
+        return 1
+    fi
+    [ -n "$listing" ] && mapfile -t targets <<<"$listing"
 
     if [ ${#targets[@]} -eq 0 ]; then
         skip "L3-L4 tests: none are written yet"
@@ -7835,12 +7839,10 @@ stage_effect() {
         return
     fi
 
+    local target
     for target in "${targets[@]}"; do
-        local crate name
-        # tracked_files yields absolute paths, so the crate is the directory
-        # two levels above the test file rather than a fixed field number.
-        crate="$(basename "$(dirname "$(dirname "$target")")")"
-        name="$(basename "$target" .rs)"
+        local crate features name
+        IFS=$'\t' read -r crate features name <<<"$target"
         # atomos-cli's acceptance test is the whole chain -- configuration,
         # packages, image, boot -- so it is the one that needs an archive.
         if [ "$crate" = "atomos-cli" ] && [ "$archive_reachable" -eq 0 ]; then
@@ -7855,7 +7857,7 @@ stage_effect() {
             skip "L3-L4: $crate/$name boots Debian's kernel, deb.debian.org is not reachable, and none is kept"
             continue
         fi
-        acceptance_tests "$crate" "$name" || true
+        acceptance_tests "$crate" "$name" "$features" || true
     done
     if [ "$archive_reachable" -eq 0 ]; then
         skip "L3-L4: the store of recipes is held to the recipes job's only where it ran, and deb.debian.org is not reachable"
@@ -8249,13 +8251,12 @@ tests_to_run() {
 acceptance_tests() {
     local crate="$1" name="$2"
     local what="L3-L4: $crate/$name"
-    # The crate declares a `qemu` feature guarding its acceptance tests, so
-    # the mechanism stage does not try to boot anything; and a crate whose
-    # acceptance tests fetch what they boot from Debian's archive declares a
-    # `network` feature too, which they are built with here (atomos-testkit,
-    # trixie's own kernel, busybox and stub).
-    local built binary features="$crate/qemu"
-    grep -q '^network = ' "$REPO_ROOT/crates/$crate/Cargo.toml" && features+=",$crate/network"
+    # Built with the features its gate names, $3 (`cargo xtask suites
+    # effect`): `qemu`, so that the mechanism stage does not try to boot
+    # anything, and `network` too where the tests fetch what they boot from
+    # Debian's archive (atomos-testkit, trixie's own kernel, busybox and
+    # stub).
+    local built binary features="$3"
     built="$(mktemp)"
     if ! cargo test -p "$crate" --test "$name" --features "$features" --no-run \
          --message-format=json >"$built" 2>/dev/null; then
@@ -8441,13 +8442,14 @@ in %s half-minute looks%s\n' "$YELLOW" "$shared" "$OFF"
 # ---------------------------------------------------------------------------
 
 # The measurements that ask services outside the host (§5d rule 33): the
-# ignored tests of atomos-cli's acceptance target built with its
-# `real-world` feature, which no other stage builds them with, in the one
-# module that feature brings, `real_world` -- DoT to the real Quad9 among
-# them (measurement 0176). The target's other measurements are a person's
-# waits, each taken by hand on a quiet machine reserved for it (§5d rule 45:
-# the desktop's time to serve, measurement 0208), never on the machine a
-# release tier shares with its other stages. Each is run as an acceptance test
+# ignored tests of each target a crate's `real-world` feature turns on --
+# today atomos-cli's acceptance target -- built with it, which no other
+# stage builds them with, in the one module that feature brings,
+# `real_world` -- DoT to the real Quad9 among them (measurement 0176). A
+# target's other measurements are a person's waits, each taken by hand on a
+# quiet machine reserved for it (§5d rule 45: the desktop's time to serve,
+# measurement 0208), never on the machine a release tier shares with its
+# other stages. Each is run as an acceptance test
 # is, by its name and with --ignored, in its run's control groups; what it said is
 # said here, in the run's log, and its time and how it came out are kept in
 # the history beside the acceptance tests'. A gate's verdict never depends on
@@ -8470,65 +8472,91 @@ stage_measurements() {
          cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release; then
         return
     fi
-    local crate=atomos-cli name=qemu built binary
-    local what="the measurements of $crate/$name"
-    built="$(mktemp)"
-    if ! cargo test -p "$crate" --test "$name" --features "$crate/real-world" --no-run \
-         --message-format=json >"$built" 2>/dev/null; then
-        rm -f "$built"
-        fail "$what did not build"
-        action "cargo test -p $crate --test $name --features $crate/real-world --no-run says why"
+    # The targets the measurements' feature runs (§5d rule 33): the driver's,
+    # from cargo metadata (`cargo xtask suites measurements`), a line a
+    # crate -- the crate, its feature, the targets it turns on -- each run
+    # here and nowhere else (crates/atomos-ci/tests/checks.rs holds that).
+    local listing words crate feature name built binary what failed=0
+    if ! listing="$("$ATOMOS_CI_DRIVER" suites measurements)"; then
+        fail "the measurements: their targets could not be read; the driver said why above"
+        action "cargo xtask suites measurements says why"
         return 1
     fi
-    binary="$(grep -F '"kind":["test"]' "$built" | grep -F "\"name\":\"$name\"" \
-        | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)"
-    rm -f "$built"
-    if [ -z "$binary" ] || [ ! -x "$binary" ]; then
-        fail "$what: cargo built no test program to run"
-        return 1
+    if [ -z "$listing" ]; then
+        note "the measurements: none is written"
+        return 0
     fi
-    local tests=() listing
-    # The driver refuses a module that lists none, so that a module renamed
-    # or moved fails here rather than leave the stage nothing to run.
-    if ! listing="$(tests_to_run "$binary" --ignored --module real_world)"; then
-        fail "$what: its measurements could not be listed"
-        action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world (crates/$crate/tests/qemu/real_world.rs)"
-        return 1
-    fi
-    mapfile -t tests <<<"$listing"
-    local results history="$TIMES/measurements-$crate-$name.tsv"
-    mkdir -p "$REPO_ROOT/target/acceptance-results"
-    results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
-    acceptance_room
-    run_acceptance --ignored "$REPO_ROOT/crates/$crate" "$binary" "$results" \
-        "$TIMES/memory-measurements-$crate-$name.tsv" "$history" "${tests[@]}"
-    local test status seconds failed=0
-    for test in "${tests[@]}"; do
-        if ! read -r status seconds _ 2>/dev/null <"$results/$test.done" \
-            || ! [[ "$status" =~ ^[0-9]+$ && "$seconds" =~ ^[0-9.]+$ ]]; then
-            fail "$what: $test did not say how it came out"
-            failed=$((failed + 1))
-            continue
-        fi
-        # Run, and not passed over: an ignored test asked for by its name
-        # without --ignored is not run, and its program exits 0, its
-        # summary counting it ignored.
-        if [ "$status" -eq 0 ] && ! grep -Eq '^test result: .* 0 ignored;' "$results/$test.log"; then
-            sed 's/^/          /' "$results/$test.log" >&2
-            fail "$what: $test was not run (its program's output above names no run of it)"
-            failed=$((failed + 1))
-            continue
-        fi
-        keep_time "$history" "$seconds" "$([ "$status" -eq 0 ] && echo ok || echo failed)" "$test"
-        sed 's/^/          /' "$results/$test.log"
-        if [ "$status" -eq 0 ]; then
-            note "measured: $test, in $(awk -v s="$seconds" 'BEGIN { printf "%.0f", s }') s"
-        else
-            printf '        %smeasured, and it failed (status %s, no gate): %s, in %s s -- what it said is above%s\n' \
-                "$YELLOW" "$status" "$test" "$(awk -v s="$seconds" 'BEGIN { printf "%.0f", s }')" "$OFF"
-        fi
-    done
-    rm -rf "$results"
+    while IFS=$'\t' read -r -a words; do
+        crate="${words[0]}" feature="${words[1]}"
+        for name in "${words[@]:2}"; do
+            what="the measurements of $crate/$name"
+            built="$(mktemp)"
+            if ! cargo test -p "$crate" --test "$name" --features "$feature" --no-run \
+                 --message-format=json >"$built" 2>/dev/null; then
+                rm -f "$built"
+                fail "$what did not build"
+                action "cargo test -p $crate --test $name --features $feature --no-run says why"
+                failed=$((failed + 1))
+                continue
+            fi
+            binary="$(grep -F '"kind":["test"]' "$built" | grep -F "\"name\":\"$name\"" \
+                | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)"
+            rm -f "$built"
+            if [ -z "$binary" ] || [ ! -x "$binary" ]; then
+                fail "$what: cargo built no test program to run"
+                failed=$((failed + 1))
+                continue
+            fi
+            local tests=() listed
+            # The driver refuses a module that lists none, so that a module
+            # renamed or moved fails here rather than leave the stage
+            # nothing to run.
+            if ! listed="$(tests_to_run "$binary" --ignored --module real_world)"; then
+                fail "$what: its measurements could not be listed"
+                action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world (crates/$crate/tests/qemu/real_world.rs)"
+                failed=$((failed + 1))
+                continue
+            fi
+            [ -n "$listed" ] && mapfile -t tests <<<"$listed"
+            if [ ${#tests[@]} -eq 0 ]; then
+                note "$what: none is written"
+                continue
+            fi
+            local results history="$TIMES/measurements-$crate-$name.tsv"
+            mkdir -p "$REPO_ROOT/target/acceptance-results"
+            results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
+            acceptance_room
+            run_acceptance --ignored "$REPO_ROOT/crates/$crate" "$binary" "$results" \
+                "$TIMES/memory-measurements-$crate-$name.tsv" "$history" "${tests[@]}"
+            local test status seconds
+            for test in "${tests[@]}"; do
+                if ! read -r status seconds _ 2>/dev/null <"$results/$test.done" \
+                    || ! [[ "$status" =~ ^[0-9]+$ && "$seconds" =~ ^[0-9.]+$ ]]; then
+                    fail "$what: $test did not say how it came out"
+                    failed=$((failed + 1))
+                    continue
+                fi
+                # Run, and not passed over: an ignored test asked for by its
+                # name without --ignored is not run, and its program exits 0,
+                # its summary counting it ignored.
+                if [ "$status" -eq 0 ] && ! grep -Eq '^test result: .* 0 ignored;' "$results/$test.log"; then
+                    sed 's/^/          /' "$results/$test.log" >&2
+                    fail "$what: $test was not run (its program's output above names no run of it)"
+                    failed=$((failed + 1))
+                    continue
+                fi
+                keep_time "$history" "$seconds" "$([ "$status" -eq 0 ] && echo ok || echo failed)" "$test"
+                sed 's/^/          /' "$results/$test.log"
+                if [ "$status" -eq 0 ]; then
+                    note "measured: $test, in $(awk -v s="$seconds" 'BEGIN { printf "%.0f", s }') s"
+                else
+                    printf '        %smeasured, and it failed (status %s, no gate): %s, in %s s -- what it said is above%s\n' \
+                        "$YELLOW" "$status" "$test" "$(awk -v s="$seconds" 'BEGIN { printf "%.0f", s }')" "$OFF"
+                fi
+            done
+            rm -rf "$results"
+        done
+    done <<<"$listing"
     [ "$failed" -eq 0 ]
 }
 
