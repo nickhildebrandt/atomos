@@ -228,6 +228,7 @@ the test that holds it:
 - The fleet's tooling: no command of atomos opens an SSH connection to a
   machine today -- the prober and the backup hold their own pinned
   `known_hosts` for what they reach -- so the one that will (the
-  administrators' principals over SSH, decision 0096) takes the machines by
-  the lines `atomos ssh trust` writes, and nothing is to be changed for it
-  now.
+  administrators' shell with the SSH CA's certificates, roadmap M18.11;
+  amended 2026-12-23: decision 0096's diagnostics principal, named here
+  before, is removed) takes the machines by the lines `atomos ssh trust`
+  writes, and nothing is to be changed for it now.

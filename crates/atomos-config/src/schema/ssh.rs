@@ -5,9 +5,9 @@
 //! This block is the one way into a machine by SSH that is built: absent, no
 //! account logs in. The owner's default of 2026-12-16 -- the administrators'
 //! shell on wherever a machine provides services or serves networks, off
-//! elsewhere, and a read-only diagnostics principal on every machine -- is
-//! one of short-lived certificates of the SSH CA (Q-392), and comes with it
-//! (roadmap M18.11). There are no hardening knobs here: the
+//! elsewhere -- is one of short-lived certificates of the SSH CA (Q-392), and
+//! comes with it (roadmap M18.11). An administrator's rights make no account
+//! here (decision 0096). There are no hardening knobs here: the
 //! configuration from master prompt section 20 — keys only, no root, no legacy
 //! ciphers, no X11 forwarding — is not optional and therefore is not a field.
 //!
