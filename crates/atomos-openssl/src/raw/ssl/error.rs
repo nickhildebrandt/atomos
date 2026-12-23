@@ -31,10 +31,15 @@ pub enum Error {
     /// the operation is repeated once the stream is writable.
     #[error("the TLS session waits to write to its stream")]
     WantWrite(#[source] Option<io::Error>),
+    /// The stream ended before the session did: no `close_notify` came
+    /// from the peer, so what was read may be cut short -- RFC 8446 section
+    /// 6.1's truncation. OpenSSL's errors say it
+    /// (`SSL_R_UNEXPECTED_EOF_WHILE_READING`).
+    #[error("the stream of the TLS session ended without the peer's close_notify")]
+    Truncated(#[source] ErrorStack),
     /// The stream failed: by the error under it, or, without one, by
-    /// ending before the session did (no `close_notify` came), or taking
-    /// nothing that was written.
-    #[error("the stream of the TLS session failed or ended before the session")]
+    /// taking nothing that was written.
+    #[error("the stream of the TLS session failed")]
     Stream(#[source] Option<io::Error>),
     /// OpenSSL refused: the protocol or a check failed, as its errors say.
     #[error("OpenSSL refused the TLS session")]
@@ -50,13 +55,16 @@ pub enum Error {
 
 impl Error {
     /// The error as the standard library's I/O traits return one: the
-    /// stream's own where it is the cause, else this error under
-    /// `ErrorKind::Other`.
+    /// stream's own where it is the cause, a truncation under
+    /// `ErrorKind::UnexpectedEof`, else this error under `ErrorKind::Other`.
     pub(crate) fn into_io_error(self) -> io::Error {
         match self {
             Error::WantRead(Some(error))
             | Error::WantWrite(Some(error))
             | Error::Stream(Some(error)) => error,
+            truncated @ Error::Truncated(_) => {
+                io::Error::new(io::ErrorKind::UnexpectedEof, truncated)
+            }
             other => io::Error::other(other),
         }
     }
@@ -77,6 +85,7 @@ pub(super) fn outcome(code: c_int, stream: Option<io::Error>, queued: ErrorStack
         ffi::SSL_ERROR_ZERO_RETURN => Error::Closed,
         ffi::SSL_ERROR_WANT_READ => Error::WantRead(stream),
         ffi::SSL_ERROR_WANT_WRITE => Error::WantWrite(stream),
+        ffi::SSL_ERROR_SSL if truncation(&queued) => Error::Truncated(queued),
         ffi::SSL_ERROR_SSL => Error::Refused(queued),
         // A failure of the system: the stream's, where the BIO kept it;
         // else what OpenSSL queued for it, if anything.
@@ -85,6 +94,16 @@ pub(super) fn outcome(code: c_int, stream: Option<io::Error>, queued: ErrorStack
         ffi::SSL_ERROR_SYSCALL => Error::System(queued),
         other => Error::Unexpected(other),
     }
+}
+
+/// Whether OpenSSL's errors `queued` say the stream ended without the
+/// peer's `close_notify`: the reason its record layer gives where the BIO
+/// answered the end ([`super::bio`]).
+fn truncation(queued: &ErrorStack) -> bool {
+    queued.errors().iter().any(|error| {
+        error.library_code() == ffi::ERR_LIB_SSL
+            && error.reason_code() == ffi::SSL_R_UNEXPECTED_EOF_WHILE_READING
+    })
 }
 
 /// A handshake that did not finish.
@@ -194,10 +213,7 @@ mod tests {
             Some(io::ErrorKind::BrokenPipe.into()),
             refusal(),
         );
-        assert_eq!(
-            broken.to_string(),
-            "the stream of the TLS session failed or ended before the session"
-        );
+        assert_eq!(broken.to_string(), "the stream of the TLS session failed");
         assert_eq!(kind(&broken), Some(io::ErrorKind::BrokenPipe));
         let queued = outcome(ffi::SSL_ERROR_SYSCALL, None, refusal());
         assert!(matches!(queued, Error::System(_)), "{queued:?}");
@@ -235,5 +251,21 @@ mod tests {
         assert_eq!(closed.to_string(), "the TLS session was closed by its peer");
         let silent = Error::Stream(None).into_io_error();
         assert_eq!(silent.kind(), io::ErrorKind::Other);
+    }
+
+    /// A truncation is read through `Read` as the standard library names
+    /// an end that came too soon, the session's error under it.
+    #[test]
+    fn a_truncation_is_an_unexpected_end_of_the_file() {
+        let truncated = Error::Truncated(refusal()).into_io_error();
+        assert_eq!(truncated.kind(), io::ErrorKind::UnexpectedEof);
+        assert_eq!(
+            truncated.to_string(),
+            "the stream of the TLS session ended without the peer's close_notify"
+        );
+        let inner = truncated
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<Error>());
+        assert!(matches!(inner, Some(Error::Truncated(_))), "{inner:?}");
     }
 }

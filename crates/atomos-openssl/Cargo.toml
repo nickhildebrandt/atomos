@@ -38,6 +38,9 @@ hex = { workspace = true }
 # DER and PEM read from arbitrary bytes, numbers and encodings round-tripped
 # (§7: every parser boundary).
 proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the machine's OpenSSL configuration a test runs again under.
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
