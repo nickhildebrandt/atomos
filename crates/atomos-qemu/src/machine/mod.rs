@@ -47,10 +47,13 @@
 //!   measured machine keeps its programs' counters in ([`Measurement`]).
 //!   None of them moves a disk or a card, so that a machine given a port,
 //!   put on a bench or given a sound card keeps every other device where it
-//!   was, and a machine measured keeps every device.
+//!   was, and a machine measured keeps every device. Then the xHCI
+//!   controller of a machine with a USB stick, which moves none of them.
 //!
 //! A SATA disk is on a port of the chipset's AHCI controller, as a PC's
-//! are, in the order of its disks: it takes no slot.
+//! are, in the order of its disks: it takes no slot. A USB stick is on a
+//! port of the xHCI controller, in the order of its disks, and takes none
+//! either.
 //!
 //! ## Said as QEMU reads it
 //!
@@ -124,6 +127,10 @@ pub const DISPLAY_SLOT: u8 = 0x01;
 /// The ports of the chipset's AHCI controller a SATA disk is on.
 pub const SATA_PORTS: usize = 6;
 
+/// The USB 2 ports of QEMU's xHCI controller a USB stick is on: its first
+/// four, as `qemu-xhci` makes them (`p2`).
+pub const USB_PORTS: usize = 4;
+
 /// The longest serial number a disk answers with: the twenty bytes virtio,
 /// ATA and `NVMe` each have for one, beyond which QEMU cuts it.
 pub const SERIAL_NUMBER_LENGTH: usize = 20;
@@ -186,10 +193,11 @@ pub enum Error {
         /// The slot.
         slot: u8,
     },
-    /// A SATA disk bound to a slot, which is on a port of the chipset's.
+    /// A SATA disk or a USB stick bound to a slot, which is on a port of
+    /// its controller's.
     #[error(
-        "disk {disk} is bound to slot {slot:#04x}, and a SATA disk is on a port of the \
-         chipset's AHCI controller, in no slot"
+        "disk {disk} is bound to slot {slot:#04x}, and a SATA disk or a USB stick is on a port \
+         of its controller, in no slot"
     )]
     Unslotted {
         /// The disk, by its place among the machine's.
@@ -206,6 +214,12 @@ pub enum Error {
     /// More SATA disks than the chipset has ports.
     #[error("the machine has {disks} SATA disks, and its chipset has {SATA_PORTS} ports")]
     Ports {
+        /// How many it has.
+        disks: usize,
+    },
+    /// More USB sticks than the xHCI controller has USB 2 ports.
+    #[error("the machine has {disks} USB sticks, and its xHCI controller has {USB_PORTS} ports")]
+    UsbPorts {
         /// How many it has.
         disks: usize,
     },
@@ -599,6 +613,10 @@ pub enum Bus {
     /// An `NVMe` controller of its own with the file as its namespace,
     /// which answers for its health as `NVMe` does.
     Nvme,
+    /// A USB stick: QEMU's mass-storage device on a port of the machine's
+    /// xHCI controller, whose disk the kernel counts only once its USB and
+    /// SCSI drivers have found it, as a real stick's.
+    Usb,
 }
 
 /// Whether what a machine writes to a disk is kept.
@@ -841,7 +859,7 @@ mod tests {
         Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display,
         Error, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, LAST_SLOT, Machine,
         Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS, SERIAL_NUMBER_LENGTH, Serial,
-        SerialNumber, Sound, Start, TESTD_PORT, Written, bench_table,
+        SerialNumber, Sound, Start, TESTD_PORT, USB_PORTS, Written, bench_table,
     };
     use crate::tpm::Tpm;
 
@@ -950,6 +968,7 @@ mod tests {
                 display: None,
                 sound: None,
                 measurement: None,
+                usb: None,
             }
         );
     }
@@ -1293,8 +1312,22 @@ mod tests {
         );
         assert_eq!(
             refused.to_string(),
-            "disk 0 is bound to slot 0x08, and a SATA disk is on a port of the chipset's AHCI \
+            "disk 0 is bound to slot 0x08, and a SATA disk or a USB stick is on a port of its \
              controller, in no slot"
+        );
+        let stick = Machine {
+            disks: vec![Disk {
+                slot: Some(0x09),
+                ..disk("/run/m/stick", Bus::Usb)
+            }],
+            ..bare()
+        };
+        assert_eq!(
+            stick.slots(),
+            Err(Error::Unslotted {
+                disk: 0,
+                slot: 0x09
+            })
         );
         // A disk and a card bound to one slot: the one bound first named
         // first, disks before cards.
@@ -1779,6 +1812,68 @@ mod tests {
     }
 
     #[test]
+    fn a_usb_stick_is_on_a_port_of_the_xhci_controller_told_before_it_in_the_last_slot_free() {
+        let machine = Machine {
+            disks: vec![
+                Disk {
+                    boot_order: Some(0),
+                    serial: Some(serial("ATOMOS-USB-1")),
+                    ..disk("/run/m/stick.qcow2", Bus::Usb)
+                },
+                disk("/run/m/disk.raw", Bus::Virtio),
+                disk("/run/m/second", Bus::Usb),
+            ],
+            ports: vec![Port {
+                name: TESTD_PORT.to_owned(),
+                socket: PathBuf::from("/run/m/port.sock"),
+            }],
+            ..bare()
+        };
+        let slots = machine.slots().expect("placed");
+        assert_eq!(
+            slots.disks,
+            [Place::Usb(1), Place::Virtio(FIRST_SLOT), Place::Usb(2)]
+        );
+        // After the ports' controller, which keeps the slot it had.
+        assert_eq!(
+            (slots.ports, slots.usb),
+            (Some(LAST_SLOT), Some(LAST_SLOT - 1))
+        );
+        assert_eq!(Place::Usb(1).slot(), None);
+        let told = told(&machine);
+        let controller = told.find("-device qemu-xhci,id=usb,addr=0x1d ");
+        let first = told.find(
+            "-drive if=none,id=disk0,format=raw,file.driver=file,\
+             file.filename=/run/m/stick.qcow2 -device usb-storage,drive=disk0,bus=usb.0,\
+             port=1,serial=ATOMOS-USB-1,bootindex=0 ",
+        );
+        // Both told, the controller first: `None` is less than any place.
+        assert!(
+            controller.is_some() && controller < first,
+            "a stick before its controller, or either untold: {told}"
+        );
+        assert!(
+            told.contains("-device usb-storage,drive=disk2,bus=usb.0,port=2 "),
+            "{told}"
+        );
+        assert_eq!(
+            Machine {
+                disks: (0..=USB_PORTS)
+                    .map(|_| disk("/run/m/stick", Bus::Usb))
+                    .collect(),
+                ..bare()
+            }
+            .slots(),
+            Err(Error::UsbPorts { disks: 5 })
+        );
+        assert_eq!(
+            Error::UsbPorts { disks: 5 }.to_string(),
+            "the machine has 5 USB sticks, and its xHCI controller has 4 ports"
+        );
+        assert_eq!(Device::Usb.to_string(), "its USB controller");
+    }
+
+    #[test]
     fn more_sata_disks_than_ports_an_nvme_disk_without_a_serial_and_large_sata_sectors_are_refused()
     {
         let machine = Machine {
@@ -2260,9 +2355,10 @@ mod tests {
                     serial: Some(serial("ATOMOS-1")),
                     ..disk(
                         "",
-                        match bus % 3 {
+                        match bus % 5 {
                             0 => Bus::Virtio,
                             1 => Bus::Sata,
+                            2 => Bus::Usb,
                             _ => Bus::Nvme,
                         },
                     )
@@ -2297,15 +2393,19 @@ mod tests {
             let machine = chosen("/run/m", (bound.clone(), unbound), &buses, extras);
             let Ok(slots) = machine.slots() else {
                 // Refused only where the devices outnumber the slots, or the
-                // SATA disks the ports.
-                let sata = machine.disks.iter().filter(|disk| disk.bus == Bus::Sata).count();
+                // SATA disks or USB sticks their ports.
+                let on = |bus| machine.disks.iter().filter(|disk| disk.bus == bus).count();
+                let (sata, usb) = (on(Bus::Sata), on(Bus::Usb));
                 let devices = machine.cards.len()
-                    + machine.disks.len() - sata
+                    + machine.disks.len() - sata - usb
+                    + usize::from(usb > 0)
                     + usize::from(!machine.ports.is_empty())
                     + usize::from(matches!(machine.identity, Identity::Bench { .. }));
                 prop_assert!(
-                    sata > SATA_PORTS || devices > usize::from(LAST_SLOT - FIRST_SLOT + 1),
-                    "{devices} devices, {sata} SATA disks"
+                    sata > SATA_PORTS
+                        || usb > USB_PORTS
+                        || devices > usize::from(LAST_SLOT - FIRST_SLOT + 1),
+                    "{devices} devices, {sata} SATA disks, {usb} USB sticks"
                 );
                 return Ok(());
             };
@@ -2313,6 +2413,7 @@ mod tests {
             used.extend(slots.disks.iter().filter_map(|place| place.slot()));
             used.extend(slots.ports);
             used.extend(slots.watchdog);
+            used.extend(slots.usb);
             for slot in &used {
                 prop_assert!((FIRST_SLOT..=LAST_SLOT).contains(slot), "{slot:#04x}");
             }
@@ -2328,12 +2429,19 @@ mod tests {
                 prop_assert!(matches!(
                     (disk.bus, place),
                     (Bus::Virtio, Place::Virtio(_)) | (Bus::Nvme, Place::Nvme(_))
-                        | (Bus::Sata, Place::Sata(_))
+                        | (Bus::Sata, Place::Sata(_)) | (Bus::Usb, Place::Usb(_))
                 ));
             }
+            let sticks: Vec<u8> = slots.disks.iter().filter_map(|place| match place {
+                Place::Usb(port) => Some(*port),
+                Place::Virtio(_) | Place::Nvme(_) | Place::Sata(_) => None,
+            }).collect();
+            let counted: Vec<u8> = (1..).take(sticks.len()).collect();
+            prop_assert_eq!(&sticks, &counted);
+            prop_assert_eq!(slots.usb.is_some(), !sticks.is_empty());
             let mut ports: Vec<u8> = slots.disks.iter().filter_map(|place| match place {
                 Place::Sata(port) => Some(*port),
-                Place::Virtio(_) | Place::Nvme(_) => None,
+                Place::Virtio(_) | Place::Nvme(_) | Place::Usb(_) => None,
             }).collect();
             let sata = ports.len();
             ports.dedup();

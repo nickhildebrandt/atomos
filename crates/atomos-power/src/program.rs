@@ -45,8 +45,8 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
-use atomos_syscall::net::{RecvFlags, Waiting as Blocking};
+use atomos_syscall::net::Waiting as Blocking;
+use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -88,14 +88,6 @@ impl Pace {
         patience: Duration::from_hours(1),
     };
 }
-
-/// The longest announcement of the kernel's read whole: its
-/// `UEVENT_BUFFER_SIZE` is 2048 bytes, its header beside them.
-const ANNOUNCEMENT: usize = 8192;
-
-/// The kernel's multicast group of its own announcements
-/// (`NETLINK_KOBJECT_UEVENT`'s group 1): udev's is the second.
-const KERNEL_GROUP: u32 = 1;
 
 /// The places the service reads and writes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,23 +146,22 @@ pub trait Waiting {
     ) -> Result<bool, Error>;
 }
 
-/// Whether an announcement of the kernel's -- `ACTION@DEVPATH`, then its
-/// `KEY=value` fields, each ended by a NUL -- is of a power supply's: only
+/// Whether an announcement of the kernel's is of a power supply's: only
 /// those make the supplies be read again.
 #[must_use]
-pub fn names_a_supply(announcement: &[u8]) -> bool {
-    announcement
-        .split(|byte| *byte == 0)
-        .any(|field| field == b"SUBSYSTEM=power_supply")
+pub fn names_a_supply(announcement: &Announcement<'_>) -> bool {
+    announcement.subsystem() == b"power_supply"
 }
 
 /// The kernel's announcements of its devices -- a power supply plugged,
 /// unplugged, charged -- on a socket of their own. What they say is not
 /// read: an announcement says only that the supplies are to be read
-/// again, from sysfs, where the kernel says them whole.
+/// again, from sysfs, where the kernel says them whole. One buffer, of the
+/// longest announcement, is kept for every read, as PID 1 keeps its own.
 #[derive(Debug)]
 pub struct Kernel {
     announcements: OwnedFd,
+    buffer: Vec<u8>,
 }
 
 impl Kernel {
@@ -182,53 +173,47 @@ impl Kernel {
     ///
     /// [`Error::Listen`], where the kernel refuses.
     pub fn open() -> Result<Self, Error> {
-        let socket =
-            netlink::socket(netlink::KOBJECT_UEVENT, Blocking::Returns).map_err(Error::Listen)?;
-        atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, KERNEL_GROUP))
-            .map_err(Error::Listen)?;
-        Ok(Self::over(socket))
+        uevent::listen(Blocking::Returns)
+            .map(Self::over)
+            .map_err(Error::Listen)
     }
 
     /// Announcements that come on `announcements`, which does not wait.
     #[must_use]
     pub fn over(announcements: OwnedFd) -> Self {
-        Self { announcements }
+        Self {
+            announcements,
+            buffer: vec![0; uevent::LONGEST],
+        }
     }
 
     /// Every announcement waiting, read and passed over; whether one was
     /// a supply's, or one was lost. The program installs no signal
     /// handler, so that no call is interrupted (`EINTR`).
-    fn drained(&self) -> Result<bool, Error> {
-        let mut buffer = [0_u8; ANNOUNCEMENT];
+    fn drained(&mut self) -> Result<bool, Error> {
         let mut any = false;
-        loop {
-            let received =
-                atomos_syscall::net::recv(&self.announcements, &mut buffer, RecvFlags::DONTWAIT);
-            match heard(received.map(|(came, _)| &buffer[..came]))? {
-                Some(supply) => any |= supply,
-                None => return Ok(any),
-            }
+        while let Some(heard) =
+            uevent::receive(&self.announcements, &mut self.buffer).map_err(Error::Wait)?
+        {
+            any |= of_a_supply(&heard)?;
         }
+        Ok(any)
     }
 }
 
-/// What one read of the kernel's announcements, `received`, says: whether
-/// it may have been a supply's change, or that none waits any more.
+/// Whether what one read of the kernel's announcements heard may have been
+/// a supply's change: an announcement of one; and what was lost to a burst
+/// that ran the socket's buffer over (`ENOBUFS`, as udev's coldplug makes
+/// one) or could not be read, as one of them may have been.
 ///
 /// # Errors
 ///
-/// [`Error::Ended`] where the socket ended (nothing read), and
-/// [`Error::Wait`] where it failed.
-fn heard(received: Result<&[u8], Errno>) -> Result<Option<bool>, Error> {
-    match received {
-        Ok([]) => Err(Error::Ended),
-        Ok(announcement) => Ok(Some(names_a_supply(announcement))),
-        // Some lost to a burst that ran the socket's buffer over
-        // (`ENOBUFS`, as udev's coldplug makes one): the supplies are read
-        // again, as one of them may have been among them.
-        Err(Errno::NOBUFS) => Ok(Some(true)),
-        Err(Errno::AGAIN) => Ok(None),
-        Err(error) => Err(Error::Wait(error)),
+/// [`Error::Ended`] where the socket ended.
+fn of_a_supply(heard: &Heard<'_>) -> Result<bool, Error> {
+    match heard {
+        Heard::Announced(announcement) => Ok(names_a_supply(announcement)),
+        Heard::Refused(_) | Heard::Lost => Ok(true),
+        Heard::Ended => Err(Error::Ended),
     }
 }
 
@@ -734,22 +719,40 @@ pub fn serve(
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall_process::Errno;
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixDatagram;
 
-    use super::{Error, heard};
+    use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard, Refusal};
+
+    use super::{Error, Kernel, of_a_supply};
 
     #[test]
-    fn a_lost_announcement_makes_the_supplies_be_read_and_an_end_ends() {
-        assert!(matches!(heard(Err(Errno::NOBUFS)), Ok(Some(true))));
-        assert!(matches!(heard(Err(Errno::AGAIN)), Ok(None)));
+    fn one_buffer_of_the_longest_announcement_is_kept_for_every_read() {
+        let (sent, heard) = UnixDatagram::pair().expect("a pair of datagram sockets");
+        heard.set_nonblocking(true).expect("reads that do not wait");
+        let mut kernel = Kernel::over(OwnedFd::from(heard));
+        let kept = (kernel.buffer.as_ptr(), uevent::LONGEST);
+        let supply = b"change@/devices/LNXSYSTM:00/AC\0ACTION=change\0\
+                       DEVPATH=/devices/LNXSYSTM:00/AC\0SUBSYSTEM=power_supply\0SEQNUM=4211\0";
+        for _ in 0..2 {
+            sent.send(supply).expect("an announcement sent");
+            assert!(matches!(kernel.drained(), Ok(true)));
+            assert_eq!((kernel.buffer.as_ptr(), kernel.buffer.len()), kept);
+        }
+    }
+
+    #[test]
+    fn a_lost_or_unread_announcement_makes_the_supplies_be_read_and_an_end_ends() {
+        let net =
+            b"add@/devices/virtual/net/veth0\0ACTION=add\0DEVPATH=/devices/virtual/net/veth0\0\
+                    SUBSYSTEM=net\0SEQNUM=4212\0";
+        let net = Announcement::read(net).expect("an announcement in the kernel's form");
+        assert!(matches!(of_a_supply(&Heard::Announced(net)), Ok(false)));
+        assert!(matches!(of_a_supply(&Heard::Lost), Ok(true)));
         assert!(matches!(
-            heard(Ok(b"add@/x\0SUBSYSTEM=net\0")),
-            Ok(Some(false))
+            of_a_supply(&Heard::Refused(Refusal::Header)),
+            Ok(true)
         ));
-        assert!(matches!(heard(Ok(b"")), Err(Error::Ended)));
-        assert!(matches!(
-            heard(Err(Errno::BADF)),
-            Err(Error::Wait(Errno::BADF))
-        ));
+        assert!(matches!(of_a_supply(&Heard::Ended), Err(Error::Ended)));
     }
 }

@@ -12,12 +12,15 @@
 
 use std::ffi::{CString, OsStr};
 use std::io;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
+use std::time::Duration;
 
 use atomos_syscall::device_mapper::Command;
+use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::mount::{MountFlags, UnmountFlags};
-use atomos_syscall::net::{AddressFamily, SocketAddrAlg, SocketType};
+use atomos_syscall::net::netlink::uevent::{self, Heard};
+use atomos_syscall::net::{AddressFamily, SocketAddrAlg, SocketType, Waiting};
 use atomos_syscall::system::{ModuleFlags, RebootCommand};
 
 /// Mount a filesystem.
@@ -203,6 +206,39 @@ fn hasher(name: &str) -> io::Result<std::os::fd::OwnedFd> {
     let socket = atomos_syscall::net::socket(AddressFamily::ALG, SocketType::SEQPACKET, None)?;
     atomos_syscall::net::bind(&socket, &SocketAddrAlg::new("hash", name)?)?;
     Ok(atomos_syscall::net::accept(&socket)?)
+}
+
+/// A socket that hears every announcement the kernel makes of its devices
+/// from now on, in its own group of `NETLINK_KOBJECT_UEVENT`; a read of it
+/// does not wait.
+///
+/// # Errors
+///
+/// Whatever the kernel said: a kernel without netlink.
+pub(crate) fn announcements() -> io::Result<OwnedFd> {
+    Ok(uevent::listen(Waiting::Returns)?)
+}
+
+/// Whether `socket` has something to read within `longest`: poll(2), for
+/// reading. PID 1 installs no signal handler, so that no wait is
+/// interrupted (`EINTR`).
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn readable(socket: impl AsFd, longest: Duration) -> io::Result<bool> {
+    let mut asked = [PollFd::new(&socket, PollFlags::IN)];
+    Ok(atomos_syscall::event::poll(&mut asked, Some(&longest.into()))? > 0)
+}
+
+/// The next of the kernel's announcements waiting on `socket`, read into
+/// `buffer`, or nothing where none waits.
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn heard(socket: impl AsFd, buffer: &mut [u8]) -> io::Result<Option<Heard<'_>>> {
+    Ok(uevent::receive(socket, buffer)?)
 }
 
 /// One request to the device-mapper, through its control device: `request`

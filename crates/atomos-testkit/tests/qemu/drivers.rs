@@ -37,10 +37,11 @@ pub(super) const MEASUREMENT_SHELL: &str = "atomos/measurement/busybox";
 /// Of [`MODULES`], those that find the slot and read it through dm-verity:
 /// what an image's initramfs carries for its disks (decision 0061) -- the
 /// kernel's hash for programs among them, which `atomos-init` tells the slot
-/// by its verity partition's top block with (decision 0067), and efivarfs,
+/// by its verity partition's top block with (decision 0067), efivarfs,
 /// through which it reads the entry systemd-boot started and so the version,
-/// as the build's `deliver` carries it.
-pub(super) const FOR_THE_DISKS: [&str; 8] = [
+/// and a USB stick's, from its xHCI controller to its SCSI disk, as the
+/// build's `deliver` carries them.
+pub(super) const FOR_THE_DISKS: [&str; 16] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -49,6 +50,14 @@ pub(super) const FOR_THE_DISKS: [&str; 8] = [
     "crypto/af_alg.ko.xz",
     "crypto/algif_hash.ko.xz",
     "fs/efivarfs/efivarfs.ko.xz",
+    "drivers/usb/common/usb-common.ko.xz",
+    "drivers/usb/core/usbcore.ko.xz",
+    "drivers/usb/host/xhci-hcd.ko.xz",
+    "drivers/usb/host/xhci-pci.ko.xz",
+    "drivers/scsi/scsi_common.ko.xz",
+    "drivers/scsi/scsi_mod.ko.xz",
+    "drivers/usb/storage/usb-storage.ko.xz",
+    "drivers/scsi/sd_mod.ko.xz",
 ];
 
 /// What an image's initramfs carries for its disks ([`FOR_THE_DISKS`]),

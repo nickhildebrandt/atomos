@@ -135,8 +135,9 @@ never believed in part, and the superblock on the disk is never read.
    dm-verity with what it needs (`dm-mod`, `dm-bufio`, `reed_solomon`), the
    kernel's hash for programs (`af_alg`, `algif_hash`) and the EFI variables
    (`efivarfs`): the build's `deliver::DISK_DRIVERS`. Loaded as the ESP's
-   are: a driver for each device on the buses a disk can be behind, round
-   after round, until the slot is there or fifteen seconds are spent.
+   are: a driver for each device on the buses a disk can be behind, look
+   after look as the kernel announces what they show, until the slot is
+   there or fifteen seconds are spent ([The wait for the disk](#the-wait-for-the-disk)).
 2. **The slot**: of each disk's own partition table, each root partition
    and the verity partition that begins where it ends; the one whose verity
    partition's top block -- the block at `hash-offset` -- hashed with the
@@ -285,6 +286,65 @@ it is asked.
 atomos-init: the image's signed PCR policy is handed to systemd
 ```
 
+## The wait for the disk
+
+The disk PID 1 needs -- the slot's, and the ESP's it started from -- may
+not be there when it looks first: an `NVMe` controller counts its
+namespaces after its driver has loaded, and a USB stick is counted only
+after its controller's, USB's and SCSI's drivers have each found it, a
+second and more. The wait stays in PID 1, as it comes before the root; it
+is a wait on the kernel's word, never a look on a timer.
+
+1. **Listening first.** Before it loads a driver for storage, PID 1 opens
+   a socket in the kernel's own group of `NETLINK_KOBJECT_UEVENT`, which
+   hears every announcement the kernel makes of its devices from then on.
+2. **Then one look**: the driver of every device of storage on the buses
+   loaded, and every disk's partition table read. What was there before
+   the socket was opened is in sysfs, and what comes after is announced:
+   nothing falls between.
+3. **Then a look again for each announcement that could change what it
+   finds** (`atomos_init::arrival`): a block device -- a disk or a
+   partition -- added or changed; a device added whose modalias is of
+   storage or of what hangs it off, whose driver the look loads; a USB
+   device added, which carries no modalias and whose interfaces -- a
+   stick's mass-storage one among them -- show only once it is authorised,
+   so that where devices are admitted one at a time a look is what lets
+   them show; and a burst the socket's buffer lost, or a message it could
+   not read, as any of these may have been one. Any other device's word is read and passed
+   over. A look reads sysfs whole: an announcement is a reason to look,
+   never what is looked at.
+4. **Until the deadline**, fifteen seconds, which is the same as before,
+   with the same errors at its end.
+
+The announcements are read by atomos's one reader of them,
+`atomos_syscall::net::netlink::uevent` -- the power service's reader too
+-- which refuses what the kernel never sends: a message not ended by a NUL,
+a header that is no action of the kernel's and path, a field that is no
+`KEY=VALUE`, and `ACTION`, `DEVPATH`, `SUBSYSTEM` or `SEQNUM` missing or the
+first two not the header's (fuzzed as `read_kernel_uevent`).
+
+A disk found at a look an announcement called for is said, with the look
+and the time from the announcement that called for it to the find: the
+look's own, a driver it loaded and the devices that driver showed in it
+among it.
+
+```
+atomos-init: the system's slot is on /dev/sda2, found at look 4, 49693 us after the announcement that called for it
+```
+
+A disk there at the first look is said by nothing more than what follows.
+The 100 ms poll this replaced looked again ten times a second, reading
+sysfs each time, and began each step of a chain of drivers up to 100 ms
+late -- a USB stick's three; booted from a USB stick, PID 1 now looks
+four times over a wait of more than a second -- first, then on USB's
+devices added, the stick's mass-storage interface and its SCSI disk --
+each look at once on the announcement that calls for it, and finds the
+slot 2.3 to 3.6 ms after the kernel's line that the disk is attached,
+which the test bounds at 50 ms, half the old poll's period
+(`atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its_disk`,
+`crates/atomos-testkit/tests/qemu/stick.rs`; measured 2026-12-23 on a build
+machine's guest).
+
 ## The machine's ID
 
 A machine's ID belongs to the machine, not to the image (master prompt section
@@ -306,7 +366,9 @@ every disk's ESP (V4).
    only for what stores data or hangs it off: a PCI mass-storage, USB or SD
    controller, a virtio disk, a USB stick, a SCSI disk, an MMC card — until a
    disk whose GPT holds that GUID is there, or fifteen seconds have passed,
-   which a USB stick needs to be counted. Each disk's GPT is read off the disk.
+   which a USB stick needs to be counted, looked for again only as the
+   kernel announces a device ([The wait for the disk](#the-wait-for-the-disk)).
+   Each disk's GPT is read off the disk.
 3. **The ID.** The partition is mounted as FAT, its drivers again the image's.
    An ID there is read; where there is no file, sixteen bytes from
    `/dev/random` become one, as systemd makes one — a version 4 UUID without its
@@ -643,8 +705,9 @@ what it costs at boot is what has to be loaded
 
 PID 1 holds no `unsafe` of its own: its crate root `forbid`s it, as every
 crate's does but two. Its system calls -- the mounts, `finit_module`, the
-device-mapper's requests, the kernel's SHA-256 over `AF_ALG`, the change of
-root, `execv`, `dup2`, `sync` and `reboot` -- are made through
+device-mapper's requests, the kernel's SHA-256 over `AF_ALG`, the socket
+of the kernel's announcements and the wait on it, the change of root,
+`execv`, `dup2`, `sync` and `reboot` -- are made through
 `atomos-syscall`, whose `raw` module is one of the two places §3 lets say
 `unsafe` (the other is `atomos-graphics`' calls into Mesa), every
 block of it under a `SAFETY` comment that names its preconditions and held

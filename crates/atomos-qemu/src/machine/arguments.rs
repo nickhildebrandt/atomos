@@ -92,6 +92,13 @@ impl Machine {
             "chardev=monitor,mode=control".to_owned(),
         ]);
         told.extend(self.tpm_told()?);
+        if let Some(slot) = slots.usb {
+            // Before the sticks on its ports, which name it.
+            told.extend([
+                "-device".to_owned(),
+                format!("qemu-xhci,id=usb,addr={slot:#04x}"),
+            ]);
+        }
         for (index, (disk, place)) in self.disks.iter().zip(&slots.disks).enumerate() {
             told.extend(disk.told(index, *place)?);
         }
@@ -309,6 +316,7 @@ impl Disk {
             Place::Virtio(slot) => format!("virtio-blk-pci,drive=disk{index},addr={slot:#04x}"),
             Place::Nvme(slot) => format!("nvme,drive=disk{index},addr={slot:#04x}"),
             Place::Sata(port) => format!("ide-hd,drive=disk{index},bus=ide.{port}"),
+            Place::Usb(port) => format!("usb-storage,drive=disk{index},bus=usb.0,port={port}"),
         };
         if let Some(serial) = &self.serial {
             let _ = write!(device, ",serial={}", escaped(serial.as_str()));

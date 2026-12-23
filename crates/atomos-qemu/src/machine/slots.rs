@@ -7,7 +7,7 @@
 
 use super::{
     BLOCK, Bus, DISPLAY_SLOT, Display, Error, FIRST_SLOT, Format, Identity, LAST_SLOT, Machine,
-    SATA_PORTS, Sound,
+    SATA_PORTS, Sound, USB_PORTS,
 };
 
 /// A device of a machine that takes a slot, as an error names it.
@@ -25,6 +25,8 @@ pub enum Device {
     Sound,
     /// The share its programs keep their counters in.
     Measurement,
+    /// The xHCI controller its USB sticks are on.
+    Usb,
 }
 
 impl std::fmt::Display for Device {
@@ -36,6 +38,7 @@ impl std::fmt::Display for Device {
             Self::Watchdog => formatter.write_str("its watchdog"),
             Self::Sound => formatter.write_str("its sound card"),
             Self::Measurement => formatter.write_str("its measurement's share"),
+            Self::Usb => formatter.write_str("its USB controller"),
         }
     }
 }
@@ -58,6 +61,8 @@ pub struct Slots {
     pub sound: Option<u8>,
     /// The share of its measurement, where it is measured.
     pub measurement: Option<u8>,
+    /// Its xHCI controller, where it has a USB stick.
+    pub usb: Option<u8>,
 }
 
 /// Where a disk is, as the device it is on.
@@ -70,6 +75,8 @@ pub enum Place {
     Nvme(u8),
     /// On the port of the chipset's AHCI controller, from `0`.
     Sata(u8),
+    /// On the USB 2 port of the xHCI controller, from `1`.
+    Usb(u8),
 }
 
 impl Place {
@@ -78,7 +85,7 @@ impl Place {
     pub fn slot(self) -> Option<u8> {
         match self {
             Self::Virtio(slot) | Self::Nvme(slot) => Some(slot),
-            Self::Sata(_) => None,
+            Self::Sata(_) | Self::Usb(_) => None,
         }
     }
 }
@@ -87,23 +94,26 @@ impl Machine {
     /// Where each of its devices goes, as the module says: a device bound
     /// to a slot there; the rest in the first slot free from
     /// [`FIRST_SLOT`] up, its disks before its cards; its ports'
-    /// controller, its watchdog, its sound card and its measurement's share
-    /// from [`LAST_SLOT`] down; and a SATA disk on the chipset's next port.
+    /// controller, its watchdog, its sound card, its measurement's share and
+    /// its xHCI controller from [`LAST_SLOT`] down; and a SATA disk on the
+    /// chipset's next port, a USB stick on the xHCI controller's.
     ///
     /// # Errors
     ///
     /// A device bound outside the slots a device may be bound to, or to the
-    /// slot of another; a SATA disk bound to a slot; no slot left for a
-    /// device; more SATA disks than the chipset has ports; an `NVMe` disk
-    /// without a serial; a SATA disk or a directory of 4096-byte sectors.
+    /// slot of another; a SATA disk or a USB stick bound to a slot; no slot
+    /// left for a device; more SATA disks or USB sticks than their
+    /// controller has ports; an `NVMe` disk without a serial; a SATA disk or
+    /// a directory of 4096-byte sectors.
     pub fn slots(&self) -> Result<Slots, Error> {
-        let sata = self
-            .disks
-            .iter()
-            .filter(|disk| disk.bus == Bus::Sata)
-            .count();
+        let on = |bus: Bus| self.disks.iter().filter(|disk| disk.bus == bus).count();
+        let sata = on(Bus::Sata);
         if sata > SATA_PORTS {
             return Err(Error::Ports { disks: sata });
+        }
+        let usb = on(Bus::Usb);
+        if usb > USB_PORTS {
+            return Err(Error::UsbPorts { disks: usb });
         }
         let mut taken = Taken([None; 32]);
         for (index, disk) in self.disks.iter().enumerate() {
@@ -122,7 +132,9 @@ impl Machine {
             }
             match (disk.bus, disk.slot) {
                 (_, None) => {}
-                (Bus::Sata, Some(slot)) => return Err(Error::Unslotted { disk: index, slot }),
+                (Bus::Sata | Bus::Usb, Some(slot)) => {
+                    return Err(Error::Unslotted { disk: index, slot });
+                }
                 (Bus::Virtio | Bus::Nvme, Some(slot)) => taken.bind(Device::Disk(index), slot)?,
             }
         }
@@ -131,13 +143,17 @@ impl Machine {
                 taken.bind(Device::Card(index), slot)?;
             }
         }
-        let mut port = 0;
+        let (mut port, mut stick) = (0, 0);
         let mut disks = Vec::with_capacity(self.disks.len());
         for (index, disk) in self.disks.iter().enumerate() {
             disks.push(match disk.bus {
                 Bus::Sata => {
                     port += 1;
                     Place::Sata(port - 1)
+                }
+                Bus::Usb => {
+                    stick += 1;
+                    Place::Usb(stick)
                 }
                 Bus::Virtio => Place::Virtio(taken.placed(Device::Disk(index), disk.slot)?),
                 Bus::Nvme => Place::Nvme(taken.placed(Device::Disk(index), disk.slot)?),
@@ -166,6 +182,11 @@ impl Machine {
             Some(_) => Some(taken.highest(Device::Measurement)?),
             None => None,
         };
+        let usb = if usb == 0 {
+            None
+        } else {
+            Some(taken.highest(Device::Usb)?)
+        };
         Ok(Slots {
             disks,
             cards,
@@ -174,6 +195,7 @@ impl Machine {
             display: (self.display == Display::Vga).then_some(DISPLAY_SLOT),
             sound,
             measurement,
+            usb,
         })
     }
 }

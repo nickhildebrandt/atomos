@@ -13,6 +13,7 @@
 #![warn(missing_docs)]
 
 pub mod arc;
+pub mod arrival;
 pub mod boot;
 pub mod connections;
 pub mod esp;
