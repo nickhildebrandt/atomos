@@ -255,8 +255,14 @@ impl Desktop {
     }
 
     /// Raises and focuses the most recently used window of the application
-    /// `app_id`, and leaves the overview; nothing where it has none.
+    /// `app_id`, on its workspace, and leaves the overview; nothing where
+    /// it has none. An empty identifier names no application: the shell is
+    /// told one for every window that set none or an empty one, and none of
+    /// them is an application's to raise by it.
     pub fn activate_application(&mut self, app_id: &str) {
+        if app_id.is_empty() {
+            return;
+        }
         let window = self.recent.iter().find(|id| {
             self.index_of(id).is_some_and(|index| {
                 self.windows[index].location.is_some()

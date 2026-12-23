@@ -1009,3 +1009,411 @@ fn every_component_is_told_the_desktop_as_it_is_whenever_it_binds() {
         "{third_told:?}"
     );
 }
+
+/// A window a request of the decision table names.
+#[derive(Debug, Clone, Copy)]
+enum Named {
+    /// The second application's window, shown on a workspace not the
+    /// active one.
+    Shown,
+    /// A window shown once and gone since: its number given and freed.
+    Gone,
+    /// 0, the number of no window.
+    Zero,
+}
+
+/// A workspace a request of the decision table names.
+#[derive(Debug, Clone, Copy)]
+enum Index {
+    /// The active one, the first window's.
+    Active,
+    /// The second window's.
+    Other,
+    /// The last, always empty.
+    Last,
+    /// One past the last.
+    Past,
+    /// The largest number of the wire.
+    Most,
+}
+
+/// A request of the decision table, as `atomos_shell_v1` makes it.
+#[derive(Debug, Clone, Copy)]
+enum Asked {
+    SetOverview(u32),
+    ActivateApplication(&'static str),
+    ActivateWindow(Named),
+    CloseWindow(Named),
+    SwitchWorkspace(Index),
+    MoveWindowToWorkspace(Named, Index),
+    SetOverviewAreas([i32; 8]),
+}
+
+/// What the decision table reads of the desktop around a request: whether
+/// the component was ended for it, and what the specification says each
+/// request may change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Seen {
+    ended: bool,
+    overview: bool,
+    active: usize,
+    focus: Option<u32>,
+    second_workspace: usize,
+    closes: usize,
+}
+
+/// The decision table's application windows: the first's number and the
+/// second's, and the number of the one gone.
+struct Table {
+    first: u32,
+    second: u32,
+    gone: u32,
+}
+
+impl Table {
+    /// The number `named` stands for.
+    const fn number(&self, named: Named) -> u32 {
+        match named {
+            Named::Shown => self.second,
+            Named::Gone => self.gone,
+            Named::Zero => 0,
+        }
+    }
+}
+
+/// The workspace index `index` stands for, `seen` the desktop and `count`
+/// workspaces.
+fn workspace_index(index: Index, seen: &Seen, count: usize) -> u32 {
+    let told = |value: usize| u32::try_from(value).expect("an index");
+    match index {
+        Index::Active => told(seen.active),
+        Index::Other => told(seen.second_workspace),
+        Index::Last => told(count - 1),
+        Index::Past => told(count),
+        Index::Most => u32::MAX,
+    }
+}
+
+/// The number of the desktop's window of the application `app_id`.
+fn number_of(world: &World, app_id: &str) -> u32 {
+    world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|window| window.toplevel.app_id().as_deref() == Some(app_id))
+        .map(|window| window.number.0)
+        .expect("the application's window")
+}
+
+/// What the table reads of `world`, `second` the second window's number
+/// and `ended` whether the component was ended.
+fn seen(world: &World, second: u32, ended: bool) -> Seen {
+    let desktop = world.session.desktop();
+    Seen {
+        ended,
+        overview: desktop.is_overview_shown(),
+        active: desktop.workspaces().active(),
+        focus: desktop.active_window().map(|window| window.number.0),
+        second_workspace: desktop
+            .windows()
+            .iter()
+            .find(|window| window.number.0 == second)
+            .map(|window| window.workspace)
+            .expect("the second window"),
+        closes: world.told.closed,
+    }
+}
+
+/// What the protocol's specification (atomos-shell-v1.xml) has `asked`
+/// do to `before`, `count` workspaces: `None` for a fact it leaves to the
+/// window manager -- the focus once a workspace is switched or a window
+/// moved -- which is not compared.
+fn specified(asked: Asked, before: &Seen, table: &Table, count: usize) -> (Seen, bool) {
+    let mut after = before.clone();
+    let mut focus_specified = true;
+    let raised = |after: &mut Seen| {
+        after.focus = Some(table.second);
+        after.active = before.second_workspace;
+        after.overview = false;
+    };
+    match asked {
+        // 0 leaves the overview, 1 opens it, what is already so stays so;
+        // any other value is the error invalid_value.
+        Asked::SetOverview(shown) => match shown {
+            0 | 1 => after.overview = shown == 1,
+            _ => after.ended = true,
+        },
+        // The most recently used window of the application raised and
+        // focused, on its workspace, the overview left; nothing where the
+        // application has none, and an empty identifier names none.
+        Asked::ActivateApplication(app_id) => {
+            if app_id == "org.example.Second" {
+                raised(&mut after);
+            }
+        }
+        // As the application's, by number; a number of no window shown is
+        // ignored.
+        Asked::ActivateWindow(named) => {
+            if matches!(named, Named::Shown) {
+                raised(&mut after);
+            }
+        }
+        // Its client asked to close it; a number of no window shown is
+        // ignored.
+        Asked::CloseWindow(named) => {
+            if matches!(named, Named::Shown) {
+                after.closes += 1;
+            }
+        }
+        // The workspace made the active one; past the last, ignored.
+        Asked::SwitchWorkspace(index) => {
+            let index = workspace_index(index, before, count);
+            if let Some(index) = usize::try_from(index).ok().filter(|index| *index < count) {
+                after.active = index;
+                focus_specified = false;
+            }
+        }
+        // The window moved to the active workspace, which the first window
+        // keeps; a number of no window, or an index past the last, ignored.
+        Asked::MoveWindowToWorkspace(named, index) => {
+            let index = workspace_index(index, before, count);
+            if matches!(named, Named::Shown) && usize::try_from(index).is_ok_and(|i| i < count) {
+                after.second_workspace = usize::try_from(index).expect("an index");
+                focus_specified = false;
+            }
+        }
+        // Handed on as they are, of no size none; a negative width or
+        // height is the error invalid_value.
+        Asked::SetOverviewAreas(area) => {
+            if [area[2], area[3], area[6], area[7]]
+                .iter()
+                .any(|size| *size < 0)
+            {
+                after.ended = true;
+            }
+        }
+    }
+    (after, focus_specified)
+}
+
+/// The desktop of the decision table put back as each row starts: the
+/// first window focused on the active, first workspace, the second alone
+/// on the next, the overview `overview`.
+fn set_up(world: &mut World, table: &Table, overview: bool) {
+    let desktop = world.session.desktop_mut();
+    desktop.activate_window(atomos_compositor::desktop::WindowNumber(table.first));
+    let second = atomos_compositor::desktop::WindowNumber(table.second);
+    let last = desktop.workspaces().count() - 1;
+    let on_first = desktop
+        .windows()
+        .iter()
+        .any(|window| window.number == second && window.workspace == 0);
+    if on_first {
+        desktop
+            .move_window_to_workspace(second, u32::try_from(last).expect("an index"))
+            .expect("the last workspace");
+    }
+    desktop.switch_workspace(0).expect("the first workspace");
+    desktop.activate_window(atomos_compositor::desktop::WindowNumber(table.first));
+    desktop.set_overview(overview);
+    world.pump();
+}
+
+#[test]
+fn every_request_in_every_state_is_obeyed_ignored_or_refused_as_its_specification_says() {
+    // Decision table of atomos_shell_v1's requests by the states their
+    // outcome depends on (the shellrefuse block, 2026-12-23): each request
+    // with the values of each class its specification names -- in range,
+    // its edges, out of range; a window shown, gone, or 0; a workspace
+    // active, another, the last, past the last -- in each state of the
+    // overview, sent by a component through the real dispatch. Oracle: the
+    // protocol's XML, written out in `specified`: refused requests end the
+    // component with invalid_value and change nothing, obeyed ones do what
+    // their description says, ignored ones change nothing at all.
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let first = world.window();
+    first.toplevel.set_app_id("org.example.First".to_owned());
+    world.show(&first.surface, 100, 80, 0xffff_0000);
+    let second = world.window();
+    second.toplevel.set_app_id("org.example.Second".to_owned());
+    world.show(&second.surface, 90, 70, 0xff00_ff00);
+    // A window whose application identifier is empty, set so: an empty
+    // identifier asked for names no application, this window's neither.
+    let plain = world.window();
+    plain.toplevel.set_app_id(String::new());
+    world.show(&plain.surface, 80, 60, 0xff00_00ff);
+    let gone = world.window();
+    gone.toplevel.set_app_id("org.example.Gone".to_owned());
+    world.show(&gone.surface, 70, 50, 0xff80_8080);
+    let table = Table {
+        first: number_of(&world, "org.example.First"),
+        second: number_of(&world, "org.example.Second"),
+        gone: number_of(&world, "org.example.Gone"),
+    };
+    gone.toplevel.destroy();
+    gone.surface.destroy();
+    world.pump();
+    let last = world.session.desktop().workspaces().count() - 1;
+    world
+        .session
+        .desktop_mut()
+        .move_window_to_workspace(
+            atomos_compositor::desktop::WindowNumber(table.second),
+            u32::try_from(last).expect("an index"),
+        )
+        .expect("the last workspace");
+    world.pump();
+
+    let rows = [
+        Asked::SetOverview(0),
+        Asked::SetOverview(1),
+        Asked::SetOverview(2),
+        Asked::SetOverview(u32::MAX),
+        Asked::ActivateApplication("org.example.Second"),
+        Asked::ActivateApplication("org.example.None"),
+        Asked::ActivateApplication("org.example.Gone"),
+        Asked::ActivateApplication(""),
+        Asked::ActivateWindow(Named::Shown),
+        Asked::ActivateWindow(Named::Gone),
+        Asked::ActivateWindow(Named::Zero),
+        Asked::CloseWindow(Named::Shown),
+        Asked::CloseWindow(Named::Gone),
+        Asked::CloseWindow(Named::Zero),
+        Asked::SwitchWorkspace(Index::Active),
+        Asked::SwitchWorkspace(Index::Other),
+        Asked::SwitchWorkspace(Index::Last),
+        Asked::SwitchWorkspace(Index::Past),
+        Asked::SwitchWorkspace(Index::Most),
+        Asked::MoveWindowToWorkspace(Named::Shown, Index::Active),
+        Asked::MoveWindowToWorkspace(Named::Shown, Index::Past),
+        Asked::MoveWindowToWorkspace(Named::Shown, Index::Most),
+        Asked::MoveWindowToWorkspace(Named::Gone, Index::Active),
+        Asked::MoveWindowToWorkspace(Named::Zero, Index::Active),
+        Asked::SetOverviewAreas([0, 40, 320, 160, 0, 0, 320, 40]),
+        Asked::SetOverviewAreas([0; 8]),
+        Asked::SetOverviewAreas([i32::MIN, i32::MAX, i32::MAX, 1, 0, 0, 0, 0]),
+        Asked::SetOverviewAreas([0, 0, -1, 10, 0, 0, 0, 0]),
+        Asked::SetOverviewAreas([0, 0, 10, 10, 0, 0, 10, i32::MIN]),
+    ];
+    let (mut guest, mut shell, _told) = bound_component(&mut world, ShellRole::Overview);
+    for overview in [false, true] {
+        for asked in rows {
+            if row(&mut world, &table, (&mut guest, &shell), asked, overview) {
+                (guest, shell, _) = bound_component(&mut world, ShellRole::Overview);
+            }
+        }
+    }
+}
+
+/// One row of the decision table: the desktop set up with the overview
+/// `overview`, `asked` sent by the component, and what came of it held to
+/// what the specification says. Whether the component was ended.
+fn row(
+    world: &mut World,
+    table: &Table,
+    (guest, shell): (&mut Guest, &atomos_shell_v1::AtomosShellV1),
+    asked: Asked,
+    overview: bool,
+) -> bool {
+    set_up(world, table, overview);
+    let count = world.session.desktop().workspaces().count();
+    let before = seen(world, table.second, false);
+    assert_eq!(before.second_workspace, 1, "{asked:?}: the row's start");
+    let (expected, focus_specified) = specified(asked, &before, table, count);
+    world.as_guest(guest, |_| match asked {
+        Asked::SetOverview(shown) => shell.set_overview(shown),
+        Asked::ActivateApplication(app_id) => shell.activate_application(app_id.to_owned()),
+        Asked::ActivateWindow(named) => shell.activate_window(table.number(named)),
+        Asked::CloseWindow(named) => shell.close_window(table.number(named)),
+        Asked::SwitchWorkspace(index) => {
+            shell.switch_workspace(workspace_index(index, &before, count));
+        }
+        Asked::MoveWindowToWorkspace(named, index) => {
+            shell.move_window_to_workspace(
+                table.number(named),
+                workspace_index(index, &before, count),
+            );
+        }
+        Asked::SetOverviewAreas(
+            [
+                x,
+                y,
+                width,
+                height,
+                strip_x,
+                strip_y,
+                strip_width,
+                strip_height,
+            ],
+        ) => {
+            shell.set_overview_areas(
+                x,
+                y,
+                width,
+                height,
+                strip_x,
+                strip_y,
+                strip_width,
+                strip_height,
+            );
+        }
+    });
+    let told = told_shell(world, guest);
+    world.pump();
+    if expected.closes > before.closes {
+        world.until(
+            |told| told.closed > before.closes,
+            "the window asked to close",
+        );
+    }
+    let ended = world.as_guest(guest, |world| {
+        world.pump();
+        world.told.ended
+    });
+    let mut after = seen(world, table.second, ended);
+    if !focus_specified {
+        after.focus = expected.focus;
+    }
+    assert_eq!(
+        after, expected,
+        "{asked:?} with the overview shown: {overview}"
+    );
+    // Areas handed on are where the overview lays its windows out: the
+    // first window's slot inside the windows' area asked for.
+    if let Asked::SetOverviewAreas([x, y, width, height, ..]) = asked
+        && overview
+        && !ended
+        && width > 0
+        && height > 0
+        && x >= 0
+    {
+        let (slot_x, slot_y, slot_width, slot_height) =
+            slot_of(&told, table.first).expect("the first window's slot told");
+        assert!(
+            slot_x >= x
+                && slot_y >= y
+                && slot_x + slot_width <= x + width
+                && slot_y + slot_height <= y + height,
+            "{asked:?}: {told:?}"
+        );
+    }
+    if ended {
+        let error = world.as_guest(guest, |world| {
+            world
+                .connection
+                .protocol_error()
+                .expect("ended by a protocol error")
+        });
+        assert_eq!(
+            (error.object_interface.as_str(), error.code),
+            (
+                "atomos_shell_v1",
+                atomos_shell_v1::Error::InvalidValue as u32
+            ),
+            "{asked:?}"
+        );
+    }
+    ended
+}

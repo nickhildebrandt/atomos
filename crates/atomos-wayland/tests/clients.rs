@@ -552,14 +552,82 @@ fn a_null_string_where_the_protocol_allows_none_ends_its_client_and_no_handler_r
     assert!(still_served(&mut served, &mut well, NEXT));
 }
 
+/// The bytes `wayland-backend` 0.3.17 reads of one client before it
+/// parses them: a buffer of this fixed size (`rs/mod.rs:11`,
+/// `DEFAULT_MAX_BUFFER_SIZE`, made in `rs/socket.rs:146` and never grown
+/// for what comes in), which a message that has not been read whole stays
+/// at the front of.
+const BACKEND_READ_BUFFER: usize = 4096;
+
+#[test]
+fn a_message_whose_argument_runs_past_its_frame_reaches_no_other_client_and_no_further_than_its_buffer()
+ {
+    // Boundary of the wire's framing: a message's size word bounds its
+    // arguments, so a string whose length is past what is left of its
+    // frame is no message a decoder can read -- libwayland refuses it as
+    // "message too short" and ends the client with `wl_display.error`
+    // `invalid_method`. `wayland-backend` 0.3.17 reads such a length as
+    // data still to come (`rs/wire.rs`, `read_array_from_payload`) and
+    // waits at the message (the porting record's D-1, found by
+    // `drive_compositor`, 2026-12-23). Oracle: R22.32 -- a client's fault
+    // reaches that client alone -- and the backend's own bound. What holds
+    // now and once the backend is atomos's (roadmap M22.5): nothing the
+    // client sends behind the message is read, another client is served
+    // meanwhile, and the client is ended no later than its read buffer is
+    // full. M22.5 makes the bound the message itself: the client ended at
+    // its first turn, told `invalid_method`, which this test then asserts.
+    let mut served = Served::new(Hostile::default());
+    let mut well = served.connect();
+    let mut held = served.connect();
+    let mut sent = bind(DATA, "wl_data_device_manager", 3);
+    sent.extend(wire::message(BOUND, 0, &[FIRST]));
+    let past = sent.len();
+    // `wl_data_source.offer`, its type's length 0xffff_ffe8 in a frame of
+    // one word after it.
+    sent.extend(wire::message(
+        FIRST,
+        0,
+        &[0xffff_ffe8, u32::from_ne_bytes(*b"tex\0")],
+    ));
+    // Behind it, an offer any decoder reads.
+    sent.extend(wire::message(FIRST, 0, &wire::string(b"text/plain")));
+    held.write_all(&sent).expect("written");
+    served.turn().expect("a turn");
+    assert_eq!(served.state.offered, 0, "nothing behind the message read");
+    assert!(still_served(&mut served, &mut well, NEXT));
+    // As many `wl_display.sync`s behind it as fill the read buffer, and
+    // one more: none of them is answered, and the client ends there.
+    let sync = wire::sync(FIRST + 1);
+    let behind = sent.len() - past;
+    let more = (BACKEND_READ_BUFFER - behind) / sync.len() + 1;
+    // Written whole, or refused by a connection already ended.
+    if let Err(error) = held.write_all(&sync.repeat(more)) {
+        assert!(
+            matches!(
+                error.kind(),
+                ErrorKind::BrokenPipe | ErrorKind::ConnectionReset
+            ),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+    served.turn().expect("a turn");
+    assert!(closed(&mut held), "the client ended at its full buffer");
+    assert_eq!(served.state.offered, 0);
+    assert_eq!(served.clients.len(), 1);
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
 /// Whether the compositor closed `client`'s connection: what it sent read,
-/// the end of the file.
+/// the end of the file -- or the connection reset, which is how the kernel
+/// tells a client the other end closed before it read all the client sent.
 fn closed(client: &mut UnixStream) -> bool {
     client.set_nonblocking(true).expect("non-blocking");
     let mut buffer = [0_u8; 4096];
     loop {
         match client.read(&mut buffer) {
             Ok(0) => return true,
+            Err(error) if error.kind() == ErrorKind::ConnectionReset => return true,
             Ok(_) => {}
             Err(error) if error.kind() == ErrorKind::WouldBlock => return false,
             Err(error) => panic!("{}", atomos_error::said(&error)),
