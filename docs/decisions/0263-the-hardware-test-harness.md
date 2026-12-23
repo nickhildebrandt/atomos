@@ -50,10 +50,13 @@ Three constraints shape the answer:
 - **The program, `atomos-hardware-harness`**, a crate of its own: the
   claims, each `run(machine, settings) -> Record`; the injector; the
   record's format; the journal entry. It links `atomos-syscall` (uinput),
-  `atomos-frametrace` (the recorder and the latency judgement) and what
-  every program links -- the C library's own parts alone at run time (libc,
-  libm and GCC's unwinder), which its tests
-  hold, so the one file runs on any Debian 13 machine.
+  `atomos-frametrace` (the recorder and the latency judgement),
+  `atomos-node` (the journal's one reader of its format, for `renderer`)
+  and at run time the C library's own parts (libc, libm and GCC's
+  unwinder) and Debian's liblzma and libzstd, which journald's compressed
+  fields need and dpkg itself pre-depends on: its tests hold that list, so
+  the one file runs on any Debian 13 machine, and on the desktop's image,
+  which has no dpkg but both libraries (amended 2026-12-23, below).
 - **The controller, `cargo xtask hardware`**, `atomos-ci`'s task, as
   `frametrace` is: it copies the program -- built on a build machine and
   named with `--program`, as nothing is built where the controller runs --
@@ -145,6 +148,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `power` | package power by RAPL at idle, the battery's drain where it discharges, interrupts a second | SP-20, SP-11, M22.33 |
 | `thermal` | all cores loaded; the hottest zone against its lowest real trip, no thermal throttling | M22.33 |
 | `gpu` | the render engine's time of the session's compositor's DRM client grows while it draws (the driver's engine by name: i915 `render`, xe `rcs` cycles, amdgpu `gfx`, ...), through a render node or the card node alike -- the laptop's hand fix gives it `card0` alone | R22.57, M22.33 |
+| `renderer` | the lines each running compositor wrote to the journal in this boot, read by its process and the boot's id with the shipper's reader of the format (decision 0095): held where each says its renderer on a render node (`draws with ... on /dev/dri/renderD...`) and Mesa says nothing of a shader cache; any line of Mesa's about one fails it, as does a render node that failed the compositor; a compositor drawn by the processor leaves it unmet, answered on a machine with a GPU, never held | M22.285, R22.57, measurement 0237 |
 | `pointer-latency`, `touchpad-latency` | uinput motions at random phases, each marked in the kernel's trace before it is written; input to latch judged by the fluidity harness (decision 0225) against a refresh and a millisecond at the 95th percentile | FL-8, R22.28, M22.102, R-112 |
 | `overview`, `window-switcher` | the shell's two keyboard animations on the machine's own panel, keys typed through a uinput keyboard: Super let go opens the overview (250 ms), the switcher's popup fades out on Alt's release (100 ms); each run marked as the fluidity harness's trigger, judged per run and as a batch with dropped frames gated (decision 0225), while each of the overview's frames still redraws the whole output (D-36); the recorder starts before the keys, and a run that fails half-way is finished -- its held keys let go -- and closed as a whole run is, never escaped (Escape alone reaches the focused window, Alt+Escape cycles the windows). Asked of the coordinator's shellpolish decision of 2026-12-22: it holds before M22 is "Feature done" | R22.53, FL-3, FL-20 to FL-22, D-36, M22.33 |
 | `camera` | a capture node bound to its driver | R22.22, M22.33 |
@@ -241,6 +245,16 @@ are installed beside, so the trial is made of what it runs.
 - **GPU reset triggers, the dock and Thunderbolt, 200 suspend cycles in
   one run**: the program takes `--cycles`; the reset and the dock wait for
   their rows of M22.33.
+
+**Amended 2026-12-23 (roadmap M22.285, measurement 0237).** The
+`renderer` claim reads the journal's files, and the harness links what
+their reader needs. Neither other way was taken: `journalctl` started by
+the program is an external command no paragraph of §15 grants it, and a
+second reader of the format beside the shipper's would be two ways of one
+thing. Moving the shipper's entry reader into `atomos-journal`, beside the
+format it reads, with the decompressors handed in, would keep the harness
+to the C library alone; that is the way should a machine under test ever
+lack Debian's two libraries.
 
 ## Alternatives
 

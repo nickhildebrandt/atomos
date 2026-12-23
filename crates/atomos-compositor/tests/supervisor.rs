@@ -48,8 +48,9 @@ fn read(stream: &mut UnixStream) -> String {
 }
 
 /// The compositor's environment as the tests give it, as PAM leaves it in
-/// a session's unit: a variable a component is handed, one it is not, and
-/// the session's runtime directory and bus, which are the
+/// a session's unit: four variables a component is handed -- among them
+/// how the session's unit has Mesa draw --, one it is not, and the
+/// session's runtime directory and bus, which are the
 /// [`SessionLocations`]' to say.
 fn environment() -> Vec<(OsString, OsString)> {
     vec![
@@ -60,6 +61,8 @@ fn environment() -> Vec<(OsString, OsString)> {
             "DBUS_SESSION_BUS_ADDRESS".into(),
             "unix:path=/run/user/1000/bus".into(),
         ),
+        ("GALLIUM_DRIVER".into(), "softpipe".into()),
+        ("MESA_SHADER_CACHE_DISABLE".into(), "true".into()),
         ("SECRET".into(), "never passed".into()),
     ]
 }
@@ -164,8 +167,10 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
         [
             "ATOMOS_SHELL_SOCKET",
             "DBUS_SESSION_BUS_ADDRESS",
+            "GALLIUM_DRIVER",
             "HOME",
             "JOURNAL_STREAM",
+            "MESA_SHADER_CACHE_DISABLE",
             "WAYLAND_SOCKET",
             "XDG_RUNTIME_DIR"
         ]
@@ -184,6 +189,10 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
         told.contains("\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-desktop/bus\n"),
         "{told}"
     );
+    // A component draws as the compositor does: in its confinement, which
+    // hides the home, Mesa keeps no shader cache on disk.
+    assert!(told.contains("GALLIUM_DRIVER=softpipe\n"));
+    assert!(told.contains("MESA_SHADER_CACHE_DISABLE=true\n"));
     assert!(told.contains(&format!("{SHELL_SOCKET}={SHELL_SOCKET_NUMBER}\n")));
     assert!(told.contains(&format!("{WAYLAND_SOCKET}={WAYLAND_SOCKET_NUMBER}\n")));
     // Its shell socket held open while it writes: a component is started

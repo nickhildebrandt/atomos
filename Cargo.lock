@@ -1238,6 +1238,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-journal",
  "atomos-mounts",
+ "atomos-node",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
