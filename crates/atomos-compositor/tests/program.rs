@@ -271,7 +271,7 @@ fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_fre
     let stream = UnixStream::connect(&socket).expect("a connection, queued");
     // Restored once the second refusal is said, however long the program
     // took to come to it: the first pause was waited out before it.
-    let mut said = said_until(&mut program.lines, ", 2 time(s) in a row");
+    let mut said = said_to_the_line_with(&mut program.lines, ", 2 time(s) in a row");
     prlimit(Some(pid), Resource::Nofile, before).expect("the limit restored");
     let out_of_descriptors = lowered.elapsed();
     let connection = wayland_client::Connection::from_socket(stream).expect("a client");
@@ -479,7 +479,7 @@ fn line_after(lines: &mut BufReader<ChildStderr>, prefix: &str) -> String {
 
 /// What the program says up to the end of the first line that contains
 /// `words`, that line included.
-fn said_until(lines: &mut BufReader<ChildStderr>, words: &str) -> String {
+fn said_to_the_line_with(lines: &mut BufReader<ChildStderr>, words: &str) -> String {
     let deadline = Instant::now() + Timeout::Answer.duration();
     let mut said = String::new();
     while !next_line(lines, &mut said, deadline, words).contains(words) {}
