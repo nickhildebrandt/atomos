@@ -166,7 +166,7 @@ pub struct Survivor {
 }
 
 /// The services that must survive, each kept what it runs in.
-pub const SURVIVORS: [Survivor; 6] = [
+pub const SURVIVORS: [Survivor; 7] = [
     Survivor {
         unit: "systemd-logind.service",
         slice: None,
@@ -188,12 +188,26 @@ pub const SURVIVORS: [Survivor; 6] = [
         instances: 1,
         what: "The network",
     },
+    // The clock: the time service's two processes that keep it (decision
+    // 0207), the synchronising process and the steerer that alone sets it
+    // -- not its waiter, which ends once the clock is set, nor its server,
+    // which keeps other machines' clocks and not this one's. Not measured
+    // yet: measurement 0193 measured chrony, 4.0 MiB for one process that
+    // did both; each is kept that budget until a run of its own measures
+    // it.
     Survivor {
-        unit: "chrony.service",
+        unit: crate::schema::time::SYNCHRONISER_UNIT,
         slice: None,
         mebibytes: 8,
         instances: 1,
-        what: "The clock",
+        what: "The clock's synchronising process",
+    },
+    Survivor {
+        unit: crate::schema::time::STEERER_UNIT,
+        slice: None,
+        mebibytes: 8,
+        instances: 1,
+        what: "The clock's steerer",
     },
     Survivor {
         unit: "getty@.service",
