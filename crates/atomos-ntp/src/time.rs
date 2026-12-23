@@ -1,0 +1,635 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Follows ntp-proto 1.9.0's src/time_types.rs by the ntpd-rs contributors
+// (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT
+// (ATTRIBUTION.md).
+
+//! Time as NTP counts it: a moment of the protocol's own era
+//! ([`NtpTimestamp`], seconds since 1900 in 32.32 fixed point), a signed
+//! length between two of them ([`NtpDuration`]), the monotonic clock a
+//! source orders its own work by ([`NtpInstant`]), and how often a server
+//! is asked ([`PollInterval`]).
+
+use std::ops::{Add, AddAssign, Div, Neg, Sub, SubAssign};
+use std::time::{Duration, Instant};
+
+/// A moment of the monotonic clock, `CLOCK_MONOTONIC`: what the source
+/// orders its requests and the filter its samples by, which no step of the
+/// wall clock moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct NtpInstant {
+    /// The standard library's monotonic moment.
+    instant: Instant,
+}
+
+impl NtpInstant {
+    /// Now, on the monotonic clock.
+    #[must_use]
+    pub fn now() -> Self {
+        Self {
+            instant: Instant::now(),
+        }
+    }
+
+    /// How far apart the two moments are, whichever is the later.
+    #[must_use]
+    pub fn abs_diff(self, other: Self) -> NtpDuration {
+        let duration = if self.instant >= other.instant {
+            self.instant - other.instant
+        } else {
+            other.instant - self.instant
+        };
+        NtpDuration::from_system_duration(duration)
+    }
+}
+
+impl Add<Duration> for NtpInstant {
+    type Output = Self;
+
+    fn add(self, other: Duration) -> Self {
+        Self {
+            instant: self.instant + other,
+        }
+    }
+}
+
+/// How many nanoseconds a second has.
+const NANOSECONDS: u64 = 1_000_000_000;
+
+/// The seconds from NTP's first era's start, 1900, to 1970's.
+const UNIX_EPOCH: i64 = 2_208_988_800;
+
+/// The seconds of an era: 2^32.
+const ERA: i64 = 1 << 32;
+
+/// The seconds of a day, as UTC counts them: a leap second is the kernel's
+/// to insert, and no day of the count's is longer.
+const DAY: i64 = 86_400;
+
+/// Whether `unix_seconds` -- seconds since 1970, by UTC -- falls on the last
+/// day of a month: the only day whose end a leap second may be inserted or
+/// deleted at (ITU-R TF.460-6, section 2.1; RFC 5905 section 7.3).
+#[must_use]
+pub const fn last_day_of_a_month(unix_seconds: i64) -> bool {
+    let tomorrow = unix_seconds.div_euclid(DAY) + 1;
+    day_of_the_month(tomorrow) == 1
+}
+
+/// The day of the month of the day `days` after 1970-01-01, in the
+/// proleptic Gregorian calendar (H. Hinnant's `civil_from_days`).
+const fn day_of_the_month(days: i64) -> i64 {
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let of_era = shifted - era * 146_097;
+    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    day_of_year - (153 * month_index + 2) / 5 + 1
+}
+
+/// A moment as NTP writes it: seconds since the start of its era in the
+/// upper 32 bits and the fraction of a second, in units of 2^-32 s, in the
+/// lower, the era itself left out (RFC 5905 section 6). Arithmetic wraps
+/// across an era's end, as the protocol needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct NtpTimestamp {
+    /// The 64 bits of the wire format.
+    timestamp: u64,
+}
+
+impl NtpTimestamp {
+    /// The moment the wire's eight bytes say.
+    #[must_use]
+    pub const fn from_bits(bits: [u8; 8]) -> Self {
+        Self {
+            timestamp: u64::from_be_bytes(bits),
+        }
+    }
+
+    /// The eight bytes the wire carries it as.
+    #[must_use]
+    pub const fn to_bits(self) -> [u8; 8] {
+        self.timestamp.to_be_bytes()
+    }
+
+    /// The moment `seconds` and `nanoseconds` after the start of the
+    /// current era: what the kernel's realtime clock reads, moved to 1900.
+    /// Nanoseconds of a second or more carry into the seconds.
+    #[must_use]
+    pub const fn from_seconds_nanoseconds(seconds: u32, nanoseconds: u32) -> Self {
+        let fraction = ((nanoseconds as u64) << 32) / NANOSECONDS;
+        Self {
+            timestamp: ((seconds as u64) << 32).wrapping_add(fraction),
+        }
+    }
+
+    /// A moment drawn at random, which a request carries as its transmit
+    /// timestamp so that nobody on the path learns the client's clock from
+    /// it, and which the answer must carry back as its origin.
+    ///
+    /// # Errors
+    ///
+    /// Where the machine produced no randomness.
+    pub fn random() -> Result<Self, atomos_cryptography::random::Unavailable> {
+        Ok(Self::from_bits(
+            atomos_cryptography::random::public_array::<8>()?,
+        ))
+    }
+
+    /// The whole seconds since 1970 this moment is, of the era that holds
+    /// 1970 to 2106: a moment that reads before 1970 is of NTP's second
+    /// era, which begins in 2036 (RFC 5905 section 6) -- a clock that keeps
+    /// time from servers reads after its image's date, and no image is of
+    /// before 1970.
+    #[must_use]
+    pub const fn unix_seconds(self) -> i64 {
+        let seconds = (self.timestamp >> 32).cast_signed();
+        if seconds >= UNIX_EPOCH {
+            seconds - UNIX_EPOCH
+        } else {
+            seconds + ERA - UNIX_EPOCH
+        }
+    }
+
+    /// Whether this moment lies before `other`, across an era's end as
+    /// well: the nearer of the two readings of their difference decides.
+    #[must_use]
+    pub fn is_before(self, other: Self) -> bool {
+        self - other < NtpDuration::ZERO
+    }
+}
+
+impl Add<NtpDuration> for NtpTimestamp {
+    type Output = Self;
+
+    fn add(self, other: NtpDuration) -> Self {
+        // Two's complement makes a negative length a step back, and the
+        // wrap carries the moment across an era's end.
+        Self {
+            timestamp: self.timestamp.wrapping_add(other.duration.cast_unsigned()),
+        }
+    }
+}
+
+impl AddAssign<NtpDuration> for NtpTimestamp {
+    fn add_assign(&mut self, other: NtpDuration) {
+        *self = *self + other;
+    }
+}
+
+impl Sub for NtpTimestamp {
+    type Output = NtpDuration;
+
+    fn sub(self, other: Self) -> NtpDuration {
+        // Taken as signed, the wrapped difference is the one of the two
+        // readings across eras that is the shorter, which is the one meant.
+        NtpDuration {
+            duration: self.timestamp.wrapping_sub(other.timestamp).cast_signed(),
+        }
+    }
+}
+
+impl Sub<NtpDuration> for NtpTimestamp {
+    type Output = Self;
+
+    fn sub(self, other: NtpDuration) -> Self {
+        Self {
+            timestamp: self.timestamp.wrapping_sub(other.duration.cast_unsigned()),
+        }
+    }
+}
+
+impl SubAssign<NtpDuration> for NtpTimestamp {
+    fn sub_assign(&mut self, other: NtpDuration) {
+        *self = *self - other;
+    }
+}
+
+/// A signed length of time in the timestamps' units, 2^-32 s: negative
+/// where the first of two moments is the later. Its arithmetic saturates,
+/// so that two long lengths never cancel into a short one a filter would
+/// take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct NtpDuration {
+    /// The length in units of 2^-32 s.
+    duration: i64,
+}
+
+impl NtpDuration {
+    /// No time at all.
+    pub const ZERO: Self = Self { duration: 0 };
+
+    /// The longest length there is, which stands for "unknown, and as bad
+    /// as can be" where nothing is measured yet.
+    pub const MAX: Self = Self { duration: i64::MAX };
+
+    /// The length NTP's short format writes in four bytes, 16.16 fixed
+    /// point: a root delay or dispersion (RFC 5905 section 6).
+    #[must_use]
+    pub const fn from_bits_short(bits: [u8; 4]) -> Self {
+        Self {
+            duration: (u32::from_be_bytes(bits) as i64) << 16,
+        }
+    }
+
+    /// The four bytes of the short format: nought for a negative length,
+    /// which no root delay or dispersion has, and the format's largest for
+    /// one too long for it.
+    #[must_use]
+    pub fn to_bits_short(self) -> [u8; 4] {
+        let short = u32::try_from(self.duration.max(0) >> 16).unwrap_or(u32::MAX);
+        short.to_be_bytes()
+    }
+
+    /// The length in seconds, for the filter's statistics.
+    #[must_use]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a length of time as a float, as every statistic of the filter takes it"
+    )]
+    pub fn to_seconds(self) -> f64 {
+        self.duration as f64 / 4_294_967_296.0
+    }
+
+    /// The length `seconds` is, saturated at the format's bounds; a value
+    /// that is no number is no time at all.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a float made fixed point: Rust's conversion saturates, and nothing else is meant"
+    )]
+    pub fn from_seconds(seconds: f64) -> Self {
+        Self {
+            duration: (seconds * 4_294_967_296.0) as i64,
+        }
+    }
+
+    /// The same length, forward.
+    #[must_use]
+    pub const fn abs(self) -> Self {
+        Self {
+            duration: self.duration.saturating_abs(),
+        }
+    }
+
+    /// How far apart the two lengths are.
+    #[must_use]
+    pub fn abs_diff(self, other: Self) -> Self {
+        (self - other).abs()
+    }
+
+    /// 2^`exponent` seconds, as a precision or a poll interval writes it:
+    /// the format's largest above 2^30 s, nothing below 2^-32 s.
+    #[must_use]
+    pub const fn from_exponent(exponent: i8) -> Self {
+        Self {
+            duration: match exponent {
+                31.. => i64::MAX,
+                1..=30 => 0x1_0000_0000_i64 << exponent,
+                -32..=0 => 0x1_0000_0000_i64 >> -exponent,
+                _ => 0,
+            },
+        }
+    }
+
+    /// The length a [`Duration`] is, saturated at the format's largest.
+    #[must_use]
+    pub fn from_system_duration(duration: Duration) -> Self {
+        let seconds = duration.as_secs().min(i32::MAX.cast_unsigned().into());
+        let fraction = (u64::from(duration.subsec_nanos()) << 32) / NANOSECONDS;
+        Self {
+            duration: ((seconds << 32) | fraction).cast_signed(),
+        }
+    }
+}
+
+impl Add for NtpDuration {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            duration: self.duration.saturating_add(other.duration),
+        }
+    }
+}
+
+impl AddAssign for NtpDuration {
+    fn add_assign(&mut self, other: Self) {
+        *self = *self + other;
+    }
+}
+
+impl Sub for NtpDuration {
+    type Output = Self;
+
+    fn sub(self, other: Self) -> Self {
+        Self {
+            duration: self.duration.saturating_sub(other.duration),
+        }
+    }
+}
+
+impl SubAssign for NtpDuration {
+    fn sub_assign(&mut self, other: Self) {
+        *self = *self - other;
+    }
+}
+
+impl Neg for NtpDuration {
+    type Output = Self;
+
+    fn neg(self) -> Self {
+        Self {
+            duration: self.duration.saturating_neg(),
+        }
+    }
+}
+
+impl Div<i64> for NtpDuration {
+    type Output = Self;
+
+    fn div(self, divisor: i64) -> Self {
+        Self {
+            duration: self.duration.checked_div(divisor).unwrap_or(i64::MAX),
+        }
+    }
+}
+
+/// How often a server is asked, as NTP writes it: 2^n seconds, n a signed
+/// byte (RFC 5905 section 7.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct PollInterval(i8);
+
+/// The shortest and the longest [`PollInterval`] a source may be asked at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PollIntervalLimits {
+    /// The shortest.
+    pub min: PollInterval,
+    /// The longest.
+    pub max: PollInterval,
+}
+
+impl Default for PollIntervalLimits {
+    /// 16 s to 1024 s: RFC 5905's shortest, and a longest lower than its
+    /// 36 h, as upstream chose, since a client that does not send bursts
+    /// answers a change of its environment only as often as it asks.
+    fn default() -> Self {
+        Self {
+            min: PollInterval(4),
+            max: PollInterval(10),
+        }
+    }
+}
+
+impl PollInterval {
+    /// The interval 2^`exponent` seconds.
+    #[must_use]
+    pub const fn from_exponent(exponent: i8) -> Self {
+        Self(exponent)
+    }
+
+    /// The interval a packet's poll byte says.
+    #[must_use]
+    pub const fn from_byte(byte: u8) -> Self {
+        Self(byte.cast_signed())
+    }
+
+    /// The byte a packet carries it as.
+    #[must_use]
+    pub const fn as_byte(self) -> u8 {
+        self.0.cast_unsigned()
+    }
+
+    /// Its exponent: 2^exponent seconds.
+    #[must_use]
+    pub const fn as_log(self) -> i8 {
+        self.0
+    }
+
+    /// Twice as long, within `limits`.
+    #[must_use]
+    pub fn inc(self, limits: PollIntervalLimits) -> Self {
+        Self(self.0.saturating_add(1)).min(limits.max)
+    }
+
+    /// Half as long, within `limits`.
+    #[must_use]
+    pub fn dec(self, limits: PollIntervalLimits) -> Self {
+        Self(self.0.saturating_sub(1)).max(limits.min)
+    }
+
+    /// The interval as a length of NTP's.
+    #[must_use]
+    pub const fn as_duration(self) -> NtpDuration {
+        NtpDuration::from_exponent(self.0)
+    }
+
+    /// The interval as a [`Duration`]: a second at the least, 2^31 s at the
+    /// most.
+    #[must_use]
+    pub const fn as_system_duration(self) -> Duration {
+        let shift = if self.0 < 0 {
+            0
+        } else if self.0 > 31 {
+            31
+        } else {
+            self.0.cast_unsigned()
+        };
+        Duration::from_secs(1 << shift)
+    }
+}
+
+impl Default for PollInterval {
+    /// 16 s, the shortest of RFC 5905's.
+    fn default() -> Self {
+        Self(4)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::time::Duration;
+
+    use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
+
+    use super::{NtpDuration, NtpInstant, NtpTimestamp, PollInterval, PollIntervalLimits};
+
+    /// A timestamp of the given 64 bits, for the tests of every module.
+    pub(crate) const fn timestamp(timestamp: u64) -> NtpTimestamp {
+        NtpTimestamp { timestamp }
+    }
+
+    /// A length of the given units of 2^-32 s, for the tests of every
+    /// module.
+    pub(crate) const fn duration(duration: i64) -> NtpDuration {
+        NtpDuration { duration }
+    }
+
+    #[test]
+    fn timestamps_subtract_across_an_era_s_end_to_the_nearer_length() {
+        let before = timestamp(u64::MAX - 5);
+        let after = timestamp(4);
+        assert_eq!(after - before, duration(10));
+        assert_eq!(before - after, duration(-10));
+        assert!(before.is_before(after));
+        assert!(!after.is_before(before));
+        assert_eq!(before + duration(10), after);
+        assert_eq!(after - duration(10), before);
+        let mut moved = before;
+        moved += duration(10);
+        assert_eq!(moved, after);
+        moved -= duration(10);
+        assert_eq!(moved, before);
+    }
+
+    #[test]
+    fn a_timestamp_reads_back_the_bits_it_was_written_as() {
+        let bits = [1, 2, 3, 4, 5, 6, 7, 8];
+        assert_eq!(NtpTimestamp::from_bits(bits).to_bits(), bits);
+        assert_eq!(NtpTimestamp::default().to_bits(), [0; 8]);
+    }
+
+    #[test]
+    fn seconds_and_nanoseconds_become_the_fixed_point_fraction() {
+        assert_eq!(
+            NtpTimestamp::from_seconds_nanoseconds(1, 500_000_000),
+            timestamp((1 << 32) | (1 << 31))
+        );
+        assert_eq!(
+            NtpTimestamp::from_seconds_nanoseconds(0, 0),
+            NtpTimestamp::default()
+        );
+    }
+
+    #[test]
+    fn random_timestamps_differ_from_one_draw_to_the_next() {
+        let one = NtpTimestamp::random().expect("randomness");
+        let other = NtpTimestamp::random().expect("randomness");
+        assert_ne!(one, other);
+    }
+
+    #[test]
+    fn durations_saturate_rather_than_wrap() {
+        assert_eq!(NtpDuration::MAX + duration(1), NtpDuration::MAX);
+        assert_eq!(duration(i64::MIN) - duration(1), duration(i64::MIN));
+        assert_eq!(-duration(i64::MIN), NtpDuration::MAX);
+        assert_eq!(duration(i64::MIN).abs(), NtpDuration::MAX);
+        let mut summed = duration(3);
+        summed += duration(4);
+        assert_eq!(summed, duration(7));
+        summed -= duration(10);
+        assert_eq!(summed, duration(-3));
+        assert_eq!(duration(-3).abs_diff(duration(4)), duration(7));
+        assert_eq!(duration(9) / 2, duration(4));
+        assert_eq!(duration(9) / 0, NtpDuration::MAX);
+    }
+
+    #[test]
+    fn the_short_format_keeps_sixteen_bits_of_each_part_and_saturates() {
+        let one_and_a_half = NtpDuration::from_bits_short([0, 1, 0x80, 0]);
+        assert!((one_and_a_half.to_seconds() - 1.5).abs() < 1e-9);
+        assert_eq!(one_and_a_half.to_bits_short(), [0, 1, 0x80, 0]);
+        assert_eq!(duration(-1).to_bits_short(), [0; 4]);
+        assert_eq!(NtpDuration::MAX.to_bits_short(), [0xFF; 4]);
+    }
+
+    #[test]
+    fn exponents_are_powers_of_two_seconds_within_the_format() {
+        assert_eq!(NtpDuration::from_exponent(0).to_seconds(), 1.0);
+        assert_eq!(NtpDuration::from_exponent(4).to_seconds(), 16.0);
+        assert_eq!(NtpDuration::from_exponent(-1).to_seconds(), 0.5);
+        assert_eq!(NtpDuration::from_exponent(31), NtpDuration::MAX);
+        assert_eq!(NtpDuration::from_exponent(-33), NtpDuration::ZERO);
+    }
+
+    #[test]
+    fn a_system_duration_converts_and_saturates_at_the_format_s_largest_second() {
+        let converted = NtpDuration::from_system_duration(Duration::from_millis(2500));
+        assert!((converted.to_seconds() - 2.5).abs() < 1e-9);
+        let longest = NtpDuration::from_system_duration(Duration::MAX);
+        assert!(longest.to_seconds() >= f64::from(i32::MAX));
+    }
+
+    #[test]
+    fn monotonic_moments_are_apart_by_the_same_length_either_way() {
+        let earlier = NtpInstant::now();
+        let later = earlier + Duration::from_secs(3);
+        assert_eq!(later.abs_diff(earlier), earlier.abs_diff(later));
+        assert!((later.abs_diff(earlier).to_seconds() - 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn poll_intervals_step_within_their_limits() {
+        let limits = PollIntervalLimits::default();
+        assert_eq!(PollInterval::default(), limits.min);
+        assert_eq!(limits.min.dec(limits), limits.min);
+        assert_eq!(limits.max.inc(limits), limits.max);
+        assert_eq!(limits.min.inc(limits).as_log(), 5);
+        assert_eq!(limits.max.dec(limits).as_log(), 9);
+        assert_eq!(PollInterval::from_byte(0xFF).as_log(), -1);
+        assert_eq!(PollInterval::from_exponent(-1).as_byte(), 0xFF);
+        assert_eq!(
+            PollInterval::from_exponent(6).as_duration().to_seconds(),
+            64.0
+        );
+        assert_eq!(
+            PollInterval::from_exponent(-3).as_system_duration(),
+            Duration::from_secs(1)
+        );
+        assert_eq!(
+            PollInterval::from_exponent(6).as_system_duration(),
+            Duration::from_secs(64)
+        );
+        assert_eq!(
+            PollInterval::from_exponent(40).as_system_duration(),
+            Duration::from_secs(1 << 31)
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn seconds_survive_the_fixed_point_within_its_resolution(seconds in -1.0e9..1.0e9f64) {
+            let back = NtpDuration::from_seconds(seconds).to_seconds();
+            prop_assert!((back - seconds).abs() < 1e-9 * seconds.abs().max(1.0));
+        }
+
+        #[test]
+        fn adding_and_subtracting_a_length_returns_to_the_moment(start: u64, length: i64) {
+            let moment = timestamp(start);
+            prop_assert_eq!((moment + duration(length)) - duration(length), moment);
+        }
+    }
+
+    #[test]
+    fn the_last_day_of_each_month_is_told_from_every_other() {
+        // 2016-12-31 and 2015-06-30 ended with leap seconds; 2024-02-29 is
+        // a leap year's last day of February, 2023-02-28 another year's.
+        let day = |year_days: i64| year_days * super::DAY + 43_200;
+        let at = |days: i64| super::last_day_of_a_month(day(days));
+        // Days since 1970: 2016-12-31 is 17_166, 2015-06-30 is 16_616.
+        assert!(at(17_166));
+        assert!(!at(17_165));
+        assert!(!at(17_167));
+        assert!(at(16_616));
+        assert!(!at(16_615));
+        // 2024-02-28 is 19_781, 2024-02-29 is 19_782; 2023-02-28 is 19_416.
+        assert!(!at(19_781));
+        assert!(at(19_782));
+        assert!(at(19_416));
+        // Every second of the day counts, the last as the first.
+        assert!(super::last_day_of_a_month(17_166 * super::DAY));
+        assert!(super::last_day_of_a_month(17_167 * super::DAY - 1));
+        assert!(!super::last_day_of_a_month(17_167 * super::DAY));
+        // Before 1970, as the calendar runs on: 1969-12-31.
+        assert!(super::last_day_of_a_month(-1));
+    }
+
+    #[test]
+    fn an_ntp_moment_is_read_as_seconds_since_1970_across_the_era() {
+        let moment = |seconds: u32| NtpTimestamp::from_seconds_nanoseconds(seconds, 0);
+        assert_eq!(moment(2_208_988_800).unix_seconds(), 0);
+        assert_eq!(moment(3_975_000_000).unix_seconds(), 1_766_011_200);
+        // Past 2036's turn of the era, the count starts again from nought.
+        assert_eq!(moment(5).unix_seconds(), (1_i64 << 32) + 5 - 2_208_988_800);
+    }
+}

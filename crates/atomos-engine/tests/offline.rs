@@ -312,6 +312,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         prepared,
         Delivery {
             init: &program,
+            time: &program,
             pools: config.is_persistent().then_some(program.as_slice()),
             update: config.published.is_some().then_some(program.as_slice()),
             threats: atomos_config::threats::of(&config)

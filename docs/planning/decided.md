@@ -835,8 +835,10 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 - **NTS by default** (Q-150): PTB and Netnod, at least three sources; a `time:`
   field for others; plain NTP forbidden but for an explicit opt-out, which
   warns at every build. **Built**: `ptbtime1` and `ptbtime4.ptb.de`,
-  `sth1` and `sth2.nts.netnod.se` — two of each operator, so that one server
-  that lies is outvoted and an operator that lies finds no majority —
+  `sth1` and `sth2.nts.netnod.se`, and since decision 0207 TimeNL's
+  `ntppool3` and `ntppool4.time.nl` — two of each of three operators, so
+  that one server that lies is outvoted and an operator that lies is
+  outvoted by the other two —
   `time.servers` in their place and `time.nts: false`
   (`time-without-nts`, both withdrawn by Q-243); chrony told to
   select no source that has not proven who it is (`authselectmode require`),

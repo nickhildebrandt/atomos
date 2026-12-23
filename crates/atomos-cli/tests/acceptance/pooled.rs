@@ -32,10 +32,24 @@ const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 /// every claim it makes about itself held and root logs in: the machine,
 /// the port its SSH is reached at, root's key, and what it said.
 pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
+    let booted = started_on_its_pool(at, None);
+    every_claim_it_makes_about_itself(&booted.3, &[], 20);
+    booted
+}
+
+/// The pooled machine built in `at` and booted under Secure Boot, its
+/// real-time clock starting at `clock` where one is given -- a clock that
+/// ran off while the machine was off -- and at the host's moment otherwise:
+/// once it answered its claims and root logs in, whether they held left to
+/// the caller, which may read the machine first. The machine, the port its
+/// SSH is reached at, root's key, and what it said.
+pub(crate) fn started_on_its_pool(
+    at: &Path,
+    clock: Option<&machine::Moment>,
+) -> (Machine, u16, PathBuf, String) {
     let own = pooled_built(at);
-    let (machine, port) = pooled_started(at, at, &own);
+    let (machine, port) = pooled_started(at, at, &own, clock);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    every_claim_it_makes_about_itself(&said, &[], 20);
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)
@@ -59,15 +73,22 @@ fn pooled_built(at: &Path) -> String {
 
 /// The pooled machine built in `at` ([`pooled_built`]) started under Secure
 /// Boot from its disk, its own passphrase `own` handed to it, with what
-/// QEMU keeps of this start in `workspace`: the machine, and the port its
-/// SSH is reached at.
-fn pooled_started(at: &Path, workspace: &Path, own: &str) -> (Machine, u16) {
+/// QEMU keeps of this start in `workspace`, its real-time clock starting at
+/// `clock` where one is given: the machine, and the port its SSH is
+/// reached at.
+fn pooled_started(
+    at: &Path,
+    workspace: &Path,
+    own: &str,
+    clock: Option<&machine::Moment>,
+) -> (Machine, u16) {
     with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             workspace,
             &machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(2048),
+                clock: clock.cloned(),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
                 credentials: vec![credential("atomos.vault", own)],
@@ -104,7 +125,7 @@ const RESTARTING: &str = "reboot: Restarting system";
 /// Where any of that is not so, naming what was found.
 pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path) {
     let own = pooled_built(at);
-    let (machine, _) = pooled_started(at, at, &own);
+    let (machine, _) = pooled_started(at, at, &own, None);
     let creating = plain(&machine.until(&[CREATING], Timeout::Boot.duration()));
     assert!(
         creating.contains(CREATING),

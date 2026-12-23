@@ -156,6 +156,8 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
             "globalsign.com",
             "lencr.org",
             "letsencrypt.org",
+            "ntppool3.time.nl",
+            "ntppool4.time.nl",
             "nvd.nist.gov",
             "objects.githubusercontent.com",
             "osv-vulnerabilities.storage.googleapis.com",

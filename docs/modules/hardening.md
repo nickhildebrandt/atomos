@@ -16,7 +16,10 @@ configuration decides exactly one thing about it.
 
 Every setting here is a promise the derived expectations already make. That is
 the order this project works in: the claim exists, and this module is what
-makes it true.
+makes it true. The claims read each setting back with `sysctl -n`, so the
+module installs `procps`, `sysctl`'s package, itself: no other package of an
+image need bring it (chrony did, through `ucf`, until the
+[time service](time.md) took its place, decision 0207).
 
 ## Parameters
 

@@ -301,7 +301,7 @@ fn a_file_placed_where_atomos_writes_is_refused_naming_its_writer() {
     // `files` copies in, and one below a tree `files` copies.
     for (machine, to, writer) in [
         ("", "/etc/hostname", "hostname"),
-        ("", "/etc/chrony/chrony.conf", "time"),
+        ("", "/etc/atomos/time.yaml", "time"),
         (
             "files:\n  - from: motd\n    to: /etc/readings.conf\n",
             "/etc/readings.conf",

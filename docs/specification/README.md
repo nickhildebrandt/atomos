@@ -680,6 +680,7 @@ at the rates that measurement assumes.
 | crates/atomos-cryptography/src/key/ | critical | [0074](../decisions/0074-the-cryptography-crate.md); [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md) | private keys and their public halves; a fault discloses a key or accepts a wrong one |
 | crates/atomos-cryptography/src/lib.rs | major | [0074](../decisions/0074-the-cryptography-crate.md) | the crate's surface |
 | crates/atomos-cryptography/src/mac.rs | critical | [0074](../decisions/0074-the-cryptography-crate.md) | HMAC for TSIG and the journal's seal; a wrong MAC accepts a forged update or record |
+| crates/atomos-cryptography/src/nts.rs | critical | [0074](../decisions/0074-the-cryptography-crate.md); [0207](../decisions/0207-the-time-service.md) | AES-SIV, the seal of NTS's packets and cookies; a fault accepts a forged time or discloses a cookie's keys |
 | crates/atomos-cryptography/src/password.rs | critical | [0001](../decisions/0001-argon2-parameters.md); [0074](../decisions/0074-the-cryptography-crate.md) | Argon2id with its floor and ceiling; a cost below the floor weakens every passphrase-derived key |
 | crates/atomos-cryptography/src/policy.rs | critical | [0074](../decisions/0074-the-cryptography-crate.md); [0066](../decisions/0066-post-quantum-key-exchange.md); REQ-SIGN-59; REQ-SIGN-84; REQ-SIGN-93; REQ-SIGN-95 | the cryptography standard as data, every algorithm and parameter by purpose; a wrong entry weakens every use of it |
 | crates/atomos-cryptography/src/random.rs | critical | [0040](../decisions/0040-openssl-everywhere.md); [0074](../decisions/0074-the-cryptography-crate.md) | the one source of randomness, seeded by the kernel; a predictable value breaks every key and nonce |
@@ -695,6 +696,7 @@ at the rates that measurement assumes.
 | crates/atomos-cryptography/src/tls/hello.rs | critical | [0066](../decisions/0066-post-quantum-key-exchange.md) | the key-agreement group read from the server's hello; a misread hides a downgrade from the hybrid groups |
 | crates/atomos-cryptography/src/tls/mod.rs | critical | [0066](../decisions/0066-post-quantum-key-exchange.md) | the one client every HTTPS request is made over, its groups, suites and versions; a fault accepts a weaker or unverified server |
 | crates/atomos-cryptography/src/tls/mutual.rs | critical | [0098](../decisions/0098-versions-pushed-without-a-management-server.md); REQ-SIGN-121; REQ-SIGN-122 | mutual TLS between atomos publish and a machine's receiver; a fault pushes a version to or from an unverified peer |
+| crates/atomos-cryptography/src/tls/nts.rs | critical | [0066](../decisions/0066-post-quantum-key-exchange.md); [0207](../decisions/0207-the-time-service.md) | NTS's key exchange over TLS 1.3, ALPN and the exporter; a fault agrees keys with an unverified server, which then sets the clock |
 | crates/atomos-cryptography/src/tls/server.rs | major | [0066](../decisions/0066-post-quantum-key-exchange.md) | a TLS server the tests stand up for the clients; no shipped program serves with it |
 | crates/atomos-cryptography/src/tls/trust.rs | critical | [0045](../decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md) | where the machine's trusted roots are found; a wrong store trusts roots the machine does not |
 | crates/atomos-cryptography/src/tls/uninterrupted.rs | major | CONTRIBUTING §5d | a socket read within a bound and never ended by a signal; a fault is a timeout, visible |
@@ -755,7 +757,6 @@ at the rates that measurement assumes.
 | crates/atomos-dhcp/src/option.rs | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | each option's reader and writer; a misread is refused |
 | crates/atomos-dhcp/src/privacy.rs | critical | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); Q-539 | what a machine tells each network about itself by whose network it is; a fault discloses the machine's identity to a foreign network |
 | crates/atomos-dhcp/src/search.rs | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0271](../decisions/0271-dns-s-wire-format-read-once.md) | option 119's compressed search domains; a misread is refused |
-| crates/atomos-dhcp/src/suffixes.rs | critical | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | refuses a search domain on the Public Suffix List; a fault lets a network make the machine resolve its names under a domain anybody can register |
 | crates/atomos-dns/ | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | DNS's wire format read once, from any bytes |
 | crates/atomos-dns/src/lib.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | the crate's surface |
 | crates/atomos-dns/src/message.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a message read totally from outside bytes and written whole; a misread is refused |
@@ -839,6 +840,7 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/snapshot.rs | critical | Q-328; REQ-SIGN-32 | release files of a recorded state held to it |
 | crates/atomos-engine/src/store.rs | major | CONTRIBUTING §13 | asks the cache before and after a step; a fault costs a rebuild |
 | crates/atomos-engine/src/supply.rs | critical | Q-083; Q-328; REQ-SIGN-27; REQ-SIGN-28; REQ-SIGN-31 | the release files and indexes the packages come from, each held to its verified hash; a fault installs from an unverified index |
+| crates/atomos-engine/src/time.rs | major | [0207](../decisions/0207-the-time-service.md) | puts the time service's program into every image; a fault is an image without it, visible at its build |
 | crates/atomos-engine/src/tooling.rs | major | Q-402; M15.29 | takes package tooling out of a finished image; a leftover is found by the audit |
 | crates/atomos-engine/src/tree.rs | major | M12.16 | lays a directory the release built into an image whole |
 | crates/atomos-engine/src/units.rs | major | [0064](../decisions/0064-the-package-free-image.md) | the service units as systemd loads them, for the audit; a fault refuses an image |
@@ -1280,6 +1282,17 @@ at the rates that measurement assumes.
 | crates/atomos-node/src/shipping.rs | critical | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md); M7.5 | moves the cursor past a batch only on the receiver's acceptance, so an error silently loses entries off the machine |
 | crates/atomos-node/src/watching.rs | major | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md) | wakes the shipper on journald's writes; a miss delays shipping until the next wake |
 | crates/atomos-notifications/ | major | M22.12 | the session's notification daemon; a failure loses notifications on screen, and the daemon restarts with its record |
+| crates/atomos-ntp/ | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | the Network Time Protocol adopted from ntp-proto; its critical modules are named one by one |
+| crates/atomos-ntp/src/algorithm/ | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | the clock's filter and selection over its sources; a fault steers the clock wrongly within the steerer's bounds |
+| crates/atomos-ntp/src/configuration.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | what the caller tells the library of each source; a fault is refused at the start |
+| crates/atomos-ntp/src/cookies.rs | critical | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md); [0207](../decisions/0207-the-time-service.md) | NTS's cookies, each handed out once; a cookie sent twice links the machine's requests for a watcher |
+| crates/atomos-ntp/src/identifiers.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | a packet's reference identifier; a misread is refused |
+| crates/atomos-ntp/src/key_exchange/ | critical | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md); [0207](../decisions/0207-the-time-service.md) | NTS-KE's records read from the server and written; a misread accepts keys or a server the exchange did not agree |
+| crates/atomos-ntp/src/lib.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | the crate's surface |
+| crates/atomos-ntp/src/packet/ | critical | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md); [0207](../decisions/0207-the-time-service.md) | NTP's packets and NTS's extension fields read from the network; a misread accepts an unauthenticated time |
+| crates/atomos-ntp/src/source.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | a source's poll and its measurements; a fault is a source given up, visible |
+| crates/atomos-ntp/src/system.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | the sources and the clock's control over them; a fault steers the clock wrongly within the steerer's bounds |
+| crates/atomos-ntp/src/time.rs | major | [0153](../decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) | time as NTP counts it; a fault is a wrong offset within the steerer's bounds |
 | crates/atomos-oci/ | major | Q-377; Q-375; Q-400 | the one fetcher of what a build takes from the network, outside the trust boundary; a failure refuses the build, visibly |
 | crates/atomos-oci/src/challenge.rs | major | Q-377 | reads a registry's WWW-Authenticate challenge, input from outside; a misread fails the fetch |
 | crates/atomos-oci/src/client/ | critical | Q-377 | asks a registry for manifests and blobs and holds each to its digest before it is handed on, so an error accepts an image other than the one pinned |
@@ -1392,6 +1405,8 @@ at the rates that measurement assumes.
 | crates/atomos-power/src/seat.rs | major | REQ-PERM-149 | the user in front of the first seat |
 | crates/atomos-pppoe/ | major | [0145](../decisions/0145-the-pppoe-client.md); M21.9 | PPPoE's and PPP's codec and negotiation automaton, of frames from the provider's line outside the trust boundary; a misread frame is dropped |
 | crates/atomos-provider-simulator/ | major | Q-157; [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the provider `atomos test` dials, test code linked into atomos's command line; a failure fails the operator's test visibly |
+| crates/atomos-publicsuffix/ | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0207](../decisions/0207-the-time-service.md) | the Public Suffix List, read once for every crate that judges a domain; its critical module is named |
+| crates/atomos-publicsuffix/src/lib.rs | critical | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0207](../decisions/0207-the-time-service.md) | refuses a domain on the Public Suffix List; a fault lets a network make the machine resolve its names under a domain anybody can register |
 | crates/atomos-pulseaudio/ | major | [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | the PulseAudio protocol the Sound page speaks; a misread packet is refused |
 | crates/atomos-qemu/ | major | [0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md), amended by [0063](../decisions/0063-one-machine-type.md); [0063](../decisions/0063-one-machine-type.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the hypervisor `atomos test` and the acceptance tests run machines on; a failure fails a test visibly |
 | crates/atomos-qemu/src/directory.rs | major | [0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md), amended by [0063](../decisions/0063-one-machine-type.md); [0063](../decisions/0063-one-machine-type.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | implements no requirement above its crate's level |
@@ -1552,6 +1567,7 @@ at the rates that measurement assumes.
 | crates/atomos-syscall/src/ppp.rs | critical | [0125](../decisions/0125-atomos-syscall.md); [0145](../decisions/0145-the-pppoe-client.md); REQ-SYSCALL-4 | the kernel's PPP as the PPPoE client drives it; a channel attached to the wrong unit carries a session's frames where they do not belong |
 | crates/atomos-syscall/src/process.rs | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | a process's IDs, limits, mask, root and the program it becomes, so an error keeps privileges a service or sandbox drops |
 | crates/atomos-syscall/src/pseudo_terminal.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | a pseudo-terminal for a terminal emulator |
+| crates/atomos-syscall/src/ptp.rs | major | [0125](../decisions/0125-atomos-syscall.md); [0207](../decisions/0207-the-time-service.md) | a PTP hardware clock read against the wall clock; a fault is a source refused, visible |
 | crates/atomos-syscall/src/random.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); [0074](../decisions/0074-the-cryptography-crate.md) | the kernel's randomness for what is not secret |
 | crates/atomos-syscall/src/raw/ | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); CONTRIBUTING §3 | the one module that says unsafe for the kernel, beneath PID 1, the vault and the sandbox, so an error corrupts any process's memory |
 | crates/atomos-syscall/src/raw/pam.rs | critical | REQ-LOGIN-42; REQ-LOGIN-44 | Linux-PAM declared by hand under PAM-1 to PAM-5 |
@@ -1700,6 +1716,20 @@ at the rates that measurement assumes.
 | crates/atomos-text-editor/src/window/ | major | M22.3 | the window |
 | crates/atomos-text-editor/src/worker.rs | major | M22.3 | work on GIO's pool |
 | crates/atomos-textdomain/ | major | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | binds the C library's message domains; an error shows untranslated text |
+| crates/atomos-time/ | major | [0207](../decisions/0207-the-time-service.md) | the time service; its critical modules are named one by one |
+| crates/atomos-time/src/configuration.rs | major | [0207](../decisions/0207-the-time-service.md) | what the build tells the time service; a misread is refused at the start |
+| crates/atomos-time/src/hypervisor.rs | major | [0207](../decisions/0207-the-time-service.md); M5.7 | the hypervisor's clock as a source; a fault is a source refused, visible |
+| crates/atomos-time/src/kernel.rs | major | [0207](../decisions/0207-the-time-service.md) | the machine's clock as the steerer changes it and the waiter reads it; a fault is a visible error |
+| crates/atomos-time/src/key_exchange.rs | critical | [0207](../decisions/0207-the-time-service.md); [0066](../decisions/0066-post-quantum-key-exchange.md) | NTS's key exchange as the service makes it; a fault takes time from a server it did not verify |
+| crates/atomos-time/src/lib.rs | major | [0207](../decisions/0207-the-time-service.md) | the crate's surface |
+| crates/atomos-time/src/lookup.rs | major | [0207](../decisions/0207-the-time-service.md) | a time server's addresses asked of the resolver; a wrong address fails the key exchange, visibly |
+| crates/atomos-time/src/main.rs | major | [0207](../decisions/0207-the-time-service.md) | the program's entry, its role by its first argument |
+| crates/atomos-time/src/program.rs | major | [0207](../decisions/0207-the-time-service.md) | the service's roles, their journal lines and exit codes; a fault is visible |
+| crates/atomos-time/src/status.rs | major | [0207](../decisions/0207-the-time-service.md) | what the service knows of the clock, in a file; a fault misreports the clock's state |
+| crates/atomos-time/src/steered.rs | major | [0207](../decisions/0207-the-time-service.md) | the synchronising process's side of the steerer's socket; a fault is a step refused by the steerer |
+| crates/atomos-time/src/steering.rs | critical | [0207](../decisions/0207-the-time-service.md) | the one process that sets the clock, only within its bounds; a fault lets a step past the bounds move every certificate's and signature's validity |
+| crates/atomos-time/src/synchronise.rs | major | [0207](../decisions/0207-the-time-service.md) | the clock kept from the servers the build names; a fault leaves the clock unsynchronised, visible |
+| crates/atomos-time/src/waiting.rs | major | [0207](../decisions/0207-the-time-service.md) | whether the clock is synchronised as the kernel says it; a fault holds or releases time-sync.target wrongly |
 | crates/atomos-toolchain-file/ | major | CONTRIBUTING §2; REQ-DEP-10 | the one reader of rustup's toolchain file, for the deps stage and the image programs' build |
 | crates/atomos-toolchain-file/src/lib.rs | critical | REQ-DEP-10 | refuses every pin but a whole release and what rustup installs from it; a pin read wrongly runs the build under a toolchain the repository never chose |
 | crates/atomos-tui/ | major | CONTRIBUTING §6b | everything a tool asks a person |

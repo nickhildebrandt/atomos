@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The public suffixes a network may not make a machine search names under:
-//! the Public Suffix List (publicsuffix.org), as Debian's `publicsuffix`
-//! package installs it ([`DEBIAN`]).
+//! The Public Suffix List (publicsuffix.org), as Debian's `publicsuffix`
+//! package installs it ([`DEBIAN`]): which names are namespaces of
+//! somebody else's, and in which registrable domain a name lies. One
+//! reader, for the two that ask it, each of a job of its own:
 //!
-//! A search domain is appended to a name of one label the machine looks up.
-//! A network that hands `com` or `co.uk` as one turns a lookup of `intranet`
-//! into one of `intranet.com` -- a name of whoever registered it, who then
-//! answers for the machine's own. So a search list with a public suffix in
-//! it is refused whole (roadmap M21.8): a network that hands one is not
-//! believed about the rest.
+//! - **the DHCP client** (`atomos-dhcp`, roadmap M21.8) refuses a public
+//!   suffix as a search domain. A search domain is appended to a name of
+//!   one label the machine looks up; a network that hands `com` or `co.uk`
+//!   as one turns a lookup of `intranet` into one of `intranet.com` -- a
+//!   name of whoever registered it, who then answers for the machine's own.
+//! - **the time service** (`atomos-time`, decision 0207) counts agreement
+//!   per operator, and an operator is the registrable domain its servers
+//!   are named in ([`SuffixList::registrable`]).
+//!
+//! A leaf: it depends on nothing of this project, so that neither of its
+//! users inherits the other's through it. A name is asked of it as text --
+//! labels of letters, digits and hyphens (RFC 1123), held in lower case as
+//! DNS compares them (RFC 4343); a name of any other form is no public
+//! suffix and lies in no registrable domain.
 //!
 //! The list's rules are read as publicsuffix.org's algorithm reads them: a
 //! name is a public suffix where a rule names it, or a wildcard rule names
@@ -26,9 +35,9 @@
 //! Punycode, RFC 5891's `xn--` prefix), the form a name arrives in on the
 //! wire.
 
-use std::collections::HashSet;
+#![forbid(unsafe_code)]
 
-use crate::name::DomainName;
+use std::collections::HashSet;
 
 /// Where Debian's `publicsuffix` package installs the list.
 pub const DEBIAN: &str = "/usr/share/publicsuffix/public_suffix_list.dat";
@@ -47,22 +56,56 @@ pub struct SuffixList {
 }
 
 impl SuffixList {
-    /// Whether `name` is a public suffix.
+    /// Whether `name`, written as text, is a public suffix.
     #[must_use]
-    pub fn is_public_suffix(&self, name: &DomainName) -> bool {
-        let written = name.to_string();
+    pub fn is_public_suffix(&self, name: &str) -> bool {
+        let Some(labels) = labels(name) else {
+            return false;
+        };
+        let written = labels.join(".");
         if self.exceptions.contains(&written) {
             return false;
         }
         if self.names.contains(&written) {
             return true;
         }
-        let parent = name.labels().skip(1).collect::<Vec<_>>().join(".");
+        let parent = labels[1..].join(".");
         if parent.is_empty() {
             // The implicit rule `*`, for a top-level domain the list knows.
             return self.tops.contains(&written);
         }
         self.wildcards.contains(&parent)
+    }
+
+    /// The registrable domain `name` lies in -- its public suffix and one
+    /// label more, as publicsuffix.org's algorithm finds it: an exception
+    /// rule that matches prevails, its suffix the rule less its first
+    /// label; else the longest rule that matches, a wildcard matching any
+    /// one label; else the implicit rule `*`, the name's last label. None
+    /// where the name is a public suffix itself, and where its top-level
+    /// domain is one the list does not know -- `lan`, `internal`: no
+    /// namespace anyone registers in, as for [`Self::is_public_suffix`].
+    #[must_use]
+    pub fn registrable(&self, name: &str) -> Option<String> {
+        let labels = labels(name)?;
+        if !labels.last().is_some_and(|top| self.tops.contains(top)) {
+            return None;
+        }
+        let ending = |count: usize| labels[labels.len() - count..].join(".");
+        let mut public = 1;
+        for count in 1..=labels.len() {
+            let written = ending(count);
+            if self.exceptions.contains(&written) {
+                public = count - 1;
+                break;
+            }
+            if self.names.contains(&written)
+                || (count > 1 && self.wildcards.contains(&ending(count - 1)))
+            {
+                public = count;
+            }
+        }
+        (labels.len() > public).then(|| labels[labels.len() - public - 1..].join("."))
     }
 
     /// How many rules it holds.
@@ -121,13 +164,16 @@ pub fn read(input: &str) -> Result<SuffixList, Error> {
         } else {
             (&mut list.names, rule)
         };
-        let labels = rest
+        let encoded = rest
             .split('.')
             .map(ascii)
             .collect::<Option<Vec<String>>>()
             .ok_or_else(refused)?;
-        let name = DomainName::of_labels(&labels).map_err(|_| refused())?;
-        let written = name.to_string();
+        // A rule's labels are all written: a final dot ends no rule.
+        let written = labels(&encoded.join("."))
+            .filter(|_| !rest.ends_with('.'))
+            .ok_or_else(refused)?
+            .join(".");
         // Its top-level domain: what follows the last dot, or all of it.
         let top = written
             .rsplit_once('.')
@@ -139,6 +185,30 @@ pub fn read(input: &str) -> Result<SuffixList, Error> {
         return Err(Error::Empty);
     }
     Ok(list)
+}
+
+/// The longest a label is (RFC 1035, section 2.3.4).
+const LABEL: usize = 63;
+
+/// The longest a name is, written as text without its final dot.
+const NAME: usize = 253;
+
+/// The labels of `name`, written as text with a final dot or none, in
+/// lower case; none where it is no name of letters, digits and hyphens --
+/// a label empty, longer than 63 bytes or beginning or ending with a
+/// hyphen, the name longer than 253 bytes.
+fn labels(name: &str) -> Option<Vec<String>> {
+    let name = name.strip_suffix('.').unwrap_or(name);
+    let label = |label: &str| {
+        (1..=LABEL).contains(&label.len())
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+    };
+    (name.len() <= NAME && name.split('.').all(label))
+        .then(|| name.split('.').map(str::to_ascii_lowercase).collect())
 }
 
 /// A label in its ASCII form: as it is where it is ASCII, its Punycode

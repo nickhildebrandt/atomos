@@ -41,11 +41,12 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use atomos_publicsuffix::SuffixList;
+
 use crate::acd::{self, Authority};
 use crate::lease::{Lease, Lifetime, Link, Refusal};
 use crate::message::{HardwareAddress, Kind, Message, Op};
 use crate::privacy::Standing;
-use crate::suffixes::SuffixList;
 use crate::{Randomness, option};
 
 /// The longest the first discovery waits, at random: enough to keep the

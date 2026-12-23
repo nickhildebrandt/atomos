@@ -1,0 +1,19 @@
+# A virtual machine whose clock the world's time servers alone set (decision
+# 0207): its address and its way out taken by DHCP on the network the
+# internet is behind. Its test starts it as a bench, which hides the
+# hypervisor from it -- and so the hypervisor's clock, `/dev/ptp_kvm` -- and
+# with its real-time clock far off, so that the servers' certificates read
+# as ended or not yet valid by the clock the machine starts with.
+
+target: vm
+
+networks:
+  - network: uplink
+    role: consumer
+    address: dhcp
+    socket: pci-0000:00:10.0
+    tagged: false
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up

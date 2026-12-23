@@ -125,6 +125,7 @@ fn built_from(
         |program: fn(&Programs) -> bool| vaulted.is_some_and(|vaulted| program(&vaulted.programs));
     let taken = [
         (crate::program::INIT, asked.init, true),
+        (crate::program::TIME, asked.time, true),
         (crate::program::POOLS, asked.pools, pools),
         (
             crate::program::UPDATE,
@@ -178,10 +179,10 @@ fn built_from(
 struct Ready {
     display: String,
     read: Read,
-    /// The init, `atomos-update` where the machine takes updates,
-    /// `atomos-feeds` where it fetches feeds, `atomos-ingress` where it
-    /// attaches the XDP program, and `atomos-reflect` where it reflects
-    /// mDNS and SSDP.
+    /// The init and the time service, `atomos-update` where the machine
+    /// takes updates, `atomos-feeds` where it fetches feeds,
+    /// `atomos-ingress` where it attaches the XDP program, and
+    /// `atomos-reflect` where it reflects mDNS and SSDP.
     booted: Booted,
     /// `atomos-pools`, which creates the machine's pools at its first
     /// start, for a machine with a pool (Q-370).
@@ -228,7 +229,8 @@ struct Signing {
 }
 
 /// The programs a build puts into the image beside the system: the init
-/// that becomes PID 1, `atomos-update`, for a machine that takes the
+/// that becomes PID 1, `atomos-time`, the time service every image carries
+/// (decision 0207), `atomos-update`, for a machine that takes the
 /// versions its administrators push (decision 0098), `atomos-feeds`, for one
 /// that fetches feeds (decisions 0089 and 0092), `atomos-ingress`, for one
 /// with an interface to attach the XDP program to (decision 0086), and
@@ -236,6 +238,9 @@ struct Signing {
 /// networks it provides (roadmap M5.68).
 struct Booted {
     init: Vec<u8>,
+    /// `atomos-time`, read for every machine as the init is: no
+    /// configuration goes without it.
+    time: Vec<u8>,
     update: Option<Vec<u8>>,
     threats: Option<Vec<u8>>,
     ingress: Option<Vec<u8>>,
@@ -590,6 +595,7 @@ fn ready(
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
                 init: crate::program::init_binary(asked.init)?,
+                time: crate::program::shipped_program(asked.time, crate::program::TIME)?,
                 update: update_program(config, asked.update)?,
                 threats: threats_program(config, asked.threats)?,
                 ingress: ingress_program(config, asked.ingress)?,
@@ -849,6 +855,7 @@ fn delivery<'a>(
 ) -> atomos_engine::build::Delivery<'a> {
     atomos_engine::build::Delivery {
         init: &booted.init,
+        time: &booted.time,
         pools,
         update: booted.update.as_deref(),
         threats: booted.threats.as_deref(),
@@ -1755,6 +1762,7 @@ mod tests {
     fn a_program_not_found_names_the_option_that_says_where_it_is() {
         // Beside this program, the test binary, where no release is.
         for (program, option) in [
+            (crate::program::TIME, "--time"),
             (crate::program::POOLS, "--pools"),
             (crate::program::THREATS, "--threats"),
             (crate::program::INGRESS, "--ingress"),
@@ -2553,6 +2561,7 @@ mod tests {
             at.path(),
             &[
                 ("crates/atomos-init", &list_of("thiserror")),
+                ("crates/atomos-time", &list_of("serde")),
                 ("crates/my-pools", &list_of("libc")),
                 ("crates/atomos-node", &list_of("prost")),
                 ("crates/atomos-compositor", &list_of("smallvec")),
@@ -2560,8 +2569,9 @@ mod tests {
             ],
         );
         let path = |name: &str| at.path().join(name);
-        let (init, pools, keyring, node, reflect, desktop) = (
+        let (init, time, pools, keyring, node, reflect, desktop) = (
             path("atomos-init"),
+            path("atomos-time"),
             path("my-pools"),
             path("atomos-keyring"),
             path("atomos-node"),
@@ -2570,6 +2580,7 @@ mod tests {
         );
         let asked = crate::program::Where {
             init: Some(&init),
+            time: Some(&time),
             pools: Some(&pools),
             keyring: Some(&keyring),
             node: Some(&node),
@@ -2581,6 +2592,7 @@ mod tests {
         // for beside the test, where no release wrote a list.
         let booted = super::Booted {
             init: Vec::new(),
+            time: Vec::new(),
             update: Some(Vec::new()),
             threats: Some(Vec::new()),
             ingress: Some(Vec::new()),
@@ -2611,7 +2623,8 @@ mod tests {
             names(&lists),
             [
                 ("atomos-init".to_owned(), "thiserror".to_owned()),
-                ("atomos-pools".to_owned(), "libc".to_owned())
+                ("atomos-pools".to_owned(), "libc".to_owned()),
+                ("atomos-time".to_owned(), "serde".to_owned())
             ]
         );
         // Taken, its list is read; the pools not taken, theirs is not.
@@ -2619,13 +2632,14 @@ mod tests {
         let lists = super::built_from(&asked, (&booted, false, Some(&vaulted))).expect("read");
         assert_eq!(
             lists.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["atomos-init", "atomos-node"]
+            ["atomos-init", "atomos-node", "atomos-time"]
         );
-        // Without a vault, none of what comes with it.
+        // Without a vault, none of what comes with it; the init and the
+        // time service, in every image, always.
         let lists = super::built_from(&asked, (&booted, false, None)).expect("read");
         assert_eq!(
             lists.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["atomos-init"]
+            ["atomos-init", "atomos-time"]
         );
         // The desktop's programs, by the lists beside its directory.
         let lists = crate::program::desktop_crates(

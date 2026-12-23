@@ -57,8 +57,8 @@ const RECEIVER_TASKS: u32 = 4;
 const A_PUSH: &str = "1d";
 
 /// The updater's services where the machine `pushed` -- versions pushed,
-/// not taken by stick alone -- and each unit that asks chrony whether it set
-/// the clock waits for it where something can set it, `settable`
+/// not taken by stick alone -- and each unit that asks whether the clock is
+/// set waits for it where something can set it, `settable`
 /// ([`atomos_config::schema::time::settable`]), and asks once where nothing
 /// the machine reaches can: a wait would delay that verdict and never
 /// change it.
@@ -98,8 +98,9 @@ fn name_of<'a>(unit: &'a str, suffix: &str) -> &'a str {
 
 /// A service of root's for the updater ([`Root::Update`]): a oneshot run to
 /// its end, never started again by itself, in a network namespace of its
-/// own and with no socket of any family to open. What it asks systemd,
-/// chrony or the boot loader it asks by a command run outside the sandbox
+/// own and with no socket of any family to open. What it asks systemd, the
+/// kernel of the clock or the boot loader it asks by a command run outside
+/// the sandbox
 /// (`+`), and a connection systemd accepted for it is handed in, never
 /// opened: a socket it could open would reach `/run/systemd/private`,
 /// where systemd takes root for an administrator.
@@ -186,8 +187,8 @@ fn receiver() -> Service {
 /// After the version that runs, where it was on trial, is marked good: the
 /// slot it would write is the one the machine falls back to -- the program
 /// holds it to that itself, by the UKI's name on the ESP. After the minimum
-/// version is read and raised, and chrony asked again whether it set the
-/// clock: what the writer judges a manifest and an administrator's key by.
+/// version is read and raised, and the kernel asked again whether the clock
+/// is set: what the writer judges a manifest and an administrator's key by.
 /// After the hardware the machine has is read again, which it holds a
 /// version to, and the boot and the TPM's clock for the velocity brake
 /// (decision 0097) -- wanted, not required: a push without them counts no
@@ -335,25 +336,24 @@ fn brake_clock() -> Service {
     service
 }
 
-/// The unit each push's writer wants and starts after ([`CLOCK`]): chrony
-/// asked outside the sandbox -- whose `ProtectClock=` refuses even reading
-/// the kernel's state of the clock -- for five minutes at most whether it
-/// set the clock from a source that proved who it is -- once, where nothing
-/// can set it (`settable`) -- the answer left where the writer reads it,
+/// The unit each push's writer wants and starts after ([`CLOCK`]): the
+/// kernel asked outside the sandbox -- whose `ProtectClock=` refuses even
+/// reading the kernel's state of the clock -- for five minutes at most
+/// whether the clock is set, which its keeper marks only from a source that
+/// proved who it is ([`atomos_config::schema::time::waited`]) -- once, where
+/// nothing can set it (`settable`) -- the answer left where the writer reads it,
 /// and nothing else. Asked again for every push: it keeps nothing once it
 /// ended, but the directory it answers in.
 fn clock(settable: bool) -> Service {
-    use atomos_image::floor::{CLOCK_ASKED_EVERY, PUSH_CLOCK, PUSH_CLOCK_PATIENCE};
+    use atomos_image::floor::{PUSH_CLOCK, PUSH_CLOCK_PATIENCE};
     let script = atomos_image::floor::clock_commands(
         PUSH_CLOCK,
-        if settable { PUSH_CLOCK_PATIENCE } else { 0 },
-        CLOCK_ASKED_EVERY,
+        &atomos_config::schema::time::waited(if settable { PUSH_CLOCK_PATIENCE } else { 0 }),
     );
     let mut service = of_root(
         CLOCK,
-        "Ask chrony whether it set the clock a pushed version is judged by",
+        "Ask whether the clock a pushed version is judged by is set",
     );
-    service.after = vec!["chrony.service".to_owned()];
     service.directories.runtime = vec![PUSH_CLOCK.trim_start_matches("/run/").to_owned()];
     service.directories.runtime_preserved = true;
     service.commands = vec![shell(&script).outside(Outside::AsksTheClock)];
@@ -427,14 +427,14 @@ fn of_the_minimum(name: &str, description: &str) -> Service {
 /// the record of the last version proven made where the counter was never
 /// counted, the counter defined where the TPM has none, counted where it
 /// never was, and read, the record beside it -- what the TPM refused
-/// recorded; whether chrony set the clock, asked outside the sandbox, two
+/// recorded; whether the clock is set, asked outside the sandbox, two
 /// minutes at most ([`atomos_image::floor::CLOCK_PATIENCE`]), once where
 /// nothing can set it (`settable`); the version that runs held to it, a
 /// version on trial falling back where it is not -- a check of
 /// `boot-complete.target`, after the TPM's device, a minute of tries
 /// ([`atomos_image::floor::READ_PATIENCE`]), staying active once it ran.
 fn floor(settable: bool) -> Service {
-    use atomos_image::floor::{CLOCK_ASKED_EVERY, CLOCK_PATIENCE, DIRECTORY, READ_PATIENCE};
+    use atomos_image::floor::{CLOCK_PATIENCE, DIRECTORY, READ_PATIENCE};
     let mut service = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM")
         .wanted_by("multi-user.target");
     service.kind = Kind::Standing;
@@ -448,8 +448,7 @@ fn floor(settable: bool) -> Service {
         )),
         shell(&atomos_image::floor::clock_commands(
             DIRECTORY,
-            if settable { CLOCK_PATIENCE } else { 0 },
-            CLOCK_ASKED_EVERY,
+            &atomos_config::schema::time::waited(if settable { CLOCK_PATIENCE } else { 0 }),
         ))
         .outside(Outside::AsksTheClock),
         Command::of(&[PROGRAM, "floor", "held"]),
@@ -551,29 +550,29 @@ pub(super) const MARKED_GOOD: &str = "status=$(SYSTEMD_RELAX_ESP_CHECKS=1 \
                            is marked good, so the minimum is not raised\" >&2; exit 255; }; \
                            case \"$status\" in good|clean) ;; *) exit 1;; esac";
 
-/// The condition [`RAISE`] waits on beside [`MARKED_GOOD`]: chrony asked
-/// whether it set the clock from a source that proved who it is (the `time`
-/// module) -- with a second at most left to correct, as the minimum's unit
-/// asks it (`atomos_image::floor::clock_commands`), up to thirty times, ten
-/// seconds apart, where something can set it (`settable`). Where it did not
-/// within those five minutes, that is said and the pass skipped, tried
-/// again at the next start: a manifest's day, an administrator's key's and
-/// the day of the version the minimum is raised to are judged against the
-/// clock. Where nothing the machine reaches can set it, chrony is asked
-/// once, and where it did not set the clock, [`CLOCK_NEVER_SET`] is said
-/// and the pass skipped: five minutes would delay that verdict and never
-/// change it.
+/// The condition [`RAISE`] waits on beside [`MARKED_GOOD`]: the kernel
+/// asked whether the clock is set, a second of error at most -- which its
+/// keeper marks only from a source that proved who it is (the `time`
+/// module) -- as the minimum's unit asks it
+/// ([`atomos_config::schema::time::waited`]), for five minutes at most,
+/// where something can set it (`settable`). Where it is not set within
+/// them, that is said and the pass skipped, tried again at the next start:
+/// a manifest's day, an administrator's key's and the day of the version
+/// the minimum is raised to are judged against the clock. Where nothing the
+/// machine reaches can set it, the kernel is asked once, and where the
+/// clock is not set, [`CLOCK_NEVER_SET`] is said and the pass skipped: five
+/// minutes would delay that verdict and never change it.
 pub(super) fn clock_wait(settable: bool) -> String {
-    let (tries, why) = if settable {
+    let (patience, why) = if settable {
         (
-            30,
+            300,
             "the clock is not set by a source that proved who it is after five minutes, so no \
              version is judged by its day before the next pass"
                 .to_owned(),
         )
     } else {
         (
-            1,
+            0,
             format!(
                 "{CLOCK_NEVER_SET}, so no version is judged by its day and its minimum is not \
                  raised"
@@ -581,8 +580,8 @@ pub(super) fn clock_wait(settable: bool) -> String {
         )
     };
     format!(
-        "/usr/bin/chronyc -n waitsync {tries} 1 0 10 >/dev/null || \
-         {{ echo \"<5>atomos-update: {why}\" >&2; exit 1; }}"
+        "{} || {{ echo \"<5>atomos-update: {why}\" >&2; exit 1; }}",
+        atomos_config::schema::time::waited(patience)
     )
 }
 
@@ -690,8 +689,8 @@ mod tests {
     }
 
     /// The machine `gw`, signed for: a virtual machine -- whose hypervisor's
-    /// clock may set its clock, so that its units wait for chrony as long as
-    /// they may ([`atomos_config::schema::time::settable`]) -- where `settable`,
+    /// clock may set its clock, so that its units wait for the clock as long
+    /// as they may ([`atomos_config::schema::time::settable`]) -- where `settable`,
     /// one whose one network is its own where not; pushed to where `pushed`.
     fn machine(settable: bool, pushed: bool) -> Config {
         let source = if settable { "target: vm\n" } else { "" };
@@ -874,8 +873,8 @@ mod tests {
     /// Requirement: §12b -- a process of root's that reaches systemd's
     /// private socket or D-Bus is taken for an administrator, so a unit of
     /// root's may open a socket only where it answers or asks over one; none
-    /// of the updater's does inside its sandbox (it asks systemd, chrony and
-    /// the boot loader by commands outside it, and is handed its
+    /// of the updater's does inside its sandbox (it asks systemd, the kernel
+    /// of the clock and the boot loader by commands outside it, and is handed its
     /// connections). Technique: exhaustive over every service the updates
     /// module writes, on each kind of machine (the clock settable or not,
     /// pushed to or not). Oracle: §12b's rule -- every unit of root's opens
@@ -1185,23 +1184,23 @@ mod tests {
 
     /// The clock's unit a push asks.
     ///
-    /// Requirement: decision 0098 -- chrony is asked outside the sandbox, after
-    /// chrony, again for every push, the mark left or taken away, and the unit
-    /// never fails: a clock not set is the writer's refusal, which the
-    /// administrator reads; the writer pulls in no time-sync target. Technique:
-    /// specification-based check of the one command and the directives around
-    /// it. Oracle: decision 0098 (five minutes, every five seconds) and
-    /// systemd.service(5) (`RemainAfterExit=` would keep a oneshot active and
-    /// unstarted).
+    /// Requirement: decision 0098 -- the kernel is asked outside the sandbox,
+    /// by the time service's own command on every machine, whichever keeps
+    /// its clock, again for every push, the mark left or taken away, and the
+    /// unit never fails: a clock not set is the writer's refusal, which the
+    /// administrator reads; the writer pulls in no time-sync target and asks
+    /// no keeper's own client. Technique: specification-based check of the
+    /// one command and the directives around it. Oracle: decision 0098 (five
+    /// minutes), decision 0207 (`atomos-time wait`) and systemd.service(5)
+    /// (`RemainAfterExit=` would keep a oneshot active and unstarted).
     #[test]
-    fn the_clock_s_unit_asks_chrony_again_for_every_push_and_never_fails() {
+    fn the_clock_s_unit_asks_the_kernel_again_for_every_push_and_never_fails() {
         let rootfs = written(true, true);
         let clock = unit(&rootfs, CLOCK);
         assert_confined(CLOCK, &clock);
         for line in [
             "Type=oneshot",
             "TimeoutStartSec=360s",
-            "After=chrony.service",
             "RuntimeDirectory=atomos-update-clock",
             "RuntimeDirectoryPreserve=yes",
             "PrivateNetwork=yes",
@@ -1211,10 +1210,12 @@ mod tests {
         assert_eq!(
             commands(&clock, "ExecStart"),
             [outside(shell(
-                "rm -f /run/atomos-update-clock/synchronised; /usr/bin/chronyc -n waitsync 60 1 0 5 \
-                 >/dev/null 2>&1 && : >/run/atomos-update-clock/synchronised; exit 0"
+                "rm -f /run/atomos-update-clock/synchronised; /usr/lib/atomos/atomos-time wait 300 \
+                 && : >/run/atomos-update-clock/synchronised; exit 0"
             ))]
         );
+        assert!(listed(&clock, "After").is_empty(), "{clock}");
+        assert!(!clock.contains("chrony"), "no keeper's own client: {clock}");
         assert!(!clock.contains("RemainAfterExit"), "{clock}");
         let pushed = unit(&rootfs, &writer("a"));
         assert!(
@@ -1226,7 +1227,7 @@ mod tests {
     /// What the writer waits for, and how it is held.
     ///
     /// Requirement: decisions 0078 and 0098 -- the writer starts after the
-    /// minimum is read and raised and the clock's unit asked chrony, wanting
+    /// minimum is read and raised and the clock's unit asked the kernel, wanting
     /// the clock, the hardware and the velocity brake's clock without requiring
     /// them, never held back by a unit failed since the version was marked
     /// good; alone in a PID namespace, `/dev` read-only by a bind of its own,
@@ -1267,7 +1268,7 @@ mod tests {
         assert!(!pushed.contains("\nReadOnlyPaths=/dev"), "{pushed}");
         let waited = clock_wait(true);
         assert!(
-            waited.starts_with("/usr/bin/chronyc -n waitsync 30 1 0 10 ")
+            waited.starts_with("/usr/lib/atomos/atomos-time wait 300 || ")
                 && waited.contains("<5>atomos-update: the clock is not set")
                 && waited.ends_with("exit 1; }"),
             "{waited}"
@@ -1704,7 +1705,7 @@ mod tests {
     ///
     /// Requirement: decision 0078 -- the counter read through tpm2-tools before
     /// `boot-complete.target`, after the TPM's device, a minute of tries under
-    /// a deadline, chrony asked outside the sandbox between the read and the
+    /// a deadline, the clock asked outside the sandbox between the read and the
     /// program; raised once the version is marked good and the clock set, with
     /// no default dependencies -- with them `multi-user.target`, which wants
     /// it, would be ordered after it, a cycle with
@@ -1723,7 +1724,8 @@ mod tests {
             [
                 inside(shell(&atomos_image::floor::read_commands(directory, 60))),
                 outside(shell(&atomos_image::floor::clock_commands(
-                    directory, 120, 5
+                    directory,
+                    "/usr/lib/atomos/atomos-time wait 120"
                 ))),
                 inside(words(&[PROGRAM, "floor", "held"])),
             ]
@@ -1784,7 +1786,7 @@ mod tests {
                 outside(shell(&clock_wait(true)))
             ]
         );
-        assert!(!raise.contains("waitsync 24"), "{raise}");
+        assert!(!raise.contains("wait 120"), "{raise}");
     }
 
     /// What the writer and the reporter judge by.
@@ -1939,13 +1941,13 @@ mod tests {
     ///
     /// Requirement: decisions 0078 and 0098 -- nothing the machine reaches can
     /// set its clock: the minimum's read, the raise and each push's clock unit
-    /// ask chrony once, where a machine whose clock something can set waits;
+    /// ask the kernel once, where a machine whose clock something can set waits;
     /// every other file is the same, its patience the one difference.
     /// Technique: differential comparison of the two images file by file.
-    /// Oracle: decision 0078 (two minutes, every five seconds; thirty tries ten
-    /// seconds apart) and [`CLOCK_NEVER_SET`], the claim's own words.
+    /// Oracle: decision 0078 (two minutes; five minutes) and
+    /// [`CLOCK_NEVER_SET`], the claim's own words.
     #[test]
-    fn a_machine_nothing_can_set_the_clock_of_asks_chrony_once_and_waits_for_nothing() {
+    fn a_machine_nothing_can_set_the_clock_of_asks_once_and_waits_for_nothing() {
         let (waiting, asking) = (written(true, true), written(false, true));
         let files = |rootfs: &Rootfs| -> BTreeMap<String, Content> {
             rootfs
@@ -1969,12 +1971,16 @@ mod tests {
         let push = atomos_image::floor::PUSH_CLOCK;
         assert_eq!(
             commands(&unit(&asking, FLOOR), "ExecStart")[1],
-            outside(shell(&atomos_image::floor::clock_commands(floor, 0, 5)))
+            outside(shell(&atomos_image::floor::clock_commands(
+                floor,
+                "/usr/lib/atomos/atomos-time wait 0"
+            )))
         );
         assert_eq!(
             commands(&unit(&asking, CLOCK), "ExecStart"),
             [outside(shell(&atomos_image::floor::clock_commands(
-                push, 0, 5
+                push,
+                "/usr/lib/atomos/atomos-time wait 0"
             )))]
         );
         let once = clock_wait(false);
@@ -1983,7 +1989,7 @@ mod tests {
             outside(shell(&once))
         );
         assert!(
-            once.starts_with("/usr/bin/chronyc -n waitsync 1 1 0 10 ")
+            once.starts_with("/usr/lib/atomos/atomos-time wait 0 || ")
                 && once.contains(&format!(
                     "<5>atomos-update: {CLOCK_NEVER_SET}, so no version is judged by its day and its \
                      minimum is not raised"
@@ -1991,15 +1997,14 @@ mod tests {
                 && once.ends_with("exit 1; }"),
             "{once}"
         );
-        assert!(atomos_image::floor::clock_commands(floor, 0, 5).contains("waitsync 1 1 0 5 "));
     }
 
     /// Every unit the updater's units pull in.
     ///
     /// Requirement: decision 0098 -- a unit required that the image does not
     /// carry fails every start of the unit that requires it, as
-    /// `systemd-time-wait-sync` did, which ships in the timesyncd that chrony's
-    /// package conflicts with; ordering alone needs none. Technique: closure
+    /// `systemd-time-wait-sync` did, which ships in the timesyncd no atomos
+    /// image carries; ordering alone needs none. Technique: closure
     /// check over every directive that pulls a unit in, the drop-ins' among
     /// them. Oracle: systemd.unit(5) (`Requires=`, `Wants=`, `BindsTo=`,
     /// `Requisite=`, `Upholds=`, `OnSuccess=`, `OnFailure=`, a template's

@@ -184,6 +184,8 @@ mod tests {
 
     /// SHA-256 of the bytes `init`, as `sha256sum` says it.
     const INIT: &str = "bb54068aea85faa7e487530083366be9962390af822e4c71ef1aca7033c83e66";
+    /// Of `\x7fELF time`.
+    const TIME: &str = "1d71764c04611b331705b18de2e39ff8236f88c50e0386ad49dc2c64b4de4365";
     /// Of `\x7fELF pools`.
     const POOLS: &str = "3c09e7dae27c97e4a9d5c97e9c3b1539cef5fce0cd02ddfa8be7dd6e16f351bc";
     /// Of `\x7fELF keyring`.
@@ -228,9 +230,10 @@ mod tests {
             .unwrap_or_else(|| panic!("{name} is not named"))
     }
 
-    /// A tree fitted out as a build with a desktop session fits it: two
-    /// programs of `/usr/lib/atomos`, the XDP object, the atomos Desktop and
-    /// the atomos Manual; and the desktop and the manual it was handed.
+    /// A tree fitted out as a build with a desktop session fits it: three
+    /// programs of `/usr/lib/atomos` (the time service's, which every image
+    /// holds, among them), the XDP object, the atomos Desktop and the atomos
+    /// Manual; and the desktop and the manual it was handed.
     fn fitted() -> (Rootfs, Desktop, Manual, [tempfile::TempDir; 2]) {
         let config = atomos_config::recommended::alone(
             "gw.atomos.yaml",
@@ -240,6 +243,7 @@ mod tests {
         .expect("assembles");
         let mut rootfs = Rootfs::new();
         for (place, bytes) in [
+            (atomos_config::schema::time::PROGRAM, &b"\x7fELF time"[..]),
             (
                 atomos_config::schema::storage::CHECKER,
                 &b"\x7fELF pools"[..],
@@ -288,6 +292,7 @@ mod tests {
         // Its first in the initramfs, and its copy in a desktop's root.
         assert_eq!(files, [("/init", INIT), (CONSOLES_PROGRAM, INIT)]);
         for (name, place, sha256) in [
+            ("atomos-time", "/usr/lib/atomos/atomos-time", TIME),
             ("atomos-pools", "/usr/lib/atomos/atomos-pools", POOLS),
             ("atomos-keyring", "/usr/lib/atomos/atomos-keyring", KEYRING),
         ] {
@@ -361,7 +366,7 @@ mod tests {
         );
         assert_eq!(
             laid.len(),
-            1 + 2 + 1 + INTERNAL_PROGRAMS.len() + APPS.len() + 2,
+            1 + 3 + 1 + INTERNAL_PROGRAMS.len() + APPS.len() + 2,
             "{names:?}"
         );
     }

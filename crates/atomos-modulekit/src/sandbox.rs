@@ -163,6 +163,15 @@ pub trait Sandbox: Sync {
     fn downloads(&self) -> Option<&dyn Downloads> {
         None
     }
+
+    /// The moment the build stamps for now, in seconds since 1970: the
+    /// date of the archive's state it installs from (Q-277), which its
+    /// programs are handed as `SOURCE_DATE_EPOCH` -- the image's date, for
+    /// a module that writes it into the image. None for a sandbox a build
+    /// gave no state.
+    fn moment(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// The sandbox a build has when it has none.
@@ -229,6 +238,7 @@ mod tests {
         assert!(Willing.facility().is_none(), "nothing more than a sandbox");
         assert!(Willing.packages().is_none(), "no index to choose from");
         assert!(Willing.downloads().is_none(), "no download to give");
+        assert_eq!(Willing.moment(), None, "no state of the archive to date");
         let mut started = None;
         Willing.running(&mut |ids| started = Some(ids.to_vec()));
         assert_eq!(started, Some(Vec::new()));

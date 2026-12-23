@@ -464,6 +464,7 @@ fn raise(
     let Pins::Update {
         config,
         init,
+        time,
         keyring,
         dyndns,
         node,
@@ -505,6 +506,7 @@ fn raise(
                     &Where {
                         output: Some(&named),
                         init: init.as_ref(),
+                        time: time.as_ref(),
                         keyring: keyring.as_ref(),
                         dyndns: dyndns.as_ref(),
                         node: node.as_ref(),
@@ -1211,6 +1213,7 @@ mod tests {
         Pins::Update {
             config: Some(at.to_path_buf()),
             init: None,
+            time: None,
             keyring: None,
             dyndns: None,
             node: None,

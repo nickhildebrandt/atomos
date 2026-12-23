@@ -356,6 +356,25 @@ pub fn ipv6_multicast_hops(socket: impl AsFd) -> Result<u32, Errno> {
     u32::try_from(hops).map_err(|_| Errno::INVAL)
 }
 
+/// `setsockopt(SO_TIMESTAMPNS)`: whether each datagram received carries
+/// the moment the kernel received it, by the wall clock in nanoseconds --
+/// the control message [`recvmsg`](super::recvmsg) reads as
+/// [`Received::time`](super::Received::time). The kernel takes the time
+/// as the datagram leaves the card's driver, before any wait for this
+/// process, which is what a measurement of a network's delay needs.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_socket_timestampns(socket: impl AsFd, stamped: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_TIMESTAMPNS,
+        &flag(stamped),
+    )
+}
+
 /// `getsockopt(SO_DOMAIN)`: the socket's address family.
 ///
 /// # Errors
