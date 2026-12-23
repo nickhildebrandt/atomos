@@ -47,6 +47,8 @@
 //! world's resolvers stood in for on it: [`network_namespace`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
 //! [`kernel_module`].
+//! And the lines a program a test started says, searched for the first
+//! that matches within one deadline for the whole search: [`said_lines`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -79,6 +81,7 @@ pub mod published;
 pub mod qemu;
 pub mod received;
 pub mod run;
+pub mod said_lines;
 pub mod screen;
 pub mod served;
 pub mod shallow;

@@ -304,6 +304,7 @@ crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	until: 2027-01-31	row: M
 crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second
 crates/atomos-testkit/src/run.rs	Duration::from_millis(100)	the bound handed to the watchdog under test, which a child that never stops is to pass, and the least the wait then lasted
+crates/atomos-testkit/src/said_lines.rs	Duration::from_millis(100)	the deadline of the search under test, which lines that keep coming and do not match are not to stretch; its verdict is only that the search ended while the sender still sent
 crates/atomos-testkit/src/own_time.rs	Duration::from_millis(1)	the unit the tests' spans are made of: values handed to the code, and a pause
 crates/atomos-dhcp/tests/oracle.rs	Duration::from_millis(4_750)	the earliest a renewal may come: T1 of 5 s brought forward by a twentieth at most, asserted of what Kea and the client did
 crates/atomos-forecasts/src/program.rs	Duration::from_millis(50)	how long the service lets a quiet caller or a slow reader be in the test, the bound whose end the test expects
