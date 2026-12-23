@@ -89,8 +89,10 @@ const NAMED: &str = "systemd-stub ";
 /// `TPM2_CC_PolicyPCR`, as a policy digest names the command.
 const POLICY_PCR: u32 = 0x0000_017F;
 
-/// `TPM2_ALG_SHA256`: the bank the policy reads.
-const SHA256_BANK: u16 = 0x000B;
+/// `TPM_ALG_SHA256`, as the TPM and a firmware's event log name the SHA-256
+/// bank: the bank the policy reads, and the one `atomos-attestation`
+/// replays.
+pub const SHA256_BANK: u16 = 0x000B;
 
 /// What can go wrong working out or signing an image's policy.
 #[derive(Debug, thiserror::Error)]
@@ -123,12 +125,18 @@ pub enum Error {
     },
 }
 
-/// `pcr` extended with `event`: the new value is SHA-256 of the old one and
-/// the event's SHA-256, as a TPM extends a bank.
-fn extend(pcr: &[u8; 32], event: &[u8]) -> [u8; 32] {
+/// `pcr` of the SHA-256 bank extended with `digest`: SHA-256 of the old
+/// value followed by the digest, `PCRnew = H(PCRold || digest)`, as the TPM
+/// 2.0 Library Specification (Part 1, revision 1.83, clause 17.2, "Extend of
+/// a PCR") defines the one way a PCR changes but its reset. The one extend
+/// of atomos's: what the stub measures of a UKI into PCR 11 here, and what
+/// `atomos-attestation` replays of a firmware's event log and predicts of
+/// PCR 7.
+#[must_use]
+pub fn extend(pcr: &[u8; 32], digest: &[u8; 32]) -> [u8; 32] {
     let mut hasher = Sha256::new();
     hasher.update(pcr);
-    hasher.update(&sha256(event));
+    hasher.update(digest);
     hasher.finish()
 }
 
@@ -207,8 +215,8 @@ pub fn measured(image: &[u8], profile: u32) -> Result<[u8; 32], Error> {
         }
         let mut named = word.as_bytes().to_vec();
         named.push(0);
-        pcr = extend(&pcr, &named);
-        pcr = extend(&pcr, section.stored);
+        pcr = extend(&pcr, &sha256(&named));
+        pcr = extend(&pcr, &sha256(section.stored));
     }
     Ok(pcr)
 }
@@ -269,6 +277,8 @@ pub fn written(fingerprint: &[u8; 32], signed: &Signed) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::digest::sha256;
+
     use super::{Signed, extend, of_the_release, policy, stub_version, written};
 
     #[test]
@@ -284,8 +294,8 @@ mod tests {
             (".cmdline", b"quiet"),
             (".initrd", b"initrd"),
         ] {
-            pcr = extend(&pcr, format!("{word}\0").as_bytes());
-            pcr = extend(&pcr, data);
+            pcr = extend(&pcr, &sha256(format!("{word}\0").as_bytes()));
+            pcr = extend(&pcr, &sha256(data));
         }
         assert_eq!(
             hex::encode(pcr),

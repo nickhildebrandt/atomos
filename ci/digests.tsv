@@ -15,6 +15,8 @@
 # of and why -- the facts the contract stage holds the sources to.
 # kind: data
 # columns:	path	of	why
+crates/atomos-attestation/src/event_log/prediction.rs	standard	the TCG PC Client Platform Firmware Profile's measurement of a UEFI variable (section 3.3.4.8): the SHA-256 of its UEFI_VARIABLE_DATA, as the firmware extends it into PCR 7
+crates/atomos-attestation/src/event_log/replay.rs	standard	the TCG PC Client Platform Firmware Profile's event digests (table 27): the SHA-256 of an event's data, or of a db entry, held to the digest the firmware recorded
 crates/atomos-brake/src/ledger.rs	content	a ledger line's own bytes, and a broken ledger's whole text, as the brake signs and compares them
 crates/atomos-cache/src/roots.rs	content	a root file's bytes, read whole or through a buffer, to know it unchanged
 crates/atomos-cli/src/approve.rs	content	a planned record's or a manifest's file, compared with the digest an approval names

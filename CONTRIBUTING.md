@@ -1044,7 +1044,14 @@ protocol core adopted as a crate of atomos's own, pure --
 -- and the time service a program of its own on the target, whose process
 that sets the clock holds `CAP_SYS_TIME` alone and is not the one that
 talks to the network --
-[decision 0207](docs/decisions/0207-the-time-service.md).
+[decision 0207](docs/decisions/0207-the-time-service.md);
+and the coordinator's intake of archreview-r22 (R22-3), given its carrier
+by archreview-r28 (R28-3), which made the one computation of PCR 7 -- the
+firmware's event log read, replayed into the PCRs it yields and PCR 7
+predicted after a change of PK, KEK, db or dbx -- the first module of a
+crate of its own, `atomos-attestation`, which every sealer and verifier of
+atomos's asks in place of the four readers four blocks would otherwise
+each have written.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1235,6 +1242,7 @@ can test.
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
+| `atomos-attestation` | What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1272,6 +1280,12 @@ inherited from the workspace, each by the crate it is:
   types its udev rules link the slots by (decisions 0078, 0097) -- pure
   functions and data -- so that the units the `updates` module writes and
   the program they run are one description.
+- `atomos-attestation` depends on `atomos-image` -- the one extend of a
+  PCR, the SHA-256 bank's identifier and the reader of the Secure Boot
+  databases' signature lists -- and on `atomos-cryptography`, and on
+  nothing else of the workspace: a pure computation, which the updater on
+  the target, the command line and a verifier ask alike. `atomos-image`
+  never depends on it.
 - `atomos-update` depends on `atomos-image` -- the reader of a partition
   table udev's `slot-of` reads the boot disk's with, the slots' names, and
   the reader of a UKI's command line, pure functions with no process and no
@@ -2670,7 +2684,7 @@ and a test of it to compare every row with the source (class T).
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: accounts, archive, config, confinement,
+    only what `lib.rs` defines: accounts, archive, attestation, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, modulekit, modules, netlink,
     oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,

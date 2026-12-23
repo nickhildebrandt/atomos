@@ -105,6 +105,12 @@ mod devices;
 #[path = "qemu/installer.rs"]
 mod installer;
 
+// PCR 7 across Secure Boot's certificate update of 2023, each start's event
+// log replayed and the second start's PCR 7 predicted (archreview-r28,
+// R28-3): a seam of its own.
+#[path = "qemu/pcr7.rs"]
+mod pcr7;
+
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
