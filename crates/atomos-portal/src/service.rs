@@ -9,8 +9,10 @@
 //! the portal asks while it answers, who the caller is, the bus answers
 //! itself; the connection keeps what else comes meanwhile, in order
 //! (`atomos-dbus`, decision 0150). A portal that waits for a person -- a
-//! file chooser -- answers through a request object instead, and comes with
-//! roadmap M22.98.
+//! file chooser -- answers through a request object instead
+//! ([`crate::request`]); none is served yet (roadmap M22.98, M22.175), so a
+//! call of a request's or a session's own methods at its path finds no
+//! object.
 //!
 //! **What it answers.** `org.freedesktop.portal.Settings` ([`settings`]) and
 //! `org.freedesktop.portal.Trash` ([`trash`]), each with its `version`
@@ -18,7 +20,7 @@
 //! `org.freedesktop.DBus.Introspectable`, whose description names exactly
 //! those -- GTK uses a portal whose `version` answers, and must not be told
 //! of one the portal does not serve. Everything else is refused with the
-//! error the D-Bus specification names for it ([`crate::request`]). Where
+//! error the D-Bus specification names for it ([`crate::call`]). Where
 //! the schemas cannot be read, the Settings portal is not served at all: a
 //! toolkit takes a key the portal's answer leaves out as its own default,
 //! not the person's, so it is better told of no Settings portal and reads
@@ -41,13 +43,15 @@ use std::time::Duration;
 use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Flags, Kind, Message};
-use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
 use atomos_error::said;
 use atomos_journal::Priority;
 
+use crate::call::{
+    self, ACCESS_DENIED, Call, Method, PATH, PROPERTY_READ_ONLY, UNKNOWN_INTERFACE, UNKNOWN_OBJECT,
+    UNKNOWN_PROPERTY,
+};
 use crate::dconf::{self, Databases};
-use crate::request::{self, PATH, Request, UNKNOWN_INTERFACE};
 use crate::schemas::{self, Schema};
 use crate::settings::{self, Snapshot};
 use crate::{caller, say, trash};
@@ -356,11 +360,20 @@ impl Portal {
                 format!("the portal serves no {interface}"),
             )
         };
-        Ok(match (request::read(call), snapshot) {
-            (Request::Introspect, Some(_)) => Answer::Return(vec![INTROSPECTION.into()]),
-            (Request::Introspect, None) => Answer::Return(vec![WITHOUT_SETTINGS.into()]),
+        let method = match call::read(call) {
+            Call::Portal(method) => method,
+            // No asking portal is served yet, so no request or session
+            // lives: its path finds no object.
+            Call::Request(path, _) | Call::Session(path, _) => {
+                return Ok(Answer::Refusal(UNKNOWN_OBJECT, call::absent(&path)));
+            }
+            Call::Refused(name, text) => return Ok(Answer::Refusal(name, text)),
+        };
+        Ok(match (method, snapshot) {
+            (Method::Introspect, Some(_)) => Answer::Return(vec![INTROSPECTION.into()]),
+            (Method::Introspect, None) => Answer::Return(vec![WITHOUT_SETTINGS.into()]),
             (
-                Request::Get {
+                Method::Get {
                     interface,
                     property,
                 },
@@ -375,20 +388,20 @@ impl Portal {
                 ),
                 None => unserved(&interface),
             },
-            (Request::GetAll { interface }, _) => match self.version(&interface) {
-                Some(version) => Answer::Return(vec![properties(version)?]),
+            (Method::GetAll { interface }, _) => match self.version(&interface) {
+                Some(version) => Answer::Return(vec![properties(version)]),
                 None => unserved(&interface),
             },
-            (Request::Set, _) => Answer::Refusal(
+            (Method::Set, _) => Answer::Refusal(
                 PROPERTY_READ_ONLY,
                 "the portal's properties are read-only".to_owned(),
             ),
-            (Request::ReadAll { patterns }, Some(snapshot)) => {
+            (Method::ReadAll { patterns }, Some(snapshot)) => {
                 let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
                 Answer::Return(vec![snapshot.read_all(&patterns)?])
             }
             (
-                Request::ReadOne {
+                Method::ReadOne {
                     namespace,
                     key,
                     old,
@@ -406,13 +419,12 @@ impl Portal {
                     ),
                 }
             }
-            (Request::ReadAll { .. } | Request::ReadOne { .. }, None) => {
+            (Method::ReadAll { .. } | Method::ReadOne { .. }, None) => {
                 unserved(settings::INTERFACE)
             }
-            (Request::TrashFile { descriptor }, _) => {
+            (Method::TrashFile { descriptor }, _) => {
                 self.trash(connection, call, descriptor, journal)
             }
-            (Request::Refused(name, text), _) => Answer::Refusal(name, text),
         })
     }
 
@@ -445,7 +457,7 @@ impl Portal {
             &self.places.processes,
             PATIENCE,
         ) {
-            Ok(app) => app,
+            Ok(caller) => caller.app,
             Err(error) => {
                 say(
                     journal,
@@ -492,17 +504,12 @@ fn variant(value: Value) -> Value {
 }
 
 /// The properties of an interface of the version `version`: `a{sv}`.
-fn properties(version: u32) -> Result<Value, value::Error> {
-    let entries = vec![("version".into(), variant(Value::Uint32(version)))];
-    Array::dictionary(Type::String, Type::Variant, entries).map(Value::Array)
+fn properties(version: u32) -> Value {
+    Value::Array(Array::variant_dictionary([(
+        "version".to_owned(),
+        Value::Uint32(version),
+    )]))
 }
-
-/// `org.freedesktop.DBus.Error.UnknownProperty`.
-const UNKNOWN_PROPERTY: &str = "org.freedesktop.DBus.Error.UnknownProperty";
-/// `org.freedesktop.DBus.Error.PropertyReadOnly`.
-const PROPERTY_READ_ONLY: &str = "org.freedesktop.DBus.Error.PropertyReadOnly";
-/// `org.freedesktop.DBus.Error.AccessDenied`.
-const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 
 /// The person's settings under `places`, as `schemas` give them, read now:
 /// from the schemas' defaults alone where the profile cannot be read, and

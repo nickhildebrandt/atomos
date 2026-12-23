@@ -117,8 +117,19 @@ impl std::fmt::Display for App {
     }
 }
 
-/// The app that sent `call`, asked of the bus on `connection` within
-/// `within`: a process of user `uid`'s, its files under `processes`.
+/// A caller: the connection a call came on, by the unique name the bus
+/// gave it, and the app that connection was told as. A request or a
+/// session is its caller's ([`crate::handle`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caller {
+    /// The connection's unique name.
+    pub name: String,
+    /// The app.
+    pub app: App,
+}
+
+/// Who sent `call`, asked of the bus on `connection` within `within`: a
+/// process of user `uid`'s, its files under `processes`.
 ///
 /// # Errors
 ///
@@ -131,7 +142,7 @@ pub fn of(
     uid: u32,
     processes: &Path,
     within: std::time::Duration,
-) -> Result<App, Error> {
+) -> Result<Caller, Error> {
     let sender = call.sender().map_or_else(String::new, ToString::to_string);
     let unanswered = |source| Error::Unanswered {
         sender: sender.clone(),
@@ -151,7 +162,10 @@ pub fn of(
         Ok(placement) => placement,
         Err(source) => return Err(Error::Unplaced { sender, source }),
     };
-    App::of(placement.as_ref()).map_err(|source| Error::Unrecognised { sender, source })
+    match App::of(placement.as_ref()) {
+        Ok(app) => Ok(Caller { name: sender, app }),
+        Err(source) => Err(Error::Unrecognised { sender, source }),
+    }
 }
 
 /// The pidfd, of `fds`, that the answer `body` of `GetConnectionCredentials`
