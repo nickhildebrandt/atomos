@@ -185,6 +185,16 @@ Changed throughout:
   asks, and read whole after every failure: rust-openssl read it only for
   some outcomes, and an entry a failed write left (a reset met) made the
   next read answer the peer's alert as the stream's end.
+- **The end of a TLS stream** (decision 0261, amended 2026-12-23). The
+  stream's BIO answers `BIO_CTRL_EOF` once a read of its stream brought
+  nothing, which rust-openssl's never did, so that OpenSSL tells a stream
+  that ended without the peer's `close_notify` from a failed one
+  (`SSL_R_UNEXPECTED_EOF_WHILE_READING`); that end is the error
+  `Error::Truncated`, read through `Read` as `UnexpectedEof`. rust-openssl
+  read it, and a stream that failed with no error of its own, as the end
+  of the data, so a stream cut inside its last record read as complete
+  without the bytes of that record. Only the peer's `close_notify` reads
+  as the end now.
 - **Macros by path.** The declaring macros of `raw::foreign` and the
   DER and PEM macros of `raw::macros` are imported by path, not by
   `#[macro_use]`, and a declared type may be `pub(crate)`.

@@ -238,16 +238,18 @@ fn serving<S: Read + Write + Bounded>(
     if principal == push::report_principal(&name) {
         let socket = machine.path(crate::program::REPORTED_AT);
         let report = reported(&socket)?;
-        let sent = tls.write_all(&report).and_then(|()| tls.flush());
-        tls.close();
-        if let Err(error) = sent {
-            say(
+        // Closed as TLS closes a connection once the whole report is
+        // written, and only then: a report cut short reads to the
+        // administrator as one (decision 0261, amended 2026-12-23).
+        match tls.write_all(&report).and_then(|()| tls.flush()) {
+            Ok(()) => tls.close(),
+            Err(error) => say(
                 Priority::Notice,
                 format_args!(
                     "{administrator} at {peer} asked for the report, and went: {}",
                     atomos_error::said(&error)
                 ),
-            );
+            ),
         }
         return Ok(());
     }
@@ -264,14 +266,20 @@ fn serving<S: Read + Write + Bounded>(
         source,
     })?;
     let writer = Uninterrupted::new(writer, push::WRITER_SILENT);
+    // Closed as TLS closes a connection once the verdict is relayed, and
+    // only then: a push the receiver gave up reads to the administrator as
+    // cut short (decision 0261, amended 2026-12-23).
     match push::relayed(writer, &mut tls) {
-        Ok(verdict) => say(
-            Priority::Notice,
-            format_args!(
-                "the push of {administrator} at {peer} ended: {}",
-                verdict.line().trim_end()
-            ),
-        ),
+        Ok(verdict) => {
+            say(
+                Priority::Notice,
+                format_args!(
+                    "the push of {administrator} at {peer} ended: {}",
+                    verdict.line().trim_end()
+                ),
+            );
+            tls.close();
+        }
         Err(error) => say(
             Priority::Notice,
             format_args!(
@@ -281,7 +289,6 @@ fn serving<S: Read + Write + Bounded>(
             ),
         ),
     }
-    tls.close();
     Ok(())
 }
 

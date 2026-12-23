@@ -983,6 +983,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/sysfs.rs | major | Q-318 | one reader for each kind of the kernel's sysfs files |
 | crates/atomos-hardware/src/transport.rs | critical | Q-370 | whether a disk is fixed or removable, which the pools' check of their members and the installer read; a stick taken for a fixed disk is made a pool member and its data lost |
 | crates/atomos-https/ | major | Q-237; [0066](../decisions/0066-post-quantum-key-exchange.md) | the one HTTPS client every outbound request is made over |
+| crates/atomos-https/src/closure.rs | critical | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md), amended 2026-12-23; Q-237 | whether a response over TLS came whole where its connection ended without the closure; a false whole takes a response an attacker cut short |
 | crates/atomos-https/src/failure.rs | critical | Q-237; CONTRIBUTING §6 | says a failure without the address, which may carry a key in its path or query; a fault writes the key to the journal |
 | crates/atomos-https/src/framing.rs | major | [0305](../decisions/0305-escl-over-ipp-usb.md) | where an HTTP response ends on a link of one exchange at a time; a fault fails the exchange, visibly |
 | crates/atomos-https/src/lib.rs | critical | Q-237; [0066](../decisions/0066-post-quantum-key-exchange.md) | the TLS step of the connector chain, the machine's trust store and the host name checked; a fault accepts an impostor server |

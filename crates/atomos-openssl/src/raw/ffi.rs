@@ -614,6 +614,8 @@ pub const CRYPTO_EX_INDEX_SSL_CTX: i32 = 1;
 pub const OPENSSL_INIT_NO_ATEXIT: i32 = 524288;
 /// OpenSSL's `BIO_TYPE_NONE`, defined in `<openssl/bio.h>`.
 pub const BIO_TYPE_NONE: i32 = 0;
+/// OpenSSL's `BIO_CTRL_EOF`, defined in `<openssl/bio.h>`.
+pub const BIO_CTRL_EOF: i32 = 2;
 /// OpenSSL's `BIO_CTRL_INFO`, defined in `<openssl/bio.h>`.
 pub const BIO_CTRL_INFO: i32 = 3;
 /// OpenSSL's `BIO_CTRL_FLUSH`, defined in `<openssl/bio.h>`.
@@ -644,6 +646,8 @@ pub const ERR_TXT_STRING: i32 = 2;
 pub const ERR_LIB_SYS: i32 = 2;
 /// OpenSSL's `ERR_LIB_PEM`, defined in `<openssl/err.h>`.
 pub const ERR_LIB_PEM: i32 = 9;
+/// OpenSSL's `ERR_LIB_SSL`, defined in `<openssl/err.h>`.
+pub const ERR_LIB_SSL: i32 = 20;
 /// OpenSSL's `ERR_LIB_OFFSET`, defined in `<openssl/err.h>`.
 pub const ERR_LIB_OFFSET: i32 = 23;
 /// OpenSSL's `ERR_LIB_MASK`, defined in `<openssl/err.h>`.
@@ -728,6 +732,8 @@ pub const RSA_PKCS1_PADDING: i32 = 1;
 pub const X509_V_OK: i32 = 0;
 /// OpenSSL's `PEM_R_NO_START_LINE`, defined in `<openssl/pemerr.h>`.
 pub const PEM_R_NO_START_LINE: i32 = 108;
+/// OpenSSL's `SSL_R_UNEXPECTED_EOF_WHILE_READING`, defined in `<openssl/sslerr.h>`.
+pub const SSL_R_UNEXPECTED_EOF_WHILE_READING: i32 = 294;
 /// OpenSSL's `TLS1_VERSION`, defined in `<openssl/prov_ssl.h>`.
 pub const TLS1_VERSION: i32 = 769;
 /// OpenSSL's `TLS1_1_VERSION`, defined in `<openssl/prov_ssl.h>`.
@@ -2268,6 +2274,8 @@ unsafe extern "C" {
         buf: *const ::std::os::raw::c_void,
         bsize: usize,
     ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_CTX_clear_options`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CTX_clear_options(ctx: *mut SSL_CTX, op: u64) -> u64;
     /// OpenSSL's `SSL_CTX_set_options`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_options(ctx: *mut SSL_CTX, op: u64) -> u64;
     /// OpenSSL's `SSL_CTX_set_alpn_protos`, declared in `<openssl/ssl.h>`.

@@ -488,14 +488,21 @@ impl<S> Stream<S> {
 
 impl<S: Read + Write> Stream<S> {
     /// The connection closed as TLS closes one: its `close_notify` sent,
-    /// so that the peer can tell the end from a connection cut short.
-    /// Where it can no longer be sent, the stream is dropped all the same.
+    /// so that the peer can tell the end from a connection cut short. Every
+    /// writer of atomos's ends so once all it had to say is written, and
+    /// only then: a stream dropped without it reads to the peer as cut
+    /// short (decision 0261, amended 2026-12-23). Where it can no longer be
+    /// sent, the stream is dropped all the same.
     pub fn close(mut self) {
         let _ = self.0.shutdown();
     }
 }
 
 impl<S: Read + Write> Read for Stream<S> {
+    /// What the peer sent; 0 at its closure (`close_notify`) alone. Any
+    /// other end of the stream -- a cut, a reset -- is an error, the cut
+    /// one of the kind `UnexpectedEof` (decision 0261, amended
+    /// 2026-12-23): what came before it may be cut short anywhere.
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         self.0.read(buffer)
     }
@@ -784,9 +791,11 @@ pub(crate) mod tests {
             .write_all(format!("GET / HTTP/1.0\r\nHost: {name}\r\n\r\n").as_bytes())
             .map_err(|error| atomos_error::said(&error))?;
         let mut page = String::new();
-        // `s_server` closes without a close_notify: what came before is the
-        // page.
-        let _ = stream.read_to_string(&mut page);
+        // `s_server -www` ends its page with TLS's closure, which alone
+        // reads as the end.
+        stream
+            .read_to_string(&mut page)
+            .expect("the page, ended by TLS's closure");
         Ok(page)
     }
 
