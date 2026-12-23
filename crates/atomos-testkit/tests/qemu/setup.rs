@@ -221,7 +221,7 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     let (archive, line, system, written) =
         the_shipped_init_starting(&parts, &root_probing_the_tpm(&parts.busybox));
     let image = every_image_s_uki(&parts, &archive, &line, &policy);
-    let disk = slot_disk(&parts, &at, &image, (&system, &written));
+    let disk = slot_disk(&parts, &at, &image, (&system, &written), &[]);
     let pcr = |profile| {
         hex::encode_upper(atomos_image::pcr::measured(&image, profile).expect("measured"))
     };
