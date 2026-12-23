@@ -779,12 +779,14 @@ fn filesystem(config: &Config) -> Option<Decision> {
 
 /// Where the journal is kept, and how much of it (Q-136): on the pool that
 /// holds the machine's state, at most a tenth of it -- atomos's standard --
-/// or in memory, for as long as `journal.keep` says.
+/// or in memory, for the security evidence's period, which the project's
+/// `retention` writes (decision 0160).
 fn journal(config: &Config) -> Decision {
     let days = config.journal_keeps();
     let how_long = format!(
-        "`journal.keep` says {days} days, line {}",
-        config.journal.value.keep.defined.line()
+        "the journal is security evidence, and the project's `retention.security_evidence` \
+         says {days} days, line {} of its file",
+        config.retention.security_evidence.at.line
     );
     match config.journal_pool() {
         Some(pool) => Decision {

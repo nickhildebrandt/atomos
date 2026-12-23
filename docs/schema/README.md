@@ -69,7 +69,6 @@ accident — which is how ports get left open.
 | `users` | list | `name`; `service`, whether it is a program's account or a person's, a fact written on every account; `groups`; and `shell`, a choice written on a person's account -- `/bin/bash` the recommendation -- and refused on a program's, which has none |
 | `pools` | list | Pools of ZFS, each with `disks`, `mirrored` (default **true**), `encrypted`, `external` (default false: its members on the machine's own disks alone), `datasets` — each a `name` and the `path` it is mounted at —, on a virtual machine alone and there required, `capacity`: the room its partition offers on the virtual disk, sparse until written -- and `holds: backups`, which makes the pool the one its site's backups are pulled into and its machine the site's backup hub (Q-454, [`backup`](../modules/backup.md)), every pool of a machine it pulls `encrypted`; the project's `backup` says how often, `every`, and how long the hub keeps them, `keep` -- two choices, `1d` and `90d` the recommendations |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
-| `journal` | map | `keep`, days an entry is kept: a choice written on every machine, `90d` the recommendation. How much of the pool it may take is no field: a tenth of the pool, at most 4 GiB, the standard's bound (`journal.size` is refused, decision 0100). Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
 | `time` | map | **The project's**: `servers`, the time servers its machines keep time from, names or IPv4 addresses, each asked over NTS: a choice written where a machine of the project reaches the internet, PTB's, Netnod's and TimeNL's, two each, the recommendation (decisions 0100 and 0207) -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
 | `domain` | string | **The project's**: the one name this instance answers to, inside and out -- required wherever a machine serves a network (Q-278): `home.arpa` (RFC 8375) for a home, a subdomain of the company's own for an office |
 | `threats` | list | **The project's**: the threat feeds its machines refuse and drop by, each a `feed` of the catalogue and, where the feed needs an account, its `key`, a vault entry -- abuse.ch's URLhaus and ThreatFox -- and refused beside a free one. Which lists, under whose terms, is the project's to say: naming a feed accepts its terms, which go with whoever holds its key, never with atomos. A choice written where a machine of the project resolves upstream or forwards for others, and refused where none does: every free feed is the recommendation, which `atomos validate` proposes, each with its terms as its comment, where the list is missing; a free feed left out, or the list written empty, is a weakening that holds the build until the project acknowledges `threat-feed-left-out`. The feed's kind decides where it applies -- a feed of names or addresses where a machine resolves upstream, a feed of addresses or networks where it forwards for others. Security lists alone today; advertising, tracking and the other categories are to be opt-in, never recommended, and none is in the catalogue yet (Q-569, roadmap M5.54) ([threats](../modules/threats.md), decisions 0089 and 0100) |
@@ -77,6 +76,7 @@ accident — which is how ports get left open.
 | `bonds` | list | Sockets bundled into one a network's `socket` names: `name`, `mode`, a fact required on every bond, as the switch it is plugged into is set to (`lacp`, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb` or `balance-alb`; decision 0100), and `sockets` |
 | `hardware` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`, `bluetooth`. Everything here adds; nothing is on by default |
 | `proprietary` | `true` or `false` | **The project's**, written in every project: whether its images take what is not free -- processor microcode, non-free firmware, codecs under patent pools -- one consent for all of it (Q-521, [below](#what-is-not-free-one-consent)) |
+| `retention` | map | **The project's**: how long each class of the data its machines keep is kept (decision 0160), each a whole number of days and a choice written where the project keeps a kind of the class -- `security_evidence` in every project, the journal's days among it, `90d` recommended; `personal_detail` (`7d`) and `anonymous_aggregates` (`397d`) once something the project builds keeps their kinds, refused before ([below](#everything-logs-to-the-journal); the manual's retention page gives the sources) |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, the resolvers its own resolver asks, over TLS and every answer checked, whatever it is told by a network (the owner's answer of 2026-12-22, item 11.8); required beside a fixed address on a network nobody in the project runs that is its way out -- a server behind somebody else's router. The project's own names are asked of the project's machine that runs the network it is on. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. Every resolver is asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)) -- under the name its certificate proves: the one atomos knows for Quad9's, Cloudflare's, DNS4EU's and Google's, and `tls_name` for any other, required there; `tls_name: none` asks in the clear, a weakening acknowledged as `dns-in-the-clear`. The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089): `allowances`, names let through all the same, each with `name`, `because` -- why, required -- and the `networks` it serves whose clients it is for, every client where none is written. The feeds are the project's `threats`, each a feed of the catalogue and, where it needs an account, its `key` from the vault. **The project's `dns`**: `allowances`, as a machine's, every machine of the project letting them through, scoped to the project's networks. Turning the protection off is no switch: it is the project's `threats` leaving the feeds out |
 | `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts, both ways, what the feeds of addresses and networks the project's `threats` names list -- Feodo Tracker, Spamhaus DROP -- ([threats](../modules/threats.md), decision 0092). A free feed of addresses the project's `threats` leaves out is a build error until the project acknowledges `threat-feed-left-out` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
@@ -94,8 +94,8 @@ accident — which is how ports get left open.
 
 A block is written where the machine has what it says; a machine that has
 none of them builds a minimal, hardened Debian system that boots to a
-console. Its choices are written all the same: `target`, `keyboard`,
-`locale` and `journal`'s `keep` on every machine, `sleep` on one that
+console. Its choices are written all the same: `target`, `keyboard` and
+`locale` on every machine, the project's `retention` once, `sleep` on one that
 provides nothing, and each other where it applies -- absence means nothing, never something, and `validate` refuses
 every choice missing at once, each with the line to copy and what atomos
 recommends ([decision 0100](../decisions/0100-no-implicit-choices.md),
@@ -2003,8 +2003,19 @@ image that it is one, among the decisions: a fact, not a warning.
 
 Every program on an atomos machine logs to the journal, and nothing keeps a
 file of its own beside it: no syslog daemon, no `logrotate`, no `dpkg.log`.
-That is not a block anybody writes; what the `journal` block says is how
-long:
+That is not a block anybody writes, and how long it keeps an entry is no
+machine's either: the journal is security evidence, kept for that class's
+period, which the project's file writes once for every machine (decision
+0160):
+
+```yaml
+# atomos.project.yaml
+retention:
+  security_evidence: 365d
+```
+
+A machine's file says nothing of it, as this one shows; a `journal` block
+written in it is refused at its line:
 
 ```yaml
 # archive.atomos.yaml
@@ -2014,8 +2025,6 @@ pools:
     datasets:
       - name: srv
         path: /srv
-journal:
-  keep: 365d
 
 acknowledge:
   - warning: data-without-backup
@@ -2023,9 +2032,9 @@ acknowledge:
     because: the page shows the machine alone, without the hub its site would have
 ```
 
-`keep` is a whole number of days, `1d` to `3650d`, a choice written on every
-machine; ninety is recommended — the period the BSI's minimum standard for
-logging names. How much of the pool the journal takes is no field
+`security_evidence` is a whole number of days, `1d` to `3650d`, a choice
+written in every project; ninety is recommended — the period the BSI's
+minimum standard for logging names. How much of the pool the journal takes is no field
 (decision 0100): journald's own bound, a tenth of the pool that holds the
 state, at most 4 GiB, which that pool reserves for it (Q-287); its least
 partition always keeps it ([storage](../modules/storage.md#prerequisites)).

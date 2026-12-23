@@ -577,7 +577,7 @@ pub enum Root {
     /// `/srv/home` or the runtime vault's directory would belong to a uid
     /// systemd hands to the next service it starts.
     Storage,
-    /// What removes the journal's files once `journal.keep` has passed by
+    /// What removes the journal's files once `retention.security_evidence` has passed by
     /// the clock the time service set (decision 0295): journald's
     /// directories are root's, which systemd's own rule of `tmpfiles.d`
     /// gives them, and a file is removed only by who may write its
@@ -704,7 +704,7 @@ impl Root {
                  service is given"
             }
             Self::JournalRetention => {
-                "removes the journal's files once journal.keep has passed, from journald's \
+                "removes the journal's files once the security evidence's period has passed, from journald's \
                  directories, which are root's: never a user's of the moment, whose uid the next \
                  service is given"
             }
