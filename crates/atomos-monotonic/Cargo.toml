@@ -1,0 +1,12 @@
+[package]
+name = "atomos-monotonic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one monotonic clock a wait is counted on (§5d rule 28): the time a wait that asks again until a bound reads, and the pauses it takes, through one seam -- the kernel's monotonic clock and a sleep in a program, a clock only its pauses move in a test, so that the test holds the bound by its cause (§5d rule 45)"
+
+[lints]
+workspace = true
