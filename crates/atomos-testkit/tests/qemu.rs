@@ -112,6 +112,11 @@ mod installer;
 // PID 1's wait for a USB stick's disk (B4-12): a seam of its own.
 #[path = "qemu/stick.rs"]
 mod stick;
+// PCR 7 across Secure Boot's certificate update of 2023, each start's event
+// log replayed and the second start's PCR 7 predicted (archreview-r28,
+// R28-3): a seam of its own.
+#[path = "qemu/pcr7.rs"]
+mod pcr7;
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
