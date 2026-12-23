@@ -42,7 +42,7 @@ use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -50,7 +50,7 @@ use crate::systemd::{self, UserDaemon};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "media";
+pub const ID: ModuleId = ModuleId::new("media");
 
 /// The one sound stack.
 pub const SOUND: &[&str] = &["pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa"];
@@ -165,18 +165,22 @@ pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
 pub struct Media;
 
 impl Module for Media {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
-        // The unit module lays the drop-ins this one writes through. And
-        // after the memory module: WirePlumber, `pipewire-pulse` and
+    fn after(&self) -> &'static [ModuleId] {
+        // The unit module lays the drop-ins this one writes through.
+        &[systemfile::ID, systemd::ID, apt::ID]
+    }
+
+    fn same_machine(&self) -> &'static [ModuleId] {
+        // The memory module, before it: WirePlumber, `pipewire-pulse` and
         // GStreamer's plugins depend on `libpam-systemd`, whose script puts
         // the memory module's profile into every login's session -- were
         // they installed first, that script would run before the profile is
         // there, and never again (Q-229).
-        &[systemfile::ID, systemd::ID, apt::ID, crate::memory::ID]
+        &[crate::memory::ID]
     }
 
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {

@@ -375,6 +375,30 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
+        "atomos module",
+        &[Example {
+            does: "List every module, in the order their steps run, with what each needs.",
+            line: "atomos module list",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos module list",
+        &[Example {
+            does: "List every module, in the order their steps run, with what each needs.",
+            line: "atomos module list",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos module show",
+        &[Example {
+            does: "Show one module: its level, what it needs, and which modules need it.",
+            line: "atomos module show networkmanager",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
         "atomos publish",
         &[Example {
             does: "Push a finished build to the machine at its address.",

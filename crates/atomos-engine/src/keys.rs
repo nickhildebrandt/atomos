@@ -96,7 +96,7 @@ pub fn derive(parent: Key, epoch: u64, step: &Step, aux: &[AuxInput]) -> Key {
     let mut key = Framed::new("atomos step");
     key.field(parent.0.as_slice())
         .field(&epoch.to_le_bytes())
-        .field(step.module.as_bytes())
+        .field(step.module.word().as_bytes())
         .field(&step.canonical());
 
     // Sorted by name, so that the order a module happened to collect them in

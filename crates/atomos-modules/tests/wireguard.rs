@@ -89,7 +89,7 @@ fn a_step_that_does_not_say_the_wires_it_answers_on_is_refused() {
     let sandbox = Recording::default();
     let Err(error) = atomos_modules::wireguard::WireGuard.run(
         &Step::new(
-            "wireguard",
+            atomos_modules::wireguard::ID,
             "configure it",
             atomos_modulekit::limit::Limit::minutes(1),
         ),

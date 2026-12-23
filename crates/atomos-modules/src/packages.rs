@@ -17,13 +17,13 @@
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "packages";
+pub const ID: ModuleId = ModuleId::new("packages");
 
 /// What separates the names in the step's input, which carries them into its
 /// key -- the step installs what it declared ([`Request::declared`]). A
@@ -36,11 +36,11 @@ const SEPARATOR: char = ' ';
 pub struct Packages;
 
 impl Module for Packages {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[apt::ID]
     }
 

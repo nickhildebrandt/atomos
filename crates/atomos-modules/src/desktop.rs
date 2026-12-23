@@ -129,7 +129,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
@@ -142,7 +142,7 @@ use crate::systemd::{
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "desktop";
+pub const ID: ModuleId = ModuleId::new("desktop");
 
 /// The distribution's defaults of what a type opens in.
 pub const DEFAULTS: &str = "/usr/share/applications/mimeapps.list";
@@ -343,23 +343,22 @@ const UID: &str = "uid";
 pub struct Desktop;
 
 impl Module for Desktop {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
-        // After the memory module, whose package opens the session, and the
-        // account module, whose databases the grant's account joins. The
-        // session's unit, which binds the person's bus by the account's id,
-        // is a step that reads the account database: the plan puts it after
-        // the account is made.
-        &[
-            systemfile::ID,
-            systemd::ID,
-            apt::ID,
-            account::ID,
-            crate::memory::ID,
-        ]
+    fn after(&self) -> &'static [ModuleId] {
+        // The conventions it writes through, and the account module, whose
+        // databases the grant's account joins. The session's unit, which
+        // binds the person's bus by the account's id, is a step that reads
+        // the account database: the plan puts it after the account is made.
+        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+    }
+
+    fn same_machine(&self) -> &'static [ModuleId] {
+        // The memory module, whose package opens the session: a desktop
+        // has no session without it, and its steps come first.
+        &[crate::memory::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {

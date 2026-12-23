@@ -363,6 +363,7 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/main.rs | major | CONTRIBUTING §6 | the program's entry and the one place a typed error becomes a message |
 | crates/atomos-cli/src/man.rs | major | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | the manual pages rendered from the grammar; a fault is a wrong page |
 | crates/atomos-cli/src/material.rs | critical | CONTRIBUTING §13; [0013](../decisions/0013-generated-key-material.md); REQ-VAULT-251; REQ-VAULT-261; REQ-VAULT-262; REQ-SIGN-62; REQ-SIGN-81; REQ-PERM-156 | the cryptographic material a build delivers to the operator's disk; a lost or exposed key leaves machines unrecoverable or breached |
+| crates/atomos-cli/src/module.rs | major | Q-464 | `atomos module`: which modules a machine runs and why each; read only, a fault is a wrong answer read by a person |
 | crates/atomos-cli/src/peers.rs | critical | Q-158 | puts each generated WireGuard peer's public key beside the configuration; a wrong key admits another peer to a link |
 | crates/atomos-cli/src/placing.rs | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md) | places a build's UKI, system image and verity partition whole under one stem; a torn or mixed placement ships a UKI with another root |
 | crates/atomos-cli/src/program.rs | major | [0102](../decisions/0102-the-image-s-own-command-line.md); CONTRIBUTING §6 | what `atomos` does with the command read; the one place a typed error becomes a message |
@@ -1210,6 +1211,7 @@ at the rates that measurement assumes.
 | crates/atomos-modulekit/src/download.rs | critical | Q-372; REQ-SIGN-30 | a publisher's unsigned download pinned by its SHA-256 in the lock list; a fault takes a file other than the one pinned |
 | crates/atomos-modulekit/src/effects.rs | major | Q-106 | what a step reads and writes, which the order is worked out from; a conflict refuses the build |
 | crates/atomos-modulekit/src/facility.rs | critical | [0056](../decisions/0056-the-build-sandbox-a-central-facility.md); [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-SIGN-33; REQ-SIGN-35 | what a module building from source is given, the operator's Secure Boot db key for its signed kernel module among it; a fault exposes the key or signs the wrong object |
+| crates/atomos-modulekit/src/instances.rs | major | Q-464 | the modules of one machine and why each is there; a module left out fails the build, visibly |
 | crates/atomos-modulekit/src/lib.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | the crate's surface |
 | crates/atomos-modulekit/src/limit.rs | major | [0051](../decisions/0051-every-step-has-a-time-limit.md); Q-303 | each step's own time limit |
 | crates/atomos-modulekit/src/material.rs | critical | CONTRIBUTING §13; [0013](../decisions/0013-generated-key-material.md) | the generated secrets a module may see; a fault shows a module a secret that is not its own |

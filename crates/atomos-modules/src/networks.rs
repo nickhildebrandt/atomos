@@ -25,7 +25,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::kea::{self, Member, Pooled};
@@ -34,7 +34,7 @@ use crate::unbound::{self, Neighbour, Served, Upstream};
 use crate::{apt, networkmanager, systemd};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "networks";
+pub const ID: ModuleId = ModuleId::new("networks");
 
 /// The units of the packages its steps install that start, as its steps run
 /// them (Q-398): NetworkManager's three and the DHCP server's. The resolver's
@@ -122,7 +122,7 @@ fn backend(config: &Config) -> Step {
         "networks",
         config.networks.first().map(|network| at(&network.name)),
     )
-    .with("backend", networkmanager::ID)
+    .with("backend", networkmanager::ID.word())
     .with("dials", if dials { "pppoe" } else { "nothing" })
     .with(
         "wireless",
@@ -693,15 +693,23 @@ fn upstream(step: &Step, resolvers: &str) -> Upstream {
 }
 
 impl Module for Networks {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).
-        &[unbound::ID, kea::ID, networkmanager::ID, apt::ID]
+        &[unbound::ID, kea::ID, apt::ID]
+    }
+
+    fn same_machine(&self) -> &'static [ModuleId] {
+        // NetworkManager, the backend of every network this module plans:
+        // its first step installs it, and it owns the interfaces. The
+        // resolver and the DHCP server are used only where a network is
+        // served, so they are no need of every machine with a network.
+        &[networkmanager::ID]
     }
 
     /// NetworkManager's units, and the resolver's, which its steps run
