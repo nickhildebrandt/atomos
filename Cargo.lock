@@ -213,6 +213,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-attestation"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-image",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-brake"
 version = "0.1.0"
 dependencies = [
@@ -2631,6 +2643,7 @@ name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-attestation",
  "atomos-bus",
  "atomos-config",
  "atomos-cryptography",

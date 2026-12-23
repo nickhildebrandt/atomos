@@ -16,6 +16,9 @@ afl = "0.18.2"
 # tar and ZIP, read as everything of atomos's reads them (`read_tar`,
 # `read_zip`, and OSV's archive in `read_vulnerability_feeds`).
 atomos-archive = { path = "../crates/atomos-archive" }
+# A firmware's event log, replayed and PCR 7 predicted from it
+# (`read_event_log`, archreview-r28 R28-3).
+atomos-attestation = { path = "../crates/atomos-attestation" }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
@@ -1792,3 +1795,7 @@ path = "targets/read_nts_key_exchange_request.rs"
 [[bin]]
 name = "read_ntp_request"
 path = "targets/read_ntp_request.rs"
+
+[[bin]]
+name = "read_event_log"
+path = "targets/read_event_log.rs"
