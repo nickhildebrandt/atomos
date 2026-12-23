@@ -174,6 +174,8 @@ members = [
     "crates/atomos-bluetooth",
     "crates/atomos-budget",
     "crates/atomos-pdf-syntax",
+    "crates/atomos-ipp",
+    "crates/atomos-printd",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -439,6 +441,7 @@ atomos-accounts = { path = "crates/atomos-accounts", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
 atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
+atomos-ipp = { path = "crates/atomos-ipp", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
 atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }

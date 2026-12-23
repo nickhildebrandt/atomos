@@ -1,0 +1,426 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the crate's integration tests share (§5d rule 30): the print
+//! service of a test's printers and rights, finding the IPP Everywhere
+//! simulator (`atomos_testkit::ipp`) as a browse finds a printer of the
+//! local network, and a journal to read what it said.
+
+#![allow(dead_code, reason = "each test file uses a part of what is shared")]
+
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{IpAddr, Ipv4Addr};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::str::FromStr as _;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use atomos_cryptography::tls::Uninterrupted;
+use atomos_dns::name::Name;
+use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
+use atomos_mdns::browse::{Instance, Unasked};
+use atomos_printd::jobs::Patience;
+use atomos_printd::printers::Discovery;
+use atomos_printd::service::{Caller, Places, Service};
+use atomos_printd::serving;
+use atomos_syscall_process::Errno;
+use atomos_testkit::ipp as simulator;
+use atomos_testkit::timeout::Timeout;
+
+/// A page of PDF, as small as one is.
+pub(crate) const PAGE: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
+    2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n\
+    3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\n\
+    trailer<</Root 1 0 R>>\n%%EOF\n";
+
+/// The UUID the office printer advertises.
+pub(crate) const OFFICE: &str = "4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81";
+
+/// The printers a test stands up, as a browse would find them: shared
+/// with the test, which may change them.
+pub(crate) struct Standing(pub(crate) Arc<Mutex<Vec<Instance>>>);
+
+impl Discovery for Standing {
+    fn found(&self) -> Result<Vec<Instance>, Unasked> {
+        Ok(self.0.lock().expect("the instances").clone())
+    }
+
+    // The test's printers are this machine's own.
+    fn admits(&self, address: IpAddr) -> bool {
+        address.is_loopback()
+    }
+}
+
+/// The instance `simulated` is found as under `_ipps._tcp`, its device's
+/// UUID `uuid`.
+pub(crate) fn instance(simulated: &simulator::Printer, uuid: &str) -> Instance {
+    let uri = simulated.uri();
+    let (port, path) = uri
+        .strip_prefix("ipps://localhost:")
+        .and_then(|rest| rest.split_once('/'))
+        .expect("an ipps address");
+    let service = Name::from_str("_ipps._tcp.local").expect("a service");
+    Instance {
+        name: Name::below(b"Office", &service).expect("a name"),
+        instance: "Office".to_owned(),
+        service,
+        host: Name::from_str("printer.local").expect("a host"),
+        port: port.parse().expect("a port"),
+        addresses: vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
+        text: atomos_mdns::text::read(&[
+            format!("UUID={uuid}").into_bytes(),
+            format!("rp={path}").into_bytes(),
+            b"ty=Simulated Laser 1".to_vec(),
+            b"pdl=application/pdf,image/pwg-raster".to_vec(),
+        ])
+        .expect("a TXT record"),
+    }
+}
+
+/// The journal a test reads what the service said from.
+#[derive(Clone)]
+pub(crate) struct Journal(pub(crate) Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Journal {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("the journal").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A test's patience: short pauses, a short wait on a busy printer, and a
+/// job its printer took asked after at once.
+pub(crate) const QUICK: Patience = Patience {
+    first: Duration::from_millis(20),
+    longest: Duration::from_millis(80),
+    busy: Duration::from_secs(20),
+    stopped: Duration::from_millis(300),
+    following: Duration::from_millis(20),
+    followed: Duration::from_secs(20),
+    fresh: Duration::from_secs(20),
+    incoming: Duration::from_secs(20),
+};
+
+/// A service with the printers and rights a test wrote, finding printers
+/// by `discovery`.
+pub(crate) struct Served {
+    pub(crate) service: Arc<Service>,
+    pub(crate) journal: Journal,
+    pub(crate) directory: tempfile::TempDir,
+    /// What a browse finds, as the test changes it.
+    pub(crate) instances: Arc<Mutex<Vec<Instance>>>,
+}
+
+impl Served {
+    /// The service of the printers `printers` and the rights `rights`,
+    /// each the file's text, finding `instances`, waiting with
+    /// `patience`.
+    pub(crate) fn new(
+        printers: &str,
+        rights: &str,
+        instances: Vec<Instance>,
+        patience: Patience,
+    ) -> Self {
+        let instances = Arc::new(Mutex::new(instances));
+        let mut served = Self::with(
+            Box::new(Standing(Arc::clone(&instances))),
+            printers,
+            rights,
+            patience,
+        );
+        served.instances = instances;
+        served
+    }
+
+    /// The service of the printers `printers` and the rights `rights`,
+    /// finding printers by `discovery`, waiting with `patience`.
+    pub(crate) fn with(
+        discovery: Box<dyn Discovery>,
+        printers: &str,
+        rights: &str,
+        patience: Patience,
+    ) -> Self {
+        let directory = tempfile::Builder::new()
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory");
+        std::fs::write(directory.path().join("printers"), printers).expect("the printers");
+        std::fs::write(directory.path().join("rights"), rights).expect("the rights");
+        let spool = directory.path().join("jobs");
+        std::fs::create_dir(&spool).expect("the spool");
+        let journal = Journal(Arc::new(Mutex::new(Vec::new())));
+        let service = Arc::new(Service::new(
+            discovery,
+            Places {
+                printers: directory.path().join("printers"),
+                rights: directory.path().join("rights"),
+                spool,
+                longest: 1024 * 1024,
+                budget: 4 * 1024 * 1024,
+            },
+            patience,
+            Box::new(journal.clone()),
+        ));
+        Self {
+            service,
+            journal,
+            directory,
+            instances: Arc::default(),
+        }
+    }
+
+    /// The directory's printers rewritten to `printers`.
+    pub(crate) fn printers(&self, printers: &str) {
+        std::fs::write(self.directory.path().join("printers"), printers).expect("the printers");
+    }
+
+    /// Where the job `id`'s document is kept.
+    pub(crate) fn spooled(&self, id: i32) -> PathBuf {
+        self.directory.path().join("jobs").join(id.to_string())
+    }
+
+    /// The job `id` once `holds` holds of it, within `within`.
+    pub(crate) fn when(
+        &self,
+        id: i32,
+        holds: impl Fn(&atomos_printd::jobs::Job) -> bool,
+        within: Timeout,
+    ) -> atomos_printd::jobs::Job {
+        let deadline = Instant::now() + within.duration();
+        loop {
+            let job = self
+                .service
+                .jobs()
+                .into_iter()
+                .find(|job| job.id == id)
+                .expect("the job");
+            if holds(&job) {
+                return job;
+            }
+            assert!(Instant::now() < deadline, "job {id}: {job:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The service of the office printer `simulated`, its key the one it
+    /// presents, the default, and `alice` alone with the right to it.
+    pub(crate) fn office(simulated: &simulator::Printer, patience: Patience) -> Self {
+        let key = simulated.fingerprint().expect("a key");
+        Self::new(
+            &format!("office {OFFICE} {key} default\n"),
+            "office alice\n",
+            vec![instance(simulated, OFFICE)],
+            patience,
+        )
+    }
+
+    /// `request` sent for `caller` over HTTP on a connection of the
+    /// service's, and its answer.
+    pub(crate) fn ask(&self, caller: &Caller, request: &Message) -> Message {
+        let (status, body) = self.http(caller, &posted(request));
+        assert_eq!(status, 200, "{body:?}");
+        message::read(&body).expect("an IPP answer")
+    }
+
+    /// `sent` written on a connection of the service's answered for
+    /// `caller`: the first answer's status and body.
+    pub(crate) fn http(&self, caller: &Caller, sent: &[u8]) -> (u16, Vec<u8>) {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let service = Arc::clone(&self.service);
+        let caller = caller.clone();
+        std::thread::spawn(move || serving::connection(&service, &caller, theirs, serving::QUIET));
+        answered(ours, sent)
+    }
+
+    /// What the service said.
+    pub(crate) fn said(&self) -> String {
+        String::from_utf8_lossy(&self.journal.0.lock().expect("the journal")).into_owned()
+    }
+
+    /// The job `id` once it is over, within `within`.
+    pub(crate) fn over(&self, id: i32, within: Timeout) -> atomos_printd::jobs::Job {
+        let deadline = Instant::now() + within.duration();
+        loop {
+            let job = self
+                .service
+                .jobs()
+                .into_iter()
+                .find(|job| job.id == id)
+                .expect("the job");
+            if job.state.is_over() {
+                return job;
+            }
+            assert!(Instant::now() < deadline, "job {id} is not over: {job:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+/// `request` as an HTTP request posting it.
+pub(crate) fn posted(request: &Message) -> Vec<u8> {
+    let bytes = request.bytes().expect("a request");
+    let mut sent = format!(
+        "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/ipp\r\nContent-Length: {}\r\n\r\n",
+        bytes.len()
+    )
+    .into_bytes();
+    sent.extend_from_slice(&bytes);
+    sent
+}
+
+/// `sent` written on `stream`: the first answer's status and body, an
+/// interim answer -- `100 Continue` -- passed over.
+pub(crate) fn answered(stream: UnixStream, sent: &[u8]) -> (u16, Vec<u8>) {
+    let mut ours = Uninterrupted::new(stream, Timeout::Answer.duration());
+    ours.write_all(sent).expect("sent");
+    let mut reader = BufReader::new(ours);
+    loop {
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("a status line");
+        let status: u16 = line
+            .split(' ')
+            .nth(1)
+            .and_then(|status| status.parse().ok())
+            .expect("a status");
+        let mut length = 0;
+        loop {
+            let mut field = String::new();
+            reader.read_line(&mut field).expect("a field");
+            if field == "\r\n" {
+                break;
+            }
+            if let Some(value) = field.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = value.trim().parse().expect("a length");
+            }
+        }
+        if status != 100 {
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).expect("the body");
+            return (status, body);
+        }
+    }
+}
+
+/// The service of `served` on a socket of its own in `directory`, served
+/// by `serving::serve` until it is `idle` for so long with no job left,
+/// each caller's account read from `passwd` there where it is given --
+/// the test's user named `alice` -- and from no file where it is not: the
+/// socket's path, and the serving's end.
+pub(crate) fn on_a_socket(
+    served: &Served,
+    directory: &Path,
+    passwd: bool,
+    idle: Duration,
+) -> (PathBuf, JoinHandle<Result<serving::Ended, Errno>>) {
+    let accounts = directory.join("passwd");
+    if passwd {
+        let uid = atomos_syscall::process::getuid().as_raw();
+        std::fs::write(
+            &accounts,
+            format!("alice:x:{uid}:{uid}::/home/alice:/bin/sh\n"),
+        )
+        .expect("a passwd");
+    }
+    let socket = directory.join("ipp");
+    let listener = UnixListener::bind(&socket).expect("a socket");
+    let service = Arc::clone(&served.service);
+    let path = socket.display().to_string();
+    let serving =
+        std::thread::spawn(move || serving::serve(&listener, &path, &service, &accounts, idle));
+    (socket, serving)
+}
+
+/// A caller of the account `account`, user `uid`.
+pub(crate) fn caller(uid: u32, account: &str) -> Caller {
+    Caller {
+        uid,
+        account: Some(account.to_owned()),
+    }
+}
+
+/// `alice`, who may print to the office printer.
+pub(crate) fn alice() -> Caller {
+    caller(1000, "alice")
+}
+
+/// A request of operation `code` to the printer `printer`, its operation
+/// attributes after the printer's URI `more`, its job attributes `job`,
+/// its document `document`.
+pub(crate) fn request(
+    code: u16,
+    printer: &str,
+    more: Vec<Attribute>,
+    job: Vec<Attribute>,
+    document: &[u8],
+) -> Message {
+    let mut request = Message::new(code, 7);
+    let mut operation = vec![
+        Attribute::new(
+            "attributes-charset",
+            vec![Value::Charset("utf-8".to_owned())],
+        ),
+        Attribute::new(
+            "attributes-natural-language",
+            vec![Value::NaturalLanguage("en".to_owned())],
+        ),
+        Attribute::new(
+            "printer-uri",
+            vec![Value::Uri(format!("ipp://localhost/printers/{printer}"))],
+        ),
+        Attribute::new("requesting-user-name", vec![Value::name("mallory")]),
+    ];
+    operation.extend(more);
+    request.groups.push(Group {
+        tag: Tag::Operation,
+        attributes: operation,
+    });
+    if !job.is_empty() {
+        request.groups.push(Group {
+            tag: Tag::Job,
+            attributes: job,
+        });
+    }
+    request.document = document.to_vec();
+    request
+}
+
+/// A Print-Job of `document` as PDF to `printer`.
+pub(crate) fn print_job(printer: &str, document: &[u8]) -> Message {
+    request(
+        0x0002,
+        printer,
+        vec![
+            Attribute::new("job-name", vec![Value::name("Report")]),
+            Attribute::new(
+                "document-format",
+                vec![Value::MimeMediaType("application/pdf".to_owned())],
+            ),
+        ],
+        vec![Attribute::new("copies", vec![Value::Integer(2)])],
+        document,
+    )
+}
+
+/// The first value of the attribute `name` of the group `tag` of `answer`.
+pub(crate) fn value_of<'a>(answer: &'a Message, tag: Tag, name: &str) -> Option<&'a Value> {
+    answer.group(tag)?.get(name)?.values.first()
+}
+
+/// The text `status-message` says of `answer`.
+pub(crate) fn status_message(answer: &Message) -> String {
+    value_of(answer, Tag::Operation, "status-message")
+        .and_then(Value::string)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The number of the job `answer` describes.
+pub(crate) fn job_id(answer: &Message) -> i32 {
+    value_of(answer, Tag::Job, "job-id")
+        .and_then(Value::number)
+        .expect("a job's number")
+}

@@ -1925,6 +1925,8 @@ machine needs.
 
 **Superseded 2026-12-16** (owner, voice): Caddy is retired, and the print service is atomos's own (Q-366, M12.2).
 
+**Amended 2026-12-23** (owner, voice, 02:29: no CUPS on the GTK-4-only base; [decision 0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) amended): the client below is no longer "the CUPS client library": a machine prints through its own print service, `atomos-printd`, whose one local socket speaks IPP; the machine's dialogs reach it through a CPDB backend (05-printdialogs, M24.26), and libcups exists only inside a person's dev environment, where the service's socket is bound at libcups's path. Onward the service speaks IPPS alone, to a printer of the device directory by the key confirmed for it (Q-487).
+
 A new module in two parts. **The client**: no print service of its own —
 the CUPS client library and one line naming the server, which by the
 principle of the project it does not even need where the project has
