@@ -1,0 +1,32 @@
+[package]
+name = "atomos-test-answer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The line a test daemon says of each claim it answers, one definition for every side that writes or reads it: its verdict, who said it, its values and its evidence, and the escaped field it shares with the claims file and the world; and the transcript, the numbered and length-framed records every line the daemon says travels to its judge in on its own port; a leaf the CI's driver reads the answers through, linking nothing of the product"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A digest an answer says a value by, written and read in lower-case
+# hexadecimal, by the one codec (decision 0053).
+atomos-hexadecimal = { workspace = true }
+# A transcript's tear as an error of its own, which a judge says with its
+# source.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -38,7 +38,7 @@
 //! kernel's lines, failing the test as a gap does.
 //!
 //! Where the daemon runs, it says in its transcript -- its own port, which
-//! no other writer shares ([`atomos_test_world::transcript`]) -- the
+//! no other writer shares ([`atomos_test_answer::transcript`]) -- the
 //! records it passed over for a claim that declares the refusal its probe
 //! provokes (`provoking`; `TESTD excused`,
 //! [`atomos_test_world::refusal::Excused`]), and the judge passes over

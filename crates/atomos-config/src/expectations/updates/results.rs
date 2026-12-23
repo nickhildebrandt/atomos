@@ -24,6 +24,8 @@
 
 use std::sync::LazyLock;
 
+use atomos_test_world::claim::Argv;
+
 use super::{WAITED, waited_at_most};
 use crate::expectations::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::update::{
@@ -123,15 +125,15 @@ static RAISE_PROVES_MARKED: LazyLock<Same> = LazyLock::new(|| Same {
     breaker: Breaker::Commands {
         breaks: format!("mount --bind /usr/bin/true {PROGRAM}"),
         mends: format!("umount {PROGRAM}"),
-        outcome: atomos_test_world::answer::Outcome::Otherwise,
+        outcome: atomos_test_answer::Outcome::Otherwise,
     },
     check: Check::CommandSucceeds {
-        argv: raise_proves_marked_asked(
+        argv: command(raise_proves_marked_asked(
             (PROGRAM, "mount"),
             "/usr/lib/os-release",
             (atomos_uefi_variables::EFIVARS, "/efi"),
             ("/dev/tpmrm0", atomos_image::floor::DIRECTORY),
-        ),
+        )),
     },
 });
 
@@ -198,17 +200,17 @@ static FLOOR_PASSED: LazyLock<Same> = LazyLock::new(|| {
         breaker: Breaker::Commands {
             breaks: format!("mv {pass} {PASS_KEPT}"),
             mends: format!("mv {PASS_KEPT} {pass}"),
-            outcome: atomos_test_world::answer::Outcome::Otherwise,
+            outcome: atomos_test_answer::Outcome::Otherwise,
         },
         check: Check::CommandSucceeds {
             // The check's own timeout, and half a minute for the claim to
             // read once more after it.
-            argv: floor_passed_asked(
+            argv: command(floor_passed_asked(
                 pass,
                 "/usr/lib/os-release",
                 "/sys/fs/cgroup",
                 FLOOR_TIMEOUT + 30,
-            ),
+            )),
         },
     }
 });
@@ -287,16 +289,26 @@ static TRIAL_RESTARTS_BY_ITS_REASON: LazyLock<Same> = LazyLock::new(|| {
             )),
         ),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "timeout".to_owned(),
-                "30".to_owned(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                trial_restarts_by_its_reason_asked(&path, TRIAL_REASON),
-            ],
+                vec![
+                    "30".to_owned(),
+                    "bash".to_owned(),
+                    "-c".to_owned(),
+                    trial_restarts_by_its_reason_asked(&path, TRIAL_REASON),
+                ],
+            ),
         },
     }
 });
+
+/// `words` as a claim's argument vector: its first word the program, the
+/// rest its arguments.
+fn command(words: Vec<String>) -> Argv {
+    let mut words = words.into_iter();
+    let program = words.next().unwrap_or_default();
+    Argv::new(program, words.collect())
+}
 
 #[cfg(test)]
 mod tests {

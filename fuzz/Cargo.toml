@@ -627,6 +627,9 @@ atomos-pooler = { path = "../crates/atomos-pooler" }
 # A jsonb column's document as a service reads it (`read_db_document`,
 # roadmap M5.29).
 atomos-db = { path = "../crates/atomos-db" }
+# A port with its protocol, as the configuration and a claim write one
+# (`read_port`), and as a capture's segment is judged by (`read_capture`).
+atomos-port = { path = "../crates/atomos-port" }
 # The portal front end's readers of the person's settings: GVariant, GVDB,
 # dconf's profile and the compiled schemas; of a call, and of the tokens in
 # its options that name a request or a session (`read_portal_input`,
@@ -719,17 +722,16 @@ atomos-syscall = { path = "../crates/atomos-syscall" }
 # memory, read by its one parser (`read_meminfo`).
 atomos-syscall-process = { path = "../crates/atomos-syscall-process" }
 atomos-template = { path = "../crates/atomos-template" }
+# A test daemon's answer as `atomos test` reads it (`read_answer_line`),
+# and its transcript as its judges read it (`read_transcript`).
+atomos-test-answer = { path = "../crates/atomos-test-answer" }
 # The world file the prober is handed, as both its readers read it
-# (`read_world`), the world's clock as a line (`read_world_clock`), a
-# test daemon's answer as `atomos test` reads it off a console
-# (`read_answer_line`), its transcript as its judges read it
-# (`read_transcript`), a coverage run's answer as it reads that
-# (`read_coverage_answer`), and a claims file's tests of steps as `atomos
-# test` reads them to ask and do them (`read_test_steps`).
-# (`read_answer_line`), a coverage run's answer as it reads that
-# (`read_coverage_answer`), a claims file's tests of steps as `atomos
-# test` reads them to ask and do them (`read_test_steps`), and the long
-# run's judgements as it reads them (`read_endured_line`).
+# (`read_world`), the world's clock as a line (`read_world_clock`), the claims
+# file (`read_claims`), a coverage run's answer as it reads that
+# (`read_coverage_answer`), a claims file's tests of steps as `atomos test`
+# reads them to ask and do them (`read_test_steps`), what a claim of a
+# machine's wires declares (`read_traffic_declaration`, `read_capture`), and
+# the long run's judgements as it reads them (`read_endured_line`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
@@ -2108,6 +2110,14 @@ path = "targets/read_coverage_answer.rs"
 [[bin]]
 name = "read_test_steps"
 path = "targets/read_test_steps.rs"
+
+[[bin]]
+name = "read_claims"
+path = "targets/read_claims.rs"
+
+[[bin]]
+name = "read_port"
+path = "targets/read_port.rs"
 
 [[bin]]
 name = "read_endured_line"

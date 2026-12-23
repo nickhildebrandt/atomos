@@ -701,8 +701,8 @@ mod tests {
     fn claim(id: &str) -> compared::Claim {
         compared::Claim {
             id: id.to_owned(),
-            level: atomos_config::expectations::Level::One,
-            check: atomos_config::expectations::Check::FileEquals {
+            level: atomos_test_world::claim::Level::One,
+            check: atomos_test_world::claim::Check::FileEquals {
                 path: "/etc/motd".to_owned(),
                 content: id.to_owned(),
             },

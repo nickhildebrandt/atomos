@@ -2,7 +2,7 @@
 
 //! The accounts a file declares: their passwords, keys, groups and shells.
 
-use atomos_config::expectations::{Check, Level};
+use atomos_test_world::claim::{Check, Level};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -54,7 +54,7 @@ fn a_person_s_login_is_claimed_to_start_with_the_person_s_mask() {
     assert_eq!(
         claim.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: atomos_test_world::claim::Argv::from([
                 "runuser",
                 "-l",
                 "-s",
@@ -62,9 +62,7 @@ fn a_person_s_login_is_claimed_to_start_with_the_person_s_mask() {
                 "-c",
                 "[ \"$(umask)\" = 0077 ]",
                 "nick"
-            ]
-            .map(str::to_owned)
-            .to_vec()
+            ])
         }
     );
     assert!(

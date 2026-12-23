@@ -13,8 +13,9 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Guarded, Why, derive, wire};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, Expectation, Guarded, Why, derive, wire};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::Check;
 
 use common::configurations;
 use common::projects::on;
@@ -104,9 +105,8 @@ fn reachable(check: &Check) -> &'static [Outcome] {
     match check {
         // A wait that is not over fails as another answer, as the claim
         // inside it may.
-        Check::Unbuilt { claim, .. }
-        | Check::Provoking { claim, .. }
-        | Check::OnceStarted { claim, .. } => reachable(claim),
+        Check::Unbuilt { claim, .. } => reachable(claim),
+        Check::Provoking { claim, .. } | Check::OnceStarted { claim, .. } => reachable(claim),
         Check::CommandOutputContains { .. }
         | Check::CommandOutputExcludes { .. }
         | Check::CommandSucceeds { .. }
@@ -290,7 +290,7 @@ fn every_module_s_breaker_plants_an_outcome_its_claim_s_check_can_fail_with() {
         .next()
         .expect("a claim");
     claim.check = Check::CommandSucceeds {
-        argv: vec!["true".to_owned()],
+        argv: atomos_test_world::claim::Argv::from(["true"]),
     };
     claim.breaker = Breaker::Commands {
         breaks: "false".to_owned(),

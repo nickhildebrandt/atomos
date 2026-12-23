@@ -7,10 +7,12 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
 use atomos_monotonic::{Moved, Now as _};
+use atomos_test_world::claim::{Body, Claim, media_type};
 
 use super::layout::{networks, plan};
-use super::{Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed};
+use super::{Internet, Prober, Wire, asked_round, carried, dhcp, read_handed};
 use crate::answer::Answer;
+use crate::program::tests::claimed;
 use crate::settling::SETTLING;
 
 #[test]
@@ -65,8 +67,9 @@ pub(super) fn standing_nowhere() -> Prober {
 /// nowhere. Oracle: not asked, saying the network it has no wire on.
 #[test]
 fn a_login_s_greeting_is_asked_by_the_prober_from_its_network() {
-    let (claims, _) =
-        crate::claim::read("identity:greeting\t3\tidentity:-\tgreets\tlan\tnick\tMachine: gw\n");
+    let (claims, _) = atomos_test_world::claim::read(
+        "identity:greeting\t3\tidentity:-\tgreets\tlan\tnick\tMachine: gw\n",
+    );
     assert_eq!(
         standing_nowhere().answered(&claims[0], false),
         Some(Answer::Unasked("not asked: no wire is on lan".to_owned()))
@@ -78,9 +81,9 @@ fn a_claim_failing_in_the_probers_round_is_asked_again_for_the_window_after_its_
     // The provider's record fails on every ask, as no provider was
     // handed: the round asks it again for the whole window, counted from
     // the end of its pass -- the clock moves only by the round's pauses.
-    let (claims, _) = crate::claim::read(
+    let (claims, _) = atomos_test_world::claim::read(
         "provider:kept/example.org\t4\tprovider:-\tkept\texample.org\n\
-             system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n",
+         system:hostname\t2\tsystem:-\tpath-is\t/etc/hostname\tfile\n",
     );
     let clock = Moved::new();
     let started = clock.now();
@@ -103,9 +106,9 @@ fn a_route_whose_ports_were_left_out_is_still_crossed_on_a_port_it_lets_through(
     // echo port the route drops. Oracle: the route's own ports, as its
     // forwards-port claims name them.
     let claims = "firewall:routes/private->dmz\t4\tfirewall.routes.from:53\troutes\t\
-                      private\tdmz\n\
-                      firewall:port/private->dmz/tcp/22\t4\tfirewall.routes.ports:54\t\
-                      forwards-port\tprivate\tdmz\ttcp/22\n";
+                  private\tdmz\n\
+                  firewall:port/private->dmz/tcp/22\t4\tfirewall.routes.ports:54\t\
+                  forwards-port\tprivate\tdmz\ttcp/22\n";
     let (every, asked) = super::stood_for_and_asked(claims, "firewall:port/private->dmz/tcp/22\n");
     assert_eq!(
         asked
@@ -121,7 +124,7 @@ fn a_route_whose_ports_were_left_out_is_still_crossed_on_a_port_it_lets_through(
             .collect::<Vec<_>>(),
         [(
             ("private".to_owned(), "dmz".to_owned()),
-            "tcp/22".to_owned()
+            atomos_port::Port::tcp(22)
         )]
     );
     let (every, asked) = super::stood_for_and_asked(claims, "");
@@ -151,9 +154,9 @@ fn a_claim_failed_across_the_machine_is_said_after_the_prober_s_own_state() {
         another: None,
     };
     let prober = standing(vec![side("private", "probe1"), side("dmz", "probe2")]);
-    let (claims, _) = crate::claim::read(
-        "firewall:routes/private->dmz\t4\tfirewall.routes.from:53\troute-open\tprivate\tdmz\n\
-             provider:kept/example.org\t4\tprovider:-\tkept\texample.org\n",
+    let (claims, _) = atomos_test_world::claim::read(
+        "firewall:routes/private->dmz\t4\tfirewall.routes.from:53\troutes\tprivate\tdmz\n\
+         provider:kept/example.org\t4\tprovider:-\tkept\texample.org\n",
     );
     let took = crate::taken::Timed {
         took: std::time::Duration::from_millis(2030),
@@ -172,7 +175,7 @@ fn a_claim_failed_across_the_machine_is_said_after_the_prober_s_own_state() {
             "TESTD probed network probe1 addresses\twire UP probe1".to_owned(),
             "TESTD probed network probe2 addresses\twire UP probe2".to_owned(),
             failed.line(
-                atomos_test_world::answer::Speaker::Prober,
+                atomos_test_answer::Speaker::Prober,
                 &claims[0],
                 (Some("private"), took.took, at),
                 &took.hosted,
@@ -286,7 +289,7 @@ fn a_page_is_asked_by_curl_and_by_atomos_s_client_from_the_claim_s_network() {
                 method: "GET",
                 body: None,
             },
-            ("200", "5", &super::pages::Held::Text("up")),
+            (200, 5, &super::pages::Held::Text("up")),
             true,
             &run,
         );
@@ -351,8 +354,9 @@ fn a_round_after_the_first_asks_dhcp_afresh() {
             domain: None,
         },
     );
-    let (claims, _) =
-        crate::claim::read("firewall:dhcp\t4\tfirewall:-\tport-open\tprivate\tudp/67\tprivate\n");
+    let (claims, _) = atomos_test_world::claim::read(
+        "firewall:dhcp\t4\tfirewall:-\tport-open\tprivate\tudp/67\tprivate\n",
+    );
     for (afresh, waited) in [(false, std::time::Duration::ZERO), (true, SETTLING)] {
         let clock = Moved::new();
         let started = clock.now();
@@ -371,9 +375,9 @@ fn a_round_after_the_first_asks_dhcp_afresh() {
 fn a_probers_round_with_nothing_failing_is_not_drawn_out() {
     // A claim the prober does not ask, and an operator's own test, which
     // is asked on the line: nothing fails, nothing is waited for.
-    let (claims, _) = crate::claim::read(
-        "system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n\
-             tests:reach\t4\ttests:1\tkept\texample.org\n",
+    let (claims, _) = atomos_test_world::claim::read(
+        "system:hostname\t2\tsystem:-\tpath-is\t/etc/hostname\tfile\n\
+         tests:reach\t4\ttests:1\tkept\texample.org\n",
     );
     let clock = Moved::new();
     let started = clock.now();
@@ -406,12 +410,8 @@ fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
     // by one would have put it.
     use super::Asker::{Client, Scanner};
     let prober = standing(Vec::new());
-    let claim = |kind: &str, fields: &[&str]| crate::claim::Claim {
-        id: format!("{kind}/{}", fields.join("/")),
-        live: true,
-        origin: "-".to_owned(),
-        kind: kind.to_owned(),
-        fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+    let claim = |kind: &str, fields: &[&str]| {
+        claimed(&format!("{kind}/{}", fields.join("/")), kind, fields)
     };
     let claims = [
         (
@@ -433,11 +433,8 @@ fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
         ),
         (claim("no-route", &["lab", "external"]), None),
         (claim("routes", &["office", "external"]), None),
-        (
-            claim("routes", &["office", "lab", "desk", "10.0.0.9"]),
-            None,
-        ),
-        (claim("routes", &["office", "lab", "tcp/80"]), None),
+        (claim("no-route", &["office", "lab", "tcp/80"]), None),
+        (claim("forwards-port", &["office", "lab", "tcp/80"]), None),
         (
             claim("exposed", &["lab", "office", "tcp/22"]),
             Some(Scanner),
@@ -482,7 +479,7 @@ fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
     for (claim, asker) in &claims {
         assert_eq!(super::asker(claim), *asker, "{}", claim.id);
     }
-    let asked: Vec<&crate::claim::Claim> = claims.iter().map(|(claim, _)| claim).collect();
+    let asked: Vec<&Claim> = claims.iter().map(|(claim, _)| claim).collect();
     // Each asker's a lane; each name a lane of its own, two of one
     // network's too (stage 3 at c4329a0a: a network's names one after
     // another, fifteen seconds each); and the rest.
@@ -514,18 +511,13 @@ fn a_name_kept_while_the_machine_reloads_is_asked_beside_the_other_names() {
     // own beside the other names, as they are. Technique: a round of a
     // name refused and a name kept. Oracle: docs/boot/testd.md, "Asked
     // on its line" (the names asked all beside each other).
-    let claim = |kind: &str, fields: &[&str]| crate::claim::Claim {
-        id: kind.to_owned(),
-        live: true,
-        origin: "-".to_owned(),
-        kind: kind.to_owned(),
-        fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-    };
-    let refused = claim(
+    let refused = claimed(
+        "name-refused",
         "name-refused",
         &["office", "wpad.example.org", "02:00:00:00:4e:04"],
     );
-    let kept = claim(
+    let kept = claimed(
+        "names-reloaded",
         "names-reloaded",
         &["office", "atomos-reloaded.example.org", "02:00:00:00:4e:06"],
     );
@@ -654,7 +646,7 @@ pub(super) fn ran(
 /// nowhere. Oracle: not asked, saying the network it has no wire on.
 #[test]
 fn the_ssh_claims_and_the_operator_s_login_are_asked_by_the_prober_from_their_network() {
-    let (claims, _) = crate::claim::read(
+    let (claims, _) = atomos_test_world::claim::read(
         "ssh:audited/lan\t4\tssh.reachable_from:1\tssh-audited\tlan\tlan\n\
              ssh:identified/lan\t4\tssh.reachable_from:1\tssh-identified\tlan\tlan\n\
              tls:audited/lan\t4\tssh.reachable_from:1\taudited\tlan\tlan\tssh\n\
@@ -696,15 +688,8 @@ fn a_name_asked_for_is_asked_on_the_network_the_claim_names_from_its_addresses()
             &["lan", "atomos-reloaded.example.org", "02:00:00:00:4e:06"][..],
         ),
     ] {
-        let claim = crate::claim::Claim {
-            id: kind.to_owned(),
-            live: true,
-            origin: "-".to_owned(),
-            kind: kind.to_owned(),
-            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-        };
         assert_eq!(
-            prober.answered(&claim, false),
+            prober.answered(&claimed(kind, kind, fields), false),
             Some(Answer::Unasked("not asked: no wire is on lan".to_owned())),
             "{kind}"
         );
@@ -715,13 +700,11 @@ fn a_name_asked_for_is_asked_on_the_network_the_claim_names_from_its_addresses()
 fn a_clock_served_over_nts_is_asked_on_the_network_its_claim_names() {
     // time:nts_served/lan, as atomos-config writes it, asked on the
     // network named, where no wire is: not asked.
-    let claim = crate::claim::Claim {
-        id: "time:nts_served/lan".to_owned(),
-        live: true,
-        origin: "-".to_owned(),
-        kind: "nts-time".to_owned(),
-        fields: ["lan", "gw.home.arpa", "4460"].map(str::to_owned).to_vec(),
-    };
+    let claim = claimed(
+        "time:nts_served/lan",
+        "nts-time",
+        &["lan", "gw.home.arpa", "4460"],
+    );
     assert_eq!(
         standing(Vec::new()).answered(&claim, false),
         Some(Answer::Unasked("not asked: no wire is on lan".to_owned()))
@@ -740,15 +723,8 @@ fn a_lease_and_clients_kept_apart_are_asked_on_the_network_their_claims_name() {
         ("not-leased", &["lan", "192.168.10.100-192.168.10.200"][..]),
         ("apart", &["lan"][..]),
     ] {
-        let claim = crate::claim::Claim {
-            id: kind.to_owned(),
-            live: true,
-            origin: "-".to_owned(),
-            kind: kind.to_owned(),
-            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-        };
         assert_eq!(
-            prober.answered(&claim, false),
+            prober.answered(&claimed(kind, kind, fields), false),
             Some(Answer::Unasked("not asked: no wire is on lan".to_owned())),
             "{kind}"
         );
@@ -756,17 +732,17 @@ fn a_lease_and_clients_kept_apart_are_asked_on_the_network_their_claims_name() {
 }
 
 #[test]
-fn a_flood_is_asked_in_the_manner_its_claim_writes_and_no_other() {
-    // Asked on a network where no wire is, a flood in a manner it knows
-    // is not asked for want of the wire; one in a manner it does not know
-    // is not asked for want of the manner.
+fn a_flood_is_asked_in_the_manner_its_claim_writes() {
+    // Asked on a network where no wire is, a flood in each manner is not
+    // asked for want of the wire; a manner there is none of is no claim
+    // the prober is handed (`atomos_test_world::claim::read` refuses it).
     let prober = standing(Vec::new());
-    let flood = |manner: &str| crate::claim::Claim {
-        id: "ingress:dhcp_flood/lan".to_owned(),
-        live: true,
-        origin: "-".to_owned(),
-        kind: "dhcp-flood-withstood".to_owned(),
-        fields: vec!["lan".to_owned(), manner.to_owned()],
+    let flood = |manner: &str| {
+        claimed(
+            "ingress:dhcp_flood/lan",
+            "dhcp-flood-withstood",
+            &["lan", manner],
+        )
     };
     for manner in ["made-up", "spoofed-source", "double-tagged"] {
         assert_eq!(
@@ -775,12 +751,6 @@ fn a_flood_is_asked_in_the_manner_its_claim_writes_and_no_other() {
             "{manner}"
         );
     }
-    assert_eq!(
-        prober.answered(&flood("triple-tagged"), false),
-        Some(Answer::Unasked(
-            "not asked: \"triple-tagged\" is no manner of flood".to_owned()
-        ))
-    );
 }
 
 #[test]
@@ -794,15 +764,8 @@ fn a_reflection_is_asked_from_the_network_its_claim_names_as_the_announcer() {
         ("reflected", &["mdns", "dmz", "private", "tcp/80", "-"][..]),
         ("reflected-under-flood", &["dmz", "private", "tcp/80"][..]),
     ] {
-        let claim = crate::claim::Claim {
-            id: kind.to_owned(),
-            live: true,
-            origin: "-".to_owned(),
-            kind: kind.to_owned(),
-            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-        };
         assert_eq!(
-            prober.answered(&claim, false),
+            prober.answered(&claimed(kind, kind, fields), false),
             Some(Answer::Unasked("not asked: no wire is on dmz".to_owned())),
             "{kind}"
         );
@@ -877,16 +840,6 @@ fn a_session_dialled_again_moves_the_machine_where_the_world_asks_it() {
         Some(Ipv4Addr::new(198, 18, 0, 10))
     );
     assert!(prober.moved("nowhere", next).is_err());
-}
-
-#[test]
-fn a_port_is_its_protocol_and_its_number() {
-    assert_eq!(port("tcp/443"), Some(("tcp", 443)));
-    assert_eq!(port("udp/5060"), Some(("udp", 5060)));
-    assert_eq!(port("sctp/9"), None);
-    assert_eq!(port("tcp/https"), None);
-    assert_eq!(port("tcp/70000"), None);
-    assert_eq!(port("443"), None);
 }
 
 #[test]
@@ -1051,21 +1004,29 @@ fn a_file_handed_that_does_not_unpack_is_said_by_its_name_and_read_as_nothing() 
     assert!(!run.exists(), "no scripts for what was not read");
 }
 
-/// The line format of docs/boot/testd.md (`http`'s media type and
-/// content, each `-` where none) as the oracle, by equivalence
+/// The line format of docs/boot/testd.md (`http`'s media type, file
+/// and content, each `-` where none) as the oracle, by equivalence
 /// partition: none carried is none; bytes in base64 are written whole
-/// to the file curl reads; a media type with no bytes, bytes with no
-/// media type, and what is no base64 are each refused, saying why.
+/// to the file curl reads; a body whose bytes the claims were handed
+/// without is not asked; what is no base64, or cannot be written, is
+/// refused, saying why. A media type with no file, or a file with no
+/// media type, is no claim at all: the reader refuses its line.
 #[test]
 fn a_request_s_content_is_written_whole_or_refused_as_the_line_says() {
     use super::Carried;
 
     let temporary = tempfile::tempdir().expect("a directory");
     let file = temporary.path().join("body");
-    assert_eq!(carried(("-", "-", "-"), &file), Ok(Carried::Nothing));
+    let body = |from: &str, content: Option<&str>| Body {
+        from: from.to_owned(),
+        media_type: media_type(from),
+        content: content.map(str::to_owned),
+    };
+    assert_eq!(carried(None, &file), Ok(Carried::Nothing));
     let encoded = atomos_cryptography::base64::encode(b"{\"offset\": 0.25}\n\xff");
+    let json = body("a.json", Some(&encoded));
     assert_eq!(
-        carried(("application/json", "a.json", &encoded), &file),
+        carried(Some(&json), &file),
         Ok(Carried::Body("application/json", file.as_path()))
     );
     assert_eq!(
@@ -1073,26 +1034,15 @@ fn a_request_s_content_is_written_whole_or_refused_as_the_line_says() {
         b"{\"offset\": 0.25}\n\xff"
     );
     assert_eq!(
-        carried(("application/json", "a.json", "-"), &file),
+        carried(Some(&body("a.json", None)), &file),
         Ok(Carried::Uncarried)
     );
-    for contradicting in [
-        ("-", "a.json", "-"),
-        ("-", "-", encoded.as_str()),
-        ("text/plain", "-", encoded.as_str()),
-        ("text/plain", "-", "-"),
-    ] {
-        assert!(
-            carried(contradicting, &file).is_err_and(|why| why.contains("no media type")),
-            "{contradicting:?}"
-        );
-    }
     assert!(
-        carried(("text/plain", "a.txt", "*"), &file).is_err_and(|why| why.contains("no base64"))
+        carried(Some(&body("a.txt", Some("*"))), &file).is_err_and(|why| why.contains("no base64"))
     );
     let nowhere = temporary.path().join("missing").join("body");
     assert!(
-        carried(("text/plain", "a.txt", &encoded), &nowhere)
+        carried(Some(&body("a.txt", Some(&encoded))), &nowhere)
             .is_err_and(|why| why.starts_with("writing "))
     );
 }
@@ -1109,12 +1059,11 @@ fn a_claim_asked_again_on_the_line_is_said_by_its_id_now_or_beyond_its_horizon()
     use super::tls::When;
 
     let prober = standing_nowhere();
-    let claim = |id: &str, kind: &str, fields: &[&str]| crate::claim::Claim {
-        id: id.to_owned(),
-        live: true,
+    // Each declared where the operator's tests are, as the build
+    // writes their origin.
+    let claim = |id: &str, kind: &str, fields: &[&str]| Claim {
         origin: "tests.tls:9".to_owned(),
-        kind: kind.to_owned(),
-        fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        ..claimed(id, kind, fields)
     };
     let claims = [
         claim(
@@ -1139,7 +1088,7 @@ fn a_claim_asked_again_on_the_line_is_said_by_its_id_now_or_beyond_its_horizon()
     // asked among it.
     let said = |id: &str, when| {
         let line = super::said_again(&prober, &claims, id, when);
-        let mut answer = atomos_test_world::answer::Answer::read(&line).expect("an answer");
+        let mut answer = atomos_test_answer::Answer::read(&line).expect("an answer");
         assert!(answer.at.is_some(), "{line}");
         answer.took = None;
         answer.at = None;
@@ -1170,59 +1119,46 @@ fn a_claim_asked_again_on_the_line_is_said_by_its_id_now_or_beyond_its_horizon()
 }
 
 /// The `http`, `http-node` and `tls` lines a prober on no wire is
-/// handed: each read as its kind's fields say, and refused -- never
-/// asked as another -- where they do not, the oracle the line format.
+/// handed, each as the line format reads it: asked, and not asked for
+/// want of a wire; a query that is no JSONPath not asked, saying so; a
+/// content the claims were handed without not asked at all.
 #[test]
-fn the_new_lines_of_a_page_and_a_certificate_are_read_by_their_fields() {
+fn the_lines_of_a_page_and_a_certificate_are_asked_as_their_fields_say() {
     let prober = standing_nowhere();
-    let tested = |kind: &str, fields: &[&str]| prober.tested(kind, fields, false);
+    let answered =
+        |kind: &str, fields: &[&str]| prober.answered(&claimed("tests:page", kind, fields), false);
     let page = ["lan", "lan", "http://x/", "200", "10", "GET", "-", "-", "-"];
-    // Asked, and not asked for want of a wire: read.
+    let with =
+        |held: &[&'static str]| -> Vec<&'static str> { page.iter().chain(held).copied().collect() };
     for (kind, held) in [
         ("http", &[][..]),
         ("http", &["ok"][..]),
         ("http-node", &["$.a"][..]),
         ("http-node-not", &["$.a", "1"][..]),
     ] {
-        let fields: Vec<&str> = page.iter().chain(held).copied().collect();
+        let fields = with(held);
         assert!(
-            matches!(tested(kind, &fields), Some(Answer::Unasked(why)) if why.starts_with("not asked: ")),
+            matches!(answered(kind, &fields), Some(Answer::Unasked(why)) if why.starts_with("not asked: no wire")),
             "{kind} {fields:?}"
         );
     }
-    let refused = |kind: &str, held: &[&str]| {
-        let fields: Vec<&str> = page.iter().chain(held).copied().collect();
-        tested(kind, &fields)
-    };
-    assert_eq!(refused("http", &["a", "b"]), None, "two texts");
-    assert_eq!(refused("http-node", &[]), None, "no query");
-    assert_eq!(refused("http-node", &["$", "1", "2"]), None, "two values");
     assert!(matches!(
-        refused("http-node", &["a"]),
+        answered("http-node", &with(&["a"])),
         Some(Answer::Unasked(why)) if why.contains("is no JSONPath query")
     ));
-    // A content the claims were handed without is not asked at all;
-    // one whose fields contradict each other cannot be.
     let mut uncarried = page.to_vec();
-    uncarried[6] = "text/plain";
+    uncarried[6] = "text/plain; charset=utf-8";
     uncarried[7] = "a.txt";
-    assert_eq!(tested("http", &uncarried), None);
-    let mut contradicting = page.to_vec();
-    contradicting[6] = "text/plain";
-    assert!(matches!(
-        tested("http", &contradicting),
-        Some(Answer::Unasked(why)) if why.contains("no media type")
-    ));
+    assert_eq!(answered("http", &uncarried), None);
     for fields in [
         &["lan", "lan", "x.example", "443"][..],
         &["lan", "lan", "x.example", "443", "86400"][..],
     ] {
         assert!(
-            matches!(tested("tls", fields), Some(Answer::Unasked(_))),
+            matches!(answered("tls", fields), Some(Answer::Failed(_))),
             "{fields:?}"
         );
     }
-    assert_eq!(tested("tls", &["lan", "lan", "x", "443", "1", "2"]), None);
 }
 
 #[test]
@@ -1520,4 +1456,72 @@ fn a_lease_disturbance_is_said_by_its_word_and_why_nothing_was_done() {
         super::said_answering(&mut prober, Leasing::Plain),
         "TESTD probed lease plain"
     );
+}
+
+#[test]
+fn a_prober_standing_on_no_wire_asks_nothing_and_fails_each_kind_saying_why() {
+    // Partition over the kinds the prober asks by a wire of its own:
+    // each finds none where the prober stands nowhere, and is a failure
+    // that says it was not asked -- never a pass, never a run on the
+    // machine. Oracle: docs/boot/testd.md, a claim not asked fails.
+    let prober = standing_nowhere();
+    for kind in [
+        "echoed",
+        "joined",
+        "logs-in",
+        "tls-audited",
+        "answers-for",
+        "resolves",
+        "clocked",
+        "encrypted",
+        "latency",
+        "audited",
+    ] {
+        let (_, fields) = crate::program::tests::SAMPLES
+            .iter()
+            .find(|(word, _)| *word == kind)
+            .unwrap_or_else(|| panic!("a sample of {kind}"));
+        let claim = claimed("a:b", kind, fields);
+        let Some(Answer::Unasked(why)) = prober.answered(&claim, false) else {
+            panic!("{kind} is answered by a prober on no wire");
+        };
+        assert!(why.starts_with("not asked: "), "{kind}: {why}");
+    }
+}
+
+#[test]
+fn a_claim_the_prober_asks_is_asked_on_the_network_its_first_field_names() {
+    // Partition over how a kind holds its network: a `from`, an
+    // announcer, a server's, a name's, a page's and a certificate's --
+    // and kinds asked on no network: a domain or a protocol first, a
+    // claim of the machine's own. Oracle: the table of kinds in
+    // docs/boot/testd.md, whose prober kinds name the network first.
+    for kind in [
+        "routes",
+        "no-route",
+        "forwards-port",
+        "echoed",
+        "reflected-under-flood",
+        "tls-audited",
+        "resolves",
+        "http",
+        "tls",
+    ] {
+        let (_, fields) = crate::program::tests::SAMPLES
+            .iter()
+            .find(|(word, _)| *word == kind)
+            .unwrap_or_else(|| panic!("a sample of {kind}"));
+        assert_eq!(
+            super::asked_on(&crate::program::tests::sample(kind)),
+            fields.first().copied(),
+            "{kind}"
+        );
+    }
+    for kind in ["kept", "reflected", "file-equals"] {
+        assert_eq!(
+            super::asked_on(&crate::program::tests::sample(kind)),
+            None,
+            "{kind}"
+        );
+    }
 }

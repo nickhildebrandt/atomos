@@ -20,18 +20,13 @@ use super::{Answer, complaint, content, heard};
 /// a way out cut and back that left it unable to is caught by
 /// (measurement 0440). Held, it is said with what `dig` printed, the
 /// answer it held by.
-pub(super) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let ("answers-anew", [name, answer]) = (kind, fields) else {
-        return None;
-    };
-    Some(
-        answered_anew(
-            name,
-            answer,
-            (Path::new(atomos_unbound_control::SOCKET), "dig"),
-        )
-        .map_or_else(Answer::Failed, |printed| Answer::Ok(content(printed))),
+pub(super) fn about(name: &str, answer: &str) -> Answer {
+    answered_anew(
+        name,
+        answer,
+        (Path::new(atomos_unbound_control::SOCKET), "dig"),
     )
+    .map_or_else(Answer::Failed, |printed| Answer::Ok(content(printed)))
 }
 
 /// What the resolver behind `socket` kept of `name` forgotten, and `name`
@@ -176,11 +171,11 @@ mod tests {
         // Asked of nobody -- neither the machine's resolver nor its control
         // socket -- where the name is none: the claim understood, and
         // failed, saying why.
-        let answer = about("answers-anew", &["a..example", "192.0.2.7"]);
+        let answer = about("a..example", "192.0.2.7");
         assert!(
             matches!(
                 &answer,
-                Some(Answer::Failed(why)) if why.contains("\"a..example\" is no name to ask")
+                Answer::Failed(why) if why.contains("\"a..example\" is no name to ask")
             ),
             "{answer:?}"
         );

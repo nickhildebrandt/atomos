@@ -44,7 +44,7 @@ const DAEMON_DEACTIVATED: &str = "atomos-testd.service: Deactivated successfully
 /// Whether the daemon said its summary in the `start`th of its starts
 /// (counted from 0) on its transcript, `starts` -- each start's lines, as
 /// the transcript parts them
-/// ([`atomos_test_world::transcript::Transcript::starts`]). A daemon serves
+/// ([`atomos_test_answer::transcript::Transcript::starts`]). A daemon serves
 /// its line until it is stopped (docs/boot/testd.md, "Asked on its line"),
 /// so its clean end after its summary is a stop it had no say in; before
 /// it, an end no answer of its can be waited for past.

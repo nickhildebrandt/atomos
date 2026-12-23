@@ -4,9 +4,10 @@
 //! integrity, health and encryption, their datasets mounted -- and what a
 //! machine with a pool is beside them: its host ID, its ARC, and `zed`.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, PathKind, Stopped, derive};
+use atomos_config::expectations::{Breaker, Expectation, Stopped, derive};
 use atomos_config::schema::storage::RECORD;
-use atomos_test_world::answer::Outcome;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Argv, Check, PathKind};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
@@ -36,7 +37,7 @@ fn integrity_is_claimed_as_the_layout_that_survives_what_the_pool_does() {
             .map(|claim| (claim.origin.line(), claim.check.clone()))
     };
     let asked = |property: &str, vdev: &str, needle: &str| Check::CommandOutputContains {
-        argv: [
+        argv: Argv::from([
             "zpool",
             "get",
             "-H",
@@ -45,9 +46,7 @@ fn integrity_is_claimed_as_the_layout_that_survives_what_the_pool_does() {
             property,
             "data",
             vdev,
-        ]
-        .map(str::to_owned)
-        .to_vec(),
+        ]),
         needle: needle.to_owned(),
     };
     assert_eq!(
@@ -174,11 +173,13 @@ fn a_pool_s_members_are_claimed_on_the_disks_its_configuration_allows() {
         assert!(argv[2].contains(&asked), "{argv:?}");
         assert!(matches!(carried.breaker, Breaker::Unbreakable(..)));
         let stood_in = Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 argv[0].clone(),
-                argv[1].clone(),
-                argv[2].replace(atomos_config::schema::storage::CHECKER, "atomos-pools"),
-            ],
+                vec![
+                    argv[1].clone(),
+                    argv[2].replace(atomos_config::schema::storage::CHECKER, "atomos-pools"),
+                ],
+            ),
         };
         (
             carried.origin.line(),
@@ -213,11 +214,13 @@ fn a_pool_is_claimed_imported_and_never_broken_by_exporting_it() {
     let record = directory.path().join("pools.id");
     std::fs::write(&record, "other 18\ndata 17\n").expect("written");
     let held = Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             argv[0].clone(),
-            argv[1].clone(),
-            argv[2].replace(RECORD, &record.display().to_string()),
-        ],
+            vec![
+                argv[1].clone(),
+                argv[2].replace(RECORD, &record.display().to_string()),
+            ],
+        ),
     };
     assert!(decides(&held, "zpool", "17"));
     // Another GUID -- another pool of its name -- or none: not imported.
@@ -503,8 +506,8 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
         panic!("a yes or no");
     };
     assert_eq!(
-        argv,
-        &[
+        argv[..],
+        [
             "sh",
             "-c",
             "main=$(systemctl show --property=MainPID --value zfs-zed.service) && \
@@ -1057,7 +1060,7 @@ fn the_journal_the_device_vault_and_each_kept_place_are_claimed_to_keep_room_of_
     };
     let journals = atomos_journal::room::TESTED_JOURNALS.to_string();
     assert_eq!(
-        argv,
+        &argv[..],
         &[
             "/usr/lib/atomos/atomos-pools",
             "reserved",
@@ -1105,7 +1108,7 @@ fn a_pool_s_properties_are_claimed_through_the_pools_program_by_its_role_and_sha
         panic!("{:?}", properties.check);
     };
     assert_eq!(
-        argv,
+        &argv[..],
         &[
             "/usr/lib/atomos/atomos-pools",
             "properties",
@@ -1367,11 +1370,7 @@ fn hers_and_closed(asked: &[Expectation], hers: [&str; 3]) {
         assert_eq!(home.check, check, "{id}");
         assert_eq!(home.origin.field(), "users.name", "{id}");
         assert_eq!(home.origin.line(), Some(2), "{id}");
-        assert_eq!(
-            home.level,
-            atomos_config::expectations::Level::Three,
-            "{id}"
-        );
+        assert_eq!(home.level, atomos_test_world::claim::Level::Three, "{id}");
         assert_eq!(home.breaker, Breaker::OfItsKind, "{id}");
     }
 }

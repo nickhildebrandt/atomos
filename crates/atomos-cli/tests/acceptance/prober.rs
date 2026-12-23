@@ -390,7 +390,7 @@ pub(crate) fn the_prober_asked_every_one(
     claims: &[atomos_config::expectations::Expectation],
     prober_said: &impl AsRef<Transcript>,
 ) {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
     let prober_said = prober_said.as_ref();
     let probed: Vec<&str> = reported(prober_said)
         .into_iter()

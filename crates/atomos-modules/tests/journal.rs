@@ -402,7 +402,7 @@ fn the_stop_the_module_writes_is_the_stop_the_claim_asks() {
         .into_iter()
         .find(|claim| claim.id == "journal:synchronised_at_stop")
         .expect("the claim of a machine with a pool");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &claim.check else {
         panic!("{:?}", claim.check);
     };
     let asked = format!("test \"$stop\" = '{}'", stop.join("\n"));

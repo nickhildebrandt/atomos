@@ -530,10 +530,7 @@ mod tests {
         // No reader of answers takes a reading for one: `measured` is no
         // verdict (docs/boot/testd.md).
         for line in &lines {
-            assert!(
-                atomos_test_world::answer::Answer::read(line).is_none(),
-                "{line}"
-            );
+            assert!(atomos_test_answer::Answer::read(line).is_none(), "{line}");
         }
     }
 

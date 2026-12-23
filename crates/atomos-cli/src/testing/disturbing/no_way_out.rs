@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use anyhow::Error;
-use atomos_test_world::answer::{PLAIN, Speaker};
+use atomos_test_answer::{PLAIN, Speaker};
 
 use super::super::qemu::Asked;
 use super::super::report;
@@ -24,7 +24,7 @@ const ASIDE: &str = "networks:no_way_out/";
 
 /// What the prober is told for the site's routes alone on a network that is
 /// no way out (docs/boot/testd.md, `lease site`).
-const SITE: &str = atomos_test_world::answer::SITE;
+const SITE: &str = atomos_test_answer::SITE;
 
 /// The address a lookup forwarded into the machine from a network that is
 /// no way out is asked for: nobody's, the first of RFC 5737's -- what the
@@ -325,7 +325,7 @@ mod tests {
         // Technique: scenario with scripted daemons, the order of what each
         // was told. Oracle: the brief's breakers (2) and (3), and the manual's
         // table of disturbances, row `routes`.
-        let held = Held::of(&format!("{PUBLIC_HELD}TESTD summary 1\n"), "", "");
+        let held = Held::of(&format!("{PUBLIC_HELD}TESTD summary 1\n"), "", &[]);
         let f1 = "TESTD failed networks:no_way_out/public [networks.range:9]\t10.100.0.1 by public \
               through 198.19.2.1, table 2001's 10.100.0.0/25 at 101, where it is routed by \
               uplink, the way out\n";
@@ -411,7 +411,7 @@ mod tests {
     /// out, and a profile that could not be: each lost.
     #[test]
     fn a_lease_that_outlives_its_range_s_rule_and_a_claim_that_falls_up_first_are_lost() {
-        let held = Held::of(&format!("{PUBLIC_HELD}TESTD summary 1\n"), "", "");
+        let held = Held::of(&format!("{PUBLIC_HELD}TESTD summary 1\n"), "", &[]);
         let g1 =
             "TESTD failed networks:no_way_out/public [networks.range:9]\t198.19.2.1 by uplink\n";
         let failed_first = "TESTD failed networks:no_way_out/public [networks.range:9]\t192.0.2.1 by \
@@ -492,7 +492,7 @@ mod tests {
     #[test]
     fn a_profile_not_brought_up_again_is_lost_and_a_served_network_looked_up_first() {
         let served = "TESTD ok networks:served/lan [networks.role:30]\n";
-        let held = Held::of(&format!("{PUBLIC_HELD}{served}TESTD summary 2\n"), "", "");
+        let held = Held::of(&format!("{PUBLIC_HELD}{served}TESTD summary 2\n"), "", &[]);
         let unjudged = "TESTD unjudged networks:no_way_out/public [networks.range:9]\tnot asked\n";
         let mut image = Scripted::saying(&[
             "TESTD broke networks:no_way_out/public\n",
@@ -550,7 +550,7 @@ mod tests {
         // rule of a range has none taken, said; a claim that does not hold
         // once its profile is up again is lost. Oracle: the brief.
         let storage = "TESTD ok networks:no_way_out/storage [networks.address:20]\n";
-        let held = Held::of(&format!("{storage}TESTD summary 1\n"), "", "");
+        let held = Held::of(&format!("{storage}TESTD summary 1\n"), "", &[]);
         let failed = "TESTD failed networks:no_way_out/storage [networks.address:20]\t192.0.2.1 by \
                   storage through 10.101.0.1, table 254's 128.0.0.0/1 at 101, where it is \
                   routed by uplink, the way out\n";
@@ -632,7 +632,7 @@ mod tests {
     #[test]
     fn a_packet_forwarded_from_a_served_network_by_a_network_aside_is_lost() {
         let served = "TESTD ok networks:served/lan [networks.role:30]\n";
-        let held = Held::of(&format!("{PUBLIC_HELD}{served}TESTD summary 2\n"), "", "");
+        let held = Held::of(&format!("{PUBLIC_HELD}{served}TESTD summary 2\n"), "", &[]);
         let asides = [("networks:no_way_out/public".to_owned(), "public".to_owned())];
         for (looked, lost) in [
             (
