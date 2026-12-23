@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The command lines of `cargo xtask ci`, `setup`, `frametrace`, `fold`,
-//! `bless`, `hardware` and `schedule`, as the CI's driver reads them
-//! (decisions 0200, 0225, 0252 and 0263): the words a person, a hook, a script or a QEMU
-//! suite hands it, a line each. Whatever they are, `ci`'s is a run, a plan,
-//! the list or the fix -- asked by `--fix` with the lint stage at most --
-//! its arguments the commit stage's alone, or a usage error; `setup`'s is
-//! whether to look and the stages to set up for, never none, or a usage
-//! error; a scope of `--for` names stages or is refused; `frametrace`'s is
-//! a command of the harness whose judges are given a trace at least and
-//! whose trigger has a name a mark can carry, or a usage error; `fold`'s
-//! merges some path or checks a commit onto a stack; `bless`'s names a
-//! package and a test, no option among them, or a list; and `hardware`'s
-//! asks a claim the harness knows of a machine SSH cannot take for an
-//! option, or reboots one for a reason that is not blank and restores
-//! runtime files under `/run/` alone, or is a usage error; and
-//! `schedule`'s runs a job of the definition, the advisories' refresh alone
-//! given a checkout that is no option or a lock and a Rust release.
+//! `bless`, `hardware`, `schedule` and `continuous`, as the CI's driver
+//! reads them (decisions 0200, 0225, 0252 and 0263): the words a person, a
+//! hook, a script or a QEMU suite hands it, a line each. Whatever they are,
+//! `ci`'s is a run, a plan, the list or the fix -- asked by `--fix` with
+//! the lint stage at most -- its arguments the commit stage's alone, or a
+//! usage error; `setup`'s is whether to look and the stages to set up for,
+//! never none, or a usage error; a scope of `--for` names stages or is
+//! refused; `frametrace`'s is a command of the harness whose judges are
+//! given a trace at least and whose trigger has a name a mark can carry,
+//! or a usage error; `fold`'s merges some path or checks a commit onto a
+//! stack; `bless`'s names a package and a test, no option among them, or a
+//! list; `hardware`'s asks a claim the harness knows of a machine SSH
+//! cannot take for an option, or reboots one for a reason that is not
+//! blank and restores runtime files under `/run/` alone, or is a usage
+//! error; `schedule`'s runs a job of the definition, the advisories'
+//! refresh alone given a checkout that is no option or a lock and a Rust
+//! release; and `continuous`'s records a campaign only for a target's name
+//! and a revision.
 
 use atomos_ci::bless;
+use atomos_ci::continuous::{self, is_name, is_revision};
 use atomos_ci::fold;
 use atomos_ci::frametrace::{self, Asked, Task};
 use atomos_ci::hardware::{self, CLAIMS};
@@ -147,6 +150,15 @@ fn exercise(data: &[u8]) {
                 assert!(adopted::is_release(&release), "a release is three numbers");
             }
         }
+    }
+    if let Ok(continuous::Command::Record {
+        target, revision, ..
+    }) = continuous::read_command(&words)
+    {
+        assert!(
+            is_name(&target) && is_revision(&revision),
+            "a campaign is recorded only for a target's name and a revision: {target:?} {revision:?}"
+        );
     }
 }
 

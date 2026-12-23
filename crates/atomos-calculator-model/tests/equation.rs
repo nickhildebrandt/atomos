@@ -217,7 +217,10 @@ fn every_row_carried_over_from_the_gcalc_tests_comes_out_as_expected() {
 /// A failure is spanned over its operands as they are written: a postfix
 /// operator's operand stands before it. The fuzz target
 /// `evaluate_expression` found `71/0%%` failing over 5..4, its seed
-/// `postfix_operand` (fuzz/corpus).
+/// `postfix_operand` (fuzz/corpus); the router's campaigns of it found
+/// `0/0%%\u{2212}20%\u{d7}K` in decimal with words of eight bits, kept here
+/// as CONTRIBUTING §1 keeps a text in UTF-8 with letters beyond ASCII out
+/// of the corpus.
 #[test]
 fn a_failure_is_spanned_over_its_operands_as_written() {
     let units = Units::english();
@@ -238,6 +241,14 @@ fn a_failure_is_spanned_over_its_operands_as_written() {
         // An implicit multiplication is a node of no token of its own.
         (decimal, "1/(2\u{3c0}\u{2212}2\u{3c0})", 3..8),
         (octal, "71/0%%\u{2212}210\u{d7}7", 3..6),
+        (
+            Settings {
+                word_size: 8,
+                ..decimal
+            },
+            "0/0%%\u{2212}20%\u{d7}K",
+            2..5,
+        ),
     ] {
         let environment = Environment {
             settings,

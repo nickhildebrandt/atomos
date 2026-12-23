@@ -237,12 +237,16 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Mutation,
         ]),
         // The stages that run the crates' tests, the oracles among them:
-        // the flakes stage runs them in rounds.
+        // the flakes stage runs them in rounds, and the mutation stage once
+        // on the unchanged workspace -- cargo-mutants' baseline, which
+        // fails every mutant of the run where one test fails -- and again
+        // for every mutant.
         "tests" => Some(vec![
             Stage::Affected,
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Mutation,
         ]),
         _ => None,
     }
@@ -856,7 +860,8 @@ mod tests {
                 Stage::Affected,
                 Stage::Mechanism,
                 Stage::Coverage,
-                Stage::Flakes
+                Stage::Flakes,
+                Stage::Mutation
             ]
         );
         assert!(
@@ -1003,7 +1008,8 @@ mod tests {
                 Stage::Affected,
                 Stage::Mechanism,
                 Stage::Coverage,
-                Stage::Flakes
+                Stage::Flakes,
+                Stage::Mutation
             ])
         );
         assert_eq!(super::scope("all"), Ok(Stage::ALL.to_vec()));
@@ -1012,6 +1018,16 @@ mod tests {
             Err("unknown stage: pakage".to_owned())
         );
         assert!(super::scope("").is_err());
+    }
+
+    /// The mutation stage runs the crates' tests -- cargo-mutants'
+    /// baseline and every mutant -- so the `tests` group holds it.
+    #[test]
+    fn the_tests_group_holds_every_stage_that_runs_the_crates_tests() {
+        assert_eq!(
+            super::words(&super::group("tests").unwrap_or_default()),
+            "affected, mechanism, coverage, flakes and mutation"
+        );
     }
 
     #[test]
@@ -1242,7 +1258,8 @@ mod tests {
                 Stage::Affected,
                 Stage::Mechanism,
                 Stage::Coverage,
-                Stage::Flakes
+                Stage::Flakes,
+                Stage::Mutation
             ]
         );
         let directory = tempfile::tempdir().expect("a directory of the test's own");
