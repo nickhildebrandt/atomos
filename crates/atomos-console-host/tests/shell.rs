@@ -268,7 +268,7 @@ fn the_fuzzer_s_seeds_are_the_calls_the_console_sends() {
     ];
     let directory =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/read_console_request");
-    let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
+    let blessing = atomos_testkit::golden::Mode::asked().blesses();
     for (name, options, read) in seeds {
         let call = Message::method_call(interface::PATH, interface::OPEN)
             .and_then(|call| call.with_interface(interface::INTERFACE))
