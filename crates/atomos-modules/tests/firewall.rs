@@ -9,6 +9,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use atomos_config::expectations::Breaker;
 use atomos_config::schema::Config;
 use atomos_engine::plan::{self, Auxiliary};
@@ -2314,4 +2316,87 @@ fn what_the_internet_reaches_is_what_the_ruleset_accepts_and_the_scan_expects_no
         }
     }
     assert!(held >= 3, "{held} networks the internet reaches into");
+}
+
+/// The router of measurement 0222: the internet reaching in, five networks
+/// of its own, one keeping its clients apart, each out to the internet, two
+/// crossing to each other on some ports, SSH from two.
+fn six_networks() -> Config {
+    let mut project =
+        "domain: home.arpa\nnetworks:\n  - name: external\n    internet: exposed\n".to_owned();
+    let mut machine = "vault:\n  unlock: passphrase\nnetworks:\n  - network: external\n".to_owned();
+    let mut routes = String::new();
+    for (index, name) in ["office", "lab", "voice", "cameras", "guests"]
+        .iter()
+        .enumerate()
+    {
+        // Kept apart is the standard (Q-492); the others' clients reach
+        // each other.
+        let isolated = if *name == "guests" {
+            ""
+        } else {
+            "    isolation: none\n"
+        };
+        let _ = write!(
+            project,
+            "  - name: {name}\n    range: 10.{index}.0.0/24\n    vlan: {}\n{isolated}",
+            100 + index
+        );
+        let _ = writeln!(machine, "  - network: {name}\n    role: provider");
+        let _ = writeln!(routes, "    - from: {name}\n      to: external");
+    }
+    routes.push_str(
+        "    - from: office\n      to: lab\n      ports: [tcp/22, tcp/443]\n    - from: office\n      \
+         to: cameras\n      ports: [tcp/554, udp/554]\n",
+    );
+    let _ = writeln!(
+        machine,
+        "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n{routes}users:\n  - \
+         name: admin\n    service: false\nssh:\n  reachable_from: [office, lab]\n  users:\n    - \
+         user: admin\n      keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse \
+         admin"
+    );
+    common::on(&project, &machine)
+}
+
+/// Verifies: REQ-FIREWALL-6. Technique: measurement, each of 30 runs timed
+/// alone after one to warm the caches. Oracle: the budget of one second.
+///
+/// Measurement 0222: what the firewall's step costs validation and a build
+/// on [`six_networks`] -- the ruleset rendered, read and proved (roadmap
+/// M21.24).
+#[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0222 is taken again, alone, in a release build"]
+fn the_proof_s_run_time_on_a_router_of_six_networks() {
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module;
+    let config = six_networks();
+    let firewall = atomos_modules::firewall::Firewall;
+    let steps = |config: &Config| {
+        firewall
+            .steps(config, &Generated::default())
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+    };
+    let rules = steps(&config)[0]
+        .inputs
+        .values()
+        .map(|input| input.lines().count())
+        .sum::<usize>();
+    let mut runs: Vec<std::time::Duration> = (0..30)
+        .map(|_| {
+            let started = std::time::Instant::now();
+            steps(&config);
+            started.elapsed()
+        })
+        .collect();
+    runs.sort();
+    println!(
+        "lines in the step's inputs: {rules}; runs: {runs:?}; least {:?}, median {:?}, most {:?}",
+        runs[0], runs[15], runs[29]
+    );
+    assert!(
+        runs[15] <= std::time::Duration::from_secs(1),
+        "the median run {:?} is over REQ-FIREWALL-6's budget",
+        runs[15]
+    );
 }
