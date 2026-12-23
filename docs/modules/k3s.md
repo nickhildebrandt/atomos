@@ -1,0 +1,265 @@
+# k3s
+
+## Summary
+
+A member of a site's Kubernetes cluster runs k3s as a server: its API
+server, its controllers and a voter of the cluster's embedded etcd, on
+every machine the site's `cluster` block names and on no other (roadmap
+M5.1, [decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md)).
+One server, or three to seven -- an even number said to add no fault
+tolerance, more than seven refused until agents exist (M16.5) -- and any
+machine of the site may be one, a router too (Q-622); k3s and its pods
+run in the workload's layer, below the machine's own services (decision
+0152's rule). The first named founds the cluster and the
+others join it, in whatever order they boot. Its certificate authorities
+are the site's own, kept in the project's vault and laid down before
+k3s's first start.
+
+```text
+  the project's vault                 atomos-k3s-authorities.service     k3s.service
+  entry k3s_<site>: five CAs,  --->   root, no network: lays the   --->  ExecStartPre: atomos-node cluster-join
+  the service key, the token          files down under server/tls,       (restart / join a member that answers /
+  (keyring credential)                the token in /run/atomos-k3s        found) -> config.yaml.d/50-joined.yaml,
+                                                                          the kubelet's reservations -> 40-reserved.yaml
+                                                                          then k3s server, etcd on the pool,
+                                                                          in workload.slice below the base
+```
+
+What the build writes for a member:
+
+- **k3s**, `/usr/bin/k3s`: the upstream binary of v1.37.4+k3s1, held to
+  the SHA-256 written in the code by the download's own pin, which the
+  lock list is held to as well.
+- **Its configuration**, `/etc/rancher/k3s/config.yaml`, with the audit
+  policy, the admission configuration and an empty `registries.yaml` beside
+  it; `/etc/rancher/k3s/config.yaml.d` a link into memory, where the start
+  writes how it joins.
+- **Two units** through [`systemd-unit`](systemd-unit.md):
+  `atomos-k3s-authorities.service` and `k3s.service`.
+- **The keyring's table** for it: the authorities' unit given the site's
+  entry `k3s_<site>`, and nothing else.
+- **A dataset** of the member's pool, `atomos-k3s` at
+  `/var/lib/rancher/k3s`, root's alone, in the early key's domain, with
+  1 GiB reserved ([storage](storage.md)); `/etc/rancher/node`, where k3s
+  keeps its node's password, a link into it.
+
+## Parameters
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `sites.cluster` | block | none: the site runs no cluster | The site's Kubernetes cluster |
+| `sites.cluster.machines` | list of machine names | required | The members, each a server and a voter: one, or three to seven (an even number is built and said to add no fault tolerance over the odd number below it), each `instances: one` at the site -- a router as any other -- each with a pool that holds its state and a vault. The first founds the cluster |
+| `sites.cluster.network` | network name | the one network the members share at fixed addresses | Written only where they share several: the network etcd, the API servers and the pods' tunnels speak on |
+
+The pods' range `10.42.0.0/16`, the services' `10.43.0.0/16` and the
+cluster's resolver `10.43.0.10` are atomos's standard: a network of the
+project that overlaps either is refused.
+
+## Prerequisites
+
+- [`keyring`](keyring.md): gives the authorities' unit the cluster's
+  entry.
+- [`storage`](storage.md) and [`zfs`](zfs.md): the member's pool, which
+  holds etcd's data.
+- [`hardening`](hardening.md): the kernel's settings the kubelet requires
+  and refuses to start without (`protect-kernel-defaults`), and IP
+  forwarding.
+- [`firewall`](firewall.md): the openings between members, and the pods'
+  frames.
+
+## Declared ports
+
+From each other member's address alone, on the cluster's network, each
+rate-limited per source and never answered to the network's scanner:
+
+| Port | What |
+| --- | --- |
+| 6443/tcp | the API server and k3s's supervisor |
+| 2379/tcp | etcd's clients |
+| 2380/tcp | etcd's peers |
+| 10250/tcp | the kubelet |
+| 51820/udp | flannel's WireGuard between the members' pods |
+
+Pods reach their own API server on 6443 from the pod range on `cni0`; a
+frame from a pod's `veth` whose source is outside the member's own subnet
+of the pod range is dropped. flannel gives that subnet at k3s's start; the
+unit, once flannel has written `/run/flannel/subnet.env`, writes it as the
+element of the set `pods_own` (`atomos-node cluster-pods`, into
+`/run/atomos-k3s-pods/own.nft`) and loads it, and every load of the
+ruleset includes it. Each pod's interface held to its pod's one address is
+roadmap M5.157.
+
+## Hardening
+
+- **The authorities' unit** under the baseline but for root (it writes
+  into k3s's data, root's), with no network and the credential alone.
+- **k3s's unit** is the container host, `Exception::ContainerHost`, paired
+  with `Root::ContainerHost`: the capability bounding set, the system call
+  filter, `ProtectKernel*`, `ProtectControlGroups`, `RestrictNamespaces`
+  and `PrivateDevices` lifted, as a container runtime makes namespaces,
+  cgroups, mounts and network devices; `Delegate=yes`, `KillMode=process`,
+  `TimeoutStartSec=infinity` (a start waits for its cluster's quorum).
+  `NoNewPrivileges` lifted too: every container inherits it, and
+  KubeVirt's privileged handler and file-capability launcher need it gone;
+  each container is held to it by the restricted standard instead. No
+  credential. The exception is **granted** by the owner under Q-550
+  (CONTRIBUTING §15.17, 2026-12-21), and the unit says so.
+- **The workload's layer** (decision 0152's rule): `Slice=workload.slice`,
+  said by the unit builder for a unit that names no layer -- the
+  workload's slice its weight (`CPUWeight=100`) and its share of the tasks
+  (`TasksMax=80%`), its memory's bounds laid by `atomos-init` at every
+  start; the module writes none of it itself; the
+  pods below it (`cgroup-root=/workload`, their slice
+  `workload.slice/workload-kubepods.slice`), bounded by the kubelet to
+  what is left once it keeps what is not the workload's -- the machine's
+  memory less the `MemoryMax=` `atomos-init` lays over the workload's
+  slice, by the same code, less what it keeps free -- and a fifth of the
+  tasks (`system-reserved`), k3s's own memory (`kube-reserved`) and a twentieth
+  of the memory free (`eviction-hard`) -- worked out per machine at every
+  start by `atomos-node cluster-join`, which also enables the kubelet's
+  controllers the kernel has -- `hugetlb` among them, which systemd does
+  not manage -- for the workload's slice and the pods' slice below it.
+  The layers' slices and floor are decision 0152's, built beside this
+  module; the names are `atomos_config::layers`'s.
+- **The API server** at TLS 1.3 alone, profiling off, every request audited
+  at metadata to the journal, every pod held to the restricted Pod
+  Security Standard, and no namespace may be labelled with less -- none
+  excepted, by name least of all (KubeVirt's and CDI's exception returns
+  with their operators in M11, bound to their installer's identity): a `ValidatingAdmissionPolicy`
+  bound to refuse, shipped at `/etc/rancher/k3s/pod-security-labels.yaml`
+  and laid among k3s's manifests by `atomos-node cluster-join` at every
+  start (decision 0148); the kubelet at TLS 1.3; secrets encrypted in etcd
+  with `secretbox`; the admin kubeconfig 0600; no registry asked; etcd at
+  TLS 1.3 for its clients and its peers.
+
+## Cut to atomos
+
+**Checked:** 2026-12-20
+
+Read: k3s's server configuration reference
+(<https://docs.k3s.io/cli/server>), its custom CA certificates
+(<https://docs.k3s.io/cli/certificate>), its token formats
+(<https://docs.k3s.io/cli/token>), its hardening guide
+(<https://docs.k3s.io/security/hardening-guide>) and its requirements
+(<https://docs.k3s.io/installation/requirements>); Kubernetes's Pod
+Security admission
+(<https://kubernetes.io/docs/concepts/security/pod-security-admission/>)
+and auditing (<https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/>).
+Debian ships no k3s and no server-side Kubernetes.
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | The five authorities the site's, from the vault, laid down before the first start and never written over | The cluster's trust is the project's, rotated by atomos, and identical on every member |
+| Security | Roots of their own, apart from the project's internal CA | Its name constraints exclude the API server's names, and a shared client CA would let every device log in (M18.13) |
+| Security | The secure token, its hash the servers' authority's | A joining member checks whom it joins before it sends the password |
+| Security | API server, kubelet and etcd at TLS 1.3; audit, restricted pods, no profiling | The hardening guide's controls that apply to a server with no workload images yet, and TLS 1.3 on every connection |
+| Security | k3s and its pods in the workload's layer, below the base | A pod's leak or fork bomb never starves the machine's own services (decision 0152, Q-623) |
+| Security | No registry, no bundled component | Their images are pulled by tag; decision 0047 asks for digests, signed, in the SBOM |
+| Stability | etcd on every member, even one; one, or three to seven | The owner's decisions; a quorum that survives one loss from three on, two from five; seven the most etcd recommends until agents |
+| Stability | A member joins whichever member answers, the founder founds only where none does | Members boot in any order; one that lost its data is removed from the cluster first, then joins |
+| Stability | Restarted from 5 s to a minute, never given up | A member waiting for a quorum comes up as soon as there is one |
+| Speed | Nothing pulled at the first start | A member is up within the time k3s takes to start, with no network beyond the site |
+
+The memory a server takes, measured:
+[measurement 0136](../measurements/0136-a-k3s-server-s-memory.md).
+
+## Tests
+
+Claims of every member (`atomos_config::expectations::k3s`):
+
+| Claim | Level | What it proves |
+| --- | --- | --- |
+| `k3s:release` | 2 | The binary in the image is the release pinned |
+| `k3s:running` | 3 | k3s's unit is active |
+| `k3s:ready` | 3 | Its API server answers `/readyz` |
+| `k3s:node` | 4 | Its own node is `Ready` |
+| `k3s:voters` | 4 | Every member is a node with the etcd role |
+| `k3s:tls/api`, `k3s:tls/kubelet` | 3 | The API server and the kubelet speak TLS 1.3 by `X25519MLKEM768`, verified by the cluster's servers' authority, and refuse TLS 1.2 |
+| `k3s:tls/etcd`, `k3s:tls/etcd_peers` | 3 | etcd's clients' and peers' ports speak TLS 1.3 by `X25519MLKEM768`, verified by etcd's own authorities, and refuse TLS 1.2 to a client that shows its certificate |
+| `k3s:pod_security_labels` | 3 | A namespace labelled `privileged` refused by the policy, one named `kubevirt` labelled so refused too, an unlabelled one admitted, a privileged pod refused in `default` as `restricted:latest`; asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
+| `k3s:pod_sources` | 3 | The firewall's set `pods_own`, which a frame from a pod's interface is held to, holds this member's subnet alone, as the cluster gave it to its node (`.spec.podCIDR`). Broken by emptying the set, mended by loading the unit's file again |
+| `k3s:below_the_base` | 3 | k3s and its pods in the workload's slice, the pods bounded, and the base serving while k3s is frozen and after it is killed (the journal's and the network's daemons, atomos's own table of the ruleset); k3s ready again, its kubelet listening |
+| `k3s:started` | 3 | How k3s started at this boot, read back from the journal: the authorities laid down, and how it joined |
+| `k3s:memory` | 3 | k3s's unit -- every process of it, containerd and etcd among them -- took no more memory at its peak than the image's requirements say it needs at the least, the peak said ([measurement 0136](../measurements/0136-a-k3s-server-s-memory.md)) |
+| `hardening:<key>` | 3 | Each kernel setting the kubelet requires |
+
+The breaker stops k3s and starts it again. The acceptance test boots three
+members and tests the second, which joins the founder: it holds every
+claim, stops the founder where it is for a minute while every claim is
+asked again, breaks and mends each claim, and reboots the member, which
+starts again from etcd's data
+(`a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone`).
+The vault's reader of the entry is fuzzed (`read_cluster_authorities`) and
+its certificates held to OpenSSL as an oracle.
+
+## Pitfalls
+
+- **Two servers are refused**, as are more than seven: two lose the
+  quorum when either fails. Four or six are built, and the build says that
+  the last adds no fault tolerance.
+
+```yaml refused sites.cluster.machines
+# atomos.project.yaml
+name: pair
+proprietary: true
+sites:
+  - name: lab
+    timezone: UTC
+    cluster:
+      machines: [node1, node2]
+networks:
+  - name: lab
+    range: 10.9.1.0/24
+    internet: none
+machines:
+  - name: node1
+    instances: one
+  - name: node2
+    instances: one
+```
+
+- **No pod runs yet**: no image is pulled until the cluster's images are
+  built (M5.9), so CoreDNS, Traefik and the rest are off.
+- **A member that lost its data** -- its disk replaced -- is refused under
+  its old name, as the cluster holds its node's password and its etcd
+  member: remove it first (`k3s kubectl delete node <name>`), then start
+  it; `atomos machine replace` will do it (M19.38).
+- **A founder that lost its data while every other member is down** founds
+  a second cluster: replace a server with the others up.
+
+## Example
+
+```yaml
+# atomos.project.yaml
+name: lab
+proprietary: true
+sites:
+  - name: lab
+    timezone: UTC
+    cluster:
+      machines: [node1, node2, node3]
+networks:
+  - name: lab
+    range: 10.9.1.0/24
+    internet: none
+machines:
+  - name: node1
+    instances: one
+  - name: node2
+    instances: one
+  - name: node3
+    instances: one
+```
+
+Each member then has a pool and a vault that opens at boot, as
+`crates/atomos-cli/data/machines/cluster/` shows; the build makes the
+site's entry `k3s_lab` in the project's vault, and writes the servers'
+authority beside it as `k3s-lab-ca.crt`.
+
+## See also
+
+- [keyring](keyring.md) -- what gives the authorities' unit its entry
+- [firewall](firewall.md) -- the openings between members, the pods' frames
+- [hardening](hardening.md) -- the kernel's settings the kubelet needs
+- [systemd-unit](systemd-unit.md) -- the baseline, and the container host's exception
+- [decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md) -- the design

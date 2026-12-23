@@ -259,8 +259,10 @@ vault entry, a test, a variable — is one grammar:
   vault entries carry an underscore (`ca_root`, `wireguard_<network>`,
   `backup_host_<machine>`), which no name has; its datasets begin with
   `atomos-`, which no dataset's name may; a network's WireGuard interface
-  ends in `-wg`, which no network's name may. So nothing the operator names
-  is ever one of atomos's own.
+  ends in `-wg`, which no network's name may; a cluster member's pods'
+  interfaces begin with `veth`, as flannel names them, which no network's,
+  bond's or link's name may (decision 0309, amended 2026-12-24). So nothing
+  the operator names is ever one of atomos's own.
 - **S-NAME-3. A name is unique among the things of its kind** — machines,
   networks and sites in a project; pools, users and tests on a machine --
   and a machine and a network of a project never share one.
@@ -1248,7 +1250,7 @@ Each row names the rules it holds by their identifiers.
 | S-WORD-8 | The schema's types: each enumeration's words are its `rename_all`, a term of its owner's its own spelling |
 | S-BLOCK-1, S-BLOCK-3 | Review |
 | S-NAME-1 | One reader for every name |
-| S-NAME-2 | The reader of each name the operator writes, which takes no underscore, no `atomos-` dataset and no `-wg` network |
+| S-NAME-2 | The reader of each name the operator writes, which takes no underscore, no `atomos-` dataset, no `-wg` network and no network, bond or link beginning `veth` |
 | S-NAME-3 | The check, as the project assembles its machines |
 | S-NAME-4 | The check, at the network's `role` |
 | S-NAME-5 | The check, at the subdomain or the network's name, on the machine and across the project (`subdomains_hide_no_name`), naming the name's line |

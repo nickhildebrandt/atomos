@@ -1,0 +1,22 @@
+== /etc/default/keyboard  file, 0644, 0:0
+# Written by atomos: keyboard.
+# Changes here are replaced on the next build; change the configuration instead.
+XKBMODEL="pc105"
+XKBLAYOUT="us"
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"
+KEYMAP=us
+== /etc/systemd/system/console-setup.service.d/20-atomos-cached.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of console-setup.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The console's font and layout from what the build compiled (keyboard, M15.31):
+# console-setup.sh compiles the keymap again with ckbcomp at every boot, since
+# every time stamp in the image is 0 and its cache never looks newer than its
+# configuration. The keymap is keyboard-setup.service's, from the same cache.
+[Service]
+ExecStart=
+ExecStart=/etc/console-setup/cached_setup_font.sh
+== /etc/systemd/system/multi-user.target.wants/console-setup.service  link to /usr/lib/systemd/system/console-setup.service, 0777, 0:0
+== /etc/systemd/system/sysinit.target.wants/keyboard-setup.service  link to /usr/lib/systemd/system/keyboard-setup.service, 0777, 0:0
+== /etc/vconsole.conf  link to default/keyboard, 0777, 0:0

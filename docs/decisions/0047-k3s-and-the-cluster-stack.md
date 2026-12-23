@@ -3,7 +3,9 @@
 **Date:** 2026-12-05 · **Status:** superseded in part; accepted;
 Kea and Unbound built (M5.4), the rest not · **Paragraphs:** §3, §12 ·
 [round 16](../planning/round-16.md#clusters-and-high-availability) ·
-**Amended by:** [0122](0122-the-journal-shipped-by-atomos-node.md) ·
+**Amended by:** [0122](0122-the-journal-shipped-by-atomos-node.md);
+[0148](0148-k3s-the-cluster-of-a-site.md) (2026-12-20: Traefik not run
+until the cluster's images are built) ·
 **Superseded in part by:** the owner, 2026-12-18 to 20 (Rook/Ceph dropped),
 Q-366 (the OpenTelemetry Collector, by `atomos-node`), roadmap M21.11
 (keepalived, by the Network Manager's VRRP) and Q-632 (chrony, by adopted

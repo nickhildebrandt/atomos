@@ -1,0 +1,34 @@
+# The reference project's server of Berlin's cluster (decision 0148): a
+# virtual machine on two of the gateway's networks at addresses of its own,
+# k3s's data and etcd's on its pool, the cluster's authorities given from
+# its vault. Each field's meaning and default are said where it is first
+# written, in reference.atomos.yaml and branch.atomos.yaml.
+
+target: vm
+
+networks:
+  - network: lan
+    address: 192.168.10.20
+    way_out: true
+    gateway: 192.168.10.254
+  - network: guests
+    address: 192.168.20.20
+
+pools:
+  - name: data
+    capacity: 16GiB
+    disks: 1
+    mirrored: false
+    encrypted: true
+
+vault:
+  unlock: hypervisor
+
+updates:
+  reachable_from: [lan]
+
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+sleep: never  # a server of the cluster works through the night
+file_cache: 25%  # of the memory left once what the machine runs has its share

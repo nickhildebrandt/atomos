@@ -273,7 +273,7 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ("file-mode", [path, _]) => ByItsKind::Flipped(PathBuf::from(path)),
         ("file-owner" | "file-group", [path, _]) => ByItsKind::Reowned(PathBuf::from(path)),
         ("file-acl", [path, _]) => ByItsKind::Unlisted(PathBuf::from(path)),
-        ("no-private-keys", [root]) => ByItsKind::Planted(
+        ("no-private-keys", [root, ..]) => ByItsKind::Planted(
             PathBuf::from(root),
             "atomos-broken.key",
             b"-----BEGIN PRIVATE KEY-----\nbroken by a test\n-----END PRIVATE KEY-----\n",
@@ -421,9 +421,17 @@ fn quoted(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
 }
 
-/// Where a breaker keeps atomos's ruleset while it lets something in ahead
-/// of it.
-const SAVED_RULESET: &str = "/run/atomos-broken.nft";
+/// atomos's own table of the ruleset saved while a breaker lets something
+/// in ahead of it -- never the whole ruleset, which holds the tables other
+/// programs load, a cluster member's k3s's of iptables-nft among them, that
+/// nft lists in words it cannot load again (the QEMU test of a cluster,
+/// 2026-12-21). As the configuration's breakers save it.
+const SAVE_RULESET: &str = "nft list table inet atomos > /run/atomos-broken.nft";
+
+/// atomos's own table put back as [`SAVE_RULESET`] kept it, in one
+/// transaction, and no other table touched.
+const PUT_BACK_RULESET: &str = "{ echo 'add table inet atomos'; echo 'delete table inet atomos'; \
+                                cat /run/atomos-broken.nft; } | nft -f -";
 
 /// Where a breaker keeps whether the machine forwarded before it was told to.
 const SAVED_FORWARDING: &str = "/run/atomos-broken-forwarding";
@@ -488,10 +496,10 @@ fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
     if asked == "icmp" {
         return Ok(ByItsKind::Scripted {
             breaks: format!(
-                "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos input \
+                "{SAVE_RULESET} && nft insert rule inet atomos input \
                  iifname {device} {matched} accept"
             ),
-            mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
+            mends: PUT_BACK_RULESET.to_owned(),
         });
     }
     let protocol = asked
@@ -499,7 +507,7 @@ fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
         .map_or("tcp", |(protocol, _)| protocol);
     Ok(ByItsKind::Scripted {
         breaks: format!(
-            "nft list ruleset > {SAVED_RULESET} && nft add table {OWN_TABLE} && nft add \
+            "{SAVE_RULESET} && nft add table {OWN_TABLE} && nft add \
              chain {OWN_TABLE} prerouting '{{ type nat hook prerouting priority -100; }}' \
              && nft add rule {OWN_TABLE} prerouting iifname {device} {matched} redirect \
              to :{ANSWERING} && nft insert rule inet atomos input iifname {device} \
@@ -508,8 +516,8 @@ fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
              {protocol}/{ANSWERING}"
         ),
         mends: format!(
-            "(systemctl stop atomos-broken-listen.service 2>/dev/null || true) && nft \
-             flush ruleset && nft -f {SAVED_RULESET}"
+            "(systemctl stop atomos-broken-listen.service 2>/dev/null || true) && nft add \
+             table {OWN_TABLE} && nft delete table {OWN_TABLE} && {PUT_BACK_RULESET}"
         ),
     })
 }
@@ -618,12 +626,12 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ),
         ("not-echoed", [from, to]) => ByItsKind::Scripted {
             breaks: format!(
-                "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos forward \
+                "{SAVE_RULESET} && nft insert rule inet atomos forward \
                  iifname {} oifname {} icmp type echo-request accept",
                 device(from)?,
                 device(to)?
             ),
-            mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
+            mends: PUT_BACK_RULESET.to_owned(),
         },
         // Let through -- and forwarded at all, on a machine that forwards
         // nothing, where a rule alone lets nothing cross: a machine on two
@@ -631,13 +639,13 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ("no-route", [from, to, ..]) => ByItsKind::Scripted {
             breaks: format!(
                 "sysctl -n net.ipv4.ip_forward > {SAVED_FORWARDING} && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && nft list ruleset > {SAVED_RULESET} && nft insert rule \
+                 net.ipv4.ip_forward=1 && {SAVE_RULESET} && nft insert rule \
                  inet atomos forward iifname {} oifname {} accept",
                 device(from)?,
                 device(to)?
             ),
             mends: format!(
-                "nft flush ruleset && nft -f {SAVED_RULESET} && sysctl -q -w \
+                "{PUT_BACK_RULESET} && sysctl -q -w \
                  net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
             ),
         },
@@ -1468,7 +1476,11 @@ mod tests {
             "{breaks}"
         );
         assert!(
-            mends.ends_with("nft flush ruleset && nft -f /run/atomos-broken.nft"),
+            mends.ends_with(
+                "nft add table inet atomos_broken && nft delete table inet atomos_broken && { \
+                 echo 'add table inet atomos'; echo 'delete table inet atomos'; cat \
+                 /run/atomos-broken.nft; } | nft -f -"
+            ),
             "{mends}"
         );
         let (breaks, mends) = planned("no-route", &["guests", "private"]);

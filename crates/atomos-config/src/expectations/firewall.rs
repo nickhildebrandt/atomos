@@ -193,7 +193,7 @@ fn declared_traffic(config: &Config) -> super::traffic::Declared {
                     protocol: opening.protocol(),
                     number: opening.port(),
                 },
-                Speaks::of(opening.of()),
+                Speaks::of(opening.of(), opening.protocol()),
             )
         })
         .collect();
@@ -336,11 +336,11 @@ fn reputation(config: &Config) -> Vec<Expectation> {
             // fetched one would load.
             breaker: Breaker::Commands {
                 breaks: format!(
-                    "nft list ruleset > {SAVED} && nft add set inet atomos blocked.broken '{{ type \
+                    "{SAVE} && nft add set inet atomos blocked.broken '{{ type \
                      ipv4_addr; flags interval; }}' && nft add rule inet atomos forward ip daddr \
                      @blocked.broken drop"
                 ),
-                mends: format!("nft flush ruleset && nft -f {SAVED}"),
+                mends: PUT_BACK.to_owned(),
             },
             id: "firewall:blocked/off".to_owned(),
             level: Level::Two,
@@ -705,18 +705,18 @@ fn answered_afar(config: &Config) -> Vec<Expectation> {
 /// drops what came by `way`. The first way out's as much as any: with the
 /// mark taken off instead, the check would ask the tables asked of what
 /// bears no mark, whose default route is the first's, and bite every way
-/// but the first. Mended by the ruleset put back.
+/// but the first. Mended by atomos's table put back.
 fn marked_as_another(way: &str, table: u32) -> Breaker {
     Breaker::Commands {
         breaks: format!(
-            "nft list ruleset > {SAVED} && marking=$(nft -a list chain inet atomos early | grep \
+            "{SAVE} && marking=$(nft -a list chain inet atomos early | grep \
              -F -- {} | sed -n 's/.* # handle \\([0-9]*\\)$/\\1/p') && [ -n \"$marking\" ] && \
              nft add rule inet atomos early position \"$marking\" iifname {} meta mark set \
              {table}",
             quoted(MARKING),
             quoted(&format!("\"{way}\"")),
         ),
-        mends: format!("nft flush ruleset && nft -f {SAVED}"),
+        mends: PUT_BACK.to_owned(),
     }
 }
 
@@ -724,14 +724,14 @@ fn marked_as_another(way: &str, table: u32) -> Breaker {
 /// its own table holds, as the firewall module writes it.
 const MARKING: &str = "meta mark set iifname";
 
-/// The ruleset saved and the rules of `chain` that hold `needle` taken out,
-/// by their handles -- mended by the ruleset put back.
+/// atomos's table saved and the rules of `chain` that hold `needle` taken
+/// out, by their handles -- mended by the table put back.
 fn without_rules(chain: &str, needle: &str) -> Breaker {
     without_rules_of(&[(chain, needle)])
 }
 
-/// The ruleset saved and, of each chain, the rules that hold its needle
-/// taken out, by their handles -- mended by the ruleset put back.
+/// atomos's table saved and, of each chain, the rules that hold its needle
+/// taken out, by their handles -- mended by the table put back.
 fn without_rules_of(chains: &[(&str, &str)]) -> Breaker {
     let taken: Vec<String> = chains
         .iter()
@@ -745,8 +745,8 @@ fn without_rules_of(chains: &[(&str, &str)]) -> Breaker {
         })
         .collect();
     Breaker::Commands {
-        breaks: format!("nft list ruleset > {SAVED} && {}", taken.join(" && ")),
-        mends: format!("nft flush ruleset && nft -f {SAVED}"),
+        breaks: format!("{SAVE} && {}", taken.join(" && ")),
+        mends: PUT_BACK.to_owned(),
     }
 }
 
@@ -873,9 +873,9 @@ fn thresholds(wanted: &str, proxied: &[crate::filtering::Proxied], origin: Origi
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
-                "nft list ruleset > {SAVED} && {{ echo 'flush ruleset'; sed 's|^\\(\t*rate over \\)[0-9]*/second$|\\11/second|' {SAVED}; }} | nft -f -"
+                "{SAVE} && {{ echo 'delete table inet atomos'; sed 's|^\\(\t*rate over \\)[0-9]*/second$|\\11/second|' {SAVED}; }} | nft -f -"
             ),
-            mends: format!("nft flush ruleset && nft -f {SAVED}"),
+            mends: PUT_BACK.to_owned(),
         },
         id: "firewall:handshake_thresholds".to_owned(),
         level: Level::Three,
@@ -1136,16 +1136,13 @@ fn pooled(target: &str, (octets, prefix): ([u8; 4], u8), kea: &[String]) -> Brea
     };
     Breaker::Commands {
         breaks: format!(
-            "nft list ruleset > {SAVED} && nft insert rule inet atomos input iifname '\"{target}\"' \
+            "{SAVE} && nft insert rule inet atomos input iifname '\"{target}\"' \
              udp dport {DHCP} accept{stopped} && systemd-run --quiet --unit={BROKEN_DHCP} \
              {testd} serve-dhcp {target} {own} {offered} {prefix} \
              /run/atomos-broken-dhcp.lease",
             testd = super::reading::TESTD,
         ),
-        mends: format!(
-            "{{ systemctl stop {BROKEN_DHCP} || :; }}{started} && nft flush ruleset && nft -f \
-             {SAVED}"
-        ),
+        mends: format!("{{ systemctl stop {BROKEN_DHCP} || :; }}{started} && {PUT_BACK}"),
     }
 }
 
@@ -1432,11 +1429,11 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
             out.push(Expectation {
                 breaker: Breaker::Commands {
                     breaks: format!(
-                        "nft list ruleset > {SAVED} && nft add set inet atomos broken \
+                        "{SAVE} && nft add set inet atomos broken \
                          '{{ type ipv4_addr; flags dynamic,timeout; timeout 10m; }}' && nft add \
                          rule inet atomos input {unnarrowed}broken '{{ ip saddr }}' accept"
                     ),
-                    mends: format!("nft flush ruleset && nft -f {SAVED}"),
+                    mends: PUT_BACK.to_owned(),
                 },
                 id: format!("firewall:not_beyond/{name}/{protocol}/{port}"),
                 level: Level::Two,
@@ -1480,10 +1477,8 @@ fn clients(config: &Config) -> Vec<Expectation> {
             breaker: match isolation {
                 Isolation::None => flushed(),
                 Isolation::Clients => Breaker::Commands {
-                    breaks: format!(
-                        "nft list ruleset > {SAVED} && nft insert rule inet atomos forward {needle}"
-                    ),
-                    mends: format!("nft flush ruleset && nft -f {SAVED}"),
+                    breaks: format!("{SAVE} && nft insert rule inet atomos forward {needle}"),
+                    mends: PUT_BACK.to_owned(),
                 },
             },
             id: format!("networks:isolation/{name}"),
@@ -1577,11 +1572,11 @@ fn reached_apart(config: &Config) -> Vec<Expectation> {
             Some(Expectation {
                 breaker: Breaker::Commands {
                     breaks: format!(
-                        "nft list ruleset > {SAVED} && nft insert rule inet atomos input iifname \
-                         {} tcp dport {port} drop",
+                        "{SAVE} && nft insert rule inet atomos input iifname {} tcp dport {port} \
+                         drop",
                         quoted(&format!("\"{from}\""))
                     ),
-                    mends: format!("nft flush ruleset && nft -f {SAVED}"),
+                    mends: PUT_BACK.to_owned(),
                 },
                 id: format!("networks:reached_apart/{from}/tcp/{port}"),
                 level: Level::Four,
@@ -1599,15 +1594,29 @@ fn reached_apart(config: &Config) -> Vec<Expectation> {
 /// (`atomos-modules`), which a breaker sets aside.
 const ORDERED: &str = "/etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf";
 
-/// Where a breaker keeps the loaded ruleset while it is broken.
+/// Where a breaker keeps atomos's own table of the ruleset while it is
+/// broken.
 const SAVED: &str = "/run/atomos-broken.nft";
 
-/// A breaker that empties the loaded ruleset, and loads it again as it was
+/// atomos's own table saved where a breaker keeps it -- never the whole
+/// ruleset: it holds the tables other programs load, a cluster member's
+/// k3s's of iptables-nft among them, which nft lists in words it cannot
+/// load again, so that a ruleset put back whole fails on a member and
+/// leaves it with none (the QEMU test of a cluster, 2026-12-21).
+const SAVE: &str = "nft list table inet atomos > /run/atomos-broken.nft";
+
+/// atomos's own table put back as [`SAVE`] kept it, in one transaction --
+/// whatever a breaker made of it taken away first -- and no other table
+/// touched.
+const PUT_BACK: &str = "{ echo 'add table inet atomos'; echo 'delete table inet atomos'; cat \
+                        /run/atomos-broken.nft; } | nft -f -";
+
+/// A breaker that takes atomos's table away, and loads it again as it was
 /// (Q-230).
 fn flushed() -> Breaker {
     Breaker::Commands {
-        breaks: format!("nft list ruleset > {SAVED} && nft flush ruleset"),
-        mends: format!("nft flush ruleset && nft -f {SAVED}"),
+        breaks: format!("{SAVE} && nft delete table inet atomos"),
+        mends: PUT_BACK.to_owned(),
     }
 }
 

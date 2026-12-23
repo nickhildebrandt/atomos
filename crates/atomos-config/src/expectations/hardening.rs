@@ -256,6 +256,15 @@ pub const DYNDNS_EXPOSURE: u32 = 20;
 /// the other ceilings do.
 pub const TELEMETRY_EXPOSURE: u32 = 20;
 
+/// The ceiling for `atomos-k3s-authorities`, which lays the cluster's
+/// authorities down for k3s on a member of a site's cluster (decision
+/// 0148), in tenths: a oneshot of atomos's own, written through the unit
+/// module and so under its baseline, scoring 1.1 -- root, as the
+/// authorities are root's alone, with no network and no capability (the
+/// effect's rehearsal on QEMU, systemd 257, 2026-12-24). 1.4 leaves the
+/// room a systemd update moving a weight needs, as the other ceilings do.
+pub const K3S_AUTHORITIES_EXPOSURE: u32 = 14;
+
 /// The ceiling for `atomos-feeds`, the fetcher of the DNS threat feeds
 /// (decision 0089), in tenths: a unit of atomos's own, written through the
 /// unit module and so under its baseline, scoring 1.6 -- its own account,
@@ -955,10 +964,63 @@ pub enum UnitHolding {
     /// Run as its package ships it, for the reason [`AS_SHIPPED`] gives
     /// (Q-091).
     AsShipped(&'static str),
+    /// Excepted from the baseline whole by a grant of CONTRIBUTING §15
+    /// ([`Excepted`]).
+    Excepted(Excepted),
     /// A debt row of [`UNHELD`].
     Unheld(&'static Debt),
     /// By nothing: the claim fails.
     Nothing,
+}
+
+/// A unit whose confinement a grant of CONTRIBUTING §15 lifts whole, so
+/// that no exposure ceiling would hold anything of it: every directive
+/// `systemd-analyze security` counts is one the grant lifts. One case for
+/// each grant, and the unit it names its own -- never a row a table may
+/// add -- held on the running machine to being the unit as atomos wrote
+/// it (`hardening:exposure/every_unit_held`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Excepted {
+    /// k3s's unit on a member of a site's cluster, the container host
+    /// (CONTRIBUTING §15.17, granted by the owner under Q-550 on
+    /// 2026-12-21; decision 0148): root on the network, its confinement
+    /// the containers' own, each held to Kubernetes's restricted pod
+    /// security standard. The `k3s` module writes it by the one case of
+    /// the unit builder's that lifts the baseline whole
+    /// (`Exception::ContainerHost`).
+    ContainerHost,
+}
+
+impl Excepted {
+    /// Every grant there is.
+    pub const ALL: [Self; 1] = [Self::ContainerHost];
+
+    /// The unit the grant names.
+    #[must_use]
+    pub const fn unit(self) -> &'static str {
+        match self {
+            Self::ContainerHost => crate::project::K3S_UNIT,
+        }
+    }
+
+    /// The grant, as the claim names it.
+    #[must_use]
+    pub const fn grant(self) -> &'static str {
+        match self {
+            Self::ContainerHost => "CONTRIBUTING §15.17, Q-550",
+        }
+    }
+
+    /// The grants a machine of `config` runs a unit under: the container
+    /// host on a member of a site's cluster, none elsewhere.
+    #[must_use]
+    pub fn on(config: &Config) -> Vec<Self> {
+        if config.cluster.is_some() {
+            vec![Self::ContainerHost]
+        } else {
+            Vec::new()
+        }
+    }
 }
 
 /// Every unit a machine of `config` holds under an exposure ceiling, with
@@ -976,13 +1038,20 @@ pub fn ceilings(config: &Config) -> Vec<(String, u32)> {
     out
 }
 
-/// How `unit` is held on a machine of `config`: by its ceiling, as its
-/// package ships it, by a debt row -- each in that order, as the running
-/// machine asks (`hardening:exposure/every_unit_held`) -- or by nothing.
+/// How `unit` is held on a machine of `config`: by its ceiling, by a
+/// grant that lifts its baseline whole, as its package ships it, by a debt
+/// row -- each in that order, as the running machine asks
+/// (`hardening:exposure/every_unit_held`) -- or by nothing.
 #[must_use]
 pub fn holding(config: &Config, unit: &str) -> UnitHolding {
     if let Some((_, ceiling)) = ceilings(config).into_iter().find(|(held, _)| held == unit) {
         return UnitHolding::Ceiling(ceiling);
+    }
+    if let Some(case) = Excepted::on(config)
+        .into_iter()
+        .find(|case| case.unit() == unit)
+    {
+        return UnitHolding::Excepted(case);
     }
     if let Some((_, why)) = AS_SHIPPED
         .iter()
@@ -1034,7 +1103,11 @@ pub fn pattern_matches(pattern: &str, unit: &str) -> bool {
 /// is a unit of the test's own, which a test image adds in the test's slice
 /// (`atomos_test_world::TEST_SLICE`) and a shipped image never carries: the
 /// daemon that asks the claims and runs their breakers, as root, and the
-/// access points it stands for.
+/// access points it stands for. A unit a grant of CONTRIBUTING §15 lifts
+/// the baseline of whole ([`Excepted`]) is not scored, which would measure
+/// the grant: it is held to running from the file atomos wrote under
+/// `/etc/systemd/system`, no link, with no drop-in beside it -- the unit the
+/// grant was given for, and nothing laid over it.
 ///
 /// What the score counts: `systemd-analyze security`'s exposure, from 0.0
 /// to 10.0, the weighted sum of about eighty settings of the unit that
@@ -1072,8 +1145,14 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
         arms.push_str(") debt=\"$debt $unit=$score\"; continue ;;\n");
         arms
     });
+    let excepted = Excepted::on(config)
+        .into_iter()
+        .map(Excepted::unit)
+        .collect::<Vec<_>>()
+        .join(" ");
     let script = format!(
         "held=' {held} '\n\
+         excepted=' {excepted} '\n\
          listed=$(systemctl list-units --type=service --state=running --no-legend --plain) \
          || exit 2\n\
          units=$( {{ printf '%s\\n' \"$listed\" | cut -d' ' -f1; for file in \"$0\"/*.service; do \
@@ -1081,8 +1160,16 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
          case \"${{file##*/}}\" in *@.service) continue ;; esac; echo \"${{file##*/}}\"; \
          done; }} | sort -u)\n\
          asked=''\n\
+         altered=''\n\
          for unit in $units; do\n\
          \x20 case \"$held\" in *\" $unit \"*) continue ;; esac\n\
+         \x20 case \"$excepted\" in *\" $unit \"*)\n\
+         \x20   fragment=$(systemctl show --property=FragmentPath --value \"$unit\") || exit 2\n\
+         \x20   dropins=$(systemctl show --property=DropInPaths --value \"$unit\") || exit 2\n\
+         \x20   [ \"$fragment\" = \"$0/$unit\" ] && [ ! -L \"$fragment\" ] && [ -z \"$dropins\" ] \
+         || altered=\"$altered $unit(${{fragment:-no file}}${{dropins:+, drop-ins $dropins}})\"\n\
+         \x20   continue ;;\n\
+         \x20 esac\n\
          \x20 case \"$unit\" in {shipped}) continue ;; esac\n\
          \x20 slice=$(systemctl show --property=Slice --value \"$unit\") || exit 2\n\
          \x20 [ \"$slice\" = {test_slice} ] && continue\n\
@@ -1103,8 +1190,10 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
          \x20 unheld=\"$unheld $unit=$score\"\n\
          done\n\
          test -z \"$unheld\" || echo \"held by no exposure ceiling and named nowhere:$unheld\"\n\
+         test -z \"$altered\" || echo \"excepted from the baseline by a grant of CONTRIBUTING \
+         §15, but not run from the file atomos wrote alone:$altered\"\n\
          test -z \"$debt\" || echo \"held by no ceiling yet, each a debt row of UNHELD:$debt\"\n\
-         test -z \"$unheld\"\n",
+         test -z \"$unheld\" && test -z \"$altered\"\n",
         test_slice = atomos_test_world::TEST_SLICE,
     );
     out.push(Expectation {
@@ -1185,6 +1274,8 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(SCAND_UNIT),
     unprofiled(DRAWING_UNIT),
     unprofiled("atomos-time-serve.service"),
+    unprofiled(crate::project::K3S_UNIT),
+    unprofiled(crate::project::AUTHORITIES_UNIT),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
     unprofiled("NetworkManager-dispatcher.service"),
@@ -1599,9 +1690,12 @@ const ONCE: [&str; 4] = [
 /// Whether `unit` runs once and ends: one of [`ONCE`], or a unit of the
 /// XDP ingress program's that loads or attaches it and is done (decision
 /// 0086), which `ingress:privilege_unheld` holds to having no process left;
-/// or the journal's retention, which its timer starts every hour.
+/// or the journal's retention, which its timer starts every hour; or the
+/// unit that lays a cluster's authorities down before k3s starts, which
+/// k3s is part of: stopped, it would stop k3s with it.
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
+        || unit == crate::project::AUTHORITIES_UNIT
         || unit == retention_unit()
         || unit == atomos_ingress::program::UNIT
         || unit.starts_with("atomos-ingress@")
@@ -1624,6 +1718,35 @@ fn timekeeping(config: &Config) -> Vec<(String, u32)> {
     }
     if crate::schema::time::serves(config) {
         units.push((SERVER_UNIT.to_owned(), TIME_SERVER_EXPOSURE));
+    }
+    units
+}
+
+/// The units of the XDP program and the ceiling each is held under, where
+/// there is an interface to attach it to (decision 0086): the one that
+/// loads it, each network's that attaches it, and the one that tells it
+/// the clients that hold a lease, where DHCP is limited.
+fn ingress(config: &Config) -> Vec<(String, u32)> {
+    let attachments = crate::ingress::attachments(config);
+    let mut units = Vec::new();
+    if !attachments.is_empty() {
+        units.push((atomos_ingress::program::UNIT.to_owned(), INGRESS_EXPOSURE));
+        units.extend(attachments.iter().map(|attachment| {
+            (
+                atomos_ingress::program::instance(&attachment.interface),
+                INGRESS_ATTACH_EXPOSURE,
+            )
+        }));
+    }
+    if attachments.iter().any(|attachment| {
+        attachment
+            .protections
+            .contains(&atomos_ingress::xdp::Protection::Dhcp)
+    }) {
+        units.push((
+            atomos_ingress::program::CLIENTS.to_owned(),
+            INGRESS_CLIENTS_EXPOSURE,
+        ));
     }
     units
 }
@@ -1651,30 +1774,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             daemons.push((ONCE[2].to_owned(), THREATS_SETS_EXPOSURE));
         }
     }
-    // And the units of the XDP program, where there is an interface to
-    // attach it to (decision 0086): the one that loads it, each network's
-    // that attaches it, and the one that tells it the clients that hold a
-    // lease, where DHCP is limited.
-    let attachments = crate::ingress::attachments(config);
-    if !attachments.is_empty() {
-        daemons.push((atomos_ingress::program::UNIT.to_owned(), INGRESS_EXPOSURE));
-        daemons.extend(attachments.iter().map(|attachment| {
-            (
-                atomos_ingress::program::instance(&attachment.interface),
-                INGRESS_ATTACH_EXPOSURE,
-            )
-        }));
-    }
-    if attachments.iter().any(|attachment| {
-        attachment
-            .protections
-            .contains(&atomos_ingress::xdp::Protection::Dhcp)
-    }) {
-        daemons.push((
-            atomos_ingress::program::CLIENTS.to_owned(),
-            INGRESS_CLIENTS_EXPOSURE,
-        ));
-    }
+    daemons.extend(ingress(config));
     // And the reflector's two instances, where anything is reflected (roadmap M5.68).
     if !crate::reflection::pairs(config).is_empty() {
         daemons.push((
@@ -1702,6 +1802,14 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     if config.desktop.is_some() {
         daemons.push((REALTIME_UNIT.to_owned(), REALTIME_EXPOSURE));
         daemons.push((DRAWING_UNIT.to_owned(), DRAWING_EXPOSURE));
+    }
+    // And the unit that lays the cluster's authorities down, on a member
+    // of a site's cluster; k3s's own is held by its grant ([`Excepted`]).
+    if config.cluster.is_some() {
+        daemons.push((
+            crate::project::AUTHORITIES_UNIT.to_owned(),
+            K3S_AUTHORITIES_EXPOSURE,
+        ));
     }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));
@@ -1821,14 +1929,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
 
-    // Forwarding is the one setting the configuration decides, and it decides
-    // it without a field: a machine that runs a network of its own is a
-    // router, and one that does not is not.
-    let router = config
-        .networks
-        .iter()
-        .find(|n| n.role.value == Role::Provider);
-
     // Not settings either: the periodic jobs a machine built rather than
     // administered cannot use. Asked of the machine, because a link removed
     // from a `.wants` directory is exactly what `systemctl is-enabled` reads
@@ -1846,7 +1946,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // Not a setting: a promise. A private key in the image is the same key on
     // every machine built from one configuration, whether a module left it
     // there, a package shipped it as an example, or somebody copied it in with
-    // `files`. The machine looks, which is the only way any of those is found.
+    // `files`. The machine looks, which is the only way any of those is found
+    // -- passing over what is no part of the image: a cluster member's k3s
+    // data on its pool, where the cluster's authorities from the vault and
+    // the keys k3s makes of them at its start are kept, root's alone
+    // (decision 0148).
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
         id: "hardening:no_private_keys".to_owned(),
@@ -1854,6 +1958,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         origin: Origin::defaulted("hardening"),
         check: Check::NoPrivateKeyMaterial {
             root: "/".to_owned(),
+            own: config
+                .cluster
+                .as_ref()
+                .map(|_| crate::project::CLUSTER_DATA.to_owned())
+                .into_iter()
+                .collect(),
         },
     });
 
@@ -1872,22 +1982,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     root_in_its_own_pids(&mut out);
 
-    out.push(Expectation {
-        breaker: set(
-            "net.ipv4.ip_forward",
-            if router.is_some() { "1" } else { "0" },
-        ),
-        id: "hardening:ip_forward".to_owned(),
-        level: Level::Three,
-        origin: Origin::written(
-            "networks.role",
-            router.map(|network| network.role.defined.line()),
-        ),
-        check: Check::CommandOutputContains {
-            argv: sysctl("net.ipv4.ip_forward"),
-            needle: if router.is_some() { "1" } else { "0" }.to_owned(),
-        },
-    });
+    forwarding(config, &mut out);
+    kubelet(config, &mut out);
 
     out
 }
@@ -1935,6 +2031,68 @@ fn not_periodic(unit: &str) -> Expectation {
 /// Where the running kernel says which modules it refuses by name: the
 /// value of `module_blacklist=` it was booted with, root's alone to read.
 const MODULE_BLACKLIST: &str = "/sys/module/kernel/parameters/module_blacklist";
+
+/// Whether the machine forwards: the one setting the configuration decides,
+/// and it decides it without a field -- a machine that runs a network of
+/// its own is a router, and one that does not is not; a member of a
+/// cluster forwards too, between its pods, their tunnel and the cluster's
+/// network (decision 0148), said of its site's block.
+fn forwarding(config: &Config, out: &mut Vec<Expectation>) {
+    let router = config
+        .networks
+        .iter()
+        .find(|n| n.role.value == Role::Provider);
+    let forwards = config.forwards();
+    out.push(Expectation {
+        breaker: set("net.ipv4.ip_forward", if forwards { "1" } else { "0" }),
+        id: "hardening:ip_forward".to_owned(),
+        level: Level::Three,
+        origin: match (&config.cluster, router) {
+            (Some(cluster), None) => {
+                Origin::in_the_project("sites.cluster", Some(cluster.entered.line))
+            }
+            _ => Origin::written(
+                "networks.role",
+                router.map(|network| network.role.defined.line()),
+            ),
+        },
+        check: Check::CommandOutputContains {
+            argv: sysctl("net.ipv4.ip_forward"),
+            needle: if forwards { "1" } else { "0" }.to_owned(),
+        },
+    });
+}
+
+/// What the kubelet holds the kernel to, on a member of a cluster (decision
+/// 0148): each setting a claim of its own.
+fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
+    for (key, value) in config.cluster_sysctls() {
+        out.push(Expectation {
+            // A panic for a container out of memory, the one other value,
+            // would stop the machine with the first that ran out while it
+            // was broken.
+            breaker: if *key == "vm.panic_on_oom" {
+                Breaker::Unbreakable(
+                    Why::StoodOn,
+                    "its other values make the kernel panic where a container runs out of \
+                     memory, which stops the machine and every service on it",
+                )
+            } else {
+                set(key, value)
+            },
+            id: format!("hardening:{key}"),
+            level: Level::Three,
+            origin: Origin::in_the_project(
+                "sites.cluster",
+                config.cluster.as_ref().map(|cluster| cluster.entered.line),
+            ),
+            check: Check::CommandOutputContains {
+                argv: sysctl(key),
+                needle: (*value).to_owned(),
+            },
+        });
+    }
+}
 
 /// The running kernel's module tree, as a shell names it.
 const MODULE_TREE: &str = "/usr/lib/modules/$(uname -r)";

@@ -33,3 +33,4 @@ crates/atomos-config/src/expectations/media.rs	the sound and media stack, which 
 crates/atomos-config/src/expectations/traffic.rs	what crossed a run's wires, classified for `traffic:encrypted`: a capture of every card read, and each opening's protocol and the way names are asked, for every block alike
 crates/atomos-config/src/expectations/blocklist.rs	the kernel modules every image blocks: the one list the kernel's command line, the package filters and the kernel step read, which no block of a machine's file writes
 crates/atomos-config/src/expectations/socket_started.rs	the units held under a ceiling that a socket starts, claimed by their sockets: a part of the hardening every image has, whichever block brings the unit
+crates/atomos-config/src/expectations/k3s.rs	the claims of a member of a site's cluster (decision 0148): the project's sites.cluster, read in project/cluster.rs, which no block of a machine's file writes

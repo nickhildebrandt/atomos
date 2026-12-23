@@ -2214,6 +2214,16 @@ unsafe extern "C" {
     ) -> *mut EVP_PKEY;
     /// OpenSSL's `PEM_write_bio_PUBKEY`, declared in `<openssl/pem.h>`.
     pub fn PEM_write_bio_PUBKEY(out: *mut BIO, x: *const EVP_PKEY) -> ::std::os::raw::c_int;
+    /// OpenSSL's `PEM_write_bio_PrivateKey_traditional`, declared in `<openssl/pem.h>`.
+    pub fn PEM_write_bio_PrivateKey_traditional(
+        bp: *mut BIO,
+        x: *const EVP_PKEY,
+        enc: *const EVP_CIPHER,
+        kstr: *const ::std::os::raw::c_uchar,
+        klen: ::std::os::raw::c_int,
+        cb: pem_password_cb,
+        u: *mut ::std::os::raw::c_void,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `PEM_write_bio_PKCS8PrivateKey`, declared in `<openssl/pem.h>`.
     pub fn PEM_write_bio_PKCS8PrivateKey(
         arg1: *mut BIO,

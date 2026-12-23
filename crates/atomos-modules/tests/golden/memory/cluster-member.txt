@@ -1,0 +1,47 @@
+== /etc/security/namespace.conf  file, 0644, 0:0
+# Written by atomos: each login's /tmp, /var/tmp and /dev/shm, 10% of the memory each (Q-229).
+# Changes here are replaced on the next build; change the configuration instead.
+/tmp	/tmp/	tmpfs:mntopts=size=10%,nosuid,nodev,noexec:noinit	root
+/var/tmp	/var/tmp/	tmpfs:mntopts=size=10%,nosuid,nodev,noexec:noinit	root
+/dev/shm	/dev/shm/	tmpfs:mntopts=size=10%,nosuid,nodev,noexec:noinit	root
+== /etc/systemd/system/session-.scope.d/20-atomos-login.conf  file, 0644, 0:0
+# Written by atomos: what everything in session-.scope holds of the memory.
+# Changes here are replaced on the next build; change the configuration instead.
+# Each login holds 20% of the memory at most, none of it in swap: less than
+# all of them together, so one that fills it is the one killed (Q-229).
+[Scope]
+MemoryMax=20%
+MemorySwapMax=0
+== /etc/systemd/system/user-.slice.d/20-atomos-account.conf  file, 0644, 0:0
+# Written by atomos: what everything in user-.slice holds of the memory.
+# Changes here are replaced on the next build; change the configuration instead.
+# Each account -- its logins and its own service manager -- holds 25% of the
+# memory at most, none of it in swap: above what one login holds (Q-229).
+[Slice]
+MemoryMax=25%
+MemorySwapMax=0
+== /etc/systemd/system/user.slice.d/20-atomos-logins.conf  file, 0644, 0:0
+# Written by atomos: what everything in user.slice holds of the memory.
+# Changes here are replaced on the next build; change the configuration instead.
+# Every login together holds 25% of the memory at most, none of it in swap:
+# one that held more took the machine down (Q-229, measurement 0052).
+[Slice]
+MemoryMax=25%
+MemorySwapMax=0
+== /etc/systemd/zram-generator.conf  file, 0644, 0:0
+# Written by atomos: half the memory as compressed swap, zstd (round 14).
+# Changes here are replaced on the next build; change the configuration instead.
+[zram0]
+# Half the memory: what the root, the journal and every service without a
+# pool write is text, which compresses well.
+zram-size = ram / 2
+compression-algorithm = zstd
+# Before any other swap: memory that is compressed is still memory.
+swap-priority = 100
+== /usr/share/pam-configs/atomos-logins  file, 0644, 0:0
+Name: A /tmp, a /var/tmp and a /dev/shm of each login's own, in memory and bounded (atomos)
+Default: yes
+Priority: 0
+Session-Type: Additional
+Session:
+	required	pam_namespace.so

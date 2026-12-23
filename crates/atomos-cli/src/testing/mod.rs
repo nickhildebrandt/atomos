@@ -300,13 +300,20 @@ struct Carried {
     /// names one: the files the build wrote beside it (decision 0061). A
     /// disk carries its own.
     system: Option<crate::slot::Slot>,
-    /// The memory it boots and runs in, by its UKI, or the floor its
-    /// machine is held to where that is more ([`plan::memory`]).
+    /// The other members of its cluster, by name (decision 0148): one booted
+    /// beside it is taken away a while.
+    cluster: Vec<String>,
+    /// The memory it boots and runs in: by its UKI ([`plan::memory`]), or
+    /// the floor its machine is held to, or what its build recorded it needs
+    /// at the least, where that is more.
     memory: NonZeroU64,
     /// The least bytes of the `NVMe` disk the floor its machine is held to
     /// asks for (Q-513), `0` where it asks for none: a blank disk of exactly
     /// that, which every machine booted from it is given ([`Self::floored`]).
     nvme: u64,
+    /// The processors it runs on: what its build recorded it needs at the
+    /// least, one where it recorded nothing.
+    processors: std::num::NonZeroU32,
     claims: String,
     networks: String,
     world: String,
@@ -487,6 +494,9 @@ impl Carried {
     /// What of the world the test stands up the image depends on, with
     /// `neighbours` beside it: the networks one of them runs are theirs.
     fn world_beside(&self, neighbours: &[Neighbour]) -> plan::World {
+        let member = neighbours
+            .iter()
+            .any(|neighbour| self.cluster.contains(&neighbour.name));
         let networks: String = self
             .networks
             .lines()
@@ -498,13 +508,16 @@ impl Carried {
             })
             .flat_map(|line| [line, "\n"])
             .collect();
-        plan::world(
-            &networks,
-            &self.wires,
-            &self.world,
-            !self.providers.is_empty(),
-            !self.radios.is_empty(),
-        )
+        plan::World {
+            member,
+            ..plan::world(
+                &networks,
+                &self.wires,
+                &self.world,
+                !self.providers.is_empty(),
+                !self.radios.is_empty(),
+            )
+        }
     }
 }
 
@@ -969,17 +982,43 @@ type Ends = (Network, Network);
 
 impl Boot<'_> {
     /// `during` run while the hub that pulls the machine, of its neighbours
-    /// `running` (Q-454), pulls it as the test goes on ([`pulling`]) -- its
-    /// stop or halt said with what `during` came to; the neighbours stopped
-    /// once it ran.
-    fn pulled_meanwhile<T>(
+    /// `running` (Q-454), pulls it as the test goes on ([`pulling`]), asked
+    /// on `line` -- its stop or halt said with what `during` came to; the
+    /// neighbours stopped once it ran. `during` is handed another member of
+    /// the machine's cluster among them, where one is
+    /// ([`booting::member_of`]), which a disturbance stops a while (decision
+    /// 0148): set apart from the hub's line, which is asked meanwhile.
+    fn pulled_meanwhile<L: Send, T>(
         &self,
-        mut running: Vec<qemu::Running>,
-        during: impl FnOnce() -> Result<T, Error>,
+        mut running: Vec<L>,
+        line: pulling::Line<L>,
+        during: impl FnOnce(Option<&L>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let names = self.neighbours.iter().map(|beside| beside.name.as_str());
-        let hub = pulling::hub(self.carried.hub.as_ref(), names, &mut running);
-        pulling::pulled(hub, (qemu::Running::tell, qemu::Running::watch), during)
+        let hub = self.carried.hub.as_ref();
+        let mut names: Vec<&str> = self
+            .neighbours
+            .iter()
+            .map(|beside| beside.name.as_str())
+            .take(running.len())
+            .collect();
+        let member = booting::member_of(
+            names.iter().copied(),
+            &self.carried.cluster,
+            hub.map(|pulling| pulling.name.as_str()),
+        );
+        // The member, where there is one, moved last: the hub found among
+        // the others before it, by their names.
+        let others = match member {
+            Some(index) => {
+                names.remove(index);
+                running[index..].rotate_left(1);
+                running.len().saturating_sub(1)
+            }
+            None => running.len(),
+        };
+        let (beside, member) = running.split_at_mut(others);
+        let hub = pulling::hub(hub, names, beside);
+        pulling::pulled(hub, line, || during(member.first()))
     }
 }
 
@@ -1085,6 +1124,19 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     // does: none is stood in for them, and the list the machine starts from
     // keeps only theirs of the image's (Q-370).
     let own = held(&mut image).map_err(|why| anyhow!("{display}: {why}"))?;
+    // The least memory its build recorded beside it, where it did -- a
+    // member of a cluster needs k3s's beside the system's (decision 0148)
+    // -- and the system's alone where no record is: a record there that
+    // does not read is said, never taken for none.
+    let needs = path
+        .with_extension("manifest.json")
+        .exists()
+        .then(|| crate::doctor::required(path))
+        .transpose()?;
+    let processors = needs
+        .as_ref()
+        .and_then(|needs| std::num::NonZeroU32::new(needs.minimum.cores))
+        .unwrap_or(std::num::NonZeroU32::MIN);
     let bindings = atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
     let stood_in = atomos_config::expectations::wire::world_read(&world)
@@ -1092,7 +1144,11 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     let (floor, nvme) = stood_in
         .floor
         .map_or((0, 0), |floor| (floor.memory, floor.nvme));
-    let memory = plan::memory(image.uki.len() as u64, floor);
+    let memory = plan::memory_recorded(
+        image.uki.len() as u64,
+        floor,
+        needs.as_ref().map(|needs| needs.minimum.memory),
+    );
     let (on_radios, on_wires): (Vec<_>, Vec<_>) = bindings.into_iter().partition(|binding| {
         stood_in
             .radios
@@ -1114,6 +1170,7 @@ fn carried(path: &Path) -> Result<Carried, Error> {
         system,
         memory,
         nvme,
+        processors,
         claims,
         networks,
         world,
@@ -1145,6 +1202,7 @@ fn carried(path: &Path) -> Result<Carried, Error> {
         feeds: stood_in.feeds,
         hub: stood_in.hub,
         display: shown_on(&stood_in.screens),
+        cluster: stood_in.members,
         wires,
     })
 }
@@ -1252,6 +1310,7 @@ mod tests {
             system: None,
             memory: super::plan::memory(0, 0),
             nvme: 0,
+            processors: std::num::NonZeroU32::MIN,
             claims: claims.to_owned(),
             networks: networks.to_owned(),
             world: String::new(),
@@ -1270,6 +1329,7 @@ mod tests {
             feeds: Vec::new(),
             hub: None,
             display: atomos_qemu::machine::Display::None,
+            cluster: Vec::new(),
             wires,
         }
     }
@@ -1347,6 +1407,182 @@ mod tests {
         assert!(!world.dials && !world.aired && !world.ways_out, "{world:?}");
         let world = wired(networks, "", vec![wire("52:54:00:00:00:02", "lan")]).world_beside(&[]);
         assert!(!world.leases && !world.resolves, "{world:?}");
+    }
+
+    /// The machine `name` of a project as one booted beside the machine
+    /// under test has it ([`super::Built::beside`]), of its build in
+    /// `directory` with the db key in `keys`: an image that carries no
+    /// claim, and the passphrase its build had for its vault.
+    fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> super::Neighbour {
+        let (uki_of, _) = an_image_carrying(directory, "");
+        let uki = directory.join("image.efi");
+        std::fs::write(&uki, uki_of("")).expect("written");
+        let passphrase = atomos_secret::SecretBox::from(String::from("its build's own"));
+        let built = super::Built {
+            place: crate::reading::Place::File(directory.join(format!("{name}.atomos.yaml"))),
+            run: directory.join("run"),
+            made: crate::build::Made {
+                uki,
+                warnings: Vec::new(),
+                vault: Some((directory.join("vault"), passphrase)),
+                class: None,
+                lock: None,
+                record: directory.join("record"),
+                cached: std::collections::BTreeSet::new(),
+                sources: Vec::new(),
+            },
+            vault: directory.join("vault"),
+            keys: keys.to_owned(),
+            root: directory.join("root"),
+        };
+        built.beside(name).expect("booted beside it")
+    }
+
+    /// A directory of the test's own, with a db key in its `keys` and a
+    /// directory for each of the project's machines `names`.
+    fn a_project_s_directory(names: &[&str]) -> tempfile::TempDir {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        for name in names.iter().chain(&["keys"]) {
+            std::fs::create_dir(directory.path().join(name)).expect("made");
+        }
+        crate::testing::enrolling::tests::a_db_key(&directory.path().join("keys"));
+        directory
+    }
+
+    #[test]
+    fn a_machine_beside_others_leaves_them_their_networks_and_knows_a_member_of_its_cluster() {
+        // Requirement: docs/planning/the-project-test-world.md, a network
+        // another machine of the project runs is that machine's, not the
+        // world's; decision 0148, a member of the cluster booted beside it
+        // is one a disturbance can take away. Technique: partition -- the
+        // neighbour a member of its cluster, then named outside it. Oracle:
+        // the world alone (the test above) leases and resolves on wan; here
+        // nothing of wan is the world's, and a member is said only while
+        // the neighbour is one.
+        let directory = a_project_s_directory(&["db2"]);
+        let at = directory.path();
+        let mut neighbour = a_machine_beside(&at.join("db2"), &at.join("keys"), "db2");
+        assert_eq!(neighbour.name, "db2");
+        assert!(neighbour.passphrase.is_some(), "its build's passphrase");
+        neighbour.carried.networks = "wan\tprovider\t10.0.0.1/24\n".to_owned();
+        let networks = "wan\tconsumer\tdhcp\t-\texposed\n";
+        let mut image = wired(networks, "", vec![wire("52:54:00:00:00:02", "wan")]);
+        image.cluster = vec!["db2".to_owned()];
+        let world = image.world_beside(std::slice::from_ref(&neighbour));
+        assert!(world.member, "{world:?}");
+        assert!(!world.leases && !world.resolves, "{world:?}");
+        neighbour.name = "files".to_owned();
+        let world = image.world_beside(std::slice::from_ref(&neighbour));
+        assert!(!world.member, "{world:?}");
+        assert!(!world.leases && !world.resolves, "{world:?}");
+    }
+
+    /// A machine started beside the one under test as a test stands for
+    /// it: its name, and the names of those told an ask on their line, a
+    /// list all of them share.
+    struct StartedBeside {
+        name: &'static str,
+        told: std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>,
+    }
+
+    /// The line to a [`StartedBeside`]'s daemon: told as a daemon is, and
+    /// watched as one whose patience is over at once -- each of the asks it
+    /// was told answered, held.
+    const TOLD_BESIDE: super::pulling::Line<StartedBeside> = (
+        |started, _| {
+            let mut told = started.told.lock().expect("not poisoned");
+            told.push(started.name);
+            Ok(())
+        },
+        |started, _, _, _| {
+            let told = started.told.lock().expect("not poisoned");
+            let asked = told.iter().filter(|name| **name == started.name).count();
+            Ok("TESTD ok backup:pulled/files [pools.holds:20]\n".repeat(asked))
+        },
+    );
+
+    #[test]
+    fn a_member_of_the_cluster_beside_the_machine_is_set_apart_and_the_hub_alone_is_asked() {
+        // Requirement: decision 0148 -- the member of the machine's cluster
+        // booted beside it is handed to the test, which a disturbance stops
+        // a while -- and Q-454, the hub that pulls the machine asked on its
+        // own line meanwhile, a member too but never the one set apart.
+        // Technique: partition -- the member started before the hub, so
+        // that setting it apart moves the hub's place; and no member in
+        // the cluster. Oracle: the member's name handed to the test, and
+        // every ask told on the hub's line alone.
+        let directory = a_project_s_directory(&["db2", "keeper"]);
+        let at = directory.path();
+        let neighbours = [
+            a_machine_beside(&at.join("db2"), &at.join("keys"), "db2"),
+            a_machine_beside(&at.join("keeper"), &at.join("keys"), "keeper"),
+        ];
+        let hub = || atomos_config::expectations::wire::Pulling {
+            name: "keeper".to_owned(),
+            pulled: "files".to_owned(),
+        };
+        let mut image = wired("", "", Vec::new());
+        image.hub = Some(hub());
+        image.cluster = vec!["keeper".to_owned(), "db2".to_owned()];
+        let own =
+            crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
+        let path = at.join("image.efi");
+        let recorder = crate::testing::record::Recorder::new(
+            None,
+            crate::testing::record::Subject::new("files", (&path, None, None), at),
+            "",
+        );
+        let unbroken = std::collections::BTreeMap::new();
+        let boot = super::Boot {
+            path: &path,
+            display: "files.efi",
+            carried: &image,
+            root: at,
+            testd: super::fixtures::Daemon::of(&[], &[]),
+            shadow: None,
+            prober: None,
+            keys: super::Beside::default(),
+            enrolled: &own,
+            memory: None,
+            capture: false,
+            neighbours: &neighbours,
+            found: super::Found::default(),
+            unbroken: &unbroken,
+            recorder: &recorder,
+        };
+        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let pulled = |boot: &super::Boot<'_>| {
+            told.lock().expect("not poisoned").clear();
+            let started = |name| StartedBeside {
+                name,
+                told: std::sync::Arc::clone(&told),
+            };
+            let running = vec![started("db2"), started("keeper")];
+            boot.pulled_meanwhile(running, TOLD_BESIDE, |member| {
+                let until =
+                    std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
+                while told.lock().expect("not poisoned").is_empty() {
+                    assert!(std::time::Instant::now() < until, "the hub was never asked");
+                    std::thread::yield_now();
+                }
+                Ok(member.map(|member| member.name))
+            })
+            .expect("the test and the asking ended well")
+        };
+        assert_eq!(pulled(&boot), Some("db2"));
+        let asked = told.lock().expect("not poisoned").clone();
+        assert!(asked.iter().all(|name| *name == "keeper"), "{asked:?}");
+        // No other member: nothing set apart, the hub asked all the same.
+        let mut alone = wired("", "", Vec::new());
+        alone.hub = Some(hub());
+        alone.cluster = vec!["keeper".to_owned()];
+        let boot = super::Boot {
+            carried: &alone,
+            ..boot
+        };
+        assert_eq!(pulled(&boot), None);
+        let asked = told.lock().expect("not poisoned").clone();
+        assert!(asked.iter().all(|name| *name == "keeper"), "{asked:?}");
     }
 
     #[test]
@@ -1920,6 +2156,42 @@ mod tests {
     }
 
     #[test]
+    fn a_section_of_an_image_that_is_not_text_is_said_by_its_name() {
+        use atomos_image::uki::{Payload, Section, open};
+        let directory = tempfile::tempdir().expect("a directory");
+        let stub = crate::slot::tests::stub();
+        let (mut uki, last) = open(
+            &stub,
+            &[
+                Payload {
+                    section: Section::Claims,
+                    data: b"",
+                },
+                Payload {
+                    section: Section::Networks,
+                    data: b"",
+                },
+                Payload {
+                    section: Section::World,
+                    data: b"\xff\xfe",
+                },
+            ],
+            Section::Cmdline,
+            &[],
+        )
+        .expect("opened");
+        uki.extend_from_slice(b"quiet\0");
+        let path = directory.path().join("image.efi");
+        std::fs::write(&path, last.close(uki).expect("closed")).expect("written");
+        let refused = super::carried(&path).map(drop).expect_err("not text");
+        assert!(
+            atomos_error::said(refused.as_ref()).contains("its .world section is not text"),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+    }
+
+    #[test]
     fn an_image_s_world_names_what_its_tests_ask_for_and_the_hub_that_pulls_it() {
         // The names its operator's tests ask for, one at an address of its
         // own; and the hub that pulls it (Q-454).
@@ -2105,6 +2377,47 @@ mod tests {
         );
     }
 
+    /// The image at `path` given what its record beside it says it needs
+    /// -- a member of a cluster's two processors and 2 GiB -- and refused
+    /// where its record says nothing of it.
+    fn its_record_says_what_it_needs(path: &std::path::Path) {
+        let level = atomos_hardware::requirements::Level {
+            memory: 2 << 30,
+            cores: 2,
+            ..atomos_hardware::requirements::Level::default()
+        };
+        let record = path.with_extension("manifest.json");
+        let recorded = crate::slot::tests::a_record_of("image");
+        std::fs::write(
+            &record,
+            atomos_engine::manifest::Manifest {
+                requirements: atomos_hardware::requirements::Requirements::new(&level, &level),
+                ..recorded.clone()
+            }
+            .json(),
+        )
+        .expect("written");
+        let needing = super::carried(path).expect("carried");
+        assert_eq!(needing.processors.get(), 2);
+        assert_eq!(needing.memory.get(), 2048);
+        // One that does not say: refused, never taken for none.
+        let mut silent: serde_json::Value =
+            serde_json::from_str(&recorded.json()).expect("a record");
+        silent
+            .as_object_mut()
+            .expect("an object")
+            .remove("requirements")
+            .expect("its requirements");
+        std::fs::write(&record, silent.to_string()).expect("written");
+        let refused = super::carried(path).map(drop).expect_err("says nothing");
+        assert!(
+            atomos_error::said(refused.as_ref()).contains("says nothing of what the image needs"),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+        std::fs::remove_file(&record).expect("removed");
+    }
+
     #[test]
     fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
         let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
@@ -2119,6 +2432,9 @@ mod tests {
         // As a configuration's test has it: no request to fill in.
         let filled = super::requests::carried(&path, (&path, &path)).expect("carried");
         assert_eq!(filled.claims, carried.claims);
+        // No record beside it: the system's memory and one processor.
+        assert_eq!(carried.processors, std::num::NonZeroU32::MIN);
+        its_record_says_what_it_needs(&path);
         assert_eq!(carried.world, world);
         let members: Vec<(String, u32)> =
             atomos_pools::members::read(&super::stand_in::listed(&carried.members))

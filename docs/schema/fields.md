@@ -434,6 +434,9 @@ row of each.
 | `retention.security_evidence` | choice | choice-not-written: in every project, the journal's period among the evidence's; 90d is recommended |
 | `revoked_host_keys` | fact | none: no key revoked; `atomos ssh revoke` moves a machine's key here (decision 0268) |
 | `sites` | list | choice-not-written: a project writes its sites, each its clock |
+| `sites.cluster` | feature | none: the site runs no cluster, and no machine of it runs k3s (decision 0148) |
+| `sites.cluster.machines` | fact | Refused: the machines that run the site's cluster, each a server and a voter of its etcd, the first its founder; nothing else says which machines are the servers |
+| `sites.cluster.network` | fact | the one network every member is on at a fixed address, derived; refused where they share several, as only the operator knows which carries the cluster |
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |
 | `sites.people` | fact | none is assumed: `atomos validate` refuses a site without it, all at once with the line to copy -- how many people work from the site is a fact only the project knows, the headcount the continuity model weighs an outage by (decision 0084, decision 0154) |

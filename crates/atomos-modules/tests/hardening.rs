@@ -893,6 +893,7 @@ fn every_unit_an_example_s_modules_write_is_held_by_its_ceiling_or_a_debt_row() 
                 expectations::UnitHolding::Nothing => unheld.push(format!("{machine}: {unit}")),
                 expectations::UnitHolding::Unheld(_)
                 | expectations::UnitHolding::Ceiling(_)
+                | expectations::UnitHolding::Excepted(_)
                 | expectations::UnitHolding::AsShipped(_) => {}
             }
         }

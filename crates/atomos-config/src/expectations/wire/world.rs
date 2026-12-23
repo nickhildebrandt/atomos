@@ -85,6 +85,9 @@ pub struct World {
     /// What shows on the machine's screen, where something does: a test
     /// starts it with a display adapter, as the machine has one.
     pub screens: Vec<Shown>,
+    /// The other members of its cluster (decision 0148), by name: a test
+    /// that boots them beside it takes one away a while.
+    pub members: Vec<String>,
 }
 
 /// A file an operator's test places on the machine just before it is asked
@@ -491,6 +494,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     .push(fixture_read(index + 1, [claim, to, mode, owner])?);
             }
             (Kind::Screen, [word]) => read.screens.push(Shown::read(index + 1, word)?),
+            (Kind::Member, [name]) => read.members.push(name.clone()),
             (Kind::Vault, [way]) => read.vault = Some(vault_read(index + 1, way)?),
             // A mount found by neither a label nor a UUID.
             _ => {

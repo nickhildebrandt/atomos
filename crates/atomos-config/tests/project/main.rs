@@ -11,6 +11,7 @@ mod common;
 mod addresses;
 mod apart;
 mod classes;
+mod cluster;
 mod dns;
 mod links;
 mod machines;

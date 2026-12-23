@@ -14,6 +14,38 @@ REQ-FIREWALL-6) · [measurement
 0222](../measurements/0222-the-proof-s-run-time.md) · [the
 manual](../modules/firewall.md#the-proof-before-the-version)
 
+**Amended 2026-12-24 (fold foldp, roadmap M5.1, decision 0148):** an interfaces' pattern whose one `*` ends it after a prefix -- `veth*`, a cluster member's pods' interfaces, which flannel names at random -- is modelled rather than refused: each such pattern is an atom of the interface dimensions of its own, every interface no name of the ruleset or the plan is whose name begins with its prefix and with no longer prefix of a pattern there, so the atoms still part every name; a pattern stands for its atom, those of the longer patterns within it and every name it begins (`space::Space::matching`), and a packet of its atom is said as an interface the plan does not name, its name beginning so. A `*` anywhere else, a bare `*` and `\` are still refused at their line.
+The model is held to the kernel's own matching by an oracle
+(`atomos-modules`, `tests/rule_evaluation.rs`,
+`the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says`:
+`veth0`, `vethabc`, `vet`, `xveth0` and the plan's `vethx` through rulesets
+of patterns, each verdict the evaluation's), a property test that the atoms
+of random names and patterns part every interface with no gap and no
+overlap (`atomos-ruleset`, `tests/space.rs`), and the reader's fuzz target,
+seeded with patterns.
+
+What the member's rule then rests on: **every interface whose name begins
+`veth` is a pod's.** The rule holds such an interface's sources to the
+member's own pods' addresses in place of the reverse-path check, so an
+interface of another kind named so would be held as a pod. On a member, an
+interface is made only by what holds `CAP_NET_ADMIN` in the host's network
+namespace: the network backend, which makes only what the configuration
+names; k3s's unit -- containerd and the CNI plugins it runs, of which
+flannel's bridge plugin makes the host's end of each pod's link, `veth` and
+eight random hexadecimal digits, on the bridge `cni0`, and flannel itself
+its tunnel `flannel-wg`; and root -- an administrator at the console, who
+is trusted with the machine as a whole. The configuration names no
+interface so: a network's, a bond's or a link's name beginning `veth` is
+refused (S-NAME-2, `schema::units::not_a_pod_s`), and every name derived
+from a network's begins with it. A member's test holds every interface its
+ruleset names but the pattern to another beginning (`atomos-modules`,
+`tests/k3s.rs`, `on_a_member_no_interface_but_a_pod_s_begins_as_a_pod_s_does`).
+
+The same model is the one for every interfaces' set: the firewall's
+`ifname` sets of IPv6 (fold foldl, `ipv6firewall1`) enter the same proof,
+and the block after it (`ipv6firewall2`) builds on this model rather than
+a second one.
+
 ## Context
 
 The owner's A-8 (a) of 2026-12-18 answers "how is a version that locks the
