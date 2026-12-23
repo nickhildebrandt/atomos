@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 #
-# The page the eSCL scanner simulator (`atomos_testkit::escl`) answers a
+# The page the eSCL scanner simulator (`atomos-escl-simulator`) answers a
 # NextDocument with: a JPEG of 16 by 16 pixels, a gradient of red across and
 # of green down, as small as a valid baseline JPEG with a picture in it is.
 # The pixels are written here as a binary PPM (netpbm's P6) and compressed

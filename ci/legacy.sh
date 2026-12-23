@@ -1946,7 +1946,11 @@ check_dependency_direction() {
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image"
+        # And the local networks and the multicast DNS groups the scan
+        # service's unit holds its reach to, its threads, and a browse's
+        # port, window and pace, which the firewall keeps open for it
+        # (decision 0224).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-scand atomos-mdns"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -2006,7 +2010,7 @@ check_dependency_direction() {
         # And DNS's messages, read and written by the one codec every
         # client of the machine's speaks (decision 0271): the provider's
         # zone server and the world's resolver.
-        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-escl-simulator atomos-mdns atomos-varlink"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -2051,8 +2055,10 @@ check_dependency_direction() {
         # ext-idle-notify-v1's generated client; nothing from the build side.
         "atomos-settingsd: atomos-dbus atomos-journal atomos-syscall atomos-varlink atomos-version atomos-error atomos-syscall-process atomos-wayland-protocols"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
-        # nothing of this project but the policy's TLS client.
-        "atomos-https: atomos-cryptography atomos-secret"
+        # nothing of the build side: the policy's TLS client, the secret a
+        # bearer token is held in, and the socket options by which a
+        # device's connection is watched for a network gone (decision 0224).
+        "atomos-https: atomos-cryptography atomos-secret atomos-syscall"
         # The hypervisor a machine under test runs on: the machine described
         # once and told to QEMU, its firmware's paths and QMP, which atomos
         # test and the harness both start a machine by; depending on nothing
@@ -2256,9 +2262,12 @@ check_dependency_direction() {
         # scan service over both, its key judged, its interface Varlink, its
         # caller named by atomos-peer (decision 0216), its waits the
         # kernel's. Both name and read through DNS's one
-        # codec (decision 0271).
+        # codec (decision 0271). The simulated scanner the tests and the
+        # test daemon stand up serves over the cryptography crate's TLS on
+        # the kernel's sockets, and is never shipped.
         "atomos-mdns: atomos-cryptography atomos-dns atomos-syscall atomos-syscall-process"
         "atomos-escl: atomos-xml"
+        "atomos-escl-simulator: atomos-cryptography atomos-syscall"
         "atomos-scand: atomos-cryptography atomos-dns atomos-error atomos-escl atomos-https atomos-journal atomos-mdns atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): an error said as one line (§5d rule 39), in a leaf every
@@ -11048,6 +11057,10 @@ oracle_groups() {
         # And what a packet meets in a ruleset: a client's question and echo
         # through it, between two namespaces of the test's own.
         "atomos-modules:/usr/sbin/nft /usr/sbin/ip unshare nsenter python3 ping:a_client_of_a_served_network_is_answered"
+        # And the scan service's browse: its query to the multicast DNS
+        # group, and the unicast answer let in for that port alone, over
+        # IPv4 and IPv6 (decision 0224).
+        "atomos-modules:/usr/sbin/nft /usr/sbin/ip unshare nsenter python3 mount timeout file=/proc/sys/net/ipv6/conf/all/disable_ipv6:the_scan_service_s_browse_is_answered"
         "atomos-modules:apt-cache network:every_package_a_category_names"
         # And an index apt could not fetch whole, failed as unfetched with
         # apt's reason: a mirror that refuses, no network asked.

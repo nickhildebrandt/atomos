@@ -26,6 +26,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{built_with_its_desktop, enrolled_firmware, started_from};
+use super::desktop::with_a_desktop_for_ada;
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in_as};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
@@ -87,11 +88,16 @@ impl Desktop {
         }
     }
 
-    /// `ssh` to `ada`, with `script` to run: its bytes in and out are the
-    /// caller's, unread as text.
-    fn ssh_as_ada(&self, script: &str) -> Command {
+    /// `ssh` to `user`, `ada` or root, with `script` to run: its bytes in
+    /// and out are the caller's, unread as text.
+    fn ssh_as(&self, user: &str, script: &str) -> Command {
+        let key = if user == "root" {
+            &self.root
+        } else {
+            &self.key
+        };
         let mut ssh = Command::new("ssh");
-        ssh.args(["-q", "-i"]).arg(&self.key).args([
+        ssh.args(["-q", "-i"]).arg(key).args([
             "-o",
             "StrictHostKeyChecking=no",
             "-o",
@@ -102,16 +108,29 @@ impl Desktop {
             "ConnectTimeout=10",
             "-p",
             &self.port.to_string(),
-            "ada@127.0.0.1",
+            &format!("{user}@127.0.0.1"),
             script,
         ]);
         ssh
     }
 
+    /// `script` started by `user` over a login of its own, its standard
+    /// input, output and error piped to the caller: a program the test
+    /// talks to and reads while it runs, which ends with its input or the
+    /// login.
+    pub(crate) fn started(&self, user: &str, script: &str) -> Child {
+        self.ssh_as(user, script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("ssh runs")
+    }
+
     /// The bytes of `ada`'s file at `path`, as they are.
     pub(crate) fn read_as_ada(&self, path: &str) -> Vec<u8> {
         let out = self
-            .ssh_as_ada(&format!("cat {path}"))
+            .ssh_as("ada", &format!("cat {path}"))
             .stdin(Stdio::null())
             .output()
             .expect("ssh runs");
@@ -127,7 +146,7 @@ impl Desktop {
     pub(crate) fn write_as_ada(&self, path: &str, bytes: &[u8]) {
         use std::io::Write as _;
         let mut ssh = self
-            .ssh_as_ada(&format!("cat > {path}"))
+            .ssh_as("ada", &format!("cat > {path}"))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()
@@ -221,10 +240,7 @@ pub(crate) fn a_desktop_with(
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
-        format!(
-            "{}\ndesktop:\n  users: [ada]\n",
-            edited(&fixture, EXAMPLE_KEY, public.trim())
-        )
+        with_a_desktop_for_ada(&edited(&fixture, EXAMPLE_KEY, public.trim()), "")
     });
     looked_up_by_nobody(at);
     built_with_its_desktop(at, &configuration.display().to_string());

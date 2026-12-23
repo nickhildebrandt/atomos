@@ -63,10 +63,64 @@ use crate::proxy::{Unforwarded, Untunnelled};
 
 /// The TCP step, the first of the chain: a connection opened -- through
 /// the proxy of the address's scheme, where it was handed one that takes
-/// the host.
+/// the host -- and watched for a network gone, where it is a device's.
 #[derive(Debug, Default)]
 pub(crate) struct TcpConnector {
     pub(crate) through: Option<Through>,
+    pub(crate) liveness: Option<Liveness>,
+}
+
+/// How a connection is watched for its peer's network gone, by the kernel:
+/// probed once it has been quiet for `quiet`, again every `between`, and
+/// ended once it has been quiet for `unanswered` with a probe unanswered --
+/// or once what was sent has been unanswered that long (`SO_KEEPALIVE`,
+/// `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_USER_TIMEOUT`; tcp(7), RFC 5482).
+/// A probe is answered by the peer's kernel, whatever its program does:
+/// a device that takes minutes over a page is quiet and answers, one whose
+/// network is gone answers nothing. The read waiting on it then fails with
+/// `ETIMEDOUT`, which `ureq`'s own timeout would have said only after a
+/// page's whole time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Liveness {
+    /// How long the connection is quiet before its first probe.
+    pub(crate) quiet: Duration,
+    /// How long after a probe the next is sent.
+    pub(crate) between: Duration,
+    /// How long the connection may be quiet, a probe unanswered, before it
+    /// is ended.
+    pub(crate) unanswered: Duration,
+}
+
+/// The liveness of a connection to a device of the local network (decision
+/// 0224, desktop-quality SC-7): its network gone is noticed within ten
+/// seconds of its last word -- ended at `unanswered`, by a timer that runs
+/// every `between`.
+pub(crate) const NEARBY: Liveness = Liveness {
+    quiet: Duration::from_secs(2),
+    between: Duration::from_secs(1),
+    unanswered: Duration::from_secs(8),
+};
+
+// Desktop-quality SC-7 (a scan ends within 10 s of a network loss) held
+// against the kernel's rule (`tcp_keepalive_timer`): a probed connection is
+// ended once it has been quiet for the user timeout with a probe out, its
+// timer running every interval -- so a probe is out before the user
+// timeout, and the timeout and one interval more are the latest it is
+// noticed. Whole seconds, as the kernel keeps a keepalive's times.
+const _: () = assert!(
+    NEARBY.quiet.as_secs() + NEARBY.between.as_secs() <= NEARBY.unanswered.as_secs()
+        && NEARBY.unanswered.as_secs() + NEARBY.between.as_secs() <= 10
+        && NEARBY.unanswered.subsec_nanos() == 0
+);
+
+/// `stream` watched as `liveness` says.
+fn watched(stream: &TcpStream, liveness: Liveness) -> std::io::Result<()> {
+    use atomos_syscall::net::sockopt;
+    sockopt::set_socket_keepalive(stream, true)?;
+    sockopt::set_tcp_keepalive_idle(stream, liveness.quiet)?;
+    sockopt::set_tcp_keepalive_interval(stream, liveness.between)?;
+    sockopt::set_tcp_user_timeout(stream, Some(liveness.unanswered))?;
+    Ok(())
 }
 
 /// The proxies an agent is handed, and the resolver it was given. As the
@@ -178,6 +232,9 @@ impl Connector for TcpConnector {
             None => None,
         };
         nagled_as(&stream, details.config)?;
+        if let Some(liveness) = self.liveness {
+            watched(&stream, liveness)?;
+        }
         Ok(Some(TcpTransport::new(
             stream,
             LazyBuffers::new(
@@ -351,9 +408,13 @@ pub(crate) fn left(
 }
 
 /// What a failure to read, write or connect is said as: one whose time
-/// passed as the timeout `ureq` named, any other as it is.
+/// passed as the timeout `ureq` named, any other as it is -- the kernel's
+/// own `ETIMEDOUT` among them, which carries the kernel's number: a
+/// connection that died, its probes or what it sent unanswered
+/// ([`Liveness`]), never a bound of `ureq`'s that passed.
 fn timed(error: std::io::Error, timeout: NextTimeout) -> ureq::Error {
-    if matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
+    let died = error.raw_os_error().is_some() && error.kind() == ErrorKind::TimedOut;
+    if !died && matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
         ureq::Error::Timeout(timeout.reason)
     } else {
         ureq::Error::Io(error)
@@ -606,6 +667,23 @@ mod tests {
                 "{said:?}"
             );
         }
+        // The kernel's ETIMEDOUT (Linux's 110, which the standard library
+        // reads as a timeout): a connection that died, said as it is.
+        let died = std::io::Error::from_raw_os_error(110);
+        assert_eq!(died.kind(), ErrorKind::TimedOut);
+        let said = timed(died, next(None));
+        assert!(
+            matches!(&said, ureq::Error::Io(error) if error.raw_os_error() == Some(110)),
+            "{said:?}"
+        );
+        // Ended by its user timeout with the soft error the kernel recorded
+        // meanwhile (`tcp_write_err`): the scanner's address no longer
+        // resolved on the wire. A connection that died too.
+        let unresolved = timed(std::io::Error::from_raw_os_error(113), next(None));
+        assert!(
+            matches!(&unresolved, ureq::Error::Io(error) if error.raw_os_error() == Some(113)),
+            "{unresolved:?}"
+        );
         let said = timed(std::io::Error::from(ErrorKind::ConnectionReset), next(None));
         assert!(
             matches!(&said, ureq::Error::Io(error) if error.kind() == ErrorKind::ConnectionReset),
@@ -725,6 +803,35 @@ mod tests {
         let late = late.expect_err("too late");
         assert_eq!(late.kind(), ErrorKind::TimedOut);
         assert_eq!(late.to_string(), "no address of 1 taken in time");
+    }
+
+    #[test]
+    fn a_watched_connection_is_probed_and_ended_as_its_liveness_says() {
+        // Oracle: tcp(7) -- what the kernel keeps of a connection's
+        // options, read back; a connection nobody watches keeps the
+        // kernel's own (no probes, no user timeout).
+        use atomos_syscall::net::sockopt;
+        let (client, server) = pair();
+        super::watched(&client, super::NEARBY).expect("watched");
+        assert_eq!(sockopt::socket_keepalive(&client), Ok(true));
+        assert_eq!(
+            sockopt::tcp_keepalive_idle(&client),
+            Ok(super::NEARBY.quiet)
+        );
+        assert_eq!(
+            sockopt::tcp_keepalive_interval(&client),
+            Ok(super::NEARBY.between)
+        );
+        assert_eq!(
+            sockopt::tcp_user_timeout(&client),
+            Ok(Some(super::NEARBY.unanswered))
+        );
+        assert_eq!(sockopt::socket_keepalive(&server), Ok(false));
+        assert_eq!(sockopt::tcp_user_timeout(&server), Ok(None));
+        // A socket that is no TCP connection cannot be watched, and says so.
+        let datagrams = std::net::UdpSocket::bind(address(0)).expect("a socket");
+        let unwatched = TcpStream::from(std::os::fd::OwnedFd::from(datagrams));
+        assert!(super::watched(&unwatched, super::NEARBY).is_err());
     }
 
     #[test]

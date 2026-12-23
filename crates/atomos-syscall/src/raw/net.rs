@@ -225,8 +225,10 @@ pub(crate) fn recvmsg(
 pub(crate) unsafe trait OptionValue: Zeroable {}
 
 // SAFETY: SC-4 -- `int`, the type of SO_REUSEADDR, SO_REUSEPORT,
-// IPV6_V6ONLY, SO_DOMAIN, IP_MULTICAST_TTL, IPV6_MULTICAST_IF and
-// IPV6_MULTICAST_HOPS, the options `net::sockopt` reads and sets as one.
+// SO_KEEPALIVE, IPV6_V6ONLY, SO_DOMAIN, IP_MULTICAST_TTL,
+// IPV6_MULTICAST_IF, IPV6_MULTICAST_HOPS, TCP_KEEPIDLE and TCP_KEEPINTVL,
+// and the `unsigned int` of TCP_USER_TIMEOUT, of an `int`'s size: the
+// options `net::sockopt` reads and sets as one.
 unsafe impl OptionValue for libc::c_int {}
 // SAFETY: SC-4 -- `struct timeval`, the type of SO_RCVTIMEO and
 // SO_SNDTIMEO.

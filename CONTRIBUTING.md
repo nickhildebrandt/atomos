@@ -713,6 +713,9 @@ and [decision
 which made scanning three crates: DNS-SD asked once over multicast DNS, a
 reader `atomos-reflect` will share; eSCL as a client speaks it, over the
 one HTTPS client; and the scan service, the one owner of every scanner;
+and, amended on 2026-12-23, the eSCL simulator a crate of its own: test
+code the scan's tests and the test daemon in a QEMU machine both serve
+scanners with, which neither could hold for the other;
 and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
 which removed `atomos-installer`, a program that said it was not built yet
 and was never placed: the installer is atomos Setup (roadmap M8.24), and
@@ -912,6 +915,7 @@ can test.
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
+| `atomos-escl-simulator` | An eSCL scanner simulated, as real devices answer and fail, over HTTP and TLS at an address it is given and may move from: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
@@ -1239,8 +1243,10 @@ inherited from the workspace, each by the crate it is:
   clock (decision 0126).
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
   over, whose uninterrupted socket its TCP step connects with and whose
-  base64 a proxy's credentials are sent in, on `ureq`, and on `thiserror`
-  for a proxy's address that does not read, and on nothing else. Both sides ask over it --
+  base64 a proxy's credentials are sent in, on `ureq`, on `thiserror`
+  for a proxy's address that does not read, and on `atomos-syscall`, whose
+  socket options watch a device's connection for its network gone
+  (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on nothing else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
   `atomos-node` on the machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project but
@@ -1396,9 +1402,34 @@ inherited from the workspace, each by the crate it is:
   and the error number they fail with, and on `atomos-journal`,
   `atomos-error` and `atomos-version` as every program, and on `atomos-dns`
   for the names of the services it browses and the hosts it finds
-  (decision 0271); nothing depends on it but the fuzz
-  target of its calls ([decision
+  (decision 0271). Of the product, `atomos-modules` alone depends on it,
+  for the local networks and multicast DNS groups its unit and the
+  firewall hold its reach to (`found::LOCAL_NETWORKS`, `found::MDNS_GROUPS`,
+  typed as `found::Prefix` and `found::Group`) and the threads it may run
+  (`serving::MOST_THREADS`) -- constants and types, no process -- and on `atomos-mdns`
+  for multicast DNS's port and a browse's window and pace, which the
+  firewall keeps the browse's answers let in for: so that the unit the
+  desktop writes and the ruleset are where and what the service is; the
+  fuzz target of its calls and the client's tests read it too ([decision
   0224](docs/decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md)).
+  Where its program and its socket are, the configuration says, with the
+  desktop's other internal programs (`atomos_config::schema::desktop::SCAND`
+  and `SCAND_SOCKET`), held equal to `serving::PROGRAM` and
+  `serving::SOCKET` by the desktop module's test.
+  `atomos-escl-simulator` depends on `atomos-cryptography`, whose TLS
+  server a scanner speaks under a key of its own and whose uninterrupted
+  socket each connection is read through, and on `atomos-syscall`, by whose
+  poll(2) a scanner that is stopped or moved stops listening, and on
+  `thiserror` for why a scanner could not be stood up. It is the
+  world a scanner is, simulated (§7): test code, never shipped, and no
+  crate of the product depends on it -- the scan's tests as a development
+  dependency, and `atomos-testd`, in test images alone, whose
+  `serve-scanners` stands its scanners up behind a guest, so that the
+  service meets in QEMU the scanner it is tested against in-process.
+  `atomos-testd` depends on `atomos-mdns` too, whose reader takes the
+  queries its responder answers for those scanners, and on
+  `atomos-varlink`, over which its `ask-scanner` asks the scan service as
+  an app does and takes each page's descriptor.
 - `atomos-event-loop` depends on `atomos-syscall` and
   `atomos-syscall-process` alone, and `atomos-wayland`
   and `atomos-compositor` on it: the loop waits on the kernel through
@@ -2022,7 +2053,7 @@ only shrinks: four files that read another crate's source as source), and a
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, cache's `arriving`, `collection`, `lease`, `roots` and
-    `usage` beside its store at the root -- and https, revision, tui and version are one file each.
+    `usage` beside its store at the root -- and escl-simulator, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (`pub`, `pub(crate)`,

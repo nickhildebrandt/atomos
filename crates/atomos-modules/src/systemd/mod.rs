@@ -61,6 +61,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_scand::found::{Group, Prefix};
 
 use crate::systemfile::{self, SystemFile};
 use drop_ins::unloadable;
@@ -900,6 +901,21 @@ pub enum Network {
     /// sockets -- what a DHCP server is, which answers a client that has no
     /// address yet on the interface it asked on. No IPv6.
     Link,
+    /// The local networks alone, over IPv4 and IPv6: the machine's network
+    /// namespace, local sockets and IP's, every address held by the kernel
+    /// to `networks` and `groups` (`IPAddressDeny=any`, `IPAddressAllow=`
+    /// both, systemd.resource-control(5)) -- what a client of the devices
+    /// on the machine's own networks is, which a browse by multicast finds:
+    /// the scan service (decision 0224). Never the internet, and never
+    /// this machine's own loopback.
+    Local {
+        /// The local networks it may reach, each a prefix, which the type
+        /// holds to one systemd reads as it is written: `192.168.0.0/16`.
+        networks: &'static [Prefix],
+        /// The multicast groups it sends to: those a browse asks at,
+        /// `224.0.0.251`.
+        groups: &'static [Group],
+    },
 }
 
 /// A capability a service was granted.
@@ -950,9 +966,9 @@ pub enum Capability {
     WakeAlarm,
 }
 
-/// A socket of records systemd listens on for a service
-/// ([`Service::listening`]): `SOCK_SEQPACKET`, each record kept whole and
-/// the connection the client's, bound to a path.
+/// A socket systemd listens on for a service ([`Service::listening`]),
+/// bound to a path, each connection the client's: how it frames what it
+/// carries is its [`Framing`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listening {
     /// Where, an absolute path under `/run`.
@@ -960,6 +976,34 @@ pub struct Listening {
     /// Who may connect, as a file's mode says it: `0o666` for everyone,
     /// where the service judges each connection itself.
     pub mode: u32,
+    /// How what it carries is framed: what the service's protocol is
+    /// spoken over.
+    pub framing: Framing,
+}
+
+/// How a socket a service listens on frames what it carries
+/// ([`Listening::framing`]): a closed list, each the socket type of
+/// unix(7) a protocol is spoken over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Framing {
+    /// Records (`SOCK_SEQPACKET`, `ListenSequentialPacket=`): each record
+    /// kept whole, as it was sent -- for a protocol of fixed records, the
+    /// broker that wakes the machine's (decision 0138).
+    Records,
+    /// A stream of bytes (`SOCK_STREAM`, `ListenStream=`), in order and
+    /// with no boundary the socket keeps -- for a protocol that frames its
+    /// own messages: Varlink's, each ended by a NUL (decision 0136).
+    Stream,
+}
+
+impl Framing {
+    /// The directive of a socket unit that listens so (systemd.socket(5)).
+    fn directive(self) -> &'static str {
+        match self {
+            Self::Records => "ListenSequentialPacket",
+            Self::Stream => "ListenStream",
+        }
+    }
 }
 
 /// A device a service may reach.
@@ -1375,7 +1419,7 @@ impl Restart {
 impl Network {
     /// Whether it reaches anything over IP.
     fn reaches_ip(self) -> bool {
-        matches!(self, Self::Internet | Self::Link)
+        matches!(self, Self::Internet | Self::Link | Self::Local { .. })
     }
 
     /// The address families a service may open a socket in.
@@ -1385,7 +1429,7 @@ impl Network {
             // directive allows every family, and so would an empty one.
             Self::None | Self::Interfaces => "none",
             Self::Unix => "AF_UNIX",
-            Self::Internet => "AF_UNIX AF_INET AF_INET6",
+            Self::Internet | Self::Local { .. } => "AF_UNIX AF_INET AF_INET6",
             Self::Kernel => "AF_NETLINK",
             Self::Link => "AF_UNIX AF_INET AF_PACKET",
         }
@@ -1801,9 +1845,10 @@ fn families(service: &Service) -> String {
     families.join(" ")
 }
 
-/// The part of `[Service]` this project decided, and the caller did not.
-fn what_was_decided(out: &mut String, service: &Service) {
-    let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
+/// What `service` may reach, as its unit says it: its network namespace,
+/// the addresses it may reach over IP, and the families it may open a
+/// socket in.
+fn reach(out: &mut String, service: &Service) {
     // A network namespace of its own for one that reaches no network, and
     // for one that reaches local sockets alone: a socket bound to a path is
     // reached across it, as a database's is.
@@ -1814,10 +1859,28 @@ fn what_was_decided(out: &mut String, service: &Service) {
     // where systemd scores it, and held by the kernel for every socket the
     // service opens itself. Not for one socket activation hands it, which
     // the socket unit's own list governs (systemd.resource-control(5)).
-    if !service.network.reaches_ip() {
+    // For one held to the local networks, every address but theirs and its
+    // groups': the kernel compares a packet it sends with its destination,
+    // one it is sent with its source, so an answer to a browse by multicast
+    // comes back from a device's own address on those networks.
+    if let Network::Local { networks, groups } = service.network {
+        let _ = writeln!(out, "IPAddressDeny=any");
+        let allowed: Vec<String> = networks
+            .iter()
+            .map(ToString::to_string)
+            .chain(groups.iter().map(ToString::to_string))
+            .collect();
+        let _ = writeln!(out, "IPAddressAllow={}", allowed.join(" "));
+    } else if !service.network.reaches_ip() {
         let _ = writeln!(out, "IPAddressDeny=any");
     }
     let _ = writeln!(out, "RestrictAddressFamilies={}", families(service));
+}
+
+/// The part of `[Service]` this project decided, and the caller did not.
+fn what_was_decided(out: &mut String, service: &Service) {
+    let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
+    reach(out, service);
 
     // Sorted and deduplicated: a granted capability is reviewed, and the same
     // set written two ways would read as two different grants.
@@ -2095,15 +2158,15 @@ fn sees_the_machine_s_processes(service: &Service) -> bool {
 }
 
 /// The `.socket` unit of a service [`Service::listening`] on `listening`:
-/// one socket of records, its directory everyone's to enter, the socket
-/// handed whole to the one process it starts.
+/// one socket, framed as `listening` says, its directory everyone's to
+/// enter, the socket handed whole to the one process it starts.
 fn socket_unit(service: &Service, listening: &Listening) -> String {
     format!(
         "[Unit]\n\
          Description=The socket of: {}\n\
          \n\
          [Socket]\n\
-         ListenSequentialPacket={}\n\
+         {}={}\n\
          SocketMode={:04o}\n\
          DirectoryMode=0755\n\
          Accept=no\n\
@@ -2111,6 +2174,7 @@ fn socket_unit(service: &Service, listening: &Listening) -> String {
          [Install]\n\
          WantedBy=sockets.target\n",
         service.description.replace('%', "%%"),
+        listening.framing.directive(),
         listening.path,
         listening.mode
     )

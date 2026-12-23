@@ -247,7 +247,7 @@ pub(crate) mod tests {
 
     use std::path::Path;
 
-    use atomos_config::schema::desktop::{ALARMS, APPS, COMPOSITOR, SCHEMAS, SECRETS, WAKE};
+    use atomos_config::schema::desktop::{ALARMS, APPS, COMPOSITOR, SCAND, SCHEMAS, SECRETS, WAKE};
     use atomos_modulekit::rootfs::Rootfs;
 
     use super::{Desktop, Placed, Unread, needed, placed, written};
@@ -296,6 +296,7 @@ pub(crate) mod tests {
             (WAKE, "atomos-wake"),
             (ALARMS, "atomos-clocks-alarms"),
             (SECRETS, "atomos-secret-service"),
+            (SCAND, "atomos-scand"),
         ] {
             assert_eq!(placed(&program[1..]), Some(Placed::Program(name)));
         }
@@ -406,7 +407,7 @@ pub(crate) mod tests {
         let desktop = Desktop::read(directory.path()).expect("read");
         let mut programs: Vec<&str> = desktop.programs().collect();
         programs.sort_unstable();
-        let mut expected: Vec<&str> = [COMPOSITOR, WAKE, ALARMS, SECRETS]
+        let mut expected: Vec<&str> = [COMPOSITOR, WAKE, ALARMS, SECRETS, SCAND]
             .into_iter()
             .map(super::named)
             .chain(APPS.iter().map(|app| app.program))
@@ -431,7 +432,7 @@ pub(crate) mod tests {
         let mut rootfs = Rootfs::new();
         written(&config, &mut rootfs, Some(&desktop)).expect("written");
         let entry = |path: &str| rootfs.entries().get(&path[1..]).cloned().expect(path);
-        for internal in [COMPOSITOR, WAKE, ALARMS, SECRETS] {
+        for internal in [COMPOSITOR, WAKE, ALARMS, SECRETS, SCAND] {
             assert_eq!(entry(internal).mode, 0o755, "{internal}");
             assert_eq!(rootfs.read(internal), Some(program.as_slice()));
         }

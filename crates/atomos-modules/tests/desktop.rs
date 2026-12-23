@@ -468,6 +468,182 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
     ));
 }
 
+/// Requirement: a desktop session carries the scan service (decision 0224,
+/// roadmap M22.96, SC-18): a system service of an account of its own, with
+/// no capability, started by its stream socket and by nothing else, which
+/// reaches the local networks and the multicast DNS groups alone over IP,
+/// netlink beside them, and no device. Technique: one representative
+/// configuration, a desktop for one person, against one without a desktop.
+/// Oracle: decision 0224's and the roadmap row's directives, the service's
+/// own lists of what it reaches (`atomos_scand::found`), and
+/// systemd.socket(5) and systemd.unit(5) -- a unit no `.wants` link names
+/// is started by its socket alone.
+#[test]
+fn a_desktop_session_carries_the_scan_service_started_by_its_socket_alone() {
+    use atomos_modules::desktop::{SCAN_PACKAGES, SCAN_SERVICE};
+
+    let sandbox = Recording::default();
+    let image = build(&desktop(""), &sandbox);
+    let asked = sandbox.installed();
+    for package in SCAN_PACKAGES {
+        assert!(asked.iter().any(|word| word == package), "{asked:?}");
+    }
+    // Its account, which owns the keys a person confirmed.
+    let uid = atomos_modules::account::uid(&image, SCAN_SERVICE).expect("its account");
+    let passwd = text(&image, "/etc/passwd");
+    let account = passwd
+        .lines()
+        .find(|line| line.starts_with(&format!("{SCAN_SERVICE}:x:{uid}:")))
+        .unwrap_or_else(|| panic!("{passwd}"));
+    // No home and no login: a service's account (section 12b).
+    assert!(
+        account.ends_with(":/nonexistent:/usr/sbin/nologin"),
+        "{account}"
+    );
+    let unit = text(&image, "/etc/systemd/system/atomos-scand.service");
+    let allowed = atomos_scand::found::LOCAL_NETWORKS
+        .iter()
+        .map(ToString::to_string)
+        .chain(
+            atomos_scand::found::MDNS_GROUPS
+                .iter()
+                .map(ToString::to_string),
+        )
+        .collect::<Vec<_>>()
+        .join(" ");
+    for line in [
+        "Requires=atomos-scand.socket\n".to_owned(),
+        "After=atomos-scand.socket\n".to_owned(),
+        "Type=notify\nStandardInput=socket\nStandardOutput=journal\nStandardError=journal\n"
+            .to_owned(),
+        "ExecStart=/usr/lib/atomos/atomos-scand\n".to_owned(),
+        "Restart=on-failure\n".to_owned(),
+        "User=atomos-scand\nGroup=atomos-scand\n".to_owned(),
+        "StateDirectory=atomos-scand\n".to_owned(),
+        // SC-5's 48 MiB and room above it; the service's own count of its
+        // threads, `serving::MOST_THREADS = 1 + 2 * MOST_CONNECTIONS +
+        // INSTANCES_KEPT`: one that accepts, two for each of its sixteen
+        // connections at most, and one that stops a job for each of the
+        // 64 scanners a browse keeps at most -- twice that, for the threads
+        // counted out whose exit the kernel has not seen yet.
+        "MemoryMax=64M\nTasksMax=194\n".to_owned(),
+        format!("IPAddressDeny=any\nIPAddressAllow={allowed}\n"),
+        "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n".to_owned(),
+        "CapabilityBoundingSet=\n".to_owned(),
+        "PrivateDevices=yes\n".to_owned(),
+        "NoNewPrivileges=yes\n".to_owned(),
+        "SystemCallFilter=@system-service\n".to_owned(),
+    ] {
+        assert!(unit.contains(&line), "{line:?} in {unit}");
+    }
+    // The machine's own network namespace, whose cards the networks are on;
+    // no ambient capability; nothing that wants it.
+    for absent in ["PrivateNetwork=", "AmbientCapabilities=", "[Install]"] {
+        assert!(!unit.contains(absent), "{absent:?} in {unit}");
+    }
+    let socket = text(&image, "/etc/systemd/system/atomos-scand.socket");
+    assert!(
+        socket.contains(
+            "[Socket]\nListenStream=/run/atomos-scand/org.atomos.Scanner\nSocketMode=0666\n\
+             DirectoryMode=0755\nAccept=no\n\n[Install]\nWantedBy=sockets.target\n"
+        ),
+        "{socket}"
+    );
+    assert!(image.exists("/etc/systemd/system/sockets.target.wants/atomos-scand.socket"));
+    // Its socket starts it, and no target: no link names the service.
+    let wanting: Vec<&String> = image
+        .entries()
+        .keys()
+        .filter(|path| path.ends_with("/atomos-scand.service"))
+        .collect();
+    assert_eq!(wanting, ["etc/systemd/system/atomos-scand.service"]);
+    // Without a desktop session, none of it.
+    let bare = build("", &Recording::default());
+    assert!(!bare.exists("/etc/systemd/system/atomos-scand.service"));
+    assert!(!bare.exists("/etc/systemd/system/atomos-scand.socket"));
+    assert_eq!(atomos_modules::account::uid(&bare, SCAN_SERVICE), None);
+}
+
+/// Requirement: the program, its socket and its unit are where the
+/// configuration claims them and the build lays the program (decision
+/// 0224), and its state directory is the state model's place of the
+/// scanners' keys (decision 0094, roadmap M22.261). Technique: the one
+/// value each, from each side. Oracle: the program's own constants,
+/// `atomos_scand::serving`, and its keys' file, `atomos_scand::keys::FILE`.
+#[test]
+fn the_scan_service_is_where_the_configuration_claims_it() {
+    use atomos_config::schema::desktop::{SCAND, SCAND_SOCKET, SCAND_UNIT};
+
+    assert_eq!(SCAND, atomos_scand::serving::PROGRAM);
+    assert_eq!(SCAND_SOCKET, atomos_scand::serving::SOCKET);
+    assert_eq!(
+        SCAND_UNIT,
+        format!("{}.service", atomos_modules::desktop::SCAN_SERVICE)
+    );
+    let service = atomos_modules::desktop::scan_service();
+    assert_eq!(service.start, [SCAND]);
+    // The state model's place is the keys' file's directory, which the
+    // unit names as its own (decision 0094, roadmap M22.261).
+    let place = atomos_config::state::SCANNER_KEYS;
+    assert_eq!(
+        std::path::Path::new(atomos_scand::keys::FILE).parent(),
+        Some(std::path::Path::new(place.path))
+    );
+    assert_eq!(service.directories.state, [place.directory()]);
+    assert_eq!(place.unit, SCAND_UNIT);
+    assert_eq!(
+        service.listening.map(|listening| listening.path),
+        Some(SCAND_SOCKET.to_owned())
+    );
+}
+
+/// Requirement: the scan service's unit scores under the ceiling the booted
+/// machine is held to (`hardening:confined/atomos-scand.service`, SC-18's
+/// 2.0 at most). Technique: the unit as a desktop build writes it, scored
+/// offline in a tree of its own. Oracle: `systemd-analyze security`'s own
+/// `--threshold`, which fails a unit over it.
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
+    use atomos_config::expectations::SCAN_EXPOSURE;
+    use atomos_config::schema::desktop::{SCAND, SCAND_UNIT};
+
+    let image = build(&desktop(""), &Recording::default());
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-scand-unit-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
+    let units = root.join("etc/systemd/system");
+    std::fs::create_dir_all(&units).expect("made");
+    for unit in [SCAND_UNIT, "atomos-scand.socket"] {
+        std::fs::write(
+            units.join(unit),
+            text(&image, &format!("/etc/systemd/system/{unit}")),
+        )
+        .expect("the unit");
+    }
+    let program = root.join(&SCAND[1..]);
+    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
+    std::fs::write(&program, b"").expect("the program");
+    let out = std::process::Command::new("systemd-analyze")
+        .arg("security")
+        .arg("--offline=true")
+        .arg(format!("--root={}", root.display()))
+        .arg(format!("--threshold={SCAN_EXPOSURE}"))
+        .arg(SCAND_UNIT)
+        .env("LANG", "C")
+        .output()
+        .expect("systemd-analyze runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let score = said
+        .lines()
+        .find(|line| line.contains("Overall exposure level"))
+        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+    assert!(out.status.success(), "over {SCAN_EXPOSURE}: {score}");
+    eprintln!("{score}");
+}
+
 /// The step of the module's that holds ada's account to what every login
 /// together may, as the planner makes it, with its id set to `uid`.
 fn ada_s_bound(uid: &str) -> atomos_modulekit::step::Step {

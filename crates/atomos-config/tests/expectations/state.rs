@@ -139,10 +139,18 @@ fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
         argv[2],
         "! findmnt --noheadings --mountpoint '/var/lib/kea'"
     );
-    let Breaker::Commands { breaks, .. } = &memory.breaker else {
+    // Broken by a filesystem laid over the place, its directory made first:
+    // a place whose service a socket starts is not there until the service
+    // starts (the scan service's, M22.261). Mended by the filesystem taken
+    // away (Technique: the one case each side; Oracle: mount(8), umount(8)).
+    let Breaker::Commands { breaks, mends } = &memory.breaker else {
         panic!("{:?}", memory.breaker);
     };
-    assert!(breaks.starts_with("mount -t tmpfs"), "{breaks}");
+    assert_eq!(
+        breaks,
+        "mkdir -p '/var/lib/kea' && mount -t tmpfs atomos-broken '/var/lib/kea'"
+    );
+    assert_eq!(mends, "umount '/var/lib/kea'");
 }
 
 #[test]

@@ -271,6 +271,17 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
         );
     }
 
+    // The desk's scan service keeps the scanners' keys, a place of the
+    // model (roadmap M22.261), whose unit the audit holds to its owner and
+    // mode.
+    assert!(
+        state_directories(&desk.image)
+            .iter()
+            .any(|name| name == atomos_config::state::SCANNER_KEYS.directory()),
+        "{:?}",
+        state_directories(&desk.image)
+    );
+
     // And the audit's own rule holds every one of them, as it holds a
     // finished image: the desk's too.
     for image in [&built.image, &desk.image] {

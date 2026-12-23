@@ -49,8 +49,9 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
-# How long a test waits before it fails (§5d rule 35); and the eSCL
-# scanner a test stands up.
+# The eSCL scanner a test stands up.
+atomos-escl-simulator = { workspace = true }
+# How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The readers of a call and of the keys' file held to any input (§7); the
 # afl target is fuzz/targets/read_scanner_call.rs.

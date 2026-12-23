@@ -52,6 +52,11 @@ ssh:
 acknowledge:
   - warning: root-over-ssh
     because: root alone writes the boot entries and the work disk, and opens the sealed release key
+  # The scanners' keys its person confirmed are kept on a pool, and the
+  # laptop has none -- what outlives a start is on its work disk -- so they
+  # are in memory: a scanner's key is confirmed again after a start.
+  - warning: state-in-memory
+    because: the laptop keeps what outlives a start on its work disk, which is no pool; its person confirms a scanner's key again after a start
 
 # What outlives a start, on the work disk: the work disk itself, which holds
 # the release key's sealed credentials and the hardware tests' results, and

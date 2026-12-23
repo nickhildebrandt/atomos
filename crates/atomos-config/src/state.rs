@@ -32,7 +32,8 @@
 //!   version (decision 0078) -- no place of this model.
 //!
 //! A place is kept where losing it leaves somebody unprotected -- a lease
-//! another client is handed, a zone of threats no longer refused -- or
+//! another client is handed, a zone of threats no longer refused, a
+//! scanner's changed key no longer refused as changed -- or
 //! where it shares the fate of what is kept beside it -- the journal
 //! shipper's cursor, which a journal kept on the pool outlives -- and
 //! nowhere else: what a service makes again at its next start is
@@ -68,6 +69,9 @@ pub enum Keeper {
     /// start together, which loses nothing the journal does not -- and no
     /// place is kept.
     Shipper,
+    /// The scan service, where the machine runs the desktop's (decision
+    /// 0224): the keys of the scanners a person confirmed.
+    Scans,
 }
 
 /// A place a service keeps state in that outlives a start where the machine
@@ -219,8 +223,40 @@ pub const CURSOR: Place = Place {
            receiver holds every entry many times over",
 };
 
+/// The keys of the scanners a person confirmed (decision 0224): the one
+/// file the scan service keeps, `keys` in its directory, a line a scanner
+/// -- its id and its key's fingerprint. Kept, a scanner whose key changed
+/// since a person confirmed it is refused as changed across a start,
+/// rather than shown again as one nobody confirmed.
+pub const SCANNER_KEYS: Place = Place {
+    keeper: Keeper::Scans,
+    path: "/var/lib/atomos-scand",
+    dataset: "atomos-scand",
+    unit: crate::schema::desktop::SCAND_UNIT,
+    // The scan service's own account, named as its directory is, as the
+    // fetcher's is: what it keeps outlives each run (section 12b).
+    user: "atomos-scand",
+    group: "atomos-scand",
+    // systemd's own mode for a state directory: the unit says none, and
+    // the keys' file is the service's alone by its umask.
+    mode: 0o755,
+    // A line for each scanner, at most 1024 of an id of 128 characters and
+    // a SHA-256 fingerprint -- under 200 KiB, written beside itself and
+    // renamed: the least room a place keeps.
+    reservation: 16 << 20,
+    // A key is confirmed and changed at a person's word, and has no moment
+    // until which it is to be there: the place's own outliving is what the
+    // claim asks.
+    content: None,
+    holds: "the keys of the scanners a person confirmed",
+    lost: "the key a person confirmed for each scanner, so that a scanner whose key changed \
+           since is no longer refused as changed after a start but shown as one nobody \
+           confirmed, and a person is asked to confirm every scanner again at every start -- \
+           and learns to confirm whatever key is shown, a changed one among them",
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 3] = [LEASES, FEEDS, CURSOR];
+pub const PLACES: [Place; 4] = [LEASES, FEEDS, CURSOR, SCANNER_KEYS];
 
 /// A state directory that is not a place of the model, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -406,6 +442,9 @@ impl Config {
             // The cursor where the journal is kept: in memory, the two are
             // lost together.
             Keeper::Shipper => self.ships_its_journal() && self.journal_pool().is_some(),
+            // The desktop carries the scan service, as its module installs
+            // it, wherever it is declared.
+            Keeper::Scans => self.desktop.is_some(),
         }
     }
 
@@ -432,8 +471,8 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::{
-        CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, OWN_DATASETS, PLACES, REBUILT, Unkept,
-        class,
+        CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, OWN_DATASETS, PLACES, REBUILT,
+        SCANNER_KEYS, Unkept, class,
     };
 
     #[test]
@@ -522,6 +561,50 @@ mod tests {
         );
     }
 
+    /// Requirement: the scanners' keys a person confirmed are a place of
+    /// the model wherever the machine runs the scan service -- where it
+    /// declares a desktop, which carries it -- kept on the machine's pool
+    /// and in memory without one, and no place without a desktop (decision
+    /// 0094, decision 0224, roadmap M22.261). Technique: equivalence
+    /// partitioning, a desktop with a pool, one without, and a pool without
+    /// a desktop. Oracle: the scan service's unit as the desktop module
+    /// writes it -- `StateDirectory=atomos-scand` of its own account
+    /// `atomos-scand`, no `StateDirectoryMode=` -- and the keys' file,
+    /// `atomos_scand::keys::FILE`, `/var/lib/atomos-scand/keys`.
+    #[test]
+    fn the_scanners_keys_are_kept_where_a_desktop_runs_the_scan_service() {
+        assert_eq!(SCANNER_KEYS.directory(), SCANNER_KEYS.dataset);
+        assert!(SCANNER_KEYS.kept_by(crate::schema::desktop::SCAND_UNIT));
+        assert!(!SCANNER_KEYS.kept_by("atomos-scand.socket"));
+        assert_eq!(
+            (SCANNER_KEYS.user, SCANNER_KEYS.group, SCANNER_KEYS.mode),
+            (SCANNER_KEYS.dataset, SCANNER_KEYS.dataset, 0o755)
+        );
+        // The witness alone: a key has no moment it is to be there until.
+        assert_eq!(SCANNER_KEYS.content, None);
+        let desktop = "target: vm\nusers:\n  - name: ada\n    service: false\n    shell: \
+                       /bin/bash\ndesktop:\n  users: [ada]\n";
+        let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    capacity: \
+                    8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
+        let config = |source: &str| {
+            crate::recommended::on("domain: home.arpa\n", source).expect("the case reads")
+        };
+        let kept = config(&format!("{desktop}{pool}"));
+        assert_eq!(kept.state_places(), [&SCANNER_KEYS]);
+        assert_eq!(
+            kept.state_pool().map(|pool| pool.name.value.as_str()),
+            Some("data")
+        );
+        // Without a pool, in memory -- the build says so and warns.
+        let in_memory = config(desktop);
+        assert_eq!(in_memory.state_places(), [&SCANNER_KEYS]);
+        assert!(in_memory.state_pool().is_none());
+        // A pool without a desktop: no scan service, no place of it.
+        let bare = config(&format!("target: vm\n{pool}"));
+        assert!(!bare.keeps(super::Keeper::Scans));
+        assert_eq!(bare.state_places(), Vec::<&super::Place>::new());
+    }
+
     #[test]
     fn a_service_the_operator_declares_keeps_its_own_directory_as_a_gap_named() {
         use super::{OPERATORS, class_in};
@@ -562,6 +645,8 @@ mod tests {
         // A crash's record goes into the journal, and nothing here.
         assert_eq!(class("systemd/pstore"), Some(Class::Rebuilt(&REBUILT[11])));
         assert_eq!(class("NetworkManager"), Some(Class::Gap(&GAPS[0])));
+        // The scanners' keys, kept as the feeds' zones are.
+        assert_eq!(class("atomos-scand"), Some(Class::Kept(&PLACES[3])));
         assert_eq!(class("atomos-update-floor"), None);
         assert_eq!(class(""), None);
         // No directory is of two classes.

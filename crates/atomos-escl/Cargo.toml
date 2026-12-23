@@ -19,11 +19,12 @@ ureq = { workspace = true }
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The eSCL scanner a test stands up, over HTTP and over TLS.
+atomos-escl-simulator = { workspace = true }
 # The one HTTPS client (Q-237), whose agents the client is handed: every
 # agent is its (§5d rule 38), the tests' as the scan service's.
 atomos-https = { workspace = true }
-# How long a test waits before it fails (§5d rule 35); and the eSCL
-# scanner a test stands up, over HTTP and over TLS.
+# How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The readers of a scanner's documents held to any input (§7); the afl
 # targets are fuzz/targets/read_escl_*.rs.

@@ -26,6 +26,11 @@ atomos-dhcp = { workspace = true }
 # once (decision 0271): the world's resolvers and the provider's zone server.
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# The scanners of a person's network a test stands behind the machine
+# (`serve-scanners`, roadmap M22.96): the eSCL scanner the scan service's
+# own tests are held to, at an address of its own -- test code, never
+# shipped, as this program is.
+atomos-escl-simulator = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
@@ -37,6 +42,10 @@ atomos-ingress = { workspace = true }
 # atomos's that serves a socket waits it out and says it: the listeners and
 # the provider's zone server the prober runs.
 atomos-journal = { workspace = true }
+# A multicast DNS query read as the scan service's browse reads its
+# answers, by the one reader of mDNS's messages (decision 0271): the
+# queries the scanners' responder answers.
+atomos-mdns = { workspace = true }
 atomos-mounts = { workspace = true }
 # A process of the machine's own placed in the unit that holds it by the one
 # reader of its control group, by its pidfd (decision 0216 amended
@@ -60,6 +69,10 @@ atomos-syscall-process = { workspace = true }
 # definition with the build that writes them; and the slice the test's own
 # units run in, which the build places them in (§5d rule 28).
 atomos-test-world = { workspace = true }
+# The scan service asked as an app asks it, its pages taken as the
+# descriptors beside its replies (`ask-scanner`): Varlink's one client
+# (decision 0136).
+atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
@@ -71,6 +84,9 @@ hex = { workspace = true }
 # nowhere else (decision 0074) -- and the certificates it judges: the
 # audit's (`ci/cryptography-dependents.tsv`).
 openssl = { workspace = true }
+# The lines `serve-scanners` and `ask-scanner` say, and a call's parameters
+# and replies, which atomos-varlink holds as JSON's values.
+serde_json = { workspace = true }
 # The DHCP server a breaker runs, bound to its network's device
 # (`SO_BINDTODEVICE`), which atomos-syscall has no call for yet (roadmap
 # M21.7): `bind_device`, behind the crate's `all` feature (decision 0090).

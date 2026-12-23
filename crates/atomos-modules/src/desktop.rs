@@ -63,6 +63,15 @@
 //!   program of the atomos Desktop, as the alarm service is -- with
 //!   OpenSSL, which it links, and libsecret's `secret-tool`, the person's
 //!   own client of it.
+//! - **The scanners** (decision 0224): atomos's scan service,
+//!   `atomos-scand`, the one owner of every scanner of the local networks,
+//!   serving `org.atomos.Scanner` to the apps over Varlink -- a system
+//!   service of an account of its own, with no capability, started by its
+//!   socket ([`scan_service`]) and ending after a minute nobody asked; its
+//!   reach over IP held by the kernel to the local networks and the
+//!   multicast DNS groups a browse asks at (`atomos_scand::found`). An
+//!   internal program of the atomos Desktop, as the alarms' two are, with
+//!   OpenSSL, which it links.
 //! - **The person's account's memory** (Q-229, measurement 0193): their
 //!   account's slice held to what every login together may, where every
 //!   other account holds a quarter ([`atomos_config::memory`]).
@@ -92,7 +101,13 @@
 //!   has both. Whether the bell is heard is not yet measured in QEMU.
 //! - **The apps' own confinement** (M22.3, the sandbox helper): an app runs
 //!   as the person, in the person's service manager, unconfined, as a
-//!   GNOME app does.
+//!   GNOME app does -- and so reaches a scanner of the local network
+//!   itself, past the scan service; its sandbox without a route to scanners
+//!   waits for that helper.
+//! - **The scan service's reach held to the scanners found** (M22.130): it
+//!   may reach every address of the local networks, where a browse's
+//!   answer could point it at any device of them for a TLS `ClientHello`,
+//!   until a map of the addresses each browse admitted holds it to those.
 //!
 //! ## What it takes from where it already lives
 //!
@@ -103,7 +118,8 @@
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
-    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, SCHEMAS, SECRETS, WAKE,
+    ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS, BROWSER, CLOCKS, COMPOSITOR, SCAND, SCAND_SOCKET,
+    SCHEMAS, SECRETS, WAKE,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -112,11 +128,12 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
-    self, Amount, Bounded, Capability, Kind, Listening, Network, PersonBus, Protection, Restart,
-    Screen, Service, Session, User,
+    self, Amount, Bounded, Capability, Framing, Kind, Listening, Network, PersonBus, Protection,
+    Restart, Screen, Service, Session, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -262,8 +279,35 @@ pub const SECRETS_BUS_NAME: &str = "org.freedesktop.secrets";
 /// through systemd.
 pub const SECRETS_BUS_FILE: &str = "/usr/share/dbus-1/services/org.freedesktop.secrets.service";
 
-/// What marks the step of the alarms, the step of the session's unit and
-/// the step of the Secret Service, among the module's.
+/// The packages the scan service needs: OpenSSL, which it links -- the
+/// TLS a scanner is spoken to over, held to the key a person confirmed
+/// (decision 0224).
+pub const SCAN_PACKAGES: [&str; 1] = ["libssl3t64"];
+
+/// The scan service's unit's name, without `.service`: its socket's and its
+/// account's too.
+pub const SCAN_SERVICE: &str = "atomos-scand";
+
+/// What the scan service may hold in memory at most: SC-5's 48 MiB of a
+/// scan at its largest, and room above it. A page is never held whole: it
+/// is read from the scanner 64 KiB at a time (`atomos-escl`'s client) and
+/// written into the app's pipe 4 KiB at a time (the service's `PIECE`);
+/// the service's peak in the desktop machine's scans is measurement 0228's.
+const SCAN_MEMORY: &str = "64M";
+
+/// How many tasks the scan service may have: twice the threads it runs at
+/// most as it counts them (`atomos_scand::serving::MOST_THREADS`). The
+/// service counts a thread out as its work ends, a moment before the
+/// kernel does, so the threads counted and as many again that have only
+/// their exit left are the most it meets; a limit of the count alone would
+/// end the service in that moment. A thread past the limit is the
+/// service's end (its `serving`), and systemd starts it again at the next
+/// connection.
+const SCAN_THREADS: usize = 2 * atomos_scand::serving::MOST_THREADS;
+
+/// What marks the step of the alarms, the step of the session's unit, the
+/// step of the Secret Service and the step of the scan service, among the
+/// module's.
 const PART: &str = "part";
 
 /// The step of the alarms.
@@ -277,6 +321,10 @@ const SESSION_PART: &str = "session";
 
 /// The step of the Secret Service.
 const SECRETS_PART: &str = "secrets";
+
+/// The step of the scan service: one of its own, which makes its account,
+/// and so reads and writes the account database.
+const SCANS_PART: &str = "scans";
 
 /// The step that holds the person's account to what every login together
 /// may hold (Q-229, measurement 0193): one of its own for the same reason,
@@ -310,8 +358,15 @@ impl Module for Desktop {
         // After the memory module, whose package opens the session. The
         // session's unit, which binds the person's bus by the account's id,
         // is a step that reads the account database: the plan puts it after
-        // the account is made.
-        &[systemfile::ID, systemd::ID, apt::ID, crate::memory::ID]
+        // the account is made. And the scan service's account is made as
+        // every account is.
+        &[
+            systemfile::ID,
+            systemd::ID,
+            apt::ID,
+            account::ID,
+            crate::memory::ID,
+        ]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -336,6 +391,7 @@ impl Module for Desktop {
                     session_step(&person.value, declared),
                     alarms_step(&person.value, declared),
                     secrets_step(&person.value, declared),
+                    scans_step(&person.value, declared),
                     opened_step(&person.value, declared),
                 ]
                 .into_iter()
@@ -362,6 +418,7 @@ impl Module for Desktop {
             Some(ALARMS_PART) => return alarms_laid(build, person),
             Some(SESSION_PART) => return opened(build, person),
             Some(SECRETS_PART) => return secrets_laid(build, person),
+            Some(SCANS_PART) => return scans_laid(build),
             Some(ACCOUNT_PART) => return held(build, person, step),
             _ => {}
         }
@@ -566,6 +623,86 @@ fn secrets_step(person: &str, declared: Location) -> Step {
         .with("packages", SECRETS_PACKAGES.join(" "))
 }
 
+/// The step that installs the scan service, its socket and its account,
+/// declared by the block at `declared`: one for the machine, carried with
+/// the session's `person`, as the alarms' broker's is.
+fn scans_step(person: &str, declared: Location) -> Step {
+    let installing = apt::installing(
+        Step::new(
+            ID,
+            "Install the scan service, its socket and its account",
+            crate::limits::INSTALLS,
+        ),
+        SCAN_PACKAGES.iter().copied(),
+    );
+    // The four account files it reads to choose the account's ids and
+    // writes its lines into.
+    let step = account::DATABASES.iter().fold(installing, |step, file| {
+        step.reads(Place::path(file)).writes(Place::path(file))
+    });
+    systemd::written_by(&scan_service())
+        .into_iter()
+        .fold(step, Step::writes)
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        .with(PART, SCANS_PART)
+        .with("packages", SCAN_PACKAGES.join(" "))
+}
+
+/// The scan service (decision 0224): an account of its own, which owns the
+/// scanners' keys a person confirmed in its state directory
+/// (`atomos_scand::keys::FILE`), with no capability; started by its
+/// socket's first connection and handed the socket -- a stream, Varlink's
+/// messages framing themselves -- everyone's to connect to, as it judges
+/// each caller by the kernel's word itself (`SO_PEERCRED`, decision 0216).
+/// It reaches the local networks alone over IP: their addresses, and the
+/// multicast DNS groups a browse asks at, each `atomos_scand::found`'s --
+/// and netlink, which glibc asks the interfaces' names over -- and no
+/// device: a `/dev` of its own. Nothing wants it: its socket starts it, and
+/// it ends after a minute nobody asked.
+#[must_use]
+pub fn scan_service() -> Service {
+    let mut service = Service::new(
+        SCAN_SERVICE,
+        "Scan with the scanners of the local networks, for the desktop's apps",
+    )
+    .running(&[SCAND])
+    .reaching(Network::Local {
+        networks: &atomos_scand::found::LOCAL_NETWORKS,
+        groups: &atomos_scand::found::MDNS_GROUPS,
+    });
+    service.kind = Kind::Notify;
+    service.user = User::Fixed(SCAN_SERVICE.to_owned());
+    service.netlink = true;
+    // No device of the machine's: a /dev of its own, with the pseudo
+    // devices in it alone.
+    service.private_devices = true;
+    // The program and its socket from one source, the configuration's,
+    // which names both for the expectations of the finished image: a unit
+    // that took one from the configuration and the other from the program
+    // would be held to two lists, which the desktop's test holds equal to
+    // the program's own (`atomos_scand::serving`).
+    service.listening = Some(Listening {
+        path: SCAND_SOCKET.to_owned(),
+        mode: 0o666,
+        framing: Framing::Stream,
+    });
+    service.directories.state = vec![SCAN_SERVICE.to_owned()];
+    service.limits = systemd::Limits {
+        memory: Some(SCAN_MEMORY.to_owned()),
+        tasks: u32::try_from(SCAN_THREADS).ok(),
+        ..systemd::Limits::default()
+    };
+    service
+}
+
+/// The scan service laid into the image: its account, then its unit and
+/// its socket.
+fn scans_laid(build: &mut Build<'_>) -> Result<(), Error> {
+    account::install(build.image, &Account::service(SCAN_SERVICE))?;
+    systemd::install(build.image, &scan_service())
+}
+
 /// What the desktop installs: the browser, and the desktop's packages.
 fn installed() -> Vec<&'static str> {
     crate::browser::PACKAGES
@@ -640,6 +777,7 @@ pub fn broker() -> Service {
         listening: Some(Listening {
             path: atomos_wake::serving::SOCKET.to_owned(),
             mode: 0o666,
+            framing: Framing::Records,
         }),
         limits: systemd::Limits {
             memory: Some("32M".to_owned()),

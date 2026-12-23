@@ -45,6 +45,8 @@ acknowledge:
     because: the class's devices take their versions by stick until each has a key of its own (M18.32)
   - warning: unbuilt-telemetry
     because: the class's devices ship their journal once each has a key of its own (M18.10), and keep it until then
+  - warning: state-in-memory
+    because: a desk has no pool, and its person confirms a scanner's key again after a start
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: us  # the console's layout, for a passphrase typed at boot

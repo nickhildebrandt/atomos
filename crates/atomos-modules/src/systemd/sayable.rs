@@ -46,7 +46,8 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_session(service) {
         return Some(problem);
     }
-    if let Some(problem) = unsayable_listening(service) {
+    if let Some(problem) = unsayable_listening(service).or_else(|| unsayable_reach(service.network))
+    {
         return Some(problem);
     }
     if let Some(problem) = unsayable_user(service).or_else(|| unsayable_commands(service)) {
@@ -243,6 +244,21 @@ fn unsayable_run(service: &Service) -> Option<String> {
         return Some(format!("{name:?} is not a credential's name"));
     }
     None
+}
+
+/// What of a reach held to the local networks ([`Network::Local`]) a unit
+/// cannot say as it was given, if anything: no network at all, which
+/// `IPAddressAllow=` would read as nothing allowed. Each network and group
+/// is one systemd reads as it is written by its type, which makes no other.
+fn unsayable_reach(network: Network) -> Option<String> {
+    let Network::Local { networks, .. } = network else {
+        return None;
+    };
+    networks.is_empty().then(|| {
+        "it is held to the local networks and names none, which reaches no address: a \
+         service that reaches nothing over IP reaches local sockets alone"
+            .to_owned()
+    })
 }
 
 /// What in a service's socket ([`Service::listening`], [`Service::accepting`])

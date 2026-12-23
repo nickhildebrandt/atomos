@@ -23,8 +23,7 @@
 //! timeout of its own time that ends its whole process group.
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
-//! [`systemd`]. And an eSCL scanner a test stands up, scripted to fail
-//! as real devices fail, over HTTP and over TLS: [`escl`].
+//! [`systemd`].
 //! And a D-Bus [`bus`] of a test's own, listening once it is started; and
 //! whether a program a test started is [`accepting`] on its socket. And the
 //! [`own_time`] of a piece of work: the clock less what its thread waited
@@ -49,7 +48,6 @@ pub mod accepting;
 pub mod bus;
 pub mod contention;
 pub mod credentials;
-pub mod escl;
 pub mod executable;
 pub mod heard;
 pub mod held;

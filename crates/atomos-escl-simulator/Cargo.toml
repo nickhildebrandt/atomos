@@ -1,0 +1,27 @@
+[package]
+name = "atomos-escl-simulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "An eSCL scanner simulated, as real devices answer and fail, over HTTP and TLS at an address it is given and may move from: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped"
+
+[dependencies]
+# The TLS a scanner speaks: a server as the policy's server profile says one
+# speaks, under a certificate of its own, and each socket read within a
+# bound a signal does not cut short (decision 0074, §5d rule 38).
+atomos-cryptography = { workspace = true }
+# The wait for a connection by poll(2), so that a scanner that is stopped
+# or moved stops listening without a connection made to wake it.
+atomos-syscall = { workspace = true }
+# Why a scanner could not be stood up, each a type of its own (§5d).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits before it fails: the harness's categories (§7).
+atomos-testkit = { workspace = true }
+
+[lints]
+workspace = true

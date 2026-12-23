@@ -25,6 +25,13 @@ unprotected; the warning names each the machine has, with what is lost:
   drops nothing a list names, until the first fetch succeeds -- and nothing
   at all while a feed's server is unreachable or limits its rate, although a
   version was believed for days before.
+- **The keys of the scanners a person confirmed**, where the machine has a
+  desktop, which carries the scan service ([decision
+  0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md)):
+  after a reboot a scanner whose key changed since it was confirmed is no
+  longer refused as changed, but shown as one nobody confirmed, and its
+  person is asked to confirm every scanner again at every start -- and
+  learns to confirm whatever key is shown.
 
 What a service makes again at its next start is no place, on any machine:
 chrony's NTS cookies and drift among it, which cost a key agreement with
@@ -47,7 +54,9 @@ unprotected.
 
 Give the machine a pool: each place is then kept on the first one, in a
 dataset of its own -- `<pool>/atomos-kea` at `/var/lib/kea`,
-`<pool>/atomos-feeds` at `/var/lib/atomos-feeds` -- and outlives every
-reboot, which a claim of its own holds (`state:outlived<path>`). Where the
-machine is meant to begin every start afresh -- a test bench, a router
-whose clients hold static addresses -- acknowledge the warning with why.
+`<pool>/atomos-feeds` at `/var/lib/atomos-feeds`, `<pool>/atomos-scand` at
+`/var/lib/atomos-scand` -- and outlives every reboot, which a claim of its
+own holds (`state:outlived<path>`). Where the machine is meant to begin
+every start afresh -- a test bench, a router whose clients hold static
+addresses, a desk whose person confirms a scanner again after a start --
+acknowledge the warning with why.

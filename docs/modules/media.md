@@ -276,6 +276,9 @@ users:
 desktop:
   users: [ben]
 hardware: [intel_graphics, audio]
+acknowledge:
+  - warning: state-in-memory
+    because: a workstation without a pool -- a scanner's key its person confirmed is asked again after a start
 ```
 
 ## See also

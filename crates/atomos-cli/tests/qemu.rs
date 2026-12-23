@@ -249,6 +249,53 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
 }
 
 #[test]
+fn a_desktop_s_scan_service_finds_ten_scanners_scans_cancels_and_outlives_a_lost_network() {
+    // Roadmap M22.96, decision 0224; desktop-quality SC-2, SC-7, SC-8,
+    // SC-17. Technique: scenario with fault injection, on a network of the
+    // test's own behind the machine -- ten eSCL scanners over TLS answering
+    // multicast DNS, stood up by atomos-testd in a namespace at the far end
+    // of a virtual wire -- and `ada` asking the scan service as an app does.
+    // Oracles: the scanners' own word, each moment the guest's monotonic
+    // clock as the program that saw it says it -- the ten listed in every
+    // one of twenty listings, each scanner answering each legacy unicast
+    // query from its own address; the key the service names the one the
+    // scanner shows; a page read whole, byte for byte the scanner's; the
+    // app's going followed first by the job's DELETE, the delay measured,
+    // and the scanner of one job at a time taking the next; the wire cut
+    // mid-page ending the scan as Unreachable after the loss and within
+    // the 10 s its connection keeps, and the ten listed again once it is
+    // back; a scanner moved to another address, key and UUID kept, scanned
+    // from with no listing between, the service saying where it found it;
+    // no UDP socket of the service's own process nor one listening on TCP
+    // right after a listing, its Varlink socket found so (the control); and
+    // the service gone a minute after its last connection, not before.
+    use acceptance::alarms::a_desktop_to_log_in_to;
+    use acceptance::scanners::{
+        a_key_is_confirmed_as_the_scanner_shows_it, a_network_lost_mid_page_ends_the_scan,
+        a_page_is_scanned_whole, a_scan_ended_by_its_app_cancels_its_job,
+        a_scanner_that_moved_is_found_again, no_listener_of_the_service_is_left,
+        ten_scanners_are_listed, ten_scanners_behind, the_service_ends_when_idle,
+        the_service_s_journal,
+    };
+
+    let at = workspace("built-scanners");
+    let desktop = a_desktop_to_log_in_to(&at);
+    let mut network = ten_scanners_behind(&desktop);
+    ten_scanners_are_listed(&desktop, &network);
+    for index in 1..=3 {
+        a_key_is_confirmed_as_the_scanner_shows_it(&desktop, &network, index);
+    }
+    a_page_is_scanned_whole(&desktop, &network);
+    a_scan_ended_by_its_app_cancels_its_job(&desktop, &network);
+    a_network_lost_mid_page_ends_the_scan(&desktop, &mut network);
+    a_scanner_that_moved_is_found_again(&desktop, &mut network);
+    let last = no_listener_of_the_service_is_left(&desktop);
+    the_service_ends_when_idle(&desktop, last);
+    the_service_s_journal(&desktop);
+    network.ended();
+}
+
+#[test]
 fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     // Q-229 on a machine with a desktop session (measurement 0193): the
     // person's session is the machine's work, so every login together may

@@ -804,12 +804,23 @@ name = "atomos-escl"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-escl-simulator",
  "atomos-https",
  "atomos-testkit",
  "atomos-xml",
  "proptest",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-escl-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-syscall",
+ "atomos-testkit",
+ "thiserror",
 ]
 
 [[package]]
@@ -1017,6 +1028,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-secret",
+ "atomos-syscall",
  "atomos-testkit",
  "proptest",
  "tempfile",
@@ -1265,9 +1277,11 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-keyring",
+ "atomos-mdns",
  "atomos-modulekit",
  "atomos-node",
  "atomos-oci",
+ "atomos-scand",
  "atomos-template",
  "atomos-testkit",
  "atomos-update",
@@ -1739,6 +1753,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-escl",
+ "atomos-escl-simulator",
  "atomos-https",
  "atomos-journal",
  "atomos-mdns",
@@ -1763,6 +1778,7 @@ dependencies = [
  "atomos-dns",
  "atomos-document-scanner-model",
  "atomos-error",
+ "atomos-escl-simulator",
  "atomos-gettext",
  "atomos-mdns",
  "atomos-peer",
@@ -2100,10 +2116,12 @@ dependencies = [
  "atomos-dyndns",
  "atomos-engine",
  "atomos-error",
+ "atomos-escl-simulator",
  "atomos-hardware",
  "atomos-https",
  "atomos-ingress",
  "atomos-journal",
+ "atomos-mdns",
  "atomos-modules",
  "atomos-mounts",
  "atomos-peer",
@@ -2112,10 +2130,12 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-varlink",
  "atomos-version",
  "hex",
  "openssl",
  "proptest",
+ "serde_json",
  "socket2",
  "tempfile",
  "thiserror",

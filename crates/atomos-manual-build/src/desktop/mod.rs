@@ -466,6 +466,7 @@ pub(crate) mod tests {
             "atomos-wake",
             "atomos-clocks-alarms",
             "atomos-secret-service",
+            "atomos-scand",
         ] {
             let internal = &tree[&PathBuf::from("usr/lib/atomos").join(name)];
             assert_eq!(

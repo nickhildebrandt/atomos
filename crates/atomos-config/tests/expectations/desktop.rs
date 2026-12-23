@@ -71,3 +71,111 @@ fn a_machine_without_a_desktop_session_claims_neither() {
             .any(|expectation| expectation.id.starts_with("desktop:"))
     );
 }
+
+/// Requirement: a desktop machine's scan service is measured under its
+/// ceiling, within SC-18's 2.0, and -- started by its socket, never at boot
+/// -- claimed by its socket listening at its path as a stream, never by
+/// running (decision 0224, roadmap M22.96). Technique: equivalence
+/// partitioning, a desktop machine and one without a desktop. Oracle:
+/// systemd-analyze(1)'s `security --threshold=` in tenths, and the
+/// `Listen=` and `ActiveState=` systemd shows of a socket unit (systemd
+/// 257: `<path> (Stream)`, and `active` while it listens or the unit it
+/// started runs).
+#[test]
+fn a_desktop_machine_s_scan_service_is_measured_and_its_socket_claimed_listening() {
+    let desktop = claims(&a_desktop_with(""));
+    let measured = desktop
+        .iter()
+        .find(|claim| claim.id == "hardening:confined/atomos-scand.service")
+        .expect("measured");
+    assert_eq!(
+        measured.check,
+        Check::CommandSucceeds {
+            argv: [
+                "systemd-analyze",
+                "security",
+                &format!("--threshold={}", atomos_config::expectations::SCAN_EXPOSURE),
+                "atomos-scand.service",
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        }
+    );
+    assert!(
+        !desktop
+            .iter()
+            .any(|claim| claim.id == "hardening:running/atomos-scand.service"),
+        "started by its socket, and not at boot"
+    );
+    // Its socket active, and listening at its path as a stream: two claims,
+    // each one property, and no shell (Technique: partition, the two
+    // properties; Oracle: specification, systemctl show's lines).
+    let claim = |id: &str| {
+        desktop
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} claimed"))
+    };
+    let listening = claim("hardening:listening/atomos-scand.socket");
+    assert_eq!(
+        listening.check,
+        Check::CommandOutputContains {
+            argv: [
+                "systemctl",
+                "show",
+                "--property=ActiveState",
+                "atomos-scand.socket"
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "ActiveState=active".to_owned(),
+        }
+    );
+    assert_eq!(
+        listening.breaker,
+        Breaker::Commands {
+            breaks: "systemctl stop 'atomos-scand.socket'".to_owned(),
+            mends: "systemctl start 'atomos-scand.socket'".to_owned(),
+        }
+    );
+    let at = claim("hardening:listening_at/atomos-scand.socket");
+    assert_eq!(
+        at.check,
+        Check::CommandOutputContains {
+            argv: [
+                "systemctl",
+                "show",
+                "--property=Listen",
+                "atomos-scand.socket"
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "Listen=/run/atomos-scand/org.atomos.Scanner (Stream)".to_owned(),
+        }
+    );
+    let Breaker::Commands { breaks, mends } = &at.breaker else {
+        panic!("{:?}", at.breaker);
+    };
+    assert!(
+        breaks.contains(
+            "[Socket]\nListenStream=\nListenStream=/run/atomos-scand/org.atomos.Scanner.elsewhere\n"
+        ) && breaks.ends_with("systemctl daemon-reload"),
+        "{breaks}"
+    );
+    assert!(mends.ends_with("systemctl daemon-reload"), "{mends}");
+    // Neither claim is a shell's.
+    for claim in [listening, at] {
+        assert!(
+            !matches!(&claim.check, Check::CommandSucceeds { argv } if argv.first().is_some_and(|program| program == "sh")),
+            "{}",
+            claim.id
+        );
+    }
+    // Without a desktop, no scan service: neither claim.
+    let bare = claims("");
+    assert!(
+        !bare.iter().any(|claim| claim.id.contains("atomos-scand")),
+        "{:?}",
+        bare.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+    );
+}

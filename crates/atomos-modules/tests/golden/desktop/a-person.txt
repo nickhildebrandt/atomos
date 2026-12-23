@@ -4,12 +4,46 @@
 WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
 XDG_SESSION_TYPE=wayland
 GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+nogroup:x:65534:
+atomos-scand:x:585:
+ada:x:36398:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+nogroup:*::
+atomos-scand:!::
+ada:!::
 == /etc/pam.d/atomos-desktop  file, 0644, 0:0
 # Written by atomos: the desktop's session, opened at boot for its person (desktop.users).
 # Changes here are replaced on the next build; change the configuration instead.
 account  required  pam_unix.so
 session  required  pam_unix.so
 session  required  pam_systemd.so
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-scand:x:585:585:atomos-scand:/nonexistent:/usr/sbin/nologin
+ada:x:36398:36398:ada:/home/ada:/bin/bash
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-scand:!:::::::
+ada:!:::::::
 == /etc/systemd/system/atomos-desktop.service  file, 0644, 0:0
 # Written by atomos: the atomos-desktop service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -78,6 +112,71 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/atomos-scand.service  file, 0644, 0:0
+# Written by atomos: the atomos-scand service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Scan with the scanners of the local networks, for the desktop's apps
+Requires=atomos-scand.socket
+After=atomos-scand.socket
+
+[Service]
+Type=notify
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-scand
+Restart=on-failure
+User=atomos-scand
+Group=atomos-scand
+StateDirectory=atomos-scand
+MemoryMax=64M
+TasksMax=194
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+IPAddressAllow=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10 224.0.0.251 ff02::fb
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-scand.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-scand service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Scan with the scanners of the local networks, for the desktop's apps
+
+[Socket]
+ListenStream=/run/atomos-scand/org.atomos.Scanner
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
 == /etc/systemd/system/atomos-wake.service  file, 0644, 0:0
 # Written by atomos: the atomos-wake service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -143,6 +242,7 @@ Accept=no
 [Install]
 WantedBy=sockets.target
 == /etc/systemd/system/multi-user.target.wants/atomos-desktop.service  link to ../atomos-desktop.service, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-scand.socket  link to ../atomos-scand.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
 == /etc/systemd/system/user-36398.slice.d/30-atomos-person.conf  file, 0644, 0:0
 # Written by atomos: what everything in user-36398.slice holds of the memory.

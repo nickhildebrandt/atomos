@@ -31,6 +31,7 @@ use super::{
 };
 use crate::accounts::MACHINE_PIDS;
 use crate::schema::Config;
+use crate::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
 use crate::schema::networks::Role;
 
 /// Settings that hold on every image, whatever it is for.
@@ -295,6 +296,19 @@ pub const SMART_EXPOSURE: u32 = 25;
 /// needs.
 pub const ZED_EXPOSURE: u32 = 25;
 
+/// The ceiling for the scan service, `atomos-scand` (decision 0224), in
+/// tenths: a unit of atomos's own, written through the unit module and so
+/// under its baseline, scoring 1.4 -- its own account, no capability and no
+/// device, the local networks alone over IP and netlink, in the machine's
+/// network namespace (systemd 257, `systemd-analyze security --offline`,
+/// 2026-12-23). 1.7 leaves the room a systemd update moving a weight needs,
+/// as the other ceilings do, within SC-18's 2.0.
+pub const SCAN_EXPOSURE: u32 = 17;
+
+// SC-18 holds the scan service at 2.0 at most: a ceiling above it would let
+// a unit through that the requirement refuses.
+const _: () = assert!(SCAN_EXPOSURE <= 20);
+
 /// The name of the drop-in that confines a package's unit, beside the
 /// unit, for a daemon of the machine's or a person's alike: after the unit
 /// module's conditions (`10-atomos`), so that it is read last.
@@ -539,7 +553,8 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
 /// Debian's daemons, run under the drop-in that confines them: systemd's own
 /// measure of what each unit may do, held under its ceiling on the running
 /// machine -- and running, which a measure of a unit nothing started would not
-/// say (Q-091).
+/// say (Q-091); or, for one its socket starts, its socket listening, which
+/// starts it at the first connection.
 fn confinement(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for (unit, ceiling) in confined(config) {
@@ -555,6 +570,10 @@ fn confinement(config: &Config) -> Vec<Expectation> {
         // service that runs once and ends is not running after, and what it
         // did is its own claims' (`dns:threats/`, `ingress:`).
         if unit == super::health::UNIT || once(unit) {
+            continue;
+        }
+        if let Some(starting) = started_by(unit) {
+            out.extend(listening(&starting));
             continue;
         }
         out.push(Expectation {
@@ -641,6 +660,95 @@ fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
         || unit == atomos_ingress::program::UNIT
         || unit.starts_with("atomos-ingress@")
+}
+
+/// A socket that starts a unit held under a ceiling, at its first
+/// connection: the unit runs only while it is asked, and ends once nobody
+/// asked for a while. Its own unit has the unit's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Starting {
+    /// The unit it starts, a service.
+    unit: &'static str,
+    /// Where it listens.
+    path: &'static str,
+    /// Its type, as `systemctl show` names it: `Stream`.
+    kind: &'static str,
+}
+
+impl Starting {
+    /// Its own unit: the service's name, a socket.
+    fn socket(&self) -> String {
+        format!("{}.socket", self.unit.trim_end_matches(".service"))
+    }
+}
+
+/// Every unit held under a ceiling that its socket starts: the scan
+/// service, whose socket is a stream (decision 0224).
+const STARTED_BY_A_SOCKET: [Starting; 1] = [Starting {
+    unit: SCAND_UNIT,
+    path: SCAND_SOCKET,
+    kind: "Stream",
+}];
+
+/// The socket that starts `unit`, where a socket does.
+fn started_by(unit: &str) -> Option<Starting> {
+    STARTED_BY_A_SOCKET
+        .into_iter()
+        .find(|starting| starting.unit == unit)
+}
+
+/// That `starting`'s socket is active, and listens where it is to, as its
+/// type: what is claimed of a unit its socket starts on a running machine,
+/// where the unit itself runs only while it is asked -- two claims, each
+/// naming the one property it holds, and neither a shell.
+fn listening(starting: &Starting) -> [Expectation; 2] {
+    let socket = starting.socket();
+    let named = quoted(&socket);
+    let shown = |property: &str| {
+        vec![
+            "systemctl".to_owned(),
+            "show".to_owned(),
+            format!("--property={property}"),
+            socket.clone(),
+        ]
+    };
+    [
+        Expectation {
+            // The socket stopped, which nothing then starts the unit by.
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl stop {named}"),
+                mends: format!("systemctl start {named}"),
+            },
+            id: format!("hardening:listening/{socket}"),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            // Active: listening while nothing asks, running while the unit
+            // it started serves. `ActiveState=active` rather than
+            // `is-active`: the word is inside "inactive".
+            check: Check::CommandOutputContains {
+                argv: shown("ActiveState"),
+                needle: "ActiveState=active".to_owned(),
+            },
+        },
+        Expectation {
+            // Its listening said elsewhere: what systemd shows of the
+            // socket after a reload is the unit as it now reads.
+            breaker: dropped_in(
+                &socket,
+                Section::Socket,
+                &format!("ListenStream=\nListenStream={}.elsewhere\n", starting.path),
+            ),
+            id: format!("hardening:listening_at/{socket}"),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            // Where, as systemd shows a socket's `Listen=`: the path, and
+            // its type in parentheses (systemd 257).
+            check: Check::CommandOutputContains {
+                argv: shown("Listen"),
+                needle: format!("Listen={} ({})", starting.path, starting.kind),
+            },
+        },
+    ]
 }
 
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
@@ -744,6 +852,11 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // And ZFS's event daemon, where there is a pool (decision 0054).
     if config.is_persistent() {
         daemons.push((crate::schema::storage::ZED.to_owned(), ZED_EXPOSURE));
+    }
+    // And the scan service, on a machine with a desktop session, which
+    // carries it (decision 0224).
+    if config.desktop.is_some() {
+        daemons.push((SCAND_UNIT.to_owned(), SCAN_EXPOSURE));
     }
     daemons
 }

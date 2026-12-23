@@ -21,6 +21,9 @@
 //! - **the person's secrets**: atomos's own Secret Service, [`SECRETS`],
 //!   which keeps every app's passwords and keys sealed and hands them out
 //!   on the session bus only encrypted (decision 0242).
+//! - **the scanners**: atomos's scan service, [`SCAND`], the one owner of
+//!   every scanner of the local networks, which serves the apps
+//!   `org.atomos.Scanner` at [`SCAND_SOCKET`] (decision 0224).
 //!
 //! - **the atomos Desktop**: the person's session at boot -- the compositor,
 //!   at [`COMPOSITOR`], and every app of the kit, [`APPS`], with their
@@ -76,6 +79,20 @@ pub const CLOCKS: &str = "de.ts13.atomos.Clocks";
 /// beside atomos's other programs.
 pub const SECRETS: &str = "/usr/lib/atomos/atomos-secret-service";
 
+/// Where the build puts atomos's scan service (decision 0224): beside
+/// atomos's other programs. The program's own `serving::PROGRAM`, written
+/// here again because the configuration depends on no program of the
+/// machine's, and held equal to it by the desktop module's test.
+pub const SCAND: &str = "/usr/lib/atomos/atomos-scand";
+
+/// The scan service's unit, which its socket starts.
+pub const SCAND_UNIT: &str = "atomos-scand.service";
+
+/// Where the scan service's socket listens, the one place an app connects
+/// to: the program's own `serving::SOCKET`, written here again as
+/// [`SCAND`] is and held equal to it by the same test.
+pub const SCAND_SOCKET: &str = "/run/atomos-scand/org.atomos.Scanner";
+
 /// The compositor, as the image carries it: atomos's own program, which no
 /// person starts by name, so under `/usr/lib/atomos` with the others.
 pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
@@ -83,10 +100,10 @@ pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
 /// The atomos Desktop's internal programs, as the Filesystem Hierarchy
 /// Standard has `/usr/lib`'s: those a unit runs and no person starts by
 /// name -- the compositor, the broker that wakes the machine, the alarm
-/// service and the Secret Service -- under `/usr/lib/atomos` with atomos's
-/// others, each delivered with the desktop and laid into every image with a
-/// desktop session.
-pub const INTERNAL_PROGRAMS: [&str; 4] = [COMPOSITOR, WAKE, ALARMS, SECRETS];
+/// service, the Secret Service and the scan service -- under
+/// `/usr/lib/atomos` with atomos's others, each delivered with the desktop
+/// and laid into every image with a desktop session.
+pub const INTERNAL_PROGRAMS: [&str; 5] = [COMPOSITOR, WAKE, ALARMS, SECRETS, SCAND];
 
 /// Where the kit's compiled settings schemas are, with the schema files
 /// they are compiled from: a directory of the atomos Desktop's own, named

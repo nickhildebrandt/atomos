@@ -87,12 +87,15 @@ The root is a verified image with a writable layer in memory over it, so what
 a service writes under `/var/lib` is gone at the next start unless something
 keeps it. Where a service keeps what protects somebody -- Kea's leases on a
 machine that hands out addresses, the threat feeds' zones and lists where
-it runs threat protection -- each place is a **dataset of its own on the first
-pool**, `<pool>/atomos-kea` and `<pool>/atomos-feeds`, mounted at the path
-the service and its package know -- `/var/lib/kea`, `/var/lib/atomos-feeds`
+it runs threat protection, the keys of the scanners a person confirmed
+where it has a desktop (decision 0224) -- each place is a **dataset of its
+own on the first pool**, `<pool>/atomos-kea`, `<pool>/atomos-feeds` and
+`<pool>/atomos-scand`, mounted at the path the service and its package
+know -- `/var/lib/kea`, `/var/lib/atomos-feeds`, `/var/lib/atomos-scand`
 -- as PostgreSQL's is: `noexec`, its root its service's (`_kea:_kea 750`,
-`atomos-feeds 755`, as Debian's unit and the threats module say), with room
-of its own (32 and 128 MiB, Q-287), the early key where the pool is
+`atomos-feeds 755`, `atomos-scand 755`, as Debian's unit and the threats
+and desktop modules say), with room of its own (32, 128 and 16 MiB,
+Q-287), the early key where the pool is
 encrypted (Kea and the fetcher do not wait for the vault; Q-399 amended),
 backed up with the pool. No program is told another path -- Kea 2.6 refuses a
 lease file outside `/var/lib/kea` anyway -- and nothing lies between: no bind.
@@ -627,8 +630,8 @@ What was decided:
 | Security | Never `zpool import -f` | A pool another machine imported last is another machine's until somebody says otherwise; forcing it is how two machines write one pool |
 | Security | An encrypted pool's key derived from the vault, given as a credential, written nowhere, `keylocation=prompt` | A key on a disk beside the pool it opens protects nothing; claimed (`storage:key_not_on_disk`) |
 | Security | The runtime vault's and the journal's datasets encrypted with an early key of the machine's own, opened the way the vault is and never by it, sealed in a property of the pool (Q-399) | Nothing of an encrypted pool lies on it in clear, and the keyring and journald need theirs before the vault is open; claimed (`storage:early_encrypted`, `storage:early_key_sealed`, `storage:early_order`) |
-| Stability | The journal's dataset reserves a tenth of the pool at most 4 GiB; the runtime vault's 64 MiB; Kea's leases 32 MiB and the threat zones 128 MiB; set at every boot (Q-287) | A pool filled by other data left journald with nowhere to write and the boot's journal lost; sized as journald sizes the journal, so its whole share is there, and the keyring's many times what it holds; claimed (`storage:reserved`, `journal:boot_kept`) |
-| Security | What a service keeps that protects somebody -- leases, threat zones -- kept on the first pool, each place a dataset of its own at the path its service knows, `noexec`; a service whose place is not mounted does not start (decision 0094) | Lost at every start, a lease is handed to another client and a listed domain answered; a place in memory over the pool's would lose what the pool keeps; claimed (`storage:owned`, `state:outlived`) |
+| Stability | The journal's dataset reserves a tenth of the pool at most 4 GiB; the runtime vault's 64 MiB; Kea's leases 32 MiB, the threat zones 128 MiB and the scanners' keys 16 MiB; set at every boot (Q-287) | A pool filled by other data left journald with nowhere to write and the boot's journal lost; sized as journald sizes the journal, so its whole share is there, and the keyring's many times what it holds; claimed (`storage:reserved`, `journal:boot_kept`) |
+| Security | What a service keeps that protects somebody -- leases, threat zones, the scanners' keys a person confirmed -- kept on the first pool, each place a dataset of its own at the path its service knows, `noexec`; a service whose place is not mounted does not start (decision 0094) | Lost at every start, a lease is handed to another client and a listed domain answered; a place in memory over the pool's would lose what the pool keeps; claimed (`storage:owned`, `state:outlived`) |
 | Security | `aes-256-gcm`, `keyformat=raw` | ZFS's strongest cipher, authenticated; a key of 32 random bytes rather than a passphrase stretched |
 | Security | Every unit under the baseline; what makes a pool or a dataset as root with `CAP_SYS_ADMIN` alone, the rest as a user of the moment; `zed` confined, 9.4 to 2.0 ([measurement 0088](../measurements/0088-zed-confined.md)) | Root with everything root has is the exposure the baseline exists against; a dataset made by a user of the moment is left to whoever gets its uid next, a defect of ownership and of security at once; claimed (`storage:owned`) |
 | Stability | An import unit per pool, three minutes at most, an error said at `<3>` and the unit failed | A missing pool is a broken machine, said within the boot, not a boot that hangs |

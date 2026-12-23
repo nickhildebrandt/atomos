@@ -12,8 +12,9 @@ app's Help opens, and **the browser** it opens in, offline.
 - **The atomos Desktop's own programs and data** -- its internal programs
   under `/usr/lib/atomos`, which a unit runs and no person starts by name
   (`atomos-compositor`, the broker that wakes the machine, `atomos-wake`,
-  the Clocks' alarm service, `atomos-clocks-alarms`, and the Secret
-  Service, `atomos-secret-service`), each app at
+  the Clocks' alarm service, `atomos-clocks-alarms`, the Secret
+  Service, `atomos-secret-service`, and the scan service,
+  `atomos-scand`), each app at
   `/usr/bin/<app>`, the apps' desktop entries with every language's
   translations, their icons in the hicolor theme, their message
   catalogues, and their settings schemas, compiled, at
@@ -137,6 +138,57 @@ app's Help opens, and **the browser** it opens in, offline.
   in the person's runtime directory, and serves the Secret portal's back
   end to the portal's front end alone. With it come OpenSSL, which it
   links, and libsecret's `secret-tool`, the person's own client of it.
+- **The scanners** ([decision 0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md),
+  roadmap M22.96): atomos's scan service, `atomos-scand`, the one owner of
+  every scanner of the local networks, serving `org.atomos.Scanner` to the
+  apps over Varlink. A system service, `atomos-scand.service`, of an
+  account of its own, `atomos-scand`, started by its socket,
+  `atomos-scand.socket` -- a stream at `/run/atomos-scand/org.atomos.Scanner`
+  (`ListenStream=`, `Accept=no`, mode 0666: the service judges each caller
+  by the kernel's word, `SO_PEERCRED`), enabled for `sockets.target` --
+  and by nothing else: no target wants it, and it ends after a minute
+  nobody asked. Its socket is its standard input (`StandardInput=socket`),
+  what it says goes to the journal (`StandardOutput=journal`,
+  `StandardError=journal`), it tells systemd it is ready (`Type=notify`),
+  and the keys of the scanners a person confirmed are in its state
+  directory, `/var/lib/atomos-scand/keys` (`StateDirectory=atomos-scand`).
+  That directory is a place of the [state model](../decisions/0094-one-state-model.md)
+  (roadmap M22.261): on a machine with a pool, a dataset of its own,
+  `<pool>/atomos-scand`, mounted there, the service's account's, with
+  16 MiB of room, so that a key confirmed outlives a start and a scanner
+  whose key changed since is refused as changed, not shown as one nobody
+  confirmed; claimed `storage:owned/var/lib/atomos-scand` and
+  `state:outlived/var/lib/atomos-scand` ([storage](storage.md)). Without a
+  pool it is in memory and lost at every start: a person confirms each
+  scanner's key again after a start, and the build says so and is held
+  until it is acknowledged ([`state-in-memory`](../warnings/state-in-memory.md)).
+  With it comes OpenSSL, which it links.
+
+### What the scan service may reach, and why
+
+A scanner is found by a browse -- DNS-SD over multicast DNS, asked at the
+groups `224.0.0.251` and `ff02::fb` -- and spoken to in eSCL over TLS at
+the address the browse found, on the machine's own networks. So the
+service reaches, over IP, the local networks and those two groups alone,
+and the kernel holds it there (`IPAddressDeny=any`, and `IPAddressAllow=`
+the networks `10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10
+169.254.0.0/16 fc00::/7 fe80::/10` and the two groups): private, shared
+and link-local IPv4, unique local and link-local IPv6 -- never the internet,
+and never this machine's loopback. The list is the service's own
+(`atomos_scand::found::LOCAL_NETWORKS` and `MDNS_GROUPS`), the one the
+service itself admits a scanner's address by, never a copy. Its socket
+families are local sockets, IPv4 and IPv6, and netlink, which glibc asks
+the kernel the interfaces' names over as a browse lists the cards it asks
+out of (`if_nameindex`). It runs in the machine's own network namespace,
+whose cards the networks are on, and holds no capability and no device.
+
+The answers to a browse need one opening of the [firewall](firewall.md):
+each responder answers by unicast, from its own address, to the port the
+browse asked from (RFC 6762 section 6.7), and the connection tracker ties
+that answer to no question, since the question went to a group. The
+ruleset lets in what comes from port 5353 of the local networks to the
+address and port a question of the service's account went out from, for
+the browse's window, and nothing else of multicast DNS.
 
 ### What stands in for what is not built yet
 
@@ -167,7 +219,18 @@ app's Help opens, and **the browser** it opens in, offline.
   is not yet measured in QEMU.
 - **The apps' own confinement** (M22.3, the sandbox helper): an app runs as
   the person in the person's service manager, unconfined, as a GNOME app
-  does today.
+  does today -- and so may reach a scanner of the local network itself,
+  past the scan service. Its sandbox without a route to scanners, which
+  leaves the service the one way to one, waits for that helper.
+- **The scan service's reach held to the scanners found** (M22.130): the
+  service may reach every address of the local networks, so a browse's
+  answer can point it at any device of them -- for a TLS `ClientHello` at
+  most, since it speaks to a scanner only once a person confirmed its key.
+  A map of the addresses each browse admitted, which a program of the
+  service's unit holds it to, narrows that to the scanners found.
+- **Scanners over USB** (M22.95, eSCL over IPP-USB): the service reaches no
+  device yet (`PrivateDevices=yes`); SC-18's `DeviceAllow=char-usb_device
+  rw` comes with that row.
 
 ## Parameters
 
@@ -191,13 +254,16 @@ What it takes from elsewhere:
 ## Prerequisites
 
 [`apt`](apt.md) installs the packages, the alarm service's libraries and
-bus and the Secret Service's among them; [`system-file`](system-file.md)
-writes `mimeapps.list`, the PAM service, the environment, the person's
-units and the alarm service's and the Secret Service's units and files; [`systemd-unit`](systemd-unit.md) writes the session's unit
-under the baseline, and the broker's service and socket;
-[`memory`](memory.md) installs what opens a login session in logind. The
-desktop's programs -- the alarms' two and the Secret Service among them --
-and the manual are laid
+bus and the Secret Service's and the scan service's among them;
+[`system-file`](system-file.md) writes `mimeapps.list`, the PAM service,
+the environment, the person's units and the alarm service's and the Secret
+Service's units and files; [`systemd-unit`](systemd-unit.md) writes the
+session's unit under the baseline, and the broker's and the scan service's
+services and sockets; the module makes the scan service's account as
+[`account`](account.md) makes one, after its accounts; [`memory`](memory.md) installs what opens a login session in
+logind; the [firewall](firewall.md) lets the scan service's browse's
+answers in. The desktop's programs -- the alarms' two, the Secret Service
+and the scan service among them -- and the manual are laid
 by the build itself as it lays atomos's programs, after every module, and
 need no module.
 
@@ -281,6 +347,34 @@ a hurdle, not a boundary -- the person's service manager is delegated its
 subtree, and a process of theirs may move itself into the service's group
 and then ask; what it gains is a wake the person may ask for anyway.
 
+**The scan service** runs under the whole baseline, as its own account,
+with no capability and no device (`PrivateDevices=yes`), its reach over IP
+held to the local networks and the multicast DNS groups (above), at most
+64 MiB -- SC-5's 48 MiB during a scan, and room above it: a page is never
+held whole, read from the scanner 64 KiB at a time and written into the
+app's pipe 4 KiB at a time, and the service's peak over the desktop
+machine's scans is recorded in
+[measurement 0228](../measurements/0228-the-scan-service-in-a-desktop-machine.md)
+-- and 194 tasks, twice the
+service's own count of its threads at most
+(`atomos_scand::serving::MOST_THREADS`, `1 + 2 * MOST_CONNECTIONS +
+atomos_mdns::browse::INSTANCES_KEPT`): one thread that accepts; two for
+each of its 16 connections at most -- the connection's, and one beside its
+scan that watches for the app's going; and one that tells a scanner to
+stop a job for each of the 64 scanners a browse keeps at most. Twice,
+since the service counts a thread out as its work ends, a moment before
+the kernel does: the threads counted and as many again with only their
+exit left. A thread past them ends the service, and its socket starts it
+again at the next connection. `systemd-analyze security`
+scores its unit 1.4 (systemd 257, `--offline`, 2026-12-23), within SC-18's
+2.0; what is left is the machine's network namespace and IP's sockets,
+which reaching a scanner is, and the system calls of `@system-service`.
+The claims hold it under 1.7 on the running machine
+(`hardening:confined/atomos-scand.service`), and its socket active
+(`hardening:listening/atomos-scand.socket`) and listening at its path as a
+stream (`hardening:listening_at/atomos-scand.socket`) -- not running, since
+its socket starts it.
+
 **The Secret Service** runs as the person under the same baseline, and
 makes itself undumpable at its start: no core of its memory is written,
 and no other process of the person's may trace it. What it protects, and
@@ -306,7 +400,11 @@ the browser itself is confined in a session is the desktop's milestone's
 | `desktop:manual/<page>` | L2 | `manual-page`: the page, every file it loads or links to on the disk, and the search index it names (`path_to_searchindex_js`) are there | One claim for each page of the manual's part The atomos Desktop -- `desktop/index.html` and every app's page, `desktop/calculator.html` among them -- read from the manual's own table of contents, never a second list (`atomos_config::schema::desktop::pages`). Help's page shows, with its style and its search, offline. The breaker moves the page aside |
 | `desktop:opens/text/html` | L3 | `default-application text/html chromium.desktop`: the type resolved as GIO resolves it for a person with no choice of their own -- the `mimeapps.list` files of `XDG_CONFIG_DIRS` (`/etc/xdg`), then of `XDG_DATA_DIRS`' `applications` (`/usr/local/share`, `/usr/share`), in that order, their defaults, added and removed associations, then the entries that declare the type, each skipped where it is hidden or its program is not there to run | A page handed to the desktop opens in the browser -- with the project's own `mimeapps.list`, `default-application text/html -`: in whichever installed application it names. The breaker mounts an empty tmpfs over `/usr/share/applications`, every entry hidden, and the type opens in nothing |
 
-Both are answered by `atomos-testd` ([its protocol](../boot/testd.md)).
+| `hardening:confined/atomos-scand.service` | L3 | `systemd-analyze security --threshold=17 atomos-scand.service` | The scan service's unit is held under its ceiling, within SC-18's 2.0, though nothing started it: systemd measures a unit it loaded. The breaker lays a drop-in that lifts its confinement |
+| `hardening:listening/atomos-scand.socket` | L3 | `systemctl show --property=ActiveState` of the socket says `ActiveState=active` -- listening, or running while the service it started serves | The service an app connects to is there to be started: what is claimed of a service its socket starts, in place of its running. The breaker stops the socket |
+| `hardening:listening_at/atomos-scand.socket` | L3 | `systemctl show --property=Listen` of the socket says `Listen=/run/atomos-scand/org.atomos.Scanner (Stream)` | At its path, as a stream. The breaker lays a drop-in that has the socket listen elsewhere, and reloads |
+
+All are answered by `atomos-testd` ([its protocol](../boot/testd.md)).
 `atomos-cli`'s QEMU test
 `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`
 builds a desktop machine's image with the desktop and the manual, starts it
@@ -323,7 +421,30 @@ no device directory bound; the person's units and environment; the packages,
 and no X server among them; the browser with its languages and the defaults
 with it; and the person's account's memory, laid over the slice of the id
 the plan gave it and refused without the account, or where the image gave
-the account another id.
+the account another id; and the scan service -- its unit's directives, its
+reach held to the service's own lists, its stream socket enabled for
+`sockets.target`, its account, no link that wants it, and nothing of it
+without the block -- where the configuration claims it and the program
+says it is; and the oracle
+`systemd_analyze_scores_the_scan_service_under_its_ceiling`, which the
+`mechanism` stage runs, scores the unit as the build writes it under the
+ceiling its claim holds the machine to.
+
+The scan service is held by `atomos-cli`'s QEMU test
+`a_desktop_s_scan_service_finds_ten_scanners_scans_cancels_and_outlives_a_lost_network`:
+ten eSCL scanners over TLS, each at an address of its own on a network of
+the test's behind the machine's own card, which `atomos-testd
+serve-scanners` stands up and answers multicast DNS for, and the service
+asked about them by a person logged in, as an app of hers asks it. The
+ten are listed, twenty times; a scanner whose key nobody confirmed is
+refused with the key it showed, and spoken to once it is confirmed; a page
+is scanned byte for byte the scanner's own; an app that goes mid-page has
+the job's `DELETE` told to the scanner; a network lost mid-page ends the
+scan as `Unreachable` within the connection's ten seconds, and the ten are
+listed again once it is back; a scanner that moved is found and scanned
+from at its new address; after a listing no socket of the service's
+listens or is a UDP one; and the service ends a minute after its last
+connection, not before.
 
 The alarms are held by `atomos-cli`'s QEMU test
 `a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end`: a
@@ -385,6 +506,9 @@ users:
     shell: /bin/bash
 desktop:
   users: [ben]
+acknowledge:
+  - warning: state-in-memory
+    because: a workstation without a pool -- a scanner's key its person confirmed is asked again after a start
 ```
 
 Realistic: [the reference desk](../schema/reference/desk.atomos.yaml), a

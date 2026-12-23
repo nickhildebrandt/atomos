@@ -43,6 +43,23 @@ pub(crate) const SERVED_WITHIN: Duration = Duration::from_secs(30);
 /// on; nothing a person sees differs by this much.
 pub(crate) const SLACK: u8 = 8;
 
+/// The bounded fixture `fixture` with a desktop session for `ada`, and
+/// `more` after it. Its scan service keeps the scanners' keys a person
+/// confirmed, which a machine without a pool keeps in memory: acknowledged
+/// (decision 0094, `state-in-memory`), as a test machine thrown away with
+/// them.
+pub(crate) fn with_a_desktop_for_ada(fixture: &str, more: &str) -> String {
+    format!(
+        "{}\ndesktop:\n  users: [ada]\n{more}",
+        edited(
+            fixture,
+            "\nacknowledge:\n",
+            "\nacknowledge:\n  - warning: state-in-memory\n    because: a test machine, \
+             started for its claims and thrown away with the scanners' keys it kept\n",
+        )
+    )
+}
+
 /// The machine: the bounded fixture -- `ada` a person with a key the test
 /// makes, logged in to over SSH -- with a desktop session for her, and
 /// `socat`, which joins a hostile client the test speaks to the session's
@@ -59,9 +76,9 @@ pub(crate) fn a_desktop_machine(at: &Path) -> (Machine, u16, PathBuf) {
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
-        format!(
-            "{}\ndesktop:\n  users: [ada]\npackages: [socat]\n",
-            edited(&fixture, EXAMPLE_KEY, public.trim())
+        with_a_desktop_for_ada(
+            &edited(&fixture, EXAMPLE_KEY, public.trim()),
+            "packages: [socat]\n",
         )
     });
     looked_up_by_nobody(at);

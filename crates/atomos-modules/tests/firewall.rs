@@ -407,6 +407,9 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("connections", "fixed")
         .with("tracking", "")
         .with("handshakes", "")
+        .with("browse_sets", "")
+        .with("browse_asked", "")
+        .with("browse_answers", "")
 }
 
 #[test]
@@ -1712,6 +1715,214 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         "an end of a link between sites",
         &rules(&common::built_assembled(common::linked_router()).image),
     );
+    // The account its browse is told apart by, read by nftables from the
+    // image's own account database, as on the machine.
+    let desktop = build(DESKTOP, &Recording::default());
+    nftables_accepts_beside(
+        "a desktop machine, whose scan service's browse is answered",
+        &rules(&desktop),
+        Some(&common::files::text(&desktop, "/etc/passwd")),
+    );
+}
+
+/// A desktop session for Ada, which carries the scan service.
+const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+                       users: [ada]\n";
+
+/// Requirement: the answers to the scan service's browse reach it, and
+/// nothing else of multicast DNS does (decision 0224): the address and port
+/// a question of the service's account went to a group from, kept for the
+/// browse's window, and only what comes to them from port 5353 of the local
+/// networks. Technique: equivalence partitioning -- a desktop machine and
+/// one without a desktop. Oracle: RFC 6762 section 6.7 (a legacy unicast
+/// query is answered by unicast to its source address and port, from port
+/// 5353), the service's own lists of the local networks and the groups, and
+/// the service's account by its name; that nftables reads the rules is
+/// `nftables_accepts_every_ruleset_this_module_writes`'s.
+#[test]
+fn the_scan_service_s_browse_is_answered_and_nothing_else_of_multicast_dns() {
+    let written = rules(&build(DESKTOP, &Recording::default()));
+    for line in [
+        "\tset scans.asked {\n\t\ttype ipv4_addr . inet_service\n\t\tsize 240\n\
+         \t\tflags dynamic,timeout\n\t\ttimeout 1500ms\n\t\tgc-interval 10s\n\t}\n",
+        "\tset scans.asked.6 {\n\t\ttype ipv6_addr . inet_service\n\t\tsize 240\n\
+         \t\tflags dynamic,timeout\n\t\ttimeout 1500ms\n\t\tgc-interval 10s\n\t}\n",
+        "\t\tmeta skuid \"atomos-scand\" ip daddr 224.0.0.251 udp dport 5353 update \
+         @scans.asked { ip saddr . udp sport }\n",
+        "\t\tmeta skuid \"atomos-scand\" ip6 daddr ff02::fb udp dport 5353 update \
+         @scans.asked.6 { ip6 saddr . udp sport }\n",
+        "\t\tudp sport 5353 ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, \
+         100.64.0.0/10, 169.254.0.0/16 } ip daddr . udp dport @scans.asked accept\n",
+        "\t\tudp sport 5353 ip6 saddr { fc00::/7, fe80::/10 } ip6 daddr . udp dport \
+         @scans.asked.6 accept\n",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+    // Asked in the output chain, answered in the input chain: each after
+    // its chain's hook, the answers after the tracker's own.
+    let output = written.find("hook output priority filter").expect("output");
+    let input = written.find("hook input priority filter").expect("input");
+    let asked = written.find("update @scans.asked {").expect("asked");
+    let answered = written.find("@scans.asked accept").expect("answered");
+    let tracked = written.find("ct state invalid drop").expect("tracked");
+    assert!(output < asked, "{written}");
+    assert!(
+        input < tracked && tracked < answered && answered < output,
+        "{written}"
+    );
+    // A machine without a desktop runs no scan service, and lets in no
+    // answer of multicast DNS.
+    let bare = rules(&build("", &Recording::default()));
+    assert!(!bare.contains("5353"), "{bare}");
+}
+
+/// Requirement: a set of the browse never refuses a browse for want of
+/// room. Technique: boundary value -- every address and port a process's
+/// browses can ask from, at their most, before the kernel collects what
+/// expired, twice over -- for both sets, IPv4's and IPv6's. Oracle:
+/// `atomos_mdns::browse::QUERIES_A_SECOND`, the bound on a process's
+/// datagrams of queries a second, each asking from one address and port at
+/// most, and the set's own timeout and collection's interval as the
+/// ruleset says them, read in nft(8)'s units of time.
+#[test]
+fn a_set_of_the_browse_holds_twice_every_port_asked_from_until_it_is_collected() {
+    let written = rules(&build(DESKTOP, &Recording::default()));
+    for set in ["scans.asked", "scans.asked.6"] {
+        let declared = |key: &str| -> &str {
+            written
+                .split(&format!("set {set} {{"))
+                .nth(1)
+                .and_then(|declaration| {
+                    declaration
+                        .lines()
+                        .take_while(|line| line.trim() != "}")
+                        .find_map(|line| line.trim().strip_prefix(key))
+                })
+                .unwrap_or_else(|| panic!("{key} of {set} in:\n{written}"))
+        };
+        let held: u64 = declared("size ").parse().expect("a count");
+        let kept = milliseconds(declared("timeout ")) + milliseconds(declared("gc-interval "));
+        let asked = u64::try_from(atomos_mdns::browse::QUERIES_A_SECOND).expect("a count")
+            * kept.div_ceil(1000);
+        assert!(
+            held >= 2 * asked,
+            "{set}: {held} elements for twice {asked}"
+        );
+    }
+}
+
+/// A span of time as nft(8) writes one -- numbers each with its unit, `d`,
+/// `h`, `m`, `s` or `ms`, `1s500ms` say -- in milliseconds.
+fn milliseconds(said: &str) -> u64 {
+    let mut total = 0;
+    let mut rest = said;
+    while !rest.is_empty() {
+        let digits = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let number: u64 = rest[..digits]
+            .parse()
+            .unwrap_or_else(|_| panic!("{said:?}"));
+        rest = &rest[digits..];
+        let unit = rest
+            .find(|c: char| c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let (_, scale) = [
+            ("d", 86_400_000),
+            ("h", 3_600_000),
+            ("m", 60_000),
+            ("s", 1_000),
+            ("ms", 1),
+        ]
+        .into_iter()
+        .find(|(name, _)| *name == &rest[..unit])
+        .unwrap_or_else(|| panic!("no unit of time in {said:?}"));
+        total += number * scale;
+        rest = &rest[unit..];
+    }
+    total
+}
+
+/// Requirement: a responder's unicast answer to the scan service's browse
+/// reaches the port the browse asked from, and nothing else from port 5353
+/// does (decision 0224, RFC 6762 section 6.7), over IPv4 and over IPv6.
+/// Technique: partition -- each family, and the scan service's account the
+/// uid that asks or another, the control -- as a packet test through the
+/// desktop machine's ruleset as it is written, between two network
+/// namespaces of a user namespace of the test's own: over IPv4 from a
+/// private address to `224.0.0.251`, over IPv6 from a link-local one to
+/// `ff02::fb`, each answered from port 5353 of the responder's address of
+/// the same kind (`@scans.asked`, `@scans.asked.6`). Oracle: observation --
+/// what the browse's and a stranger's sockets receive, read from the
+/// kernel; where the account asks, the answer and not the stranger, and
+/// where another does, neither -- so the opening is what lets the answer
+/// in.
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, python3, mount and IPv6, and the mechanism stage runs it"]
+fn the_scan_service_s_browse_is_answered_through_the_ruleset() {
+    let written = rules(&build(DESKTOP, &Recording::default()));
+    let asked = |uid: u32| {
+        let ruleset = tempfile::Builder::new()
+            .suffix(".conf")
+            .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a file of the test's own");
+        std::fs::write(ruleset.path(), &written).expect("a writable temporary directory");
+        let accounts = tempfile::Builder::new()
+            .prefix("atomos-browse-accounts-")
+            .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a file of the test's own");
+        std::fs::write(
+            accounts.path(),
+            format!("atomos-scand:x:{uid}:{uid}::/nonexistent:/usr/sbin/nologin\n"),
+        )
+        .expect("a writable temporary directory");
+        let pipes = tempfile::Builder::new()
+            .prefix("firewall-browse-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let script = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/firewall/browse.sh"
+        );
+        let asked = std::process::Command::new("timeout")
+            .args([
+                "60",
+                "unshare",
+                "--map-root-user",
+                "--net",
+                "--mount",
+                "sh",
+                script,
+            ])
+            .arg(ruleset.path())
+            .arg(accounts.path())
+            .arg(pipes.path())
+            .output()
+            .expect("timeout, unshare and sh are installed");
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&asked.stdout),
+            String::from_utf8_lossy(&asked.stderr)
+        )
+    };
+    // The browse asks as the namespace's root.
+    let said = asked(0);
+    for family in ["IPv4", "IPv6"] {
+        assert!(
+            said.contains(&format!("answer over {family}: answer\n"))
+                && said.contains(&format!("stranger over {family}: nothing\n")),
+            "{family}: {said}\n--- the ruleset ---\n{written}"
+        );
+    }
+    // Another account's question opens nothing.
+    let said = asked(1);
+    for family in ["IPv4", "IPv6"] {
+        assert!(
+            said.contains(&format!("answer over {family}: nothing\n"))
+                && said.contains(&format!("stranger over {family}: nothing\n")),
+            "{family}: {said}"
+        );
+    }
 }
 
 #[test]
@@ -1746,6 +1957,15 @@ fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carrie
 
 /// That nftables, asked to check `written`, takes it.
 fn nftables_accepts(what: &str, written: &str) {
+    nftables_accepts_beside(what, written, None);
+}
+
+/// That nftables, asked to check `written` -- with `accounts` as the
+/// account database it reads a name in the ruleset by, where given, as it
+/// reads the image's on the machine -- takes it. The database is bound over
+/// `/etc/passwd` in a mount namespace of the check's own, beside its
+/// network namespace: nothing of the host's is changed.
+fn nftables_accepts_beside(what: &str, written: &str, accounts: Option<&str>) {
     // A file of its own, so that two runs at once do not check each
     // other's ruleset; gone again once it has been checked.
     let temporary = tempfile::Builder::new()
@@ -1756,16 +1976,30 @@ fn nftables_accepts(what: &str, written: &str) {
     let path = temporary.path();
     std::fs::write(path, written).expect("a writable temporary directory");
 
-    let asked = std::process::Command::new("unshare")
+    let database = tempfile::Builder::new()
+        .prefix("atomos-nftables-accounts-")
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    let mut unshare = std::process::Command::new("unshare");
+    unshare.args(["--map-root-user", "--net"]);
+    if let Some(accounts) = accounts {
+        std::fs::write(database.path(), accounts).expect("a writable temporary directory");
+        unshare
+            .args([
+                "--mount",
+                "sh",
+                "-c",
+                "mount --bind \"$1\" /etc/passwd && shift && exec \"$0\" \"$@\"",
+            ])
+            .arg("/usr/sbin/nft")
+            .arg(database.path());
+    } else {
         // By its full path: nft lives in /usr/sbin, which a user's PATH
         // need not carry.
-        .args([
-            "--map-root-user",
-            "--net",
-            "/usr/sbin/nft",
-            "--check",
-            "--file",
-        ])
+        unshare.arg("/usr/sbin/nft");
+    }
+    let asked = unshare
+        .args(["--check", "--file"])
         .arg(path)
         .output()
         .expect("unshare and nft are installed; the mechanism stage checks for them");
