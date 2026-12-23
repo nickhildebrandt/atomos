@@ -55,6 +55,13 @@
 //!   -- and past it the client is told `wl_display.no_memory` and
 //!   disconnected ([`Dropped::Objects`]).
 //!
+//! - **A process that connects without end.** Each connection is a socket
+//!   the compositor holds, and the descriptors its client may have it keep
+//!   with it: every connection counts against its process -- or a sandboxed
+//!   app's instance -- and the total, with a reserve for the shell's roles
+//!   ([`connections`]), and one past a bound is closed at once, never
+//!   served ([`Unserved::Refused`]), and said at most once in a while.
+//!
 //! Which clients have something to read is asked of the kernel in one
 //! `poll(2)` over the clients' sockets, each a duplicate of the descriptor
 //! the backend holds; the duplicate is what the deadline shuts. A client
@@ -66,6 +73,7 @@
 //! [`Clients::room_waker`] readable once it has (`room`).
 
 pub mod clock;
+pub mod connections;
 mod deadline;
 pub mod machine;
 mod room;
@@ -82,11 +90,13 @@ use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
-use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
+use wayland_server::backend::{ClientId, DisconnectReason};
 use wayland_server::{Client, Display, DisplayHandle};
 
+use crate::access::ClientAccess;
 use crate::quota;
 use clock::{Clock, Monotonic};
+use connections::{Admission, Connections, Holder, Refused, Unsaid};
 use deadline::Deadline;
 use machine::{Machine, Observation, Sample};
 use room::Waker;
@@ -133,6 +143,9 @@ impl Ending {
 #[derive(Debug)]
 pub struct Clients {
     served: Vec<Served>,
+    /// The connections served, counted against their holders and the
+    /// total.
+    connections: Connections,
     deadline: Deadline,
     /// Where what the machine took of the dispatching thread's clock is
     /// read.
@@ -156,6 +169,8 @@ struct Served {
     socket: Arc<UnixStream>,
     /// Its process, as the kernel said it at its connection.
     pid: Option<i32>,
+    /// Its place among the connections served, given back as it goes.
+    _admission: Admission,
     /// Its objects at their last count.
     counted: usize,
     /// The messages dispatched since that count.
@@ -302,6 +317,30 @@ impl fmt::Display for Dropped {
     }
 }
 
+/// Why a connection is not served.
+#[derive(Debug, thiserror::Error)]
+pub enum Unserved {
+    /// A bound of the connections refused it: it is closed at once.
+    #[error("{0}")]
+    Refused(Refused),
+    /// Its socket could not be duplicated, made not to wait or watched.
+    #[error("its socket could not be taken in")]
+    Socket(#[source] io::Error),
+}
+
+impl Unserved {
+    /// Whether this is said: a role's refusal always, an app's at most
+    /// once in [`connections::REFUSALS_SAID_EVERY`], every other failure
+    /// always.
+    #[must_use]
+    pub const fn is_said(&self) -> bool {
+        match self {
+            Self::Refused(refused) => refused.said,
+            Self::Socket(_) => true,
+        }
+    }
+}
+
 /// Why the clients cannot be dispatched at all.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -342,6 +381,7 @@ impl Clients {
         let began = clock.now();
         Ok(Self {
             served: Vec::new(),
+            connections: Connections::new(),
             deadline: Deadline::new(
                 quota::DISPATCH_TIME,
                 quota::JUDGED_TIME,
@@ -362,26 +402,48 @@ impl Clients {
         &self.machine
     }
 
-    /// Serves `stream` on `display` as a client whose data is `data`.
+    /// Serves `stream` on `display` as a client of `access`, where the
+    /// bounds of the connections allow it; closes it at once where they do
+    /// not. Its process is the one the kernel says is at its other end.
     ///
     /// # Errors
     ///
-    /// When the stream cannot be duplicated, made non-blocking or watched
-    /// for room.
+    /// [`Unserved::Refused`] past a bound; [`Unserved::Socket`] when the
+    /// stream cannot be duplicated, made not to wait or watched for room.
     pub fn insert(
         &mut self,
         display: &mut DisplayHandle,
         stream: UnixStream,
-        data: Arc<dyn ClientData>,
-    ) -> Result<Client, io::Error> {
-        let socket = Arc::new(stream.try_clone()?);
-        self.waker.watch(&socket)?;
-        let client = display.insert_client(stream, data)?;
-        let pid = client.get_credentials(display).ok().map(|said| said.pid);
+        access: Arc<ClientAccess>,
+    ) -> Result<Client, Unserved> {
+        let pid = atomos_syscall::net::sockopt::socket_peercred(&stream)
+            .ok()
+            .and_then(|said| said.pid)
+            .map(|pid| pid.as_raw_nonzero().get());
+        let admission = self
+            .connections
+            .admit(Holder::of(access.access(), pid), Instant::now())
+            .map_err(Unserved::Refused)?;
+        let socket = Arc::new(stream.try_clone().map_err(Unserved::Socket)?);
+        self.waker
+            .watch(&socket)
+            .map_err(|errno| Unserved::Socket(io::Error::from(errno)))?;
+        let client = display
+            .insert_client(stream, access)
+            .map_err(Unserved::Socket)?;
+        // Its outgoing buffer bounded, whatever the display's default: what
+        // the backend may hold queued for it, descriptors among it, is what
+        // the compositor's descriptor limit counts (`quota::HELD_DESCRIPTORS`).
+        wayland_backend::server::Handle::set_client_max_buffer_size(
+            &display.backend_handle(),
+            client.id(),
+            quota::OUTGOING_BYTES,
+        );
         self.served.push(Served {
             id: client.id(),
             socket,
             pid,
+            _admission: admission,
             // Its `wl_display`, which no message of its own made.
             counted: objects(display, client.id()),
             since: 0,
@@ -441,6 +503,13 @@ impl Clients {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.served.is_empty()
+    }
+
+    /// The apps' refusals of a connection left unsaid, to be said at `now`
+    /// once their interval has passed ([`Connections::overdue`]).
+    #[must_use]
+    pub fn refusals_overdue(&self, now: Instant) -> Option<Unsaid> {
+        self.connections.overdue(now)
     }
 
     /// The clients disconnected for what they did since the last call.

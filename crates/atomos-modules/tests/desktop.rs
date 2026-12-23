@@ -250,9 +250,13 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "RuntimeDirectory=atomos-desktop\n",
         "RuntimeDirectoryMode=0700\n",
         "Restart=always\n",
-        // The DMA-BUF planes of 256 clients at their quota of 256, and
-        // systemd's own 1024 besides.
-        "LimitNOFILE=66560\n",
+        // Every descriptor the compositor's clients may have it hold at
+        // once, by their bounds, and systemd's own 1024 for its own: the
+        // right side of the inequality its descriptors are held to.
+        &format!(
+            "LimitNOFILE={}\n",
+            atomos_wayland::quota::HELD_DESCRIPTORS + 1024
+        ),
         // A session that cannot start puts the consoles back on the screen
         // rather than leave the firmware's logo standing (decision 0269).
         "OnFailure=atomos-consoles.service\n",

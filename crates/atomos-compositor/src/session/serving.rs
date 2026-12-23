@@ -6,7 +6,7 @@
 //! tell systemd the session is alive.
 
 use std::io;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_journal::{Journal, Priority};
@@ -206,6 +206,7 @@ pub fn turn<S: Screen + 'static>(
     // Whatever was asked of logind in the turn may have read its signals
     // with the answer.
     session.read_logind(session.now_us()?)?;
+    session.say_refusals_overdue(Instant::now());
     session.advance(session.now_us()?)
 }
 

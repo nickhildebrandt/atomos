@@ -24,6 +24,7 @@ use atomos_syscall::time::{self, ClockId};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
+use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::clock::Clock;
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{Clients, Dropped, Error, Judged, RECOUNT};
@@ -36,7 +37,7 @@ use atomos_wayland_protocols::wayland::server::wl_data_source::{self, WlDataSour
 use atomos_wayland_protocols::wayland::server::wl_output::{self, WlOutput};
 use atomos_wayland_protocols::wayland::server::wl_region::{self, WlRegion};
 use wayland_server::backend::protocol::{Argument, Message};
-use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
+use wayland_server::backend::{ClientId, DisconnectReason};
 use wayland_server::{
     Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource as _,
 };
@@ -218,11 +219,6 @@ fn used(clock: ClockId) -> Duration {
         u32::try_from(read.tv_nsec).expect("below a second"),
     )
 }
-
-/// A client's data: nothing.
-struct Plain;
-
-impl ClientData for Plain {}
 
 impl GlobalDispatch<WlCompositor, ()> for Hostile {
     fn bind(
@@ -437,7 +433,11 @@ impl Served {
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
         let client = self
             .clients
-            .insert(&mut self.display.handle(), ours, Arc::new(Plain))
+            .insert(
+                &mut self.display.handle(),
+                ours,
+                Arc::new(ClientAccess::public()),
+            )
             .expect("served");
         (theirs, client.id())
     }
@@ -1432,7 +1432,11 @@ fn a_connection_whose_socket_is_full_holds_the_rest_in_the_backend_and_has_no_ro
         .expect("the least send buffer");
     let id = served
         .clients
-        .insert(&mut served.display.handle(), ours, Arc::new(Plain))
+        .insert(
+            &mut served.display.handle(),
+            ours,
+            Arc::new(ClientAccess::public()),
+        )
         .expect("served")
         .id();
     let handle = served.display.handle();

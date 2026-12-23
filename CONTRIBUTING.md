@@ -1534,6 +1534,12 @@ inherited from the workspace, each by the crate it is:
   curves its overview and a capture's flash move by, as the apps do
   (decision 0257); and on `atomos-palette`, whose colours it draws where
   no stylesheet reaches.
+- `atomos-modules` reads the compositor's bounds on what its clients have
+  it hold from `atomos-wayland`'s `quota` -- constants, no process -- so
+  that the descriptor limit the desktop's unit gives the compositor is
+  derived from them in one place, never written as a number of its own
+  (roadmap M22.8); as with `atomos-wake`'s socket, the edge points from
+  the build to what it builds.
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
 - `atomos-palette` depends on nothing: the colours drawn without a
