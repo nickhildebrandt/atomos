@@ -153,7 +153,8 @@ Changed throughout:
   over any cipher; its `Crypter`, `Mode`, the CCM and OCB branches and the
   key and IV length setters (which those two ciphers refuse) are gone, and
   a key or IV of another length than the cipher's is refused. `Cipher`
-  (`cipher`) fetches one cipher, `aes_256_gcm_siv`, in place of `fetch`
+  (`cipher`) fetches three ciphers, each by a function of its own name
+  (`aes_256_gcm_siv`, `aes_128_siv`, `aes_256_siv`), in place of `fetch`
   of any name. `Md` holds no
   digest of its own (OpenSSL's are static). `ErrorStack::put` and
   `Error::put` are gone, and an error's data is always copied off
@@ -224,6 +225,27 @@ Added for atomos:
   and its tests for HMAC, Poly1305 and the one-shot form (`sign`). Its
   change to `MdCtxRef::digest_sign_final` and `digest_sign` concerns
   methods atomos does not call, which are not kept.
+- For Network Time Security (RFC 8915; the time service, roadmap M5.133,
+  through `atomos-cryptography`'s `nts` and `tls::NtsClient`), taken from
+  rust-openssl 0.10.83 on 2026-12-23 and trimmed as the rest:
+  `SslContextBuilder::{set_alpn_protos, set_alpn_select_callback}`,
+  `AlpnError` with `ALERT_FATAL` alone, `SslRef::{selected_alpn_protocol,
+  export_keying_material}`, `X509VerifyResult::as_raw`, and
+  `SslRef::param_mut` made public; AES-SIV's two sizes fetched by their
+  own names, `Cipher::{aes_128_siv, aes_256_siv}`. Changed from upstream:
+  a server's choice is refused with the fatal alert RFC 7301 section 3.2
+  asks for -- `AlpnError::NOACK`, which went on with no protocol agreed, is
+  not kept -- and so is a choice that is none of the client's protocols,
+  whose entry of the client's own list is what OpenSSL is handed; the
+  choice is kept in the context's extra data and reached through the
+  callback's argument, not through `SSL_get_SSL_CTX`; its panic is caught
+  at the boundary and resumed once the handshake has returned, as the
+  verification's is (OS-8); and the length of a protocol list is never an
+  assertion. Their tests: a protocol agreed on both sides, none asked of a
+  client that offers none, a refusal, a choice not offered, a panic, a
+  context whose choice was not kept, a list not of the wire's form, and
+  the exporter's keys the same at both ends under RFC 8915's label and
+  contexts and another under another (`raw::ssl::tests`).
 - The tests of the binding itself: `bindings.list` and `ffi.rs` name the
   same symbols, the list is sorted, a version before 3.5 is refused, and
   the test program's own ELF image needs libcrypto's `OPENSSL_3.5.0`
