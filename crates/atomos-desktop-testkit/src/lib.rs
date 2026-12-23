@@ -5,13 +5,14 @@
 //! headless Wayland [`display`] and a private session bus, and runs the tests
 //! again in a child process that sees nothing of the machine's own session --
 //! its environment written whole, its settings in memory, its fonts pinned --
-//! on the one thread GTK was started on. In it a widget's rendering is held
-//! to its reference [`picture`], its [`accessibility`] tree is read and
-//! asserted, an app's [`translations`] are compiled for the language a
-//! test shows it in, and what it asks of the [`session`]'s services --
-//! the session manager's inhibitions, notifications -- is answered
-//! by fakes and read back, as what a launcher asks an app by D-Bus
-//! [`activation`] is.
+//! on the one thread GTK was started on, whose [`main_loop`] a test turns
+//! until what it waits for holds, woken by the dispatch that brings it. In
+//! it a widget's rendering is held to its reference [`picture`], its
+//! [`accessibility`] tree is read and asserted, an app's [`translations`]
+//! are compiled for the language a test shows it in, and what it asks of
+//! the [`session`]'s services -- the session manager's inhibitions,
+//! notifications -- is answered by fakes and read back, as what a launcher
+//! asks an app by D-Bus [`activation`] is.
 //!
 //! An app is held to the rulebook's interaction patterns (§23) by checks
 //! that each say what breaks a rule, one sentence each, so that a test
@@ -37,6 +38,7 @@ pub mod harness;
 pub mod keys;
 pub mod layout;
 pub mod location;
+pub mod main_loop;
 pub mod manual;
 pub mod menu;
 pub mod motion;
