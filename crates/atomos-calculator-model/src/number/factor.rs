@@ -33,6 +33,8 @@ impl Number {
     /// The prime factors of an integer, ascending, each as often as it
     /// divides; a negative integer's first factor negative; zero and one
     /// themselves.
+    /// Accuracy: exact: each factor divides the integer, which the precision holds, so it holds
+    /// the factor too; a real that is no integer is factorised as its nearest integer.
     ///
     /// # Errors
     ///

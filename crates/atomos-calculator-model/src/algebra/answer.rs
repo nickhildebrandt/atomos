@@ -512,7 +512,9 @@ impl Reader<'_> {
             return Err(Error::Exponent);
         }
         let significand = Integer::read(&digits, 10).map_err(|_| self.grammar())?;
-        let power = Integer::from(10).power(u32::try_from(magnitude).unwrap_or(LARGEST_EXPONENT));
+        let power = Integer::from(10)
+            .power(u32::try_from(magnitude).unwrap_or(LARGEST_EXPONENT))
+            .ok_or(Error::Exponent)?;
         let value = if scale < 0 {
             Rational::fraction(significand, power)
         } else {

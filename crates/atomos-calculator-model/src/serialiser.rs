@@ -612,7 +612,7 @@ mod tests {
     fn the_exponent_of_an_infinity_is_an_overflow_and_no_endless_loop() {
         let serialiser = Serialiser::new(Format::Scientific, 10, 9);
         let mut budget = Budget::new(Limits::interactive());
-        for special in [Float::infinity(64), Float::nan(64)] {
+        for special in [Float::from(f64::INFINITY), Float::from(f64::NAN)] {
             assert_eq!(
                 serialiser.exponent_of(&special, &mut budget).err(),
                 Some(Error::mathematical(text::OVERFLOW))

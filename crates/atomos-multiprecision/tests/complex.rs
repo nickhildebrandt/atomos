@@ -32,9 +32,10 @@ fn near(found: &Complex, expected: &Complex) -> bool {
     error <= scale.scaled_by_power_of_two(-200, WIDE)
 }
 
+/// Verifies: REQ-NUM-1. Technique: boundary. Oracle: specification.
 #[test]
 fn zero_has_two_positive_zero_parts_of_the_precision_asked() {
-    let zero = Complex::new(70);
+    let zero = Complex::from_real(Float::new(70));
     assert_eq!(zero.precision(), 70);
     assert!(zero.real().is_zero() && !zero.real().is_sign_negative());
     assert!(zero.imaginary().is_zero() && !zero.imaginary().is_sign_negative());
@@ -42,6 +43,7 @@ fn zero_has_two_positive_zero_parts_of_the_precision_asked() {
     assert_eq!(complex(1.0, -0.5).imaginary().precision(), DOUBLE);
 }
 
+/// Verifies: REQ-NUM-1. Technique: partition. Oracle: specification.
 #[test]
 fn parts_moved_in_keep_their_precisions_and_move_out_whole() {
     let real = Complex::from_real(Float::from(-2.5));
@@ -56,6 +58,7 @@ fn parts_moved_in_keep_their_precisions_and_move_out_whole() {
     assert_eq!((left.to_f64(), right.to_f64()), (3.0, 0.25));
 }
 
+/// Verifies: REQ-NUM-1. Technique: partition. Oracle: reference.
 #[test]
 fn the_parts_are_rounded_to_the_precision_asked() {
     let third = Float::from(1).quotient(&Float::from(3), 200);
@@ -63,6 +66,7 @@ fn the_parts_are_rounded_to_the_precision_asked() {
     assert_eq!(parts(&value), (1.0 / 3.0, -1.0 / 3.0));
 }
 
+/// Verifies: REQ-NUM-1. Technique: partition. Oracle: specification.
 #[test]
 fn the_arithmetic_of_exact_cases_is_exact() {
     let (z, w) = (complex(3.0, 4.0), complex(1.0, -2.0));
@@ -95,6 +99,7 @@ fn the_arithmetic_of_exact_cases_is_exact() {
     assert_eq!(*i.power(&i, DOUBLE).real(), (-half_pi).exponential(DOUBLE));
 }
 
+/// Verifies: REQ-NUM-1. Technique: boundary. Oracle: reference.
 #[test]
 fn the_argument_is_atan2_s_with_the_signs_of_zero() {
     for (real, imaginary) in [
@@ -112,11 +117,16 @@ fn the_argument_is_atan2_s_with_the_signs_of_zero() {
     }
 }
 
+/// Verifies: REQ-NUM-1. Technique: boundary. Oracle: specification.
 #[test]
 fn a_special_value_is_treated_part_by_part_by_the_real_operations() {
     // (inf + 1i) * 0 is NaN in the real part only, where the general
     // product with 0 + 0i would make both parts NaN.
-    let value = Complex::with_rounded_parts(DOUBLE, &Float::infinity(DOUBLE), &Float::from(1));
+    let value = Complex::with_rounded_parts(
+        DOUBLE,
+        &Float::from(f64::INFINITY).rounded(DOUBLE),
+        &Float::from(1),
+    );
     let product = value.product_by_real(&Float::new(DOUBLE), DOUBLE);
     assert!(product.real().is_nan());
     assert!(product.imaginary().is_zero());
@@ -130,6 +140,7 @@ fn a_special_value_is_treated_part_by_part_by_the_real_operations() {
     assert!(quotient.imaginary().is_sign_negative() && !quotient.imaginary().is_finite());
 }
 
+/// Verifies: REQ-NUM-1. Technique: boundary. Oracle: specification.
 #[test]
 fn the_logarithm_and_the_exponential_meet_on_the_branch_cut() {
     let minus_one = complex(-1.0, 0.0);
@@ -143,6 +154,7 @@ fn the_logarithm_and_the_exponential_meet_on_the_branch_cut() {
 
 proptest! {
 
+    /// Verifies: REQ-NUM-1. Technique: property, metamorphic. Oracle: relation.
     #[test]
     fn each_inverse_undoes_its_function_on_its_principal_range(real in floats::within(-0.7..0.7f64), imaginary in floats::within(-0.7..0.7f64)) {
         let z = Complex::with_rounded_parts(WIDE, &Float::from(real), &Float::from(imaginary));
@@ -157,6 +169,7 @@ proptest! {
         prop_assert!(near(&shifted.hyperbolic_cosine(WIDE).inverse_hyperbolic_cosine(WIDE), &shifted));
     }
 
+    /// Verifies: REQ-NUM-1. Technique: property, metamorphic. Oracle: relation.
     #[test]
     fn the_operations_agree_with_each_other(a in floats::within(-1.0e3..1.0e3f64), b in floats::within(-1.0e3..1.0e3f64), c in floats::within(-1.0e3..1.0e3f64), d in floats::within(1.0e-3..1.0e3f64), n in -6i64..6) {
         let z = Complex::with_rounded_parts(WIDE, &Float::from(a), &Float::from(b));

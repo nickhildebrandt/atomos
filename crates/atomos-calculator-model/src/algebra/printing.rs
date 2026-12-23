@@ -455,9 +455,12 @@ fn decimal(value: &Rational) -> String {
 /// reader makes is a decimal, and is written so; any other is written as
 /// its fraction.
 fn giac_decimal(value: &Rational) -> String {
-    let Some((digits, places)) = decimal_digits(value) else {
-        return value.to_string();
-    };
+    giac_decimal_text(value).unwrap_or_else(|| value.to_string())
+}
+
+/// [`giac_decimal`]'s text of a decimal, none for any other fraction.
+fn giac_decimal_text(value: &Rational) -> Option<String> {
+    let (digits, places) = decimal_digits(value)?;
     let (whole, fraction) = digits.split_at(digits.len() - places);
     let pointed = if fraction.is_empty() {
         format!("{whole}.0")
@@ -465,7 +468,7 @@ fn giac_decimal(value: &Rational) -> String {
         format!("{whole}.{fraction}")
     };
     let mut significand = value.numerator().clone()
-        * Integer::from(10).power(u32::try_from(places).unwrap_or(u32::MAX))
+        * Integer::from(10).power(u32::try_from(places).ok()?)?
         / value.denominator().clone();
     let mut exponent = -i64::try_from(places).unwrap_or(i64::MAX);
     if !significand.is_zero() {
@@ -473,15 +476,17 @@ fn giac_decimal(value: &Rational) -> String {
         let room = i64::from(LARGEST_EXPONENT) - exponent;
         let taken = i64::try_from(zeros).unwrap_or(i64::MAX).min(room);
         let returned = u32::try_from(i64::try_from(zeros).unwrap_or(i64::MAX) - taken).unwrap_or(0);
-        significand = significand * Integer::from(10).power(returned);
+        significand = significand * Integer::from(10).power(returned)?;
         exponent += taken;
     }
     let scientific = format!("{significand}e{exponent}");
-    if pointed.len() > LONGEST_POINTED && scientific.len() < pointed.len() {
-        scientific
-    } else {
-        pointed
-    }
+    Some(
+        if pointed.len() > LONGEST_POINTED && scientific.len() < pointed.len() {
+            scientific
+        } else {
+            pointed
+        },
+    )
 }
 
 /// A decimal's digits, with its sign, and how many of them stand after
@@ -498,7 +503,7 @@ fn decimal_digits(value: &Rational) -> Option<(String, usize)> {
     let places = u16::try_from(twos.max(fives))
         .ok()
         .filter(|places| *places <= LONGEST_DECIMAL)?;
-    let scaled = value.numerator().clone() * Integer::from(10).power(u32::from(places))
+    let scaled = value.numerator().clone() * Integer::from(10).power(u32::from(places))?
         / value.denominator().clone();
     let places = usize::from(places);
     let sign = if scaled.is_negative() { "-" } else { "" };

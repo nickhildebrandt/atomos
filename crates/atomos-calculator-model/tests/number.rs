@@ -782,7 +782,8 @@ fn logarithms_to_base_two_match_the_doubles_log2() {
     let mut tally = GridTally::new("test_logarithm2 (:603)");
     for value in 1..=10 {
         let value = f64::from(value);
-        let found = double_number(value).logarithm(&integer_number(2));
+        let found = double_number(value)
+            .logarithm(&integer_number(2), &mut Budget::new(Limits::interactive()));
         tally.compare(
             609,
             || format!("({value:.6}).logarithm (2)"),
@@ -799,7 +800,8 @@ fn logarithms_to_base_ten_match_the_doubles_log10() {
     let mut tally = GridTally::new("test_logarithm10 (:619)");
     for value in 1..=10 {
         let value = f64::from(value);
-        let found = double_number(value).logarithm(&integer_number(10));
+        let found = double_number(value)
+            .logarithm(&integer_number(10), &mut Budget::new(Limits::interactive()));
         tally.compare(
             625,
             || format!("({value:.6}).logarithm (10)"),

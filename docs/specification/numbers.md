@@ -1,0 +1,37 @@
+# Specification: the numbers
+
+The requirements of the numbers the Calculator counts with -- the adopted
+crate `atomos-multiprecision` over Debian's GMP, MPFR and MPC (decision
+0131), and the numerical operations of `atomos-calculator-model`'s
+`Number` that call it (decision 0106) -- each once, with a stable
+identifier that is never reused (decision 0259: the test strategy's
+specification, a page per area). A test names the requirement it verifies
+in the first line of its doc comment, as `Verifies: REQ-NUM-<n>`.
+
+A wrong number the Calculator shows is a function a person relies on
+failing, silently rather than visibly, so the arithmetic's requirements
+are major; the preconditions of the foreign calls, whose breach is
+undefined behaviour in the program, are critical (decision 0259, section
+6).
+
+| ID | Requirement | Source | Status | Quality | Level | Verified by |
+| --- | --- | --- | --- | --- | --- | --- |
+| REQ-NUM-1 | Every operation of `Float` and `Complex` shall return the exact result of its operands rounded once to the precision it names, to the nearest and ties to even -- each part of a complex number on its own, as MPC rounds -- and the precision of its result shall be the one asked. | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) (item 3), amended by the accuracy statement (CONTRIBUTING §7 "The accuracy statement", 2026-12-23) | in force | functional.correctness | major | test: partition, boundary, property, differential, metamorphic |
+| REQ-NUM-2 | `Integer` and `Rational` shall be exact and shall have the operators of the primitive integers with their meaning: `/` truncates, `%` takes the dividend's sign, and a zero divisor, a zero denominator and the reciprocal of zero panic before any call reaches GMP. | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) (items 2, 3) | in force | functional.correctness | major | test: partition, boundary, property, differential |
+| REQ-NUM-3 | A number's text shall be read only in the alphabet decision 0131 gives each kind and in the form its library reads; a text that names a finite number other than zero which the exponent range cannot hold shall be refused, never read as an infinity or as zero. | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) (item 5); CONTRIBUTING §6a (no silent behaviour) | in force | functional.correctness | major | test: syntax, boundary, property |
+| REQ-NUM-4 | A float's hexadecimal text shall read back to the same float, its sign of zero included, at the precision it was written at. | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) (item 6) | in force | functional.correctness | major | test: partition, syntax, property |
+| REQ-NUM-5 | Every operation whose work grows with a size its caller names -- an integer power, a factorial, a binomial coefficient, a shift, a float's precision -- shall bound the size of its result -- the operands' bits times the exponent, `n` times the bits of `n` for `n!`, `k` times the bits of the sum of `k` and the magnitude of `n` for a binomial coefficient -- before any call reaches GMP, and answer no value (`None`) beyond `Integer::MOST_BITS`, so that no call can reach GMP's abort on a size it cannot count (a bound on the exponent's type alone would not bound the result); a float's precision is a `u32` that cannot reach it, though at its top one float takes 512 MiB, whose allocation the caller bounds (`number::MAXIMUM_PRECISION`, 2^16 bits). | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) (item 2), amended 2026-12-23 | in force | reliability.faultlessness | major | test: boundary |
+| REQ-NUM-6 | `atomos-multiprecision` shall make every call into GMP, MPFR and MPC under the preconditions MP-1 to MP-9 of its `raw` module, each held by a test that names it. | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) (item 2); CONTRIBUTING §3 | in force | security.integrity | critical | test: partition, boundary, decision-table, state-transition, scenario, property, metamorphic |
+| REQ-NUM-7 | When the Calculator takes the logarithm of a real number to a positive real base, it shall answer the exact rational where the logarithm is one, and otherwise the value correctly rounded to the precision, its imaginary part `π / ln b` for a negative argument correctly rounded too. | [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) and [0131](../decisions/0131-multiprecision-adopted-from-rug.md) (item 3); [the porting specification](../desktop/ports/calculator.md), section 13.1 | in force | functional.correctness | major | test: partition, boundary, exhaustive |
+| REQ-NUM-8 | The Calculator shall make no single call into GMP, MPFR or MPC within `Limits::interactive` that runs beyond the budget's moment: an operand of the complex tangent or hyperbolic tangent beyond its measured bound shall be refused as a resource limit, and the logarithm of a factorial shall be taken as the logarithm of the exact factorial where MPFR's log-gamma is slow. | [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) (item 4), amended 2026-12-23; [0233](../measurements/0233-the-calculator-s-uncancellable-calls.md); `crates/atomos-calculator-model/src/budget.rs` | in force; not met until M12.92 | performance.time-behaviour | major | test: partition, boundary |
+| REQ-NUM-9 | Every loop of an evaluation over its arguments shall charge the budget once per round, so that a cancel request ends it within one round. | [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) (item 4) | in force | interaction.operability | major | test: boundary |
+| REQ-NUM-10 | If a worksheet's exact fraction is longer than the writer writes one (`EXACT_BITS`), then the reader shall refuse its line. | [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) (item 4); CONTRIBUTING §6a | in force | reliability.fault-tolerance | major | test: boundary |
+| REQ-NUM-11 | A number literal's digits shall be read whole or refused as malformed, never taken as zero. | CONTRIBUTING §6a (no silent behaviour) | in force | functional.correctness | major | test: partition, boundary |
+
+REQ-NUM-8 is not met for two calls (measurement 0233; decision 0106's
+amendment of 2026-12-23): the gamma function of a real number that is no
+integer, seconds from 2^14 bits on, and MPFR's log-gamma of a factorial
+beyond 2^20 at 2^16 bits, up to 9.6 s a call, a cancel request acting
+between a combination's calls. Bounding their inexact path's precision at
+2^13 bits is proposed to the owner; roadmap M12.92 carries it, and the
+measurement's two ignored tests show the two calls.
