@@ -26,7 +26,10 @@ finds this, and runs it. What it does is short and in one order:
    daemon, its claims and its unit, which the initramfs carries in an archive
    of their own below `/atomos/test` — written through the stack, so that they
    land in the writable layer and the image stays as it ships
-   ([Q-184](../planning/decided.md#the-test-foundation)).
+   ([Q-184](../planning/decided.md#the-test-foundation)). A file is laid
+   with its mode less the set-user-ID and set-group-ID bits: a test's file
+   raises no privilege, as no image's does
+   ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)).
 6. Put the machine's ID into the new root's `/etc/machine-id`, from the ESP it
    booted from — or made there, where there is none
    ([below](#the-machines-id)) — and, on a class's device, the host name

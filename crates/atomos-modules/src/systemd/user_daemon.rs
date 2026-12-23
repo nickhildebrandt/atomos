@@ -30,7 +30,7 @@
 //!
 //! Each serves a person, and no other account: every service manager reads
 //! the units of [`person::DIRECTORY`] -- root's at an SSH login, `nobody`'s
-//! for a probe that opens a session through `su` -- so the drop-in holds
+//! for a probe that opens a session through `runuser -l` -- so the drop-in holds
 //! the service, and its socket unit, to the people's accounts, with a
 //! negated `ConditionUser=` for each kind of account that is no person's
 //! ([`NO_PERSON`]): a system account's manager skips them, which systemd

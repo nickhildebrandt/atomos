@@ -12,8 +12,9 @@
 //! -- and a directory `0755`. The rest of the source's mode is the umask of
 //! whoever checked the project out, so an image that carried it would differ
 //! by who built it (§13); a setuid or setgid bit is therefore never carried
-//! either, and is written down where it is meant
-//! (`atomos_modulekit::sources` reads the bit, in one place). A source at an
+//! either (`atomos_modulekit::sources` reads the bit, in one place), and a
+//! written mode that has one is refused at its line: no file of an image
+//! raises a privilege (decision 0325). A source at an
 //! absolute path is not Git's to describe, and declares its mode or is
 //! refused. So, where [`crate::inputs`] looks at the machine, is one whose
 //! links lead out of the project, and one its owner keeps private on disk:
@@ -203,7 +204,7 @@ pub(super) fn quoted<'de, D: serde::Deserializer<'de>>(
 }
 
 /// Permission bits from octal notation, three or four digits: `0644`,
-/// `644`, `4755`.
+/// `644`, `1777`.
 ///
 /// A symbolic mode (`rw-r--r--`, `u+x`) is not read: one spelling for one
 /// thing (Q-337), and a relative one needs a starting value, which here
@@ -680,8 +681,10 @@ fn validate_recursion(path: &str, file: &FileCopy) -> Result<(), Error> {
 
 fn validate_mode(path: &str, mode: &Spanned<String>, field: &str) -> Result<(), Error> {
     let value = &mode.value;
-    if parse_mode(value).is_some() {
-        return Ok(());
+    match parse_mode(value) {
+        Some(bits) if bits & SET_ID != 0 => return Err(raises_a_privilege(path, mode, field)),
+        Some(_) => return Ok(()),
+        None => {}
     }
     // `-` cannot be the signal on its own: it is also how symbolic notation
     // spells an absent permission. A relative mode either uses `+` or `=`,
@@ -711,6 +714,30 @@ fn validate_mode(path: &str, mode: &Spanned<String>, field: &str) -> Result<(), 
         },
     }
     .at())
+}
+
+/// The bits of a mode that raise a privilege: set-user-ID and set-group-ID,
+/// which no file of an image carries (decision 0325). The one spelling of
+/// them: the configuration refuses a mode with either, and the build lays no
+/// file with them.
+pub const SET_ID: u32 = 0o6000;
+
+/// The refusal of a mode that makes a file set-user-ID or set-group-ID: no
+/// file of an image raises a privilege (decision 0325).
+fn raises_a_privilege(path: &str, mode: &Spanned<String>, field: &str) -> Error {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(mode),
+        field: field.to_owned(),
+        problem: "a mode that makes the file set-user-ID or set-group-ID".to_owned(),
+        expected: "a mode without the bits 4000 and 2000: \"0755\", \"0644\"".to_owned(),
+        found: format!("{:?}", mode.value),
+        remedy: "no file of an atomos image raises the privilege of whoever runs it (decision \
+                 0325): a program that needs more than its caller runs as a service, by its \
+                 unit, and an administrator becomes root through `run0`"
+            .to_owned(),
+    }
+    .at()
 }
 
 /// A login or group name, and never a numeric id (C-4, Q-337): an id is

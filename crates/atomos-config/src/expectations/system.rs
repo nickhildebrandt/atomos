@@ -58,10 +58,11 @@ fn no_policy_against_starting_services() -> Expectation {
 /// Derived from no declaration at all, which is the point: it is true of every
 /// image this project builds (master prompt section 20), and a claim that is
 /// only made when somebody remembers to ask for it is the one that is missing
-/// on the machine where it mattered. `passwd -S` prints `P` for an account
-/// with a usable password, `NP` for one with an empty password field — which
-/// a login with no password at all gets through — and `L` for a locked one.
-/// So the claim is the positive one: locked.
+/// on the machine where it mattered. A password field may hold a hash, which
+/// a password opens, be empty -- which a login with no password at all gets
+/// through -- or begin with `!` or `*`, which no hash does: locked. So the
+/// claim is the positive one, locked, read from the shadow file's entry
+/// ([`Check::PasswordLocked`]).
 ///
 /// Level two, and that is a stop-short: the account database says it, and
 /// asking the running system whether a password is refused would need a
@@ -79,9 +80,8 @@ fn root_cannot_be_logged_into() -> Expectation {
         id: "system:root/no_password".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("(always)"),
-        check: Check::CommandOutputContains {
-            argv: argv(&["passwd", "-S", "root"]),
-            needle: "root L ".to_owned(),
+        check: Check::PasswordLocked {
+            account: "root".to_owned(),
         },
     }
 }

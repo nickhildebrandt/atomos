@@ -36,7 +36,7 @@ In a tree, a declared `mode` applies to every **file** as written, and to every
 bit, because a directory that cannot be searched is one nothing can enter. A
 tree declared `"0600"` has `0700` directories and `"0640"` `0750`, so what the
 files keep from others the directories keep too, their names included; a
-setuid, setgid or sticky bit is a file's and does not reach a directory.
+sticky bit is a file's and does not reach a directory.
 Without a declared mode every directory a copy makes is `0755`. Owner and
 group apply to files and directories alike.
 
@@ -48,7 +48,10 @@ under 022, and an image that carried those bits would differ by who built it
 ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)). So a copy takes
 that one bit and nothing else, and the cache key does the same: a checkout
 under another umask builds nothing again. A source's setuid, setgid or sticky
-bit never reaches the image; a mode that means one writes it.
+bit never reaches the image; a mode that means a sticky bit writes it, and a
+mode with a setuid or setgid bit is refused at its line: no file of an image
+raises a privilege ([decision
+0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)).
 
 **Git's mode never widens what a source withholds.** Two kinds of source
 **declare their mode**, or the check refuses them before anything is built:
@@ -116,11 +119,16 @@ None.
 
 Nothing here loosens anything on its own:
 
-- **No privilege bit by inheritance.** A copy without a `mode` takes only the
+- **No privilege bit at all.** A copy without a `mode` takes only the
   owner's executable bit from its source, so a setuid or setgid bit on the
   build machine never reaches the image — anywhere in a tree either. A mode
-  that writes the bit, `"4755"`, is allowed: it is visible in the file and
-  reviewable.
+  that writes the bit, `"4755"`, is refused at its line, a test's file's as
+  well: no file of an atomos image raises the privilege of whoever runs it
+  ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md));
+  a program that needs more than its caller runs as a service, by its unit,
+  and an administrator becomes root through `run0`. When every step has run,
+  the build refuses a file that has one anyway
+  ([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)).
 - **Anything anybody may write to.** When every step has run, the build looks
   through the finished tree and refuses a file or directory with the
   world-write bit and no sticky bit

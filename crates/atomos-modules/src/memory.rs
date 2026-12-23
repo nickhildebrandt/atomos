@@ -95,6 +95,22 @@ Session:
 /// What `pam_namespace` reads.
 const NAMESPACES: &str = "/etc/security/namespace.conf";
 
+/// The PAM stack of `runuser -l`: root's way into a login of another
+/// account, since no image carries `su` (decision 0325).
+const ROOT_S_LOGIN: &str = "/etc/pam.d/runuser-l";
+
+/// [`ROOT_S_LOGIN`]'s stack, a login's: Debian's `runuser-l` opens its
+/// session through `pam_systemd` alone, and so without what every login has
+/// (Q-229) -- [`PROFILE`] is in Debian's sessions, which `su`'s stack
+/// included. Root authenticates as Debian's `runuser` lets it, and the
+/// session is every login's.
+const ROOT_S_LOGIN_STACK: &str = "\
+auth\tinclude\trunuser
+session\toptional\tpam_keyinit.so force revoke
+session\trequired\tpam_limits.so
+@include common-session
+";
+
 /// The step's input that carries the shares the machine is held to
 /// ([`Shares::of`]), as they print.
 pub(crate) const SHARES: &str = "shares";
@@ -138,6 +154,13 @@ fn compressed(build: &mut Build<'_>, shares: Shares) -> Result<(), Error> {
                 "each login's /tmp, /var/tmp and /dev/shm, {}% of the memory each (Q-229)",
                 shares.directory
             ),
+        ),
+        (
+            ROOT_S_LOGIN,
+            ROOT_S_LOGIN_STACK.to_owned(),
+            "a login root opens for an account is every login's: through Debian's sessions \
+             (Q-229; decision 0325)"
+                .to_owned(),
         ),
     ] {
         systemfile::install(

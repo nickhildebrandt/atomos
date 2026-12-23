@@ -20,9 +20,10 @@
 //! `verify`).
 //!
 //! It runs as a service account of its own, a member of `shadow` so that
-//! `pam_unix` reads the passwords' hashes itself: no root, no capability,
-//! and no helper with set-group-id bits (`unix_chkpwd`, which
-//! `NoNewPrivileges` would void anyway).
+//! `pam_unix`'s helper, `unix_chkpwd`, which it starts for the account
+//! asked, reads the passwords' hashes through the daemon's own group: no
+//! root, no capability, and no set-group-ID bit, which no file of an image
+//! carries (decision 0325) and `NoNewPrivileges` would void anyway.
 
 #![forbid(unsafe_code)]
 
