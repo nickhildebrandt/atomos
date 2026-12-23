@@ -16,7 +16,7 @@ use atomos_update::judged::Refusal;
 use atomos_update::machine::SlotName;
 use atomos_update::manifest::Part;
 use atomos_update::proof::Unproven;
-use atomos_update::written::{self, CLEARED, Delivery, Device, Error, Newest};
+use atomos_update::written::{self, CLEARED, Device, Error, Newest};
 use atomos_vault::administrator::PrivateKey;
 
 use common::{BEFORE, Handing, Machine, NEWER, RUNNING, Update};
@@ -59,13 +59,8 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
     let (esp, slot_a, slot_b) = (machine.esp_hashed(), machine.slot_a(), machine.slot_b());
     let disk = std::fs::read(machine.path("dev/vda")).expect("the disk");
     let handing = served(&machine);
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     match left {
         Left::AsItWas => {
             assert!(
@@ -97,7 +92,7 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
             let failed = written::newest(
                 &machine.updater(),
                 &Handing::of(Update::of(NEWER, &machine.key).served(&machine.key)),
-                common::pass(Delivery::Fetched),
+                common::pass(),
             )
             .expect("asked");
             assert_eq!(
@@ -121,13 +116,8 @@ fn a_writer_started_for_the_slot_that_runs_writes_nothing() {
     let machine = Machine::new(Some(BEFORE));
     let (esp, slot_a, slot_b) = (machine.esp_hashed(), machine.slot_a(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::A,
-    )
-    .expect_err("the running slot");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::A)
+        .expect_err("the running slot");
     assert_eq!(
         error.to_string(),
         "slot a is the one the machine runs from: an update is written only into the free one, \
@@ -138,7 +128,7 @@ fn a_writer_started_for_the_slot_that_runs_writes_nothing() {
         "{}",
         atomos_error::said(&error)
     );
-    // Nothing asked of the fetcher, and nothing changed.
+    // Nothing asked of the administrator's command, and nothing changed.
     assert!(handing.names().is_empty(), "{:?}", handing.names());
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_a() == slot_a, "slot A changed");
@@ -160,13 +150,8 @@ fn a_signed_newer_version_is_written_into_the_free_slot_on_either_sector_size() 
         let slot_a = machine.slot_a();
         let disk = std::fs::read(machine.path("dev/vda")).expect("the disk");
         let handing = Handing::of(update.served(&machine.key));
-        let written = written::written(
-            &machine.updater(),
-            &handing,
-            common::pass(Delivery::Fetched),
-            SlotName::B,
-        )
-        .expect("written");
+        let written = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+            .expect("written");
         assert_eq!(written.version, NEWER);
         assert_eq!(written.signer, "nick");
         assert!(written.untidy.is_empty(), "{:?}", written.untidy);
@@ -234,13 +219,7 @@ fn the_free_slot_s_uki_goes_first_the_verity_partition_after_the_system_and_the_
         format!("{before} {newer} {cleared}")
     };
     let handing = Handing::seeing(update.served(&machine.key), seen);
-    written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect("written");
+    written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
     let asked = handing.asked.lock().expect("the log").clone();
     assert_eq!(
         asked,
@@ -264,13 +243,8 @@ fn nothing_is_written_while_the_version_that_runs_is_on_trial() {
     std::fs::rename(&running, &counted).expect("counted");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("on trial");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("on trial");
     assert!(
         matches!(error, Error::OnTrial { .. }),
         "{}",
@@ -287,13 +261,7 @@ fn nothing_is_written_while_the_version_that_runs_is_on_trial() {
     assert!(machine.slot_b() == slot_b, "slot B changed");
     // Marked good, it is written.
     std::fs::rename(&counted, &running).expect("blessed");
-    written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect("written");
+    written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
 }
 
 #[test]
@@ -301,12 +269,7 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
     let machine = Machine::new(None);
     let update = Update::of(NEWER, &machine.key);
     let handing = Handing::of(update.served(&machine.key));
-    let newest = written::newest(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-    )
-    .expect("asked");
+    let newest = written::newest(&machine.updater(), &handing, common::pass()).expect("asked");
     assert!(
         matches!(&newest, Newest::Newer { manifest, signer, .. } if manifest.version == NEWER && signer == "nick"),
         "{newest:?}"
@@ -314,18 +277,13 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
     // The version that runs is nothing to write.
     let same = Handing::of(Update::of(RUNNING, &machine.key).served(&machine.key));
     assert_eq!(
-        written::newest(&machine.updater(), &same, common::pass(Delivery::Fetched)).expect("asked"),
+        written::newest(&machine.updater(), &same, common::pass()).expect("asked"),
         Newest::Running {
             version: RUNNING.to_owned()
         }
     );
-    let nothing = written::written(
-        &machine.updater(),
-        &same,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("nothing");
+    let nothing = written::written(&machine.updater(), &same, common::pass(), SlotName::B)
+        .expect_err("nothing");
     assert_eq!(
         nothing.to_string(),
         format!("there is no newer version to write: {RUNNING} runs already")
@@ -336,8 +294,7 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
     again.manifest.root_hash = common::RUNNING_ROOT;
     let again = Handing::of(again.served(&machine.key));
     assert_eq!(
-        written::newest(&machine.updater(), &again, common::pass(Delivery::Fetched))
-            .expect("asked"),
+        written::newest(&machine.updater(), &again, common::pass()).expect("asked"),
         Newest::Running {
             version: RUNNING.to_owned()
         }
@@ -345,23 +302,13 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
     // A newer version whose three tries ran out.
     machine.write(&format!("efi/EFI/Linux/atomos_{NEWER}+0-3.efi"), b"MZ");
     assert_eq!(
-        written::newest(
-            &machine.updater(),
-            &handing,
-            common::pass(Delivery::Fetched)
-        )
-        .expect("asked"),
+        written::newest(&machine.updater(), &handing, common::pass()).expect("asked"),
         Newest::Failed {
             version: NEWER.to_owned()
         }
     );
-    let failed = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("failed");
+    let failed = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("failed");
     assert!(
         failed.to_string().contains("did not start here"),
         "{}",
@@ -378,12 +325,8 @@ fn a_machine_started_with_no_root_hash_writes_nothing() {
     let machine = Machine::new(None);
     machine.write(common::IDENTIFIED, "\n");
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::newest(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-    )
-    .expect_err("unrooted");
+    let error =
+        written::newest(&machine.updater(), &handing, common::pass()).expect_err("unrooted");
     assert!(
         atomos_error::said(&error).contains(common::IDENTIFIED),
         "{}",
@@ -561,12 +504,7 @@ fn a_version_older_than_the_minimum_takes_no_version_below_it_proven_or_not() {
         machine.updater().runs().expect("asked").proof,
         Err(Unproven::Required { .. })
     ));
-    let below = written::newest(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-    )
-    .expect_err("below");
+    let below = written::newest(&machine.updater(), &handing, common::pass()).expect_err("below");
     assert!(
         matches!(below, Error::Refused(Refusal::Floor { .. })),
         "{}",
@@ -581,13 +519,8 @@ fn a_version_older_than_the_minimum_takes_no_version_below_it_proven_or_not() {
     // an update holds it (decision 0097).
     machine.ledger_holding(lowered);
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         matches!(error, Error::Refused(Refusal::Floor { .. })),
         "{}",
@@ -604,7 +537,7 @@ fn a_version_older_than_the_minimum_takes_no_version_below_it_proven_or_not() {
     let newer = written::newest(
         &machine.updater(),
         &Handing::of(Update::of(NEWER, &machine.key).served(&machine.key)),
-        common::pass(Delivery::Fetched),
+        common::pass(),
     )
     .expect("asked");
     assert!(matches!(newer, Newest::Newer { .. }), "{newer:?}");
@@ -628,7 +561,7 @@ fn a_refused_proof_of_the_version_that_runs_locks_no_update_out() {
     let below = written::newest(
         &machine.updater(),
         &Handing::of(Update::of("20261130T2359Z", &machine.key).served(&machine.key)),
-        common::pass(Delivery::Fetched),
+        common::pass(),
     )
     .expect_err("below");
     assert!(
@@ -643,20 +576,15 @@ fn a_refused_proof_of_the_version_that_runs_locks_no_update_out() {
     let newest = written::newest(
         &machine.updater(),
         &Handing::of(Update::of(older, &machine.key).served(&machine.key)),
-        common::pass(Delivery::Fetched),
+        common::pass(),
     )
     .expect("asked");
     assert!(matches!(newest, Newest::Newer { .. }), "{newest:?}");
     // And written, its manifest kept beside its UKI.
     let update = Update::of(NEWER, &machine.key);
     let handing = Handing::of(update.served(&machine.key));
-    let written = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let written = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(written.version, NEWER);
     let (system, verity) = machine.slot_b();
     assert_eq!(system[..update.system.len()], update.system[..]);
@@ -678,13 +606,8 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
     std::fs::remove_file(&count).expect("removed");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = || Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(
-        &machine.updater(),
-        &handing(),
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing(), common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         atomos_error::said(&error).contains("atomos-update-floor.service left nothing"),
         "{}",
@@ -692,13 +615,8 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
     );
     // Or left what cannot be read: the system's words with it.
     std::fs::create_dir(&count).expect("made");
-    let error = written::written(
-        &machine.updater(),
-        &handing(),
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing(), common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         atomos_error::said(&error).contains("Is a directory"),
         "{}",
@@ -714,13 +632,8 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
         foreign,
     );
     machine.floor_count(335);
-    let error = written::written(
-        &machine.updater(),
-        &handing(),
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing(), common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         atomos_error::said(&error).contains("could write lower"),
         "{}",
@@ -743,13 +656,8 @@ fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
     );
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         atomos_error::said(&error).contains("its owner hierarchy has an authorization value"),
         "{}",
@@ -759,13 +667,8 @@ fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
     let public = machine.path(&format!("{directory}/{}", atomos_image::floor::PUBLIC));
     let kept = std::fs::read(&public).expect("read");
     std::fs::remove_file(&public).expect("removed");
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         atomos_error::said(&error).contains("its owner hierarchy has an authorization value"),
         "{}",
@@ -780,13 +683,8 @@ fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
         &format!("{directory}/{}", atomos_image::floor::PUBLIC),
         foreign,
     );
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         atomos_error::said(&error).contains("could write lower"),
         "{}",
@@ -814,14 +712,14 @@ fn a_minimum_ahead_of_the_clock_holds_a_version_to_the_one_that_runs_alone() {
     let newer = written::newest(
         &machine.updater(),
         &Handing::of(Update::of(NEWER, &machine.key).served(&machine.key)),
-        common::pass(Delivery::Fetched),
+        common::pass(),
     )
     .expect("asked");
     assert!(matches!(newer, Newest::Newer { .. }), "{newer:?}");
     let older = written::newest(
         &machine.updater(),
         &Handing::of(Update::of("20261130T0000Z", &machine.key).served(&machine.key)),
-        common::pass(Delivery::Fetched),
+        common::pass(),
     )
     .expect_err("older");
     assert!(
@@ -834,7 +732,7 @@ fn a_minimum_ahead_of_the_clock_holds_a_version_to_the_one_that_runs_alone() {
     let refused = written::newest(
         &machine.updater(),
         &Handing::of(Update::of(NEWER, &machine.key).served(&machine.key)),
-        common::pass(Delivery::Fetched),
+        common::pass(),
     )
     .expect_err("below");
     assert!(
@@ -902,10 +800,10 @@ fn a_part_larger_than_its_partition_is_refused() {
 
 #[test]
 fn a_part_cut_short_is_tried_again() {
-    // An address that stops answering is no fault of the version's: it is
-    // tried again. A part the server does not have yet -- the fetcher
-    // hands nothing, as for a 404 -- one whose connection is cut, and one
-    // the server's copy of is not all there yet, handed over whole.
+    // A connection that stops answering is no fault of the version's: it is
+    // taken again when it is pushed again. A part whose connection is cut,
+    // one the administrator's copy of is not all there, handed over whole,
+    // and one the command does not have -- it hands nothing.
     let error = refused(Left::Cleared { noted: false }, |machine| {
         Handing::cutting(
             Update::of(NEWER, &machine.key).served(&machine.key),
@@ -972,7 +870,7 @@ fn a_part_cut_short_is_tried_again() {
         "{}",
         atomos_error::said(&error)
     );
-    // The fetcher's socket gone once the manifest came: the part not even
+    // The connection gone once the manifest came: the part not even
     // asked.
     let error = refused(Left::Cleared { noted: false }, |machine| {
         let mut handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
@@ -988,8 +886,8 @@ fn a_part_cut_short_is_tried_again() {
 
 #[test]
 fn a_manifest_that_does_not_come_whole_is_tried_again() {
-    // An address that could not be reached at all: the manifest asked for,
-    // and nothing handed over.
+    // A command that hands nothing at all: the manifest asked for, and
+    // nothing handed over.
     let error = refused(Left::AsItWas, |_| {
         Handing::of(std::collections::BTreeMap::new())
     });
@@ -1032,13 +930,8 @@ fn a_running_uki_that_cannot_be_ranked_below_takes_the_new_one_away_and_clears_t
         }
         String::new()
     });
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         error.to_string().contains("a rename cut short"),
         "{}",
@@ -1060,20 +953,14 @@ fn a_running_uki_that_cannot_be_ranked_below_takes_the_new_one_away_and_clears_t
 }
 
 #[test]
-fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_fetched_again() {
+fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_asked_again() {
     // The write's last step not on the disk: the new UKI in place, never
     // started, and the running one counting no boots, which systemd-boot
     // ranks above it -- the machine started the running version again.
     let machine = Machine::new(Some(BEFORE));
     let update = Update::of(NEWER, &machine.key);
     let handing = Handing::of(update.served(&machine.key));
-    written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect("written");
+    written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
     let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
     std::fs::rename(
         linux(&format!("atomos_{RUNNING}+1.efi")),
@@ -1083,17 +970,12 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_fetche
     let slot_b = machine.slot_b();
     let handing = Handing::of(update.served(&machine.key));
     assert!(matches!(
-        written::newest(&machine.updater(), &handing, common::pass(Delivery::Fetched)),
+        written::newest(&machine.updater(), &handing, common::pass()),
         Ok(Newest::Unranked { ref version, ref running, .. })
             if version == NEWER && running == RUNNING
     ));
-    let written = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect("ranked");
+    let written = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect("ranked");
     assert_eq!(
         (written.version.as_str(), written.signer.as_str()),
         (NEWER, "nick")
@@ -1117,13 +999,8 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_fetche
     );
     assert!(machine.slot_b() == slot_b, "slot B written again");
     // Ranked, and the machine not started again since: written already.
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("written already");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("written already");
     assert!(
         error.to_string().contains("was never started"),
         "{}",
@@ -1136,13 +1013,8 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_fetche
     )
     .expect("the ranking undone");
     std::fs::write(linux("ATOMOS~1.EFI"), b"MZ").expect("an alias");
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("aliased");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("aliased");
     assert!(
         error.to_string().contains("under the alias"),
         "{}",
@@ -1158,13 +1030,8 @@ fn a_uki_that_cannot_be_put_in_place_leaves_the_slot_cleared() {
     let blocking = format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi/kept");
     machine.write(&blocking, b"not to be written over");
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         error.to_string().contains("putting the UKI in place"),
         "{}",
@@ -1184,13 +1051,8 @@ fn a_manifest_that_cannot_be_kept_leaves_the_slot_cleared_and_no_uki_in_place() 
     let blocking = format!("efi/{}/kept", atomos_image::disk::boot_manifest(NEWER));
     machine.write(&blocking, b"not to be written over");
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         error.to_string().contains("keeping the manifest as"),
         "{}",
@@ -1223,13 +1085,8 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
     machine.write(&staged, b"the UKI");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("doubled");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("doubled");
     assert!(
         error.to_string().contains("is written already"),
         "{}",
@@ -1241,13 +1098,8 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
     // that it starts nothing, both names kept, and said.
     let later = "20261213T1300Z";
     let handing = Handing::of(Update::of(later, &machine.key).served(&machine.key));
-    let written = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect("written");
+    let written = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect("written");
     assert!(!machine.path(&placed).exists());
     assert!(machine.path(&staged).exists());
     assert_eq!(
@@ -1268,13 +1120,8 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
     // makes the two one.
     let (esp, slot_a) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("doubled");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("doubled");
     assert!(
         error.to_string().contains("under its staged one"),
         "{}",
@@ -1286,13 +1133,7 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
     // the next write's tidying, a name of its own -- and the staged one.
     std::fs::remove_file(machine.path(&format!("efi/EFI/Linux/{NEWER}{}", esp::DOUBLED)))
         .expect("forgotten at a start");
-    written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect("written");
+    written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
     assert!(!machine.path(&staged).exists());
 }
 
@@ -1316,12 +1157,7 @@ fn a_boot_loader_told_to_start_another_entry_keeps_a_version_from_being_written(
     );
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::newest(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-    )
-    .expect_err("pinned");
+    let error = written::newest(&machine.updater(), &handing, common::pass()).expect_err("pinned");
     assert!(
         error.to_string().contains(&format!(
             "LoaderEntryDefault tells the boot loader to start atomos_{RUNNING}.efi"
@@ -1329,13 +1165,8 @@ fn a_boot_loader_told_to_start_another_entry_keeps_a_version_from_being_written(
         "{}",
         atomos_error::said(&error)
     );
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("pinned");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("pinned");
     assert!(
         error.to_string().contains("is not written"),
         "{}",
@@ -1356,13 +1187,8 @@ fn a_staged_uki_under_an_alias_keeps_anything_from_being_taken_away_or_written()
     machine.write(&format!("efi/EFI/Linux/atomos_{BEFORE}.efi"), b"the slot's");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("aliased");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("aliased");
     assert!(
         error.to_string().contains("under the alias"),
         "{}",
@@ -1377,15 +1203,10 @@ fn a_staged_uki_under_an_alias_keeps_anything_from_being_taken_away_or_written()
     )
     .expect("renamed");
     assert!(
-        written::written(
-            &machine.updater(),
-            &handing,
-            common::pass(Delivery::Fetched),
-            SlotName::B
-        )
-        .expect_err("aliased")
-        .to_string()
-        .contains("under the alias")
+        written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+            .expect_err("aliased")
+            .to_string()
+            .contains("under the alias")
     );
 }
 
@@ -1397,35 +1218,19 @@ fn a_version_written_and_passed_over_is_neither_written_nor_started_again() {
     // again for ever.
     let machine = Machine::new(None);
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect("written");
+    written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     // Never started: under the name it was put in place under.
     assert_eq!(
-        written::newest(
-            &machine.updater(),
-            &handing,
-            common::pass(Delivery::Fetched)
-        )
-        .expect("asked"),
+        written::newest(&machine.updater(), &handing, common::pass()).expect("asked"),
         Newest::Passed {
             version: NEWER.to_owned(),
             running: RUNNING.to_owned(),
             tried: false,
         }
     );
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("passed");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("passed");
     assert!(
         error.to_string().contains("was never started"),
         "{}",
@@ -1443,21 +1248,11 @@ fn a_version_written_and_passed_over_is_neither_written_nor_started_again() {
         format!("IMAGE_VERSION={}\n", RUNNING.to_ascii_lowercase()),
     );
     assert!(matches!(
-        written::newest(
-            &machine.updater(),
-            &handing,
-            common::pass(Delivery::Fetched)
-        )
-        .expect("asked"),
+        written::newest(&machine.updater(), &handing, common::pass()).expect("asked"),
         Newest::Passed { tried: true, .. }
     ));
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("passed");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("passed");
     assert!(
         error.to_string().contains("was started after it"),
         "{}",
@@ -1470,12 +1265,7 @@ fn a_version_written_and_passed_over_is_neither_written_nor_started_again() {
     )
     .expect("used up");
     assert!(matches!(
-        written::newest(
-            &machine.updater(),
-            &handing,
-            common::pass(Delivery::Fetched)
-        )
-        .expect("asked"),
+        written::newest(&machine.updater(), &handing, common::pass()).expect("asked"),
         Newest::Failed { .. }
     ));
 }
@@ -1486,13 +1276,8 @@ fn a_partition_that_cannot_be_opened_or_a_slot_unlinked_writes_nothing() {
     std::fs::remove_file(machine.path("dev/vda5")).expect("removed");
     std::fs::create_dir(machine.path("dev/vda5")).expect("a directory");
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         error.to_string().starts_with("opening"),
         "{}",
@@ -1508,13 +1293,8 @@ fn a_partition_that_cannot_be_opened_or_a_slot_unlinked_writes_nothing() {
         0,
     )
     .expect("a pipe");
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         error.to_string().starts_with("asking the size of"),
         "{}",
@@ -1522,13 +1302,8 @@ fn a_partition_that_cannot_be_opened_or_a_slot_unlinked_writes_nothing() {
     );
     // No link udev made for the slot: no slot to tell free.
     std::fs::remove_file(machine.path("dev/disk/atomos/b-verity")).expect("removed");
-    let error = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect_err("refused");
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
     assert!(
         atomos_error::said(&error).contains("dev/disk/atomos/b-verity"),
         "{}",
@@ -1690,21 +1465,13 @@ fn a_machine_whose_minimum_is_unread_is_offered_nothing_whatever_its_report_says
         "defined\nERROR: Esys_NV_DefineSpace(0x9A2) - tpm:session(1):authorization failure\n",
     );
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let refused = written::newest(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-    )
-    .expect_err("no minimum");
+    let refused =
+        written::newest(&machine.updater(), &handing, common::pass()).expect_err("no minimum");
     assert!(matches!(refused, Error::Machine(_)), "{refused:?}");
     assert!(handing.names().is_empty(), "{:?}", handing.names());
     std::fs::remove_dir_all(machine.path(directory)).expect("removed");
-    let refused = written::newest(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-    )
-    .expect_err("no minimum");
+    let refused =
+        written::newest(&machine.updater(), &handing, common::pass()).expect_err("no minimum");
     assert!(
         atomos_error::said(&refused).contains(atomos_image::floor::DIRECTORY),
         "{}",

@@ -35,8 +35,8 @@
 //!   the publish and every act this machine finds in it;
 //! - **approved**: an approval handed over with the version --
 //!   `approval.<SHA-256>` of the manifest, asked of the administrator's
-//!   `atomos publish` that pushes it, or of the address a Management
-//!   Server's machine fetches from (decision 0098) -- that gives each act the consent it wants
+//!   `atomos publish` that pushes it (decision 0098) -- that gives each act
+//!   the consent it wants
 //!   ([`atomos_brake::approval::Approvers::consent`]) lets the publish pass,
 //!   recorded as planned -- signed before any block -- or released.
 //!
@@ -74,10 +74,9 @@ use atomos_ledger::anchor::{self, Anchor as _};
 use atomos_vault::administrator::{Administrator, Day};
 
 use crate::esp::Esp;
-use crate::fetch::Request;
 use crate::machine::{self, Machine, Sensing};
 use crate::manifest::Declared;
-use crate::source::{Source, bounded};
+use crate::source::{Request, Source, bounded};
 
 /// A publish, as the brake is asked of it.
 #[derive(Debug, Clone, Copy)]

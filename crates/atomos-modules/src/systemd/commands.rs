@@ -4,23 +4,16 @@
 //! that runs several, and what decides whether it runs -- each said as a
 //! line of its own, with how systemd runs it.
 
-use std::fmt::Write as _;
-
 use super::escaping::command_line;
 
-/// A command of a service's, as systemd runs it: its words, and the two
-/// ways a line may be run otherwise than as the service's program is.
+/// A command of a service's, as systemd runs it: its words, and whether its
+/// failing fails the unit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Command {
     /// The program and its arguments, as the program is to receive them,
     /// each escaped on the way into the unit as [`super::Service::start`]'s
     /// are.
     pub argv: Vec<String>,
-    /// Run outside the unit's confinement (`+`), and why: a closed list of
-    /// cases, each a reach the sandbox refuses even to root -- never a way
-    /// to lift a directive. Only in a unit of root's: `+` runs a command as
-    /// root whatever the unit's user.
-    pub outside: Option<Outside>,
     /// Whether its failing is no failure of the unit (`-`): the next step
     /// runs all the same.
     pub may_fail: bool,
@@ -32,16 +25,8 @@ impl Command {
     pub fn of(argv: &[&str]) -> Self {
         Self {
             argv: argv.iter().map(|word| (*word).to_owned()).collect(),
-            outside: None,
             may_fail: false,
         }
-    }
-
-    /// The same command, run outside the unit's confinement, for `why`.
-    #[must_use]
-    pub fn outside(mut self, why: Outside) -> Self {
-        self.outside = Some(why);
-        self
     }
 
     /// The same command, whose failing fails nothing.
@@ -51,86 +36,31 @@ impl Command {
         self
     }
 
-    /// The command as the unit says it after `directive`: why it runs
-    /// outside the sandbox on the line before it, where it does, and its
-    /// prefixes before its words.
+    /// The command as the unit says it after `directive`: its prefix before
+    /// its words, where it may fail. None runs outside the unit's
+    /// confinement: the builder has no `+`.
     pub(super) fn said(&self, directive: &str) -> String {
-        let mut out = String::new();
-        if let Some(why) = self.outside {
-            let _ = writeln!(out, "# Outside the sandbox (+): {}.", why.because());
-        }
-        let prefix = match (self.may_fail, self.outside.is_some()) {
-            (true, true) => "-+",
-            (true, false) => "-",
-            (false, true) => "+",
-            (false, false) => "",
-        };
-        let _ = writeln!(out, "{directive}={prefix}{}", command_line(&self.argv));
-        out
-    }
-}
-
-/// Why a command of a unit of root's runs outside its confinement: what it
-/// reaches, which the sandbox refuses even to root, and which no directive
-/// of the unit's could hand it without handing it to every other command.
-/// A closed list, as [`super::Root`] is (§12b).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outside {
-    /// It asks systemd, over its private socket, which a confined `/run`
-    /// and its address families keep from the unit: `systemctl reboot`.
-    AsksTheManager,
-    /// It reads the firmware's variables and the ESP, which
-    /// `ProtectKernelTunables=` and the device policy keep from the unit:
-    /// whether the version that runs is marked good, or on trial.
-    ReadsTheBootLoader,
-}
-
-impl Outside {
-    /// Why, in the unit, for whoever reads it there.
-    fn because(self) -> &'static str {
-        match self {
-            Self::AsksTheManager => "it asks systemd, which nothing in the sandbox reaches",
-            Self::ReadsTheBootLoader => {
-                "it reads the firmware's variables and the ESP, which the sandbox keeps from it"
-            }
-        }
+        let prefix = if self.may_fail { "-" } else { "" };
+        format!("{directive}={prefix}{}\n", command_line(&self.argv))
     }
 }
 
 #[cfg(test)]
 mod tests {
     //! The line a command is said in, held to systemd.service(5)'s prefixes
-    //! (technique: equivalence partitioning over the two flags; oracle: the
-    //! manual's table of `ExecStart=` prefixes, where `-` and `+` combine).
+    //! (technique: equivalence partitioning over the one flag; oracle: the
+    //! manual's table of `ExecStart=` prefixes).
 
-    use super::{Command, Outside};
+    use super::Command;
 
     #[test]
     fn each_way_a_command_runs_is_said_by_the_prefix_systemd_reads_it_by() {
         let plain = Command::of(&["/usr/bin/true"]);
         assert_eq!(plain.said("ExecStart"), "ExecStart=/usr/bin/true\n");
         assert_eq!(
-            plain.clone().may_fail().said("ExecStart"),
-            "ExecStart=-/usr/bin/true\n"
+            plain.may_fail().said("ExecCondition"),
+            "ExecCondition=-/usr/bin/true\n"
         );
-        let outside = plain.clone().outside(Outside::AsksTheManager);
-        assert_eq!(
-            outside.said("ExecCondition"),
-            "# Outside the sandbox (+): it asks systemd, which nothing in the sandbox \
-             reaches.\nExecCondition=+/usr/bin/true\n"
-        );
-        assert!(
-            outside
-                .may_fail()
-                .said("ExecStart")
-                .ends_with("\nExecStart=-+/usr/bin/true\n")
-        );
-        let said = plain
-            .clone()
-            .outside(Outside::ReadsTheBootLoader)
-            .said("ExecStart");
-        assert!(said.starts_with("# Outside the sandbox (+): it "), "{said}");
-        assert!(said.ends_with(".\nExecStart=+/usr/bin/true\n"), "{said}");
     }
 
     #[test]

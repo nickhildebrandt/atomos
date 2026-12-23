@@ -331,16 +331,11 @@ impl Makeshift {
 /// inventory's of 2026-12-23.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Makeshift {
-    /// The reboot after a version that failed its trial: `+/bin/sh -c` around `systemctl reboot`
-    /// (F7).
-    UpdateReboot,
-    /// The fallback to the version before: `+atomos-update trial` and `+systemctl reboot` (F7).
-    UpdateFallback,
     /// The minimum version in the TPM: its NV index read and defined in a shell, and the wait for
     /// the clock (F4, F5).
     UpdateFloor,
-    /// The minimum version raised: whether the version is marked good, read by `systemd-bless-boot`
-    /// in a shell run as root, the clock waited for, the NV counter raised in a shell (F4, F5, F6).
+    /// The minimum version raised: the record of the version proven and the NV counter raised in
+    /// shells (F6).
     UpdateRaise,
     /// The brake's anchor of the TPM's clock, read and kept in a shell (F4).
     UpdateBrakeClock,
@@ -460,8 +455,6 @@ pub enum Makeshift {
 impl Makeshift {
     /// Every member, in the order of the list.
     pub const ALL: &'static [Self] = &[
-        Self::UpdateReboot,
-        Self::UpdateFallback,
         Self::UpdateFloor,
         Self::UpdateRaise,
         Self::UpdateBrakeClock,
@@ -512,8 +505,6 @@ impl Makeshift {
     #[must_use]
     pub const fn record(self) -> Record {
         match self {
-            Self::UpdateReboot => UPDATE_REBOOT,
-            Self::UpdateFallback => UPDATE_FALLBACK,
             Self::UpdateFloor => UPDATE_FLOOR,
             Self::UpdateRaise => UPDATE_RAISE,
             Self::UpdateBrakeClock => UPDATE_BRAKE_CLOCK,
@@ -562,24 +553,6 @@ impl Makeshift {
     }
 }
 
-/// The record of [`Makeshift::UpdateReboot`].
-const UPDATE_REBOOT: Record = Record {
-    places: &["etc/systemd/system/atomos-update-reboot@.service"],
-    kinds: &[Kind::Interpreted, Kind::Privileged],
-    what: "the reboot of a failed trial, a shell run as root past the unit",
-    until: "2027-01-15",
-    carriers: &["M4.145", "M9.2", "M9.22"],
-};
-
-/// The record of [`Makeshift::UpdateFallback`].
-const UPDATE_FALLBACK: Record = Record {
-    places: &["etc/systemd/system/atomos-update-fallback.service"],
-    kinds: &[Kind::Privileged],
-    what: "the fallback, its condition and its reboot run as root past the unit",
-    until: "2027-01-15",
-    carriers: &["M4.145", "M9.2", "M9.22"],
-};
-
 /// The record of [`Makeshift::UpdateFloor`].
 const UPDATE_FLOOR: Record = Record {
     places: &["etc/systemd/system/atomos-update-floor.service"],
@@ -592,8 +565,8 @@ const UPDATE_FLOOR: Record = Record {
 /// The record of [`Makeshift::UpdateRaise`].
 const UPDATE_RAISE: Record = Record {
     places: &["etc/systemd/system/atomos-update-raise.service"],
-    kinds: &[Kind::Interpreted, Kind::Privileged],
-    what: "the raise of the minimum version, in shells, two run as root past the unit",
+    kinds: &[Kind::Interpreted],
+    what: "the raise of the minimum version, in shells",
     until: "2027-01-15",
     carriers: &["M18.4", "M9.75", "M9.22"],
 };
@@ -1276,8 +1249,9 @@ mod tests {
 
     #[test]
     fn a_member_covers_its_places_in_its_kinds_alone() {
-        let place = "etc/systemd/system/atomos-update-reboot@.service";
-        assert!(admitted(place, Kind::Privileged));
+        let place = "etc/systemd/system/atomos-update-raise.service";
+        assert!(admitted(place, Kind::Interpreted));
+        assert!(!admitted(place, Kind::Privileged));
         assert!(!admitted(place, Kind::Script));
         assert!(!admitted(
             "etc/systemd/system/thing.service",
@@ -1288,7 +1262,7 @@ mod tests {
             kind: Kind::Interpreted,
             lines: Vec::new(),
         };
-        assert_eq!(Makeshift::covering(&finding), Some(Makeshift::UpdateReboot));
+        assert_eq!(Makeshift::covering(&finding), Some(Makeshift::UpdateRaise));
     }
 
     #[test]
