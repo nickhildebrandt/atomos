@@ -629,3 +629,4 @@ crates/atomos-time/src/serve.rs	Duration::from_millis(500)	a moment within the s
 crates/atomos-time/tests/serve.rs	Duration::from_millis(250)	how often the server turns its cookies' keys over, so that the test sees eight turns
 crates/atomos-time/tests/stopped.rs	Duration::from_millis(500)	the claim: the round ended no sooner than the word to stop, sent after half a second
 crates/atomos-ntp/src/system.rs	Duration::from_micros(15)	RFC 5905's PHI, the constant's value the test holds it to
+crates/atomos-hardware-harness/src/capture/gestures.rs	Duration::from_millis(50)	the time a recording is given and ends at with nothing to read, the test's subject
