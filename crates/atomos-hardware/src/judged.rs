@@ -13,7 +13,10 @@
 //! - **capabilities**: each one asked for, there;
 //! - **disks**: as many disks as asked for, each at least as large as its
 //!   own -- the largest asked for held to the largest there, and so on, the
-//!   assignment that fits wherever any does;
+//!   assignment that fits wherever any does -- and, where a level asks for
+//!   one, a disk on `NVMe` at least as large as it asks: the largest of the
+//!   machine's disks on `NVMe` held to it, one disk, which may be one of those
+//!   listed. One shortfall says whatever of the two falls short;
 //! - **network ports**: at least as many wired ports.
 //!
 //! **An update is held to what it adds** ([`for_an_update`], decision
@@ -45,7 +48,7 @@ pub enum Dimension {
     Processors,
     /// What the processor and the platform can do.
     Capabilities,
-    /// The disks, how many and how large.
+    /// The disks, how many and how large, and the one on `NVMe`.
     Disks,
     /// The wired network ports.
     Ports,
@@ -250,11 +253,27 @@ fn short_of(level: &Level, has: &Level, bound: Bound) -> Vec<Shortfall> {
             .iter()
             .zip(&has.disks)
             .all(|(needed, there)| there >= needed);
+    let (mut needed, mut found) = (Vec::new(), Vec::new());
     if !fits {
+        needed.push(disks(&level.disks, gigabytes));
+        found.push(disks(&has.disks, gigabytes_down));
+    }
+    if has.nvme < level.nvme {
+        needed.push(format!(
+            "an NVMe disk of at least {}",
+            gigabytes(level.nvme)
+        ));
+        found.push(if has.nvme == 0 {
+            "none on NVMe".to_owned()
+        } else {
+            format!("an NVMe disk of {}", gigabytes_down(has.nvme))
+        });
+    }
+    if !needed.is_empty() {
         shortfalls.push(short(
             Dimension::Disks,
-            disks(&level.disks, gigabytes),
-            disks(&has.disks, gigabytes_down),
+            needed.join(" and "),
+            found.join(" and "),
         ));
     }
     if has.ports < level.ports {
@@ -297,7 +316,7 @@ fn disks(sizes: &[u64], said: fn(u64) -> String) -> String {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Dimension, Judgement, Update, for_an_update, judged};
+    use super::{Dimension, Judgement, Shortfall, Update, for_an_update, judged};
     use crate::capability::Capability;
     use crate::inventory::{Disk, Inventory};
     use crate::requirements::{Bound, Level, Requirements};
@@ -314,6 +333,7 @@ mod tests {
                 cores: 1,
                 capabilities: [Capability::MicroarchitectureLevel, Capability::Tpm2].into(),
                 disks: vec![30 * GB, 20 * GB],
+                nvme: 0,
                 ports: 2,
             },
             &Level {
@@ -341,11 +361,13 @@ mod tests {
                     name: "sda".to_owned(),
                     bytes: 20 * GB,
                     identity: "sda".to_owned(),
+                    nvme: false,
                 },
                 Disk {
                     name: "sdb".to_owned(),
                     bytes: 30 * GB,
                     identity: "sdb".to_owned(),
+                    nvme: false,
                 },
             ],
             ports: vec!["eno1".to_owned(), "eno2".to_owned()],
@@ -369,6 +391,7 @@ mod tests {
                 name: "sda".to_owned(),
                 bytes: 40 * GB,
                 identity: "sda".to_owned(),
+                nvme: false,
             }],
             ports: vec!["eno1".to_owned()],
         };
@@ -437,6 +460,116 @@ mod tests {
         assert_eq!(
             judged(&requirements(), &none).shortfalls[0].found,
             "no disk"
+        );
+    }
+
+    /// The requirements of a machine hosting the atomos Management Plane,
+    /// as far as its disks go: an `NVMe` disk of 256 GB at the minimum,
+    /// `recommended` recommended.
+    fn plane(recommended: u64) -> Requirements {
+        Requirements::new(
+            &Level {
+                nvme: 256 * GB,
+                ..Level::default()
+            },
+            &Level {
+                nvme: recommended,
+                ..Level::default()
+            },
+        )
+    }
+
+    /// A machine of `disks`, each by its bytes and whether it is on `NVMe`.
+    fn with_disks(disks: &[(u64, bool)]) -> Inventory {
+        Inventory {
+            disks: disks
+                .iter()
+                .enumerate()
+                .map(|(at, (bytes, nvme))| Disk {
+                    name: format!("disk{at}"),
+                    bytes: *bytes,
+                    identity: format!("disk{at}"),
+                    nvme: *nvme,
+                })
+                .collect(),
+            ..machine()
+        }
+    }
+
+    // Q-513, amended by Q-622: a machine hosting the plane has
+    // an NVMe disk of at least 256 GB, and below it the image is refused.
+    // Technique: boundary (255 GB, the byte below 256 GB, 256 GB, 512 GB).
+    // Oracle: specification.
+    /// Verifies: REQ-PLANE-15. Technique: boundary-value. Oracle: specification.
+    #[test]
+    fn an_nvme_disk_below_the_size_asked_is_refused_and_one_of_it_taken() {
+        for (bytes, found) in [
+            (255 * GB, "an NVMe disk of 255.0 GB"),
+            (256 * GB - 1, "an NVMe disk of 255.9 GB"),
+        ] {
+            let judgement = judged(&plane(0), &with_disks(&[(bytes, true)]));
+            assert!(judgement.refuses(), "{bytes}");
+            assert_eq!(
+                judgement.shortfalls,
+                [Shortfall {
+                    dimension: Dimension::Disks,
+                    bound: Bound::Minimum,
+                    needed: "an NVMe disk of at least 256.0 GB".to_owned(),
+                    found: found.to_owned(),
+                }]
+            );
+        }
+        for bytes in [256 * GB, 512 * GB] {
+            assert_eq!(
+                judged(&plane(0), &with_disks(&[(bytes, true)])),
+                Judgement::default(),
+                "{bytes}"
+            );
+        }
+    }
+
+    // Q-513, amended by Q-622: the need is one disk on NVMe of
+    // the size, never a larger disk on another bus nor a smaller one on
+    // NVMe beside it. Technique: partition (no disk on NVMe, a larger disk
+    // on SATA beside a smaller one on NVMe, the larger of two on NVMe
+    // enough). Oracle: specification.
+    /// Verifies: REQ-PLANE-15. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_nvme_disk_asked_for_is_one_disk_on_nvme() {
+        let said = |disks: &[(u64, bool)]| judged(&plane(0), &with_disks(disks)).said();
+        assert_eq!(
+            said(&[(512 * GB, false)]),
+            "disks: an NVMe disk of at least 256.0 GB at the minimum, and the machine has none \
+             on NVMe"
+        );
+        assert_eq!(
+            said(&[(512 * GB, false), (128 * GB, true)]),
+            "disks: an NVMe disk of at least 256.0 GB at the minimum, and the machine has an \
+             NVMe disk of 128.0 GB"
+        );
+        assert_eq!(said(&[(128 * GB, true), (256 * GB, true)]), "");
+        // The disks listed and the NVMe disk both short: one shortfall,
+        // saying both.
+        let mut both = requirements();
+        both.minimum.nvme = 256 * GB;
+        let judgement = judged(&both, &with_disks(&[(40 * GB, false)]));
+        assert_eq!(
+            judgement
+                .below(Bound::Minimum)
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            [
+                "disks: 2 disks of 30.0 GB, 20.0 GB and an NVMe disk of at least 256.0 GB at \
+                 the minimum, and the machine has 1 disk of 40.0 GB and none on NVMe"
+            ]
+        );
+        // An NVMe disk the recommended level alone asks for is a warning.
+        let judgement = judged(&plane(512 * GB), &with_disks(&[(256 * GB, true)]));
+        assert!(!judgement.refuses());
+        assert_eq!(
+            judgement.said(),
+            "disks: an NVMe disk of at least 512.0 GB at the recommended, and the machine has an \
+             NVMe disk of 256.0 GB"
         );
     }
 

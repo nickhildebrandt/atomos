@@ -53,6 +53,10 @@ pub struct World {
     /// installer lays it (decision 0141). None for a machine that is not
     /// virtual.
     pub partitions: Vec<Partition>,
+    /// What it is held to at least (Q-513), where it is held to more than
+    /// every machine is: the hardware a test boots it on, so that it meets
+    /// what its running version needs (`updates:hardware`).
+    pub floor: Option<Floor>,
     /// The WLANs it joins, whose access points a test stands for on radios
     /// of its own.
     pub radios: Vec<Radio>,
@@ -271,6 +275,17 @@ pub struct Partition {
     pub bytes: u64,
 }
 
+/// What a machine is held to at least, as the world says it
+/// ([`crate::requirements::floor`]): the memory and the `NVMe` disk a test
+/// boots it with, so that the hardware it runs on meets them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Floor {
+    /// Its memory, in bytes.
+    pub memory: u64,
+    /// The least bytes its `NVMe` disk holds; `0` where it needs none.
+    pub nvme: u64,
+}
+
 /// A WLAN the machine joins: what an access point of the test's own
 /// broadcasts, and the vault entry the passphrase is in -- never the
 /// passphrase.
@@ -415,6 +430,9 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 read.partitions
                     .push(partition_read(index + 1, name, bytes)?);
             }
+            (Kind::Floor, [memory, nvme]) => {
+                read.floor = Some(floor_read(index + 1, read.floor.is_some(), memory, nvme)?);
+            }
             (Kind::Page, [host, port, path, status, contains]) => {
                 read.pages
                     .push(page_read(index + 1, host, (port, path), status, contains)?);
@@ -536,6 +554,29 @@ fn partition_read(line: usize, name: &str, bytes: &str) -> Result<Partition, Err
             field: bytes.to_owned(),
             what: "size of a partition",
         })?,
+    })
+}
+
+/// A `floor` line of the world, the `line`th, read: the machine's
+/// `memory` and its `NVMe` disk's least bytes, `0` for none (Q-513) --
+/// refused where it comes `again`, as a world has one floor at most.
+fn floor_read(line: usize, again: bool, memory: &str, nvme: &str) -> Result<Floor, Error> {
+    if again {
+        return Err(Error::Again {
+            line,
+            kind: Kind::Floor.word(),
+        });
+    }
+    let number = |field: &str, what: &'static str| {
+        field.parse::<u64>().map_err(|_| Error::Unnumbered {
+            line,
+            field: field.to_owned(),
+            what,
+        })
+    };
+    Ok(Floor {
+        memory: number(memory, "size of a machine's memory")?,
+        nvme: number(nvme, "size of an NVMe disk")?,
     })
 }
 
