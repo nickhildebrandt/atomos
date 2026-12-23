@@ -14,9 +14,13 @@
 //!   IPv4 and IPv6 out of every network card that carries multicast, the
 //!   instances their answers describe, and the bounds of SC-15 -- with no
 //!   socket left open once it returns (SC-2).
+//! - [`admission`]: which addresses an instance a browse found may be
+//!   reached at -- the local network's, never this machine's own --
+//!   decided once for the scan and the print services (roadmap M12.75).
 
 #![forbid(unsafe_code)]
 
+pub mod admission;
 pub mod browse;
 pub mod message;
 pub mod text;
