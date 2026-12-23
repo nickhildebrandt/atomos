@@ -1156,7 +1156,8 @@ handed to it — DHCP, PPPoE — `dyndns` keeps the provider's record of that na
 at whatever the address is now (Q-135). Two protocols: `dyndns2`, the
 `nic/update` request over HTTPS that DynDNS and the providers that took it up
 answer, and `rfc2136`, a DNS UPDATE to the zone's primary server signed with a
-shared key (TSIG).
+shared key (TSIG), over DNS over TLS (RFC 7858): nothing leaves the machine in
+the clear.
 
 ```yaml
 dyndns:
@@ -1173,8 +1174,10 @@ the protocol's etiquette, and no field (`every` is refused, decision 0100).
 What the check holds the block to: each protocol's own
 credentials and not the other's, the secrets as vault references; an update
 URL over HTTPS with no user, password or query in it — the service writes
-those itself — or, for `rfc2136`, a server by name or address and a port where
-it is not 53; the instance's `domain`, which
+those itself — or, for `rfc2136`, the server by its name, which its
+certificate proves over TLS — an address alone is refused, as it proves
+nothing a certificate names — and a port where it is not 853, DNS over TLS's;
+the instance's `domain`, which
 is the name kept; an exposed network, or `address_from`; and a vault that opens
 at boot, whose keyring gives the service its secret. The service is
 `atomos-dyndns`, a program of atomos's own on the machine

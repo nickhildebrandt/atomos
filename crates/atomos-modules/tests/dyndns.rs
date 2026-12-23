@@ -203,7 +203,7 @@ fn the_keyring_gives_the_unit_the_entry_the_block_names_and_nothing_else() {
 }
 
 #[test]
-fn openssl_comes_always_and_certificates_with_https_alone() {
+fn openssl_and_the_certificates_tls_is_checked_against_come_always() {
     // Whether the program then starts -- every library it needs in the image
     // -- the build checks of the binary it puts there, and the booted machine
     // runs it; this is the half the module decides.
@@ -224,15 +224,13 @@ fn openssl_comes_always_and_certificates_with_https_alone() {
             asked(source, "libssl3t64"),
             "the program is linked against it"
         );
+        // dyndns2 and address_from speak HTTPS, and RFC 2136 DNS over TLS:
+        // every server is checked against the machine's trust store.
+        assert!(
+            asked(source, "ca-certificates"),
+            "every server it asks over TLS is checked against them"
+        );
     }
-    assert!(
-        asked(BEHIND, "ca-certificates"),
-        "dyndns2 and address_from speak HTTPS"
-    );
-    assert!(
-        !asked(KEYED, "ca-certificates"),
-        "TSIG is all the trust RFC 2136 needs"
-    );
 }
 
 #[test]

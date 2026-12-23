@@ -36,9 +36,9 @@ mod tests {
     #[test]
     fn an_unreachable_server_is_said_with_what_the_system_said_once() {
         let error = Error::Unreachable {
-            server: "192.0.2.53:53".to_owned(),
-            source: std::io::Error::other("connection refused"),
+            server: "ns1.example.net:853".to_owned(),
+            source: std::io::Error::other("network unreachable"),
         };
-        assert_eq!(said(&error), "192.0.2.53:53: connection refused");
+        assert_eq!(said(&error), "ns1.example.net:853: network unreachable");
     }
 }

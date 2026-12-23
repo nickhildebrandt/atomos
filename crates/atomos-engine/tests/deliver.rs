@@ -327,12 +327,12 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
 }
 
 #[test]
-fn a_domain_kept_over_https_is_told_the_world_s_provider_in_a_test_alone() {
-    // Q-135, Q-169: where the machine asks its domain's provider over HTTPS
-    // -- dyndns2's update, or the address from `address_from` -- the program
-    // is told the authority that certifies the provider the world stands
-    // for, in the test's layer; a DNS UPDATE is believed by its signature,
-    // and is told nothing.
+fn a_domain_kept_is_told_the_world_s_provider_in_a_test_alone() {
+    // Q-135, Q-169: the machine asks its domain's provider over TLS alone
+    // -- dyndns2's update and `address_from` over HTTPS, a DNS UPDATE over
+    // DNS over TLS (RFC 7858) -- so the program is told the authority that
+    // certifies the provider the world stands for, in the test's layer,
+    // whichever way it keeps the domain.
     let image = bootable(CAPABLE);
     let layer = |world: &str| {
         let shipped = uki_of(&image, b"the root", true, world).expect("an image");
@@ -356,15 +356,13 @@ fn a_domain_kept_over_https_is_told_the_world_s_provider_in_a_test_alone() {
          dyndns\t-\n",
         "dyndns\trfc2136\tns1.example.net\toffice.example.com\tkey\ttsig\t\
          https://checkip.example.net\n",
+        "dyndns\trfc2136\tns1.example.net\toffice.example.com\tkey\ttsig\t-\n",
     ] {
         let asking = layer(world);
         for said in told {
             assert!(asking.contains(said), "{said} for {world:?}");
         }
     }
-    let signed = layer("dyndns\trfc2136\tns1.example.net\toffice.example.com\tkey\ttsig\t-\n");
-    assert!(!signed.contains("atomos-dyndns.service.d"), "{signed}");
-    assert!(!signed.contains("test-world/authority.pem"), "{signed}");
 }
 
 #[test]

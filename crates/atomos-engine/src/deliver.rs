@@ -1656,9 +1656,9 @@ const CLOCK_AUTHORITY: &str = "/etc/chrony/atomos-test-world.pem";
 const CERTIFICATES_AUTHORITY: &str = "/usr/lib/atomos/test-world/authority.pem";
 
 /// Where `atomos-dyndns`, asking the world's provider of its domain over
-/// HTTPS -- dyndns2's update, or `address_from` -- is told the authority
-/// that provider is certified by: a drop-in of the test's over its unit
-/// (Q-135, Q-169).
+/// TLS -- dyndns2's update and `address_from` over HTTPS, an RFC 2136
+/// update over DNS over TLS -- is told the authority that provider is
+/// certified by: a drop-in of the test's over its unit (Q-135, Q-169).
 const DYNDNS_TRUSTS: &str = "/etc/systemd/system/atomos-dyndns.service.d/95-atomos-test-world.conf";
 
 /// Where the daemon, whose claims ask the pages the project's tests name
@@ -1704,8 +1704,8 @@ const RESOLVER_TRUSTS: &str = "/etc/systemd/system/unbound.service.d/95-atomos-t
 /// world for something it signs or certifies: the resolver the machine runs
 /// where it serves a network, the key the world's names are signed with
 /// (Q-151, Q-169); chrony, for the world's clock (Q-150), beside every
-/// authority the machine trusts; `atomos-dyndns`, where it asks its domain's
-/// provider over HTTPS, for the provider the world stands for (Q-135);
+/// authority the machine trusts; `atomos-dyndns`, which asks its domain's
+/// provider over TLS alone, for the provider the world stands for (Q-135);
 /// `atomos-feeds`, for the DNS threat feeds the world serves (decision
 /// 0089); `atomos-node`, as its store would hold another authority than the
 /// project's, which it must not take the receiver it ships the journal to
@@ -1761,10 +1761,7 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
         ),
         (CLOCK_AUTHORITY.to_owned(), authority.clone()),
     ];
-    let keeps = read.keeper.is_some_and(|keeper| {
-        keeper.protocol == atomos_config::schema::dyndns::Protocol::Dyndns2
-            || keeper.address_from.is_some()
-    });
+    let keeps = read.keeper.is_some();
     let directory = CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem");
     let trusting = |what: &str| {
         format!(

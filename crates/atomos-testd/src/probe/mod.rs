@@ -61,6 +61,8 @@ use crate::asked::Service;
 use crate::claim::Claim;
 use crate::settling;
 
+pub(crate) use self::world::{CERTIFICATE, KEY};
+
 /// Where QEMU's firmware configuration device puts what it is given.
 const HANDED: &str = "/sys/firmware/qemu_fw_cfg/by_name/opt/org.atomos";
 

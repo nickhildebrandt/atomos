@@ -1217,7 +1217,7 @@ apart by tabs:
 
 ```
 domain	office.example.com
-serve	update	ns1.example.net	53
+serve	update	ns1.example.net	853
 rfc2136	example.com	office-update.example.net	<the key, hex>	ns1.example.net
 ```
 
@@ -1230,18 +1230,22 @@ zone's primary. A host named by its name stands where the zone puts it, in
 `198.19.0.0/16` as the world's time servers do, on the namespace's loopback; the
 world's certificate names it as it names them.
 
+- **Every place is asked over TLS**, and the program is told the world's
+  authority for it whichever way it keeps the domain: a test image, in a
+  drop-in of its own over the program's unit, `SSL_CERT_DIR`, beside every
+  authority the machine trusts; an image that ships trusts none of it
+  (Q-169).
 - **dyndns2's update and `address_from`** are HTTPS: socat holds the TLS, with
   the certificate the world's clock is served with, and runs the daemon,
   `serve-provider`, for each request, handing it the request and the address
   it came from. The update is taken from the account alone, answered as Dyn's
   Remote Access API documents -- `good`, `nochg`, `badauth` (and 401),
   `nohost`, `notfqdn`, `dnserr` -- and without `myip`, the address it came
-  from. `address_from`'s answer is the address it was asked from. A test
-  image is told the world's authority for it, in a drop-in of its own over
-  the program's unit, `SSL_CERT_DIR`, beside every authority the machine
-  trusts; an image that ships trusts none of it (Q-169).
+  from. `address_from`'s answer is the address it was asked from.
 - **RFC 2136** is the daemon again, `serve-update`, the zone's primary server
-  over TCP: the zone's SOA for whoever finds the zone, the domain's address
+  over DNS over TLS alone (RFC 7858), holding the TLS itself under the
+  certificate the world's clock is served with: a client that asks it in the
+  clear is told nothing. It answers the zone's SOA for whoever finds the zone, the domain's address
   for whoever asks it, and an update signed with the key, its MAC computed by
   OpenSSL, which the daemon links for its TLS checker. An update of the domain's A
   records is taken; one of another name is REFUSED, one with prerequisites

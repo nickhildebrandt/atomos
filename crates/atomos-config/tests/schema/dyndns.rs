@@ -112,11 +112,16 @@ fn a_dyndns2_server_is_an_https_url_with_nothing_the_service_writes() {
 }
 
 #[test]
-fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_53() {
+fn an_rfc2136_server_is_a_name_its_certificate_proves_and_a_port_where_not_853() {
     for (server, fine) in [
         ("ns1.example.net", true),
-        ("192.0.2.53", true),
-        ("192.0.2.53:5353", true),
+        ("ns1.example.net:8853", true),
+        ("primary", true),
+        // An address alone proves nothing a certificate names; nor does a
+        // name of digits alone, which is an address's spelling.
+        ("192.0.2.53", false),
+        ("192.0.2.53:8853", false),
+        ("ns1.example.123", false),
         ("ns1.example.net:0", false),
         ("ns1.example.net:dns", false),
         ("https://ns1.example.net", false),
@@ -126,9 +131,18 @@ fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_53() {
             on(UPLINK, &body)
                 .unwrap_or_else(|error| panic!("{server}: {}", atomos_error::said(&error)));
         } else {
+            let refused = expect_invalid_on(UPLINK, &body);
+            assert_eq!(refused.field, "dyndns.rfc2136", "{server}");
             assert_eq!(
-                expect_invalid_on(UPLINK, &body).field,
-                "dyndns.rfc2136",
+                (refused.expected.as_str(), refused.remedy.as_str()),
+                (
+                    "the zone's primary server by its name, and :port where it is not 853: \
+                     ns1.example.net, ns1.example.net:8853",
+                    "the name of the server the zone's updates go to over TLS (RFC 7858), which \
+                     its certificate proves -- an address alone proves nothing a certificate \
+                     names; where the zone's provider takes no update over TLS, keep the domain \
+                     by `dyndns2` over HTTPS where it offers that, or with a provider that does"
+                ),
                 "{server}"
             );
         }
@@ -159,13 +173,16 @@ fn a_dyndns_server_is_reached_at_its_host_its_port_and_its_path() {
     ] {
         assert_eq!(url_at(refused), None, "{refused}");
     }
+    // DNS over TLS's port where the block names none (RFC 7858 section
+    // 3.1).
+    assert_eq!(atomos_config::schema::dyndns::PRIMARY_PORT, 853);
     assert_eq!(
         primary_at("NS1.example.net"),
-        Some(("ns1.example.net".to_owned(), 53))
+        Some(("ns1.example.net".to_owned(), 853))
     );
     assert_eq!(
-        primary_at("192.0.2.53:5353"),
-        Some(("192.0.2.53".to_owned(), 5353))
+        primary_at("ns1.example.net:8853"),
+        Some(("ns1.example.net".to_owned(), 8853))
     );
     assert_eq!(primary_at("ns1.example.net:0"), None);
 }

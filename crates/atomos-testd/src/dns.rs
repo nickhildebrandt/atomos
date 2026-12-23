@@ -397,8 +397,8 @@ pub(crate) fn serve(
 }
 
 /// The server over TLS, presenting the certificate and its key in the
-/// files named.
-fn presented((certificate, key): (&Path, &Path)) -> Result<Server, String> {
+/// files named: the world's resolvers', and its provider's zone server's.
+pub(crate) fn presented((certificate, key): (&Path, &Path)) -> Result<Server, String> {
     let pem = |path: &Path| {
         std::fs::read(path).map_err(|error| format!("{}: {}", path.display(), said(&error)))
     };

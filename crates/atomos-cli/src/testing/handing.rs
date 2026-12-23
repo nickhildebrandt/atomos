@@ -1008,7 +1008,7 @@ mod tests {
         let provided = stood.provided.expect("a provider");
         assert_eq!(
             provided.terms,
-            "domain\tgw.example.org\nserve\tupdate\tns1.example.org\t53\nrfc2136\t\
+            "domain\tgw.example.org\nserve\tupdate\tns1.example.org\t853\nrfc2136\t\
              example.org\tgw-key\t736573616d65\tns1.example.org\n"
         );
         assert_eq!(provided.hosts, ["ns1.example.org"]);

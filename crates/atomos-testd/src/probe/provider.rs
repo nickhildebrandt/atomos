@@ -20,7 +20,9 @@ impl Prober {
     /// dyndns2's update and the address `address_from` asks for over HTTPS,
     /// socat holding the TLS with the certificate the world's clock is
     /// served with, this daemon answering behind it; the zone's primary
-    /// server for an RFC 2136 update, this daemon again. What it was told is
+    /// server for an RFC 2136 update, this daemon again, holding DNS over
+    /// TLS (RFC 7858) under the same certificate, which it reads beside the
+    /// terms. What it was told is
     /// kept in its directory, which the claim that the record is kept asks.
     pub(super) fn provide(&mut self, handed: &str, certified: &str) -> Result<(), String> {
         if handed.is_empty() {
@@ -69,6 +71,8 @@ impl Prober {
         }
         for (address, port, update, asked) in places {
             on_the_loopback(&namespace, address)?;
+            let (certificate, key) =
+                certified_apart(&directory, certified, "the world's provider")?;
             let argv: Vec<String> = if update && rfc2136 {
                 vec![
                     myself.clone(),
@@ -77,8 +81,6 @@ impl Prober {
                     directory.to_string_lossy().into_owned(),
                 ]
             } else {
-                let (certificate, key) =
-                    certified_apart(&directory, certified, "the world's provider")?;
                 vec![
                     "socat".to_owned(),
                     format!(

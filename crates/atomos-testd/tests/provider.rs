@@ -2,10 +2,11 @@
 
 //! The provider the prober stands for (Q-135), asked as the tools that ask
 //! one ask and as the machine asks it: BIND's `nsupdate` and `dig`, and
-//! atomos-dyndns's own client, of the daemon's zone server, with the terms
-//! `atomos test` hands it; and atomos-dyndns's dyndns2 update and its
-//! question for the address, over socat's TLS with the world's certificate,
-//! of the daemon behind it.
+//! atomos-dyndns's own client, of the daemon's zone server over DNS over TLS
+//! (RFC 7858) with the world's certificate, with the terms `atomos test`
+//! hands it; and atomos-dyndns's dyndns2 update and its question for the
+//! address, over socat's TLS with the world's certificate, of the daemon
+//! behind it.
 //!
 //! §7: what stands for the world is held to what the world's own tools say
 //! of it, or a provider that took anything would pass every claim.
@@ -33,6 +34,11 @@ const DOMAIN: &str = "office.example.com";
 const KEY_NAME: &str = "office-update.example.net";
 const SECRET: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 const OTHER: &str = "HxwdGxoZGBcWFRQTEhEQDw4NDAsKCQgHBgUEAwIBAAA=";
+
+/// The zone's primary, by its name -- the loopback's, which the program
+/// asks it by and the world certifies it for, as it does the provider's
+/// name where the prober stands for it.
+const PRIMARY: &str = "localhost";
 
 /// A directory of this test's own, only this user reads.
 fn workspace(name: &str) -> tempfile::TempDir {
@@ -87,10 +93,45 @@ fn record(at: &Path) -> String {
     std::fs::read_to_string(at.join("record")).unwrap_or_default()
 }
 
-/// `nsupdate`, over TCP, with the key `secret`, sending `commands`.
-fn nsupdate(port: u16, secret: &str, commands: &str) -> std::process::Output {
+/// The world's certificate for `host`, and its key, written apart into
+/// `at` under the names the prober writes them under for the provider's
+/// zone server, which reads them there.
+fn certified(at: &Path, host: &str) {
+    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[host.to_owned()])
+        .expect("the world");
+    let key_at = world
+        .clock
+        .find("-----BEGIN PRIVATE KEY-----")
+        .expect("a key");
+    std::fs::write(at.join("certificate.pem"), &world.clock[..key_at]).expect("written");
+    std::fs::write(at.join("key.pem"), &world.clock[key_at..]).expect("written");
+}
+
+/// The world's authority, written into `at` for a tool to trust alone.
+fn authority(at: &Path) -> std::path::PathBuf {
+    let path = at.join("authority.pem");
+    std::fs::write(
+        &path,
+        atomos_engine::world::authority().expect("the world's authority"),
+    )
+    .expect("written");
+    path
+}
+
+/// `nsupdate`, over DNS over TLS to the primary by its name, the world's
+/// authority its one root, with the key `secret`, sending `commands`.
+fn nsupdate(port: u16, root: &Path, secret: &str, commands: &str) -> std::process::Output {
     let mut child = atomos_testkit::run::command("nsupdate")
-        .args(["-v", "-y", &format!("hmac-sha256:{KEY_NAME}:{secret}")])
+        .args([
+            "-v",
+            "-S",
+            "-A",
+            &root.to_string_lossy(),
+            "-H",
+            PRIMARY,
+            "-y",
+            &format!("hmac-sha256:{KEY_NAME}:{secret}"),
+        ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -104,17 +145,20 @@ fn nsupdate(port: u16, secret: &str, commands: &str) -> std::process::Output {
     child.wait_with_output().expect("nsupdate ends")
 }
 
-#[test]
-#[ignore = "an oracle: needs openssl, nsupdate and dig, and the mechanism stage runs it"]
-fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers() {
-    let temporary = workspace("rfc2136");
-    let at = temporary.path();
-    let (port, _serving) = serving(|port| {
+/// The daemon's zone server for the terms of the program keeping [`DOMAIN`]
+/// with [`PRIMARY`], over DNS over TLS under the world's certificate, its
+/// directory `at`: its port, what runs, and the world's authority, written
+/// for a tool to trust alone.
+fn zone_server(at: &Path) -> (u16, Running, std::path::PathBuf) {
+    // Beside the terms, as the prober writes them for its zone server.
+    certified(at, PRIMARY);
+    let root = authority(at);
+    let (port, running) = serving(|port| {
         terms(
             at,
             &Keeper {
                 protocol: Protocol::Rfc2136,
-                server: format!("ns1.example.net:{port}"),
+                server: format!("{PRIMARY}:{port}"),
                 domain: DOMAIN.to_owned(),
                 account: KEY_NAME.to_owned(),
                 entry: "tsig".to_owned(),
@@ -129,24 +173,35 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
             at.to_string_lossy().into_owned(),
         ]
     });
+    (port, running, root)
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, nsupdate and dig, and the mechanism stage runs it"]
+fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers() {
+    let temporary = workspace("rfc2136");
+    let at = temporary.path();
+    let (port, _serving, root) = zone_server(at);
 
     // nsupdate finds the zone as it does when it is not told -- the SOA it
     // is answered with -- and believes the answer only where it is signed.
     let added = format!("update delete {DOMAIN} A\nupdate add {DOMAIN} 60 A 203.0.113.7\n");
-    let said = nsupdate(port, SECRET, &added);
+    let said = nsupdate(port, &root, SECRET, &added);
     assert!(
         said.status.success(),
         "nsupdate: {}",
         String::from_utf8_lossy(&said.stderr)
     );
     assert_eq!(record(at), "203.0.113.7\n");
-    // And asked by dig, the address it now holds.
+    // And asked by dig over TLS, the address it now holds.
     let asked = atomos_testkit::run::command("dig")
         .args([
             "@127.0.0.1",
             "-p",
             &port.to_string(),
-            "+tcp",
+            "+tls",
+            &format!("+tls-ca={}", root.display()),
+            &format!("+tls-hostname={PRIMARY}"),
             "+short",
             DOMAIN,
             "A",
@@ -156,7 +211,12 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
     assert_eq!(String::from_utf8_lossy(&asked.stdout), "203.0.113.7\n");
 
     // Another key's signature changes nothing, and nsupdate says why.
-    let forged = nsupdate(port, OTHER, &added.replace("203.0.113.7", "192.0.2.9"));
+    let forged = nsupdate(
+        port,
+        &root,
+        OTHER,
+        &added.replace("203.0.113.7", "192.0.2.9"),
+    );
     assert!(!forged.status.success());
     assert!(
         String::from_utf8_lossy(&forged.stderr).contains("BADSIG"),
@@ -167,7 +227,16 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
 
     // The program's own client: the zone found, the update taken, the
     // answer believed -- and a name the key does not keep refused.
-    let server: update::Server = format!("127.0.0.1:{port}").parse().expect("a server");
+    let server = update::Server {
+        host: PRIMARY.to_owned(),
+        port,
+    };
+    let client = atomos_cryptography::tls::Client::trusting_only(
+        atomos_engine::world::authority()
+            .expect("the world's authority")
+            .as_bytes(),
+    )
+    .expect("a client");
     // SECRET's bytes: 0 to 31.
     let secret = atomos_secret::bytes(&(0u8..32).collect::<Vec<u8>>());
     let key = tsig::Key::new(KEY_NAME, &secret).expect("a key");
@@ -175,10 +244,11 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("after 1970")
         .as_secs();
-    let zone = update::zone_of(&server, DOMAIN, 0x0102).expect("a zone");
+    let zone = update::zone_of(&server, &client, DOMAIN, 0x0102).expect("a zone");
     assert_eq!(zone, "example.com");
     update::send(
         &server,
+        &client,
         &key,
         (&zone, DOMAIN),
         Ipv4Addr::new(198, 51, 100, 9),
@@ -189,6 +259,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
     assert!(matches!(
         update::send(
             &server,
+            &client,
             &key,
             (&zone, "shop.example.com"),
             Ipv4Addr::new(192, 0, 2, 1),
@@ -201,6 +272,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
     assert!(matches!(
         update::send(
             &server,
+            &client,
             &key,
             (&zone, DOMAIN),
             Ipv4Addr::new(192, 0, 2, 1),

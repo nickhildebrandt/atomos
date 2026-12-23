@@ -888,15 +888,16 @@ mod tests {
             asked.terms
         );
         assert_eq!(asked.hosts, ["dyndns.example.net"]);
-        // A domain under a top-level one is its own zone; a key that is not
-        // base64 is refused.
-        let mut top = keeper(Protocol::Rfc2136, "192.0.2.53", None);
+        // A domain under a top-level one is its own zone, and a primary
+        // whose port the block does not name is asked over TLS on DNS over
+        // TLS's (RFC 7858); a key that is not base64 is refused.
+        let mut top = keeper(Protocol::Rfc2136, "ns1.example.net", None);
         top.domain = "example.com".to_owned();
+        let terms = provided(&top, b"AAECAw==").expect("stood for").terms;
+        assert!(terms.contains("rfc2136\texample.com\t"), "{terms}");
         assert!(
-            provided(&top, b"AAECAw==")
-                .expect("stood for")
-                .terms
-                .contains("rfc2136\texample.com\t")
+            terms.contains("serve\tupdate\tns1.example.net\t853\n"),
+            "{terms}"
         );
         assert!(provided(&top, b"not base64!").is_err());
     }

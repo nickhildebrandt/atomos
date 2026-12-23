@@ -120,6 +120,10 @@ enum Error {
     /// No randomness for a message's id.
     #[error("the machine's randomness could not be had")]
     Unrandom,
+    /// No TLS client over the machine's trust store, which the zone's
+    /// primary is checked against.
+    #[error("making a TLS client over the machine's trust store")]
+    Untrusting(#[source] atomos_cryptography::tls::Error),
 }
 
 /// Says `text` to the journal at `priority`, on standard error, which
@@ -448,6 +452,7 @@ enum Keeper {
     },
     Rfc2136 {
         server: update::Server,
+        client: atomos_cryptography::tls::Client,
         key: tsig::Key,
         zone: Option<String>,
     },
@@ -464,6 +469,7 @@ impl Keeper {
                 server: server.parse().map_err(|_| Error::Serverless {
                     server: server.clone(),
                 })?,
+                client: atomos_cryptography::tls::Client::machine().map_err(Error::Untrusting)?,
                 key: tsig::Key::new(
                     key_name,
                     &base64::decode_secret(secret.expose_secret().trim())
@@ -493,16 +499,28 @@ impl Keeper {
                 address,
             )
             .map_err(Error::from),
-            Self::Rfc2136 { server, key, zone } => {
+            Self::Rfc2136 {
+                server,
+                client,
+                key,
+                zone,
+            } => {
                 let zone = if let Some(zone) = zone {
                     zone.clone()
                 } else {
-                    let found = update::zone_of(server, domain, id()?)
+                    let found = update::zone_of(server, client, domain, id()?)
                         .map_err(|why| Error::Unkept { why })?;
                     say!(Priority::Info, "{domain} is in the zone {found}");
                     zone.insert(found).clone()
                 };
-                match update::send(server, key, (&zone, domain), address, (id()?, now())) {
+                match update::send(
+                    server,
+                    client,
+                    key,
+                    (&zone, domain),
+                    address,
+                    (id()?, now()),
+                ) {
                     Ok(()) => Ok(Outcome::Kept),
                     Err(update::Error::Refused(why)) => Ok(Outcome::Stop(why)),
                     Err(update::Error::Unbelieved(tsig::Unbelieved::Refused(why))) => {
@@ -862,6 +880,152 @@ mod tests {
             first.starts_with("program: the address could not be learned: ")
                 && first.ends_with("; the record stays as it was"),
             "{first}"
+        );
+    }
+
+    /// A zone's primary on the loopback by `localhost`, over TLS under a
+    /// certificate of its own: each message it is asked, on a connection
+    /// each, answered with what `answer` makes of it -- and its certificate,
+    /// the one root a client of it is to trust.
+    fn primary(
+        answers: Vec<fn(&atomos_dns::message::Message) -> atomos_dns::message::Message>,
+    ) -> (u16, String, std::thread::JoinHandle<()>) {
+        use std::io::{Read as _, Write as _};
+
+        let server =
+            atomos_cryptography::tls::Server::self_certified("localhost").expect("a certificate");
+        let certificate = server.certificate().to_owned();
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let serving = std::thread::spawn(move || {
+            listener.set_nonblocking(true).expect("not blocking");
+            for answer in answers {
+                // Within a bound: a keeper that asks less than it should
+                // fails the test rather than hangs it.
+                let deadline = Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
+                let stream = loop {
+                    match listener.accept() {
+                        Ok((stream, _)) => break stream,
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            assert!(Instant::now() < deadline, "the keeper asked no more");
+                            std::thread::sleep(Duration::from_millis(20));
+                        }
+                        Err(error) => panic!("accepting: {}", atomos_error::said(&error)),
+                    }
+                };
+                stream.set_nonblocking(false).expect("blocking");
+                let mut stream = server
+                    .accept(atomos_cryptography::tls::Uninterrupted::new(
+                        stream,
+                        atomos_testkit::timeout::Timeout::Answer.duration(),
+                    ))
+                    .expect("the client's TLS");
+                let mut length = [0u8; 2];
+                stream.read_exact(&mut length).expect("a length");
+                let mut asked = vec![0u8; usize::from(u16::from_be_bytes(length))];
+                stream.read_exact(&mut asked).expect("a message");
+                let answered = answer(&atomos_dns::message::read(&asked).expect("a message"))
+                    .bytes()
+                    .expect("an answer");
+                let length = u16::try_from(answered.len()).expect("short");
+                stream
+                    .write_all(&[&length.to_be_bytes()[..], &answered].concat())
+                    .expect("answered");
+                let mut rest = Vec::new();
+                let _ = stream.read_to_end(&mut rest);
+            }
+        });
+        (port, certificate, serving)
+    }
+
+    /// An RFC 2136 keeper as the program makes it from its settings: the
+    /// server as the block writes it, DNS over TLS's port where it names
+    /// none, a TLS client over the machine's trust store, and no zone yet --
+    /// found at the first update (equivalence class: settings that read).
+    #[test]
+    fn an_rfc2136_keeper_is_made_for_the_primary_by_its_name_at_dns_over_tls_s_port() {
+        let settings = atomos_dyndns::settings::read(
+            "protocol rfc2136\nserver ns1.example.net\nkey_name office-update.example.net\n\
+             domain office.example.com\ninterface uplink\n",
+        )
+        .expect("the settings");
+        // The key's secret, base64, as tsig-keygen prints it: the bytes 0
+        // to 31.
+        let secret = super::base64::encode(&(0u8..32).collect::<Vec<u8>>()).into();
+        match Keeper::new(&settings, &secret).expect("a keeper") {
+            Keeper::Rfc2136 { server, zone, .. } => assert_eq!(
+                (server.host.as_str(), server.port, zone),
+                ("ns1.example.net", 853, None)
+            ),
+            Keeper::Dyndns2 { .. } => panic!("an rfc2136 keeper"),
+        }
+    }
+
+    /// The keeper over TLS: the zone found once, by the SOA the primary
+    /// answers with, and kept for the updates after it; an update answered
+    /// unsigned not believed, and said as the update the record was not
+    /// kept by (equivalence classes: the zone unknown, then known; an answer
+    /// nobody signed).
+    #[test]
+    fn an_rfc2136_keeper_finds_the_zone_once_and_believes_no_unsigned_answer() {
+        use atomos_dns::message::{CLASS_IN, Data, Flag, Message, Record};
+
+        fn soa(asked: &Message) -> Message {
+            let zone: atomos_dns::name::Name = "example.com".parse().expect("a name");
+            Message {
+                id: asked.id,
+                flags: asked.flags.with(Flag::Response, true),
+                questions: asked.questions.clone(),
+                authorities: vec![Record {
+                    name: zone.clone(),
+                    class: CLASS_IN,
+                    ttl: 3600,
+                    data: Data::StartOfAuthority {
+                        primary: zone.clone(),
+                        mailbox: zone,
+                        serial: 1,
+                        refresh: 3600,
+                        retry: 600,
+                        expire: 86400,
+                        minimum: 60,
+                    },
+                }],
+                ..Message::default()
+            }
+        }
+        fn unsigned(asked: &Message) -> Message {
+            Message {
+                id: asked.id,
+                flags: asked.flags.with(Flag::Response, true),
+                questions: asked.questions.clone(),
+                ..Message::default()
+            }
+        }
+        let (port, certificate, serving) = primary(vec![soa, unsigned]);
+        let mut keeper = Keeper::Rfc2136 {
+            server: atomos_dyndns::update::Server {
+                host: "localhost".to_owned(),
+                port,
+            },
+            client: atomos_cryptography::tls::Client::trusting_only(certificate.as_bytes())
+                .expect("a client"),
+            key: atomos_dyndns::tsig::Key::new(
+                "office-update.example.net",
+                &atomos_secret::bytes(&[7u8; 32]),
+            )
+            .expect("a key"),
+            zone: None,
+        };
+        let agent = super::agent();
+        let kept = keeper.keep("office.example.com", Ipv4Addr::new(203, 0, 113, 7), &agent);
+        serving.join().expect("served");
+        let Err(error) = kept else {
+            panic!("an update believed that nobody signed");
+        };
+        assert_eq!(atomos_error::said(&error), "the answer is not signed");
+        assert!(
+            matches!(&keeper, Keeper::Rfc2136 { zone: Some(zone), .. } if zone == "example.com"),
+            "the zone kept for the next update"
         );
     }
 

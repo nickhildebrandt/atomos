@@ -829,7 +829,8 @@ fn a_backup_hub_needs_the_machines_it_pulls_and_they_it() {
 #[test]
 fn the_server_that_keeps_the_domain_is_needed_where_it_is_an_address() {
     let mut config = forwarding(&format!(
-        "{GATEWAY}dyndns:\n  rfc2136: 192.0.2.53\n  key_name: gw\n  key: vault:dyndns-key\n"
+        "{GATEWAY}dyndns:\n  dyndns2: https://192.0.2.53/nic/update\n  username: gw\n  \
+         password: vault:dyndns-key\n"
     ));
     assert!(
         needs(&config).contains(&(

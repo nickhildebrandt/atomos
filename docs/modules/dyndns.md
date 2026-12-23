@@ -11,8 +11,16 @@ outbound requests and answers nothing
 - **dyndns2** — the `nic/update` request of DynDNS and the providers that took
   it up: HTTPS, an account and its password.
 - **RFC 2136** — a DNS UPDATE to the zone's primary server, signed with the key
-  the two share (TSIG, HMAC-SHA256, RFC 8945), over TCP. The zone is found as
-  `nsupdate` finds it, by asking the server for the domain's SOA.
+  the two share (TSIG, HMAC-SHA256, RFC 8945), over DNS over TLS (RFC 7858,
+  port 853 where the block names none): the server is asked by the name the
+  block gives it, and its certificate must prove that name to the machine's
+  trust store (RFC 8310's strict profile). Nothing leaves the machine in the
+  clear (STD-SEC-59): TSIG makes the update the key's, TLS keeps it and the
+  question before it private. The zone is found as `nsupdate` finds it, by
+  asking the server, over the same TLS, for the domain's SOA. A primary that
+  speaks no TLS is told nothing: the program says so, and what the server
+  needs -- BIND takes updates over TLS with a `tls` block and `listen-on port
+  853 tls`.
 
 The address is the exposed network's own — read from its interface, and read
 again the moment the kernel announces a change, which is how a PPPoE session's
@@ -36,10 +44,11 @@ What the build writes for it:
   credential `secret` is the vault entry the block names — the password, or the
   key — and nothing else is given it.
 - **Debian's OpenSSL** (`libssl3t64`), which the program is linked against for
-  its HMAC, its randomness and its base64, and **Debian's certificates**
-  (`ca-certificates`) where it speaks HTTPS — to a dyndns2 provider, or to
-  `address_from` — in a step of their own, so a provider changed is not a
-  package installed again.
+  its TLS, its HMAC, its randomness and its base64, and **Debian's
+  certificates** (`ca-certificates`), which every server it asks is checked
+  against — it speaks TLS alone: HTTPS to a dyndns2 provider and to
+  `address_from`, DNS over TLS to a zone's primary — in a step of their own,
+  so a provider changed is not a package installed again.
 
 The program is one atomos ships beside `atomos-keyring`, and the build puts it
 into the image with the vault it needs — beside the `atomos` binary in a
@@ -53,7 +62,7 @@ The block is the schema's
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `dyndns.dyndns2` | string | this or `rfc2136` | The record kept by dyndns2, at this update URL: `https://…/nic/update`. The kind is the field's name (Q-337) |
-| `dyndns.rfc2136` | string | this or `dyndns2` | The record kept by a DNS UPDATE (RFC 2136) to the zone's primary server, a name or an IPv4 address, and `:port` where it is not 53 |
+| `dyndns.rfc2136` | string | this or `dyndns2` | The record kept by a DNS UPDATE (RFC 2136) over DNS over TLS (RFC 7858) to the zone's primary server: its name, which its certificate proves -- an address alone is refused -- and `:port` where it is not 853 |
 | `dyndns.username` | string | with `dyndns2` | The account |
 | `dyndns.password` | `vault:<entry>` | with `dyndns2` | The account's password |
 | `dyndns.key_name` | DNS name | with `rfc2136` | The name the key has on the server |
@@ -110,10 +119,11 @@ the kernel, and the firewall lets out what the machine starts.
   it to that unit alone, by the table.
 - **The sockets it needs and no others**: the internet for the provider, local
   sockets, and netlink only where it watches the interface.
-- **Every answer believed only where it can be**: an RFC 2136 answer only when
-  it is signed with the key over the request it answers, within five minutes of
-  this machine's clock; an HTTPS answer only from a server the certificates
-  vouch for.
+- **Nothing in the clear, every answer believed only where it can be**: an
+  RFC 2136 answer only over TLS from a server the certificates vouch for by
+  the name the block gives it, and only when it is signed with the key over
+  the request it answers, within five minutes of this machine's clock; an
+  HTTPS answer only from a server the certificates vouch for.
 
 ## Cut to atomos
 
@@ -128,6 +138,7 @@ request and its return codes, which say whether to go on, wait or stop.
 | --- | --- | --- |
 | Security | The secret a credential the keyring gives the unit | No file on the machine holds it, and no other unit can ask for it |
 | Security | An answer believed only when signed over the request | An unsigned "refused" is as much anybody's as an unsigned "done" |
+| Security | RFC 2136 over DNS over TLS alone (RFC 7858), the primary proved by its name, and no setting for the clear | TSIG makes an update the key's but says it in the clear -- the domain, the address, the key's name and the question that finds the zone -- and nothing leaves the machine in the clear (STD-SEC-59); BIND 9.18 and later take updates over TLS |
 | Security | A message id from the system's randomness | Nobody between can make an answer that matches |
 | Stability | Updated only when the address changed, and at most once a minute | A provider counts repeated updates as abuse and blocks the name; a link that flaps would otherwise be an update each time |
 | Stability | Stop on the answers that need a person; wait on the ones that need time | Asking again does not mend a wrong password, and makes `abuse` likelier |
@@ -137,7 +148,11 @@ request and its return codes, which say whether to go on, wait or stop.
 ## Tests
 
 **The program** (`crates/atomos-dyndns`): the update held to BIND's `nsupdate`
-— the signed update byte for byte, an answer nsupdate refuses refused too — the
+over DNS over TLS (`nsupdate -S`) — the signed update byte for byte, an answer
+nsupdate refuses refused too — what it says first to a primary a TLS
+handshake, for the zone's question and the update alike, a primary whose
+certificate proves another name or comes from an authority not trusted told
+nothing and said with what the server needs, the
 dyndns2 request and every return code against a server on the loopback, the
 kernel asked for the loopback's address, property tests and an afl target over
 what a server answers ([decision 0038](../decisions/0038-the-dyndns-program.md));
@@ -154,15 +169,16 @@ as the address they ended with, when the minute is over
 | The claim of the address learned asks the journal for the line the program says it with | Two halves of one sentence, held together |
 | The unit runs the program, is given the secret from the keyring's socket, reaches the internet, and netlink only where it watches the interface | What it needs, and only where it needs it |
 | The keyring's table gives the unit the block's entry and nothing else, root's alone | The one secret, to the one unit |
-| `libssl3t64` comes with every block, `ca-certificates` with dyndns2 or `address_from` and not with RFC 2136 alone | The program is linked against the one; HTTPS needs the other, and TSIG is all the trust RFC 2136 needs |
+| `libssl3t64` and `ca-certificates` come with every block | The program is linked against the one, and checks every server it asks over TLS -- HTTPS, and DNS over TLS -- against the other |
 | A machine that keeps no domain has none of it; a step that says nowhere the address comes from, or a protocol the program does not speak, is refused | Nothing without the block, and nothing the planner does not produce |
 | `systemd_analyze_scores_the_unit_under_its_ceiling` (oracle) | Both shapes of the unit under 2.0 |
 | The record's breaker waits for the line the program says once it kept the other address, and has it learn the address from the loopback whatever it learnt it from | A breaker that waited for words the program never says would never be done, and one that did not wait would have the record asked before it was broken |
 
 **The provider the prober stands for** (`crates/atomos-testd/tests/provider.rs`,
-oracles): its zone server held to BIND's `nsupdate` and `dig` -- an update
-nsupdate signs taken and its answer signed so that nsupdate believes it, one
-another key signs refused as BADSIG, dig answered the address -- and to this
+oracles): its zone server, over DNS over TLS with the world's certificate,
+held to BIND's `nsupdate -S` and `dig +tls` -- an update nsupdate signs taken
+and its answer signed so that nsupdate believes it, one another key signs
+refused as BADSIG, dig answered the address -- and to this
 program's own client, a name the key does not keep refused and an update
 signed an hour ago told the clocks are apart; its dyndns2 update over socat's
 TLS, with the world's certificate, to this program's own client: kept, then no
@@ -186,8 +202,10 @@ the one asked from.
 dyndns2's update and `address_from` over HTTPS, with a certificate of the test
 world's authority that only a test image trusts (Q-169) -- the test's layer
 names it to the program in a drop-in of its own -- and the zone's primary
-server for RFC 2136, which believes an update signed with the key and signs
-its answers with it. The password or the key is the one the test's copy of
+server for RFC 2136, over DNS over TLS alone with a certificate of the same
+authority, which believes an update signed with the key and signs its answers
+with it; a question in the clear it answers with nothing, and the machine's
+`traffic:encrypted` claim finds any. The password or the key is the one the test's copy of
 the vault holds for the machine (Q-170): a provider that took any would
 pass every claim.
 
@@ -199,6 +217,19 @@ check; `address_from` is how it learns the public one.
 
 **The key is base64**, as `tsig-keygen` prints its `secret`; anything else
 stops the program as it starts, saying so.
+
+**The primary takes updates over TLS.** A server that answers on port 53
+alone is told nothing: the journal says it refused the connection on 853, or,
+where something else answers there, that it held no TLS for its name --
+each with what the server needs. BIND 9.18 and later take updates over TLS with a `tls` block naming
+the server's certificate and key and `listen-on port 853 tls <name> { any; };`;
+the certificate names the server as the block writes it, and an authority the
+machine trusts issued it. Where the zone's provider takes no update over TLS,
+the domain is kept by `dyndns2` over HTTPS where the provider offers that, or
+with a provider that takes updates over TLS; the check says so where it
+refuses a primary written by its address. Whether a primary without TLS may
+be allowed in the clear is the owner's open question; until it is answered,
+there is no such setting.
 
 **A stopped provider stays stopped** until the service starts anew: change the
 password in the vault or the account at the provider, rebuild, and the service

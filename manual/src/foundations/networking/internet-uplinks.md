@@ -108,7 +108,10 @@ address. *Dynamic DNS* updates a record whenever the address changes. Two
 protocols do it:
 
 - **RFC 2136**, the DNS `UPDATE` message, sent to the zone's primary server
-  and authenticated with a key the two share (TSIG, RFC 8945).
+  and authenticated with a key the two share (TSIG, RFC 8945). TSIG proves
+  who sent an update but hides nothing of it; carried over DNS over TLS (RFC
+  7858), as atomos sends it, the update and the question that finds the zone
+  are private too, and the server proves its name by its certificate.
 - **dyndns2**, a plain HTTPS request with an account and a password, which
   DynDNS introduced and most providers of dynamic names took up. It has no
   RFC.
@@ -191,6 +194,8 @@ Clients notice a short interruption, never nothing.
   the Domain Name System (DNS UPDATE)*, and
   [RFC 8945](https://www.rfc-editor.org/rfc/rfc8945), *Secret Key
   Transaction Authentication for DNS (TSIG)*
+- [RFC 7858](https://www.rfc-editor.org/rfc/rfc7858), *Specification for
+  DNS over Transport Layer Security (TLS)*
 
 ## Related
 

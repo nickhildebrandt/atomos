@@ -17,8 +17,9 @@
 //!   read into the unit's own credential directory, in memory.
 //! - **The keyring's table** for it: the unit's credential is the vault's entry
 //!   the block names, and nothing else is given it.
-//! - **Debian's certificates**, where it speaks HTTPS -- to a dyndns2 provider,
-//!   or to `address_from` -- which the program checks every server against.
+//! - **Debian's certificates**, which the program checks every server
+//!   against: it speaks TLS alone -- HTTPS to a dyndns2 provider and to
+//!   `address_from`, DNS over TLS (RFC 7858) to a zone's primary.
 //!
 //! The program itself is not written here: it is one of the programs atomos
 //! ships for the target, beside the keyring, and the build puts it into
@@ -40,7 +41,8 @@ use crate::systemfile::{self, SystemFile};
 /// The name the configuration and the build log use.
 pub const ID: &str = "dyndns";
 
-/// Debian's certificate store, which HTTPS is checked against.
+/// Debian's certificate store, which every server the program asks over TLS
+/// is checked against.
 const CERTIFICATES: &str = "ca-certificates";
 
 /// Debian's OpenSSL, which the program is linked against for its HMAC, its
@@ -114,31 +116,20 @@ impl Module for Dyndns {
         }
         // The packages in a step of their own, which the plan can put first:
         // a provider changed is not a package installed again (Q-106). The
-        // library the program is linked against always; the certificates
-        // where it speaks HTTPS.
-        let https = protocol == Protocol::Dyndns2 || dyndns.address_from.is_some();
-        let packages: Vec<&str> = if https {
-            vec![OPENSSL, CERTIFICATES]
-        } else {
-            vec![OPENSSL]
-        };
+        // library the program is linked against, and the certificates every
+        // server it asks over TLS is checked against.
+        let packages = [OPENSSL, CERTIFICATES];
         Ok(vec![
             apt::installing(
                 Step::new(
                     ID,
-                    if https {
-                        "Install the OpenSSL atomos-dyndns links, and certificates HTTPS is \
-                         checked against"
-                    } else {
-                        "Install the OpenSSL atomos-dyndns links"
-                    },
+                    "Install the OpenSSL atomos-dyndns links, and the certificates TLS is checked \
+                     against",
                     crate::limits::INSTALLS,
                 ),
-                packages.iter().copied(),
+                packages,
             )
             .declared("dyndns.protocol", at(&dyndns.protocol))
-            // Into the key, as whether it speaks HTTPS is no input of its
-            // own: the run installs what the step declared.
             .with("installs", packages.join(" ")),
             step,
         ])

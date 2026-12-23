@@ -1,6 +1,7 @@
 # 0038 — atomos-dyndns speaks HTTPS and TSIG with the crates the build has
 
-**Date:** 2026-10-18 · **Status:** superseded in part; accepted; since
+**Date:** 2026-10-18 · **Status:** superseded in part; amended 2026-12-23
+(RFC 2136 over DNS over TLS); accepted; since
 2026-10-19 built for the GNU target and linked against the image's
 libraries, so that no C is compiled for it ([decision
 0039](0039-linked-against-debian.md)), and its cryptography superseded by
@@ -11,6 +12,28 @@ HTTPS is OpenSSL's too since [Q-237](../QUESTIONS.md#settled), through
 0033](0033-the-runtime-vault.md), [Q-135](../QUESTIONS.md#settled) ·
 **Superseded in part by:** [0040](0040-openssl-everywhere.md);
 [0125](0125-atomos-syscall.md)
+
+> **Amended 2026-12-23** (block dnsintheclear; the coordinator's ruling of
+> that day under STD-SEC-59, the owner's "everything leaving a machine is
+> encrypted"): the RFC 2136 path no longer speaks DNS over TCP to port 53.
+> Line K's acceptance run found the vault's virtual machine asking
+> 198.19.0.1 on tcp/53 in the clear -- the SOA question that finds the zone
+> and the TSIG-signed update, `atomos-dyndns`'s, byte for byte -- and
+> `traffic:encrypted` failed on it. TSIG makes an update the key's; it hides
+> nothing of it. Nor is it what §12 exempts by protocol: "DNS (DNSSEC)" is a
+> question to a resolver whose answer DNSSEC validates, and DNSSEC signs no
+> UPDATE and no question that finds a zone, while DNS over TLS carries both. So the question and the update go over DNS over TLS (RFC
+> 7858, port 853 where the block names none), through the TLS client every
+> HTTPS request of atomos's is made with (`atomos_cryptography::tls::Client`,
+> the machine's trust store), the server checked by the name the block gives
+> it (RFC 8310's strict profile); TSIG stays on top. The block names the
+> primary by its name: an address alone proves nothing a certificate names
+> and is refused by the check. A primary that speaks no TLS is told nothing,
+> and the program says what the server needs. Whether a primary that speaks
+> no TLS may be allowed in the clear -- a field and a warning -- is the
+> owner's question; until it is answered there is no such field. The module
+> installs `ca-certificates` with every block, and a test image tells the
+> program the world's authority whichever way it keeps the domain.
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the

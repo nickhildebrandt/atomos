@@ -6,17 +6,19 @@
 //! answer nsupdate believes is one this crate believes -- and one it does
 //! not, for each way an answer can be wrong.
 //!
-//! The server here answers on the loopback, one connection at a time. Its
-//! signing of an answer is the test's own, and is held to nsupdate first:
-//! nsupdate exits with success only for an answer it believes.
+//! The server here answers on the loopback, one connection at a time, over
+//! TLS (RFC 7858) under a certificate of its own for `localhost`, which the
+//! client is told to trust alone. Its signing of an answer is the test's
+//! own, and is held to nsupdate first: nsupdate exits with success only for
+//! an answer it believes.
 
 use std::io::{Read, Write as _};
-use std::net::{Ipv4Addr, TcpListener};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::process::Stdio;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::tls::Uninterrupted;
+use atomos_cryptography::tls::{self, Client, Uninterrupted};
 use atomos_dns::message::{self, CLASS_ANY, CLASS_IN, Data, HEADER, Record, TYPE_SOA, TYPE_TSIG};
 use atomos_dns::name::{self, Name};
 use atomos_dns::tsig::hmac_sha256;
@@ -29,6 +31,8 @@ const SECRET: &[u8; 32] = b"0123456789abcdef0123456789abcdef";
 const ZONE: &str = "example.com";
 const DOMAIN: &str = "office.example.com";
 const ADDRESS: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
+/// The name the server is asked by, and its certificate names.
+const HOST: &str = "localhost";
 
 fn key() -> Key {
     Key::new(KEY_NAME, &atomos_secret::bytes(SECRET)).expect("a key")
@@ -41,11 +45,43 @@ fn now() -> u64 {
         .as_secs()
 }
 
-/// A server on the loopback that takes one connection, reads one message,
-/// writes what `answer` makes of it, and hands back the message.
+/// A server on the loopback, by [`HOST`], that takes one connection, holds
+/// the TLS of it, reads one message, writes what `answer` makes of it, and
+/// hands back the message; and its certificate, the one root a client of it
+/// is to trust.
 fn serve_dns(
     answer: impl FnOnce(&[u8]) -> Vec<u8> + Send + 'static,
-) -> (Server, JoinHandle<Vec<u8>>) {
+) -> (Server, String, JoinHandle<Vec<u8>>) {
+    let tls = tls::Server::self_certified(HOST).expect("a server's certificate");
+    let certificate = tls.certificate().to_owned();
+    let (port, accepted) = accepting();
+    let handle = std::thread::spawn(move || {
+        let mut stream = tls
+            .accept(Uninterrupted::new(
+                accepted.join().expect("accepted"),
+                Timeout::Answer.duration(),
+            ))
+            .expect("the client's TLS");
+        let request = read_message(&mut stream);
+        let answered = answer(&request);
+        let length = u16::try_from(answered.len()).expect("short");
+        stream
+            .write_all(&[&length.to_be_bytes()[..], &answered].concat())
+            .expect("answered");
+        // Until the client has read it and gone.
+        let mut rest = Vec::new();
+        let _ = stream.read_to_end(&mut rest);
+        request
+    });
+    let server = Server {
+        host: HOST.to_owned(),
+        port,
+    };
+    (server, certificate, handle)
+}
+
+/// A port on the loopback, and the one connection it takes.
+fn accepting() -> (u16, JoinHandle<TcpStream>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let port = listener.local_addr().expect("its address").port();
     listener.set_nonblocking(true).expect("not blocking");
@@ -62,23 +98,14 @@ fn serve_dns(
             }
         };
         stream.set_nonblocking(false).expect("blocking");
-        let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
-        let request = read_message(&mut stream);
-        let answered = answer(&request);
-        let length = u16::try_from(answered.len()).expect("short");
         stream
-            .write_all(&[&length.to_be_bytes()[..], &answered].concat())
-            .expect("answered");
-        // Until the client has read it and gone.
-        let mut rest = Vec::new();
-        let _ = stream.read_to_end(&mut rest);
-        request
     });
-    let server = Server {
-        host: Ipv4Addr::LOCALHOST.to_string(),
-        port,
-    };
-    (server, handle)
+    (port, handle)
+}
+
+/// A client that trusts `certificate` alone.
+fn client(certificate: &str) -> Client {
+    Client::trusting_only(certificate.as_bytes()).expect("a client")
 }
 
 fn read_message(stream: &mut impl Read) -> Vec<u8> {
@@ -175,12 +202,24 @@ fn updates(message: &[u8]) -> Vec<Record> {
     message::read(message).expect("a message").authorities
 }
 
-/// `nsupdate` sending the update this crate sends, by TCP, to `server`;
-/// whether it believed the answer.
-fn nsupdate(server: &Server) -> std::process::Output {
+/// `nsupdate` sending the update this crate sends, over TLS by [`HOST`]
+/// with `certificate` its one root, to `server`; whether it believed the
+/// answer.
+fn nsupdate(server: &Server, certificate: &str) -> std::process::Output {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-dyndns-nsupdate-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = directory.path().join("root.pem");
+    std::fs::write(&root, certificate).expect("the root written");
     let mut child = atomos_testkit::run::command("nsupdate")
         .args([
             "-v",
+            "-S",
+            "-A",
+            &root.to_string_lossy(),
+            "-H",
+            HOST,
             "-y",
             &format!(
                 "hmac-sha256:{KEY_NAME}:{}",
@@ -200,7 +239,7 @@ fn nsupdate(server: &Server) -> std::process::Output {
             format!(
                 "server {} {}\nzone {ZONE}\nupdate delete {DOMAIN} A\n\
                  update add {DOMAIN} {} A {ADDRESS}\nsend\n",
-                server.host,
+                Ipv4Addr::LOCALHOST,
                 server.port,
                 update::TTL
             )
@@ -213,8 +252,9 @@ fn nsupdate(server: &Server) -> std::process::Output {
 #[test]
 #[ignore = "an oracle: needs nsupdate, and the mechanism stage runs it"]
 fn nsupdate_signs_an_update_with_the_mac_this_signs_it_with() {
-    let (server, listening) = serve_dns(|request| answer(request, 0, 0, signature(request).time));
-    let ran = nsupdate(&server);
+    let (server, certificate, listening) =
+        serve_dns(|request| answer(request, 0, 0, signature(request).time));
+    let ran = nsupdate(&server, &certificate);
     let request = listening.join().expect("served");
     assert!(
         ran.status.success(),
@@ -246,12 +286,12 @@ fn nsupdate_refuses_the_answers_this_refuses() {
     // The test's own signing is what nsupdate believes; one bit changed in
     // what it signed -- whether recursion is available, which means nothing
     // to an update -- and nsupdate does not.
-    let (server, listening) = serve_dns(|request| {
+    let (server, certificate, listening) = serve_dns(|request| {
         let mut answered = answer(request, 0, 0, signature(request).time);
         answered[3] ^= 0x80;
         answered
     });
-    let ran = nsupdate(&server);
+    let ran = nsupdate(&server, &certificate);
     let request = listening.join().expect("served");
     let said = String::from_utf8_lossy(&ran.stderr);
     assert!(
@@ -297,13 +337,20 @@ fn sent(
     error: u16,
     answered_at: impl Fn(u64) -> u64 + Send + 'static,
 ) -> Result<(), Error> {
-    let (server, listening) = serve_dns(move |request| {
+    let (server, certificate, listening) = serve_dns(move |request| {
         let asked = signature(request);
         let (again, _) = tsig::sign(&asked.unsigned, &key(), asked.time).expect("signed");
         assert_eq!(again, request, "signed as this crate signs");
         answer(request, rcode, error, answered_at(asked.time))
     });
-    let result = update::send(&server, &key(), (ZONE, DOMAIN), ADDRESS, (0x4242, now()));
+    let result = update::send(
+        &server,
+        &client(&certificate),
+        &key(),
+        (ZONE, DOMAIN),
+        ADDRESS,
+        (0x4242, now()),
+    );
     let request = listening.join().expect("served");
     assert_eq!(request[0..2], [0x42, 0x42], "the id it was given");
     assert_eq!(
@@ -383,12 +430,20 @@ fn an_answer_signed_too_long_ago_is_not_believed() {
 
 #[test]
 fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
-    let (server, listening) = serve_dns(|request| answer(request, 0, 0, signature(request).time));
+    let (server, certificate, listening) =
+        serve_dns(|request| answer(request, 0, 0, signature(request).time));
     let other = Key::new("someone-else.example.net", &atomos_secret::bytes(SECRET)).expect("a key");
     // The server here signs with KEY_NAME whatever the request was signed
     // with; the answer is then one the other key did not sign.
     let request_mac = {
-        let result = update::send(&server, &other, (ZONE, DOMAIN), ADDRESS, (1, now()));
+        let result = update::send(
+            &server,
+            &client(&certificate),
+            &other,
+            (ZONE, DOMAIN),
+            ADDRESS,
+            (1, now()),
+        );
         assert!(
             matches!(result, Err(Error::Unbelieved(Unbelieved::Stranger(_)))),
             "{result:?}"
@@ -397,11 +452,18 @@ fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
     };
     assert_eq!(request_mac.len(), 32, "HMAC-SHA256's");
 
-    let (server, listening) = serve_dns(|request| {
+    let (server, certificate, listening) = serve_dns(|request| {
         // The answer as it was before it was signed, its signature gone.
         signature(&answer(request, 0, 0, signature(request).time)).unsigned
     });
-    let result = update::send(&server, &key(), (ZONE, DOMAIN), ADDRESS, (2, now()));
+    let result = update::send(
+        &server,
+        &client(&certificate),
+        &key(),
+        (ZONE, DOMAIN),
+        ADDRESS,
+        (2, now()),
+    );
     listening.join().expect("served");
     assert!(
         matches!(result, Err(Error::Unbelieved(Unbelieved::Unsigned))),
@@ -412,7 +474,7 @@ fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
 #[test]
 fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
     // A name within the zone: the SOA comes in the authority section.
-    let (server, listening) = serve_dns(|query| {
+    let (server, certificate, listening) = serve_dns(|query| {
         let (asked, after) = name::read(query, HEADER, HEADER).expect("a question");
         assert_eq!(asked.to_string(), DOMAIN);
         assert_eq!(
@@ -436,18 +498,176 @@ fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
         answered.extend_from_slice(&soa);
         answered
     });
-    assert_eq!(update::zone_of(&server, DOMAIN, 7).expect("a zone"), ZONE);
+    assert_eq!(
+        update::zone_of(&server, &client(&certificate), DOMAIN, 7).expect("a zone"),
+        ZONE
+    );
     listening.join().expect("served");
 
     // An answer to another question is not taken for this one's.
-    let (server, listening) = serve_dns(|query| {
+    let (server, certificate, listening) = serve_dns(|query| {
         let mut answered = query.to_vec();
         answered[0] ^= 0xFF;
         answered
     });
     assert!(matches!(
-        update::zone_of(&server, DOMAIN, 8),
+        update::zone_of(&server, &client(&certificate), DOMAIN, 8),
         Err(Error::Stranger)
     ));
     listening.join().expect("served");
+}
+
+/// What the client says first to the zone's primary, for the zone's question
+/// and for the update alike: a TLS handshake record (RFC 8446 section 5.1:
+/// type 22, a legacy version of 3.x) -- the server here reads it and closes,
+/// as a primary that speaks DNS over TLS alone does with a question in the
+/// clear (equivalence class: a primary that hears what is said first).
+#[test]
+fn the_zone_s_question_and_the_update_open_with_tls() {
+    for asked in ["the zone's question", "the update"] {
+        let (port, accepted) = accepting();
+        let heard = std::thread::spawn(move || {
+            let mut stream = Uninterrupted::new(
+                accepted.join().expect("accepted"),
+                Timeout::Answer.duration(),
+            );
+            let mut first = [0u8; 3];
+            stream.read_exact(&mut first).expect("what it said first");
+            first
+        });
+        let server = Server {
+            host: HOST.to_owned(),
+            port,
+        };
+        let unseen = tls::Server::self_certified(HOST).expect("a certificate");
+        let client = client(unseen.certificate());
+        let result = if asked == "the update" {
+            update::send(
+                &server,
+                &client,
+                &key(),
+                (ZONE, DOMAIN),
+                ADDRESS,
+                (3, now()),
+            )
+        } else {
+            update::zone_of(&server, &client, DOMAIN, 3).map(|_| ())
+        };
+        let first = heard.join().expect("heard");
+        assert_eq!(first[..2], [22, 3], "{asked}: a TLS handshake record");
+        assert!(first[2] <= 4, "{asked}: TLS's version {first:?}");
+        assert!(
+            matches!(result, Err(Error::Untrusted { .. })),
+            "{asked}: {result:?}"
+        );
+    }
+}
+
+/// A primary whose certificate proves another name, or that no root the
+/// client trusts issued, is told nothing: the handshake ends before a byte
+/// of DNS, and what the program says names the server, DNS over TLS, and
+/// what the server needs (equivalence classes: the wrong name; an
+/// untrusted issuer).
+#[test]
+fn a_primary_whose_certificate_does_not_prove_its_name_is_told_nothing() {
+    let elsewhere = tls::Server::self_certified("ns1.example.net").expect("a certificate");
+    let stranger = tls::Server::self_certified(HOST).expect("a certificate");
+    for (shown, trusted) in [
+        (&elsewhere, elsewhere.certificate().to_owned()),
+        (&stranger, elsewhere.certificate().to_owned()),
+    ] {
+        let (port, accepted) = accepting();
+        let refused = std::thread::scope(|scope| {
+            let serving = scope.spawn(|| {
+                shown
+                    .accept(Uninterrupted::new(
+                        accepted.join().expect("accepted"),
+                        Timeout::Answer.duration(),
+                    ))
+                    .map(|_| ())
+            });
+            let server = Server {
+                host: HOST.to_owned(),
+                port,
+            };
+            let result = update::zone_of(&server, &client(&trusted), DOMAIN, 4);
+            assert!(serving.join().expect("served").is_err(), "no handshake");
+            result
+        });
+        let Err(error) = refused else {
+            panic!("a zone from a primary that proved nothing");
+        };
+        assert!(
+            matches!(error, Error::Untrusted { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(
+            atomos_error::said(&error).starts_with(&format!(
+                "{HOST}:{port} held no TLS for its name: the zone's primary takes updates over \
+                 DNS over TLS (RFC 7858), with a certificate for the name it is asked by -- BIND's \
+                 `tls` and `listen-on port 853 tls`: TLS with {HOST}: certificate verify failed"
+            )),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+}
+
+/// A primary with nothing on its port -- one that answers on 53 alone --
+/// is said as refusing the connection, with what the server needs
+/// (equivalence class: no listener on DNS over TLS's port).
+#[test]
+fn a_primary_with_nothing_on_its_port_is_said_to_need_dns_over_tls() {
+    // Bound and never listening, held to the test's end.
+    let (_held, at) = atomos_testkit::listening::refusing();
+    let port = at.port();
+    let server = Server {
+        host: HOST.to_owned(),
+        port,
+    };
+    let unseen = tls::Server::self_certified(HOST).expect("a certificate");
+    let Err(error) = update::zone_of(&server, &client(unseen.certificate()), DOMAIN, 5) else {
+        panic!("a zone from a port nothing listens on");
+    };
+    assert!(
+        matches!(error, Error::Closed { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(
+        atomos_error::said(&error).starts_with(&format!(
+            "{HOST}:{port} refused the connection: the zone's primary takes updates over DNS over \
+             TLS (RFC 7858), with a certificate for the name it is asked by -- BIND's `tls` and \
+             `listen-on port 853 tls`: "
+        )),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+/// A primary that cannot be reached at all -- here the limited broadcast
+/// address, to which the kernel opens no stream (`ENETUNREACH`) -- is said
+/// as out of reach with what the system said, never as one that refused
+/// (equivalence class: a connection the network does not carry).
+#[test]
+fn a_primary_out_of_reach_is_said_with_what_the_system_said() {
+    let server = Server {
+        host: Ipv4Addr::BROADCAST.to_string(),
+        port: update::PORT,
+    };
+    let unseen = tls::Server::self_certified(HOST).expect("a certificate");
+    let Err(error) = update::zone_of(&server, &client(unseen.certificate()), DOMAIN, 6) else {
+        panic!("a zone from an address no stream reaches");
+    };
+    assert!(
+        matches!(error, Error::Unreachable { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(
+        atomos_error::said(&error).starts_with("255.255.255.255:853: "),
+        "{}",
+        atomos_error::said(&error)
+    );
 }

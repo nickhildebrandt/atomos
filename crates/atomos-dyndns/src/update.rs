@@ -3,18 +3,23 @@
 //! RFC 2136: the domain's address replaced in its zone, by a DNS UPDATE to the
 //! zone's primary server, signed with the key it shares (TSIG).
 //!
-//! Over TCP: an update is a few hundred bytes, and TCP is what every server
-//! answers updates on without truncating, so there is no second attempt to
-//! make. The zone is found as `nsupdate` finds it when it is not told: by
-//! asking the server for the domain's SOA and taking the zone the answer
-//! names.
+//! Over TLS (DNS over TLS, RFC 7858; its port, 853, where the block names
+//! none), the server's certificate checked against the machine's trust store
+//! for the name the block gives it -- RFC 8310's strict profile: nothing
+//! leaves the machine in the clear (STD-SEC-59), and TSIG still signs the
+//! update and is checked on the answer, TLS or not. A stream, too, because an
+//! update is a few hundred bytes and a stream is what every server answers
+//! updates on without truncating, so there is no second attempt to make. The
+//! zone is found as `nsupdate` finds it when it is not told: by asking the
+//! server, over the same TLS, for the domain's SOA and taking the zone the
+//! answer names.
 
 use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpStream, ToSocketAddrs as _};
 use std::str::FromStr;
 use std::time::Duration;
 
-use atomos_cryptography::tls::Uninterrupted;
+use atomos_cryptography::tls::{self, Client, Uninterrupted};
 use atomos_dns::message::{
     self, CLASS_ANY, CLASS_IN, Data, Flags, Message, OPCODE_UPDATE, Question, RCODE_NOERROR,
     RCODE_NOTAUTH, RCODE_NOTZONE, RCODE_REFUSED, RCODE_SERVFAIL, Record, TYPE_A, TYPE_SOA,
@@ -30,6 +35,15 @@ pub const TTL: u32 = 60;
 /// How long a server is waited for.
 const PATIENCE: Duration = Duration::from_secs(10);
 
+/// DNS over TLS's port (RFC 7858 section 3.1): where the zone's primary is
+/// asked when the block names no other.
+pub const PORT: u16 = 853;
+
+/// What a primary that takes no DNS over TLS needs, as the program says it.
+const NEEDED: &str = "the zone's primary takes updates over DNS over TLS (RFC 7858), with a \
+                      certificate for the name it is asked by -- BIND's `tls` and `listen-on \
+                      port 853 tls`";
+
 /// What went wrong.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -40,6 +54,24 @@ pub enum Error {
         server: String,
         /// What the system said.
         source: std::io::Error,
+    },
+    /// Nothing listens on the server's port: no DNS over TLS there.
+    #[error("{server} refused the connection: {NEEDED}")]
+    Closed {
+        /// Where.
+        server: String,
+        /// What the system said.
+        source: std::io::Error,
+    },
+    /// No TLS came about with the server: it speaks none on the port, or
+    /// its certificate does not prove the name it is asked by to the
+    /// machine's trust store.
+    #[error("{server} held no TLS for its name: {NEEDED}")]
+    Untrusted {
+        /// Where.
+        server: String,
+        /// Why the handshake failed.
+        source: tls::Error,
     },
     /// What came back is not a DNS message, or a name given is none a
     /// message carries.
@@ -76,9 +108,9 @@ pub enum Error {
 /// Where updates go: the zone's primary server, and its port.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Server {
-    /// A name or an address.
+    /// Its name, which its certificate proves.
     pub host: String,
-    /// 53 unless the block says otherwise.
+    /// [`PORT`] unless the block says otherwise.
     pub port: u16,
 }
 
@@ -90,7 +122,7 @@ pub struct Portless;
 impl FromStr for Server {
     type Err = Portless;
 
-    /// As the block writes it: `ns1.example.net`, `192.0.2.53:5353`.
+    /// As the block writes it: `ns1.example.net`, `ns1.example.net:8853`.
     fn from_str(written: &str) -> Result<Self, Portless> {
         match written.rsplit_once(':') {
             Some((host, port)) => Ok(Self {
@@ -99,17 +131,19 @@ impl FromStr for Server {
             }),
             None => Ok(Self {
                 host: written.to_owned(),
-                port: 53,
+                port: PORT,
             }),
         }
     }
 }
 
 impl Server {
-    /// One message there, and its answer.
-    fn exchange(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
+    /// One message there, over TLS by `client` for the server's name, and
+    /// its answer.
+    fn exchange(&self, client: &Client, message: &[u8]) -> Result<Vec<u8>, Error> {
+        let server = format!("{}:{}", self.host, self.port);
         let unreachable = |source| Error::Unreachable {
-            server: format!("{}:{}", self.host, self.port),
+            server: server.clone(),
             source,
         };
         let address = (self.host.as_str(), self.port)
@@ -117,10 +151,22 @@ impl Server {
             .map_err(unreachable)?
             .find(std::net::SocketAddr::is_ipv4)
             .ok_or_else(|| unreachable(std::io::Error::other("it has no IPv4 address")))?;
-        let mut stream = Uninterrupted::new(
-            TcpStream::connect_timeout(&address, PATIENCE).map_err(unreachable)?,
-            PATIENCE,
-        );
+        let connected = TcpStream::connect_timeout(&address, PATIENCE).map_err(|source| {
+            if source.kind() == std::io::ErrorKind::ConnectionRefused {
+                Error::Closed {
+                    server: server.clone(),
+                    source,
+                }
+            } else {
+                unreachable(source)
+            }
+        })?;
+        let mut stream = client
+            .connect(&self.host, Uninterrupted::new(connected, PATIENCE))
+            .map_err(|source| Error::Untrusted {
+                server: server.clone(),
+                source,
+            })?;
         let length = u16::try_from(message.len()).map_err(|_| Error::TooLong)?;
         stream
             .write_all(&[&length.to_be_bytes(), message].concat())
@@ -129,6 +175,7 @@ impl Server {
         stream.read_exact(&mut prefix).map_err(unreachable)?;
         let mut answer = vec![0u8; usize::from(u16::from_be_bytes(prefix))];
         stream.read_exact(&mut answer).map_err(unreachable)?;
+        stream.close();
         if answer.get(0..2) != message.get(0..2) {
             return Err(Error::Stranger);
         }
@@ -147,14 +194,14 @@ fn named(text: &str) -> Result<Name, Error> {
     Ok(name.lowercased())
 }
 
-/// The zone `domain` is in, as `server` says: the owner of the SOA it answers
-/// with -- in the answer where the domain is the zone's apex, in the
-/// authority section where it is a name within it.
+/// The zone `domain` is in, as `server` says over TLS by `client`: the
+/// owner of the SOA it answers with -- in the answer where the domain is the
+/// zone's apex, in the authority section where it is a name within it.
 ///
 /// # Errors
 ///
 /// [`Error`] where the server cannot be asked or names no zone.
-pub fn zone_of(server: &Server, domain: &str, id: u16) -> Result<String, Error> {
+pub fn zone_of(server: &Server, client: &Client, domain: &str, id: u16) -> Result<String, Error> {
     let query = Message {
         id,
         questions: vec![Question {
@@ -165,7 +212,7 @@ pub fn zone_of(server: &Server, domain: &str, id: u16) -> Result<String, Error> 
         ..Message::default()
     }
     .bytes()?;
-    zone_in(&server.exchange(&query)?, domain)
+    zone_in(&server.exchange(client, &query)?, domain)
 }
 
 /// The zone a server's answer to the question for `domain`'s SOA names: one
@@ -229,22 +276,23 @@ pub fn message(id: u16, zone: &str, domain: &str, address: Ipv4Addr) -> Result<V
     .bytes()?)
 }
 
-/// Make `address` the domain's address in `zone` at `server`, signed with
-/// `key` at `now`.
+/// Make `address` the domain's address in `zone` at `server`, over TLS by
+/// `client`, signed with `key` at `now`.
 ///
 /// # Errors
 ///
-/// [`Error`]: the server unreachable, its answer unsigned or forged, or the
-/// update refused.
+/// [`Error`]: the server unreachable or speaking no TLS for its name, its
+/// answer unsigned or forged, or the update refused.
 pub fn send(
     server: &Server,
+    client: &Client,
     key: &Key,
     (zone, domain): (&str, &str),
     address: Ipv4Addr,
     (id, now): (u16, u64),
 ) -> Result<(), Error> {
     let (signed, mac) = tsig::sign(&message(id, zone, domain, address)?, key, now)?;
-    let answer = server.exchange(&signed)?;
+    let answer = server.exchange(client, &signed)?;
     // Believed first: an unsigned "refused" is as much anybody's as an
     // unsigned "done".
     tsig::verify(&answer, key, &mac, now)?;
@@ -267,7 +315,7 @@ mod tests {
     use atomos_dns::message::{CLASS_IN, TYPE_SOA};
     use atomos_dns::name::Name;
 
-    use super::{Error, Portless, Server, message, zone_in};
+    use super::{Error, PORT, Portless, Server, message, zone_in};
 
     /// `text` on the wire, which it is.
     fn wire(text: &str) -> Vec<u8> {
@@ -351,17 +399,18 @@ mod tests {
     }
 
     #[test]
-    fn a_server_is_a_host_and_a_port_where_not_53() {
+    fn a_server_is_a_host_and_a_port_where_not_dns_over_tls_s() {
+        assert_eq!(PORT, 853, "RFC 7858 section 3.1");
         assert_eq!(
             "ns1.example.net".parse::<Server>(),
             Ok(Server {
                 host: "ns1.example.net".to_owned(),
-                port: 53
+                port: PORT
             })
         );
         assert_eq!(
-            "192.0.2.53:5353".parse::<Server>().map(|s| s.port),
-            Ok(5353)
+            "ns1.example.net:8853".parse::<Server>().map(|s| s.port),
+            Ok(8853)
         );
         assert_eq!("ns1:0".parse::<Server>(), Err(Portless));
         assert_eq!(

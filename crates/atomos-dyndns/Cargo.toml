@@ -9,8 +9,9 @@ rust-version.workspace = true
 description = "Determines the public address and keeps the record current"
 
 [dependencies]
-# HMAC-SHA256 for TSIG, the randomness of a message's id, and base64: the
-# policy's (decision 0074).
+# HMAC-SHA256 for TSIG, the randomness of a message's id, base64, and the
+# TLS client RFC 2136's DNS over TLS is spoken with: the policy's (decision
+# 0074).
 atomos-cryptography = { workspace = true }
 # DNS's wire format and a transaction signature's framing, read and written
 # once (decision 0271).

@@ -614,7 +614,8 @@ fn asking_the_time(arguments: &[String]) -> ExitCode {
 }
 
 /// `serve-update <address:port> <directory>`: the zone's primary server of
-/// the provider whose terms are in the directory.
+/// the provider whose terms are in the directory, over DNS over TLS under
+/// the world's certificate and its key the prober wrote beside them.
 #[expect(
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"

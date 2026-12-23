@@ -158,8 +158,11 @@ A zone whose data changes often, such as a name that follows a home's
 changing address, can be changed without editing its files. RFC 2136
 defines the *DNS UPDATE* message, which adds and removes records on the
 primary server, and RFC 8945 signs it with a key that client and server
-share, TSIG, so that only the holder of the key can change the zone. Many
-providers offer an HTTPS interface for the same purpose instead.
+share, TSIG, so that only the holder of the key can change the zone. TSIG
+authenticates the message and encrypts nothing; sent over DNS over TLS, the
+update is private as well, and the client knows it speaks to the zone's own
+primary. Many providers offer an HTTPS interface for the same purpose
+instead.
 
 ## Caveats
 

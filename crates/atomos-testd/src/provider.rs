@@ -7,7 +7,8 @@
 //! image trusts -- and the zone's primary server, which takes an RFC 2136
 //! update signed with the key the test's copy of the vault holds (TSIG, RFC
 //! 8945), its MAC computed by OpenSSL, which this daemon links for its TLS
-//! checker.
+//! checker, over DNS over TLS alone (RFC 7858), under the world's
+//! certificate again: a client that asks it in the clear is told nothing.
 //!
 //! What the provider was told it keeps in one file, `record`: the addresses
 //! the domain is at, a line each -- what the claim that the record is kept
@@ -17,10 +18,10 @@ use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use atomos_cryptography::tls::Uninterrupted;
+use atomos_cryptography::tls::{Server, Uninterrupted};
 use atomos_dns::message::{
     self, CLASS_ANY, CLASS_IN, CLASS_NONE, Data, Flag, Flags, HEADER, Message, OPCODE_QUERY,
     OPCODE_UPDATE, Question, RCODE_FORMERR, RCODE_NOERROR, RCODE_NOTAUTH, RCODE_NOTIMP,
@@ -328,22 +329,29 @@ fn answered(
     }
 }
 
-/// Answer the zone's questions and take its updates over TCP at `at`, from
-/// the terms in `directory`, until stopped: a client a thread, its messages
-/// answered one after the other.
+/// Answer the zone's questions and take its updates over TLS at `at` --
+/// DNS over TLS (RFC 7858), presenting the world's certificate and its key
+/// the prober wrote into `directory` -- from the terms there, until
+/// stopped: a client a thread, its messages answered one after the other.
 ///
 /// # Errors
 ///
-/// The terms could not be read, or the address could not be had.
+/// The terms, the certificate or its key could not be read, or the address
+/// could not be had.
 pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
     let terms = std::fs::read_to_string(directory.join(TERMS))
         .map_err(|error| format!("the provider's terms: {}", atomos_error::said(&error)))
         .and_then(|text| Terms::read(&text))?;
+    let (certificate, key) = (
+        directory.join(crate::probe::CERTIFICATE),
+        directory.join(crate::probe::KEY),
+    );
+    let server = Arc::new(crate::dns::presented((&certificate, &key))?);
     let listener =
         TcpListener::bind(at).map_err(|error| format!("{at}: {}", atomos_error::said(&error)))?;
     conversing(
         listener.incoming(),
-        at,
+        (at, &server),
         &terms,
         directory,
         std::thread::sleep,
@@ -358,19 +366,24 @@ pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
 /// process is out of descriptors.
 fn conversing(
     connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
-    socket: &str,
+    (socket, server): (&str, &Arc<Server>),
     terms: &Terms,
     directory: &Path,
     pause: impl FnMut(Duration),
 ) {
-    let kept = std::sync::Arc::new(Mutex::new(()));
+    let kept = Arc::new(Mutex::new(()));
     atomos_journal::accepting::serve(
         connections,
         socket,
         |stream| {
-            let (terms, directory, kept) = (terms.clone(), directory.to_owned(), kept.clone());
+            let (server, terms, directory, kept) = (
+                Arc::clone(server),
+                terms.clone(),
+                directory.to_owned(),
+                kept.clone(),
+            );
             std::thread::spawn(move || {
-                let _ = conversation(stream, &terms, &directory, &kept);
+                let _ = conversation(stream, &server, &terms, &directory, &kept);
             });
         },
         pause,
@@ -378,14 +391,18 @@ fn conversing(
     );
 }
 
-/// One client's messages, each after its length, until it stops.
+/// One client's messages over the TLS `server` holds with it, each after
+/// its length, until it stops: none from a client that speaks no TLS.
 fn conversation(
     stream: TcpStream,
+    server: &Server,
     terms: &Terms,
     directory: &Path,
     kept: &Mutex<()>,
 ) -> Result<(), std::io::Error> {
-    let mut stream = Uninterrupted::new(stream, PATIENCE);
+    let mut stream = server
+        .accept(Uninterrupted::new(stream, PATIENCE))
+        .map_err(std::io::Error::other)?;
     while let Some(message) = atomos_testd::framed::read(&mut stream)? {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1080,21 +1097,21 @@ mod tests {
         use atomos_cryptography::tls::Uninterrupted;
         use atomos_testkit::timeout::Timeout;
 
-        // Out of descriptors twice, then a client asking for the zone, then
-        // out of descriptors once more: each failure waited out, twice as long
-        // as the one before, a run begun again after the connection between
-        // -- and the client answered on a thread of its own.
+        // Out of descriptors twice, then a client asking for the zone over
+        // TLS, then out of descriptors once more: each failure waited out,
+        // twice as long as the one before, a run begun again after the
+        // connection between -- and the client answered on a thread of its
+        // own.
         let temporary = workspace("accepting");
         let at = temporary.path();
         let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let server = std::sync::Arc::new(
+            atomos_cryptography::tls::Server::self_certified("ns1.example.net")
+                .expect("a certificate"),
+        );
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let mut client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
+        let client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
             .expect("connected");
-        let asked = question("example.com", TYPE_SOA);
-        let length = u16::try_from(asked.len()).expect("short");
-        client
-            .write_all(&[&length.to_be_bytes()[..], &asked].concat())
-            .expect("asked");
         let (accepted, _) = listener.accept().expect("the client's connection");
         let out_of_descriptors = || Err(std::io::Error::from_raw_os_error(24));
         let mut paused = Vec::new();
@@ -1105,13 +1122,25 @@ mod tests {
                 Ok(accepted),
                 out_of_descriptors(),
             ],
-            "127.0.0.1:53",
+            ("127.0.0.1:853", &server),
             &terms,
             at,
             |pause| paused.push(pause.as_millis()),
         );
         assert_eq!(paused, [10, 20, 10]);
-        let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
+        let mut client =
+            atomos_cryptography::tls::Client::trusting_only(server.certificate().as_bytes())
+                .expect("a client")
+                .connect(
+                    "ns1.example.net",
+                    Uninterrupted::new(client, Timeout::Answer.duration()),
+                )
+                .expect("the zone server's TLS");
+        let asked = question("example.com", TYPE_SOA);
+        let length = u16::try_from(asked.len()).expect("short");
+        client
+            .write_all(&[&length.to_be_bytes()[..], &asked].concat())
+            .expect("asked");
         let mut length = [0_u8; 2];
         client.read_exact(&mut length).expect("the answer's length");
         let mut reply = vec![0_u8; usize::from(u16::from_be_bytes(length))];
@@ -1121,16 +1150,77 @@ mod tests {
     }
 
     #[test]
+    fn a_zone_server_answers_a_question_in_the_clear_with_nothing() {
+        use std::io::{Read as _, Write as _};
+
+        use atomos_cryptography::tls::Uninterrupted;
+        use atomos_testkit::timeout::Timeout;
+
+        // Requirement: the world's primary speaks DNS over TLS alone (RFC
+        // 7858), as the machine's claim that nothing leaves it in the clear
+        // needs a world that takes nothing so. Technique: the question as a
+        // client in the clear asks it; oracle: the connection ends, and not a
+        // byte of DNS came back.
+        let temporary = workspace("clear");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let server = std::sync::Arc::new(
+            atomos_cryptography::tls::Server::self_certified("ns1.example.net")
+                .expect("a certificate"),
+        );
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let mut client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
+            .expect("connected");
+        let asked = question("example.com", TYPE_SOA);
+        let length = u16::try_from(asked.len()).expect("short");
+        client
+            .write_all(&[&length.to_be_bytes()[..], &asked].concat())
+            .expect("asked");
+        let (accepted, _) = listener.accept().expect("the client's connection");
+        conversing(
+            vec![Ok(accepted)],
+            ("127.0.0.1:853", &server),
+            &terms,
+            at,
+            |_| {},
+        );
+        let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
+        let mut back = Vec::new();
+        let _ = client.read_to_end(&mut back);
+        // What a TLS server says to what is no handshake is an alert, if
+        // anything (RFC 8446 section 6): never a DNS message's length.
+        assert!(back.is_empty() || back.first() == Some(&21), "{back:?}");
+    }
+
+    #[test]
     fn a_zone_server_reports_terms_it_cannot_read_and_an_address_it_cannot_have() {
         let temporary = workspace("serving");
         let at = temporary.path();
         let why = serve("127.0.0.1:0", at).expect_err("no terms");
         assert!(why.starts_with("the provider's terms: "), "{why}");
         let _ = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
-        // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
-        let why = serve("192.0.2.1:53", at).expect_err("no address to bind");
+        // The terms, and no certificate the prober wrote beside them.
+        let certificate = at.join(crate::probe::CERTIFICATE);
+        let why = serve("127.0.0.1:0", at).expect_err("no certificate");
         assert!(
-            why.starts_with("192.0.2.1:53: ") && why.ends_with("(os error 99)"),
+            why.starts_with(&format!("{}: ", certificate.display())),
+            "{why}"
+        );
+        let world = atomos_engine::world::signed(
+            std::time::SystemTime::now(),
+            &["ns1.example.net".to_owned()],
+        )
+        .expect("the world");
+        let key_at = world
+            .clock
+            .find("-----BEGIN PRIVATE KEY-----")
+            .expect("a key");
+        std::fs::write(&certificate, &world.clock[..key_at]).expect("written");
+        std::fs::write(at.join(crate::probe::KEY), &world.clock[key_at..]).expect("written");
+        // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
+        let why = serve("192.0.2.1:853", at).expect_err("no address to bind");
+        assert!(
+            why.starts_with("192.0.2.1:853: ") && why.ends_with("(os error 99)"),
             "{why}"
         );
     }

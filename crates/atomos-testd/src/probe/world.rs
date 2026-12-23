@@ -303,6 +303,14 @@ pub(super) fn relayed(namespace: &str, addresses: &[Ipv4Addr]) -> Result<Vec<Str
     Ok(argv)
 }
 
+/// The name a certificate is written apart under, in the directory of the
+/// server that presents it ([`certified_apart`]): what the provider's zone
+/// server reads beside its terms.
+pub(crate) const CERTIFICATE: &str = "certificate.pem";
+
+/// The name the certificate's key is written apart under, beside it.
+pub(crate) const KEY: &str = "key.pem";
+
 /// `certified`, a certificate and after it its key, PEM, written apart
 /// into `directory`, which only root reads: the certificate's path and the
 /// key's -- for `what`, which says it was handed none.
@@ -323,8 +331,8 @@ pub(super) fn certified_apart(
         run(&["chmod", "0600", &path.to_string_lossy()]).map(|_| path)
     };
     Ok((
-        written("certificate.pem", &certified[..key_at])?,
-        written("key.pem", &certified[key_at..])?,
+        written(CERTIFICATE, &certified[..key_at])?,
+        written(KEY, &certified[key_at..])?,
     ))
 }
 
