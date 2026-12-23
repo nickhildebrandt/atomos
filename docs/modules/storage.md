@@ -512,11 +512,15 @@ each by a oneshot of atomos's own and its timer, all `Persistent=yes`:
 | `atomos-device-errors-<pool>` | daily, spread over an hour | `zpool status -x`: anything but healthy fails the unit, each line said at the error level |
 | `atomos-pool-room-<pool>` | daily, spread over an hour | how full the pool is; nine tenths fails the unit, said at the warning level ([Q-296](../QUESTIONS.md#settled)) |
 
-No balance: ZFS has no chunks to rewrite.
+No balance: ZFS has no chunks to rewrite. OpenZFS's own scrub and trim units,
+`zfs-scrub@.service`, `zfs-trim@.service` and their weekly and monthly
+timers, are not in the image: dpkg leaves them out of `atomos-openzfs`
+([apt](apt.md#what-dpkg-leaves-out)), as these do their work.
 
-**`zed`**, ZFS's event daemon, runs on every machine with a pool: enabled for
-`multi-user.target` by the image — OpenZFS's own preset is left out of the
-package — and started with its process ID and its state in a runtime
+**`zed`**, ZFS's event daemon, runs on every machine with a pool: enabled
+for `zfs.target`, and `zfs.target` for `multi-user.target`, by the image's
+preset, as their own `[Install]` sections say — OpenZFS's own preset,
+`50-zfs.preset`, sorts after the image's and is never reached — and started with its process ID and its state in a runtime
 directory of its own. The scripts OpenZFS ships say every event — a disk
 lost, a scrub's end, a checksum error — in the journal, under `zed`.
 

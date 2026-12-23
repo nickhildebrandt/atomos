@@ -9148,6 +9148,10 @@ oracle_groups() {
         # And systemd's own measure of what a daemon of Debian's may do once
         # atomos's drop-in is laid over it, held under its ceiling (Q-091).
         "atomos-modules:systemd-analyze:systemd_analyze_scores"
+        # systemd's own reading of the image's preset: what `systemctl
+        # --root preset-all` makes and takes of a tree, against atomos's
+        # evaluation of it (Q-398).
+        "atomos-modules:systemctl:systemctl_presets"
         # The programs that read the other files a build writes, each asked
         # about its own (§7). sshd also wants a host key to start from, which
         # ssh-keygen makes for the occasion.

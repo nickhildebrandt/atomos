@@ -100,7 +100,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-keyring | yes | yes | yes | yes |
 | atomos-login | yes | yes | yes | yes |
 | atomos-password-policy | yes | yes | yes | yes |
-| atomos-modulekit | yes | yes | no -- what it reads is the step store's, fuzzed as `apply_layer` | yes |
+| atomos-modulekit | yes | yes | yes | yes |
 | atomos-modules | yes | yes | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-oci | yes | yes | yes | yes |

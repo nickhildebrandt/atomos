@@ -281,10 +281,10 @@ impl Module for Time {
         };
 
         apt::install(build, &Request::of([PACKAGE, AUTHORITIES])?)?;
-        systemd::enable(build.image, UNIT, "multi-user.target")?;
+        systemd::presets::enable(build.image, ID, UNIT)?;
         // The clock every certificate, signature and update is judged by
         // (Q-383).
-        systemd::boot_critical(build.image, UNIT, systemd::Failed::declared(step)?)?;
+        systemd::boot_critical(build.image, ID, UNIT, systemd::Failed::declared(step)?)?;
         let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
         let hardened = if guest {
             &HARDENED_AS_A_GUEST
@@ -490,7 +490,7 @@ fn hypervisor_clock(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<Stri
     service.conditions = vec![("ConditionVirtualization".to_owned(), KVM.to_owned())];
     service.before = vec![UNIT.to_owned()];
     service.directories.runtime = vec![LINKED_IN.to_owned()];
-    systemd::install(image, &service)?;
+    systemd::install(image, ID, &service)?;
     Ok(format!(
         "# The hypervisor's clock first, where there is one to read: on KVM a unit links\n\
          # its line here before chrony starts, once udev has named it; on any other\n\

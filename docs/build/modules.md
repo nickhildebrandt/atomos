@@ -328,7 +328,8 @@ are a network call that can achieve nothing — an image updates by **being
 replaced** — and a backup that grows in a RAM overlay for as long as the machine
 is up.
 
-So the package module turns them off after every install — after *every* one
+So the image's preset disables them: its last line, `disable *`, decides every
+unit no module runs, and the package module applies it after *every* install
 rather than once, because installing anything may upgrade `apt` itself and its
 maintainer script enables the timer again.
 
@@ -430,7 +431,10 @@ to change. Debian says what a log daemon is: every one provides
 `system-log-daemon`.
 
 **No service that starts what the image does not have.** Every service written
-for the machine under `/etc/systemd/system`, and every drop-in over one, starts
+for the machine under `/etc/systemd/system`, every drop-in over one, and
+every service a package shipped that the image enables — a link under
+`/etc/systemd/system` names it, as the [image's
+preset](../modules/apt.md#a-plain-package-brings-programs) made it — starts
 its programs by path: each `ExecStart=` and its siblings, past what systemd
 reads before the path (`-`, `@`, `+`, `!`), and a bare name in the directories
 systemd searches. Each is looked for through every link on the way — `/bin` is
@@ -440,5 +444,5 @@ and nothing but its boot would say so; a module writes its unit before every
 package is in, and a `files:` copy may bring the program after it, so this is
 the one place that can ask. What only the machine resolves — a specifier
 (`%h`), a variable — is not asked; nor is a line a shell runs (`|`), whose
-first word may be the shell's own, or a unit a package shipped, which is the
-package's.
+first word may be the shell's own, or a unit a package shipped that the image
+does not enable, which is the package's to start or not.

@@ -1467,3 +1467,7 @@ path = "targets/read_qr_code.rs"
 [[bin]]
 name = "read_key_chord"
 path = "targets/read_key_chord.rs"
+
+[[bin]]
+name = "read_unit_presets"
+path = "targets/read_unit_presets.rs"

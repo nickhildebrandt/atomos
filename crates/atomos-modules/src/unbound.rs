@@ -230,9 +230,9 @@ pub fn resolve(
     // The resolver itself, which is in nobody's packages list: a machine that
     // serves a network needs one whether or not anybody wrote it down.
     apt::install(build, &Request::of(PACKAGES)?)?;
-    systemd::enable(build.image, UNIT, "multi-user.target")?;
+    systemd::presets::enable(build.image, crate::networks::ID, UNIT)?;
     // Every name the machine and its networks resolve (Q-383).
-    systemd::boot_critical(build.image, UNIT, failed)?;
+    systemd::boot_critical(build.image, crate::networks::ID, UNIT, failed)?;
     systemd::harden(build.image, &HARDENED)?;
 
     // Debian's helper runs before Unbound starts: it copies the root's keys
