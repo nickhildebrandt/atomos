@@ -95,6 +95,9 @@
 //!   by links from `docs/README.md` or `manual/src/SUMMARY.md`, and one
 //!   that is not is said with the index that should link it
 //!   ([`pages`](self)).
+//! - **C-GENERATED-1**, every generated file marked and registered: the
+//!   files marked `@generated` and the rows of `ci/generated.tsv` are one
+//!   set, each row held to its source or a debt ([`generated`](self)).
 //! - **§6a**, every entry of the warnings' catalogue has its page, listed in
 //!   the index, and is raised; every page is an entry's.
 //! - **Q-355**, the API Standard's table of rules has its form; **§12g**, the
@@ -134,6 +137,7 @@ mod day;
 pub mod documents;
 mod errors;
 mod form;
+pub mod generated;
 mod gtk;
 pub mod licences;
 pub mod lists;
@@ -396,6 +400,7 @@ pub const RULES: &[Rule] = &[
     pauses::RULE,
     pauses::POLLS_RULE,
     pages::RULE,
+    generated::RULE,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -510,7 +515,8 @@ mod tests {
                 "C-FORM-2",
                 "C-ERROR-1",
                 "C-TEST-44",
-                "C-CODE-44"
+                "C-CODE-44",
+                "C-GENERATED-1"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
@@ -735,6 +741,10 @@ mod tests {
             // found is the arbitrary files' alone.
             tree.insert("docs/README.md", "# atomos\n");
             tree.insert("manual/src/SUMMARY.md", "# Summary\n");
+            tree.insert(
+                "ci/generated.tsv",
+                "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+            );
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
             tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
             tree.insert("crates/atomos-ci/src/bench/scenario.rs", bytes);

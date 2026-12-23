@@ -407,6 +407,12 @@ mod tests {
             "ci/bench-accepted.tsv",
             "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
         );
+        // The registry of generated files, which C-GENERATED-1 reads.
+        staged(
+            root,
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
         let log = root.join("clean.log");
         assert_eq!(
             run(
@@ -605,6 +611,12 @@ mod tests {
         }
         staged(root, "docs/planning/roadmap.md", ROADMAP);
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
+        // The registry of generated files, which C-GENERATED-1 reads.
+        staged(
+            root,
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
         git(
             root,
             &[

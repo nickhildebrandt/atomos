@@ -218,6 +218,40 @@ fn read_lists(tree: &Tree) -> BTreeMap<String, Read> {
     read
 }
 
+/// A row of a list as a rule beside the lists' own reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Listed {
+    /// Its line in the list, from one.
+    pub(crate) line: usize,
+    /// Its named columns but the reason, in their order.
+    pub(crate) named: Vec<String>,
+    /// The list's optional `[key:]` columns it has, as written, `key:
+    /// value`, in order.
+    pub(crate) keyed: Vec<String>,
+    /// Whether it is a debt: its last day and the roadmap row that ends
+    /// it, each of which C-LISTS-1 holds.
+    pub(crate) debt: bool,
+}
+
+/// The rows of the list `text`, in their order, read as C-LISTS-1 reads
+/// them: a row out of its list's declaration, or every row of a list
+/// whose declaration does not read, is C-LISTS-1's finding and no row
+/// here.
+pub(crate) fn listed(text: &str) -> Vec<Listed> {
+    declared(text, false).map_or_default(|declaration| {
+        rows(text, &declaration)
+            .0
+            .into_iter()
+            .map(|row| Listed {
+                line: row.line,
+                named: row.subject.split('\t').map(str::to_owned).collect(),
+                debt: row.until.is_some() && row.ended_by.is_some(),
+                keyed: row.keyed,
+            })
+            .collect()
+    })
+}
+
 /// A finding of the rule `rule` at `line` of `path`.
 fn finding(rule: &'static str, path: &str, line: usize, message: String) -> Finding {
     Finding {
