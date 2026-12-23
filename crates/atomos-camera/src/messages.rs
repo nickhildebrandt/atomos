@@ -79,6 +79,10 @@ pub const VIDEO_FAILED: Message = Message::new("Could not record video");
 /// to be asked or answers wrongly (new in the port: upstream ran without
 /// the portal where it was missing, which the rulebook, R22.22, forbids).
 pub const PORTAL_FAILED: Message = Message::new("The camera portal failed");
+/// The failure page's description where the app has no session bus, so
+/// that no portal could be asked (new in the port).
+pub const NO_SESSION_BUS: Message =
+    Message::new("The camera portal could not be reached: there is no session bus");
 
 /// The option `--version` (new in the port: upstream had no command line).
 pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
@@ -141,6 +145,7 @@ pub fn all() -> Vec<Message> {
         PICTURE_FAILED,
         VIDEO_FAILED,
         PORTAL_FAILED,
+        NO_SESSION_BUS,
         OPTION_VERSION,
         SECTION_GENERAL,
         SHORTCUT_SHORTCUTS,

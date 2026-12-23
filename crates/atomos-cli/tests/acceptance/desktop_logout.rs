@@ -185,6 +185,7 @@ pub(crate) fn the_person_logs_out_and_back_in(
         "the apps could not be started",
     );
     the_session_s_apps_run(machine, port, key);
+    the_camera_warned_once_a_login(machine, port, root, 1);
     let revealed = plain(&machine.said()).matches(PASSAGE).count();
     let logout = logged_out_and_in(machine, port, (key, root));
     let said = Readout::read(port, root, &logout, at);
@@ -208,6 +209,51 @@ pub(crate) fn the_person_logs_out_and_back_in(
         machine,
         "an app of the session logged in to again",
         |screen| screen.share_of(BACKGROUND, 2) < 0.95,
+    );
+    the_camera_warned_once_a_login(machine, port, root, 2);
+}
+
+/// What the Camera says where the session bus has no Camera portal, as no
+/// image has one yet (M22.44): the start of its one line.
+const UNSERVED: &str = "the camera is shown once the system has a camera portal: ";
+
+/// The Camera said, once at each of the `logins` so far and at warning,
+/// that the session bus has no Camera portal, naming the portal's bus
+/// name: waited for on the console, where the journal forwards it, and its
+/// priority read from the journal by root.
+fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path, logins: usize) {
+    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+        plain(said).matches(UNSERVED).count() >= logins
+    }));
+    let forwarded = said.matches(UNSERVED).count();
+    let warned = as_root(
+        port,
+        root,
+        "journalctl --no-pager --quiet -b -o short-unix -p warning..warning",
+    );
+    let warnings: Vec<&str> = warned
+        .lines()
+        .filter(|line| line.contains(UNSERVED))
+        .collect();
+    println!(
+        "{READ} the Camera's warnings of a missing portal after {logins} login(s)\n{}",
+        warnings.join("\n")
+    );
+    assert_eq!(
+        forwarded,
+        logins,
+        "the Camera did not say the missing portal once a login\n{}",
+        tail(&said)
+    );
+    assert_eq!(
+        warnings.len(),
+        logins,
+        "the Camera's missing portal was not said at warning once a login"
+    );
+    assert!(
+        warnings.iter().all(|line| line.contains(" atomos-camera[")
+            && line.contains("no connection owns org.freedesktop.portal.Desktop")),
+        "a warning of a missing portal is not the Camera's naming the portal"
     );
 }
 
@@ -496,19 +542,49 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
             .unwrap_or_else(|| panic!("the exit came before the logout: {exited}")),
     );
     println!("{READ} the compositor ended {took:?} after the logout");
-    // Its frames are slower than the passage, as every frame of the
-    // software rasteriser is: the concealing is drawn at once, in one frame
-    // -- not a fade the screen could not show, which costs a frame or more.
+    // The concealing judged by the compositor's own reason, not by this
+    // machine's speed: where it said its whole frames are slower than the
+    // passage, in its one frame; where it did not, through the passage.
+    let concealed = lines
+        .iter()
+        .find_map(|line| line.strip_prefix(CONCEALED))
+        .unwrap_or_else(|| panic!("the compositor did not say its concealing:\n{compositor}"));
     let at_once = lines
         .iter()
-        .find(|line| line.starts_with("the content is concealed at once: "))
-        .unwrap_or_else(|| panic!("the compositor did not conceal at once:\n{compositor}"));
-    println!("{READ} {at_once}");
-    assert!(
-        lines.contains(&"the content was concealed over 0 ms in 1 frames"),
-        "the concealing took more than its one frame:\n{compositor}"
-    );
+        .find(|line| line.starts_with("the content is concealed at once: "));
+    if let Some(at_once) = at_once {
+        println!("{READ} {at_once}");
+        assert_eq!(
+            concealed, "0 ms in 1 frames",
+            "the concealing took more than its one frame:\n{compositor}"
+        );
+    } else {
+        println!("{READ} the content was concealed over {concealed}");
+        assert!(
+            faded_through_the_passage(concealed),
+            "the concealing did not fade through the passage:\n{compositor}"
+        );
+    }
     it_left_nothing(&logout.first, said);
+}
+
+/// What the compositor says of a concealing that ended, before its time
+/// and frames.
+const CONCEALED: &str = "the content was concealed over ";
+
+/// Whether `concealed`, what the compositor said after [`CONCEALED`], is a
+/// fade through the passage: its 200 ms or more, in two frames or more --
+/// its start and its end.
+fn faded_through_the_passage(concealed: &str) -> bool {
+    let Some((took, frames)) = concealed.split_once(" ms in ") else {
+        return false;
+    };
+    let passage = atomos_motion::MICROSECONDS / 1000;
+    took.parse::<i64>().is_ok_and(|took| took >= passage)
+        && frames
+            .strip_suffix(" frames")
+            .and_then(|frames| frames.parse::<u32>().ok())
+            .is_some_and(|frames| frames >= 2)
 }
 
 /// The session `first` left nothing, as `said` shows: its scope holds no
@@ -556,4 +632,18 @@ fn it_left_nothing(first: &Session, said: &Readout) {
         [(Some("systemd-logind"), Some("y"))],
         "the card is not the session in front's alone:\n{card}"
     );
+}
+
+#[test]
+fn a_concealing_fades_through_the_passage_in_its_time_and_two_frames_or_more() {
+    assert!(faded_through_the_passage("200 ms in 2 frames"));
+    assert!(faded_through_the_passage("1300 ms in 3 frames"));
+    // Shorter than the passage, or in one frame: a cut, not a fade.
+    assert!(!faded_through_the_passage("199 ms in 3 frames"));
+    assert!(!faded_through_the_passage("0 ms in 1 frames"));
+    assert!(!faded_through_the_passage("250 ms in 1 frames"));
+    // Nothing the compositor says.
+    assert!(!faded_through_the_passage("200 ms"));
+    assert!(!faded_through_the_passage("a ms in 2 frames"));
+    assert!(!faded_through_the_passage("200 ms in two frames"));
 }

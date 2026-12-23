@@ -166,7 +166,10 @@ shows **Could not play camera stream**; plug it in again or choose another
 camera. Where the system has no camera portal at all, the window says
 **No Camera Portal**: no program can use a camera there, and the window
 shows the camera as soon as the system starts one. Where the portal is
-there and fails, the window says **The camera portal failed**.
+there and fails, the window says **The camera portal failed**; where the
+Camera runs outside a desktop session, with no session bus to reach a
+portal on, it says **The camera portal could not be reached: there is no
+session bus**.
 
 ## Keys
 

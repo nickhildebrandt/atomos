@@ -317,6 +317,9 @@ msgstr "Nu s-a putut filma"
 msgid "The camera portal failed"
 msgstr ""
 
+msgid "The camera portal could not be reached: there is no session bus"
+msgstr ""
+
 msgid "Print version information and exit"
 msgstr ""
 
