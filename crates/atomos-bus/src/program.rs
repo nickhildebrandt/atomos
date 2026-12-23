@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The broker's program, `atomos-bus`, supervised by its launcher
+//! (`atomos-bus-launch`, roadmap M22.37) over the controller
+//! ([`crate::controller`]).
+//!
+//! **Started with one descriptor, reading nothing else.** The launcher
+//! starts the broker with the broker's end of a socket pair at
+//! [`CONTROLLER`] -- the first number systemd's protocol hands a service
+//! -- and the journal's stream as standard error, and nothing more: no
+//! argument, no variable, no file. The broker confines itself before it
+//! reads a byte of it (`atomos_confinement::layers`, decision 0139:
+//! limits, no new privileges, Landlock with no path, its own seccomp list),
+//! authenticates to the launcher, and is told the bus to serve: its
+//! listening socket, its GUID, the machine's ID and its policy
+//! ([`Command::Start`]).
+//!
+//! **Each connection judged before it is greeted.** A connection accepted
+//! is handed to the launcher with its process's pidfd
+//! ([`Report::Connected`]); its `Hello` waits until the launcher's verdict
+//! comes ([`Command::Identified`], [`Command::Unidentified`]), or is
+//! refused once [`IDENTIFICATION`] has passed without one
+//! ([`Unidentified::Late`]). A connection whose process the kernel cannot
+//! name is refused at once ([`Unidentified::Unnamed`]): alone, never the
+//! bus. At most [`crate::event_loop::AWAITING`] connections wait for their
+//! verdict at once, and one call to compile the policy again is with the
+//! launcher at a time: neither end of the controller ever fills the
+//! other's socket, so neither ever waits to write while the other does.
+//!
+//! **One life.** The broker ends once its launcher's end of the controller
+//! closes -- the launcher ended -- and the thread that started it ends it
+//! by `SIGKILL` besides (`atomos_confinement::layers::limit_resources`);
+//! the launcher ends once the broker has. A message on the controller
+//! that is none of the set ends the broker too: the two are one program.
+//!
+//! **What it says.** Each connection the bus ends, with why, and each
+//! call it refuses for access go to the journal, each naming the
+//! connection's unit as the launcher's verdict named it.
+
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::ops::ControlFlow;
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::time::{Duration, Instant};
+
+use atomos_confinement::layers::{self, Confinement, Limits};
+use atomos_confinement::system_calls::AllowList;
+use atomos_dbus::connection::Error as ConnectionError;
+use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_journal::Priority;
+use atomos_syscall::process::{Resource, getrlimit};
+
+use crate::broker::{Broker, Ending, Instance, PeerId};
+use crate::controller::{Command, Report};
+use crate::event_loop::{EventLoop, Supervisor};
+use crate::identity::Unidentified;
+
+/// The descriptor the broker is handed its end of the controller at:
+/// systemd's `SD_LISTEN_FDS_START`, the first after the standard streams.
+pub const CONTROLLER: i32 = atomos_syscall::io::INHERITED_START;
+
+/// How long the broker waits for its launcher: to authenticate, to be
+/// told the bus, and for a message to the launcher to be taken.
+pub const PATIENCE: Duration = Duration::from_secs(10);
+
+/// How long a connection waits for the launcher's verdict on who it is
+/// before it is refused: well below the 25 s a client waits for its
+/// `Hello`'s reply, so that a client is told no rather than left to time
+/// out.
+pub const IDENTIFICATION: Duration = Duration::from_secs(10);
+
+/// The status the broker ends with once its launcher ended: none to
+/// answer to.
+pub const RELEASED: u8 = 0;
+
+/// The status the broker ends with where its launcher never told it the
+/// bus, or broke the controller's set: `EX_PROTOCOL` of sysexits(3).
+pub const FAULT: u8 = 76;
+
+/// The status the broker ends with where its listening socket failed:
+/// `EX_OSERR` of sysexits(3).
+pub const BROKEN: u8 = 71;
+
+/// The broker's list of system calls, compiled in: the trace of its
+/// reference work (`tests/program.rs`'s
+/// `the_broker_s_list_is_the_trace_of_its_work` makes it again with
+/// `ATOMOS_BLESS=1`).
+pub const SYSTEM_CALLS: &str = include_str!("../data/system-calls");
+
+/// The bound of the broker's address space: virtual memory, far above
+/// what any bus's connections and their outboxes hold (decision 0240's
+/// budgets), so that a broker that grows without bound ends rather than
+/// the machine's memory.
+pub const ADDRESS_SPACE: u64 = 16 << 30;
+
+/// The descriptors a broker may hold where its unit says no bound: two
+/// per connection and what their outboxes carry.
+pub const DESCRIPTORS: u64 = 1 << 16;
+
+/// The broker's list: [`SYSTEM_CALLS`] read. A list that did not read
+/// would be no list at all -- every call ends the broker -- and the tests
+/// read it, so that none ships.
+#[must_use]
+pub fn system_calls() -> AllowList {
+    AllowList::read(SYSTEM_CALLS).unwrap_or_else(|_| AllowList::of([]))
+}
+
+/// The broker's limits: its address space bounded; the files it grows
+/// -- its journal alone, where its unit makes that a file
+/// (`StandardError=file:`), no other being open to it -- as its unit lets
+/// them (`LimitFSIZE=`), so that a journal in a file never ends the bus;
+/// its descriptors those its unit gives it (`LimitNOFILE=`, at most
+/// [`DESCRIPTORS`] where it gives none); and no bound of processor time a
+/// bus could reach in its life.
+#[must_use]
+pub fn limits() -> Limits {
+    let unbounded = i64::MAX.cast_unsigned();
+    let descriptors = getrlimit(Resource::Nofile)
+        .ok()
+        .and_then(|limit| limit.maximum)
+        .map_or(DESCRIPTORS, |maximum| maximum.min(DESCRIPTORS));
+    let file_size = getrlimit(Resource::FileSize)
+        .ok()
+        .and_then(|limit| limit.maximum)
+        .map_or(unbounded, |maximum| maximum.min(unbounded));
+    Limits {
+        address_space: ADDRESS_SPACE,
+        file_size,
+        descriptors,
+        processor_seconds: unbounded,
+    }
+}
+
+/// The broker confined for good, before it reads a byte of its controller
+/// (decision 0139): its limits, no new privileges and no dump, Landlock
+/// with no path, and its own list of system calls. Returns only confined.
+pub fn confine() {
+    layers::confine(&Confinement {
+        limits: limits(),
+        system_calls: &system_calls(),
+    });
+}
+
+/// The broker's work on `controller`, the end of its launcher's socket
+/// pair, its journal written to `journal`: the status it ends with.
+pub fn serve(controller: OwnedFd, journal: &mut dyn Write) -> u8 {
+    let (connection, mut event_loop) = match started(controller) {
+        Ok(started) => started,
+        Err(why) => {
+            say(
+                journal,
+                Priority::Error,
+                &format!("the bus could not be started: {}", atomos_error::said(&why)),
+            );
+            return FAULT;
+        }
+    };
+    let mut supervisor = Controlled::new(connection, journal);
+    match event_loop.run(&mut supervisor) {
+        Ok(()) => supervisor.status,
+        Err(error) => {
+            say(
+                supervisor.journal,
+                Priority::Error,
+                &atomos_error::said(&error),
+            );
+            BROKEN
+        }
+    }
+}
+
+/// What failed between the broker and its launcher: before the bus was
+/// told, or a report to it.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The controller failed before the bus was told.
+    #[error("the controller failed")]
+    Controller(#[source] ConnectionError),
+    /// The launcher said nothing within [`PATIENCE`].
+    #[error("the launcher said nothing in time")]
+    Silent,
+    /// The launcher's first message is none of the controller's set.
+    #[error("the launcher's first message is none of the controller's")]
+    Foreign(#[source] crate::controller::Error),
+    /// The launcher's first message is a command of the set, not `Start`.
+    #[error("the launcher's first message is not Start")]
+    Unstarted,
+    /// A report could not be written.
+    #[error("a report could not be written")]
+    Report(#[source] crate::controller::Error),
+    /// The bus's loop could not be made on the socket it was handed.
+    #[error("the bus's loop could not be made")]
+    Loop(#[source] crate::event_loop::Error),
+}
+
+/// The launcher at the other end of `controller` authenticated, and the
+/// bus it says to serve made: the connection to the launcher, and the
+/// bus's loop.
+fn started(controller: OwnedFd) -> Result<(PeerConnection, EventLoop), Error> {
+    let mut connection = PeerConnection::client(controller, PATIENCE).map_err(Error::Controller)?;
+    let first = connection
+        .receive(PATIENCE)
+        .map_err(Error::Controller)?
+        .ok_or(Error::Silent)?;
+    let Command::Start {
+        listener,
+        guid,
+        machine_id,
+        policy,
+    } = Command::read(first).map_err(Error::Foreign)?
+    else {
+        return Err(Error::Unstarted);
+    };
+    let options = policy.options(Instance {
+        guid,
+        machine_id,
+        own_uid: atomos_syscall::process::getuid().as_raw(),
+        own_pid: std::process::id(),
+    });
+    let event_loop = EventLoop::new(listener, Broker::new(options)).map_err(Error::Loop)?;
+    Ok((connection, event_loop))
+}
+
+/// What the broker knows of a connection beyond the broker's own: whom
+/// the journal names, and how long its verdict is waited for.
+#[derive(Debug)]
+struct Known {
+    /// Its user, as its socket said.
+    uid: u32,
+    /// Its unit as the journal names it, once the launcher's verdict named
+    /// one ([`crate::identity::Identity::unit_name`]); `-` until then.
+    unit: String,
+    /// Until when its verdict is waited for; `None` once it came.
+    deadline: Option<Instant>,
+}
+
+/// The broker's supervisor: its launcher, at the other end of the
+/// controller.
+struct Controlled<'a> {
+    connection: PeerConnection,
+    journal: &'a mut dyn Write,
+    known: BTreeMap<PeerId, Known>,
+    /// The status the broker ends with, once the loop is told to stop.
+    status: u8,
+    /// Whether the controller failed: the loop stops at the end of the
+    /// round.
+    failed: bool,
+    /// Whether the launcher was asked to compile the policy again and has
+    /// not handed it yet: it is asked once until it has.
+    reloading: bool,
+}
+
+impl<'a> Controlled<'a> {
+    /// The supervisor at the other end of `connection`, saying what the
+    /// bus does to `journal`.
+    fn new(connection: PeerConnection, journal: &'a mut dyn Write) -> Self {
+        Self {
+            connection,
+            journal,
+            known: BTreeMap::new(),
+            status: RELEASED,
+            failed: false,
+            reloading: false,
+        }
+    }
+
+    /// `report` sent to the launcher; a controller that does not take it
+    /// stops the bus.
+    fn report(&mut self, report: Report) {
+        if let Err(why) = self.sent(report) {
+            say(
+                self.journal,
+                Priority::Error,
+                &format!(
+                    "the launcher could not be told: {}",
+                    atomos_error::said(&why)
+                ),
+            );
+            self.fault();
+        }
+    }
+
+    /// `report` written and sent to the launcher.
+    fn sent(&mut self, report: Report) -> Result<(), Error> {
+        let message = report.message().map_err(Error::Report)?;
+        self.connection
+            .send(&message, PATIENCE)
+            .map_err(Error::Controller)?;
+        Ok(())
+    }
+
+    /// The controller failed: the bus stops.
+    fn fault(&mut self) {
+        self.failed = true;
+        self.status = FAULT;
+    }
+
+    /// `command` from the launcher handed to `broker`: whether the bus
+    /// goes on.
+    fn command(&mut self, broker: &mut Broker, command: Command) -> ControlFlow<()> {
+        match command {
+            Command::Configure(policy) => {
+                self.reloading = false;
+                let options = policy.applied(broker.options().clone());
+                broker.configure(options);
+            }
+            Command::Identified { peer, identity } => {
+                if let Some(known) = self.known.get_mut(&peer) {
+                    known.deadline = None;
+                    identity.unit_name().clone_into(&mut known.unit);
+                }
+                broker.identify(peer, Ok(identity));
+            }
+            Command::Unidentified { peer, why } => {
+                if let Some(known) = self.known.get_mut(&peer) {
+                    known.deadline = None;
+                }
+                broker.identify(peer, Err(Unidentified::Refused(why)));
+            }
+            Command::Start { .. } => {
+                say(
+                    self.journal,
+                    Priority::Error,
+                    "the launcher said Start a second time",
+                );
+                self.fault();
+                return ControlFlow::Break(());
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// How the journal names `peer`: its unique name, its unit and its
+    /// user.
+    fn named(&self, peer: PeerId) -> String {
+        let known = self.known.get(&peer);
+        let unit = known.map_or("-", |known| known.unit.as_str());
+        let user = known.map_or_else(|| "-".to_owned(), |known| known.uid.to_string());
+        format!("{} (unit {unit}, user {user})", peer.unique_name())
+    }
+}
+
+impl Supervisor for Controlled<'_> {
+    fn descriptor(&self) -> BorrowedFd<'_> {
+        self.connection.as_fd()
+    }
+
+    fn pending(&self) -> bool {
+        self.connection.pending()
+    }
+
+    fn readable(&mut self, broker: &mut Broker) -> ControlFlow<()> {
+        loop {
+            match self.connection.receive(Duration::ZERO) {
+                Ok(Some(message)) => match Command::read(message) {
+                    Ok(command) => self.command(broker, command)?,
+                    Err(error) => {
+                        let why = atomos_error::said(&error);
+                        say(
+                            self.journal,
+                            Priority::Error,
+                            &format!("the launcher sent {why}"),
+                        );
+                        self.fault();
+                        return ControlFlow::Break(());
+                    }
+                },
+                Ok(None) => return ControlFlow::Continue(()),
+                Err(ConnectionError::Closed) => {
+                    say(
+                        self.journal,
+                        Priority::Info,
+                        "the launcher ended, and the bus with it",
+                    );
+                    return ControlFlow::Break(());
+                }
+                Err(error) => {
+                    let why = atomos_error::said(&error);
+                    say(
+                        self.journal,
+                        Priority::Error,
+                        &format!("the controller failed: {why}"),
+                    );
+                    self.fault();
+                    return ControlFlow::Break(());
+                }
+            }
+        }
+    }
+
+    fn connected(&mut self, broker: &mut Broker, peer: PeerId) {
+        // Every connection the loop hands over is the broker's; one it did
+        // not know would be judged as one whose process has no name.
+        let (uid, pidfd) = broker
+            .credentials_of(peer)
+            .map_or((0, None), |credentials| {
+                let pidfd = credentials.pidfd.as_ref();
+                (
+                    credentials.uid,
+                    pidfd.and_then(|pidfd| pidfd.try_clone().ok()),
+                )
+            });
+        self.known.insert(
+            peer,
+            Known {
+                uid,
+                unit: "-".to_owned(),
+                deadline: Instant::now().checked_add(IDENTIFICATION),
+            },
+        );
+        match pidfd {
+            Some(pidfd) => self.report(Report::Connected { peer, uid, pidfd }),
+            None => broker.identify(peer, Err(Unidentified::Unnamed)),
+        }
+    }
+
+    fn refused(&mut self, peer: PeerId, why: &str) {
+        let named = self.named(peer);
+        say(
+            self.journal,
+            Priority::Notice,
+            &format!("the bus refused {named}: {why}"),
+        );
+    }
+
+    fn ended(&mut self, peer: PeerId, why: &Ending) {
+        let named = self.named(peer);
+        self.known.remove(&peer);
+        say(
+            self.journal,
+            Priority::Notice,
+            &format!(
+                "the bus ended the connection {named}: {}",
+                atomos_error::said(why)
+            ),
+        );
+    }
+
+    fn left(&mut self, peer: PeerId) {
+        self.known.remove(&peer);
+    }
+
+    fn handled(&mut self, broker: &mut Broker, now: Instant) -> ControlFlow<(), Option<Duration>> {
+        if broker.reload_asked() && !self.reloading {
+            self.reloading = true;
+            self.report(Report::ReloadAsked);
+        }
+        let late: Vec<PeerId> = self
+            .known
+            .iter()
+            .filter(|(_, known)| known.deadline.is_some_and(|deadline| deadline <= now))
+            .map(|(peer, _)| *peer)
+            .collect();
+        for peer in late {
+            broker.identify(peer, Err(Unidentified::Late));
+        }
+        if self.failed {
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(
+            self.known
+                .values()
+                .filter_map(|known| known.deadline)
+                .min()
+                .map(|deadline| deadline.saturating_duration_since(now)),
+        )
+    }
+}
+
+/// `text` said to `journal` at `priority`, as every atomos program inside
+/// an image says a line (§5d rule 27): the one way both of the bus's
+/// programs say theirs. Where the journal is gone, there is nobody to
+/// tell.
+pub fn say(journal: &mut dyn Write, priority: Priority, text: &str) {
+    let _ = writeln!(journal, "{priority}{text}");
+}

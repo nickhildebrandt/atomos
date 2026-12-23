@@ -1,0 +1,950 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The controller: what the bus's launcher and its broker say to each
+//! other over the socket pair the launcher starts the broker with (roadmap
+//! M22.37), as `dbus-broker-launch` and `dbus-broker` speak over theirs.
+//!
+//! **D-Bus messages, on `atomos-dbus`'s codec, peer to peer.** The pair is
+//! a D-Bus connection without a bus between its ends
+//! (`atomos_dbus::peer_to_peer`): the launcher's end authenticates the
+//! broker's as any server does, and each says what it has to say as a
+//! signal of [`INTERFACE`] on [`PATH`]. No second format: the codec every
+//! atomos process speaks, read and checked in full, its descriptors -- the
+//! listening socket, a connection's pidfd -- passed with the message that
+//! names them.
+//!
+//! **One closed set, versioned.** [`Command`] is every message the
+//! launcher sends, [`Report`] every one the broker sends; anything else --
+//! another interface, member or signature -- is refused by its reader
+//! ([`Error`]), and the end that reads it ends: the two are one program,
+//! shipped together, and a message neither writes is a fault. The
+//! interface's name carries its version, `1`; a change to the set is a new
+//! interface, never a message read two ways.
+//!
+//! | Message | From | Says |
+//! |---|---|---|
+//! | `Start(h, s, s, POLICY)` | launcher | the listening socket, the GUID's 32 hexadecimal digits, the machine's ID (`""` for none) and the policy; sent once, first |
+//! | `Configure(POLICY)` | launcher | the policy compiled again ([`Broker::configure`](crate::broker::Broker::configure)) |
+//! | `Identified(t, a(ass))` | launcher | a connection's identity: its unit's slices and name, or none |
+//! | `Unidentified(t, s)` | launcher | a connection that has none, and why |
+//! | `Connected(t, u, h)` | broker | a connection accepted: its number, its user and its process's pidfd, to be judged |
+//! | `ReloadAsked()` | broker | a `ReloadConfig` asked for the policy to be compiled again |
+//!
+//! `POLICY` is `(sb a{sau} (tttttt))`: who may monitor the bus
+//! (`refused`, `superuser`, `permitted`), whether a name the policy does
+//! not list is permitted, the names listed with the users that may own
+//! each, and each connection's budget -- its outbox's bytes and
+//! descriptors, its match rules, its pending replies, its names and how
+//! many milliseconds it may stall.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::os::fd::OwnedFd;
+use std::time::Duration;
+
+use atomos_dbus::authentication::Guid;
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
+use atomos_peer::unit::Placement;
+
+use crate::broker::{Instance, Limits, Monitoring, Options, Ownership, PeerId, Unlisted};
+use crate::identity::Identity;
+
+/// The controller's interface, its version in its name.
+pub const INTERFACE: &str = "de.ts13.atomos.Bus.Controller1";
+
+/// The object every controller message is a signal of.
+pub const PATH: &str = "/de/ts13/atomos/Bus/Controller";
+
+/// What the launcher compiles and the broker is held to: who may monitor
+/// the bus, who may own which name, and each connection's budget.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Policy {
+    /// Who may monitor the bus.
+    pub monitoring: Monitoring,
+    /// Who may own which name.
+    pub ownership: Ownership,
+    /// What each connection may hold of the bus.
+    pub limits: Limits,
+}
+
+impl Policy {
+    /// The policy `options` hold.
+    #[must_use]
+    pub fn of(options: &Options) -> Self {
+        Self {
+            monitoring: options.monitoring,
+            ownership: options.ownership.clone(),
+            limits: options.limits,
+        }
+    }
+
+    /// The options of the bus `instance` under this policy.
+    #[must_use]
+    pub fn options(self, instance: Instance) -> Options {
+        Options {
+            guid: instance.guid,
+            machine_id: instance.machine_id,
+            monitoring: self.monitoring,
+            ownership: self.ownership,
+            limits: self.limits,
+            own_uid: instance.own_uid,
+            own_pid: instance.own_pid,
+        }
+    }
+
+    /// `options` held to this policy instead of theirs.
+    #[must_use]
+    pub fn applied(self, options: Options) -> Options {
+        Options {
+            monitoring: self.monitoring,
+            ownership: self.ownership,
+            limits: self.limits,
+            ..options
+        }
+    }
+}
+
+/// What the launcher tells the broker.
+#[derive(Debug)]
+pub enum Command {
+    /// The bus to serve: sent once, first.
+    Start {
+        /// The listening socket.
+        listener: OwnedFd,
+        /// The bus's GUID.
+        guid: Guid,
+        /// The machine's ID, where it is known.
+        machine_id: Option<String>,
+        /// The policy.
+        policy: Policy,
+    },
+    /// The policy, compiled again.
+    Configure(Policy),
+    /// Who a connection is.
+    Identified {
+        /// The connection.
+        peer: PeerId,
+        /// Its identity.
+        identity: Identity,
+    },
+    /// A connection that has no identity, and why: it is refused.
+    Unidentified {
+        /// The connection.
+        peer: PeerId,
+        /// Why, as the launcher's judgment said it.
+        why: String,
+    },
+}
+
+/// What the broker tells the launcher.
+#[derive(Debug)]
+pub enum Report {
+    /// A connection accepted, to be judged.
+    Connected {
+        /// The connection.
+        peer: PeerId,
+        /// Its user, as its socket said.
+        uid: u32,
+        /// Its process's pidfd.
+        pidfd: OwnedFd,
+    },
+    /// A `ReloadConfig` asked for the policy to be compiled again.
+    ReloadAsked,
+}
+
+/// A controller message that is none of the set.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// A message that is not a signal of the controller's interface and
+    /// object.
+    #[error("the message is no signal of {INTERFACE} on {PATH}")]
+    Foreign,
+    /// A member the set does not have, from the end that sent it.
+    #[error("{0} is no member the controller's set has from that end")]
+    Member(String),
+    /// A member's arguments other than its signature says, or a value out
+    /// of its range.
+    #[error("{0}'s arguments are not the controller's")]
+    Arguments(&'static str),
+    /// A message the controller's codec could not make or read.
+    #[error("the message could not be made or read")]
+    Message(#[source] atomos_dbus::message::Error),
+    /// A value the codec could not make.
+    #[error("a value of the message could not be made")]
+    Value(#[source] atomos_dbus::value::Error),
+}
+
+impl Command {
+    /// The message that says it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Message`] where a name in it breaks its grammar.
+    pub fn message(self) -> Result<Message, Error> {
+        let (member, body, fds) = match self {
+            Self::Start {
+                listener,
+                guid,
+                machine_id,
+                policy,
+            } => (
+                "Start",
+                vec![
+                    Value::UnixFd(0),
+                    guid.to_string().into(),
+                    machine_id.unwrap_or_default().into(),
+                    policy_value(&policy)?,
+                ],
+                vec![listener],
+            ),
+            Self::Configure(policy) => ("Configure", vec![policy_value(&policy)?], Vec::new()),
+            Self::Identified { peer, identity } => (
+                "Identified",
+                vec![peer.get().into(), placement_value(identity.unit.as_ref())?],
+                Vec::new(),
+            ),
+            Self::Unidentified { peer, why } => (
+                "Unidentified",
+                vec![peer.get().into(), why.into()],
+                Vec::new(),
+            ),
+        };
+        signal(member, body, fds)
+    }
+
+    /// The command `message` says.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for a message that is none of the launcher's.
+    pub fn read(mut message: Message) -> Result<Self, Error> {
+        let member = member(&message)?;
+        let mut fds = message.take_fds();
+        let body = message.body().map_err(Error::Message)?;
+        match (member.as_str(), body) {
+            (
+                "Start",
+                [
+                    Value::UnixFd(0),
+                    Value::String(guid),
+                    Value::String(machine),
+                    policy,
+                ],
+            ) if fds.len() == 1 => {
+                let guid = Guid::read(guid).map_err(|_| Error::Arguments("Start"))?;
+                let policy = read_policy(policy).ok_or(Error::Arguments("Start"))?;
+                Ok(Self::Start {
+                    listener: fds.remove(0),
+                    guid,
+                    machine_id: (!machine.is_empty()).then(|| machine.clone()),
+                    policy,
+                })
+            }
+            ("Configure", [policy]) if fds.is_empty() => read_policy(policy)
+                .map(Self::Configure)
+                .ok_or(Error::Arguments("Configure")),
+            ("Identified", [Value::Uint64(peer), unit]) if fds.is_empty() => {
+                let identity = read_identity(unit).ok_or(Error::Arguments("Identified"))?;
+                Ok(Self::Identified {
+                    peer: PeerId::new(*peer),
+                    identity,
+                })
+            }
+            ("Unidentified", [Value::Uint64(peer), Value::String(why)]) if fds.is_empty() => {
+                Ok(Self::Unidentified {
+                    peer: PeerId::new(*peer),
+                    why: why.clone(),
+                })
+            }
+            ("Start", _) => Err(Error::Arguments("Start")),
+            ("Configure", _) => Err(Error::Arguments("Configure")),
+            ("Identified", _) => Err(Error::Arguments("Identified")),
+            ("Unidentified", _) => Err(Error::Arguments("Unidentified")),
+            _ => Err(Error::Member(member)),
+        }
+    }
+}
+
+impl Report {
+    /// The message that says it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Message`] where it cannot be made.
+    pub fn message(self) -> Result<Message, Error> {
+        match self {
+            Self::Connected { peer, uid, pidfd } => signal(
+                "Connected",
+                vec![peer.get().into(), uid.into(), Value::UnixFd(0)],
+                vec![pidfd],
+            ),
+            Self::ReloadAsked => signal("ReloadAsked", Vec::new(), Vec::new()),
+        }
+    }
+
+    /// The report `message` says.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for a message that is none of the broker's.
+    pub fn read(mut message: Message) -> Result<Self, Error> {
+        let member = member(&message)?;
+        let mut fds = message.take_fds();
+        let body = message.body().map_err(Error::Message)?;
+        match (member.as_str(), body) {
+            ("Connected", [Value::Uint64(peer), Value::Uint32(uid), Value::UnixFd(0)])
+                if fds.len() == 1 =>
+            {
+                Ok(Self::Connected {
+                    peer: PeerId::new(*peer),
+                    uid: *uid,
+                    pidfd: fds.remove(0),
+                })
+            }
+            ("ReloadAsked", []) if fds.is_empty() => Ok(Self::ReloadAsked),
+            ("Connected", _) => Err(Error::Arguments("Connected")),
+            ("ReloadAsked", _) => Err(Error::Arguments("ReloadAsked")),
+            _ => Err(Error::Member(member)),
+        }
+    }
+}
+
+/// The member of `message`, a signal of the controller's: a signal has a
+/// member by the codec's reading of it.
+fn member(message: &Message) -> Result<String, Error> {
+    let ours = message.kind() == Kind::Signal
+        && message.interface().is_some_and(|name| **name == *INTERFACE)
+        && message.path().is_some_and(|path| **path == *PATH);
+    message
+        .member()
+        .filter(|_| ours)
+        .map(ToString::to_string)
+        .ok_or(Error::Foreign)
+}
+
+/// The signal `member` of the controller's, with `body` and `fds`.
+fn signal(member: &str, body: Vec<Value>, fds: Vec<OwnedFd>) -> Result<Message, Error> {
+    Message::signal(PATH, INTERFACE, member)
+        .and_then(|signal| signal.with_body(body))
+        .map(|signal| signal.with_fds(fds))
+        .map_err(Error::Message)
+}
+
+/// The words monitoring is said by, in order.
+const MONITORING: [(Monitoring, &str); 3] = [
+    (Monitoring::Refused, "refused"),
+    (Monitoring::Superuser, "superuser"),
+    (Monitoring::Permitted, "permitted"),
+];
+
+/// `policy` as a value of `POLICY`.
+fn policy_value(policy: &Policy) -> Result<Value, Error> {
+    let monitoring = MONITORING
+        .iter()
+        .find(|(monitoring, _)| *monitoring == policy.monitoring)
+        .map_or("refused", |(_, word)| word);
+    let grants = policy
+        .ownership
+        .grants
+        .iter()
+        .map(|(name, users)| {
+            let users: Vec<Value> = users.iter().copied().map(Value::from).collect();
+            Array::new(Type::Uint32, users).map(|users| (Value::from(name.as_str()), users.into()))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(Error::Value)?;
+    let limits = &policy.limits;
+    let budget = Value::Struct(
+        [
+            limits.outbox_bytes,
+            limits.outbox_fds,
+            limits.match_rules,
+            limits.pending_replies,
+            limits.names,
+        ]
+        .into_iter()
+        .map(|count| Value::Uint64(u64::try_from(count).unwrap_or(u64::MAX)))
+        .chain([Value::Uint64(
+            u64::try_from(limits.stall.as_millis()).unwrap_or(u64::MAX),
+        )])
+        .collect(),
+    );
+    let grants = Array::dictionary(Type::String, Type::Array(Box::new(Type::Uint32)), grants)
+        .map_err(Error::Value)?;
+    Ok(Value::Struct(vec![
+        monitoring.into(),
+        (policy.ownership.unlisted == Unlisted::Permitted).into(),
+        grants.into(),
+        budget,
+    ]))
+}
+
+/// A value of `POLICY` read: `None` for any other.
+fn read_policy(value: &Value) -> Option<Policy> {
+    let [monitoring, unlisted, grants, budget] = value.fields()? else {
+        return None;
+    };
+    let monitoring = MONITORING
+        .iter()
+        .find(|(_, word)| Some(*word) == monitoring.string())
+        .map(|(monitoring, _)| *monitoring)?;
+    let permitted = boolean(unlisted)?;
+    let mut listed = BTreeMap::new();
+    for entry in array(grants)?.items() {
+        let Value::DictEntry(entry) = entry else {
+            return None;
+        };
+        let (name, users) = &**entry;
+        let users: Option<BTreeSet<u32>> = array(users)?.items().iter().map(uint32).collect();
+        listed.insert(name.string()?.to_owned(), users?);
+    }
+    let counts: Option<Vec<u64>> = budget.fields()?.iter().map(uint64).collect();
+    let [
+        outbox_bytes,
+        outbox_fds,
+        match_rules,
+        pending_replies,
+        names,
+        stall,
+    ] = counts?[..]
+    else {
+        return None;
+    };
+    let size = |count: u64| usize::try_from(count).ok();
+    Some(Policy {
+        monitoring,
+        ownership: Ownership {
+            unlisted: if permitted {
+                Unlisted::Permitted
+            } else {
+                Unlisted::Refused
+            },
+            grants: listed,
+        },
+        limits: Limits {
+            outbox_bytes: size(outbox_bytes)?,
+            outbox_fds: size(outbox_fds)?,
+            match_rules: size(match_rules)?,
+            pending_replies: size(pending_replies)?,
+            names: size(names)?,
+            stall: Duration::from_millis(stall),
+        },
+    })
+}
+
+/// `value`'s truth, where it is a boolean.
+const fn boolean(value: &Value) -> Option<bool> {
+    match value {
+        Value::Boolean(truth) => Some(*truth),
+        _ => None,
+    }
+}
+
+/// `value`'s number, where it is a `u`.
+const fn uint32(value: &Value) -> Option<u32> {
+    match value {
+        Value::Uint32(number) => Some(*number),
+        _ => None,
+    }
+}
+
+/// `value`'s number, where it is a `t`.
+const fn uint64(value: &Value) -> Option<u64> {
+    match value {
+        Value::Uint64(number) => Some(*number),
+        _ => None,
+    }
+}
+
+/// `value`'s array, where it is one.
+const fn array(value: &Value) -> Option<&Array> {
+    match value {
+        Value::Array(array) => Some(array),
+        _ => None,
+    }
+}
+
+/// A unit's placement, or none, as `a(ass)`: an array of one or none.
+fn placement_value(unit: Option<&Placement>) -> Result<Value, Error> {
+    let element = Type::Struct(vec![Type::Array(Box::new(Type::String)), Type::String]);
+    let items = unit
+        .into_iter()
+        .map(|placement| {
+            let slices: Vec<Value> = placement
+                .slices
+                .iter()
+                .map(|slice| Value::from(slice.as_str()))
+                .collect();
+            Array::new(Type::String, slices)
+                .map(|slices| Value::Struct(vec![slices.into(), placement.unit.as_str().into()]))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(Error::Value)?;
+    Array::new(element, items)
+        .map(Value::from)
+        .map_err(Error::Value)
+}
+
+/// An identity read from its unit, a value of `a(ass)` with no unit or
+/// one: `None` for no such value or more than one unit.
+fn read_identity(value: &Value) -> Option<Identity> {
+    match array(value)?.items() {
+        [] => Some(Identity { unit: None }),
+        [unit] => {
+            let [slices, Value::String(name)] = unit.fields()? else {
+                return None;
+            };
+            let slices = array(slices)?.items().iter();
+            let slices: Option<Vec<String>> = slices
+                .map(|slice| slice.string().map(ToOwned::to_owned))
+                .collect();
+            Some(Identity {
+                unit: Some(Placement {
+                    slices: slices?,
+                    unit: name.clone(),
+                }),
+            })
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::num::NonZeroU32;
+    use std::os::fd::OwnedFd;
+    use std::time::Duration;
+
+    use atomos_dbus::authentication::Guid;
+    use atomos_dbus::message::Message;
+    use atomos_dbus::signature::Type;
+    use atomos_dbus::value::{Array, Value};
+    use atomos_peer::unit::Placement;
+    use proptest::prelude::*;
+
+    use super::{Command, Error, INTERFACE, PATH, Policy, Report};
+    use crate::broker::{
+        Instance, Limits, Monitoring, Options, Ownership, PeerId, Scope, Unlisted,
+    };
+    use crate::identity::Identity;
+
+    /// A descriptor to pass: one end of a pair.
+    fn descriptor() -> OwnedFd {
+        OwnedFd::from(std::os::unix::net::UnixStream::pair().expect("a pair").0)
+    }
+
+    /// `message` as the other end reads it: written, read back whole, and
+    /// its descriptors attached.
+    fn carried(mut message: Message) -> Message {
+        let bytes = message.encode(NonZeroU32::MIN).expect("written");
+        let fds = message.take_fds();
+        let mut read = Message::read(&bytes).expect("read");
+        read.attach(fds).expect("attached");
+        read
+    }
+
+    /// A policy with something in every part of it.
+    fn policy() -> Policy {
+        Policy {
+            monitoring: Monitoring::Superuser,
+            ownership: Ownership {
+                unlisted: Unlisted::Refused,
+                grants: BTreeMap::from([
+                    (
+                        "org.freedesktop.NetworkManager".to_owned(),
+                        BTreeSet::from([0]),
+                    ),
+                    ("org.atomos.Two".to_owned(), BTreeSet::from([0, 1000])),
+                ]),
+            },
+            limits: Limits {
+                outbox_fds: 3,
+                ..Limits::session()
+            },
+        }
+    }
+
+    #[test]
+    fn every_command_is_read_as_it_was_written() {
+        // Requirement: one closed set on the codec (roadmap M22.37).
+        // Technique: round trip. Oracle: the command written.
+        let Command::Start {
+            guid,
+            machine_id,
+            policy: started,
+            ..
+        } = Command::read(carried(
+            Command::Start {
+                listener: descriptor(),
+                guid: Guid::new([9; 16]),
+                machine_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
+                policy: policy(),
+            }
+            .message()
+            .expect("Start"),
+        ))
+        .expect("read")
+        else {
+            panic!("not Start")
+        };
+        assert_eq!(guid, Guid::new([9; 16]));
+        assert_eq!(
+            machine_id.as_deref(),
+            Some("0123456789abcdef0123456789abcdef")
+        );
+        assert_eq!(started, policy());
+        let Command::Start { machine_id, .. } = Command::read(carried(
+            Command::Start {
+                listener: descriptor(),
+                guid: Guid::new([9; 16]),
+                machine_id: None,
+                policy: policy(),
+            }
+            .message()
+            .expect("Start"),
+        ))
+        .expect("read") else {
+            panic!("not Start")
+        };
+        assert_eq!(machine_id, None, "no machine's ID is none");
+        assert!(matches!(
+            Command::read(carried(Command::Configure(policy()).message().expect("Configure"))),
+            Ok(Command::Configure(configured)) if configured == policy()
+        ));
+        for identity in [
+            Identity::default(),
+            Identity {
+                unit: Some(Placement {
+                    slices: vec!["user.slice".to_owned(), "user-1000.slice".to_owned()],
+                    unit: "session-2.scope".to_owned(),
+                }),
+            },
+        ] {
+            let read = Command::read(carried(
+                Command::Identified {
+                    peer: PeerId::new(7),
+                    identity: identity.clone(),
+                }
+                .message()
+                .expect("Identified"),
+            ));
+            assert!(
+                matches!(&read, Ok(Command::Identified { peer, identity: read }) if *peer == PeerId::new(7) && *read == identity),
+                "{read:?}"
+            );
+        }
+        assert!(matches!(
+            Command::read(carried(
+                Command::Unidentified {
+                    peer: PeerId::new(8),
+                    why: "gone".to_owned()
+                }
+                .message()
+                .expect("Unidentified")
+            )),
+            Ok(Command::Unidentified { peer, why }) if peer == PeerId::new(8) && why == "gone"
+        ));
+    }
+
+    /// Requirement: the broker's reports are read as written, descriptor
+    /// and all (roadmap M22.37). Technique: partition, each member.
+    /// Oracle: the writer's own message.
+    #[test]
+    fn every_report_is_read_as_it_was_written() {
+        let read = Report::read(carried(
+            Report::Connected {
+                peer: PeerId::new(3),
+                uid: 1000,
+                pidfd: descriptor(),
+            }
+            .message()
+            .expect("Connected"),
+        ));
+        assert!(
+            matches!(read, Ok(Report::Connected { peer, uid: 1000, .. }) if peer == PeerId::new(3))
+        );
+        assert!(matches!(
+            Report::read(carried(Report::ReloadAsked.message().expect("ReloadAsked"))),
+            Ok(Report::ReloadAsked)
+        ));
+    }
+
+    /// A signal of the controller's `member` with `body` and `fds`.
+    fn ours(member: &str, body: Vec<Value>, fds: usize) -> Message {
+        carried(
+            Message::signal(PATH, INTERFACE, member)
+                .and_then(|signal| signal.with_body(body))
+                .map(|signal| signal.with_fds((0..fds).map(|_| descriptor()).collect()))
+                .expect("a signal"),
+        )
+    }
+
+    #[test]
+    fn a_message_of_no_part_of_the_set_is_refused_by_its_reader() {
+        // Requirement: anything but the set is refused (one closed set).
+        // Technique: partition over what a message may be. Oracle: the
+        // set's table in the module's documentation.
+        for foreign in [
+            Message::signal("/elsewhere", INTERFACE, "Start").expect("a signal"),
+            Message::signal(PATH, "de.ts13.atomos.Bus.Controller2", "Start").expect("a signal"),
+            Message::method_call(PATH, "Start")
+                .and_then(|call| call.with_interface(INTERFACE))
+                .expect("a call"),
+        ] {
+            assert_eq!(
+                Command::read(carried(foreign)).map(|_| ()),
+                Err(Error::Foreign)
+            );
+        }
+        assert_eq!(
+            Command::read(ours("Connected", Vec::new(), 0)).map(|_| ()),
+            Err(Error::Member("Connected".to_owned())),
+            "the broker's member from the launcher"
+        );
+        assert_eq!(
+            Report::read(ours("Start", Vec::new(), 0)).map(|_| ()),
+            Err(Error::Member("Start".to_owned())),
+            "the launcher's member from the broker"
+        );
+        for member in ["Start", "Configure", "Identified", "Unidentified"] {
+            assert_eq!(
+                Command::read(ours(member, vec![Value::Uint32(1)], 0)).map(|_| ()),
+                Err(Error::Arguments(match member {
+                    "Start" => "Start",
+                    "Configure" => "Configure",
+                    "Identified" => "Identified",
+                    _ => "Unidentified",
+                })),
+                "{member}"
+            );
+        }
+        for member in ["Connected", "ReloadAsked"] {
+            assert_eq!(
+                Report::read(ours(member, vec![Value::Uint32(1)], 1)).map(|_| ()),
+                Err(Error::Arguments(if member == "Connected" {
+                    "Connected"
+                } else {
+                    "ReloadAsked"
+                })),
+                "{member}"
+            );
+        }
+        // A GUID that is none, and a policy of another shape.
+        let start = |guid: &str, policy: Value| {
+            Command::read(ours(
+                "Start",
+                vec![Value::UnixFd(0), guid.into(), "".into(), policy],
+                1,
+            ))
+            .map(|_| ())
+        };
+        assert_eq!(
+            start("not a guid", Value::Boolean(true)),
+            Err(Error::Arguments("Start"))
+        );
+        assert_eq!(
+            start(&Guid::new([1; 16]).to_string(), Value::Boolean(true)),
+            Err(Error::Arguments("Start"))
+        );
+        assert_eq!(
+            Command::read(ours(
+                "Identified",
+                vec![Value::Uint64(1), Value::Boolean(true)],
+                0
+            ))
+            .map(|_| ()),
+            Err(Error::Arguments("Identified"))
+        );
+    }
+
+    /// Requirement: a command of the set whose arguments are of another
+    /// shape is refused, part by part (one closed set). Technique:
+    /// partition, each part of `POLICY` and of a unit made wrong once.
+    /// Oracle: the signatures in the module's documentation.
+    #[test]
+    fn a_command_whose_arguments_are_of_another_shape_is_refused() {
+        let Ok(Value::Struct(good)) = super::policy_value(&policy()) else {
+            panic!("a policy is a struct")
+        };
+        let with = |index: usize, part: Value| {
+            let mut fields = good.clone();
+            fields[index] = part;
+            Value::Struct(fields)
+        };
+        let array = |element: Type, items: Vec<Value>| {
+            Value::from(Array::new(element, items).expect("an array"))
+        };
+        let users = |element: Type, items: Vec<Value>| {
+            Array::dictionary(
+                Type::String,
+                Type::Array(Box::new(element.clone())),
+                vec![("x".into(), array(element, items))],
+            )
+            .map(Value::from)
+            .expect("a dictionary")
+        };
+        let numbered = Array::dictionary(
+            Type::Uint32,
+            Type::Array(Box::new(Type::Uint32)),
+            vec![(1_u32.into(), array(Type::Uint32, vec![2_u32.into()]))],
+        )
+        .map(Value::from)
+        .expect("a dictionary");
+        let unnested =
+            Array::dictionary(Type::String, Type::Uint32, vec![("x".into(), 1_u32.into())])
+                .map(Value::from)
+                .expect("a dictionary");
+        for wrong in [
+            Value::Struct(good[..3].to_vec()),
+            with(0, "nobody".into()),
+            with(1, 1_u32.into()),
+            with(2, 1_u32.into()),
+            with(2, array(Type::String, vec!["x".into()])),
+            with(2, unnested),
+            with(2, users(Type::String, vec!["y".into()])),
+            with(2, numbered),
+            with(3, 1_u32.into()),
+            with(3, Value::Struct(vec![Value::Uint64(1); 5])),
+            with(3, Value::Struct(vec!["x".into(); 6])),
+        ] {
+            assert_eq!(
+                Command::read(ours("Configure", vec![wrong.clone()], 0)).map(|_| ()),
+                Err(Error::Arguments("Configure")),
+                "{wrong:?}"
+            );
+        }
+        assert_eq!(
+            Command::read(ours("Configure", Vec::new(), 0)).map(|_| ()),
+            Err(Error::Arguments("Configure"))
+        );
+        let unit = |fields: Vec<Value>| Value::Struct(fields);
+        let slices = || array(Type::String, vec!["system.slice".into()]);
+        for units in [
+            array(
+                Type::Struct(vec![Type::String, Type::String]),
+                vec![unit(vec!["a".into(), "b".into()])],
+            ),
+            array(
+                Type::Struct(vec![Type::Array(Box::new(Type::String)), Type::Uint32]),
+                vec![unit(vec![slices(), 1_u32.into()])],
+            ),
+            array(
+                Type::Struct(vec![Type::Array(Box::new(Type::Uint32)), Type::String]),
+                vec![unit(vec![
+                    array(Type::Uint32, vec![1_u32.into()]),
+                    "b".into(),
+                ])],
+            ),
+            array(
+                Type::Struct(vec![Type::Array(Box::new(Type::String)), Type::String]),
+                vec![
+                    unit(vec![slices(), "a.service".into()]),
+                    unit(vec![slices(), "b.service".into()]),
+                ],
+            ),
+        ] {
+            assert_eq!(
+                Command::read(ours("Identified", vec![Value::Uint64(1), units.clone()], 0))
+                    .map(|_| ()),
+                Err(Error::Arguments("Identified")),
+                "{units:?}"
+            );
+        }
+    }
+
+    /// Requirement: every refusal says its cause (§5d rule 22). Technique:
+    /// partition, one of each variant. Oracle: the text.
+    #[test]
+    fn every_refusal_says_why() {
+        for (error, said) in [
+            (
+                Error::Foreign,
+                "the message is no signal of de.ts13.atomos.Bus.Controller1 on \
+                 /de/ts13/atomos/Bus/Controller",
+            ),
+            (
+                Error::Member("X".to_owned()),
+                "X is no member the controller's set has from that end",
+            ),
+            (
+                Error::Arguments("Start"),
+                "Start's arguments are not the controller's",
+            ),
+        ] {
+            assert_eq!(error.to_string(), said);
+        }
+    }
+
+    /// Requirement: a policy carries the options' policy whole, and leaves
+    /// the instance alone. Technique: round trip. Oracle: the options.
+    #[test]
+    fn a_policy_is_the_options_it_was_taken_from_and_held_to() {
+        let options = Options::of(
+            Scope::System,
+            Instance {
+                guid: Guid::new([2; 16]),
+                machine_id: None,
+                own_uid: 102,
+                own_pid: 7,
+            },
+        );
+        let taken = Policy::of(&options);
+        assert_eq!(taken.monitoring, Monitoring::Superuser);
+        assert_eq!(
+            taken.options(Instance {
+                guid: options.guid,
+                machine_id: None,
+                own_uid: 102,
+                own_pid: 7,
+            }),
+            options
+        );
+        let applied = policy().applied(options.clone());
+        assert_eq!(applied.ownership, policy().ownership);
+        assert_eq!((applied.guid, applied.own_uid), (options.guid, 102));
+        assert_eq!(applied.monitoring, Monitoring::Superuser);
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Any policy is read back as it was written. Technique: property,
+        /// round trip. Oracle: the policy written.
+        #[test]
+        fn any_policy_is_read_back_as_written(
+            monitoring in prop_oneof![
+                Just(Monitoring::Refused),
+                Just(Monitoring::Superuser),
+                Just(Monitoring::Permitted),
+            ],
+            permitted in any::<bool>(),
+            grants in proptest::collection::btree_map(
+                "[a-z]{1,8}\\.[a-z]{1,8}",
+                proptest::collection::btree_set(any::<u32>(), 0..4),
+                0..6,
+            ),
+            counts in proptest::array::uniform5(any::<u32>()),
+            stall in any::<u32>(),
+        ) {
+            let policy = Policy {
+                monitoring,
+                ownership: Ownership {
+                    unlisted: if permitted { Unlisted::Permitted } else { Unlisted::Refused },
+                    grants,
+                },
+                limits: Limits {
+                    outbox_bytes: counts[0] as usize,
+                    outbox_fds: counts[1] as usize,
+                    match_rules: counts[2] as usize,
+                    pending_replies: counts[3] as usize,
+                    names: counts[4] as usize,
+                    stall: Duration::from_millis(u64::from(stall)),
+                },
+            };
+            let read = Command::read(carried(Command::Configure(policy.clone()).message().expect("written")));
+            prop_assert!(matches!(read, Ok(Command::Configure(read)) if read == policy));
+        }
+    }
+}
