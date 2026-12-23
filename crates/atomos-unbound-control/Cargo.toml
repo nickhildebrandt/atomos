@@ -1,0 +1,31 @@
+[package]
+name = "atomos-unbound-control"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names"
+
+[dependencies]
+# The names a command carries, held to RFC 1035's bounds by the one name
+# type (decision 0271).
+atomos-dns = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The pinned Unbound and unbound-control laid over the machine's for the
+# differential oracle (decision 0077).
+atomos-testkit = { workspace = true }
+# Any name written and any answer read held to their invariants (§7); the
+# afl target is fuzz/targets/read_unbound_control_reply.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
