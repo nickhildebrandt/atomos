@@ -127,10 +127,11 @@ pub enum Command {
         #[arg(long = "disk", value_name = "SERIAL=PATH")]
         disks: Vec<String>,
 
-        /// A program of atomos's own the image is built with, and where it is,
+        /// A program of atomos's own the build takes, and where it is,
         /// `<name>=<path>` (`atomos-keyring=target/release/atomos-keyring`): one of
         /// the programs a release puts beside this program, where each one not
-        /// given is looked for. Given again for each, once each.
+        /// given is looked for. Given again for each, once each; the daemon a test
+        /// lays over an image, `atomos-testd`, only where a test is built.
         #[arg(long = "program", value_name = "NAME=PATH", value_parser = a_shipped_program)]
         programs: Vec<ProgramAt>,
 
@@ -251,11 +252,11 @@ pub enum Command {
         #[arg(long, short)]
         output: Option<PathBuf>,
 
-        /// A program of atomos's own the image is built with, and where it is,
+        /// A program of atomos's own the build takes, and where it is,
         /// `<name>=<path>` (`atomos-keyring=target/release/atomos-keyring`): one of
         /// the programs a release puts beside this program, where each one not
         /// given is looked for. Given again for each, once each; the daemon a test
-        /// lays over the image, `atomos-testd`, with `--test` alone.
+        /// lays over an image, `atomos-testd`, only where a test is built.
         #[arg(long = "program", value_name = "NAME=PATH", value_parser = a_program)]
         programs: Vec<ProgramAt>,
 
@@ -1019,10 +1020,11 @@ pub struct PublishArguments {
     #[arg(long, required_unless_present = "image")]
     pub settings: Option<PathBuf>,
 
-    /// A program of atomos's own the image is built with, and where it is,
+    /// A program of atomos's own the build takes, and where it is,
     /// `<name>=<path>` (`atomos-keyring=target/release/atomos-keyring`): one of
     /// the programs a release puts beside this program, where each one not
-    /// given is looked for. Given again for each, once each.
+    /// given is looked for. Given again for each, once each; the daemon a test
+    /// lays over an image, `atomos-testd`, only where a test is built.
     #[arg(long = "program", value_name = "NAME=PATH", value_parser = a_shipped_program)]
     pub programs: Vec<ProgramAt>,
 
@@ -1194,11 +1196,11 @@ pub struct TestArguments {
     #[arg(long, value_parser = a_cache_size)]
     pub cache_size: Option<u64>,
 
-    /// A program of atomos's own the image and the prober are built with,
-    /// and where it is, `<name>=<path>`
-    /// (`atomos-testd=target/release/atomos-testd`): one of the programs a
-    /// release puts beside this program, where each one not given is looked
-    /// for. Given again for each, once each.
+    /// A program of atomos's own the build takes, and where it is,
+    /// `<name>=<path>` (`atomos-keyring=target/release/atomos-keyring`): one of
+    /// the programs a release puts beside this program, where each one not
+    /// given is looked for. Given again for each, once each; the daemon a test
+    /// lays over an image, `atomos-testd`, only where a test is built.
     #[arg(long = "program", value_name = "NAME=PATH", value_parser = a_program)]
     pub programs: Vec<ProgramAt>,
 
@@ -1544,10 +1546,11 @@ pub enum Pins {
         /// project's.
         config: Option<PathBuf>,
 
-        /// A program of atomos's own the images are built with, and where it
-        /// is, `<name>=<path>` (`atomos-keyring=target/release/atomos-keyring`):
-        /// one of the programs a release puts beside this program, where each
-        /// one not given is looked for. Given again for each, once each.
+        /// A program of atomos's own the build takes, and where it is,
+        /// `<name>=<path>` (`atomos-keyring=target/release/atomos-keyring`): one of
+        /// the programs a release puts beside this program, where each one not
+        /// given is looked for. Given again for each, once each; the daemon a test
+        /// lays over an image, `atomos-testd`, only where a test is built.
         #[arg(long = "program", value_name = "NAME=PATH", value_parser = a_shipped_program)]
         programs: Vec<ProgramAt>,
 
