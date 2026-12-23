@@ -9,7 +9,8 @@ use std::path::Path;
 
 use super::{
     Accelerator, BLOCK, Card, Credential, Disk, Error, Format, Forward, HANDED_PATH_LENGTH,
-    HANDED_UNDER, Handed, Identity, Machine, Network, Place, Reboot, Serial, Slots, Start, Written,
+    HANDED_UNDER, Handed, Identity, Machine, Network, Place, Processor, Reboot, Serial, Slots,
+    Start, Written,
 };
 use crate::directory::name_in;
 
@@ -198,13 +199,14 @@ impl Machine {
     }
 
     /// How its processors are given it: the accelerator, and the processor
+    /// -- the newest the accelerator gives, or a model named --
     /// with a hypervisor's flag off where it is a bench.
     fn processor(&self) -> Vec<String> {
         let bench = match self.identity {
             Identity::Bench { .. } => ",hypervisor=off",
             Identity::Virtual => "",
         };
-        let (accelerator, processor): (&[&str], &str) = match self.accelerator {
+        let (accelerator, newest): (&[&str], &str) = match self.accelerator {
             Accelerator::Kvm => (&["-accel", "kvm"], "host"),
             Accelerator::Emulated => (
                 &[
@@ -215,6 +217,10 @@ impl Machine {
                 ],
                 "max",
             ),
+        };
+        let processor = match self.processor {
+            Processor::Newest => newest,
+            Processor::Model(model) => model,
         };
         let mut told: Vec<String> = accelerator.iter().map(|&word| word.to_owned()).collect();
         told.extend(["-cpu".to_owned(), format!("{processor}{bench}")]);

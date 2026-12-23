@@ -312,7 +312,7 @@ mod tests {
                 boot: GIB / 4,
                 memory: 2 * GIB,
                 cores: 1,
-                capabilities: [Capability::MicroarchitectureLevel3, Capability::Tpm2].into(),
+                capabilities: [Capability::MicroarchitectureLevel, Capability::Tpm2].into(),
                 disks: vec![30 * GB, 20 * GB],
                 ports: 2,
             },
@@ -330,7 +330,7 @@ mod tests {
             memory: 8 * GIB,
             cores: 8,
             capabilities: [
-                Capability::MicroarchitectureLevel3,
+                Capability::MicroarchitectureLevel,
                 Capability::Aes,
                 Capability::Tpm2,
             ]
@@ -361,7 +361,7 @@ mod tests {
         let short = Inventory {
             memory: GIB + 1,
             cores: 1,
-            capabilities: [Capability::MicroarchitectureLevel3].into(),
+            capabilities: [Capability::MicroarchitectureLevel].into(),
             secure_boot: SecureBoot::Absent,
             disks: vec![Disk {
                 name: "sda".to_owned(),
@@ -401,7 +401,7 @@ mod tests {
         let modest = Inventory {
             memory: 3 * GIB,
             cores: 2,
-            capabilities: [Capability::MicroarchitectureLevel3, Capability::Tpm2].into(),
+            capabilities: [Capability::MicroarchitectureLevel, Capability::Tpm2].into(),
             ..machine()
         };
         let judgement = judged(&requirements(), &modest);
@@ -466,7 +466,7 @@ mod tests {
         // platform changed -- and the version that runs needs one: the
         // update, which needs one too, is written, and the TPM said.
         let misread = Inventory {
-            capabilities: [Capability::MicroarchitectureLevel3, Capability::Aes].into(),
+            capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
             ..machine()
         };
         let running = requirements().minimum;

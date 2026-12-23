@@ -6,60 +6,53 @@
 //! ([`crate::inventory`]).
 //!
 //! A capability is asked for by what it is, never by a model or a version
-//! (Q-318), and read as what a program can use: an instruction set whose
-//! state the operating system does not save (AVX without the OS's XSAVE)
-//! is not there, nor is hardware virtualisation the firmware left off.
+//! (Q-318), and read as what a program can use: hardware virtualisation
+//! the firmware left off is not there.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::level::BASELINE;
 
 /// One capability an image may need.
 ///
 /// Ordered as declared: the order a record writes them in, so that one set
-/// is written one way.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+/// is written one way. Written and read by its [`Capability::word`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Capability {
-    /// The x86-64-v3 microarchitecture level of the psABI -- AVX, AVX2, BMI1,
-    /// BMI2, F16C, FMA, LZCNT, MOVBE and XSAVE, over v2's CMPXCHG16B,
-    /// LAHF/SAHF, POPCNT, SSE3, SSSE3, SSE4.1 and SSE4.2: what everything
-    /// atomos compiles assumes (CONTRIBUTING §5, "Shipping").
-    #[serde(rename = "x86-64-v3")]
-    MicroarchitectureLevel3,
+    /// The microarchitecture level of the psABI everything atomos compiles
+    /// assumes, [`BASELINE`] (CONTRIBUTING §5, "Shipping"; decision 0301),
+    /// named as the level is: `x86-64-v3`.
+    MicroarchitectureLevel,
     /// AES-NI with carry-less multiplication (PCLMULQDQ): AES and its GCM
     /// mode in the processor, in constant time -- where a table-driven AES,
     /// the kernel's `aes-generic` or OpenZFS's fallback, leaks its key
     /// through the cache's timing.
-    #[serde(rename = "aes")]
     Aes,
     /// Hardware virtualisation, Intel's VT-x or AMD-V, enabled by the
     /// firmware: what a virtual machine the machine runs needs -- read as
     /// the kernel's `/dev/kvm`, which its module registers only where the
     /// firmware left the extension on.
-    #[serde(rename = "virtualisation")]
     Virtualisation,
     /// An IOMMU the kernel uses: what a device handed to a virtual machine
     /// needs -- read as the IOMMU groups the kernel made.
-    #[serde(rename = "iommu")]
     Iommu,
     /// A TPM 2.0 (Q-343): the vault, device identity and attestation root
     /// in it; a virtual machine's vTPM is one.
-    #[serde(rename = "tpm-2.0")]
     Tpm2,
     /// UEFI firmware, which starts the signed UKI (Q-404).
-    #[serde(rename = "uefi")]
     Uefi,
     /// Secure Boot in the firmware, which enrols the project's keys (Q-323,
     /// Q-343): the firmware has it, enforcing or not -- in setup mode, as an
     /// installation finds it to enrol them, or turned off, which an
     /// installed machine is said to be at the highest priority
     /// ([`crate::sysfs::SecureBoot`]).
-    #[serde(rename = "secure-boot")]
     SecureBoot,
 }
 
 impl Capability {
     /// Every capability, in their order.
     pub const ALL: [Self; 7] = [
-        Self::MicroarchitectureLevel3,
+        Self::MicroarchitectureLevel,
         Self::Aes,
         Self::Virtualisation,
         Self::Iommu,
@@ -72,7 +65,7 @@ impl Capability {
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
-            Self::MicroarchitectureLevel3 => "x86-64-v3",
+            Self::MicroarchitectureLevel => BASELINE.word(),
             Self::Aes => "aes",
             Self::Virtualisation => "virtualisation",
             Self::Iommu => "iommu",
@@ -87,7 +80,7 @@ impl Capability {
 impl std::fmt::Display for Capability {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
-            Self::MicroarchitectureLevel3 => "x86-64-v3",
+            Self::MicroarchitectureLevel => BASELINE.word(),
             Self::Aes => "AES-NI",
             Self::Virtualisation => "VT-x or AMD-V enabled",
             Self::Iommu => "an IOMMU enabled",
@@ -101,9 +94,26 @@ impl std::fmt::Display for Capability {
 /// A word that names no capability.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "{0:?} names no capability: one of x86-64-v3, aes, virtualisation, iommu, tpm-2.0, uefi or secure-boot"
+    "{0:?} names no capability: one of {level}, aes, virtualisation, iommu, tpm-2.0, uefi or secure-boot",
+    level = BASELINE.word()
 )]
 pub struct Unknown(pub String);
+
+/// As a record writes it: its word.
+impl Serialize for Capability {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.word())
+    }
+}
+
+/// From its word, as a record writes it; any other word is refused naming
+/// the words there are.
+impl<'de> Deserialize<'de> for Capability {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(deserializer)?;
+        word.parse().map_err(serde::de::Error::custom)
+    }
+}
 
 impl std::str::FromStr for Capability {
     type Err = Unknown;
@@ -119,6 +129,7 @@ impl std::str::FromStr for Capability {
 #[cfg(test)]
 mod tests {
     use super::{Capability, Unknown};
+    use crate::level::BASELINE;
 
     #[test]
     fn every_capability_reads_back_from_its_word() {
@@ -134,6 +145,21 @@ mod tests {
         assert_eq!(
             "avx512".parse::<Capability>(),
             Err(Unknown("avx512".to_owned()))
+        );
+        // A word of a level below the baseline names none: a record of it
+        // is refused, as any unknown word is.
+        assert_eq!(
+            "x86-64-v2".parse::<Capability>(),
+            Err(Unknown("x86-64-v2".to_owned()))
+        );
+        assert!(serde_json::from_str::<Capability>("\"x86-64-v2\"").is_err());
+        assert!(
+            Unknown("x86-64-v2".to_owned())
+                .to_string()
+                .contains(&format!(
+                    "names no capability: one of {}, aes",
+                    BASELINE.word()
+                ))
         );
         assert!(
             Unknown("avx512".to_owned())

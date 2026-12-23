@@ -43,7 +43,8 @@ use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
-    Identity, Port, QEMU, QEMU_PACKAGE, Reboot, Serial, Sound, Start, TESTD_PORT, Written,
+    Identity, Port, Processor, QEMU, QEMU_PACKAGE, Reboot, Serial, Sound, Start, TESTD_PORT,
+    Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
@@ -455,6 +456,7 @@ impl Machine<'_> {
         );
         machine::Machine {
             accelerator: self.clock.accelerator(),
+            processor: Processor::Newest,
             processors: NonZeroU32::MIN,
             memory: self.memory,
             identity: Identity::Virtual,
@@ -1017,7 +1019,8 @@ mod tests {
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
         Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, Format, Handed,
-        Identity, Network, Place, Port, Reboot, Serial, Sound, Start, Written, mebibytes,
+        Identity, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written,
+        mebibytes,
     };
     use atomos_qemu::tpm::Tpm;
     use atomos_secret::SecretBox;
@@ -1174,6 +1177,8 @@ mod tests {
             described,
             atomos_qemu::machine::Machine {
                 accelerator: Accelerator::Kvm,
+                // The newest processor KVM gives, the host's.
+                processor: Processor::Newest,
                 processors: NonZeroU32::MIN,
                 memory: mebibytes(1536),
                 identity: Identity::Virtual,

@@ -62,14 +62,6 @@ fn main() -> ExitCode {
     if !matches!(cli.command, Command::Sandbox { .. }) {
         output.listen();
     }
-    // The velocity brake's alerts, before anything a command says (decision
-    // 0097) -- but for what only a build, the shell or a reader runs.
-    if !matches!(
-        cli.command,
-        Command::Sandbox { .. } | Command::Completions { .. } | Command::Manual { .. }
-    ) {
-        brake::alerts_first(&output);
-    }
     match run(&cli, &output) {
         Ok(code) => code,
         Err(error) => {
@@ -117,6 +109,18 @@ fn one_machine_where_asked(
 /// but for `atomos lock update`, whose exit says whether anything changed,
 /// and `atomos scan`, whose exit says whether a finding holds an image back.
 fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
+    // The processor first, before anything is read or written: below the
+    // baseline every program of atomos stops without a word, so this one
+    // says why while it still can (decision 0301).
+    atomos_hardware::level::held(&atomos_hardware::cpuid::Features::detected())?;
+    // The velocity brake's alerts, before anything a command says (decision
+    // 0097) -- but for what only a build, the shell or a reader runs.
+    if !matches!(
+        cli.command,
+        Command::Sandbox { .. } | Command::Completions { .. } | Command::Manual { .. }
+    ) {
+        brake::alerts_first(output);
+    }
     named_only_where_a_device_is_written(cli)?;
     let yes = cli.unattended();
     let ran = match &cli.command {

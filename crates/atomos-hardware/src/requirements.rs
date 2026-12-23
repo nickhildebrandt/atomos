@@ -472,7 +472,7 @@ mod tests {
             memory: 1280 << 20,
             cores: 1,
             capabilities: [
-                Capability::MicroarchitectureLevel3,
+                Capability::MicroarchitectureLevel,
                 Capability::Aes,
                 Capability::Tpm2,
                 Capability::Uefi,

@@ -185,7 +185,7 @@ pub(crate) static HARDWARE: std::sync::LazyLock<atomos_hardware::inventory::Inve
             memory: 4 << 30,
             cores: 2,
             capabilities: [
-                Capability::MicroarchitectureLevel3,
+                Capability::MicroarchitectureLevel,
                 Capability::Tpm2,
                 Capability::Uefi,
                 Capability::SecureBoot,
@@ -212,7 +212,7 @@ pub(crate) fn requirements() -> atomos_hardware::requirements::Requirements {
             memory: 1280 << 20,
             cores: 1,
             capabilities: [
-                Capability::MicroarchitectureLevel3,
+                Capability::MicroarchitectureLevel,
                 Capability::Tpm2,
                 Capability::Uefi,
                 Capability::SecureBoot,
