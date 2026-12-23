@@ -370,6 +370,8 @@ pub(crate) fn ioctl_fbioput_con2fbmap(
 pub(crate) enum IntRequest {
     /// `BLKSSZGET`: a block device's logical block size.
     BlockSize,
+    /// `VT_OPENQRY`: the first virtual console no process has open.
+    FreeConsole,
     /// `FIONREAD`: the bytes waiting to be read. The tests' request, on a
     /// pipe any process may make, where only a block device answers the
     /// other: the answer is read the same way for both.
@@ -377,11 +379,15 @@ pub(crate) enum IntRequest {
     Waiting,
 }
 
+/// `VT_OPENQRY` of `linux/vt.h`, which the `libc` crate does not name.
+const VT_OPENQRY: libc::Ioctl = 0x5600;
+
 /// `ioctl(2)` of a request that writes an `int`, the `int` it wrote, which
 /// every such request this crate names says no negative of.
 pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32, Errno> {
     let request = match request {
         IntRequest::BlockSize => libc::BLKSSZGET,
+        IntRequest::FreeConsole => VT_OPENQRY,
         #[cfg(test)]
         IntRequest::Waiting => libc::FIONREAD,
     };
