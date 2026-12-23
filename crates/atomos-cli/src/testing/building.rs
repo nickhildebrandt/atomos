@@ -86,7 +86,8 @@ pub(super) fn prober(
     let named = at.join("prober");
     let cache = own_cache(root, &at)?;
     let keys = own_keys(&config)?;
-    let building = prober_where(&asked.building, &named, &cache, &keys);
+    let carried = asked.building.programs.only(&EVERY_IMAGE_S);
+    let building = prober_where(&asked.building, (&carried, &named), &cache, &keys);
     let made = prober_made(
         (root, &at),
         (&config, &lock, &building),
@@ -202,22 +203,27 @@ fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Resul
     })
 }
 
+/// The programs of atomos's own every image carries, which the prober
+/// takes as the test was given them: the init, and the time service
+/// (decision 0207).
+const EVERY_IMAGE_S: [&atomos_programs::Program; 2] =
+    [&atomos_programs::INIT, &atomos_programs::TIME];
+
 /// What the prober is built with: written to `named`, kept in its own
 /// `cache` and signed with its own `keys` -- of what the test was given,
-/// only the init, the time service, which every image carries as it does
-/// the init, and how much the cache may keep. Never the project's keys, nor
-/// its keyring, settings or other programs: the prober is no machine of the
-/// project ([`own_keys`]).
+/// only the programs every image carries, `carried` ([`EVERY_IMAGE_S`]),
+/// and how much the cache may keep. Never the project's keys, nor its
+/// settings or the other programs: the prober is no machine of the project
+/// ([`own_keys`]).
 fn prober_where<'a>(
     building: &Where<'a>,
-    named: &'a PathBuf,
+    (carried, named): (&'a [crate::command_line::arguments::ProgramAt], &'a PathBuf),
     cache: &'a PathBuf,
     keys: &'a PathBuf,
 ) -> Where<'a> {
     Where {
         output: Some(named),
-        init: building.init,
-        time: building.time,
+        programs: crate::program::Given(carried),
         cache: Some(cache),
         cache_size: building.cache_size,
         keys: Some(keys),
@@ -1427,18 +1433,21 @@ mod tests {
             PathBuf::from("/bin/time"),
             PathBuf::from("/project/elsewhere"),
         );
+        // Every program elsewhere, the init and the time service where each is.
+        let programs: Vec<_> = crate::program::every_program_at(&other)
+            .into_iter()
+            .map(|mut given| {
+                if given.program == &atomos_programs::INIT {
+                    given.path.clone_from(&init);
+                } else if given.program == &atomos_programs::TIME {
+                    given.path.clone_from(&time);
+                }
+                given
+            })
+            .collect();
         let building = Where {
             output: Some(&other),
-            init: Some(&init),
-            time: Some(&time),
-            keyring: Some(&other),
-            dyndns: Some(&other),
-            node: Some(&other),
-            pools: Some(&other),
-            update: Some(&other),
-            threats: Some(&other),
-            ingress: Some(&other),
-            reflect: Some(&other),
+            programs: crate::program::Given(&programs),
             manual: Some(&other),
             desktop: Some(&other),
             cache: Some(&other),
@@ -1447,7 +1456,8 @@ mod tests {
             settings: Some(&other),
             new_policy_key: true,
         };
-        let prober = super::prober_where(&building, &named, &cache, &keys);
+        let carried = building.programs.only(&super::EVERY_IMAGE_S);
+        let prober = super::prober_where(&building, (&carried, &named), &cache, &keys);
         assert_eq!(
             prober.keys,
             Some(&keys),
@@ -1456,26 +1466,21 @@ mod tests {
         assert_eq!(prober.cache, Some(&cache));
         assert_eq!(prober.output, Some(&named));
         assert_eq!(
-            (prober.init, prober.time, prober.cache_size),
+            (
+                prober.program(atomos_programs::INIT.name),
+                prober.program(atomos_programs::TIME.name),
+                prober.cache_size
+            ),
             (Some(&init), Some(&time), Some(7))
         );
+        for program in atomos_programs::beside() {
+            if !super::EVERY_IMAGE_S.contains(&program) {
+                assert_eq!(prober.program(program.name), None, "{}", program.name);
+            }
+        }
         assert_eq!(
-            (
-                prober.keyring,
-                prober.dyndns,
-                prober.node,
-                prober.pools,
-                prober.update,
-                prober.threats,
-                prober.ingress,
-                prober.reflect,
-                prober.manual,
-                prober.desktop,
-                prober.settings
-            ),
-            (
-                None, None, None, None, None, None, None, None, None, None, None
-            )
+            (prober.manual, prober.desktop, prober.settings),
+            (None, None, None)
         );
         assert!(!prober.new_policy_key);
     }

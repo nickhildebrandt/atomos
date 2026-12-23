@@ -15,15 +15,10 @@ use std::process::ExitCode;
 use atomos_journal::Priority;
 use atomos_secret_service::program::{Places, say, serve};
 
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version -- never a person (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&arguments) {
-        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
-        return ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+        return ExitCode::from(status);
     }
     let journal = &mut atomos_journal::Process;
     if !arguments.is_empty() {

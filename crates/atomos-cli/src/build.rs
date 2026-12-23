@@ -23,68 +23,23 @@ use crate::program::{Inputs, Wanted, Where};
 use crate::reading::{self, Place, Read, Reading};
 use crate::{material, peers, placing};
 
-/// `atomos-pools`, for a machine with a pool, which it creates at its first
-/// start with the program that looks at its disks (Q-370): nothing for one
-/// without.
-fn pools_program(
+/// The programs of atomos's own the configuration's modules run
+/// ([`atomos_modulekit::registry::Registry::runs`]), each read where `asked`
+/// names it or beside this program: nothing for a module that runs none.
+fn shipped_programs(
     config: &atomos_config::schema::Config,
-    named: Option<&PathBuf>,
-) -> Result<Option<Vec<u8>>, Error> {
-    config
-        .is_persistent()
-        .then(|| crate::program::shipped_program(named, crate::program::POOLS))
-        .transpose()
-}
-
-/// `atomos-update`, for a machine of a project that admits an administrator,
-/// who signs and pushes its versions (decisions 0067 and 0098): nothing for
-/// one that takes none.
-fn update_program(
-    config: &atomos_config::schema::Config,
-    named: Option<&PathBuf>,
-) -> Result<Option<Vec<u8>>, Error> {
-    config
-        .published
-        .is_some()
-        .then(|| crate::program::shipped_program(named, crate::program::UPDATE))
-        .transpose()
-}
-
-/// `atomos-feeds`, for a machine that fetches feeds: the DNS threat feeds
-/// its resolver refuses names by (decision 0089), or the lists its firewall
-/// drops and narrows by (decision 0092). Nothing for one that fetches none.
-fn threats_program(
-    config: &atomos_config::schema::Config,
-    named: Option<&PathBuf>,
-) -> Result<Option<Vec<u8>>, Error> {
-    atomos_config::threats::fetched(config)
-        .is_some()
-        .then(|| crate::program::shipped_program(named, crate::program::THREATS))
-        .transpose()
-}
-
-/// `atomos-ingress`, for a machine with an interface to attach the XDP program
-/// to, which loads, pins and attaches it (decision 0086): nothing for one
-/// on no network.
-fn ingress_program(
-    config: &atomos_config::schema::Config,
-    named: Option<&PathBuf>,
-) -> Result<Option<Vec<u8>>, Error> {
-    (!atomos_config::ingress::attachments(config).is_empty())
-        .then(|| crate::program::shipped_program(named, crate::program::INGRESS))
-        .transpose()
-}
-
-/// `atomos-reflect`, for a machine that reflects multicast DNS and SSDP
-/// between the networks it provides, one way along its routes (roadmap
-/// M5.68): nothing for one that reflects nothing.
-fn reflect_program(
-    config: &atomos_config::schema::Config,
-    named: Option<&PathBuf>,
-) -> Result<Option<Vec<u8>>, Error> {
-    (!atomos_config::reflection::pairs(config).is_empty())
-        .then(|| crate::program::shipped_program(named, crate::program::REFLECT))
-        .transpose()
+    registry: &atomos_modulekit::registry::Registry,
+    asked: &Where<'_>,
+) -> Result<atomos_engine::deliver::Programs, Error> {
+    registry
+        .runs(config)
+        .into_iter()
+        .map(|run| {
+            let name = run.program.name;
+            crate::program::shipped_program(asked.program(name), name)
+                .map(|bytes| (name.to_owned(), bytes))
+        })
+        .collect()
 }
 
 /// The atomos Manual's HTML, for a machine with a desktop session, where
@@ -114,53 +69,20 @@ fn desktop_tree(
 
 /// What each program handed for the image is built from, by its name: the
 /// list beside each, where the release that built it wrote one
-/// ([`atomos_engine::sbom::crates`]). Of the programs `booted`, `pools`
-/// and `vaulted` say the image takes, each where `asked` names it or
-/// beside this program, and of the atomos Desktop's.
+/// ([`atomos_engine::sbom::crates`]). Of the init, of the `programs` the
+/// configuration's modules run, each where `asked` names it or beside this
+/// program, and of the atomos Desktop's in `booted`.
 fn built_from(
     asked: &Where<'_>,
-    (booted, pools, vaulted): (&Booted, bool, Option<&Carried>),
+    (booted, programs): (&Booted, &atomos_engine::deliver::Programs),
 ) -> Result<atomos_engine::sbom::crates::Lists, Error> {
-    let carried =
-        |program: fn(&Programs) -> bool| vaulted.is_some_and(|vaulted| program(&vaulted.programs));
-    let taken = [
-        (crate::program::INIT, asked.init, true),
-        (crate::program::TIME, asked.time, true),
-        (crate::program::POOLS, asked.pools, pools),
-        (
-            crate::program::UPDATE,
-            asked.update,
-            booted.update.is_some(),
-        ),
-        (
-            crate::program::THREATS,
-            asked.threats,
-            booted.threats.is_some(),
-        ),
-        (
-            crate::program::INGRESS,
-            asked.ingress,
-            booted.ingress.is_some(),
-        ),
-        (
-            crate::program::REFLECT,
-            asked.reflect,
-            booted.reflect.is_some(),
-        ),
-        (crate::program::KEYRING, asked.keyring, vaulted.is_some()),
-        (
-            crate::program::DYNDNS,
-            asked.dyndns,
-            carried(|programs| programs.dyndns.is_some()),
-        ),
-        (
-            crate::program::NODE,
-            asked.node,
-            carried(|programs| programs.node.is_some()),
-        ),
-    ];
+    let init = atomos_programs::INIT.name;
     let mut lists = atomos_engine::sbom::crates::Lists::new();
-    for (program, named, _) in taken.into_iter().filter(|(_, _, taken)| *taken) {
+    for (program, named) in std::iter::once((init, asked.program(init))).chain(
+        programs
+            .keys()
+            .map(|name| (name.as_str(), asked.program(name))),
+    ) {
         if let Some(list) = crate::program::shipped_crates(named, program)? {
             lists.insert(program.to_owned(), list);
         }
@@ -179,15 +101,12 @@ fn built_from(
 struct Ready {
     display: String,
     read: Read,
-    /// The init and the time service, `atomos-update` where the machine
-    /// takes updates, `atomos-feeds` where it fetches feeds,
-    /// `atomos-ingress` where it attaches the XDP program, and
-    /// `atomos-reflect` where it reflects mDNS and SSDP.
+    /// The init, and the atomos Manual and Desktop for a machine with a
+    /// desktop session.
     booted: Booted,
-    /// `atomos-pools`, which creates the machine's pools at its first
-    /// start, for a machine with a pool (Q-370).
-    pools: Option<Vec<u8>>,
-    /// The keyring and the vault it opens, for a vault that opens at boot.
+    /// The programs of atomos's own the configuration's modules run.
+    programs: atomos_engine::deliver::Programs,
+    /// The vault, for a vault that opens at boot.
     vaulted: Option<Carried>,
     /// What each of the programs handed is built from, by the list the
     /// release wrote beside it.
@@ -228,48 +147,22 @@ struct Signing {
     policy: atomos_engine::pcr_policy::PolicyKey,
 }
 
-/// The programs a build puts into the image beside the system: the init
-/// that becomes PID 1, `atomos-time`, the time service every image carries
-/// (decision 0207), `atomos-update`, for a machine that takes the
-/// versions its administrators push (decision 0098), `atomos-feeds`, for one
-/// that fetches feeds (decisions 0089 and 0092), `atomos-ingress`, for one
-/// with an interface to attach the XDP program to (decision 0086), and
-/// `atomos-reflect`, for one that reflects mDNS and SSDP between the
-/// networks it provides (roadmap M5.68).
+/// What a build puts into the image beside the system and the programs its
+/// modules run: the init that becomes PID 1, and the atomos Manual and
+/// Desktop.
 struct Booted {
     init: Vec<u8>,
-    /// `atomos-time`, read for every machine as the init is: no
-    /// configuration goes without it.
-    time: Vec<u8>,
-    update: Option<Vec<u8>>,
-    threats: Option<Vec<u8>>,
-    ingress: Option<Vec<u8>>,
-    reflect: Option<Vec<u8>>,
     /// The atomos Manual, for a machine with a desktop session (M12.16).
     manual: Option<atomos_engine::manual::Manual>,
     /// The atomos Desktop, for a machine with a desktop session (M12.1).
     desktop: Option<atomos_engine::desktop::Desktop>,
 }
 
-/// The vault an image carries, and the programs that come with it: the
-/// keyring that opens it at boot (Q-115), and those the keyring gives a
-/// secret ([`Programs`]).
+/// The vault an image carries, which the keyring opens at boot (Q-115).
 struct Carried {
-    programs: Programs,
     vault: String,
     /// A machine of a project's own vault, which the image carries.
     own: Option<crate::vault::MachineVault>,
-}
-
-/// The programs an image whose vault opens at boot carries: the keyring;
-/// `atomos-dyndns`, whose secret the keyring gives it, where the
-/// configuration keeps its domain (Q-135); and `atomos-node`, whose
-/// certificate the keyring gives it, where the machine ships its journal
-/// (roadmap M7.5).
-struct Programs {
-    keyring: Vec<u8>,
-    dyndns: Option<Vec<u8>>,
-    node: Option<Vec<u8>>,
 }
 
 impl Carried {
@@ -280,52 +173,14 @@ impl Carried {
         way: atomos_config::schema::vault::Unlock,
         own: Option<crate::vault::MachineVault>,
         place: &Place,
-        programs: Programs,
     ) -> Result<Self, Error> {
         Ok(Self {
-            programs,
             vault: match &own {
                 Some(own) => own.written.clone(),
                 None => crate::vault::carried(place.home(), way.word())?,
             },
             own,
         })
-    }
-
-    /// The programs an image whose vault opens at boot carries -- the
-    /// keyring, the program that keeps the domain pointing at the machine
-    /// where it has one, and the one that ships its journal where it ships
-    /// it -- read before anybody is asked for a passphrase: one that is not
-    /// there is said first, asking nothing.
-    fn programs(
-        config: &atomos_config::schema::Config,
-        asked: &Where<'_>,
-    ) -> Result<Option<Programs>, Error> {
-        if config.vault.is_none() {
-            return Ok(None);
-        }
-        Ok(Some(Programs {
-            keyring: crate::program::shipped_program(asked.keyring, crate::program::KEYRING)?,
-            dyndns: config
-                .dyndns
-                .as_ref()
-                .map(|_| crate::program::shipped_program(asked.dyndns, crate::program::DYNDNS))
-                .transpose()?,
-            node: config
-                .ships_its_journal()
-                .then(|| crate::program::shipped_program(asked.node, crate::program::NODE))
-                .transpose()?,
-        }))
-    }
-
-    /// As the engine takes it.
-    fn delivered(&self) -> atomos_engine::deliver::Vaulted<'_> {
-        atomos_engine::deliver::Vaulted {
-            keyring: &self.programs.keyring,
-            dyndns: self.programs.dyndns.as_deref(),
-            node: self.programs.node.as_deref(),
-            vault: &self.vault,
-        }
     }
 }
 
@@ -470,7 +325,7 @@ fn own_vault(
 /// then. The db key every build needs, and reads before it builds.
 fn testable(wanted: Wanted<'_>) -> Result<(), Error> {
     if let Wanted::ATest(named) = wanted {
-        crate::program::shipped_program(named, crate::program::TESTD)?;
+        crate::program::shipped_program(named, atomos_programs::TESTD.name)?;
     }
     Ok(())
 }
@@ -534,9 +389,11 @@ fn ready(
     let (recorded, taking) = taken_before(place, inputs)?;
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
-    // The programs an image whose vault opens at boot carries, read before
-    // anybody is asked for a passphrase.
-    let programs = Carried::programs(&read.config, asked)?;
+    let registry = atomos_modules::registry().context("building the module registry")?;
+    // The programs of atomos's own the configuration's modules run, read
+    // before anybody is asked for a passphrase: one that is not there is
+    // said first, asking nothing.
+    let programs = shipped_programs(&read.config, &registry, asked)?;
     // Where the build keeps what is the machine's own.
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
     // The machine's vault and its passphrase one pair before anything is
@@ -591,34 +448,24 @@ fn ready(
     // proven with, opened before anything takes minutes (decision 0078).
     let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
     let proving = crate::proof::of(config, (place.home(), asking), today)?;
-    let (booted, pools, vaulted, crates, named, servers) =
+    let (booted, vaulted, crates, named, servers) =
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
-                init: crate::program::init_binary(asked.init)?,
-                time: crate::program::shipped_program(asked.time, crate::program::TIME)?,
-                update: update_program(config, asked.update)?,
-                threats: threats_program(config, asked.threats)?,
-                ingress: ingress_program(config, asked.ingress)?,
-                reflect: reflect_program(config, asked.reflect)?,
+                init: crate::program::init_binary(asked.program(atomos_programs::INIT.name))?,
                 manual: manual_tree(config, asked.manual)?,
                 desktop: desktop_tree(config, asked.desktop)?,
             };
-            let pools = pools_program(config, asked.pools)?;
             testable(wanted)?;
-            let vaulted = opens
-                .zip(programs)
-                .map(|(way, programs)| Carried::of(way, own, place, programs))
-                .transpose()?;
-            let crates = built_from(asked, (&booted, pools.is_some(), vaulted.as_ref()))?;
+            let vaulted = opens.map(|way| Carried::of(way, own, place)).transpose()?;
+            let crates = built_from(asked, (&booted, &programs))?;
             let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
             named.can_go(config)?;
             // The server's public half each generated peer's file names, from
             // the keys or from beside the configuration, before minutes of
             // building (Q-158).
             let servers = material::servers_of_peers(&kept_in, place.home(), &handed)?;
-            Ok::<_, anyhow::Error>((booted, pools, vaulted, crates, named, servers))
+            Ok::<_, anyhow::Error>((booted, vaulted, crates, named, servers))
         })?;
-    let registry = atomos_modules::registry().context("building the module registry")?;
 
     // A build that is told to be fresh still keeps what it produces: the point
     // of it is to distrust what is stored, not to stop storing.
@@ -643,7 +490,7 @@ fn ready(
         display,
         read,
         booted,
-        pools,
+        programs,
         vaulted,
         crates,
         derived,
@@ -840,9 +687,9 @@ impl<'a> Steps<'a> {
 /// with what `ends` a stage stuck past its limit.
 fn delivery<'a>(
     (read, display): (&'a Read, &'a str),
-    (booted, pools, vaulted, crates): (
+    (booted, programs, vaulted, crates): (
         &'a Booted,
-        Option<&'a [u8]>,
+        &'a atomos_engine::deliver::Programs,
         Option<&'a Carried>,
         &'a atomos_engine::sbom::crates::Lists,
     ),
@@ -855,17 +702,12 @@ fn delivery<'a>(
 ) -> atomos_engine::build::Delivery<'a> {
     atomos_engine::build::Delivery {
         init: &booted.init,
-        time: &booted.time,
-        pools,
-        update: booted.update.as_deref(),
-        threats: booted.threats.as_deref(),
+        programs,
         prover: crate::proof::handed(proving),
-        ingress: booted.ingress.as_deref(),
-        reflect: booted.reflect.as_deref(),
         manual: booted.manual.as_ref(),
         desktop: booted.desktop.as_ref(),
         crates,
-        vault: vaulted.map(Carried::delivered),
+        vault: vaulted.map(|carried| carried.vault.as_str()),
         variables: &read.variables.how,
         file: display,
         commit: atomos_version::COMMIT,
@@ -892,7 +734,7 @@ pub(crate) fn build(
         display,
         read,
         booted,
-        pools,
+        programs,
         vaulted,
         crates,
         derived,
@@ -936,7 +778,7 @@ pub(crate) fn build(
         prepared.locked(crate::lock::locking(taking.as_ref(), &config.name.value)),
         delivery(
             (&read, &display),
-            (&booted, pools.as_deref(), vaulted.as_ref(), &crates),
+            (&booted, &programs, vaulted.as_ref(), &crates),
             (proving.as_ref(), &keys, version.as_deref()),
             (&leg, &ends),
         ),
@@ -1745,8 +1587,59 @@ mod tests {
         assert!(testable(Wanted::ATest(Some(&daemon))).is_ok());
     }
 
+    /// The programs [`super::shipped_programs`] reads for `config`, each
+    /// handed as `/bin/true` by `--program`: by name, with the place and
+    /// the mode its module lays it with.
+    fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)> {
+        let program = std::path::PathBuf::from("/bin/true");
+        let every = crate::program::every_program_at(&program);
+        let asked = crate::program::Where {
+            programs: crate::program::Given(&every),
+            ..crate::program::Where::default()
+        };
+        let registry = atomos_modules::registry().expect("the modules");
+        let mut read = super::shipped_programs(config, &registry, &asked).expect("read");
+        let bytes = std::fs::read(&program).expect("a program");
+        assert!(
+            read.values().all(|read| *read == bytes),
+            "{:?}",
+            read.keys()
+        );
+        // The time service, which every machine's modules run (decision
+        // 0207), read for each; said apart from those a condition brings.
+        assert!(
+            read.remove(atomos_programs::TIME.name).is_some(),
+            "{:?}",
+            read.keys()
+        );
+        let runs = registry.runs(config);
+        read.into_keys()
+            .map(|name| {
+                let run = runs
+                    .iter()
+                    .find(|run| run.program.name == name)
+                    .expect("a module runs it");
+                (name, run.program.path.to_owned(), run.mode)
+            })
+            .collect()
+    }
+
+    /// A service of atomos's own, where every one lives, and its mode.
+    fn service(program: &atomos_programs::Program, mode: u32) -> (String, String, u32) {
+        (
+            program.name.to_owned(),
+            format!("/usr/lib/atomos/{}", program.name),
+            mode,
+        )
+    }
+
     #[test]
-    fn a_machine_with_a_pool_is_built_with_atomos_pools_and_one_without_is_not() {
+    fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
+        // Requirement: the build reads the programs of atomos's own the
+        // configuration's modules run, each once, where its option names
+        // it (roadmap M15.101). Technique: one machine for each module's
+        // condition, and one with none. Oracle: the module's condition as
+        // its units are written on it.
         let pooled = atomos_config::recommended::alone(
             "gw.atomos.yaml",
             "gw",
@@ -1754,59 +1647,9 @@ mod tests {
              mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
-        let program = std::path::PathBuf::from("/bin/true");
-        assert_eq!(
-            super::pools_program(&pooled, Some(&program)).expect("read"),
-            Some(std::fs::read(&program).expect("a program"))
-        );
-        // Not there: said, naming it.
-        let missing = std::path::PathBuf::from("/nonexistent/atomos-pools");
-        let error = super::pools_program(&pooled, Some(&missing)).expect_err("missing");
-        assert!(
-            atomos_error::said(error.as_ref()).contains("/nonexistent/atomos-pools"),
-            "{}",
-            atomos_error::said(error.as_ref())
-        );
+        assert_eq!(shipped(&pooled), [service(&atomos_programs::POOLS, 0o700)]);
         let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
-        assert_eq!(
-            super::pools_program(&bare, Some(&missing)).expect("none"),
-            None
-        );
-    }
-
-    #[test]
-    fn a_program_not_found_names_the_option_that_says_where_it_is() {
-        // Beside this program, the test binary, where no release is.
-        for (program, option) in [
-            (crate::program::TIME, "--time"),
-            (crate::program::POOLS, "--pools"),
-            (crate::program::THREATS, "--threats"),
-            (crate::program::INGRESS, "--ingress"),
-            (crate::program::REFLECT, "--reflect"),
-            (crate::program::NODE, "--node"),
-        ] {
-            let error =
-                crate::program::shipped_program(None, program).expect_err("not beside a test");
-            let said = atomos_error::said(error.as_ref());
-            assert!(
-                said.contains(&format!("cannot read {program} at "))
-                    && said.contains(&format!("or {option} says where it is")),
-                "{said}"
-            );
-        }
-        // A program no command takes an option for: no option named.
-        let error = crate::program::shipped_program(None, "atomos-elsewhere")
-            .expect_err("not beside a test");
-        let said = atomos_error::said(error.as_ref());
-        assert!(
-            said.contains("--release`") && !said.contains("says where it is"),
-            "{said}"
-        );
-    }
-
-    #[test]
-    fn a_machine_that_takes_updates_is_built_with_atomos_update_and_one_without_is_not() {
-        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        assert_eq!(shipped(&bare), []);
         let mut published =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         published.published = Some(atomos_config::schema::update::Published {
@@ -1816,28 +1659,12 @@ mod tests {
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
         });
-        let program = std::path::PathBuf::from("/bin/true");
         assert_eq!(
-            super::update_program(&published, Some(&program)).expect("read"),
-            Some(std::fs::read(&program).expect("a program"))
+            shipped(&published),
+            [service(&atomos_programs::UPDATE, 0o755)]
         );
-        // Not there: said, naming it.
-        let missing = std::path::PathBuf::from("/nonexistent/atomos-update");
-        let said = super::update_program(&published, Some(&missing)).expect_err("missing");
-        assert!(
-            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-update"),
-            "{}",
-            atomos_error::said(said.as_ref())
-        );
-        assert_eq!(
-            super::update_program(&bare, Some(&missing)).expect("none"),
-            None
-        );
-    }
-
-    #[test]
-    fn a_machine_that_fetches_feeds_is_built_with_atomos_feeds_and_one_that_fetches_none_is_not() {
-        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        // A machine that asks upstream fetches the feeds, and attaches the
+        // XDP program to the network it is on.
         let asking = atomos_config::recommended::machine(
             "name: desk\nnetworks:\n  - name: home\n    range: 192.168.1.0/24\n    internet: \
              outbound\nmachines:\n  - name: desk\n    instances: one\n",
@@ -1846,26 +1673,16 @@ mod tests {
              192.168.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         )
         .expect("the machine assembles");
-        let program = std::path::PathBuf::from("/bin/true");
         assert_eq!(
-            super::threats_program(&asking, Some(&program)).expect("read"),
-            Some(std::fs::read(&program).expect("a program"))
-        );
-        // Not there: said, naming it.
-        let missing = std::path::PathBuf::from("/nonexistent/atomos-feeds");
-        let said = super::threats_program(&asking, Some(&missing)).expect_err("missing");
-        assert!(
-            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-feeds"),
-            "{}",
-            atomos_error::said(said.as_ref())
-        );
-        assert_eq!(
-            super::threats_program(&bare, Some(&missing)).expect("none"),
-            None
+            shipped(&asking),
+            [
+                service(&atomos_programs::FEEDS, 0o755),
+                service(&atomos_programs::INGRESS, 0o755)
+            ]
         );
         // A gateway whose project takes no feed of names still fetches
-        // what its firewall drops by (decision 0092), and so is built with
-        // it.
+        // what its firewall drops by (decision 0092); its vault opens at
+        // boot, so the keyring comes too.
         let forwarding = atomos_config::recommended::assembled(
             atomos_config::project::FILE,
             "name: club\ndomain: club.example.org\nthreats:\n  - feed: drop\nnetworks:\n  - \
@@ -1889,47 +1706,54 @@ mod tests {
             []
         );
         assert_eq!(
-            super::threats_program(&forwarding, Some(&program)).expect("read"),
-            Some(std::fs::read(&program).expect("a program"))
+            shipped(&forwarding),
+            [
+                service(&atomos_programs::FEEDS, 0o755),
+                service(&atomos_programs::INGRESS, 0o755),
+                service(&atomos_programs::KEYRING, 0o755)
+            ]
         );
-    }
-
-    #[test]
-    fn a_machine_on_a_network_is_built_with_atomos_ingress_and_one_on_none_is_not() {
-        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-        let attaching = atomos_config::recommended::machine(
-            "name: desk\nnetworks:\n  - name: uplink\n    internet: exposed\nmachines:\n  \
-             - name: desk\n    instances: one\n",
-            "desk",
-            "networks:\n  - network: uplink\n",
+        // A machine of a project that names a receiver, whose vault opens
+        // at boot, ships its journal.
+        let shipping = atomos_config::recommended::on(
+            "domain: office.example.com\ntelemetry:\n  to: \
+             https://telemetry.office.example.com:4318\n",
+            "target: vm\nvault:\n  unlock: passphrase\n",
         )
-        .expect("the machine assembles");
-        let program = std::path::PathBuf::from("/bin/true");
+        .expect("it reads");
         assert_eq!(
-            super::ingress_program(&attaching, Some(&program)).expect("read"),
-            Some(std::fs::read(&program).expect("a program"))
+            shipped(&shipping),
+            [
+                service(&atomos_programs::KEYRING, 0o755),
+                service(&atomos_programs::NODE, 0o755)
+            ]
         );
-        // Not there: said, naming it.
-        let missing = std::path::PathBuf::from("/nonexistent/atomos-ingress");
-        let said = super::ingress_program(&attaching, Some(&missing)).expect_err("missing");
-        assert!(
-            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-ingress"),
-            "{}",
-            atomos_error::said(said.as_ref())
-        );
+        // One that keeps its domain by DynDNS, over its uplink.
+        let keeping = atomos_config::recommended::on(
+            "domain: office.example.com\nnetworks:\n  - name: wan\n    internet: exposed\n",
+            "networks:\n  - network: wan\nvault:\n  unlock: passphrase\ndyndns:\n  rfc2136: \
+             ns1.example.net\n  key_name: office-update.example.net\n  key: vault:tsig\n",
+        )
+        .expect("it reads");
         assert_eq!(
-            super::ingress_program(&bare, Some(&missing)).expect("none"),
-            None
+            shipped(&keeping),
+            [
+                service(&atomos_programs::DYNDNS, 0o755),
+                service(&atomos_programs::INGRESS, 0o755),
+                service(&atomos_programs::KEYRING, 0o755)
+            ]
         );
     }
 
     #[test]
     fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_nothing_is_not() {
-        // Technique: equivalence partitioning on whether the configuration
-        // reflects. Oracle: the reflection's rule (R1) -- a route between
-        // two provided, wired, internet-less networks is a pair -- and the
-        // build's: the program is read where a pair exists, and nothing is
-        // asked of the command line where none does.
+        // Requirement: the reflect module runs atomos-reflect where the
+        // machine reflects anything (roadmap M5.68). Technique: equivalence
+        // partitioning on whether the configuration reflects. Oracle: the
+        // reflection's rule (R1) -- a route between two provided, wired,
+        // internet-less networks is a pair; without the route the same
+        // router reflects nothing. With the route it forwards, and fetches
+        // what its firewall drops by (decision 0092).
         let blocks = "name: home\ndomain: home.arpa\nnetworks:\n  - name: lan\n    range: \
                       192.168.10.0/24\n    vlan: 10\n  - name: printers\n    range: \
                       192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    instances: one\n";
@@ -1945,35 +1769,76 @@ mod tests {
             .expect("the machine assembles")
         };
         let reflecting = router("firewall:\n  routes:\n    - from: lan\n      to: printers\n");
-        let unrouted = router("");
-        let paired = |config: &atomos_config::schema::Config| {
-            atomos_config::reflection::pairs(config)
-                .into_iter()
-                .map(|pair| (pair.announcer, pair.listener))
-                .collect::<Vec<_>>()
+        assert_eq!(
+            shipped(&reflecting),
+            [
+                service(&atomos_programs::FEEDS, 0o755),
+                service(&atomos_programs::INGRESS, 0o755),
+                service(&atomos_programs::KEYRING, 0o755),
+                service(&atomos_programs::REFLECT, 0o755)
+            ]
+        );
+        assert_eq!(
+            shipped(&router("")),
+            [
+                service(&atomos_programs::INGRESS, 0o755),
+                service(&atomos_programs::KEYRING, 0o755)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
+        let pooled = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "pools:\n  - name: data\n    disks: 1\n    \
+             mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
+        )
+        .expect("parses");
+        let missing = [
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::POOLS,
+                path: std::path::PathBuf::from("/nonexistent/atomos-pools"),
+            },
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::TIME,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
+        ];
+        let asked = crate::program::Where {
+            programs: crate::program::Given(&missing),
+            ..crate::program::Where::default()
         };
-        assert_eq!(
-            paired(&reflecting),
-            [("printers".to_owned(), "lan".to_owned())]
-        );
-        assert_eq!(paired(&unrouted), []);
-        let program = std::path::PathBuf::from("/bin/true");
-        assert_eq!(
-            super::reflect_program(&reflecting, Some(&program)).expect("read"),
-            Some(std::fs::read(&program).expect("a program"))
-        );
-        // Not there: said, naming it.
-        let missing = std::path::PathBuf::from("/nonexistent/atomos-reflect");
-        let said = super::reflect_program(&reflecting, Some(&missing)).expect_err("missing");
+        let registry = atomos_modules::registry().expect("the modules");
+        let error = super::shipped_programs(&pooled, &registry, &asked).expect_err("missing");
         assert!(
-            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-reflect"),
+            atomos_error::said(error.as_ref()).contains("/nonexistent/atomos-pools"),
             "{}",
-            atomos_error::said(said.as_ref())
+            atomos_error::said(error.as_ref())
         );
-        assert_eq!(
-            super::reflect_program(&unrouted, Some(&missing)).expect("none"),
-            None
-        );
+    }
+
+    #[test]
+    fn a_program_not_found_names_the_option_that_says_where_it_is() {
+        // Requirement: a program of atomos's own that is not beside this
+        // program is refused naming it and the one option that says where
+        // it is. Technique: every program a release puts beside atomos,
+        // looked for beside the test binary, where no release is. Oracle:
+        // the refusal's words.
+        for program in atomos_programs::beside() {
+            let error =
+                crate::program::shipped_program(None, program.name).expect_err("not beside a test");
+            let said = atomos_error::said(error.as_ref());
+            assert!(
+                said.contains(&format!("cannot read {} at ", program.name))
+                    && said.contains(&format!(
+                        "--program {}=<path> says where it is",
+                        program.name
+                    )),
+                "{said}"
+            );
+        }
     }
 
     #[test]
@@ -2024,7 +1889,7 @@ mod tests {
 
     #[test]
     fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_is_not() {
-        use atomos_config::schema::desktop::{APPS, INTERNAL_PROGRAMS, SCHEMAS};
+        use atomos_config::schema::desktop::SCHEMAS;
 
         let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         let desktop = atomos_config::recommended::alone(
@@ -2040,17 +1905,19 @@ mod tests {
             std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
             std::fs::write(path, "a file").expect("written");
         };
-        for program in INTERNAL_PROGRAMS {
-            put(program);
-        }
         put(&format!("{SCHEMAS}/gschemas.compiled"));
-        for app in APPS {
-            put(&format!("/usr/bin/{}", app.program));
-            put(&format!(
-                "/usr/share/applications/{}.desktop",
-                app.identifier
-            ));
-            put(&format!("{SCHEMAS}/{}.gschema.xml", app.identifier));
+        for program in atomos_programs::desktop() {
+            put(program.path);
+            for place in [
+                program.entry(),
+                program.activation(),
+                program.schema().map(|schema| format!("{SCHEMAS}/{schema}")),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                put(&place);
+            }
         }
         let laid = directory.path().to_path_buf();
         assert!(
@@ -2080,53 +1947,6 @@ mod tests {
                 .expect("none")
                 .is_none()
         );
-    }
-
-    #[test]
-    fn a_machine_that_ships_its_journal_carries_atomos_node_with_its_vault_and_one_that_does_not_carries_none()
-     {
-        let program = std::path::PathBuf::from("/bin/true");
-        let asked = crate::program::Where {
-            keyring: Some(&program),
-            node: Some(&program),
-            ..crate::program::Where::default()
-        };
-        let received = "domain: office.example.com\ntelemetry:\n  to: \
-                        https://telemetry.office.example.com:4318\n";
-        let vaulted = "target: vm\nvault:\n  unlock: passphrase\n";
-        let shipping = atomos_config::recommended::on(received, vaulted).expect("it reads");
-        let carried = super::Carried::programs(&shipping, &asked)
-            .expect("read")
-            .expect("a vault opened at boot");
-        let read = std::fs::read(&program).expect("a program");
-        assert_eq!(carried.node.as_ref(), Some(&read));
-        assert_eq!(carried.dyndns, None);
-        // Not there: said, naming it.
-        let missing = std::path::PathBuf::from("/nonexistent/atomos-node");
-        let lacking = crate::program::Where {
-            node: Some(&missing),
-            ..asked
-        };
-        let Err(said) = super::Carried::programs(&shipping, &lacking) else {
-            panic!("a program that is not there was read");
-        };
-        assert!(
-            atomos_error::said(said.as_ref()).contains("/nonexistent/atomos-node"),
-            "{}",
-            atomos_error::said(said.as_ref())
-        );
-        // A machine of a project that names no receiver, whose vault opens
-        // for its PPPoE password, ships nothing, and carries nothing of it.
-        let unreceived = atomos_config::recommended::on(
-            "domain: office.example.com\nnetworks:\n  - name: wan\n    internet: exposed\n",
-            "networks:\n  - network: wan\n    pppoe:\n      username: atomos\n      password: \
-             vault:isp\nvault:\n  unlock: passphrase\n",
-        )
-        .expect("it reads");
-        let carried = super::Carried::programs(&unreceived, &lacking)
-            .expect("nothing of it read")
-            .expect("a vault opened at boot");
-        assert_eq!(carried.node, None);
     }
 
     #[test]
@@ -2607,23 +2427,24 @@ mod tests {
                 ("crates/atomos-reflect", &list_of("hex")),
             ],
         );
-        let path = |name: &str| at.path().join(name);
-        let (init, time, pools, keyring, node, reflect, desktop) = (
-            path("atomos-init"),
-            path("atomos-time"),
-            path("my-pools"),
-            path("atomos-keyring"),
-            path("atomos-node"),
-            path("atomos-reflect"),
-            path("desktop"),
-        );
+        let desktop = at.path().join("desktop");
+        let given: Vec<crate::command_line::arguments::ProgramAt> = [
+            (&atomos_programs::INIT, "atomos-init"),
+            (&atomos_programs::TIME, "atomos-time"),
+            (&atomos_programs::POOLS, "my-pools"),
+            (&atomos_programs::KEYRING, "atomos-keyring"),
+            (&atomos_programs::NODE, "atomos-node"),
+            (&atomos_programs::REFLECT, "atomos-reflect"),
+        ]
+        .map(
+            |(program, file)| crate::command_line::arguments::ProgramAt {
+                program,
+                path: at.path().join(file),
+            },
+        )
+        .into();
         let asked = crate::program::Where {
-            init: Some(&init),
-            time: Some(&time),
-            pools: Some(&pools),
-            keyring: Some(&keyring),
-            node: Some(&node),
-            reflect: Some(&reflect),
+            programs: crate::program::Given(&given),
             desktop: Some(&desktop),
             ..crate::program::Where::default()
         };
@@ -2631,24 +2452,26 @@ mod tests {
         // for beside the test, where no release wrote a list.
         let booted = super::Booted {
             init: Vec::new(),
-            time: Vec::new(),
-            update: Some(Vec::new()),
-            threats: Some(Vec::new()),
-            ingress: Some(Vec::new()),
-            reflect: None,
             manual: None,
             desktop: None,
         };
-        let mut vaulted = super::Carried {
-            programs: super::Programs {
-                keyring: Vec::new(),
-                dyndns: Some(Vec::new()),
-                node: None,
-            },
-            vault: String::new(),
-            own: None,
+        // Each with the time service, which every machine's modules run.
+        let taken = |names: &[&str]| -> atomos_engine::deliver::Programs {
+            names
+                .iter()
+                .chain([&atomos_programs::TIME.name])
+                .map(|name| ((*name).to_owned(), Vec::new()))
+                .collect()
         };
-        let lists = super::built_from(&asked, (&booted, true, Some(&vaulted))).expect("read");
+        let beside = [
+            atomos_programs::UPDATE.name,
+            atomos_programs::FEEDS.name,
+            atomos_programs::INGRESS.name,
+            atomos_programs::KEYRING.name,
+            atomos_programs::DYNDNS.name,
+        ];
+        let programs = taken(&[&beside[..], &[atomos_programs::POOLS.name]].concat());
+        let lists = super::built_from(&asked, (&booted, &programs)).expect("read");
         assert_eq!(
             names(&lists),
             [
@@ -2658,15 +2481,15 @@ mod tests {
             ]
         );
         // Taken, its list is read; the pools not taken, theirs is not.
-        vaulted.programs.node = Some(Vec::new());
-        let lists = super::built_from(&asked, (&booted, false, Some(&vaulted))).expect("read");
+        let programs = taken(&[&beside[..], &[atomos_programs::NODE.name]].concat());
+        let lists = super::built_from(&asked, (&booted, &programs)).expect("read");
         assert_eq!(
             lists.keys().map(String::as_str).collect::<Vec<_>>(),
             ["atomos-init", "atomos-node", "atomos-time"]
         );
-        // Without a vault, none of what comes with it; the init and the
-        // time service, in every image, always.
-        let lists = super::built_from(&asked, (&booted, false, None)).expect("read");
+        // Only the time service taken, which every machine's modules run:
+        // its list and the init's.
+        let lists = super::built_from(&asked, (&booted, &taken(&[]))).expect("read");
         assert_eq!(
             lists.keys().map(String::as_str).collect::<Vec<_>>(),
             ["atomos-init", "atomos-time"]
@@ -2684,11 +2507,8 @@ mod tests {
         // The reflector taken, its list is read as every other program's:
         // the record names it with its crates (line K's first run on real
         // machines named it without, 2026-12-23).
-        let reflecting = super::Booted {
-            reflect: Some(Vec::new()),
-            ..booted
-        };
-        let lists = super::built_from(&asked, (&reflecting, false, None)).expect("read");
+        let programs = taken(&[atomos_programs::REFLECT.name]);
+        let lists = super::built_from(&asked, (&booted, &programs)).expect("read");
         assert_eq!(
             names(&lists),
             [
@@ -2732,58 +2552,36 @@ mod tests {
                 &[(&format!("crates/{program}"), &list_of("libc"))],
             );
         }
-        let path = |name: &str| at.path().join(name);
-        let named: Vec<std::path::PathBuf> = [
-            crate::program::INIT,
-            crate::program::POOLS,
-            crate::program::UPDATE,
-            crate::program::THREATS,
-            crate::program::INGRESS,
-            crate::program::REFLECT,
-            crate::program::KEYRING,
-            crate::program::DYNDNS,
-            crate::program::NODE,
-            crate::program::TIME,
-        ]
-        .map(path)
-        .into();
+        let given: Vec<crate::command_line::arguments::ProgramAt> = programs
+            .iter()
+            .map(|name| crate::command_line::arguments::ProgramAt {
+                program: atomos_programs::program(name).expect("a program of the table"),
+                path: at.path().join(name),
+            })
+            .collect();
         let asked = crate::program::Where {
-            init: Some(&named[0]),
-            time: Some(&named[9]),
-            pools: Some(&named[1]),
-            update: Some(&named[2]),
-            threats: Some(&named[3]),
-            ingress: Some(&named[4]),
-            reflect: Some(&named[5]),
-            keyring: Some(&named[6]),
-            dyndns: Some(&named[7]),
-            node: Some(&named[8]),
+            programs: crate::program::Given(&given),
             ..crate::program::Where::default()
         };
         let booted = super::Booted {
             init: Vec::new(),
-            time: Vec::new(),
-            update: Some(Vec::new()),
-            threats: Some(Vec::new()),
-            ingress: Some(Vec::new()),
-            reflect: Some(Vec::new()),
             manual: None,
             desktop: None,
         };
-        let vaulted = super::Carried {
-            programs: super::Programs {
-                keyring: Vec::new(),
-                dyndns: Some(Vec::new()),
-                node: Some(Vec::new()),
-            },
-            vault: String::new(),
-            own: None,
-        };
-        let lists = super::built_from(&asked, (&booted, true, Some(&vaulted))).expect("read");
+        // Every one taken that a build takes: the init always, the test
+        // daemon never.
+        let taken: atomos_engine::deliver::Programs = programs
+            .iter()
+            .filter(|program| {
+                *program != atomos_programs::INIT.name && *program != atomos_programs::TESTD.name
+            })
+            .map(|program| (program.clone(), Vec::new()))
+            .collect();
+        let lists = super::built_from(&asked, (&booted, &taken)).expect("read");
         let expected: Vec<&str> = programs
             .iter()
             .map(String::as_str)
-            .filter(|program| *program != crate::program::TESTD)
+            .filter(|program| *program != atomos_programs::TESTD.name)
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect();
@@ -2804,7 +2602,7 @@ mod tests {
         std::fs::create_dir_all(at.path().join("crates/atomos-pools/inside")).expect("made");
         let init = at.path().join("atomos-init");
         let said = atomos_error::said(
-            crate::program::shipped_crates(Some(&init), crate::program::INIT)
+            crate::program::shipped_crates(Some(&init), atomos_programs::INIT.name)
                 .expect_err("refused")
                 .as_ref(),
         );
@@ -2818,14 +2616,14 @@ mod tests {
         );
         let pools = at.path().join("atomos-pools");
         let said = atomos_error::said(
-            crate::program::shipped_crates(Some(&pools), crate::program::POOLS)
+            crate::program::shipped_crates(Some(&pools), atomos_programs::POOLS.name)
                 .expect_err("a directory")
                 .as_ref(),
         );
         assert!(said.starts_with("cannot read "), "{said}");
         let root = std::path::PathBuf::from("/");
         let said = atomos_error::said(
-            crate::program::shipped_crates(Some(&root), crate::program::POOLS)
+            crate::program::shipped_crates(Some(&root), atomos_programs::POOLS.name)
                 .expect_err("no file")
                 .as_ref(),
         );

@@ -30,10 +30,6 @@ fn say(priority: Priority, text: impl std::fmt::Display) {
     atomos_journal::say(priority, &format!("atomos-search-feed: {text}"));
 }
 
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     // It ends when its work is done, often right after its last line:
     // journald learns a datagram's unit from its sender's /proc, which an
@@ -41,9 +37,8 @@ fn main() -> ExitCode {
     // 0256).
     let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&arguments) {
-        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
-        return ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+        return ExitCode::from(status);
     }
     if !arguments.is_empty() {
         say(Priority::Error, USAGE);

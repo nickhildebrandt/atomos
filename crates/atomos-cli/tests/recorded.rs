@@ -93,7 +93,14 @@ fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
         )
         .args(["--yes", "build"])
         .args(arguments)
-        .args(["--init", "program", "--time", "program", "--cache", "cache"])
+        .args([
+            "--program",
+            "atomos-init=program",
+            "--program",
+            "atomos-time=program",
+            "--cache",
+            "cache",
+        ])
         .current_dir(at)
         .timeout(Timeout::Start)
         .output()

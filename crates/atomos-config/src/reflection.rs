@@ -27,8 +27,9 @@ use crate::schema::firewall::Protocol;
 use crate::schema::networks::{Internet, Network, Role};
 
 /// Where the reflector's program is on a machine: put there by the build
-/// where anything is reflected, beside atomos's other programs.
-pub const PROGRAM: &str = "/usr/lib/atomos/atomos-reflect";
+/// where anything is reflected, at its role's place in the one table of
+/// programs, a service's.
+pub const PROGRAM: &str = atomos_programs::REFLECT.path;
 
 /// Where the reflector's table is on a machine: on the verified root,
 /// written by the build alone where anything is reflected, and given to

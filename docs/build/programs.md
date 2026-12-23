@@ -1,7 +1,9 @@
 # The image programs, built in a clean trixie environment
 
-`atomos-dyndns`, `atomos-init`, `atomos-keyring`, `atomos-pools` and
-`atomos-testd` run inside the images atomos builds, linked dynamically
+The programs a release puts beside the command line -- every one the
+table of programs derives for it (`atomos_programs::beside`: the init, the
+test daemon and each program a module runs, `atomos_engine::programs::shipped`
+in the table's order) -- run inside the images atomos builds, linked dynamically
 against Debian's libraries ([CONTRIBUTING.md §3](../../CONTRIBUTING.md#3-unsafe-and-the-no-c-policy),
 [decision 0039](../decisions/0039-linked-against-debian.md)). Built on
 whatever machine happens to compile them, they link whatever that machine
@@ -23,7 +25,7 @@ comes out.
 
 | Input | Where it comes from | Held to |
 | --- | --- | --- |
-| **The environment** | Debian's root -- its essential and required packages -- with `build-essential`, `libdbus-1-dev`, `libpam0g-dev`, `libssl-dev` and `pkgconf` installed into it, by the package module's `apt::lay_environment` | The environment's lock list: the archive's state and every package by version and SHA-256, pinned under the name `programs`. Where the archive has moved on, its state is taken from snapshot.debian.org ([the lock list](packages.md#the-projects-lock-list)) |
+| **The environment** | Debian's root -- its essential and required packages -- with `build-essential`, `libpam0g-dev` (the PAM calls of `atomos-syscall` name Linux-PAM to the linker), `libssl-dev`, `libzstd-dev` and `zlib1g-dev` (Debian's Zstandard and zlib, which the updater, the feeds' fetcher and the journal's shipper link rather than compiling copies) and `pkgconf` installed into it (no `libdbus-1-dev`: no program of atomos links libdbus, decision 0150), by the package module's `apt::lay_environment` | The environment's lock list: the archive's state and every package by version and SHA-256, pinned under the name `programs`. Where the archive has moved on, its state is taken from snapshot.debian.org ([the lock list](packages.md#the-projects-lock-list)) |
 | **Rust's toolchain** | `rustc`, `cargo` and `rust-std` for `x86_64-unknown-linux-gnu`, the release `rust-toolchain.toml` names, from `static.rust-lang.org`; their `bin/` and `lib/` where rustup lays a toolchain, `/rustup/toolchains/<release>-x86_64-unknown-linux-gnu` | The release's manifest, `channel-rust-<version>.toml`, by its detached signature, against the Rust project's release key, which atomos carries (`crates/atomos-engine/data/rust/release-key.asc`) and pins by the SHA-256 of its key packet, `53708a784e2f189c735ebaad3b86c082d564855a59f90318d905dcd52b79b7be` -- the key the Rust project names by its fingerprint `108F 6620 5EAE B0AA A8DD 5E1C 85AB 96E6 FA1B E5FE`, which a test holds it to ([Q-283](../QUESTIONS.md#settled)); each component to the SHA-256 the manifest names. A manifest of another release than the one asked for is refused |
 | **The crates** | Every package `Cargo.lock` takes from crates.io -- every one, whatever platform it is for, as cargo resolves the whole graph -- from `static.crates.io`, laid as cargo's directory source where cargo itself unpacks crates.io's crates, `/cargo/registry/src/index.crates.io-1949cf8c6b5b557f` | Each `.crate` to the checksum `Cargo.lock` names. `Cargo.lock` is read strictly: every line one cargo writes, word for word, or the build is refused -- a file read one way here and another by cargo could hide a package. A package from anywhere else -- a git repository, another registry -- is refused: nothing pins its bytes |
 | **The source** | The workspace's `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/config.toml` and every file below the folders of the workspace's members, as its manifest names them -- `crates/` for atomos's -- but a name that begins with a dot; the manifest, the lock file and those folders laid at `/atomos`. Every other path the manifest names lies below one of them, or the build is refused, since cargo would read it from the machine that builds -- and the revision the tooling states it is: `ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE`, as `ci/revision.py` computes them with Git ([decision 0068](../decisions/0068-every-program-names-its-commit.md)). No repository is read | A build stated no revision, or one with `-dirty`, is refused, unless uncommitted changes are allowed. The revision reaches the compile, where `atomos-version`'s build script holds it to its form and every program says it. A link is refused. One digest over every path read, its mode and its bytes, recorded with the revision |
@@ -62,8 +64,7 @@ the order a caller shows them:
    ```text
    /rustup/toolchains/<release>-x86_64-unknown-linux-gnu/bin/cargo build \
        --release --locked --offline --manifest-path /atomos/Cargo.toml \
-       --package atomos-dyndns --package atomos-init --package atomos-keyring \
-       --package atomos-pools --package atomos-testd
+       --package <each program of the table's set, in its order>
    /usr/bin/install -D -m 0755 -t /usr/src/atomos-programs <each program>
    /usr/bin/rm -rf /atomos /cargo /rustup
    ```
@@ -107,7 +108,7 @@ change nothing. Whether the two builds then agree byte for byte -- the
 build machine links its own C libraries and linker, the environment
 Debian's at the lock list's state -- is for the comparison of M2.8 to
 measure. The network test
-`crates/atomos-modules/tests/programs_built.rs` builds the five programs
+`crates/atomos-modules/tests/programs_built.rs` builds every one of them
 twice -- the second time held to the lock list the first left, in a store,
 a sandbox and a pool of its own -- and compares every byte; it asks
 `readelf` that every library a program needs is one the environment holds,

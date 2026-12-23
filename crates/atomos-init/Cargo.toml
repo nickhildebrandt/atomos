@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+role = "service"
+
 [dependencies]
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }

@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Files as the image runs it: every name the Apache side writes it under
-//! -- the program, its identifier, the thumbnailer's path -- is Files's
-//! own. The Apache crates depend on none of the GPL's (CONTRIBUTING §11)
-//! and write the names again; this holds the two to one another.
+//! Files as the image runs it: the name the one table of programs carries
+//! it under -- its identifier -- is Files's own, and the image takes its
+//! thumbnailer with it.
 
-use atomos_config::schema::desktop::{APPS, FILES_THUMBNAILER, INTERNAL_PROGRAMS};
 use atomos_files::application::{PROGRAM, THUMBNAILER};
+use atomos_programs::{FILES, FILES_THUMBNAILER, desktop};
 
 #[test]
 fn the_image_names_files_as_files_names_itself() {
+    // Requirement: the desktop carries Files under its own identifier, and
+    // the thumbnailer Files starts where Files starts it. Technique: the
+    // table read against the program's own names. Oracle: Files's
+    // `PROGRAM` and `THUMBNAILER`.
+    assert_eq!(FILES.package, env!("CARGO_PKG_NAME"));
+    assert_eq!(FILES.identifier, Some(PROGRAM.identifier));
     assert!(
-        APPS.iter().any(
-            |app| app.program == env!("CARGO_PKG_NAME") && app.identifier == PROGRAM.identifier
-        ),
-        "Files is one of the kit's apps under its own identifier"
+        desktop().contains(&&FILES),
+        "Files is one of the kit's apps"
     );
-    assert_eq!(FILES_THUMBNAILER, THUMBNAILER);
-    assert!(INTERNAL_PROGRAMS.contains(&THUMBNAILER));
+    assert_eq!(FILES.needs, [&FILES_THUMBNAILER]);
+    assert!(desktop().contains(&&FILES_THUMBNAILER));
+    assert_eq!(FILES_THUMBNAILER.path, THUMBNAILER);
 }

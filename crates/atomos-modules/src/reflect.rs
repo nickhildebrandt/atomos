@@ -55,7 +55,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::step::Step;
 use atomos_reflect::table::{self, Table};
 
@@ -300,6 +300,21 @@ impl Module for Reflect {
 
     fn after(&self) -> &'static [&'static str] {
         &[systemfile::ID, systemd::ID]
+    }
+
+    /// `atomos-reflect`, everyone's to run: its units run it as a user of
+    /// the moment.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::REFLECT,
+            mode: 0o755,
+        }]
+    }
+
+    /// For a machine that reflects anything -- a pair of the networks it
+    /// provides (roadmap M5.68): the condition its units are written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        !reflection::pairs(config).is_empty()
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {

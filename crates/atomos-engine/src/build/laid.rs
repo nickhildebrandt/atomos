@@ -95,7 +95,12 @@ pub(crate) fn laid(
     // 0269): a further file of it, beside its first in the initramfs.
     let mut files = vec![init];
     files.extend(held(rootfs, CONSOLES_PROGRAM.to_owned()));
-    let mut laid = vec![program("atomos-init", Some("initramfs"), files, lists)];
+    let mut laid = vec![program(
+        atomos_programs::INIT.name,
+        Some("initramfs"),
+        files,
+        lists,
+    )];
     let object = atomos_ingress::xdp::layout::OBJECT;
     if let Some(file) = held(rootfs, object.to_owned()) {
         laid.push(data(
@@ -173,7 +178,7 @@ fn unnamed_programs(rootfs: &Rootfs, laid: &[Laid]) -> Vec<(String, LaidFile)> {
 mod tests {
     //! What atomos laid, named from the tree a build fitted out.
 
-    use atomos_config::schema::desktop::{APPS, CONSOLES_PROGRAM, INTERNAL_PROGRAMS, MANUAL};
+    use atomos_config::schema::desktop::{CONSOLES_PROGRAM, MANUAL};
     use atomos_modulekit::rootfs::Rootfs;
 
     use super::laid;
@@ -327,10 +332,9 @@ mod tests {
         }
 
         // Each of the desktop's programs on its own, its data as one tree.
-        for program in INTERNAL_PROGRAMS
+        for program in atomos_programs::desktop()
             .into_iter()
-            .map(crate::desktop::named)
-            .chain(APPS.iter().map(|app| app.program))
+            .map(|program| program.name)
         {
             let laid = found(&laid, program);
             assert_eq!(laid.kind, Kind::Program);
@@ -338,13 +342,26 @@ mod tests {
         }
         let data = found(&laid, "atomos-desktop");
         assert_eq!(data.kind, Kind::Tree);
+        let declared: usize = atomos_programs::desktop()
+            .iter()
+            .map(|program| {
+                [program.entry(), program.schema(), program.activation()]
+                    .iter()
+                    .flatten()
+                    .count()
+            })
+            .sum();
         assert_eq!(
             data.files.len(),
-            APPS.len() * 2 + 1 + 3,
-            "each app's entry and schema, the compiled schemas, two icons and a catalogue"
+            declared + 1 + 3,
+            "each entry, schema and activation file its programs declare, the compiled \
+             schemas, two icons and a catalogue"
         );
         assert!(data.files.iter().all(|file| file.path.starts_with("/usr/")));
-        let entry = format!("/usr/share/applications/{}.desktop", APPS[0].identifier);
+        let entry = atomos_programs::desktop()
+            .iter()
+            .find_map(|program| program.entry())
+            .expect("an app's entry");
         let entry = data
             .files
             .iter()
@@ -366,7 +383,7 @@ mod tests {
         );
         assert_eq!(
             laid.len(),
-            1 + 3 + 1 + INTERNAL_PROGRAMS.len() + APPS.len() + 2,
+            1 + 3 + 1 + atomos_programs::desktop().len() + 2,
             "{names:?}"
         );
     }
@@ -434,22 +451,17 @@ mod tests {
         // Requirement: the record names every program atomos lays, whatever
         // lays it (roadmap M4.102): `atomos-reflect`, which a list of the
         // programs' places once left out (line K's first run on real
-        // machines, 2026-12-23). Technique: example, through the reflector's
-        // own writer on a machine that reflects. Oracle: SHA-256 (FIPS
-        // 180-4) of the bytes laid, as sha256sum gave them.
-        let config = atomos_config::recommended::on(
-            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
-             vlan: 10\n  - name: printers\n    range: 192.168.20.0/24\n    vlan: 20\n",
-            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n  \
-             - network: printers\n    role: provider\nfirewall:\n  routes:\n    - from: lan\n      \
-             to: printers\n",
-        )
-        .expect("the machine assembles");
+        // machines, 2026-12-23). Technique: example, the reflector laid
+        // where the one writer of every program a module runs puts it
+        // (`programs_laid`: the table's place, its module's mode). Oracle:
+        // SHA-256 (FIPS 180-4) of the bytes laid, as sha256sum gave them.
         let mut rootfs = Rootfs::new();
         // A program the image's loader would start: an ELF header and
-        // nothing else, as the reflector's writer asks.
+        // nothing else.
         let program = crate::desktop::tests::program();
-        crate::reflect::written(&config, &mut rootfs, Some(&program)).expect("laid");
+        rootfs
+            .write(atomos_programs::REFLECT.path, &program, 0o755)
+            .expect("laid");
         let lists: Lists = [("atomos-reflect".to_owned(), vec![linked("libc")])]
             .into_iter()
             .collect();

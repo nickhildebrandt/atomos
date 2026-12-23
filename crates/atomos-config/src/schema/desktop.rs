@@ -15,21 +15,14 @@
 //!   2026-12-20: no Help app, no online fallback);
 //! - **a browser** that opens it, Chromium, the default for `text/html` the
 //!   freedesktop way, so that a page handed to the desktop opens in it;
-//! - **the Clocks' alarms**: the service of each person's session that rings
-//!   them, [`ALARMS`], and the broker that wakes the suspended machine for
-//!   them, [`WAKE`] (decision 0138).
-//! - **the person's secrets**: atomos's own Secret Service, [`SECRETS`],
-//!   which keeps every app's passwords and keys sealed and hands them out
-//!   on the session bus only encrypted (decision 0242).
-//! - **realtime scheduling**: the service that grants it to the
-//!   compositor's and the sound server's threads of the person at the
-//!   screen, [`REALTIME`] (decision 0253).
-//!
-//! - **the atomos Desktop**: the person's session at boot -- the compositor,
-//!   at [`COMPOSITOR`], and every app of the kit, [`APPS`], with their
-//!   settings schemas at [`SCHEMAS`] (roadmap M12.1), and the helpers an
-//!   app starts, Files's thumbnailer at [`FILES_THUMBNAILER`] and the
-//!   Archive Manager's archive reader at [`ARCHIVE_READER`] (decision 0139).
+//! - **the atomos Desktop**: the person's session at boot -- the Desktop
+//!   root of atomos's one table of programs (`atomos_programs::desktop`):
+//!   the session's services, the compositor and atomos's own Secret Service
+//!   (decision 0242) among them, and every app of the kit, each with the
+//!   programs it needs -- the Clocks their alarm service and the broker
+//!   that wakes the machine for it (decision 0138), the compositor the
+//!   grant of realtime scheduling (decision 0253) -- and the data each
+//!   declares, the settings schemas at [`SCHEMAS`] (roadmap M12.1).
 //!
 //! Until the login screen exists (M22.17) the session opens at boot, for
 //! the block's **one** person.
@@ -47,20 +40,6 @@ pub const MANUAL: &str = "/usr/share/doc/atomos/html";
 /// The browser's desktop entry, which a desktop session's `text/html` opens
 /// in: Chromium's, as Debian's package installs it.
 pub const BROWSER: &str = "chromium.desktop";
-
-/// Where the build puts the service of a person's session that rings the
-/// Clocks' alarms and timers while the Clocks are closed (decision 0138):
-/// beside atomos's other programs.
-pub const ALARMS: &str = "/usr/lib/atomos/atomos-clocks-alarms";
-
-/// Where the build puts the broker that wakes the suspended machine for a
-/// person's alarm (decision 0138): beside atomos's other programs.
-pub const WAKE: &str = "/usr/lib/atomos/atomos-wake";
-
-/// Where the build puts the service that grants realtime scheduling to
-/// the compositor's and the sound server's threads (decision 0253): beside
-/// atomos's other programs.
-pub const REALTIME: &str = "/usr/lib/atomos/atomos-realtime";
 
 /// The alarm service's user unit, the one unit the broker that wakes the
 /// machine answers (`atomos_wake::peer::SERVICE`).
@@ -81,28 +60,13 @@ pub const ALARMS_BUS_NAME: &str = "de.ts13.atomos.Clocks.Alarms";
 /// alarm service's test, as [`ALARMS_BUS_NAME`] is.
 pub const CLOCKS: &str = "de.ts13.atomos.Clocks";
 
-/// Where the build puts atomos's own Secret Service, the provider of
-/// `org.freedesktop.secrets` in each person's session (decision 0242):
-/// beside atomos's other programs.
-pub const SECRETS: &str = "/usr/lib/atomos/atomos-secret-service";
-
-/// The compositor, as the image carries it: atomos's own program, which no
-/// person starts by name, so under `/usr/lib/atomos` with the others.
-pub const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
-
-/// Files's thumbnailer, as the image carries it: the confined helper Files
-/// starts to decode a picture (decisions 0139 and 0235), which no person
-/// starts by name. The GPL crate's `application::THUMBNAILER`, written here
-/// again because an Apache crate depends on none of the GPL's (CONTRIBUTING
-/// §11), and held equal to it by Files's test.
-pub const FILES_THUMBNAILER: &str = "/usr/libexec/atomos/atomos-files-thumbnailer";
 /// `atomos-init`, as a machine with a desktop session carries it in its
 /// root: run by [`CONSOLES_UNIT`] with [`CONSOLES_WORD`], it puts every
 /// console back on the screen that the kernel's line keeps them off
 /// (decision 0269), so that a failure never leaves the firmware's logo
-/// standing. `atomos_init::boot::IN_THE_ROOT`, written here again for the
-/// build and held equal to it by the build's test.
-pub const CONSOLES_PROGRAM: &str = "/usr/lib/atomos/atomos-init";
+/// standing. Its place in the one table of programs, which
+/// `atomos_init::boot::IN_THE_ROOT` is held equal to by the build's test.
+pub const CONSOLES_PROGRAM: &str = atomos_programs::INIT.path;
 
 /// The word [`CONSOLES_PROGRAM`] is run with:
 /// `atomos_init::boot::CONSOLES_ONTO_THE_SCREEN`, held equal to it alike.
@@ -119,40 +83,13 @@ pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
 /// equal to it by the build's test.
 pub const RESCUE_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
 
-/// The Archive Manager's archive reader, as the image carries it: the
-/// confined helper that parses each archive the app opens, in a process of
-/// its own (decisions 0114 and 0139), which no person starts by name. The
-/// GPL crate's `application::READER`, written here again because an Apache
-/// crate depends on none of the GPL's (CONTRIBUTING §11), and held equal to
-/// it by that crate's test.
-pub const ARCHIVE_READER: &str = "/usr/libexec/atomos/atomos-archive-reader";
-
-/// The atomos Desktop's internal programs, as the Filesystem Hierarchy
-/// Standard has `/usr/lib`'s and `/usr/libexec`'s: those a unit runs and no
-/// person starts by name -- the compositor, the broker that wakes the
-/// machine, the alarm service, the Secret Service and the grant of realtime
-/// scheduling, under `/usr/lib/atomos` with atomos's others -- and the
-/// helpers an app runs, Files's thumbnailer and the Archive Manager's
-/// archive reader, under `/usr/libexec/atomos`; each delivered with the
-/// desktop and laid into every image with a desktop session. The one list
-/// of them: the packaging, the manual's bundle, the release's flags and the
-/// package check all read it.
-pub const INTERNAL_PROGRAMS: [&str; 7] = [
-    COMPOSITOR,
-    WAKE,
-    ALARMS,
-    SECRETS,
-    REALTIME,
-    FILES_THUMBNAILER,
-    ARCHIVE_READER,
-];
-
 /// What of the atomos Desktop an image carries, by what its screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Carried {
     /// All of it: a desktop session's.
     Whole,
-    /// The compositor alone, at [`COMPOSITOR`]: a graphical kiosk's, which
+    /// The compositor alone (`atomos-compositor` of the table of programs):
+    /// a graphical kiosk's, which
     /// shows one program in it and has no shell, no app and no service of
     /// a person's session (the owner, 2026-12-22).
     Compositor,
@@ -180,62 +117,6 @@ pub fn carried(config: &crate::schema::Config) -> Option<Carried> {
 /// `/usr/share/glib-2.0/schemas/gschemas.compiled`, which its packages'
 /// triggers compile, stays theirs.
 pub const SCHEMAS: &str = "/usr/share/atomos/desktop/schemas";
-
-/// One app of the atomos Desktop's kit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct App {
-    /// Its program, by its name: in `/usr/bin`, which a person starts it by.
-    pub program: &'static str,
-    /// Its application identifier: its desktop entry's and its icon's name,
-    /// its settings schema's and its D-Bus name.
-    pub identifier: &'static str,
-}
-
-/// Every app of the kit on this atomos, in the order the session starts
-/// them: what a machine with a desktop session carries, each with its
-/// desktop entry, icons, settings schema and message catalogues.
-pub const APPS: [App; 10] = [
-    App {
-        program: "atomos-text-editor",
-        identifier: "de.ts13.atomos.TextEditor",
-    },
-    App {
-        program: "atomos-calculator",
-        identifier: "de.ts13.atomos.Calculator",
-    },
-    App {
-        program: "atomos-clocks",
-        identifier: "de.ts13.atomos.Clocks",
-    },
-    App {
-        program: "atomos-sound-recorder",
-        identifier: "de.ts13.atomos.SoundRecorder",
-    },
-    App {
-        program: "atomos-archive-manager",
-        identifier: "de.ts13.atomos.ArchiveManager",
-    },
-    App {
-        program: "atomos-system-settings",
-        identifier: "de.ts13.atomos.SystemSettings",
-    },
-    App {
-        program: "atomos-files",
-        identifier: "de.ts13.atomos.Files",
-    },
-    App {
-        program: "atomos-console",
-        identifier: "de.ts13.atomos.Console",
-    },
-    App {
-        program: "atomos-camera",
-        identifier: "de.ts13.atomos.Camera",
-    },
-    App {
-        program: "atomos-system-monitor",
-        identifier: "de.ts13.atomos.SystemMonitor",
-    },
-];
 
 /// The manual's table of contents, as the build that made this atomos read
 /// it: what [`pages`] reads the desktop's pages from, so that the pages a

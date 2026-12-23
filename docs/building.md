@@ -220,9 +220,10 @@ for every image with a desktop session, whose apps' Help opens it
 ([the desktop module](modules/desktop.md)), and the release step packs it.
 
 `release_desktop_programs` names the atomos Desktop's programs, each with
-the directory it goes in -- its internal programs
-(`atomos_config::schema::desktop::INTERNAL_PROGRAMS`): those a unit starts
-(the compositor, the wake broker `atomos-wake`, the Clocks' alarm service
+the directory it goes in -- the programs of the Desktop root's closure,
+which `atomos_programs::desktop()` derives from the table of programs
+(`crates/atomos-programs/programs.tsv`): its internal programs (the
+compositor, the wake broker `atomos-wake`, the Clocks' alarm service
 `atomos-clocks-alarms`, the Secret Service `atomos-secret-service` and the
 grant of realtime scheduling `atomos-realtime`) in
 `usr/lib/atomos`, the helpers apps start (Files's `atomos-files-thumbnailer`

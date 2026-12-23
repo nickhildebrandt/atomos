@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
+# What this crate's program is to atomos's one table of programs
+# (crates/atomos-programs): a program of the build host, in no image.
+[package.metadata.atomos]
+host = "tool"
+
 [[bin]]
 name = "atomos-manual-build"
 path = "src/main.rs"
@@ -47,6 +52,9 @@ atomos-output = { workspace = true }
 # A PNG's chunks, walked and framed by the one reader of its framing
 # (decision 0251).
 atomos-png = { workspace = true }
+# atomos's own programs, each where its role puts it, from the one
+# table derived from the workspace's manifests (decision 0264).
+atomos-programs = { workspace = true }
 # An earlier list's tree taken away whole, as the command line takes a kept
 # version away (CONTRIBUTING.md §5d rule 41).
 atomos-removal = { workspace = true }

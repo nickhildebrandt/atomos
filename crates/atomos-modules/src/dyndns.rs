@@ -31,8 +31,9 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::step::Step;
+use atomos_yaml::Spanned;
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Kind, Network, Service};
@@ -58,6 +59,16 @@ fn table() -> String {
 #[derive(Debug)]
 pub struct Dyndns;
 
+/// What keeps the domain of `config`, and the domain: where it has one and
+/// a vault, which opens at boot and gives the program its secret.
+fn kept(config: &Config) -> Option<(&atomos_config::schema::dyndns::Dyndns, &Spanned<String>)> {
+    config
+        .dyndns
+        .as_ref()
+        .zip(config.domain.as_ref())
+        .filter(|_| config.vault.is_some())
+}
+
 impl Module for Dyndns {
     fn id(&self) -> &'static str {
         ID
@@ -67,8 +78,22 @@ impl Module for Dyndns {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 
+    /// `atomos-dyndns`, everyone's to run.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::DYNDNS,
+            mode: 0o755,
+        }]
+    }
+
+    /// Where the domain is kept -- a domain, a dyndns block and a vault:
+    /// the condition its units are written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        kept(config).is_some()
+    }
+
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) else {
+        let Some((dyndns, domain)) = kept(config) else {
             return Ok(Vec::new());
         };
         let protocol = dyndns.protocol.value;

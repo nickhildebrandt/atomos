@@ -15,6 +15,9 @@ atomos-confinement = { workspace = true }
 # The one metadata reader (decision 0233): the record the helper hands over
 # is read again here by the reader that made it.
 atomos-image-viewer-model = { workspace = true }
+# atomos's own programs, each where its role puts it, from the one
+# table derived from the workspace's manifests (decision 0264).
+atomos-programs = { workspace = true }
 # A frame's sealed memory, its seals and size checked, the helper's
 # messages and the descriptor beside a frame received, and the wait on
 # both.

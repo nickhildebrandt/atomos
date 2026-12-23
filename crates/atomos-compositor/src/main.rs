@@ -166,6 +166,11 @@ enum Error {
 }
 
 fn main() -> ExitCode {
+    // Which atomos made it, its one argument `--version` (decision 0068).
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+        return ExitCode::from(status);
+    }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

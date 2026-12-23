@@ -12,7 +12,8 @@
 //! front one, else the first. Every step is an event of the model's states
 //! ([`atomos_camera_model::capture`]), and what the window shows -- its
 //! page, the shutter's look and which actions are enabled -- follows from
-//! the state alone.
+//! the state alone; each state it comes to it says in the journal
+//! ([`said_state`]).
 //!
 //! The window is split by concern: this module follows the cameras and
 //! shows the state; `capture` takes pictures and videos, after a
@@ -668,11 +669,16 @@ impl Window {
         self.shown();
     }
 
-    /// Applies `event` to the state, and shows the state.
+    /// Applies `event` to the state, says the state it comes to in the
+    /// journal, and shows the state.
     fn happen(&self, event: Event) {
         let imp = self.imp();
-        let state = states::after(self.state(), self.mode(), event);
+        let before = self.state();
+        let state = states::after(before, self.mode(), event);
         imp.state.set(state);
+        if state != before {
+            journal::say(Priority::Info, &said_state(state));
+        }
         self.rested();
         self.shown();
     }
@@ -815,4 +821,15 @@ impl Window {
         }
         glib::Propagation::Stop
     }
+}
+
+/// What the window says in the journal as it comes to `state`: `the
+/// window's state: <word>` ([`State::word`]). The page each state shows
+/// follows from it alone, so a reader of the journal knows the window's
+/// screen without looking at it -- the first screen of a camera answered
+/// or refused, absent or failed, which a test of the whole machine waits
+/// for by this line before it looks.
+#[must_use]
+pub fn said_state(state: State) -> String {
+    format!("the window's state: {}", state.word())
 }

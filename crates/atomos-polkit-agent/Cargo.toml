@@ -8,6 +8,14 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The polkit authentication agent of the atomos Desktop: a person's session's agent on the system bus, GNOME Shell's authentication dialog on GTK 4 and libadwaita, and polkit's socket-activated helper asked"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+carried = false
+data = ["catalogue"]
+role = "service"
+
 # The agent on a bus of the test's own, its polkitd and its helper the
 # test's, its dialog on a headless display: GTK on one thread, the
 # harness's (decision 0104).
@@ -39,6 +47,9 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 # The signals that end the agent.
 atomos-syscall-process = { workspace = true }
+# The one line it says to `--version`: its name, the workspace's version
+# and the commit it was built from (decision 0068).
+atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 # The end the service manager asks for, on GLib's main loop.

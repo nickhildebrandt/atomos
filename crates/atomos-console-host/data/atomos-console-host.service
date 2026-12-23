@@ -18,7 +18,7 @@ Description=Shells of the Console
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.ConsoleHost
-ExecStart=/usr/libexec/atomos-console-host
+ExecStart=/usr/lib/atomos/atomos-console-host
 NoNewPrivileges=yes
 RestrictAddressFamilies=AF_UNIX
 LockPersonality=yes

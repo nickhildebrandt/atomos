@@ -8,6 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+carried = false
+role = "service"
+
 [dependencies]
 # D-Bus without GLib: logind and systemd on the system bus, its object and
 # the notifications on the session bus (decision 0150).

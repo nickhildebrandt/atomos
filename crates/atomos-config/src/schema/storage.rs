@@ -150,7 +150,7 @@ pub fn create_unit(pool: &str) -> String {
 /// creating unit asks whether every member of a pool is there and empty,
 /// and how the pool is laid out on them, and gives the GUID of the pool it
 /// created to keep; and what the import asks for that GUID.
-pub const CHECKER: &str = "/usr/lib/atomos/atomos-pools";
+pub const CHECKER: &str = atomos_programs::POOLS.path;
 
 /// Where `atomos-pools` keeps the GUID of each pool the machine created
 /// (Q-370), a line each, `<pool> <guid>`: on the ESP, where `atomos-init`

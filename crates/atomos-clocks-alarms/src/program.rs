@@ -22,15 +22,10 @@ pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
 /// Runs the program with the process's arguments: its version where
 /// `--version` asks it, the service otherwise.
 #[must_use]
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub fn run() -> glib::ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&arguments) {
-        println!("{}", atomos_version::Identity::of("atomos-clocks-alarms"));
-        return glib::ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&arguments, "atomos-clocks-alarms") {
+        return glib::ExitCode::from(status);
     }
     translate_from(Path::new(LOCALE_DIRECTORY));
     let zone = zone_or_utc(TimeZone::try_system());

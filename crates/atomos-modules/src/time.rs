@@ -88,7 +88,7 @@ use atomos_config::schema::time::{
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, Runs};
 use atomos_modulekit::rootfs::{Owner, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_time::configuration::{Configuration, Hypervisor, Server};
@@ -194,6 +194,20 @@ impl Module for Time {
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).
         &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+    }
+
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::TIME,
+            mode: 0o755,
+        }]
+    }
+
+    /// For every machine (decision 0207): its units keep the clock, or
+    /// serve it, and every unit that judges by the clock waits for it with
+    /// the program's `wait`.
+    fn runs(&self, _: &Config, _: &atomos_programs::Program) -> bool {
+        true
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {

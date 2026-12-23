@@ -137,9 +137,19 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
         &["gw"],
         "users:\n  - name: nick\n    service: false\n",
     );
+    std::fs::write(alone.join("program"), common::a_static_program()).expect("a program");
     let (code, said) = exited_and_said(
         &alone,
-        &["lock", "update", "--init", "missing", "--cache", "cache"],
+        &[
+            "lock",
+            "update",
+            "--program",
+            "atomos-init=missing",
+            "--program",
+            "atomos-time=program",
+            "--cache",
+            "cache",
+        ],
     );
     assert_eq!(code, Some(1), "{said}");
     assert!(
@@ -166,10 +176,10 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
             "build",
             "gw.atomos.yaml",
             "--locked",
-            "--init",
-            "program",
-            "--time",
-            "program",
+            "--program",
+            "atomos-init=program",
+            "--program",
+            "atomos-time=program",
             "--cache",
             "cache",
         ],
@@ -211,10 +221,10 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
         &[
             "build",
             "gw.atomos.yaml",
-            "--init",
-            "program",
-            "--time",
-            "program",
+            "--program",
+            "atomos-init=program",
+            "--program",
+            "atomos-time=program",
             "--cache",
             "cache",
         ],

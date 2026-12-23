@@ -38,7 +38,7 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 
 use atomos_engine::lock::{Lock, Locking, Mode};
-use atomos_engine::programs::{self, Built, Inputs, Means, PROGRAMS, STAGES};
+use atomos_engine::programs::{self, Built, Inputs, Means, STAGES};
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::sandbox::Sandbox;
 use atomos_engine::upstream::Unfetched;
@@ -340,7 +340,7 @@ fn built_and_built_again(work: &Path) {
             .iter()
             .map(|program| program.name)
             .collect::<Vec<_>>(),
-        PROGRAMS
+        programs::shipped()
     );
     for program in &built.programs {
         // What the stand-in made them of: the environment's static busybox,

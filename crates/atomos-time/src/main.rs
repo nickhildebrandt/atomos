@@ -27,14 +27,12 @@ const MACHINE_ID: &str = "/etc/machine-id";
 
 #[expect(
     clippy::disallowed_methods,
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its status, its usage and its journal lines -- never a person (CONTRIBUTING.md §6b)"
+    reason = "a program inside an image answers the unit that runs it on its standard streams -- its status, its usage and its journal lines -- never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&words) {
-        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
-        return ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+        return ExitCode::from(status);
     }
     let context = Context::of_the_machine();
     let journal = &mut std::io::stderr();

@@ -17,7 +17,7 @@
 
 /// The test daemon, where a test image has it: what a claim's script runs
 /// to read the journal, and the program the image's unit starts.
-pub const TESTD: &str = "/usr/lib/atomos/atomos-testd";
+pub const TESTD: &str = atomos_programs::TESTD.path;
 
 /// How long a script waits for a line a program has just written to reach
 /// the journal, in seconds: journald reads it from the program's stream

@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+role = "service"
+
 # The service on a bus of its own, its notifications answered by a server
 # the test plays: GLib on one thread, the desktop harness's (decision 0104).
 [[test]]
@@ -61,6 +67,9 @@ thiserror = { workspace = true }
 atomos-config = { workspace = true }
 # The harness of a GLib target, its private bus among it (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# The one table of atomos's programs, which names the service the Clocks'
+# need.
+atomos-programs = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The directories the tests write into (§5d rule 31).

@@ -363,45 +363,11 @@ pub fn fitted_for_a_test(cmdline: &str) -> bool {
 /// says goes to the serial line.
 const VM_CONSOLE: &str = " console=tty0 console=ttyS0";
 
-/// The vault an image carries, and the program that opens it at boot and
-/// holds it (Q-115): both from outside the configuration -- the vault is the
-/// file beside it, the keyring a program this project ships.
-#[derive(Clone, Copy)]
-pub struct Vaulted<'a> {
-    /// The keyring: linked against the image's own libraries, as every
-    /// program atomos ships is (decision 0039).
-    pub keyring: &'a [u8],
-    /// `atomos-dyndns`, for a configuration that keeps its domain (Q-135),
-    /// which comes with the vault because the keyring gives it its secret.
-    pub dyndns: Option<&'a [u8]>,
-    /// `atomos-node`, for a configuration that ships its journal (roadmap
-    /// M7.5), which comes with the vault because the keyring gives it the
-    /// machine's certificate.
-    pub node: Option<&'a [u8]>,
-    /// The vault as it was written: every entry sealed, and only the names in
-    /// the clear (decision 0012).
-    pub vault: &'a str,
-}
-
-impl std::fmt::Debug for Vaulted<'_> {
-    /// By size: the keyring's bytes say nothing to a person, and the vault's
-    /// names are its own business.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Vaulted")
-            .field("keyring", &format_args!("{} bytes", self.keyring.len()))
-            .field(
-                "dyndns",
-                &format_args!("{} bytes", self.dyndns.map_or(0, <[u8]>::len)),
-            )
-            .field(
-                "node",
-                &format_args!("{} bytes", self.node.map_or(0, <[u8]>::len)),
-            )
-            .field("vault", &format_args!("{} bytes", self.vault.len()))
-            .finish()
-    }
-}
+/// The programs of atomos's own handed for an image, by name: the ones its
+/// modules run ([`atomos_modulekit::registry::Registry::runs`]), each the
+/// bytes of the program the release built -- linked against the image's
+/// own libraries, as every program atomos ships is (decision 0039).
+pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 
 /// The command line an image boots with, on hardware that is real or
 /// virtual, naming its system in its slot by its verity (decision 0061):
@@ -2394,7 +2360,7 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{
-        Aired, Booted, SCREEN_COMMAND_LINE, Vaulted, cmdline, directory, followed, menu_release,
+        Aired, Booted, SCREEN_COMMAND_LINE, cmdline, directory, followed, menu_release,
         setup_release, stands_in_for_setup,
     };
 
@@ -2429,16 +2395,6 @@ mod tests {
 
     #[test]
     fn what_is_shown_for_debugging_says_no_secret() {
-        let vaulted = Vaulted {
-            keyring: &[0; 3],
-            dyndns: None,
-            node: Some(&[0; 5]),
-            vault: "web-password: sealed",
-        };
-        assert_eq!(
-            format!("{vaulted:?}"),
-            "Vaulted { keyring: 3 bytes, dyndns: 0 bytes, node: 5 bytes, vault: 20 bytes }"
-        );
         let aired = Aired {
             network: "office",
             port: Some("02:00:00:00:00:01"),

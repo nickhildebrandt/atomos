@@ -90,7 +90,8 @@ What the build writes for it:
   feeds' servers against.
 
 The program is one atomos ships, put into the image by the build -- beside
-the `atomos` binary in a release, or named with `--threats`
+the `atomos` binary in a release, or named with
+`--program atomos-feeds=<path>`
 ([the CLI](../cli.md)).
 
 The same program keeps the firewall's lists

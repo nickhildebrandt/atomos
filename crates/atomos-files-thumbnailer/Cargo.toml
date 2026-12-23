@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte"
 
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+role = "helper"
+
 # The trace, the breakers and their controls, on the test binary as the
 # probe it starts: its `main` lays the helper's layers before anything else
 # when it is started as the probe, which a libtest harness, starting its
@@ -22,6 +28,9 @@ name = "confined"
 atomos-confinement = { workspace = true }
 # The protocol the helper answers in, which Files's model asks in.
 atomos-files-model = { workspace = true }
+# The one line it says to `--version`: its name, the workspace's version
+# and the commit it was built from (decision 0068).
+atomos-version = { workspace = true }
 # The image decoded by the memory-safe decoders glycin uses, Rust rather
 # than C loaders (decision 0235): PNG and JPEG.
 png = { workspace = true }

@@ -81,15 +81,10 @@ enum Error {
     Descriptor(#[from] io::Error),
 }
 
-#[expect(
-    clippy::print_stdout,
-    reason = "the notification daemon, a program inside an image linking no kit, says its version and its journal lines here alone (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&arguments) {
-        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
-        return ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+        return ExitCode::from(status);
     }
     let Err(error) = run();
     say(Priority::Error, &atomos_error::said(&error));

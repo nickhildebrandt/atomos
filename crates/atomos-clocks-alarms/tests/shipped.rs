@@ -7,7 +7,7 @@
 //! 0138). The unit's name is held to the broker's on the Apache side.
 
 use atomos_clocks_interface::interface::{CLOCKS, NAME};
-use atomos_config::schema::desktop::{ALARMS, ALARMS_BUS_NAME, ALARMS_UNIT, APPS};
+use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
 
 #[test]
 fn the_image_names_the_service_as_the_service_names_itself() {
@@ -15,13 +15,14 @@ fn the_image_names_the_service_as_the_service_names_itself() {
     // The Clocks it opens for a ringing alarm, by the name the image
     // starts them under: one of the kit's apps.
     assert_eq!(atomos_config::schema::desktop::CLOCKS, CLOCKS);
+    assert_eq!(atomos_programs::CLOCKS.identifier, Some(CLOCKS));
+    // The service is the Clocks' need, laid where the Clocks are, by its
+    // name (atomos's one table of programs).
     assert!(
-        APPS.iter()
-            .any(|app| app.identifier == CLOCKS && app.program == "atomos-clocks")
-    );
-    assert_eq!(
-        ALARMS,
-        format!("/usr/lib/atomos/{}", env!("CARGO_PKG_NAME"))
+        atomos_programs::CLOCKS
+            .needs
+            .iter()
+            .any(|need| need.name == env!("CARGO_PKG_NAME"))
     );
     assert_eq!(ALARMS_UNIT, format!("{}.service", env!("CARGO_PKG_NAME")));
 }
