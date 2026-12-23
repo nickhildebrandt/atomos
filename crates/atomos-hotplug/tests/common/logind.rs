@@ -18,6 +18,7 @@ use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_hotplug::presence::logind::LOGIND;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
@@ -70,7 +71,11 @@ impl Logind {
         let mut connection = bus.connect();
         assert_eq!(
             connection
-                .request_name(LOGIND, 4, Timeout::Answer.duration())
+                .request_name(
+                    const { ReverseDomainName::standard(Standard::FreeDesktop, LOGIND) },
+                    4,
+                    Timeout::Answer.duration()
+                )
                 .expect("its name"),
             1
         );

@@ -59,7 +59,7 @@ atomos-desktop-testkit = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The scan service the window tests stand up in its place: Varlink,
-# answering org.atomos.Scanner as the service does.
+# answering de.ts13.atomos.Scanner as the service does.
 atomos-varlink = { workspace = true }
 # The pages the tests' scanner hands over.
 png = { workspace = true }

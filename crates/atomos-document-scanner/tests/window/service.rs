@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The scan service as the window tests stand it up in place of
-//! `atomos-scand`: `org.atomos.Scanner` over Varlink, on a socket of the
+//! `atomos-scand`: `de.ts13.atomos.Scanner` over Varlink, on a socket of the
 //! test's own, answering as a script says -- the scanners listed, each
 //! one's capabilities, the keys confirmed, and each scan's replies -- in the
 //! form the service sends them (`crates/atomos-scand/src/service.rs`). A

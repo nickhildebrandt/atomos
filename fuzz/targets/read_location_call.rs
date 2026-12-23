@@ -2,7 +2,7 @@
 
 //! A message on the location service's socket, as `atomos-location` reads
 //! it into the call it is (§7: every parser boundary; decision 0201): a
-//! Varlink call of `org.atomos.Location`, its parameters those of its
+//! Varlink call of `de.ts13.atomos.Location`, its parameters those of its
 //! method, each of its type and within its bound.
 //!
 //! What reads holds to those bounds: an application's name printable and

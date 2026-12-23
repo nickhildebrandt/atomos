@@ -200,7 +200,7 @@ fn metas() {
     let description = meta["description"].str().unwrap_or_default().to_owned();
     assert!(description.contains("\u{b0}C"), "{description}");
     assert!(meta.contains_key("icon"));
-    assert_eq!(fake().seen(), vec!["org.atomos.Forecasts.Held"]);
+    assert_eq!(fake().seen(), vec!["de.ts13.atomos.Forecasts.Held"]);
     // Nothing held: the name alone, and the Weather's own picture.
     fake().answer(Answer::CURRENT, Answer::Error("NotHeld", json!({})));
     let answer = asked(&shell, "GetResultMetas", &(identifiers,).to_variant());
@@ -208,7 +208,7 @@ fn metas() {
         .get::<(Vec<HashMap<String, glib::Variant>>,)>()
         .unwrap_or_else(|| panic!("not (aa{{sv}})"));
     assert!(!metas[0].contains_key("description"));
-    assert_eq!(fake().seen(), vec!["org.atomos.Forecasts.Held"]);
+    assert_eq!(fake().seen(), vec!["de.ts13.atomos.Forecasts.Held"]);
     // A silent service is waited for no longer than the deadline.
     fake().answer(Answer::CURRENT, Answer::Silent);
     let began = std::time::Instant::now();
@@ -419,7 +419,7 @@ fn served_once() {
 fn unreadable() {
     let application = registered();
     let shell = shell();
-    let missing = atomos_desktop_kit::settings::open("org.atomos.Nowhere")
+    let missing = atomos_desktop_kit::settings::open("de.ts13.atomos.Nowhere")
         .err()
         .unwrap_or_else(|| panic!("a schema nobody installed opened"));
     let cases = [

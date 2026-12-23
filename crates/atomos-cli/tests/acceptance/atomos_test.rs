@@ -886,7 +886,7 @@ pub(crate) fn reported_alike(directory: &Path, machines: &[&str], place: (&str, 
     );
     assert!(declared["line"].as_u64().is_some(), "{declared}");
     assert!(
-        declared["extra"]["org.atomos.test"]["place"]["column"]
+        declared["extra"]["de.ts13.atomos.test"]["place"]["column"]
             .as_u64()
             .is_some(),
         "{declared}"

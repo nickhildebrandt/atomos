@@ -539,7 +539,7 @@ mod tests {
     fn a_session_bus_lets_every_connection_own_every_name() {
         let bus = Bus::start("bus-test");
         assert_eq!(
-            requested(&bus, "org.atomos.Anything"),
+            requested(&bus, "de.ts13.atomos.Anything"),
             Ok(vec![Value::Uint32(1)]),
             "the primary owner"
         );
