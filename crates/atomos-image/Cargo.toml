@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "squashfs, initramfs and UKI encoders"
 
+[package.metadata.atomos]
+domain = "build"
+
 [dependencies]
 # A GPT's CRC-32 and btrfs's CRC-32C, the one CRC of atomos (§5d rule
 # 28).

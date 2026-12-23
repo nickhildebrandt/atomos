@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Document Scanner's client of the scan service: de.ts13.atomos.Scanner's calls and replies on the wire, read into the model's records, each page read from the descriptor the service hands over"
 
+[package.metadata.atomos]
+# The Document Scanner's client of the scan service: a part of the Document
+# Scanner.
+domain = "desktop/apps/document-scanner"
+
 [dependencies]
 # The records the replies are read into, and the advice a failed call
 # says.

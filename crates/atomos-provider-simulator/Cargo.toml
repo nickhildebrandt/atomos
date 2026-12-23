@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped"
 
+[package.metadata.atomos]
+domain = "test"
+
 [dependencies]
 # Randomness, the box a password is held in, and CHAP's MD5 (RFC 1994),
 # which the provider dictates (A-7, EX-5): the policy's (decision 0074).
