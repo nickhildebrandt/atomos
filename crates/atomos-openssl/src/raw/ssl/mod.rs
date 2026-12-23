@@ -968,6 +968,35 @@ impl SslRef {
         unsafe { constant_text(ffi::SSL_get_version(self.as_ptr())) }
     }
 
+    /// The group the session's key was agreed in, by OpenSSL's name for it
+    /// (`X25519MLKEM768`; `SSL_get0_group_name`): TLS 1.3's key share, or
+    /// the curve of TLS 1.2's ephemeral exchange. None before a handshake
+    /// began, where the key was agreed in no group, and where OpenSSL has
+    /// no name for the group.
+    #[must_use]
+    pub fn group_name(&self) -> Option<&str> {
+        // SAFETY: OS-3: the session is live; its `SSL_SESSION` is only asked
+        // whether it is there.
+        let begun = !unsafe { ffi::SSL_get_session(self.as_ptr()) }.is_null();
+        // `SSL_get0_group_name` reads the session's `SSL_SESSION` without
+        // asking whether there is one: before the handshake began there is
+        // none, and no group.
+        if !begun {
+            return None;
+        }
+        // SAFETY: OS-3, OS-4: the session is live and has its
+        // `SSL_SESSION`; the name, null where there is none, is a string of
+        // the table of groups of the session's context, which the session
+        // holds a reference to: borrowed with the session.
+        let name = unsafe { ffi::SSL_get0_group_name(self.as_ptr()) };
+        if name.is_null() {
+            return None;
+        }
+        // SAFETY: OS-7: a NUL-terminated string, live for the borrow as
+        // above; OpenSSL's names are ASCII.
+        unsafe { CStr::from_ptr(name) }.to_str().ok()
+    }
+
     /// Whether the handshake resumed a session rather than agreeing a key
     /// anew (`SSL_session_reused`).
     #[must_use]

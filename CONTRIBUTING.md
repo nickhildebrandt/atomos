@@ -716,16 +716,34 @@ however it is renamed, and through whatever crate pulls it in:
    such a row that does not say so fails, what the list gains against its
    base is the lists' rules' (C-LISTS-1 and C-LISTS-2, §10), and a row that
    matches nothing fails.
-6. `atomos-openssl` is a cryptography crate by its name, and an edge into
-   it from any member but `atomos-cryptography` fails, whatever a row
-   says: no row admits it (decision 0261).
-7. A member but `atomos-testd` that enables `atomos-cryptography`'s
-   feature `audit`, or whose Rust names `tls::audit`, fails.
 
 Its tests hold the fixed cases and a breaker for each way around the
 rule. What it cannot see, said: an algorithm named in a string
 literal or a configuration line (the standard's item 21 adds the token
 audit), and one assembled at run time (the claims on a running machine).
+
+The two fences around the policy are the `deps` stage's rules of
+`atomos-conformance` (`crates/atomos-conformance/src/cryptography.rs`),
+read from the manifests and the Rust the index holds, each with its
+breakers:
+
+- **C-CRYPTO-1** (class P, decision 0279): the packages that depend on
+  `atomos-openssl` are exactly `{atomos-cryptography}` -- one row of data,
+  matched as a set to every table of dependencies of every member's
+  manifest and the fuzz targets', a target's included, under whatever key
+  (decision 0261). A second dependent fails, and so does the policy
+  without its binding; no row of `ci/cryptography-dependents.tsv` admits
+  one.
+- **C-CRYPTO-2** (class S): no package but `atomos-testd` enables
+  `atomos-cryptography`'s feature `audit` -- in its dependency's features,
+  the workspace's entry or a feature of its own -- no feature of the
+  policy's but `audit` itself turns it on, and no Rust but the policy's
+  and the test daemon's names `tls::audit`: by its path, in a group at any
+  depth, by a glob or a macro's metavariable, or through `tls` imported
+  under another name, a raw identifier read by its word. The
+  absence is the security property itself: the handshake offers what the
+  policy refuses, and a second crate that reaches it could speak below the
+  policy.
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
@@ -5741,7 +5759,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt | commit, feature, release |
 | `lint` | the order rules -- derive order, import groups --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (§7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (§3 starters), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (§7a.1, §7a.2, §7a.10) --, no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (§1), the processor level (§5), the data's places (§5d rules 7 and 32), the licence notices (§11), the apps' conformance call and the manual's directory (the desktop's rulebook, §23), the languages an app ships (R9.5) and the module contract's test (Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (§6); an error's form: no binding `e` or `err` and its name (§5d rule 16), its derive (§5d rule 22 impls), a library's error typed (§5d rule 22 strings), its cause said once (§6 causes), said whole where reported (§5d rule 39) and no error a secret passes through holding a cause that could echo it (§6 secret causes); how a test is written: its name a sentence (§5d rule 21), its one module (§5d rules 20 and 29), a helper written once (§5d rule 30), an ignored test an oracle a group runs or a measurement (§5d rule 33); the names of §5d rules 14 to 19, a suppression's reason (§5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (§5d rule 26), every source file's `//!` and every item's doc beyond its module (§5d rules 5 and 13), one public path an item (§5d rule 11), no file over 3,000 lines but those listed (§5d rule 10) and no path of the test build's directory in a source but those listed (§10 own binaries), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (§5d rule 46 macros) and generated code in the protocols' crate alone (M22.74), a helper two places need written once (§5d rules 8, 27, 28 and 32, §7 unit verifier), a name made by the one framed digest (§13 digests) and the hardening of the units atomos writes (§12); and the tests' inventory: every module's golden cases (Q-230), every module named by a test (§7 test levels), the core paths (§7 core), and the test kinds' table (§7 test kinds); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
-| `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (§5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
+| `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence, and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (§5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps, every module's page and its cut to atomos (§12e), the warnings catalogue, the API and database standards' tables, `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |

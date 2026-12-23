@@ -226,6 +226,8 @@ pub type X509_REQ = X509_req_st;
 pub type SSL_METHOD = ssl_method_st;
 /// OpenSSL's `SSL_CIPHER`, declared in `<openssl/ssl.h>`.
 pub type SSL_CIPHER = ssl_cipher_st;
+/// OpenSSL's `SSL_SESSION`, declared in `<openssl/ssl.h>`.
+pub type SSL_SESSION = ssl_session_st;
 /// OpenSSL's `SSL_verify_cb`, declared in `<openssl/ssl.h>`.
 pub type SSL_verify_cb = ::std::option::Option<
     // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
@@ -570,6 +572,12 @@ pub struct ssl_method_st {
 #[repr(C)]
 #[derive(Debug)]
 pub struct ssl_cipher_st {
+    _unused: [u8; 0],
+}
+/// OpenSSL's `struct ssl_session_st`, declared (opaque) in `<openssl/ssl.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct ssl_session_st {
     _unused: [u8; 0],
 }
 /// OpenSSL's `v3_ext_ctx`, defined in `<openssl/x509v3.h>`.
@@ -2307,6 +2315,8 @@ unsafe extern "C" {
         contextlen: usize,
         use_context: ::std::os::raw::c_int,
     ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_get0_group_name`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_get0_group_name(s: *mut SSL) -> *const ::std::os::raw::c_char;
     /// OpenSSL's `SSL_CTX_set_cipher_list`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_cipher_list(
         arg1: *mut SSL_CTX,
@@ -2411,6 +2421,8 @@ unsafe extern "C" {
         CAfile: *const ::std::os::raw::c_char,
         CApath: *const ::std::os::raw::c_char,
     ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_get_session`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_get_session(ssl: *const SSL) -> *mut SSL_SESSION;
     /// OpenSSL's `SSL_get_verify_result`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get_verify_result(ssl: *const SSL) -> ::std::os::raw::c_long;
     /// OpenSSL's `SSL_set_ex_data`, declared in `<openssl/ssl.h>`.
