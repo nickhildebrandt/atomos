@@ -371,6 +371,11 @@ entries! {
     /// 0201, the owner's P-1).
     LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, Held(Low), Configuration, None,
         "Google's terms allow the positions it finds on Google's maps alone";
+    /// A consumer that reads a kind of data further back than its class's
+    /// period keeps it (decision 0160): it would read what is no longer
+    /// there, or keep it past what the project agreed.
+    RETENTION_OUTLIVED = "retention-outlived", Sense, Refused, Configuration, None,
+        "A consumer reads data further back than its class keeps it";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never

@@ -261,7 +261,7 @@ named for what a field does:
 | --- | --- | --- |
 | **identity** | -- | `name`: a pool's, a dataset's, a test's, a service's. Never absent: required |
 | **fact** | Fact | `disks`, `range`, `vlan`, `instances`, a bond's `mode`, an account's `service`, a machine's `address`, `site` and `way_out` |
-| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `journal.keep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `proprietary`, `time.servers`, `threats`, `backup.every`, `backup.keep` and, with a desktop, `location.lookup` |
+| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `proprietary`, `retention`'s periods, `time.servers`, `threats`, `backup.every`, `backup.keep` and, with a desktop, `location.lookup` |
 | **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections`, the project's `brake` limits |
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
 | **opening** | Nothing | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` |
@@ -270,8 +270,8 @@ named for what a field does:
 
 A field that holds others is a *list* of one noun, absent none; a *feature*
 block that turns something on, absent off; or a *part*, a block for what
-every machine has whether it is written or not -- the `journal`, the
-`firewall`, the project's `time` and `backup` -- which holds that part's
+every machine has whether it is written or not -- the `firewall`, the
+project's `time`, `backup` and `retention` -- which holds that part's
 own fields and is written where one of them is. What atomos's own commands
 write and sign -- the administrators, the recovery key -- is a *record*,
 never written by hand. A key the language once had and whose function left
@@ -280,8 +280,10 @@ it altogether -- `postgres`, when PostgreSQL went to CloudNativePG in k3s
 owner, 2026-12-16); `use`, `feeds_key` and the two `threat_protection`
 switches, when every free feed became recommended and the project's
 `threats` the one list (Q-496, Q-518);
-`journal.size` and `dyndns.every`, when each became a bound of the
-standard (Q-518) -- is *removed*: never written, so its absence is nothing,
+`dyndns.every`, when it became a bound of the standard (Q-518); a
+machine's `journal`, when its days became the security evidence's in the
+project's `retention` and its size a bound of the standard (decision 0160)
+-- is *removed*: never written, so its absence is nothing,
 and written it is refused at its line, naming the decision that took it
 and what follows it. A key whose meaning went to another key is no such
 row: it is a key nobody knows, refused with the keys its block takes, its
@@ -384,13 +386,13 @@ a consequence, a narrowing and the tool's own never.
   assistant's, M3.61):
 
   ```text
-  error[choice-not-written]: gw01.atomos.yaml: `journal.keep` is not written
+  error[choice-not-written]: gw01.atomos.yaml: `keyboard` is not written
     --> gw01.atomos.yaml, after line 14
      |
-     | journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed
+     | keyboard: us  # the console's layout, for a passphrase typed at boot
      |
-     = every choice is written where it applies (rules.md, D7); 90d is recommended
-     = or run: atomos machine set gw01 journal.keep=90d
+     = every choice is written where it applies (rules.md, D7); us is recommended
+     = or run: atomos machine set gw01 keyboard=us
   ```
 
   `atomos init` and the assistant write each choice's recommendation with
@@ -421,9 +423,10 @@ And, for every field:
   project's -- whose clocks it trusts (`time.servers`), which threat feeds
   it takes under whose terms (`threats`), how often its backups run and how
   long they are kept (`backup`), its sites and their timezones, whether its
-  images take what is proprietary (`proprietary`) -- is the project file's;
+  images take what is proprietary (`proprietary`), how long each class of
+  its data is kept (`retention`, decision 0160) -- is the project file's;
   what is a machine's -- how its image reaches it, its console's layout,
-  its journal's days, its file cache, where its versions arrive -- is its
+  its file cache, where its versions arrive -- is its
   own file's. Nothing is inherited or overridden: a
   choice whose home is the project is refused in a machine's file.
 
@@ -624,7 +627,8 @@ involves.
 | `every` | How often something is done | `interval`, `period` |
 | `at` | A time of day something is done | `time`, `when` |
 | `upload`, `download` | A rate held one way: what a network sends through a machine, and what comes back to it | `egress`, `ingress` |
-| `keep` | How long something is kept | `retention`, `max_age` |
+| `keep` | How long something is kept | `max_age` |
+| `retention` | The project's periods for each class of the data it keeps -- `personal_detail`, `security_evidence`, `anonymous_aggregates` (decision 0160) -- the one block every keeper reads its period from | `keep` for a class, `max_age` |
 | `description` | Text for a human reader | `comment`, `summary` |
 | `mail` | A person's mail address | `email`, `e-mail`, `contact` |
 | `right` | One of atomos's fixed rights an administrator holds: `full`, `rollout`, `enrol`, `diagnostics`, `lock` | `role`, `permission`, `scope` |

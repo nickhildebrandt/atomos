@@ -132,9 +132,7 @@ row of each.
 | `firewall.routes.to` | fact | Refused: where the route goes; a route to anywhere would open everything |
 | `firewall.routes.upload` | tuning | none, not held |
 | `hardware` | fact | none: the Debian standard and no more |
-| `journal` | part | choice-not-written: on every machine, which writes its `keep`; the journal itself is kept on the pool that holds the state, or in memory |
-| `journal.keep` | choice | choice-not-written: on every machine, the block's one field; 90d is recommended |
-| `journal.size` | removed | none: refused wherever it is written: a tenth of the pool, at most 4 GiB, is the standard's bound (Q-518, decision 0100) |
+| `journal` | removed | none: refused wherever it is written: the journal is security evidence, kept for the period the project's `retention.security_evidence` writes once for every machine (decision 0160), and its share of the pool, a tenth at most 4 GiB, is the standard's bound (Q-518) |
 | `keyboard` | choice | choice-not-written: on every machine; us is recommended |
 | `kiosk` | feature | nothing |
 | `kiosk.administrator_key` | opening | none: no key leads out of the kiosk; refused on `display: text`, which has no compositor to read it |
@@ -408,6 +406,10 @@ row of each.
 | `recovery.used.fingerprint` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.on` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `retention` | part | choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals |
+| `retention.anonymous_aggregates` | choice | choice-not-written: where the project keeps anonymous aggregates, which nothing it builds does before the telemetry stores (roadmap M7.6), and refused before; 397d is recommended |
+| `retention.personal_detail` | choice | choice-not-written: where the project keeps personal detail apart from the journal, which nothing it builds does before the resolver's refusal lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and refused before; 7d is recommended |
+| `retention.security_evidence` | choice | choice-not-written: in every project, the journal's period among the evidence's; 90d is recommended |
 | `revoked_host_keys` | fact | none: no key revoked; `atomos ssh revoke` moves a machine's key here (decision 0268) |
 | `sites` | list | choice-not-written: a project writes its sites, each its clock |
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |

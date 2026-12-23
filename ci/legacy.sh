@@ -3048,7 +3048,7 @@ check_schema_words() {
     refused="$(schema_fields "$schema" | python3 -c '
 import re, sys
 NOT = {"ip", "cmd", "exec", "src", "dst", "source_address", "interval", "period",
-       "retention", "max_age", "max_size", "deadline", "egress", "ingress", "comment",
+       "max_age", "max_size", "deadline", "egress", "ingress", "comment",
        "allowed_from", "expose", "account"}
 for path in sys.stdin.read().split():
     for word in path.split("."):

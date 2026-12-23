@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The journal block (Q-136): what it accepts, what it refuses, and what a
-//! machine built from it is asked.
+//! The journal (Q-136): where it is kept, for the security evidence's period
+//! of the project's `retention` (decision 0160), what that block accepts and
+//! refuses, and what a machine built from it is asked.
 
 mod common;
 
 use atomos_config::error::Error;
 use atomos_config::expectations::{Check, Expectation, Level};
 
-use common::claims::claim;
-use common::projects::alone;
+use common::claims::{claim, claims_on};
+use common::projects::{alone, on};
+
+/// A project that keeps its security evidence for `days`.
+fn evidence(days: &str) -> String {
+    format!("retention:\n  security_evidence: {days}\n")
+}
 
 /// What a machine built from `source` is asked: each claim on its pool as
 /// it is, built since the machine creates the pool at its first start
@@ -95,7 +101,7 @@ fn every_machine_is_asked_that_nothing_keeps_a_log_beside_the_journal() {
 
 #[test]
 fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
-    let claims = journal_claims("journal:\n  keep: 90d\n");
+    let claims = claims_on(&evidence("90d"), "");
     let kept = claim(&claims, "journal:kept");
     assert!(
         matches!(kept.check, Check::CommandOutputExcludes { .. }),
@@ -105,13 +111,13 @@ fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
     for absent in ["journal:dataset", "journal:noexec", "journal:size"] {
         assert!(claims.iter().all(|claim| claim.id != absent), "{absent}");
     }
-    // Ninety days, as written: a choice, of its line.
+    // Ninety days, as the project writes them: a choice, of its line there.
     let keep = claim(&claims, "journal:keep");
     assert_eq!(
         in_effect(keep, "MaxRetentionSec"),
         "test \"$value\" = '90d'"
     );
-    assert_eq!(keep.origin.line, Some(2));
+    assert_eq!((keep.origin.line, keep.origin.in_project), (Some(2), true));
 }
 
 #[test]
@@ -165,15 +171,16 @@ fn a_machine_with_a_pool_keeps_it_there_in_its_own_dataset() {
 
 #[test]
 fn what_is_written_is_what_is_asked_and_where_it_was_written() {
-    let source = format!("{WITH_A_POOL}journal:\n  keep: 30d\n");
-    let claims = journal_claims(&source);
+    // Decision 0160: the journal is security evidence, kept for the period
+    // the project's `retention` writes, and asked of where that is written.
+    let claims = claims_on(&evidence("30d"), WITH_A_POOL);
     let keep = claim(&claims, "journal:keep");
     assert_eq!(
         in_effect(keep, "MaxRetentionSec"),
         "test \"$value\" = '30d'"
     );
-    assert_eq!(keep.origin.field, "journal.keep");
-    assert_eq!(keep.origin.line, Some(11));
+    assert_eq!(keep.origin.field, "retention.security_evidence");
+    assert_eq!((keep.origin.line, keep.origin.in_project), (Some(2), true));
     // How much it keeps is no field: nothing claimed of a size.
     assert!(!claims.iter().any(|claim| claim.id == "journal:size"));
 }
@@ -188,15 +195,6 @@ fn a_size_is_written_for_journald_in_the_largest_unit_it_is_whole_in() {
     assert_eq!(for_journald((64 << 20) + 1), "67108865");
 }
 
-/// What the reader says of a value that is not of its kind at all.
-fn unreadable_value(body: &str) -> String {
-    match alone(body) {
-        Err(Error::Parse { message, .. }) => message,
-        Err(other) => panic!("refused for something else: {}", atomos_error::said(&other)),
-        Ok(_) => panic!("accepted:\n{body}"),
-    }
-}
-
 fn why_refused(body: &str) -> String {
     match alone(body) {
         Err(error @ (Error::Invalid(_) | Error::Contradiction(_))) => error.to_string(),
@@ -205,28 +203,63 @@ fn why_refused(body: &str) -> String {
     }
 }
 
-#[test]
-fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
-    for keep in ["90", "3m", "0d", "d", "-1d", "1.5d", "90 d"] {
-        let said = unreadable_value(&format!("journal:\n  keep: \"{keep}\"\n"));
-        assert!(said.contains("a duration"), "{keep}: {said}");
-    }
-    for keep in ["3651d", "36h", "1h", "90min"] {
-        let said = why_refused(&format!("journal:\n  keep: \"{keep}\"\n"));
-        assert!(said.contains("journal.keep"), "{keep}: {said}");
-        assert!(said.contains("a week is 7d"), "{keep}: {said}");
-    }
-    for keep in ["1d", "90d", "3650d", "48h"] {
-        alone(&format!("journal:\n  keep: {keep}\n"))
-            .unwrap_or_else(|error| panic!("{keep}: {}", atomos_error::said(&error)));
+/// What the reader says of a project whose `retention` writes `period` for
+/// the security evidence, where it is not of its kind at all.
+fn unreadable_period(period: &str) -> String {
+    match on(&evidence(&format!("\"{period}\"")), "") {
+        Err(Error::Parse { message, .. }) => message,
+        Err(other) => panic!("refused for something else: {}", atomos_error::said(&other)),
+        Ok(_) => panic!("accepted: {period}"),
     }
 }
 
 #[test]
-fn a_keep_on_a_machine_without_a_pool_is_not_refused() {
+fn a_period_that_is_not_days_is_refused_saying_how_to_write_it() {
+    // Partitions of the security evidence's period: no duration, a duration
+    // that is no whole number of days or past ten years, and whole days from
+    // one to ten years -- its bounds among them.
+    for period in ["90", "3m", "0d", "d", "-1d", "1.5d", "90 d"] {
+        let said = unreadable_period(period);
+        assert!(said.contains("a duration"), "{period}: {said}");
+    }
+    for period in ["3651d", "36h", "1h", "90min"] {
+        let Err(error @ Error::Invalid(_)) = on(&evidence(period), "") else {
+            panic!("{period} taken");
+        };
+        let said = error.to_string();
+        assert!(
+            said.contains("retention.security_evidence"),
+            "{period}: {said}"
+        );
+        assert!(said.contains("a week is 7d"), "{period}: {said}");
+    }
+    for period in ["1d", "90d", "3650d", "48h"] {
+        on(&evidence(period), "")
+            .unwrap_or_else(|error| panic!("{period}: {}", atomos_error::said(&error)));
+    }
+}
+
+#[test]
+fn a_period_on_a_machine_without_a_pool_is_not_refused() {
     // How long is a question for memory too: a machine up for a year keeps
     // no more of what it was told than anybody decided.
-    alone("journal:\n  keep: 7d\n").expect("keep without a pool");
+    on(&evidence("7d"), "").expect("a period without a pool");
+}
+
+#[test]
+fn a_machine_s_journal_block_is_refused_naming_where_its_days_are_written() {
+    // Decision 0160: the journal's days are the security evidence's, written
+    // once in the project; a machine's `journal`, with what it held, is
+    // refused at its line, naming the project's `retention`.
+    for written in ["journal:\n  keep: 90d\n", "journal: { size: 1GiB }\n"] {
+        let said = match alone(written) {
+            Err(Error::Parse { message, .. }) => message,
+            Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
+            Ok(_) => panic!("taken: {written}"),
+        };
+        assert!(said.contains("decision 0160"), "{said}");
+        assert!(said.contains("security_evidence"), "{said}");
+    }
 }
 
 #[test]
@@ -238,7 +271,10 @@ fn nobody_mounts_anything_over_the_journal() {
 
 #[test]
 fn an_unknown_field_in_the_block_is_refused() {
-    let said = match alone("journal:\n  forward: syslog\n") {
+    let said = match on(
+        "retention:\n  security_evidence: 90d\n  forward: syslog\n",
+        "",
+    ) {
         Err(error) => error.to_string(),
         Ok(_) => panic!("accepted an unknown field"),
     };
@@ -251,10 +287,10 @@ fn the_retention_is_broken_to_a_day_or_to_two_where_a_day_is_kept() {
     // Broken to another value than the one in effect, or breaking it would
     // change nothing.
     for (written, broken) in [
-        ("", "MaxRetentionSec=1d"),
-        ("journal:\n  keep: 1d\n", "MaxRetentionSec=2d"),
+        (evidence("90d"), "MaxRetentionSec=1d"),
+        (evidence("1d"), "MaxRetentionSec=2d"),
     ] {
-        let claims = journal_claims(written);
+        let claims = claims_on(&written, "");
         let keep = claim(&claims, "journal:keep");
         let Breaker::Commands { breaks, .. } = &keep.breaker else {
             panic!("broken by commands: {:?}", keep.breaker);
