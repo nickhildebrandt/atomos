@@ -753,6 +753,7 @@ dependencies = [
 name = "atomos-hardware-harness"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive",
  "atomos-dbus",
  "atomos-error",
  "atomos-frametrace",
@@ -760,6 +761,8 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
+ "hex",
+ "memchr",
  "serde",
  "serde_json",
  "thiserror",
