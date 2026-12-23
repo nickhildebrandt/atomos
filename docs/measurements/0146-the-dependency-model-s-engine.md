@@ -43,7 +43,13 @@ three orders above both.
   machines on both, a second top-of-rack switch in 30 % of racks, two
   spines at the first site, 60 crates, 150 module kinds, thirty modules a
   machine, 2,300 services of one to six instances needing one to all of
-  them, six agents a machine -- 115,537 nodes and 276,556 edges.
+  them, six agents a machine -- 115,537 nodes and 276,556 edges. Since
+  2026-12-23 (roadmap M3.186) it draws from the workspace's one seeded
+  stream, `atomos_cryptography::random::Seeded`, whose multiply-shift
+  reduction takes the high bits of a draw where the generator's own
+  remainder took the low: the same shape from the same seed is 121,183
+  nodes and 294,139 edges. Of the tests' figures below, the first are
+  the earlier project's and the second the current one's.
 
 ## Agreement with the lab
 
@@ -79,6 +85,16 @@ at load 7.6 to 8.5: the graph made in 69 to 74 ms, the order in 2.2 to
 (46,138 rows, 33,888 of two, 23,862 pairs tried), the order refused with
 its cycle named in 2.2 to 2.7 ms. Run with `cargo test --release -p
 atomos-graph --test measurement -- --ignored --nocapture`.
+
+The same command on the project drawn from `Seeded` (M3.186), median of
+five in one process each, two processes on atomos-build14 on 2026-12-23,
+the second at a load of 0.07 a core: the graph made in 95.7 and 99.5 ms,
+the order in 2.09 and 2.20 ms (20 levels), 1,000 affected sets in 1.40 and
+1.47 ms, the cut sets in 77.6 and 76.8 ms (40,594 rows, 13,127 of one and
+27,467 of two), the order refused with its cycle named in 2.69 and 2.63
+ms; the hashes, the same in both, `bdbbd179a2bb9d54` for the order,
+`7e8bdbd31b91e399` for the affected sets and `e2c57e05c1c9d995` for the
+cut sets. The test prints no count of the pairs tried.
 
 Where the library is slower than the lab's prototype, it pays for what the
 prototype left out: every closure and every list of cut sets is sorted, so
