@@ -91,6 +91,11 @@
 //!   multicast DNS groups a browse asks at (`atomos_scand::found`). An
 //!   internal program of the atomos Desktop, as the alarms' two are, with
 //!   OpenSSL, which it links.
+//! - **The apps' inhibitions and the session's end** (decision 0209,
+//!   roadmap M22.94): atomos's own session manager, a unit of the system
+//!   manager run as the person in their account's slice, holding
+//!   `org.gnome.SessionManager` on their bus before the session starts
+//!   ([`SESSION_MANAGER`]).
 //! - **The person's account's memory** (Q-229, measurement 0193): their
 //!   account's slice held to what every login together may, where every
 //!   other account holds a quarter ([`atomos_config::memory`]).
@@ -218,6 +223,17 @@ const RUNTIME: &str = "/run/atomos-desktop";
 /// named on the compositor's command line by its address, `unix:path=`
 /// and the path.
 const BUS: &str = "/run/atomos-desktop/bus";
+
+/// The session manager's unit (decision 0209, roadmap M22.94): the apps'
+/// inhibitions held and forwarded to logind, and the session's end.
+pub const SESSION_MANAGER: &str = "atomos-session-manager";
+
+/// The session manager's runtime directory, its own as the compositor's is.
+const SESSION_MANAGER_RUNTIME: &str = "atomos-session-manager";
+
+/// Where the session manager finds the person's session bus: its socket,
+/// bound into its runtime directory from the person's own.
+const SESSION_MANAGER_BUS: &str = "/run/atomos-session-manager/bus";
 
 /// The compositor's socket: the first name it binds in a runtime directory
 /// that is new at every start, which the apps connect to by its path.
@@ -553,6 +569,7 @@ fn opened_step(person: &str, declared: Location) -> Step {
                 .iter()
                 .flat_map(systemd::written_by),
         )
+        .chain(systemd::written_by(&session_manager(person, None)))
         .fold(
             systemd::presets::deciding(Step::new(
                 ID,
@@ -577,6 +594,7 @@ fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
              before its session"
         ),
     })?;
+    systemd::install(build.image, ID, &session_manager(person, Some(uid)))?;
     systemd::install(build.image, ID, &unit(person, Some(uid)))?;
     for part in shell_units(person, Some(uid)) {
         systemd::install(build.image, ID, &part)?;
@@ -1502,7 +1520,8 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         pam: PAM.to_owned(),
         console: CONSOLE,
         screen: Screen::NodesFromLogind,
-        bus,
+    });
+    service.person_bus = bus;
     });
     service
         .directories
@@ -1609,12 +1628,66 @@ fn drawing_unit() -> Service {
     service
 }
 
+/// The session manager's unit, for `person` of user `uid` where it is
+/// known (decision 0209, roadmap M22.94): a unit of the system manager that
+/// runs as the person in their account's slice, as the owner decided a
+/// person's session's programs run (2026-12-23, 07:20 and 08:22), bound to
+/// their runtime directory and shown their session bus alone of it.
+///
+/// It is ready once it holds its name, and the session's unit starts after
+/// it: GTK looks for `org.gnome.SessionManager` once, as each app starts
+/// up, and an app that started before the name was held would hold nothing
+/// for its whole life. It starts the person's service manager it needs --
+/// whose socket the person's bus is -- itself, before the session does, as
+/// logind would start it with the session.
+fn session_manager(person: &str, uid: Option<u32>) -> Service {
+    let mut service = Service::new(
+        SESSION_MANAGER,
+        format!("{person}'s session manager: the apps' inhibitions held, the session's end asked"),
+    )
+    // The person's session bus, and the system bus to logind: local
+    // sockets alone.
+    .reaching(Network::Unix)
+    .wanted_by(&format!("{SESSION}.service"));
+    service.start = vec![atomos_programs::SESSION_MANAGER.path.to_owned()];
+    service.kind = Kind::Notify;
+    service.watchdog = Some("120s".to_owned());
+    service.user = User::Fixed(person.to_owned());
+    service.before = vec![format!("{SESSION}.service")];
+    service
+        .directories
+        .runtime
+        .push(SESSION_MANAGER_RUNTIME.to_owned());
+    service.environment = [(
+        "DBUS_SESSION_BUS_ADDRESS".to_owned(),
+        format!("unix:path={SESSION_MANAGER_BUS}"),
+    )]
+    .into_iter()
+    .collect();
+    if let Some(uid) = uid {
+        let manager = format!("user@{uid}.service");
+        let runtime = format!("user-runtime-dir@{uid}.service");
+        service.wants = vec![manager.clone()];
+        service.after = vec![runtime.clone(), manager];
+        service.bound_to = vec![runtime];
+        service.slice = Some(format!("user-{uid}.slice"));
+        service.person_bus = Some(PersonBus {
+            uid,
+            at: SESSION_MANAGER_BUS.to_owned(),
+        });
+    }
+    service
+}
+
 #[cfg(test)]
 mod tests {
     //! What the module writes, by itself; what it does to an image is
     //! `tests/desktop.rs`'s.
 
-    use super::{SHELL_RECOVERY, SOCKET, UNITS, environment, shell_units, unit, units};
+    use super::{
+        SESSION, SHELL_RECOVERY, SOCKET, UNITS, environment, session_manager, shell_units, unit,
+        units,
+    };
     use crate::systemd::person::Unit;
     use crate::systemd::{Kind, PersonsOwn, Restart, User};
 
@@ -1913,5 +1986,27 @@ mod tests {
                 .collect();
             assert_eq!(wanting, ["etc/systemd/system/atomos-scand.service"]);
         }
+    }
+
+    #[test]
+    fn the_session_manager_holds_its_name_before_the_session_starts_in_the_person_s_slice() {
+        // Requirement (decision 0209, M22.94; GTK asks for the session
+        // manager once, as an app starts up): ready once its name is held,
+        // the session's unit ordered after it; the person's program in
+        // their account's slice (the owner, 2026-12-23 07:20), ending with
+        // their runtime directory.
+        let service = session_manager("ada", Some(1000));
+        assert_eq!(service.kind, Kind::Notify);
+        assert_eq!(service.before, [format!("{SESSION}.service")]);
+        assert_eq!(service.wanted_by, [format!("{SESSION}.service")]);
+        assert_eq!(service.user, User::Fixed("ada".to_owned()));
+        assert_eq!(service.slice.as_deref(), Some("user-1000.slice"));
+        assert_eq!(service.bound_to, ["user-runtime-dir@1000.service"]);
+        assert_eq!(
+            service.after,
+            ["user-runtime-dir@1000.service", "user@1000.service"]
+        );
+        assert_eq!(service.wants, ["user@1000.service"]);
+        assert_eq!(service.start, [atomos_programs::SESSION_MANAGER.path]);
     }
 }

@@ -1065,15 +1065,45 @@ fn systemd_analyze_scores_the_realtime_grant_s_unit_under_its_ceiling() {
     // as the build writes it. Oracle: the ceiling the booted machine is
     // held to (`hardening:confined/atomos-realtime.service`).
     use atomos_config::expectations::{REALTIME_EXPOSURE, REALTIME_UNIT};
+    let score = scored_under(
+        REALTIME_UNIT,
+        atomos_programs::REALTIME.path,
+        REALTIME_EXPOSURE,
+    );
+    // The score read back into the run's evidence.
+    eprintln!("{REALTIME_UNIT}: {score}");
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_session_manager_s_unit_under_its_ceiling() {
+    // Technique: an independent oracle -- systemd's own scoring of the unit
+    // as the build writes it for a person of the desktop. Oracle: the
+    // ceiling the booted machine is held to
+    // (`hardening:confined/atomos-session-manager.service`).
+    use atomos_config::expectations::{SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT};
+    let score = scored_under(
+        SESSION_MANAGER_UNIT,
+        atomos_programs::SESSION_MANAGER.path,
+        SESSION_MANAGER_EXPOSURE,
+    );
+    // The score read back into the run's evidence.
+    eprintln!("{SESSION_MANAGER_UNIT}: {score}");
+}
+
+/// That `systemd-analyze security` scores `unit`, as the build of a
+/// desktop session's machine writes it with its program at `program`, at
+/// `ceiling` tenths or under: its line of the overall level.
+fn scored_under(unit: &str, program: &str, ceiling: u32) -> String {
     let image = build(&desktop(""), &Recording::default());
-    let temporary = common::oracle::scratch("atomos-realtime-unit-");
+    let temporary = common::oracle::scratch("atomos-scored-unit-");
     let root = temporary.path();
     common::oracle::laid_out(
         &image,
         &["etc/systemd/system/", "etc/passwd", "etc/group"],
         root,
     );
-    let program = root.join(&atomos_programs::REALTIME.path[1..]);
+    let program = root.join(&program[1..]);
     std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
     std::fs::write(&program, b"").expect("laid");
     let out = atomos_testkit::run::Run::new("systemd-analyze")
@@ -1081,8 +1111,8 @@ fn systemd_analyze_scores_the_realtime_grant_s_unit_under_its_ceiling() {
             "security".to_owned(),
             "--offline=true".to_owned(),
             format!("--root={}", root.display()),
-            format!("--threshold={REALTIME_EXPOSURE}"),
-            REALTIME_UNIT.to_owned(),
+            format!("--threshold={ceiling}"),
+            unit.to_owned(),
         ])
         .env("LANG", "C")
         .timeout(atomos_testkit::timeout::Timeout::Start)
@@ -1095,9 +1125,9 @@ fn systemd_analyze_scores_the_realtime_grant_s_unit_under_its_ceiling() {
         .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
     assert!(
         out.status.success(),
-        "{REALTIME_UNIT} over {REALTIME_EXPOSURE}: {score}\n{said}"
+        "{unit} over {ceiling}: {score}\n{said}"
     );
-    eprintln!("{REALTIME_UNIT}: {score}");
+    score.to_owned()
 }
 
 #[test]

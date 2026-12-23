@@ -2,10 +2,11 @@
 
 //! A login session on one of the machine's consoles, as a service's unit
 //! runs in it (Q-109): what the session is, how its program meets the
-//! screen ([`Screen`]), the person's bus it is given ([`PersonBus`]), and
-//! what its confinement holds of the machine -- its devices and that bus,
-//! in a mount namespace of its own (Q-154) -- and, for a compositor, how
-//! Mesa draws in it ([`MESA_ENVIRONMENT`]).
+//! screen ([`Screen`]), and what its confinement holds of the machine --
+//! its devices, in a mount namespace of its own (Q-154), and, for a
+//! compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]); and the
+//! person's bus a unit of the person's session is shown ([`PersonBus`]), a
+//! session's or not.
 
 use std::fmt::Write as _;
 
@@ -26,12 +27,10 @@ pub struct Session {
     /// What draws on the screen, and so what of the seat's devices its
     /// `/dev` holds.
     pub screen: Screen,
-    /// The person's own bus, which the program serves on or calls: `None`
-    /// for one that speaks to none.
-    pub bus: Option<PersonBus>,
 }
 
-/// The person's session bus in a session's confinement: the socket of the
+/// The person's session bus in a unit's confinement
+/// ([`Service::person_bus`](super::Service::person_bus)): the socket of the
 /// person's bus, under `/run/user/<uid>` -- which `ProtectHome` hides with
 /// the rest of the person's runtime directory, its other sockets among
 /// them -- bound in read-only at a path of the unit's own, and nothing else
@@ -122,10 +121,26 @@ pub const SOFTWARE_RASTERISER: (&str, &str) = ("GALLIUM_DRIVER", "softpipe");
 pub const MESA_ENVIRONMENT: [(&str, &str); 2] =
     [SOFTWARE_RASTERISER, ("MESA_SHADER_CACHE_DISABLE", "true")];
 
+/// What a unit's confinement holds of a session and of the person's bus:
+/// the session's devices where it is one, the person's bus where it is
+/// shown one.
+pub(super) fn session_and_bus_confined(
+    out: &mut String,
+    session: Option<&Session>,
+    bus: Option<&PersonBus>,
+) {
+    if let Some(session) = session {
+        session_confined(out, session);
+    }
+    if let Some(bus) = bus {
+        person_bus_shown(out, bus);
+    }
+}
+
 /// What a session's confinement holds of the machine (`session`): its
-/// devices, the person's bus where it is given, and, for a compositor, how
-/// Mesa draws in it ([`MESA_ENVIRONMENT`]).
-pub(super) fn session_confined(out: &mut String, session: &Session) {
+/// devices, and, for a compositor, how Mesa draws in it
+/// ([`MESA_ENVIRONMENT`]).
+fn session_confined(out: &mut String, session: &Session) {
     // A session's console is the one device it opens itself: the screen and
     // the input are handed over by logind, opened by logind, and need no
     // grant. The policy is the
@@ -156,11 +171,14 @@ pub(super) fn session_confined(out: &mut String, session: &Session) {
         }
         Screen::Text => {}
     }
-    if let Some(bus) = &session.bus {
-        let _ = writeln!(
-            out,
-            "BindReadOnlyPaths=-/run/user/{}/bus:{}",
-            bus.uid, bus.at
-        );
-    }
+}
+
+/// The person's bus shown to a unit (`bus`), alone of their runtime
+/// directory.
+fn person_bus_shown(out: &mut String, bus: &PersonBus) {
+    let _ = writeln!(
+        out,
+        "BindReadOnlyPaths=-/run/user/{}/bus:{}",
+        bus.uid, bus.at
+    );
 }

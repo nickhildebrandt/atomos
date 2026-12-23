@@ -587,6 +587,7 @@ enable fstrim.timer
 
 # The units the desktop module runs:
 enable atomos-desktop.service
+enable atomos-session-manager.service
 enable atomos-wake.socket
 
 # The units the firewall module runs:
