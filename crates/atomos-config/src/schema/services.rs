@@ -8,10 +8,17 @@
 //!   - name: releases
 //!     package: nginx                # optional: the Debian package that brings the program
 //!     command: [/usr/sbin/nginx, -e, stderr, -c, /etc/releases/nginx.conf, -g, "daemon off;"]
-//!     ports: [tcp/80]
+//!     speaks: [http]
 //!     reachable_from: [home]
 //!     reads: [/srv/work/releases]
 //! ```
+//!
+//! A service says what it speaks, never which port (Q-336): an application
+//! protocol of atomos's catalogue ([`crate::protocols`]), whose standard
+//! gives its ports and whose judgement says whether the internet has any
+//! business reaching it. A port is written only where the software listens
+//! elsewhere, `postgresql/15432`; software the catalogue does not describe
+//! is written by its transport and port, `tcp/7777`.
 //!
 //! A service the internet reaches may be narrowed to the countries its
 //! senders are in, `countries: [DE, AT, CH]` (decision 0092): an additional
@@ -20,7 +27,7 @@
 //! whom DB-IP places abroad is not.
 //!
 //! What a service *is* is said here: its program, where the program comes
-//! from, the ports it answers on and the networks that reach them, and what it
+//! from, the protocols it answers in and the networks that reach them, and what it
 //! reads beyond the system's own files. How it is confined is not: the unit is
 //! written by the unit module, under the baseline every unit of atomos's
 //! carries, and nothing here can loosen it (§12, §5b). Its own configuration
@@ -29,10 +36,12 @@
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::firewall::{Port, parse_port};
+use super::firewall::Port;
+use super::removed::{Removed, ServicePorts};
 use super::units::{NAME, Program, named};
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
+use crate::protocols::Spoken;
 
 /// The first port nobody but root binds: a service that answers on one below
 /// it is granted the one capability that binds it, and nothing else.
@@ -134,13 +143,22 @@ pub struct Service {
     /// standard output and error is the journal's.
     pub command: Spanned<Program>,
 
-    /// The ports it answers on, `tcp/80`, each opened on every network
-    /// `reachable_from` names and on no other. Absent, it answers on none.
+    /// The application protocols it answers in, `https`, each on the
+    /// ports its standard gives it -- or the one written after it,
+    /// `postgresql/15432` -- or, for software atomos's catalogue does not
+    /// describe, a transport and port, `tcp/7777`: each port opened on
+    /// every network `reachable_from` names and on no other. Absent, it
+    /// answers on none.
     #[serde(default)]
-    pub ports: Vec<Spanned<String>>,
+    pub speaks: Vec<Spanned<Spoken>>,
 
-    /// The networks that reach its ports. Required with `ports`, and refused
-    /// without them.
+    /// The port numbers it answered on before it said what it speaks:
+    /// refused wherever it is written (Q-336).
+    #[serde(default)]
+    pub ports: Removed<ServicePorts>,
+
+    /// The networks that reach what it speaks. Required with `speaks`, and
+    /// refused without it.
     #[serde(default)]
     pub reachable_from: Vec<Spanned<String>>,
 
@@ -167,12 +185,15 @@ impl Service {
         format!("{}.service", self.name.value)
     }
 
-    /// Its ports, each with where it is written: those level one accepted,
-    /// which is every one after the check.
-    pub fn ports(&self) -> impl Iterator<Item = (Port, &Spanned<String>)> {
-        self.ports
-            .iter()
-            .filter_map(|written| parse_port(&written.value).map(|port| (port, written)))
+    /// Its ports, each with the entry of `speaks` it follows from.
+    pub fn ports(&self) -> impl Iterator<Item = (Port, &Spanned<Spoken>)> {
+        self.speaks.iter().flat_map(|spoken| {
+            spoken
+                .value
+                .ports()
+                .into_iter()
+                .map(move |port| (port, spoken))
+        })
     }
 
     /// Whether it answers on a port below [`PRIVILEGED`], and so is granted
@@ -229,7 +250,7 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), Error> {
             super::packages::package_name(path, package, "services.package")?;
         }
         no_postgresql_server(path, service)?;
-        ports(path, service)?;
+        speaks(path, service)?;
         countries(path, service)?;
         reads(path, service)?;
     }
@@ -299,47 +320,87 @@ fn no_postgresql_server(path: &str, service: &Service) -> Result<(), Error> {
     .at())
 }
 
-/// Its ports, each a port; its networks, each once; and the two together or
-/// neither.
-fn ports(path: &str, service: &Service) -> Result<(), Error> {
-    for port in &service.ports {
-        if parse_port(&port.value).is_none() {
-            return Err(invalid(
-                path,
-                port,
-                "services.ports",
-                "not a port",
-                "tcp/<port> or udp/<port>, such as tcp/80",
-                "TCP and UDP are the only protocols a machine answers on; a port with its \
-                 protocol is written tcp/80, never 80/tcp or a service's name",
-            ));
+/// What it speaks, each entry once and no port twice; its networks, each
+/// once; and the two together or neither.
+fn speaks(path: &str, service: &Service) -> Result<(), Error> {
+    for (index, spoken) in service.speaks.iter().enumerate() {
+        let earlier = service.speaks[..index].iter().find_map(|earlier| {
+            let theirs = earlier.value.ports();
+            spoken
+                .value
+                .ports()
+                .into_iter()
+                .find(|port| theirs.contains(port))
+                .map(|port| (earlier, port))
+        });
+        let Some((earlier, port)) = earlier else {
+            continue;
+        };
+        // The same entry twice is the plainest case of a port twice, and
+        // said as what it is.
+        let (problem, expected, remedy) = if earlier.value == spoken.value {
+            (
+                "the same protocol twice",
+                "each protocol once",
+                format!(
+                    "{} is written at line {} already: delete one of them, as naming it twice \
+                     adds nothing",
+                    earlier.value,
+                    earlier.defined.line()
+                ),
+            )
+        } else {
+            (
+                "the same port twice",
+                "each port once",
+                format!(
+                    "{} answers on {} already, at line {}: one program binds a port once -- \
+                     take one of them away, or write the port the other answers on after it",
+                    earlier.value,
+                    port.written(),
+                    earlier.defined.line()
+                ),
+            )
+        };
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(spoken),
+            field: "services.speaks".to_owned(),
+            problem: problem.to_owned(),
+            expected: expected.to_owned(),
+            found: format!("{:?}", spoken.value.to_string()),
+            remedy,
         }
+        .at());
     }
-    once(path, &service.ports, "services.ports", "port")?;
     once(
         path,
         &service.reachable_from,
         "services.reachable_from",
         "network",
     )?;
-    match (service.ports.first(), service.reachable_from.first()) {
-        (Some(port), None) => Err(invalid(
-            path,
-            port,
-            "services.ports",
-            "a port no network reaches",
-            "the networks that reach it, under reachable_from",
-            "a port is opened on the networks reachable_from names and on no other; name them, \
-             or take the port away if nothing is to reach the service",
-        )),
+    match (service.speaks.first(), service.reachable_from.first()) {
+        (Some(spoken), None) => Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(spoken),
+            field: "services.speaks".to_owned(),
+            problem: "a protocol no network reaches".to_owned(),
+            expected: "the networks that reach it, under reachable_from".to_owned(),
+            found: format!("{:?}", spoken.value.to_string()),
+            remedy: "what a service speaks is opened on the networks reachable_from names and \
+                     on no other; name them, or take the protocol away if nothing is to reach \
+                     the service"
+                .to_owned(),
+        }
+        .at()),
         (None, Some(network)) => Err(invalid(
             path,
             network,
             "services.reachable_from",
-            "a network that reaches no port",
-            "the ports it reaches, under ports",
-            "reachable_from opens the service's ports on the networks it names; name the ports \
-             it answers on, or take the networks away",
+            "a network that reaches nothing",
+            "what the service speaks, under speaks",
+            "reachable_from opens what the service speaks on the networks it names; name the \
+             protocols it answers in, or take the networks away",
         )),
         _ => Ok(()),
     }

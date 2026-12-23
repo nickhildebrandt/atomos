@@ -46,9 +46,11 @@ A service is reachable from the networks it names, and **from nowhere
 else**. Omit the field and it is reachable from nothing. There is no "expose"
 flag and no shorthand for "everywhere" -- the internet is reached by naming
 the network it reaches into (Q-336); a service of the operator's own says
-the `ports` its program answers on, because atomos cannot know them, and a
-port opens nothing by itself -- written without `reachable_from`, it is
-refused ([services](#a-program-runs-as-a-service-of-its-own)).
+what it `speaks`, the application protocols its program answers in, and
+never a port -- the ports follow from each protocol's standard
+([the catalogue](protocols.md)) -- and what it speaks opens nothing by
+itself: written without `reachable_from`, it is refused
+([services](#a-program-runs-as-a-service-of-its-own)).
 
 Opening something therefore always names a network, and the default is closed.
 Because there is only one way to say it, there is no second way to say it by
@@ -82,7 +84,7 @@ accident — which is how ports get left open.
 | `location` | map | **The project's**, where a machine has a desktop, and there a choice: `lookup`, whom an application's position is looked up with -- `beacondb`, the recommendation, `google` with the project's `key`, or `none`, which tells an application no position is available. A site's `position` and its `rooms`' are the project's facts for managing its machines, never an application's position ([where a machine is](#where-a-machine-is)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from`; the domain is asked about every five minutes, the protocol's etiquette and no field ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates, the receiver's key of a machine versions are pushed to -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
-| `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
+| `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the application protocols it `speaks` ([the catalogue](protocols.md)) with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`graphical`, the default, or `text`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `desktop` | map | A desktop session on the machine's screen: `users`, the people who sit at it, persons' accounts `users` declares. The browser comes with it, Chromium, the default for web pages, and the atomos Manual, whose pages every app's Help opens in it, offline. Refused beside a `kiosk`. Absent means nothing graphical of its own ([a desktop session](#a-desktop-session-is-for-the-people-it-names)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command` (with `logged_by` and `contains`), `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
@@ -800,7 +802,7 @@ project's lock list pins that month, and `atomos lock update` raises it:
 services:
   - name: booking
     command: [/usr/bin/booking]
-    ports: [tcp/8443]
+    speaks: [https/8443]
     reachable_from: [lan, uplink]
     countries: [DE, AT, CH]
 ```
@@ -1131,7 +1133,7 @@ services:
   - name: releases
     package: nginx
     command: [/usr/sbin/nginx, -e, stderr, -c, /etc/releases/nginx.conf, -g, "daemon off;"]
-    ports: [tcp/80]
+    speaks: [http]
     reachable_from: [home]
     reads: [/srv/work/releases]
 ```
@@ -1140,9 +1142,14 @@ A service says what it is: its `name`, which is its unit's,
 `<name>.service`; the `package` that brings its program, installed as
 `packages` are -- and whose own units do not start, as the service is the
 unit atomos writes; its `command`, a program by its absolute path, run in the
-foreground; the `ports` it answers on, `tcp/80`, and the networks that reach
-them, `reachable_from` -- the two together or neither, never a network the
-internet reaches into, and no port another service or atomos's own answers on;
+foreground; what it `speaks`, the application protocols of
+[atomos's catalogue](protocols.md) it answers in -- `http`, its ports its
+standard's; `postgresql/15432` where the software listens elsewhere;
+`tcp/7777` for software the catalogue does not describe -- and the networks
+that reach them, `reachable_from`: the two together or neither, no port
+twice, and no port another service or atomos's own answers on. Whether the
+internet has any business reaching it is its protocol's judgement, never a
+port's (Q-336);
 and the paths it `reads` beyond the system's own files, each of which it
 cannot start without. How it is confined is not a field: a user systemd makes
 up for it, a `/dev` of its own, no capability but the one that binds a port
