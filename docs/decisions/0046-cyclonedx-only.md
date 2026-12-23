@@ -5,7 +5,8 @@ materials built 2026-12-06 · **Paragraphs:** §13 · [round
 16](../planning/round-16.md#security) · **Supersedes in part:**
 [0025](0025-each-package-checksummed-and-an-sbom.md) (its SPDX format) ·
 **Amended by:** [0075](0075-the-vulnerability-scan.md);
-[0119](0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)
+[0119](0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md);
+[0281](0281-what-software-s-suppliers-and-tools-say-about-it.md)
 
 ## Context
 
