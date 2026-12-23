@@ -1,6 +1,6 @@
 # 0051 -- Every step of a build has a time limit, its own
 
-**Date:** 2026-12-06 · **Status:** accepted 2026-12-06 (Q-303); being built
+**Date:** 2026-12-06 · **Status:** amended; accepted 2026-12-06 (Q-303); being built
 (M15.9) · **Paragraphs:** §6, §11, §14 ("The build sandbox") · round 16 ·
 **Amended by:** [0311](0311-no-plugins-and-no-webassembly.md) (a plugin's manifest)
 
