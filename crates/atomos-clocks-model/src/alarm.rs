@@ -29,11 +29,11 @@ use std::hash::{BuildHasher, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use atomos_gettext::Message;
+use atomos_label_colour::Colour;
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 
-use crate::colour::Colour;
 use crate::sound::Sound;
 use crate::text::{
     FIFTEEN_MINUTES, FIVE_MINUTES, MISSED, MISSED_NAMED, ONE_MINUTE, SNOOZED, SNOOZED_NAMED,

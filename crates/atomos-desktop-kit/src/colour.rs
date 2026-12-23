@@ -6,7 +6,10 @@
 //! setting offers, so that no app invents colours of its own (the
 //! desktop's rulebook, R23.16).
 //!
-//! An app keeps a colour by its [`word`] and marks the widget that shows
+//! The palette is the leaf crate `atomos-label-colour`'s [`Colour`], which
+//! an app's model keeps by its word and the shell's model reads from a
+//! provider's live item; each is libadwaita's accent colour of its word,
+//! its CSS variable `--accent-<word>`. An app marks the widget that shows
 //! the item with it, [`apply`]: the style class `colour-<word>`. Inside
 //! it, a widget with the class `coloured` -- the item's title -- is
 //! written in the colour, and one with the class `colour-swatch` is a
@@ -23,85 +26,47 @@
 //! A colour is never the only carrier of a meaning (WCAG 2.2, 1.4.1): the
 //! item keeps its name.
 
+use atomos_label_colour::Colour;
 use gtk::prelude::*;
-
-/// The colours, in libadwaita's order.
-pub const PALETTE: [adw::AccentColor; 9] = [
-    adw::AccentColor::Blue,
-    adw::AccentColor::Teal,
-    adw::AccentColor::Green,
-    adw::AccentColor::Yellow,
-    adw::AccentColor::Orange,
-    adw::AccentColor::Red,
-    adw::AccentColor::Pink,
-    adw::AccentColor::Purple,
-    adw::AccentColor::Slate,
-];
-
-/// The words of the colours, in [`PALETTE`]'s order: libadwaita's names,
-/// as its CSS variables `--accent-<word>` have them.
-const WORDS: [&str; 9] = [
-    "blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate",
-];
 
 /// The prefix of a colour's style class.
 const CLASS: &str = "colour-";
 
-/// The word of a colour, which an app keeps it by; none for a colour a
-/// later libadwaita added, which is not in [`PALETTE`].
-#[must_use]
-pub fn word(colour: adw::AccentColor) -> Option<&'static str> {
-    PALETTE
-        .iter()
-        .position(|known| *known == colour)
-        .map(|index| WORDS[index])
-}
-
-/// The colour of a word; none for a word no colour has.
-#[must_use]
-pub fn of_word(word: &str) -> Option<adw::AccentColor> {
-    WORDS
-        .iter()
-        .position(|known| *known == word)
-        .map(|index| PALETTE[index])
-}
+/// The kit's colours' stylesheet, a part of the kit's own
+/// ([`crate::program::STYLESHEET`]), for a process of the desktop that is
+/// no app of the kit's and draws a label colour: the shell, which shows a
+/// provider's live item in its colour.
+pub const STYLESHEET: &str = include_str!("../data/colour.css");
 
 /// Marks `widget` with `colour`, or with none: it is left with the style
 /// class of that colour alone, and with none of another's.
-pub fn apply(widget: &impl IsA<gtk::Widget>, colour: Option<adw::AccentColor>) {
+pub fn apply(widget: &impl IsA<gtk::Widget>, colour: Option<Colour>) {
     let widget = widget.as_ref();
-    for known in WORDS {
-        widget.remove_css_class(&format!("{CLASS}{known}"));
+    for known in Colour::ALL {
+        widget.remove_css_class(&class(known));
     }
-    if let Some(class) = colour.and_then(class) {
-        widget.add_css_class(&class);
+    if let Some(colour) = colour {
+        widget.add_css_class(&class(colour));
     }
 }
 
-/// The style class of `colour`, which [`apply`] marks a widget with; none
-/// for a colour outside the palette.
+/// The style class of `colour`, which [`apply`] marks a widget with.
 #[must_use]
-pub fn class(colour: adw::AccentColor) -> Option<String> {
-    word(colour).map(|word| format!("{CLASS}{word}"))
+pub fn class(colour: Colour) -> String {
+    format!("{CLASS}{}", colour.word())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{PALETTE, WORDS, class, of_word, word};
+    use atomos_label_colour::Colour;
+
+    use super::class;
 
     #[test]
-    fn every_colour_is_found_by_its_word() {
-        for colour in PALETTE {
-            let named = word(colour).unwrap_or_else(|| panic!("{colour:?} has a word"));
-            assert_eq!(of_word(named), Some(colour));
+    fn every_colour_s_class_is_of_its_word() {
+        assert_eq!(class(Colour::Teal), "colour-teal");
+        for colour in Colour::ALL {
+            assert_eq!(class(colour), format!("colour-{}", colour.word()));
         }
-        assert_eq!(word(adw::AccentColor::__Unknown(99)), None);
-        assert_eq!(
-            class(adw::AccentColor::Teal).as_deref(),
-            Some("colour-teal")
-        );
-        assert_eq!(class(adw::AccentColor::__Unknown(99)), None);
-        assert_eq!(of_word("magenta"), None);
-        assert_eq!(WORDS.len(), PALETTE.len());
     }
 }

@@ -54,10 +54,10 @@
 
 use std::time::Duration;
 
+use atomos_label_colour::Colour;
 use jiff::Timestamp;
 
 use crate::alarm::{self, Alarm, DURATIONS};
-use crate::colour::Colour;
 use crate::moment::{self, Moment};
 use crate::sound::Sound;
 use crate::stopwatch::{Kept, LAP_LIMIT, Named, State};
@@ -720,13 +720,13 @@ mod tests {
     use std::time::Duration;
 
     use atomos_error::said;
+    use atomos_label_colour::Colour;
 
     use super::{
         Error, Value, alarm, alarm_record, nanoseconds, quoted, small, stopwatch, stopwatch_record,
         timer, timer_record,
     };
     use crate::alarm::Alarm;
-    use crate::colour::Colour;
     use crate::moment::Moment;
     use crate::stopwatch::{Kept, LAP_LIMIT, Named, State};
     use crate::timer::Timer;
