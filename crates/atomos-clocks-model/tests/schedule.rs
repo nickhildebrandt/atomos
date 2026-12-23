@@ -17,7 +17,6 @@ mod common;
 use std::time::Duration;
 
 use atomos_clocks_model::alarm::{Alarm, State};
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::schedule::{
     ALARM_LIMIT, Error, Event, Reading, Schedule, TIMER_LIMIT, WAKE_LEAD,
@@ -25,6 +24,7 @@ use atomos_clocks_model::schedule::{
 use atomos_clocks_model::timer::Timer;
 use atomos_clocks_model::weekdays::Weekdays;
 use atomos_clocks_model::{Timestamp, ZonedDateTime};
+use atomos_label_colour::Colour;
 use jiff::SignedDuration;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;

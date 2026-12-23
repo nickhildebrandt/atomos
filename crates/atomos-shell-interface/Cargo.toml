@@ -26,6 +26,9 @@ glib = { workspace = true }
 atomos-desktop-testkit = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The label colours an item written and read back carries (decision
+# 0267).
+atomos-label-colour = { workspace = true }
 # How long a test waits for the main loop (§5d rule 35).
 atomos-testkit = { workspace = true }
 # Any item the engine reads, written and read back.

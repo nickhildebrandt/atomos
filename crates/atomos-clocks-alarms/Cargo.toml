@@ -67,6 +67,9 @@ thiserror = { workspace = true }
 atomos-config = { workspace = true }
 # The harness of a GLib target, its private bus among it (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# The label colours the live items' tests give a timer and an alarm
+# (decisions 0262 and 0267).
+atomos-label-colour = { workspace = true }
 # The one table of atomos's programs, which names the service the Clocks'
 # need.
 atomos-programs = { workspace = true }
