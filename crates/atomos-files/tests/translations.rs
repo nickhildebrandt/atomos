@@ -94,6 +94,11 @@ fn a_listed_language_leaves_nothing_unlisted_untranslated() {
     assert_eq!(catalogues().incomplete_languages(), Vec::<String>::new());
 }
 
+#[test]
+fn a_command_s_label_ends_in_no_ellipsis_in_any_language() {
+    assert_eq!(catalogues().ellipsized_commands(), Vec::<String>::new());
+}
+
 /// The crate's `po/` directory, read against the template its sources make
 /// once, before any test reads it -- and under blessing written then.
 fn catalogues() -> &'static Catalogues {
@@ -113,10 +118,15 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         .interface_definitions(&data.join("ui"))?
         .kit_messages()?
         .messages("the program's messages", messages::all(), messages::note)?
+        .labels("the program's labels", messages::LABELS)?
         .messages(
             "the model's messages",
             atomos_files_model::messages::all(),
             |_| None,
+        )?
+        .labels(
+            "the shortcuts' names",
+            PROGRAM.keys.iter().map(|row| row.title),
         )?
         .descriptions(&data, PROGRAM.identifier)?;
     Catalogues::load(&directory.join("po"), &template, Mode::asked())

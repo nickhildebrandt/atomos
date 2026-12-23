@@ -64,8 +64,8 @@ msgstr "Gzem (_T)"
 msgid "_Copy"
 msgstr "Nɣel (_C)"
 
-msgid "Rena_me…"
-msgstr "Snifel ise_m…"
+msgid "Rena_me"
+msgstr "Snifel ise_m"
 
 msgid "Mo_ve to Trash"
 msgstr "S_mutti ɣer tqecwalt"
@@ -73,8 +73,8 @@ msgstr "S_mutti ɣer tqecwalt"
 msgid "_Restore From Trash"
 msgstr ""
 
-msgid "_Delete Permanently…"
-msgstr "Kkes i leb_da…"
+msgid "_Delete Permanently"
+msgstr "Kkes i leb_da"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Akaram amaynut… (_F)"
+msgid "New _Folder"
+msgstr "Akaram amaynut (_F)"
 
 msgid "_Paste"
 msgstr "Senteḍ (_P)"
@@ -97,8 +97,8 @@ msgstr "Senteḍ (_P)"
 msgid "Select _All"
 msgstr "Fren-iten a_kk"
 
-msgid "Empty _Trash…"
-msgstr "Smir _taqecwalt…"
+msgid "Empty _Trash"
+msgstr "Smir _taqecwalt"
 
 msgid "Files"
 msgstr "Ifuyla"
@@ -124,7 +124,7 @@ msgstr "Tamuɣli s tebdart"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr "Smir taq_ecwalt"
 
 msgid "_Show Current Folder"
@@ -476,9 +476,6 @@ msgstr "Smir taqecwalt?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr ""
-
-msgid "Empty _Trash"
-msgstr "Smir _taqecwalt"
 
 msgid "Emptying Trash"
 msgstr "Asmiri n tqecwalt"

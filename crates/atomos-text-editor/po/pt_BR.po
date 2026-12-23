@@ -79,8 +79,8 @@ msgstr "Caracteres inválido detectados"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Houve um erro de conversão de codificações, então um caractere alternativo foi usado."
 
-msgid "Change _Encoding…"
-msgstr "Alterar _codificação…"
+msgid "Change _Encoding"
+msgstr "Alterar _codificação"
 
 msgid "File Has Changed on Disk"
 msgstr "Arquivo alterado no disco"
@@ -97,8 +97,8 @@ msgstr "Documento restaurado"
 msgid "Unsaved document has been restored."
 msgstr "O documento não salvo foi restaurado."
 
-msgid "Save _As…"
-msgstr "Salvar _como…"
+msgid "Save _As"
+msgstr "Salvar _como"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Rescunho com alterações restaurado"
 msgid "Unsaved changes to the document have been restored."
 msgstr "As alterações não salvas ao documento foram restauradas."
 
-msgid "_Discard…"
-msgstr "_Descartar…"
+msgid "_Discard"
+msgstr "_Descartar"
 
-msgid "_Save…"
-msgstr "_Salvar…"
+msgid "_Save"
+msgstr "_Salvar"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Nova janela"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Salvar"
+msgid "_Discard Changes"
+msgstr "_Descartar alterações"
 
-msgid "_Discard Changes…"
-msgstr "_Descartar alterações…"
+msgid "_Find/Replace"
+msgstr "_Localizar/substituir"
 
-msgid "_Find/Replace…"
-msgstr "_Localizar/substituir…"
-
-msgid "_Print…"
-msgstr "_Imprimir…"
+msgid "_Print"
+msgstr "_Imprimir"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -704,9 +701,6 @@ msgstr "_Cancelar"
 
 msgid "_Clear All"
 msgstr "_Limpar tudo"
-
-msgid "_Discard"
-msgstr "_Descartar"
 
 msgid "_Discard All"
 msgstr "_Descartar tudo"

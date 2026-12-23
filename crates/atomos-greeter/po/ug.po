@@ -42,11 +42,11 @@ msgstr "چوڭ تېكىست"
 msgid "High Contrast"
 msgstr "يۇقىرى سېلىشتۇرما"
 
-msgid "Power Off…"
-msgstr "توكنى ئۈز…"
+msgid "Power Off"
+msgstr "توكنى ئۈز"
 
-msgid "Restart…"
-msgstr "قايتا قوزغات..."
+msgid "Restart"
+msgstr "قايتا قوزغات"
 
 msgctxt "title"
 msgid "Power Off"

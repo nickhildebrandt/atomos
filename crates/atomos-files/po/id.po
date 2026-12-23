@@ -64,8 +64,8 @@ msgstr "Po_tong"
 msgid "_Copy"
 msgstr "Sali_n"
 
-msgid "Rena_me…"
-msgstr "Ubah Na_ma…"
+msgid "Rena_me"
+msgstr "Ubah Na_ma"
 
 msgid "Mo_ve to Trash"
 msgstr "Pindahkan ke Tempat _Sampah"
@@ -73,8 +73,8 @@ msgstr "Pindahkan ke Tempat _Sampah"
 msgid "_Restore From Trash"
 msgstr "Pulihkan Da_ri Tempat Sampah"
 
-msgid "_Delete Permanently…"
-msgstr "_Hapus Permanen…"
+msgid "_Delete Permanently"
+msgstr "_Hapus Permanen"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_Folder Baru…"
+msgid "New _Folder"
+msgstr "_Folder Baru"
 
 msgid "_Paste"
 msgstr "Tem_pel"
@@ -97,8 +97,8 @@ msgstr "Tem_pel"
 msgid "Select _All"
 msgstr "Pilih Semu_a"
 
-msgid "Empty _Trash…"
-msgstr "Kosongkan _Tempat Sampah…"
+msgid "Empty _Trash"
+msgstr "Kosongkan _Tempat Sampah"
 
 msgid "Files"
 msgstr "Berkas"
@@ -124,8 +124,8 @@ msgstr "Tampilan Tabel"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Kosongkan Tong Sampah…"
+msgid "_Empty Trash"
+msgstr "_Kosongkan Tong Sampah"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -478,9 +478,6 @@ msgstr "Kosongkan Tong Sampah?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Semua butir dalam Tong Sampah akan dihapus secara permanen"
-
-msgid "Empty _Trash"
-msgstr "Kosongkan _Tempat Sampah"
 
 msgid "Emptying Trash"
 msgstr "Mengosongkan Tempat Sampah"

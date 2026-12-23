@@ -9,6 +9,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::program::{CLOSE_WINDOW, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_testkit::conformance;
 use atomos_desktop_testkit::harness::Test;
@@ -30,7 +31,7 @@ static PROGRAM: Program = Program {
     identifier: application::IDENTIFIER,
     name: "Shell",
     summary: "The top bar, the overview and the window switcher",
-    about: "",
+    about: Label::new(""),
     domain: DOMAIN,
     stylesheet: application::STYLESHEET,
     licence: Licence::Gpl3OrLater,

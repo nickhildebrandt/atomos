@@ -38,6 +38,7 @@ mod imp;
 
 use std::fmt::Write as _;
 
+use atomos_desktop_kit::label;
 use atomos_text_editor_model::editing;
 use gtk::glib::translate::IntoGlib as _;
 use gtk::pango;
@@ -305,11 +306,11 @@ impl SourceView {
     /// its own: "Trim Trailing Whitespace" (new in the port, M12.22).
     fn add_context_menu_items(&self) {
         let menu = gio::Menu::new();
-        menu.append(
-            Some(&crate::messages::translated(
-                crate::messages::TRIM_TRAILING_WHITESPACE,
-            )),
-            Some("buffer.trim-trailing-whitespace"),
+        label::append_entry(
+            &menu,
+            crate::messages::TRIM_TRAILING_WHITESPACE,
+            "buffer.trim-trailing-whitespace",
+            crate::messages::translated,
         );
         self.set_extra_menu(Some(&menu));
     }

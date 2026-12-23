@@ -20,6 +20,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::label;
 use atomos_files_model::naming::{self, Subject};
 
 use crate::item::Item;
@@ -41,7 +42,7 @@ pub fn new_folder(window: &Window) {
     dialog.set_title(&translated(messages::NEW_FOLDER));
     let imp = dialog.imp();
     imp.name_entry.set_title(&translated(messages::FOLDER_NAME));
-    imp.accept_button.set_label(&translated(messages::CREATE));
+    label::set_button(&*imp.accept_button, messages::CREATE, translated);
     imp.accepted
         .replace(Some(imp::Accepted(Box::new(glib::clone!(
             #[weak]
@@ -64,7 +65,7 @@ pub fn rename(window: &Window, item: &Item) {
     let imp = dialog.imp();
     imp.name_entry
         .set_title(&translated(messages::NEW_FILENAME));
-    imp.accept_button.set_label(&translated(messages::RENAME));
+    label::set_button(&*imp.accept_button, messages::RENAME, translated);
     let name = item.name();
     imp.name_entry.set_text(&name);
     let range = naming::stem(

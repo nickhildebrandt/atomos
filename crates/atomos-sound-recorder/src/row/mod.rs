@@ -25,6 +25,7 @@
 
 mod imp;
 
+use atomos_desktop_kit::label;
 use atomos_sound_recorder_model::age::{self as ages, Age};
 use atomos_sound_recorder_model::clock::Clock;
 use atomos_sound_recorder_model::naming;
@@ -378,10 +379,10 @@ impl Row {
     fn export(&self) {
         let dialog = gtk::FileDialog::builder()
             .title(translated(messages::EXPORT_TITLE))
-            .accept_label(translated(messages::EXPORT))
             .initial_name(self.recording().file_name())
             .modal(true)
             .build();
+        label::set_accept_label(&dialog, messages::EXPORT, translated);
         let window = self.root().and_downcast::<gtk::Window>();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = row)]

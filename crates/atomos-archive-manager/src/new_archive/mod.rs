@@ -14,6 +14,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_archive_manager_model::format::{Format, TYPES};
 use atomos_archive_manager_model::reading;
+use atomos_desktop_kit::label;
 
 use crate::answer::{self, Chosen};
 use crate::messages::{self, filled, translated};
@@ -143,10 +144,11 @@ impl NewArchive {
                     &[&folder.display().to_string()],
                 )),
             );
-            question.add_responses(&[
-                ("cancel", &translated(messages::CANCEL)),
-                ("replace", &translated(messages::REPLACE)),
-            ]);
+            label::add_responses(
+                &question,
+                &[("cancel", messages::CANCEL), ("replace", messages::REPLACE)],
+                translated,
+            );
             question.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
             question.set_default_response(Some("cancel"));
             question.set_close_response("cancel");
@@ -175,7 +177,7 @@ impl NewArchive {
     /// An alert over the dialog.
     fn said(&self, heading: &str, body: &str) {
         let alert = adw::AlertDialog::new(Some(heading), Some(body));
-        alert.add_response("close", &translated(messages::CLOSE));
+        label::add_responses(&alert, &[("close", messages::CLOSE)], translated);
         alert.present(Some(self));
     }
 

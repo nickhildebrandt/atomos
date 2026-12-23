@@ -47,6 +47,10 @@ pub fn equip(
     memory: &gtk::MenuButton,
     function: &gtk::MenuButton,
 ) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the decimal point's key shows the locale's radix, a symbol and no command (ci/owners.tsv)"
+    )]
     point.set_label(&equation.radix());
     memory.set_popover(Some(&VariablePopover::new(equation)));
     function.set_popover(Some(&FunctionPopover::new(equation)));

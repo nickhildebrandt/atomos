@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Nombre de fichièrs"
 
-msgid "_New Archive…"
-msgstr "_Archiu novèl…"
+msgid "_New Archive"
+msgstr "_Archiu novèl"
 
-msgid "_Open…"
-msgstr "_Dobrir…"
+msgid "_Open"
+msgstr "_Dobrir"
 
-msgid "_Save As…"
-msgstr "_Enregistrar jos…"
+msgid "_Save As"
+msgstr "_Enregistrar jos"
 
 msgid "_Test Integrity"
 msgstr "_Testar l'integritat"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Dobrir"
 
-msgid "_Open With…"
-msgstr "Dobrir _amb…"
+msgid "_Open With"
+msgstr "Dobrir _amb"
 
 msgid "Open _Item Location"
 msgstr "_Dobrir l’emplaçament de l’element"
 
-msgid "_Extract…"
-msgstr "E_xtraire…"
-
-msgid "_Rename…"
-msgstr "_Renomenar…"
+msgid "_Rename"
+msgstr "_Renomenar"
 
 msgid "Main Menu"
 msgstr "Menú principal"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extraire los fichièrs"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extraire…"
+msgid "_Extract"
+msgstr "_Extraire"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -585,9 +582,6 @@ msgstr "Nom novèl de _fichièr :"
 
 msgid "_New folder name:"
 msgstr "Nom novèl de _dorsièr :"
-
-msgid "_Rename"
-msgstr "_Renomenar"
 
 msgid "Save"
 msgstr "Enregistrar"

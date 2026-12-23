@@ -63,7 +63,7 @@ msgstr ""
 msgid "_Copy"
 msgstr ""
 
-msgid "Rena_me…"
+msgid "Rena_me"
 msgstr ""
 
 msgid "Mo_ve to Trash"
@@ -72,7 +72,7 @@ msgstr "Пре_мјести у смеће"
 msgid "_Restore From Trash"
 msgstr ""
 
-msgid "_Delete Permanently…"
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "_Star"
@@ -81,13 +81,13 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
+msgid "New _Folder"
 msgstr ""
 
 msgid "_Paste"
@@ -96,8 +96,8 @@ msgstr ""
 msgid "Select _All"
 msgstr "Изабери _све"
 
-msgid "Empty _Trash…"
-msgstr ""
+msgid "Empty _Trash"
+msgstr "Избаци _смеће"
 
 msgid "Files"
 msgstr ""
@@ -123,7 +123,7 @@ msgstr "Прегледај као списак"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr ""
 
 msgid "_Show Current Folder"
@@ -471,9 +471,6 @@ msgstr ""
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr ""
-
-msgid "Empty _Trash"
-msgstr "Избаци _смеће"
 
 msgid "Emptying Trash"
 msgstr ""
