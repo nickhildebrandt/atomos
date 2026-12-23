@@ -150,29 +150,12 @@ fn steady(report: &str) -> String {
     steady
 }
 
-/// `written` held to the golden copy `tests/golden/scan/<case>`; with
-/// `ATOMOS_BLESS=1` written as it instead, for its diff to be read.
+/// `written` held to the golden copy `tests/golden/scan/<case>`.
 fn golden(case: &str, written: &str) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden/scan")
         .join(case);
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(path.parent().expect("a directory")).expect("the directory");
-        std::fs::write(&path, written).expect("the golden copy");
-        return;
-    }
-    let expected = std::fs::read_to_string(&path).unwrap_or_else(|_| {
-        panic!(
-            "{} is not there: write it with ATOMOS_BLESS=1 and read it",
-            path.display()
-        )
-    });
-    assert!(
-        expected == written,
-        "the report is other than {} holds; if that is meant, ATOMOS_BLESS=1 writes it again, \
-         for its diff to be read\n{written}",
-        path.display()
-    );
+    common::golden::held(&path, "the report", written);
 }
 
 #[test]
