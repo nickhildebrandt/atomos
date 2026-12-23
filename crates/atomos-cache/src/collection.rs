@@ -59,6 +59,11 @@
 //!   link is another cache's, and is neither walked nor collected -- the
 //!   prober's cache links the downloads of the cache it is in.
 //! - **Anything outside the cache's places.**
+//! - **What a retained place holds** ([`Place::retained`]): kept whatever
+//!   reaches it, outside every cap -- which takes nothing of it and counts
+//!   none of it -- and taken only when the cache is emptied deliberately
+//!   (Q-307). The recipes' pinned sources are kept so, so that
+//!   a build never needs a project's server again for one it has.
 //! - **A file arriving that its writer holds.** A file being fetched into a
 //!   place is written beside it under names its lock guards
 //!   ([`crate::arriving`]); what its writers left a day ago is taken away
@@ -107,6 +112,10 @@ pub struct Place {
     pub name: &'static str,
     /// How its entries are laid out.
     pub layout: Layout,
+    /// Whether its entries are kept whatever reaches them, outside every
+    /// cap: taken only when the cache is emptied deliberately
+    /// ([`Keeping::Held`]).
+    pub retained: bool,
 }
 
 /// How a place lays out its entries.
@@ -226,8 +235,11 @@ pub struct Collected {
     /// Taken, besides, to bring the whole cache under the build machine's
     /// cap.
     pub over_cap: Amount,
-    /// What is left.
+    /// What is left of what a cap bounds: every place but the retained.
     pub kept: Amount,
+    /// What the retained places hold ([`Place::retained`]): outside every
+    /// cap, which takes nothing of it and is not held to it.
+    pub retained: Amount,
     /// What is left that the project's roots alone reach, where a project's
     /// cap was given.
     pub project: Option<Amount>,
@@ -544,17 +556,22 @@ impl Domain {
                 .position(|owner| owner.as_deref() == Some(bound.project.as_path()))
                 .map(|owner| (owner, bound.bytes))
         });
+        // A retained place is outside every cap: a cap takes nothing of it,
+        // and what it holds counts toward none.
+        let bounded = |found: &Found| !self.places[found.place].retained;
         if let Some((owner, bound)) = project {
-            let theirs = |found: &Found| found.reach.and_then(Reach::owner) == Some(owner);
+            let theirs =
+                |found: &Found| bounded(found) && found.reach.and_then(Reach::owner) == Some(owner);
             collected.over_project = taking.under(&found, &mut left, bound, |found| theirs(found));
             collected.project = Some(weighed(&found, &left, theirs));
         } else if policy.project.is_some() {
             collected.project = Some(Amount::default());
         }
         if let Some(cap) = policy.cap {
-            collected.over_cap = taking.under(&found, &mut left, cap, |_| true);
+            collected.over_cap = taking.under(&found, &mut left, cap, bounded);
         }
-        collected.kept = weighed(&found, &left, |_| true);
+        collected.kept = weighed(&found, &left, bounded);
+        collected.retained = weighed(&found, &left, |found| !bounded(found));
         Some(collected)
     }
 
@@ -610,7 +627,9 @@ impl Domain {
                 },
                 used,
                 reach: roots.reached.remove(&reference),
-                held: holding.holds(used) || roots.needed.contains(&reference),
+                held: holding.holds(used)
+                    || roots.needed.contains(&reference)
+                    || (place.retained && policy.keeping == Keeping::Reached),
                 recent: used >= recent_since,
                 reference,
             };

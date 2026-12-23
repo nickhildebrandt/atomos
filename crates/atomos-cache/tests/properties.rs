@@ -102,10 +102,12 @@ const PLACES: [atomos_cache::collection::Place; 2] = [
     atomos_cache::collection::Place {
         name: "steps",
         layout: atomos_cache::collection::Layout::Store,
+        retained: false,
     },
     atomos_cache::collection::Place {
         name: "packages/pool",
         layout: atomos_cache::collection::Layout::Files { ending: ".deb" },
+        retained: false,
     },
 ];
 

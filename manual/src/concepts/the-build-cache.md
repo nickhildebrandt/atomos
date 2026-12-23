@@ -104,8 +104,11 @@ builds as an account of its own, with a cache of its own.
 
 ## Two caps, where they are wanted
 
-Reachability alone decides what the cache keeps. Two caps may be set beside
-it, each bounding something different:
+Reachability alone decides what the cache keeps, but for one place: the
+recipes' pinned sources are retained -- kept whatever reaches them, outside
+both caps -- so that a build never needs a project's server again for a
+source it has; only `atomos cache clean` takes them. Two caps may be set
+beside it, each bounding something different:
 
 - **The build machine's**, by its operator, with `--cache-size` or
   `ATOMOS_CACHE_SIZE`, bounds **the whole cache**. Over it, a collection
@@ -157,6 +160,7 @@ cache pointed at the wrong directory by mistake takes nothing of it.
 | Whatever a running build used since it began | A superseded version of a package |
 | Anything used within the last hour, under no cap | The test images of an image built again |
 | The feeds a kept scan report names | The feeds a newer fetch replaced |
+| Every recipe's pinned source, until `atomos cache clean` | |
 
 A build from a record, `atomos build --from-record`, takes its packages
 from the cache where the record's root still reaches them, and from
