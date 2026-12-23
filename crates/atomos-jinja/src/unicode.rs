@@ -28,6 +28,9 @@ fn within(table: &[u32], c: char) -> bool {
     table.partition_point(|&boundary| boundary <= u32::from(c)) % 2 == 1
 }
 
+// @generated: the three tables below, from Python 3.13.5's Unicode tables, by a
+// program run by hand -- the functions between them by hand; ci/generated.tsv
+// names it.
 /// Where Python's printable characters stop and start again -- `TEST` is
 /// `not c.isprintable()`: Unicode's controls, formats, surrogates, private
 /// use, unassigned and separators, all but the space.

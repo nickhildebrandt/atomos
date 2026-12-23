@@ -6,10 +6,9 @@
 //! and the packages `ci/host-setup.sh` reads from the list rather than
 //! from a list of its own (decision 0200).
 //!
-//! `ATOMOS_BLESS=1 cargo test -p atomos-ci --test tools` writes the page
-//! again.
+//! `cargo xtask generate host-tools` writes the page again.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atomos_ci::model::Stage;
 use atomos_ci::tools::{self, Kind, Tool};
@@ -100,17 +99,30 @@ fn the_list_reads_and_names_every_kind_a_stage_needs() {
     }
 }
 
+/// The repository's root: the list's path, its own name taken off its
+/// end -- named by the list and the page, never the root, so that a change
+/// to either runs this test (M0.27).
+fn repository() -> &'static Path {
+    let root = Path::new(
+        LIST.strip_suffix(tools::LIST)
+            .expect("the list's path ends with its name"),
+    );
+    assert_eq!(root.join(tools::PAGE), Path::new(PAGE));
+    root
+}
+
+/// The page is what the list writes, as `cargo xtask generate --check
+/// host-tools` compares it: the stage-2 holder of the row of
+/// ci/generated.tsv (class P, its oracle the writer run now on the list).
+///
+/// Verifies: STD-STRUCT-15.
 #[test]
 fn the_page_is_what_the_list_writes() {
-    let written = tools::page(&listed());
-    let path = PathBuf::from(PAGE);
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
-        std::fs::write(&path, &written).expect("the page written");
-    }
-    let kept = std::fs::read_to_string(&path).unwrap_or_default();
+    let held = atomos_ci::generate::host_tools(repository(), false)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
-        kept == written,
-        "{} is not what {} writes; write it again with ATOMOS_BLESS=1 cargo test -p atomos-ci --test tools",
+        held,
+        "{} is not what {} writes; write it again with cargo xtask generate host-tools",
         tools::PAGE,
         tools::LIST
     );

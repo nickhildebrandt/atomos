@@ -1,158 +1,364 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! M22.74 (the owner's decision of 2026-12-21), as §7 states it of
-//! coverage: generated code is in `crates/atomos-wayland-protocols/src/generated/`
-//! alone.
+//! C-GENERATED-1 (§7): a file a program writes says so, and the registry
+//! of generated files names it -- the one in exactly the files of the
+//! other.
 //!
-//! The Wayland protocols' code is generated once, by `cargo xtask wayland
-//! regenerate`, into that directory, which the crate's own test
-//! (`tests/generated.rs`) holds to the pinned XML byte for byte -- every
-//! file generated there and no other, each XML held to its SHA-256 -- and
-//! which coverage does not measure for that reason. A `src/generated/` of
-//! any other crate would be code nothing holds to a generator, under a name
-//! that says it is: this rule finds every file of one -- a directory
-//! `src/generated/` at any depth below a crate's, as the ported check's
-//! pathspec `crates/*/src/generated/*` matched -- and a symbolic link
-//! there alike. The directory the code belongs in must hold it: a tree
-//! where it holds nothing is a finding, never a pass (D8).
+//! Class P, positive: two declarations of one set held equal. A generated
+//! file carries the mark `@generated` in a comment of its first five lines,
+//! as Cargo marks `Cargo.lock`, rustfmt's `format_generated_files` and
+//! GitHub's Linguist read it; `ci/generated.tsv` names every generated file
+//! with the command that writes it and what it is written from. The rule
+//! fails a marked file no row names, a row whose file carries no mark, a
+//! row of nothing, a file two rows name, and a row that says neither what
+//! holds the file to its source nor, as a debt, until when it may not be.
+//!
+//! What holds a file to its source follows from its generator: what `cargo
+//! xtask generate <name>` writes, that generator's own comparison, run by
+//! its program's test in stage 2; what a test writes under `ATOMOS_BLESS=1`
+//! -- `cargo xtask bless [--ignored] <package> <test> [<filter>...]`, the
+//! command that runs it so -- that test, which fails where the file
+//! differs. `cargo xtask generate` with no name runs every one of them but
+//! those written from outside the tree: a file written from an upstream's
+//! data, a package or the network -- by a test or not -- names its check in
+//! `held:`, or is a debt (`until:`, `row:`).
+//!
+//! A row's columns, tab-separated: the path, a file or a directory ending
+//! in `/` every file of which is generated; the generator; the inputs; the
+//! optional `part:`, a file generated in part, which part -- its mark on
+//! the line that part begins with, wherever that is; `unmarked:`, a format
+//! that holds no comment, and why; `held:`; the debt's `until:`, a day
+//! `YYYY-MM-DD`, and `row:`, the roadmap's row that ends it; and last, why
+//! the file is generated. A test named as the generator is one the tree
+//! holds. The registry is a list of `ci/` and read as every list is: its
+//! rows' form, a debt's day and the roadmap row that ends it are the
+//! lists' rule's, C-LISTS-1, and a row out of its form is its finding and
+//! no row here.
+//!
+//! A fuzz target's seed is read for no mark: it is a reader's input, byte
+//! for byte, and a copy of a `Cargo.lock` among them is marked as Cargo
+//! marks one.
+//!
+//! Verifies: STD-STRUCT-15, STD-UNI-05.
+
+use std::collections::BTreeMap;
 
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The roadmap's row that decided it.
-const PARAGRAPH: &str = "M22.74";
+/// The rule's id.
+const ID: &str = "C-GENERATED-1";
 
-/// The one directory of generated code.
-const HELD: &str = "crates/atomos-wayland-protocols/src/generated/";
+/// The registry.
+pub const REGISTRY: &str = "ci/generated.tsv";
 
-/// Where the crates are.
-const CRATES: &str = "crates/";
+/// The mark.
+const MARK: &[u8] = b"@generated";
 
-/// What the rule reads: every crate's paths.
-const PLACES: &[&str] = &[CRATES];
+/// How many lines from its start a whole file's mark is looked for in.
+const MARKED_WITHIN: usize = 5;
+
+/// The commands of the generators whose comparison is a test's.
+const HELD_BY_GENERATE: &str = "cargo xtask generate ";
+
+/// The command that runs a test that writes a file under `ATOMOS_BLESS=1`.
+const HELD_BY_TEST: &str = "cargo xtask bless ";
+
+/// Where seeds are, read for no mark.
+const SEEDS: &str = "fuzz/corpus/";
+
+/// The places the rule reads: everywhere a file of the repository is
+/// generated into, the seeds among them.
+const PLACES: &[&str] = &[
+    "Cargo.lock",
+    "ci/",
+    "crates/",
+    "docs/",
+    "fuzz/Cargo.lock",
+    "fuzz/corpus/",
+    "manual/",
+    "packaging/",
+    "site/",
+];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
-    holds: "generated code is in crates/atomos-wayland-protocols/src/generated/ alone, and is \
-            there",
-    // Positive (decision 0279): the directories named for generated code
-    // are matched to the one the decision names, and it is present. That
-    // what it holds is its generator's output is the protocols' crate's
-    // own test, a construction over the generator itself.
+    paragraph: ID,
+    holds: "every file marked @generated is a row of ci/generated.tsv and every row's file is \
+            marked, held to its source or a debt",
+    // It holds two declarations of one set equal: the files marked
+    // generated and the registry's rows.
     class: Class::Positive,
-    set: Set::Lint,
     places: PLACES,
+    set: Set::Lint,
     check,
     breakers: &[
         Case {
-            name: "generated code in another crate",
+            name: "a marked file no row names",
             files: &[
                 (
-                    "crates/atomos-wayland-protocols/src/generated/mod.rs",
-                    "//! Generated.\n",
+                    REGISTRY,
+                    "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n",
                 ),
                 (
-                    "crates/atomos-alpha/src/generated/mod.rs",
-                    "//! Written by hand.\n",
+                    "docs/table.md",
+                    "<!-- @generated by `cargo xtask generate table` -->\n",
                 ),
             ],
             links: &[],
         },
         Case {
-            name: "no generated code where it belongs",
-            files: &[(
-                "crates/atomos-wayland-protocols/src/lib.rs",
-                "//! The protocols.\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "a src/generated/ deeper in a crate, the protocols' own too",
+            name: "a row whose file is not marked",
             files: &[
                 (
-                    "crates/atomos-wayland-protocols/src/generated/mod.rs",
-                    "//! Generated.\n",
+                    REGISTRY,
+                    "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                     docs/table.md\tcargo xtask generate table\tci/table.tsv\tthe table\n",
                 ),
-                (
-                    "crates/atomos-a/tests/fixtures/src/generated/x.rs",
-                    "//! Generated.\n",
-                ),
-                (
-                    "crates/atomos-wayland-protocols/tests/src/generated/x.rs",
-                    "//! Generated.\n",
-                ),
+                ("docs/table.md", "# Written by hand\n"),
             ],
             links: &[],
         },
         Case {
-            name: "a symbolic link in another crate's src/generated/",
+            name: "a row of nothing the tree holds",
             files: &[(
-                "crates/atomos-wayland-protocols/src/generated/mod.rs",
-                "//! Generated.\n",
+                REGISTRY,
+                "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                 crates/gone/src/generated/\tcargo xtask generate gone\tgone.xml\tthe code\n",
             )],
-            links: &["crates/atomos-a/src/generated/mod.rs"],
+            links: &[],
+        },
+        Case {
+            name: "a file of an outside generator that nothing holds and no debt admits",
+            files: &[
+                (
+                    REGISTRY,
+                    "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                     ci/table.rs\tpython3 -I ci/table.py\tTable.txt\tthe table\n",
+                ),
+                ("ci/table.rs", "// @generated by ci/table.py\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a file two rows name",
+            files: &[
+                (
+                    REGISTRY,
+                    "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                     site/\tcargo xtask generate site\tsite.yaml\tthe site\n\
+                     site/a.lock\tcargo xtask generate lock\tsite.yaml\tthe lock\n",
+                ),
+                ("site/a.lock", "# @generated\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an unmarked row whose file is marked, and a part with no mark",
+            files: &[
+                (
+                    REGISTRY,
+                    "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                     crates/a/data/a.bin\tcargo xtask generate a\ta.ui\tunmarked: binary\tthe a\n\
+                     docs/b.md\tcargo xtask generate b\tci/b.tsv\tpart: tail\tthe b\n",
+                ),
+                ("crates/a/data/a.bin", "# @generated\n"),
+                ("docs/b.md", "# Written by hand, and nothing after\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a test that is not there, and a package that is not",
+            files: &[
+                (
+                    REGISTRY,
+                    "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                     crates/a/po/LINGUAS\tcargo xtask bless a translation\tcrates/a/po/\tthe list\n\
+                     crates/a/po/a.pot\tcargo xtask bless b lib\tcrates/a/\tthe template\n\
+                     crates/a/po/b.pot\tcargo xtask bless c lib\tcrates/c/\tthe template\n",
+                ),
+                ("crates/a/Cargo.toml", "[package]\n"),
+                ("crates/c/Cargo.toml", "[package]\n"),
+                ("crates/a/po/b.pot", "# @generated\n"),
+                ("crates/a/tests/translations.rs", "// the test\n"),
+                ("crates/a/po/LINGUAS", "# @generated\n"),
+                ("crates/a/po/a.pot", "# @generated\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the registry missing",
+            files: &[("docs/a.md", "# A\n")],
+            links: &[],
         },
     ],
     passers: &[Case {
-        name: "the protocols' generated code, and names like it elsewhere",
+        name: "every kind of row, each file marked where its format can be",
         files: &[
             (
-                "crates/atomos-wayland-protocols/src/generated/mod.rs",
-                "//! Generated.\n",
+                REGISTRY,
+                "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                 \n\
+                 crates/w/src/generated/\tcargo xtask generate wayland\tcrates/w/protocols/\tthe code\n\
+                 docs/r.md\tcargo xtask generate requirements\tcrates/c/src/r.rs\tpart: tail\tthe table\n\
+                 crates/a/po/LINGUAS\tcargo xtask bless a translations\tcrates/a/po/\tthe list\n\
+                 fuzz/corpus/read_a/seed\tcargo xtask bless --ignored a seeds the_seeds\tcrates/a/src/\tunmarked: bytes for a reader\tthe seed\n\
+                 crates/a/data/table\tcargo xtask bless a lib\tcrates/a/src/\tthe table\n\
+                 Cargo.lock\tcargo update\tCargo.toml\theld: cargo's --locked\tthe lock\n\
+                 ci/t.rs\tpython3 -I ci/t.py\tT.txt\tuntil: 2028-02-29\trow: M0.1\tthe table\n\
+                 crates/h/src/lib.rs\tpython3 -I ci/h.py\tH.txt\tpart: the table\tuntil: 2027-03-31\trow: M0.1\tthe h\n",
+            ),
+            ("crates/a/Cargo.toml", "[package]\n"),
+            ("crates/a/tests/translations.rs", "// the test\n"),
+            ("crates/a/tests/seeds/main.rs", "// the test\n"),
+            ("crates/a/src/lib.rs", "//! The a.\n"),
+            ("crates/a/data/table", "# @generated by the unit tests\n"),
+            (
+                "crates/w/src/generated/mod.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n//\n// @generated by `cargo xtask generate wayland`\n",
+            ),
+            ("crates/w/src/generated/one.rs", "// @generated\n"),
+            (
+                "docs/r.md",
+                "# Requirements\n\nprose\n\nmore\n\nmore\n\n<!-- @generated: the rest -->\n| a |\n",
+            ),
+            ("crates/a/po/LINGUAS", "# SPDX\n# @generated\nde\n"),
+            ("fuzz/corpus/read_a/seed", "\u{0}\u{1}"),
+            (
+                "fuzz/corpus/read_lock/copy",
+                "# This file is automatically @generated by Cargo.\n",
             ),
             (
-                "crates/atomos-wayland-protocols/src/generated/wayland/server/wl_output.rs",
-                "//! Generated.\n",
+                "Cargo.lock",
+                "# This file is automatically @generated by Cargo.\n",
             ),
-            ("crates/atomos-a/src/generated.rs", "//! Written by hand.\n"),
+            ("ci/t.rs", "// @generated by ci/t.py\n"),
             (
-                "crates/atomos-a/src/generated_tables/x.rs",
-                "//! Written by hand.\n",
+                "crates/h/src/lib.rs",
+                "//! Written\n//! by hand\n//! up to\n//! its table,\n//! the mark\n// @generated: below\n",
             ),
             (
-                "crates/atomos-a/src/tables/generated/x.rs",
-                "//! Written by hand.\n",
+                "crates/i/src/lib.rs",
+                "//! Mentions\n//! the mark\n//! nowhere\n//! near\n//! the top;\n// @generated\n",
             ),
-            ("crates/atomos-a/generated/x.rs", "//! Written by hand.\n"),
-            ("docs/src/generated/x.md", "# Elsewhere\n"),
         ],
-        links: &["crates/atomos-wayland-protocols/src/generated/linked.rs"],
+        links: &[],
     }],
 };
 
-/// Whether `path` is in a directory of generated code of a crate: a
-/// `src/generated/` below `crates/<name>/`, at any depth.
-fn is_generated(path: &str) -> bool {
-    path.strip_prefix(CRATES)
-        .is_some_and(|within| within.contains("/src/generated/"))
+/// A row of the registry, read.
+#[derive(Debug)]
+struct Row {
+    /// Its line, from one.
+    line: usize,
+    /// The path: a file, or a directory ending in `/`.
+    path: String,
+    /// The command that writes it.
+    generator: String,
+    /// Its keyed columns, by key.
+    keys: BTreeMap<String, String>,
+    /// Whether it is a debt: its last day and the roadmap row that ends it.
+    debt: bool,
 }
 
-/// Every place in `tree` that breaks the rule.
+impl Row {
+    /// Whether `file` is this row's.
+    fn names(&self, file: &str) -> bool {
+        if self.path.ends_with('/') {
+            file.starts_with(&self.path)
+        } else {
+            file == self.path
+        }
+    }
+}
+
+/// The rule over the tree.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let finding = |path: &str, message: String| Finding {
+    findings(tree)
+}
+
+/// Every place that breaks the rule.
+fn findings(tree: &Tree) -> Vec<Finding> {
+    let finding = |path: &str, line: usize, message: String| Finding {
         path: path.to_owned(),
-        line: 0,
+        line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
-    let mut findings = Vec::new();
-    if tree.under(&[HELD]).next().is_none() {
-        findings.push(finding(
-            HELD,
-            "holds no file, and the protocols' code is generated into it: run cargo xtask \
-             wayland regenerate, or point the rule at where it went"
+    let Some((_, registry)) = tree.under(&[REGISTRY]).next() else {
+        return vec![finding(
+            REGISTRY,
+            0,
+            "the registry of generated files is not in the tree: every file a program writes \
+             is a row of it"
                 .to_owned(),
-        ));
+        )];
+    };
+    let text = String::from_utf8_lossy(registry);
+    let rows = read(&text);
+    let mut findings = Vec::new();
+    let files: Vec<(&str, &[u8])> = tree
+        .under(PLACES)
+        .filter(|(path, _)| *path != REGISTRY)
+        .collect();
+    let mut named: BTreeMap<&str, usize> = BTreeMap::new();
+    for row in &rows {
+        let mine: Vec<&(&str, &[u8])> = files.iter().filter(|(path, _)| row.names(path)).collect();
+        if mine.is_empty() {
+            findings.push(finding(
+                REGISTRY,
+                row.line,
+                format!(
+                    "names {}, which the tree does not hold: take the row out with the file",
+                    row.path
+                ),
+            ));
+        }
+        for (path, bytes) in mine {
+            if let Some(first) = named.insert(path, row.line) {
+                findings.push(finding(
+                    REGISTRY,
+                    row.line,
+                    format!("names {path}, which line {first} names already: one row a file"),
+                ));
+            }
+            findings.extend(marking(row, bytes).map(|message| finding(path, 0, message)));
+        }
+        if let Some(missing) = test_missing(tree, &row.generator) {
+            findings.push(finding(
+                REGISTRY,
+                row.line,
+                format!(
+                    "{}: `{}` names a test the tree does not hold, {missing}: name the test that \
+                     writes it",
+                    row.path, row.generator
+                ),
+            ));
+        }
+        if !(row.generator.starts_with(HELD_BY_GENERATE)
+            || row.generator.starts_with(HELD_BY_TEST)
+            || row.keys.contains_key("held")
+            || row.debt)
+        {
+            findings.push(finding(
+                REGISTRY,
+                row.line,
+                format!(
+                    "{}: nothing holds it to its source -- name the check in `held:`, or admit it \
+                     as a debt, `until:` and `row:`",
+                    row.path
+                ),
+            ));
+        }
     }
-    let files = tree.under(PLACES).map(|(path, _)| path);
-    for path in files.chain(tree.links_under(PLACES)) {
-        if is_generated(path) && !path.starts_with(HELD) {
+    for (path, bytes) in &files {
+        if !path.starts_with(SEEDS) && marked(bytes) && !named.contains_key(path) {
             findings.push(finding(
                 path,
+                0,
                 format!(
-                    "is generated code outside {HELD}, which nothing holds to its generator: \
-                     generate it there from pinned XML, or write it by hand outside src/generated/"
+                    "is marked @generated, and no row of {REGISTRY} names it: add its row -- the \
+                     command that writes it, what from, why -- or take the mark off"
                 ),
             ));
         }
@@ -160,91 +366,273 @@ fn check(tree: &Tree) -> Vec<Finding> {
     findings
 }
 
+/// What of the test `generator` names the tree does not hold, where it
+/// is `cargo xtask bless [--ignored] <package> <test> ...`: its package's
+/// manifest, or the test's source -- `src/lib.rs` for `lib`, the unit
+/// tests.
+fn test_missing(tree: &Tree, generator: &str) -> Option<String> {
+    let mut words = generator
+        .strip_prefix(HELD_BY_TEST)?
+        .split(' ')
+        .filter(|word| *word != "--ignored");
+    let (package, test) = (words.next().unwrap_or_default(), words.next());
+    let manifest = format!("crates/{package}/Cargo.toml");
+    if !holds(tree, &manifest) {
+        return Some(manifest);
+    }
+    let test = test.unwrap_or_default();
+    let sources = if test == "lib" {
+        vec![format!("crates/{package}/src/lib.rs")]
+    } else {
+        vec![
+            format!("crates/{package}/tests/{test}.rs"),
+            format!("crates/{package}/tests/{test}/main.rs"),
+        ]
+    };
+    (!sources.iter().any(|source| holds(tree, source))).then(|| sources[0].clone())
+}
+
+/// Whether the tree holds the file `path`.
+fn holds(tree: &Tree, path: &str) -> bool {
+    tree.under(&[path]).any(|(found, _)| found == path)
+}
+
+/// What is wrong with the mark of `bytes`, a file `row` names.
+fn marking(row: &Row, bytes: &[u8]) -> Option<String> {
+    if row.keys.contains_key("unmarked") {
+        return marked(bytes).then(|| {
+            "is marked @generated, and its row says its format holds no mark: take \
+             `unmarked:` off the row"
+                .to_owned()
+        });
+    }
+    let part = row.keys.contains_key("part");
+    let found = if part {
+        bytes.split(|byte| *byte == b'\n').any(has_mark)
+    } else {
+        marked(bytes)
+    };
+    (!found).then(|| {
+        format!(
+            "is generated by `{}` and carries no @generated {}: its generator writes the mark",
+            row.generator,
+            if part {
+                "line where its generated part begins"
+            } else {
+                "in its first five lines"
+            }
+        )
+    })
+}
+
+/// Whether `bytes` carry the mark in their first five lines.
+fn marked(bytes: &[u8]) -> bool {
+    bytes
+        .split(|byte| *byte == b'\n')
+        .take(MARKED_WITHIN)
+        .any(has_mark)
+}
+
+/// Whether `line` holds the mark.
+fn has_mark(line: &[u8]) -> bool {
+    line.windows(MARK.len()).any(|window| window == MARK)
+}
+
+/// A row of the registry, as the driver's `cargo xtask generate` reads it:
+/// the path it names and the command that writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Registered {
+    /// The path: a file, or a directory ending in `/`.
+    pub path: String,
+    /// The command that writes it.
+    pub generator: String,
+    /// Whether it names what holds it, `held:`: written from outside the
+    /// tree, and held by a check of its own.
+    pub held: bool,
+}
+
+/// Every row of the registry `text` that is in form, in its order: the
+/// rule's reading of the registry, and the driver's. A row out of form is
+/// the lists' rule's finding, C-LISTS-1, and no row here.
+#[must_use]
+pub fn registered(text: &str) -> Vec<Registered> {
+    read(text)
+        .into_iter()
+        .map(|row| Registered {
+            held: row.keys.contains_key("held"),
+            path: row.path,
+            generator: row.generator,
+        })
+        .collect()
+}
+
+/// The rows of the registry `text` in form, in their order, read as every
+/// list of `ci/` is ([`crate::lists`]): a row out of its form, or one of a
+/// declaration of fewer columns than a path and its generator, is no row.
+fn read(text: &str) -> Vec<Row> {
+    crate::lists::listed(text)
+        .into_iter()
+        .filter_map(|listed| {
+            let [path, generator, ..] = listed.named.as_slice() else {
+                return None;
+            };
+            Some(Row {
+                line: listed.line,
+                path: path.clone(),
+                generator: generator.clone(),
+                keys: listed
+                    .keyed
+                    .iter()
+                    .filter_map(|column| column.split_once(':'))
+                    .map(|(key, value)| (key.to_owned(), value.trim().to_owned()))
+                    .collect(),
+                debt: listed.debt,
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{HELD, RULE, check, is_generated};
+    use proptest::prelude::*;
 
-    /// Verifies: REQ-CI-54. Technique: partition. Oracle: specification
-    /// (M22.74, and the ported check's pathspec `crates/*/src/generated/*`).
-    /// A path is generated code where a crate's directory holds a
-    /// `src/generated/` at any depth, and nowhere else.
+    use super::{REGISTRY, RULE, Registered, findings, marked, read, registered};
+    use crate::Tree;
+
+    /// Each kind of finding, said for what it is (partition: one breaker
+    /// a kind).
     #[test]
-    fn generated_code_is_a_src_generated_directory_below_a_crate() {
-        for generated in [
-            "crates/atomos-a/src/generated/mod.rs",
-            "crates/atomos-a/src/generated/a/b.rs",
-            "crates/atomos-a/tests/src/generated/x.txt",
-            "crates/atomos-wayland-protocols/src/generated/mod.rs",
-        ] {
-            assert!(is_generated(generated), "{generated}");
-        }
-        for not in [
-            "crates/atomos-a/src/generated.rs",
-            "crates/atomos-a/src/generatedx/mod.rs",
-            "crates/atomos-a/src/a/generated/mod.rs",
-            "crates/atomos-a/mysrc/generated/mod.rs",
-            "crates/src/generatedx",
-            "src/generated/mod.rs",
-            "docs/crates/a/src/generated/x.md",
-        ] {
-            assert!(!is_generated(not), "{not}");
-        }
+    fn every_kind_of_finding_says_what_to_do() {
+        let said: Vec<Vec<String>> = RULE
+            .breakers
+            .iter()
+            .map(|breaker| {
+                findings(&breaker.tree())
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                vec![
+                    "docs/table.md:0:0: is marked @generated, and no row of ci/generated.tsv \
+                      names it: add its row -- the command that writes it, what from, why -- or \
+                      take the mark off (C-GENERATED-1)"
+                ],
+                vec![
+                    "docs/table.md:0:0: is generated by `cargo xtask generate table` and \
+                      carries no @generated in its first five lines: its generator writes the \
+                      mark (C-GENERATED-1)"
+                ],
+                vec![
+                    "ci/generated.tsv:3:0: names crates/gone/src/generated/, which the tree \
+                      does not hold: take the row out with the file (C-GENERATED-1)"
+                ],
+                vec![
+                    "ci/generated.tsv:3:0: ci/table.rs: nothing holds it to its source -- name \
+                      the check in `held:`, or admit it as a debt, `until:` and `row:` \
+                      (C-GENERATED-1)"
+                ],
+                vec![
+                    "ci/generated.tsv:4:0: names site/a.lock, which line 3 names already: one \
+                      row a file (C-GENERATED-1)"
+                ],
+                vec![
+                    "crates/a/data/a.bin:0:0: is marked @generated, and its row says its format \
+                     holds no mark: take `unmarked:` off the row (C-GENERATED-1)",
+                    "docs/b.md:0:0: is generated by `cargo xtask generate b` and carries no \
+                     @generated line where its generated part begins: its generator writes the \
+                     mark (C-GENERATED-1)",
+                ],
+                vec![
+                    "ci/generated.tsv:3:0: crates/a/po/LINGUAS: `cargo xtask bless a \
+                     translation` names a test the tree does not hold, \
+                     crates/a/tests/translation.rs: name the test that writes it (C-GENERATED-1)",
+                    "ci/generated.tsv:4:0: crates/a/po/a.pot: `cargo xtask bless b lib` names a \
+                     test the tree does not hold, crates/b/Cargo.toml: name the test that writes \
+                     it (C-GENERATED-1)",
+                    "ci/generated.tsv:5:0: crates/a/po/b.pot: `cargo xtask bless c lib` names a \
+                     test the tree does not hold, crates/c/src/lib.rs: name the test that writes \
+                     it (C-GENERATED-1)",
+                ],
+                vec![
+                    "ci/generated.tsv:0:0: the registry of generated files is not in the \
+                      tree: every file a program writes is a row of it (C-GENERATED-1)"
+                ],
+            ]
+        );
     }
 
-    /// Verifies: REQ-CI-54. Technique: partition. Oracle: specification
-    /// (M22.74, and the legacy check's wording).
-    /// Each breaker is found for what it breaks, where it breaks it.
+    /// The rows are read as every list's are (partition: rows in form,
+    /// keyed and a debt; a row out of its form; a declaration of fewer
+    /// columns than a path and its generator; no declaration): what the
+    /// lists' rule finds is no row here.
     #[test]
-    fn each_breaker_is_found_for_what_it_breaks_where_it_breaks_it() {
-        let outside = |path: &str| {
-            (
-                path.to_owned(),
-                format!(
-                    "is generated code outside {HELD}, which nothing holds to its generator: \
-                     generate it there from pinned XML, or write it by hand outside src/generated/"
-                ),
-            )
+    fn a_row_is_read_as_the_lists_read_it() {
+        let text = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                    # a comment\n\n\
+                    x\ty\tz\twhy\n\
+                    a\tb\n\
+                    v\tw\tu\theld: it\twhy\n\
+                    q\tr\ts\tuntil: 2027-01-31\trow: M0.1\twhy\n";
+        let rows = read(text);
+        assert_eq!(
+            rows.iter()
+                .map(|row| (row.line, row.debt, row.keys.len()))
+                .collect::<Vec<_>>(),
+            [(5, false, 0), (7, false, 1), (8, true, 0)]
+        );
+        // The driver's reading: the rows in form alone, in their order.
+        let row = |path: &str, generator: &str, held| Registered {
+            path: path.to_owned(),
+            generator: generator.to_owned(),
+            held,
         };
-        let expected: Vec<(&str, Vec<(String, String)>)> = vec![
-            (
-                "generated code in another crate",
-                vec![outside("crates/atomos-alpha/src/generated/mod.rs")],
-            ),
-            (
-                "no generated code where it belongs",
-                vec![(
-                    HELD.to_owned(),
-                    "holds no file, and the protocols' code is generated into it: run cargo \
-                     xtask wayland regenerate, or point the rule at where it went"
-                        .to_owned(),
-                )],
-            ),
-            (
-                "a src/generated/ deeper in a crate, the protocols' own too",
-                vec![
-                    outside("crates/atomos-a/tests/fixtures/src/generated/x.rs"),
-                    outside("crates/atomos-wayland-protocols/tests/src/generated/x.rs"),
-                ],
-            ),
-            (
-                "a symbolic link in another crate's src/generated/",
-                vec![outside("crates/atomos-a/src/generated/mod.rs")],
-            ),
-        ];
-        assert_eq!(expected.len(), RULE.breakers.len());
-        for (name, findings) in &expected {
-            let breaker = RULE
-                .breakers
-                .iter()
-                .find(|breaker| breaker.name == *name)
-                .expect("a breaker of the name");
-            let mut found: Vec<(String, String)> = check(&breaker.tree())
-                .into_iter()
-                .inspect(|finding| assert_eq!((finding.line, finding.column), (0, 0)))
-                .map(|finding| (finding.path, finding.message))
-                .collect();
-            found.sort();
-            assert_eq!(found, *findings, "{name}");
+        assert_eq!(
+            registered(text),
+            [
+                row("x", "y", false),
+                row("v", "w", true),
+                row("q", "r", false)
+            ]
+        );
+        assert_eq!(
+            registered("# kind: data\n# columns:\tpath\twhy\nx\twhy\n"),
+            []
+        );
+        assert_eq!(registered("x\ty\tz\twhy\n"), []);
+    }
+
+    proptest! {
+        /// The mark is found in the first five lines and nowhere after
+        /// them (boundary: the fifth line and the sixth).
+        #[test]
+        fn the_mark_counts_in_the_first_five_lines_alone(
+            before in 0_usize..10,
+            noise in "[a-z ]{0,20}",
+        ) {
+            let text = format!("{}{noise}@generated{noise}\n", "x\n".repeat(before));
+            prop_assert_eq!(marked(text.as_bytes()), before < 5);
+        }
+
+        /// Metamorphic: a marked file is a finding until a row names it,
+        /// and a row's directory names every file beneath it.
+        #[test]
+        fn a_row_makes_its_marked_files_pass(names in proptest::collection::btree_set("[a-z]{1,8}", 1..6)) {
+            let mut tree = Tree::new();
+            tree.insert(REGISTRY, "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n");
+            for name in &names {
+                tree.insert(format!("crates/g/src/generated/{name}.rs"), "// @generated\n");
+            }
+            prop_assert_eq!(findings(&tree).len(), names.len());
+            tree.insert(
+                REGISTRY,
+                "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+                 crates/g/src/generated/\tcargo xtask generate g\tg.xml\tthe code\n",
+            );
+            prop_assert_eq!(findings(&tree), vec![]);
         }
     }
 }

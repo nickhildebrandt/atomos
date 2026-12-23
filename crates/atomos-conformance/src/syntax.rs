@@ -582,6 +582,12 @@ mod tests {
         tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
         // The oracle groups, which §5d rule 33 finds absent otherwise.
         tree.insert("ci/oracles.tsv", "");
+        // The registry of generated files, which C-GENERATED-1 finds
+        // absent otherwise.
+        tree.insert(
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
         // A crate a secret passes through, which §6 secret causes finds
         // absent otherwise.
         tree.insert(
