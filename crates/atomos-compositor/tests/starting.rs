@@ -255,9 +255,8 @@ fn a_start_the_manager_refuses_is_said_at_error_with_its_word() {
             Priority::Error,
             String::from(
                 "the person's graphical session could not be started, and none of its apps runs: \
-                 atomos-desktop.target was not started: the session's bus failed: the call was \
-                 refused as org.freedesktop.systemd1.NoSuchUnit: Unit atomos-desktop.target not \
-                 found."
+                 atomos-desktop.target was not started: the person's service manager refused \
+                 it: systemd's manager has no such unit: Unit atomos-desktop.target not found."
             )
         )]
     );

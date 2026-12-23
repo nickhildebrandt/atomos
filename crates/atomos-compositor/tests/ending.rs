@@ -237,7 +237,8 @@ fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
     assert!(
         said[0].1.starts_with(
             "the person's graphical session could not be asked to end, and its clients end \
-             with the compositor: the session's bus failed: the call was refused as \
+             with the compositor: the person's service manager did not stop \
+             graphical-session.target: the call was refused as \
              org.freedesktop.DBus.Error.ServiceUnknown"
         ),
         "{said:?}"

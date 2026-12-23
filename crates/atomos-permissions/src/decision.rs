@@ -1087,9 +1087,12 @@ mod tests {
 
     /// The unit `id` as its manager describes it: the image's where
     /// `installed`, else made at a call.
-    fn unit(id: &str, installed: bool) -> atomos_peer::unit::Unit {
-        atomos_peer::unit::Unit {
+    fn unit(id: &str, installed: bool) -> atomos_systemd_client::unit::Unit {
+        atomos_systemd_client::unit::Unit {
             id: id.to_owned(),
+            load_state: atomos_systemd_client::unit::LoadState::Loaded,
+            active_state: atomos_systemd_client::unit::ActiveState::Active,
+            sub_state: "running".to_owned(),
             transient: !installed,
             fragment: if installed {
                 format!("/usr/lib/systemd/user/{id}")

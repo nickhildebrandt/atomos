@@ -22,17 +22,24 @@
 //! again has a name of its own.
 //!
 //! The calls are GDBus's, as in every GLib process (decision 0150), and
-//! asynchronous: a window is never held while systemd starts a unit.
+//! asynchronous: a window is never held while systemd starts a unit. The
+//! questions to the manager, and the reading of its answers, are the one
+//! client's of systemd (`atomos-systemd-client`): GDBus carries each as the
+//! D-Bus message both write and read, its bytes on the wire
+//! (`asked_of_the_manager`).
 
+use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
 use atomos_console_model::interface;
 use atomos_console_model::status::Status;
 use atomos_console_model::unit;
+use atomos_dbus::message::Message;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
-use atomos_peer::unit::Unit;
+use atomos_systemd_client::Call;
+use atomos_systemd_client::manager;
 use gio::prelude::*;
 
 /// The version of VTE a shell is told it runs in, `VTE_VERSION`: the
@@ -50,21 +57,6 @@ const BUS: &str = "org.freedesktop.DBus";
 
 /// The bus's own object.
 const BUS_PATH: &str = "/org/freedesktop/DBus";
-
-/// The person's service manager on the session bus.
-const SYSTEMD: &str = "org.freedesktop.systemd1";
-
-/// Its object.
-const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
-
-/// Its interface.
-const MANAGER: &str = "org.freedesktop.systemd1.Manager";
-
-/// A unit's interface, whose properties describe it.
-const UNIT: &str = "org.freedesktop.systemd1.Unit";
-
-/// The interface of every object's properties.
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 /// Why a shell was not opened, or its unit not inspected.
 #[derive(Debug, thiserror::Error)]
@@ -86,6 +78,16 @@ pub enum Error {
     /// connection now was never placed in a unit.
     #[error("the owner of the host's service's name ended while it was checked")]
     OwnerEnded,
+    /// The person's service manager refused to place or describe the
+    /// owner's unit, or answered in a form not its method's.
+    #[error("the person's service manager did not say what the owner's unit is")]
+    Manager(#[from] atomos_systemd_client::Error),
+    /// A message to the manager could not be made, or its answer read.
+    #[error("a message to or from the person's service manager broke the protocol")]
+    Message(#[from] atomos_dbus::message::Error),
+    /// The owner's pidfd could not be copied for the manager.
+    #[error("the owner's pidfd could not be copied")]
+    Copied(#[source] std::io::Error),
 }
 
 /// What a terminal asks the service for.
@@ -190,35 +192,13 @@ pub async fn owner(connection: &gio::DBusConnection) -> Result<String, Error> {
     let process = descriptors
         .unwrap_or_else(gio::UnixFDList::new)
         .get(process.0)?;
-    let handed = gio::UnixFDList::new();
-    handed.append(&process)?;
-    let (reply, _) = connection
-        .call_with_unix_fd_list_future(
-            Some(SYSTEMD),
-            SYSTEMD_PATH,
-            MANAGER,
-            "GetUnitByPIDFD",
-            Some(&(glib::variant::Handle(0),).to_variant()),
-            None,
-            gio::DBusCallFlags::NONE,
-            PATIENCE,
-            Some(&handed),
-        )
-        .await?;
-    let (path, _, _) = read::<(glib::variant::ObjectPath, String, Vec<u8>)>(&reply)?;
-    let reply = connection
-        .call_future(
-            Some(SYSTEMD),
-            path.as_str(),
-            PROPERTIES,
-            "GetAll",
-            Some(&(UNIT,).to_variant()),
-            None,
-            gio::DBusCallFlags::NONE,
-            PATIENCE,
-        )
-        .await?;
-    let described = described(&reply).ok_or_else(|| Error::Owner(reply.print(true).to_string()))?;
+    let handed = process.try_clone().map_err(Error::Copied)?;
+    let placed = asked_of_the_manager(connection, manager::unit_of_process(handed)?).await?;
+    let described = asked_of_the_manager(
+        connection,
+        atomos_systemd_client::unit::described(&placed.path)?,
+    )
+    .await?;
     unit::host(&described).map_err(Error::Impostor)?;
     still_there(&process)?;
     Ok(owner)
@@ -254,16 +234,29 @@ fn still_there(process: &OwnedFd) -> Result<(), Error> {
     }
 }
 
-/// The unit `GetAll`'s `reply` describes, where it holds every property
-/// read, each of its type.
-fn described(reply: &glib::Variant) -> Option<Unit> {
-    let properties = glib::VariantDict::new(Some(&reply.try_child_value(0)?));
-    Some(Unit {
-        id: properties.lookup::<String>("Id").ok()??,
-        transient: properties.lookup::<bool>("Transient").ok()??,
-        fragment: properties.lookup::<String>("FragmentPath").ok()??,
-        drop_ins: properties.lookup::<Vec<String>>("DropInPaths").ok()??,
-    })
+/// `call` of the person's service manager made over `connection`: its
+/// message written as the wire carries it, and sent by GDBus with the
+/// descriptors it carries; the reply read back from its bytes and read by
+/// the client as the call's answer -- a refusal among them, which GDBus
+/// hands over as a reply too.
+async fn asked_of_the_manager<A>(
+    connection: &gio::DBusConnection,
+    call: Call<A>,
+) -> Result<A, Error> {
+    let (message, reading) = call.into_parts();
+    // GDBus gives the message a serial of its own as it sends it.
+    let blob = message.encode(NonZeroU32::MIN)?;
+    let sent = gio::DBusMessage::from_blob(&blob, gio::DBusCapabilityFlags::UNIX_FD_PASSING)?;
+    let carried = gio::UnixFDList::new();
+    for fd in message.fds() {
+        carried.append(fd)?;
+    }
+    sent.set_unix_fd_list(Some(&carried));
+    let reply = connection
+        .send_message_with_reply_future(&sent, gio::DBusSendMessageFlags::NONE, PATIENCE)
+        .await?;
+    let answer = Message::read(&reply.to_blob(gio::DBusCapabilityFlags::UNIX_FD_PASSING)?)?;
+    Ok(reading.read(&answer)?)
 }
 
 /// Has the service `owner`, as [`owner`] checked it, start a shell as

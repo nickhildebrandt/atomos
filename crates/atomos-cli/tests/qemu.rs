@@ -170,6 +170,10 @@ mod atomos_test;
 // The Management Plane's machine below its floor and on it (Q-513).
 #[path = "qemu/plane_floor.rs"]
 mod plane_floor;
+// systemd's manager asked through atomos's one client of it, each answer
+// held to systemd's own tools (D-20261223-0653).
+#[path = "qemu/service_manager.rs"]
+mod service_manager;
 
 use std::path::Path;
 

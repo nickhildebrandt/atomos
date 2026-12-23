@@ -57,11 +57,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
-use atomos_dbus::message::{self, Message};
 use atomos_event_loop::{EventLoop, Received, RegistrationToken};
 use atomos_journal::Priority;
+use atomos_systemd_client::manager::{self, Mode};
 
-use crate::interfaces::callers::MANAGER;
 use crate::session::{self, Screen, Session};
 use crate::starting::Interlock;
 use crate::time::now_us;
@@ -87,21 +86,15 @@ pub const ASKING: Duration = Duration::from_secs(1);
 pub const NESTED: &str = "not the session's display server, nested in it: the person's \
                           graphical session is left as it is";
 
-/// The service manager's object.
-pub(crate) const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
-
-/// Its interface.
-pub(crate) const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
-
 /// Why the graphical session could not be asked to end.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The bus failed, or the manager refused.
-    #[error("the session's bus failed")]
+    /// The session's bus could not be reached.
+    #[error("the session's bus could not be reached")]
     Bus(#[from] connection::Error),
-    /// The call could not be made.
-    #[error("the call could not be made")]
-    Message(#[from] message::Error),
+    /// The manager refused, or could not be asked.
+    #[error("the person's service manager did not stop {TARGET}")]
+    Manager(#[from] atomos_systemd_client::Error),
 }
 
 /// What the person's service manager answered, as the loop learns it.
@@ -126,27 +119,16 @@ enum Next {
     End(Option<(Priority, String)>),
 }
 
-/// `StopUnit` of [`TARGET`], the job replacing any other of the unit's.
-///
-/// # Errors
-///
-/// [`message::Error`] where the call cannot be made.
-pub fn stop_call() -> Result<Message, message::Error> {
-    Message::method_call(MANAGER_PATH, "StopUnit")?
-        .with_interface(MANAGER_INTERFACE)?
-        .with_destination(MANAGER)?
-        .with_body(vec![TARGET.into(), "replace".into()])
-}
-
 /// Asks the person's service manager on the bus at `address` to end the
-/// graphical session.
+/// graphical session: `StopUnit` of [`TARGET`], the job replacing any other
+/// of the unit's.
 ///
 /// # Errors
 ///
 /// [`Error`] where the bus cannot be reached or the manager refuses.
 pub fn ask(address: &str) -> Result<(), Error> {
     let mut connection = Connection::open(address, ASKING)?;
-    connection.call(&stop_call()?, ASKING)?;
+    manager::stop_unit(TARGET, Mode::Replace)?.on(&mut connection, ASKING)?;
     Ok(())
 }
 
@@ -305,32 +287,7 @@ mod tests {
     use atomos_dbus::connection;
     use atomos_journal::Priority;
 
-    use super::{Answer, ENDING, Error, Next, TARGET, answered_as, next, stop_call};
-
-    #[test]
-    fn the_call_stops_the_graphical_session_in_the_person_s_manager() {
-        let call = stop_call().expect("a call");
-        assert_eq!(
-            call.path().map(ToString::to_string).as_deref(),
-            Some("/org/freedesktop/systemd1")
-        );
-        assert_eq!(
-            call.interface().map(ToString::to_string).as_deref(),
-            Some("org.freedesktop.systemd1.Manager")
-        );
-        assert_eq!(
-            call.member().map(ToString::to_string).as_deref(),
-            Some("StopUnit")
-        );
-        assert_eq!(
-            call.destination().map(ToString::to_string).as_deref(),
-            Some("org.freedesktop.systemd1")
-        );
-        assert_eq!(
-            call.body().expect("its body"),
-            [TARGET.into(), "replace".into()]
-        );
-    }
+    use super::{Answer, ENDING, Error, Next, answered_as, next};
 
     #[test]
     fn an_answer_ends_the_session_or_says_why_it_cannot() {
@@ -347,17 +304,26 @@ mod tests {
                 )
             )
         );
-        let refused = Error::Bus(connection::Error::Refused {
-            name: String::from("org.freedesktop.DBus.Error.ServiceUnknown"),
-            text: String::from("no manager"),
-        });
+        let refused = Error::Manager(atomos_systemd_client::Error::from(
+            connection::Error::Refused {
+                name: String::from("org.freedesktop.DBus.Error.ServiceUnknown"),
+                text: String::from("no manager"),
+            },
+        ));
         let (answer, (priority, line)) = answered_as(Err(refused));
         assert_eq!((answer, priority), (Answer::Refused, Priority::Notice));
         assert_eq!(
             line,
             "the person's graphical session could not be asked to end, and its clients end with \
-             the compositor: the session's bus failed: the call was refused as \
-             org.freedesktop.DBus.Error.ServiceUnknown: no manager"
+             the compositor: the person's service manager did not stop graphical-session.target: \
+             the call was refused as org.freedesktop.DBus.Error.ServiceUnknown: no \
+             manager"
+        );
+        let unreached = Error::Bus(connection::Error::Closed);
+        assert_eq!(
+            answered_as(Err(unreached)).1.1,
+            "the person's graphical session could not be asked to end, and its clients end with \
+             the compositor: the session's bus could not be reached: the bus closed the connection"
         );
     }
 

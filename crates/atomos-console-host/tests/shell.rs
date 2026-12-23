@@ -182,6 +182,7 @@ fn the_start_call_asks_for_the_unit_as_its_properties_say() {
         Path::new("/bin/bash"),
     )
     .expect("a call");
+    let call = call.message();
     assert_eq!(
         call.member().map(ToString::to_string).as_deref(),
         Some("StartTransientUnit")

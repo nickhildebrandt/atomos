@@ -60,10 +60,13 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, BUS, Connection, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::names::BusName;
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
 use atomos_graphics::Ticket;
 use atomos_journal::Priority;
 use atomos_namespace::ReverseDomainName;
+use atomos_systemd_client::Answer;
+use atomos_systemd_client::unit::Unit;
 
 use crate::capture::{self, Asked, Delivery, Picture, Taken};
 use crate::interfaces::callers::{Callers, Judged};
@@ -155,6 +158,9 @@ pub enum Error {
     /// A message could not be made.
     #[error("a message could not be made")]
     Message(#[from] message::Error),
+    /// A question to the person's service manager could not be made.
+    #[error("a question to the person's service manager could not be made")]
+    Manager(#[from] atomos_systemd_client::Error),
     /// Another connection holds the name.
     #[error("{NAME} is held by another connection (RequestName answered {answer})")]
     Taken {
@@ -229,13 +235,20 @@ enum Question {
     Credentials,
     /// Who the person's manager is, asked of the bus for the sender
     /// judged so.
-    Manager(Judged),
+    Manager {
+        /// The sender, as judged by its pidfd.
+        judged: Judged,
+        /// How the bus's answer is read.
+        reading: Answer<BusName>,
+    },
     /// What the sender's unit is, asked of the manager by its unique name.
     Unit {
         /// The sender, as judged by its pidfd.
         judged: Judged,
         /// The manager's unique name.
         manager: String,
+        /// How the manager's answer is read.
+        reading: Answer<Unit>,
     },
 }
 
@@ -244,7 +257,7 @@ impl Question {
     const fn said(&self) -> &'static str {
         match self {
             Self::Credentials => "the bus's answer of who the sender is",
-            Self::Manager(_) => "the bus's answer of who the person's manager is",
+            Self::Manager { .. } => "the bus's answer of who the person's manager is",
             Self::Unit { .. } => "the manager's answer of what the sender's unit is",
         }
     }
@@ -566,31 +579,47 @@ impl Interfaces {
             question,
             ..
         } = judging;
-        let next = match question {
-            Question::Credentials => self
-                .callers
-                .judged(&sender, answer)
-                .map(|judged| Some((Callers::manager_asked(), Question::Manager(judged)))),
-            Question::Manager(judged) => {
-                let unit = self.callers.name_of(judged.unit);
-                Callers::manager(&sender, &unit, &answer).map(|manager| {
-                    Some((
-                        Callers::unit_asked(&manager, &unit),
-                        Question::Unit { judged, manager },
-                    ))
-                })
-            }
-            // The unit installed, and the process still in it.
-            Question::Unit { judged, .. } => {
-                Callers::installed(&sender, &self.callers.name_of(judged.unit), &answer)
-                    .and_then(|()| self.callers.still(&sender, &judged))
-                    .map(|()| None)
-            }
-        };
+        let next =
+            match question {
+                Question::Credentials => self.callers.judged(&sender, answer).map(|judged| {
+                    Some(Callers::manager_asked().map(|(question, reading)| {
+                        (question, Question::Manager { judged, reading })
+                    }))
+                }),
+                Question::Manager { judged, reading } => {
+                    let unit = self.callers.name_of(judged.unit);
+                    Callers::manager(&sender, &unit, &reading, &answer).map(|manager| {
+                        Some(
+                            Callers::unit_asked(&manager, &unit).map(|(question, reading)| {
+                                (
+                                    question,
+                                    Question::Unit {
+                                        judged,
+                                        manager,
+                                        reading,
+                                    },
+                                )
+                            }),
+                        )
+                    })
+                }
+                // The unit installed, and the process still in it.
+                Question::Unit {
+                    judged, reading, ..
+                } => Callers::installed(
+                    &sender,
+                    &self.callers.name_of(judged.unit),
+                    &reading,
+                    &answer,
+                )
+                .and_then(|()| self.callers.still(&sender, &judged))
+                .map(|()| None),
+            };
         match next {
-            Ok(Some((question, asking))) => {
+            Ok(Some(following)) => {
+                let (question, asking) = following?;
                 self.ask(
-                    &question?,
+                    &question,
                     Judging {
                         call,
                         sender,
@@ -916,6 +945,25 @@ mod tests {
             .expect("a call")
     }
 
+    /// The question to the bus of who the manager is.
+    fn asking_the_bus() -> Question {
+        let (_, reading) = Callers::manager_asked().expect("asked");
+        Question::Manager {
+            judged: judged(),
+            reading,
+        }
+    }
+
+    /// The question to the manager, `:1.2`, of what the unit is.
+    fn asking_the_manager() -> Question {
+        let (_, reading) = Callers::unit_asked(":1.2", "a.service").expect("asked");
+        Question::Unit {
+            judged: judged(),
+            manager: ":1.2".to_owned(),
+            reading,
+        }
+    }
+
     /// This process, judged in the first unit allowed.
     fn judged() -> Judged {
         let pid = atomos_syscall_process::process::Pid::from_raw(
@@ -958,18 +1006,15 @@ mod tests {
 
     #[test]
     fn the_manager_s_question_is_answered_by_the_manager_or_the_bus_and_the_others_by_the_bus() {
-        let manager = Question::Unit {
-            judged: judged(),
-            manager: ":1.2".to_owned(),
-        };
+        let manager = asking_the_manager();
         // The manager's own answer, and the bus's error for a manager gone.
         assert!(manager.answered_by(&call_of(":1.2")));
         assert!(manager.answered_by(&call_of("org.freedesktop.DBus")));
         // A third connection, and the manager for a question of the bus's.
         assert!(!manager.answered_by(&call_of(":1.9")));
         assert!(!Question::Credentials.answered_by(&call_of(":1.2")));
-        assert!(!Question::Manager(judged()).answered_by(&call_of(":1.2")));
-        assert!(Question::Manager(judged()).answered_by(&call_of("org.freedesktop.DBus")));
+        assert!(!asking_the_bus().answered_by(&call_of(":1.2")));
+        assert!(asking_the_bus().answered_by(&call_of("org.freedesktop.DBus")));
     }
 
     #[test]
@@ -1035,15 +1080,11 @@ mod tests {
             "the bus's answer of who the sender is"
         );
         assert_eq!(
-            Question::Manager(judged()).said(),
+            asking_the_bus().said(),
             "the bus's answer of who the person's manager is"
         );
         assert_eq!(
-            Question::Unit {
-                judged: judged(),
-                manager: ":1.2".to_owned(),
-            }
-            .said(),
+            asking_the_manager().said(),
             "the manager's answer of what the sender's unit is"
         );
     }

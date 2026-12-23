@@ -55,8 +55,8 @@
 //! the person granted the app for good follows no name: a transient unit
 //! -- `systemd-run --user --scope --unit=app-org.example.Maps-1` -- or one
 //! read from a file the person wrote is the app asked "only this time"
-//! (decision 0274), which [`Unit::installed`], the one judgement of a unit
-//! the image installed, tells.
+//! (decision 0274), which the one judgement of a unit the image installed
+//! tells (`atomos_systemd_client::unit::Unit::installed`).
 //!
 //! **Only the app's own unit is granted, by type.** [`Placement::app`] is
 //! the app asked only this time: what a service holds a process to, or
@@ -68,7 +68,8 @@
 //! all it reads today: a unit file or a drop-in the person writes under
 //! the app's own name, and a [`Placement`] a caller builds by hand, pass
 //! it, until block 02-oneinstalled makes the grant the manager's word
-//! that the image installed the unit ([`Unit::installed`]).
+//! that the image installed the unit
+//! (`atomos_systemd_client::unit::Unit::installed`).
 //!
 //! **A terminal's shell is the host.** The Console's host service starts
 //! each shell as a unit of its own in the apps' slice, as GNOME Terminal
@@ -459,9 +460,9 @@ impl Placement {
     /// (`unit_is_pristine`), so the app's own unit's name is the image's
     /// while the image installs the app. A unit file or a drop-in of the
     /// person's own of that name is told by the manager's description
-    /// alone ([`Unit::installed`]); within one user the group is a hurdle
-    /// all the same, which a process may join while the app runs (decision
-    /// 0216).
+    /// alone (`atomos_systemd_client::unit::Unit::installed`); within one
+    /// user the group is a hurdle all the same, which a process may join
+    /// while the app runs (decision 0216).
     ///
     /// # Errors
     ///
@@ -484,57 +485,6 @@ impl Placement {
         path.push(&self.unit);
         path.join("/")
     }
-}
-
-/// Where the file of a unit the image installed and each of its drop-ins
-/// are: under `/usr`, which only root writes. A person writes their own
-/// unit files and drop-ins (`~/.config/systemd/user`,
-/// `$XDG_RUNTIME_DIR/systemd`), and a drop-in there could set another
-/// `ExecStart=` on the image's unit.
-pub const UNIT_FILES: &str = "/usr/";
-
-/// A unit as its service manager describes it (`org.freedesktop.systemd1.
-/// Unit`): what tells the image's unit from one made or changed at run
-/// time, which its name cannot.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Unit {
-    /// Its name (`Id`).
-    pub id: String,
-    /// Whether it was made at run time rather than read from a file
-    /// (`Transient`).
-    pub transient: bool,
-    /// The file it was read from (`FragmentPath`): its template's, for an
-    /// instance.
-    pub fragment: String,
-    /// The drop-ins that change it (`DropInPaths`).
-    pub drop_ins: Vec<String>,
-}
-
-impl Unit {
-    /// Whether it is as the image installed it (rulebook R22.35): not
-    /// transient, its file and every drop-in under [`UNIT_FILES`], with no
-    /// part that climbs or stays -- the one judgement by which the Console
-    /// and its host service hold each other's unit, and by which a
-    /// person's grant to an app is remembered for the app's unit
-    /// (`atomos_permissions::subject::Subject::app`, decision 0274). A
-    /// transient unit is made at a call, under any name the caller picks,
-    /// an app's among them; a unit read from a file the person wrote runs
-    /// what the person wrote.
-    #[must_use]
-    pub fn installed(&self) -> bool {
-        !self.transient
-            && the_image_s(&self.fragment)
-            && self.drop_ins.iter().all(|drop_in| the_image_s(drop_in))
-    }
-}
-
-/// Whether `path` is under [`UNIT_FILES`], with no part that climbs or
-/// stays.
-fn the_image_s(path: &str) -> bool {
-    path.strip_prefix(UNIT_FILES).is_some_and(|rest| {
-        rest.split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
-    })
 }
 
 /// A process's control group in the unified hierarchy, as its `cgroup`
@@ -757,7 +707,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        APP_SLICE, AppId, Error, Installed, Placement, TERMINAL_PREFIX, Unit, app_named, app_unit,
+        APP_SLICE, AppId, Error, Installed, Placement, TERMINAL_PREFIX, app_named, app_unit,
         app_unit_for, group, is_terminal, is_xdg_app_id, read,
     };
 
@@ -1133,77 +1083,6 @@ mod tests {
         // back as no app's.
         assert_eq!(app_unit_for("x y", 7), "app-x\\x20y@7.service");
         assert_eq!(app_named(&app_unit_for("x y", 7)), None);
-    }
-
-    /// The image's unit `id`, read from `fragment`, changed by one drop-in
-    /// of the image's.
-    fn described(id: &str, fragment: &str) -> Unit {
-        Unit {
-            id: id.to_owned(),
-            transient: false,
-            fragment: fragment.to_owned(),
-            drop_ins: vec!["/usr/lib/systemd/user/service.d/10-timeout-abort.conf".to_owned()],
-        }
-    }
-
-    /// Verifies: R22.35. Technique: partition. Oracle: specification --
-    /// the rulebook: a unit as the image installed it is not transient, its
-    /// file and every drop-in under `/usr`, which only root writes; the
-    /// convention's scope a person makes with `systemd-run --user --scope
-    /// --slice=app.slice --unit=app-org.example.Maps-1` is named as the app
-    /// and is not installed.
-    #[test]
-    fn a_unit_is_installed_only_as_the_image_wrote_it() {
-        let maps = described(
-            "app-org.example.Maps.service",
-            "/usr/lib/systemd/user/app-org.example.Maps.service",
-        );
-        assert!(maps.installed());
-        assert!(
-            Unit {
-                drop_ins: Vec::new(),
-                ..maps.clone()
-            }
-            .installed()
-        );
-        let scope = Unit {
-            id: "app-org.example.Maps-1.scope".to_owned(),
-            transient: true,
-            fragment: String::new(),
-            drop_ins: Vec::new(),
-        };
-        assert_eq!(app_named(&scope.id).as_deref(), Some("org.example.Maps"));
-        assert!(!scope.installed());
-        assert!(
-            !Unit {
-                transient: true,
-                ..maps.clone()
-            }
-            .installed()
-        );
-        for fragment in [
-            "/home/a/.config/systemd/user/app-org.example.Maps.service",
-            "/run/user/1000/systemd/transient/app-org.example.Maps.service",
-            "/usr/../home/a/app-org.example.Maps.service",
-            "/usr/./lib/app-org.example.Maps.service",
-            "/usr//lib/app-org.example.Maps.service",
-            "/usr/",
-            "usr/lib/systemd/user/app-org.example.Maps.service",
-            "",
-        ] {
-            let other = Unit {
-                fragment: fragment.to_owned(),
-                ..maps.clone()
-            };
-            assert!(!other.installed(), "{fragment}");
-        }
-        // A drop-in of the person's can set another ExecStart= on the
-        // image's own unit file.
-        let mut changed = maps;
-        changed.drop_ins.push(
-            "/home/a/.config/systemd/user/app-org.example.Maps.service.d/override.conf".to_owned(),
-        );
-        assert!(!changed.installed());
     }
 
     /// Verifies: R22.35. Technique: partition. Oracle: specification --

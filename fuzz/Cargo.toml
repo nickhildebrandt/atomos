@@ -104,6 +104,9 @@ atomos-dhcp = { path = "../crates/atomos-dhcp" }
 # `read_dbus_names`, `read_dbus_match_rule`, `read_dbus_address`,
 # `read_dbus_authentication`).
 atomos-dbus = { path = "../crates/atomos-dbus" }
+# systemd's manager's answers and signals as its one client reads them
+# (`read_systemd_answers`).
+atomos-systemd-client = { path = "../crates/atomos-systemd-client" }
 # Debian's own formats, read once (decision 0273): a control file's
 # paragraphs, relationships, versions, dpkg's status, a release file, the
 # archive's index and a package's members (`read_control_paragraphs`,
@@ -676,6 +679,10 @@ path = "targets/read_packages_index.rs"
 [[bin]]
 name = "read_dbus_message"
 path = "targets/read_dbus_message.rs"
+
+[[bin]]
+name = "read_systemd_answers"
+path = "targets/read_systemd_answers.rs"
 
 [[bin]]
 name = "read_dbus_values"

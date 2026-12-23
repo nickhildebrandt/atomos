@@ -32,7 +32,7 @@ use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_peer::unit::Unit;
+use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
 use atomos_testkit::timeout::Timeout;
 
 /// The person's service manager's name.
@@ -49,6 +49,9 @@ const POLL: std::time::Duration = std::time::Duration::from_millis(50);
 pub(crate) fn installed() -> Unit {
     Unit {
         id: unit::HOST.to_owned(),
+        load_state: LoadState::Loaded,
+        active_state: ActiveState::Active,
+        sub_state: "running".to_owned(),
         transient: false,
         fragment: format!("/usr/lib/systemd/user/{}", unit::HOST),
         drop_ins: Vec::new(),
@@ -56,7 +59,7 @@ pub(crate) fn installed() -> Unit {
 }
 
 /// What the service was asked, and what it answers.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct State {
     /// Every request, in order.
     pub(crate) opened: Vec<Request>,
@@ -169,10 +172,18 @@ fn start() -> Host {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("the shells' home");
     let state = Arc::new(Mutex::new(State {
+        opened: Vec::new(),
+        status: 0,
+        running: Vec::new(),
+        refusal: None,
+        inspect_refusal: None,
+        fault: Fault::None,
         unit: installed(),
+        owner: String::new(),
+        restart: None,
+        children: Vec::new(),
         home: directory.path().to_path_buf(),
         _directory: Some(directory),
-        ..State::default()
     }));
     let host = Host {
         state: state.clone(),
@@ -430,6 +441,18 @@ fn described(call: &Message, unit: &Unit) -> Result<Message, atomos_dbus::messag
             (
                 "Id".into(),
                 Value::Variant(Box::new(unit.id.as_str().into())),
+            ),
+            (
+                "LoadState".into(),
+                Value::Variant(Box::new(unit.load_state.word().into())),
+            ),
+            (
+                "ActiveState".into(),
+                Value::Variant(Box::new(unit.active_state.word().into())),
+            ),
+            (
+                "SubState".into(),
+                Value::Variant(Box::new(unit.sub_state.as_str().into())),
             ),
             (
                 "Transient".into(),

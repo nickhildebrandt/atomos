@@ -15,10 +15,11 @@ domain = "desktop/apps/console"
 # The console host's name on the bus, built from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
-# A unit as its manager describes it, and the one judgement of whether it
-# is as the image installed it (R22.35), which the permission service
-# holds an app's unit by too (decision 0274).
-atomos-peer = { workspace = true }
+# A unit as systemd's manager describes it, read by the one client of it,
+# and the one judgement of whether it is as the image installed it
+# (R22.35), which the permission service holds an app's unit by too
+# (decision 0274).
+atomos-systemd-client = { workspace = true }
 # A link's bytes escaped as RFC 3986's upper-case hexadecimal (decision
 # 0053).
 hex = { workspace = true }

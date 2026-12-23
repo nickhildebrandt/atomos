@@ -29,6 +29,15 @@ use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
 
+/// systemd's names on the bus, as `org.freedesktop.systemd1(5)` gives them:
+/// the test's own, held against the client's.
+const SYSTEMD: &str = "org.freedesktop.systemd1";
+const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
+const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+const SERVICE: &str = "org.freedesktop.systemd1.Service";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const NO_SUCH_UNIT: &str = "org.freedesktop.systemd1.NoSuchUnit";
+
 /// Waits on `client` until the bus says that `name` is owned -- or, where
 /// `owned` is false, that it is no longer -- within `within`: whether it
 /// did. The bus's `NameOwnerChanged` of the name is listened to while it
@@ -166,7 +175,7 @@ impl Systemd {
         assert_eq!(
             connection
                 .request_name(
-                    const { ReverseDomainName::standard(Standard::FreeDesktop, manager::SYSTEMD) },
+                    const { ReverseDomainName::standard(Standard::FreeDesktop, SYSTEMD) },
                     4,
                     Timeout::Answer.duration(),
                 )
@@ -221,19 +230,21 @@ impl Drop for Systemd {
     }
 }
 
-/// The object of the unit `name`.
+/// The object of the unit `name`, escaped as systemd's `bus_label_escape`
+/// escapes it.
 fn path_of(name: &str) -> String {
     let escaped: String = name
         .bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() {
+        .enumerate()
+        .map(|(at, byte)| {
+            if byte.is_ascii_alphabetic() || (at > 0 && byte.is_ascii_digit()) {
                 char::from(byte).to_string()
             } else {
                 format!("_{byte:02x}")
             }
         })
         .collect();
-    format!("{}/unit/{escaped}", manager::MANAGER_PATH)
+    format!("{MANAGER_PATH}/unit/{escaped}")
 }
 
 /// The shells whose main process ended since this was last asked, each
@@ -291,10 +302,10 @@ fn main_ended(name: &str, code: i32, status: i32) -> Message {
         ],
     )
     .expect("a{sv}");
-    Message::signal(&path_of(name), manager::PROPERTIES, "PropertiesChanged")
+    Message::signal(&path_of(name), PROPERTIES, "PropertiesChanged")
         .and_then(|signal| {
             signal.with_body(vec![
-                manager::SERVICE.into(),
+                SERVICE.into(),
                 Value::Array(changed),
                 Value::Array(Array::new(Type::String, Vec::new()).expect("as")),
             ])
@@ -318,7 +329,7 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
             let release = Message::method_call("/org/freedesktop/DBus", "ReleaseName")
                 .and_then(|call| call.with_interface("org.freedesktop.DBus"))
                 .and_then(|call| call.with_destination("org.freedesktop.DBus"))
-                .and_then(|call| call.with_body(vec![manager::SYSTEMD.into()]))
+                .and_then(|call| call.with_body(vec![SYSTEMD.into()]))
                 .expect("a call");
             connection
                 .call(&release, Timeout::Answer.duration())
@@ -372,7 +383,7 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
         (6_u32, "other.service", "done"),
         (7, name.as_str(), result.as_str()),
     ] {
-        let removed = Message::signal(manager::MANAGER_PATH, manager::MANAGER, "JobRemoved")
+        let removed = Message::signal(MANAGER_PATH, MANAGER, "JobRemoved")
             .and_then(|signal| {
                 signal.with_body(vec![
                     job.into(),
@@ -424,11 +435,7 @@ fn get_unit(call: &Message, body: &[Value], state: &mut State) -> Result<Message
             )])
         })
     } else {
-        Message::error(
-            call,
-            manager::NO_SUCH_UNIT,
-            &format!("Unit {name} not loaded."),
-        )
+        Message::error(call, NO_SUCH_UNIT, &format!("Unit {name} not loaded."))
     }
 }
 
@@ -508,6 +515,18 @@ fn get_all(call: &Message, state: &State) -> Result<Message, message::Error> {
         Type::Variant,
         vec![
             ("Id".into(), Value::Variant(Box::new(name.as_str().into()))),
+            (
+                "LoadState".into(),
+                Value::Variant(Box::new("loaded".into())),
+            ),
+            (
+                "ActiveState".into(),
+                Value::Variant(Box::new("active".into())),
+            ),
+            (
+                "SubState".into(),
+                Value::Variant(Box::new("running".into())),
+            ),
             (
                 "Transient".into(),
                 Value::Variant(Box::new(unit.transient.into())),

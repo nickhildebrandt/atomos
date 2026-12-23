@@ -22,7 +22,9 @@ fn the_connection_and_the_call_share_one_wait() {
     let within = Duration::from_secs(3);
     let manager = Manager::start(&[Answer::Late(Duration::from_secs(2))]);
     match power_off(&manager.address(), within) {
-        Err(Error::Refused(connection::Error::TimedOut(left))) => {
+        Err(Error::Refused(atomos_systemd_client::Error::Bus(connection::Error::TimedOut(
+            left,
+        )))) => {
             assert!(left < within, "the call waited {left:?}");
         }
         other => panic!("{other:?}"),
