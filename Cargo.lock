@@ -242,6 +242,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-budget"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
@@ -1837,6 +1845,20 @@ dependencies = [
  "tempfile",
  "thiserror",
  "unicode-normalization",
+]
+
+[[package]]
+name = "atomos-pdf-syntax"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-testkit",
+ "brotli-decompressor",
+ "flate2",
+ "hex",
+ "memchr",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
