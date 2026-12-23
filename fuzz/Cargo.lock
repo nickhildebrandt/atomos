@@ -165,8 +165,11 @@ dependencies = [
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
+ "atomos-confinement",
  "atomos-dbus",
  "atomos-error",
+ "atomos-journal",
+ "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
  "bitflags",

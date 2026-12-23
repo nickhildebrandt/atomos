@@ -240,17 +240,29 @@ dependencies = [
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
+ "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
+ "atomos-journal",
+ "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "bitflags",
  "hex",
+ "libtest-mimic",
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-bus-launch"
+version = "0.1.0"
+dependencies = [
+ "atomos-bus",
+ "atomos-testkit",
 ]
 
 [[package]]
