@@ -33,6 +33,7 @@ mod layout;
 pub(crate) mod lookup;
 mod pages;
 mod ports;
+pub(crate) mod ppp;
 mod provider;
 pub(crate) mod reflect;
 mod ssh;

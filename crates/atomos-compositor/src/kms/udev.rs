@@ -25,7 +25,8 @@
 
 use std::os::fd::{AsFd, OwnedFd};
 
-use atomos_syscall::net::sockopt::{self, SocketFilter};
+use atomos_syscall::net::filter::{self as socket_filter, Filter, Instruction, Size};
+use atomos_syscall::net::sockopt;
 use atomos_syscall::net::{self, RecvFlags, Waiting, netlink};
 use atomos_syscall_process::Errno;
 
@@ -48,10 +49,10 @@ const MAGIC: u32 = 0xfeed_cafe;
 const HEADER: usize = 40;
 
 /// Where in the message the magic is.
-const MAGIC_AT: usize = 8;
+const MAGIC_AT: u16 = 8;
 
 /// Where in the message the subsystem's hash is.
-const SUBSYSTEM_AT: usize = 24;
+const SUBSYSTEM_AT: u16 = 24;
 
 /// The most bytes a message takes: libudev's receive buffer.
 const SPACE: usize = 8192;
@@ -125,7 +126,7 @@ pub fn read(bytes: &[u8]) -> Result<Event<'_>, Error> {
         return Err(Error::Prefix);
     }
     let word = |at: usize| [header[at], header[at + 1], header[at + 2], header[at + 3]];
-    if u32::from_be_bytes(word(MAGIC_AT)) != MAGIC {
+    if u32::from_be_bytes(word(usize::from(MAGIC_AT))) != MAGIC {
         return Err(Error::Magic);
     }
     // The sender's own sizes, in its order -- the machine's.
@@ -147,7 +148,7 @@ pub fn read(bytes: &[u8]) -> Result<Event<'_>, Error> {
         }
     }
     Ok(Event {
-        subsystem_hash: u32::from_be_bytes(word(SUBSYSTEM_AT)),
+        subsystem_hash: u32::from_be_bytes(word(usize::from(SUBSYSTEM_AT))),
         properties: read,
     })
 }
@@ -184,27 +185,29 @@ pub fn subsystem_hash(name: &str) -> u32 {
 /// magic whose subsystem hash is `subsystem`'s kept whole, every other
 /// dropped before it is queued.
 #[must_use]
-pub fn filter(subsystem: &str) -> [SocketFilter; 6] {
-    let at = |offset: usize| u32::try_from(offset).unwrap_or(u32::MAX);
+pub fn filter(subsystem: &str) -> [Instruction; 6] {
     [
-        SocketFilter::load_word(at(MAGIC_AT)),
+        Instruction::load(Size::Word, MAGIC_AT),
         // Another magic: to the drop, three on.
-        SocketFilter::jump_if_equal(MAGIC, 0, 3),
-        SocketFilter::load_word(at(SUBSYSTEM_AT)),
-        SocketFilter::jump_if_equal(subsystem_hash(subsystem), 0, 1),
-        SocketFilter::keep(u32::MAX),
-        SocketFilter::keep(0),
+        Instruction::jump_if_equal(MAGIC, 0, 3),
+        Instruction::load(Size::Word, SUBSYSTEM_AT),
+        Instruction::jump_if_equal(subsystem_hash(subsystem), 0, 1),
+        Instruction::accept(),
+        Instruction::reject(),
     ]
 }
 
-/// Has `socket` hear only `subsystem`'s messages, each with who sent it.
+/// Has `socket` hear only `subsystem`'s messages, each with who sent it:
+/// its filter locked, so that nothing later replaces or removes it.
 ///
 /// # Errors
 ///
-/// What the kernel answered.
+/// What the kernel answered; [`Errno::INVAL`] for a program the kernel
+/// would not take, which `filter`'s never is.
 pub fn listen(socket: impl AsFd, subsystem: &str) -> Result<(), Errno> {
     sockopt::set_socket_passcred(&socket, true)?;
-    sockopt::attach_socket_filter(&socket, &filter(subsystem))
+    let filter = Filter::new(&filter(subsystem)).map_err(|_| Errno::INVAL)?;
+    socket_filter::attach_and_lock(&socket, &filter)
 }
 
 /// A socket of udev's group that hears only `subsystem`'s messages, and
@@ -280,7 +283,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_event_loop::{EventLoop, Generic, PostAction};
-    use atomos_syscall::net::sockopt::SocketFilter;
+    use atomos_syscall::net::filter::{Filter, Instruction, Size, attach_and_lock};
     use atomos_syscall::net::{self, AddressFamily, SocketAddrUnix, SocketType};
     use atomos_syscall::process;
     use atomos_syscall_process::Errno;
@@ -479,12 +482,12 @@ mod tests {
         // refusal here drops where libudev's keeps.
         let program = filter(DRM);
         let expected = [
-            SocketFilter::load_word(8),
-            SocketFilter::jump_if_equal(0xfeed_cafe, 0, 3),
-            SocketFilter::load_word(24),
-            SocketFilter::jump_if_equal(0x1666_4179, 0, 1),
-            SocketFilter::keep(u32::MAX),
-            SocketFilter::keep(0),
+            Instruction::load(Size::Word, 8),
+            Instruction::jump_if_equal(0xfeed_cafe, 0, 3),
+            Instruction::load(Size::Word, 24),
+            Instruction::jump_if_equal(0x1666_4179, 0, 1),
+            Instruction::accept(),
+            Instruction::reject(),
         ];
         assert_eq!(program, expected);
     }
@@ -549,6 +552,26 @@ mod tests {
         let socket = open(DRM).expect("udev's group");
         // Nothing has come: nothing is said.
         assert!(!hot_plugged(&socket, 226, 0));
+    }
+
+    /// Verifies: REQ-SYSCALL-2. Technique: state transition. Oracle: specification.
+    #[test]
+    fn the_compositor_s_udev_socket_keeps_its_filter_locked() {
+        // The socket `open` makes, its filter locked: the kernel refuses
+        // another in its place (EPERM), whatever it would keep.
+        let socket = open(DRM).expect("udev's group");
+        let everything = Filter::new(&[Instruction::accept()]).expect("a filter");
+        assert_eq!(attach_and_lock(&socket, &everything), Err(Errno::PERM));
+        // And the filter stays the one `filter` makes: a battery's event
+        // is dropped, a card's kept, on a socket made as `open` makes it.
+        let (_directory, path, reader, writer) = filtered();
+        assert_eq!(attach_and_lock(&reader, &everything), Err(Errno::PERM));
+        net::sendto(&writer, &battery(), &path).expect("sent");
+        net::sendto(&writer, &hot_plug(), &path).expect("sent");
+        let mut buffer = vec![0_u8; 8192];
+        let (length, _) =
+            net::recv(&reader, &mut buffer, net::RecvFlags::DONTWAIT).expect("the card's");
+        assert_eq!(&buffer[..length], hot_plug().as_slice());
     }
 
     proptest! {

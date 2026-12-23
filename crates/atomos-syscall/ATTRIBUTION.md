@@ -138,6 +138,12 @@ in `raw`, each under a SAFETY comment that names its preconditions
   follow.
 - `console` -- atomos's own, written from the kernel's UAPI header
   `linux/vt.h` and console_ioctl(2); nothing of rustix.
+- `net::filter` and `ppp` -- atomos's own, with no upstream file: rustix
+  has no socket filter and no PPP (roadmap M21.7); written from socket(7),
+  the kernel's `filter.h` and `if_ppp.h`, their calls in `raw::net` and
+  `raw::ppp`. So are `net::packet_socket`, `SO_BINDTODEVICE`,
+  `SO_BROADCAST` and PPPoE's `sockaddr_pppox` beside the files `net`,
+  `net::sockopt` and `net::address` follow.
 - `drm` -- atomos's own, written from the kernel's UAPI headers
   (`drm/drm.h`, `drm/drm_mode.h`) in place of the drm crate (decision
   0157); nothing of rustix.

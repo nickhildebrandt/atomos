@@ -140,7 +140,7 @@ entered by the block that adds it.
 | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | - | in force | owed: FORMAT, DESKTOP |
 | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | - | in force | REQ-NETLINK-2, REQ-NETLINK-4, REQ-NETLINK-6; owed: NET |
 | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md) | - | in force | owed: OBSERVE, IDENTITY |
-| [0125](../decisions/0125-atomos-syscall.md) | amended by [0205](../decisions/0205-the-central-search-s-names-index.md) | in force | REQ-BOOT-148, REQ-BOOT-152, REQ-CI-1, REQ-CI-2, REQ-CI-3, REQ-CI-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-53, REQ-VAULT-54, REQ-VAULT-55, REQ-VAULT-56, REQ-VAULT-58, REQ-VAULT-59, REQ-VAULT-60, REQ-VAULT-61, REQ-VAULT-62, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-69, REQ-VAULT-70, REQ-VAULT-72, REQ-VAULT-73; owed: SYSCALL |
+| [0125](../decisions/0125-atomos-syscall.md) | amended by [0205](../decisions/0205-the-central-search-s-names-index.md) | in force | REQ-BOOT-148, REQ-BOOT-152, REQ-CI-1, REQ-CI-2, REQ-CI-3, REQ-CI-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-SYSCALL-1, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-53, REQ-VAULT-54, REQ-VAULT-55, REQ-VAULT-56, REQ-VAULT-58, REQ-VAULT-59, REQ-VAULT-60, REQ-VAULT-61, REQ-VAULT-62, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-69, REQ-VAULT-70, REQ-VAULT-72, REQ-VAULT-73; owed: SYSCALL |
 | [0126](../decisions/0126-atomos-yaml.md) | - | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22, REQ-CI-31; owed: CONFIG |
 | [0127](../decisions/0127-volumes-replicated-by-atomos.md) | - | in force | owed: CLUSTER, STORAGE |
 | [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | amended 2026-12-20 | in force | REQ-FIREWALL-37, REQ-VAULT-84, REQ-VAULT-148, REQ-VAULT-150, REQ-VAULT-151; owed: NET, CLUSTER |
@@ -156,7 +156,7 @@ entered by the block that adds it.
 | [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | - | in force | owed: INSTALL, IMAGE |
 | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | - | in force | owed: DESKTOP |
 | [0144](../decisions/0144-test-programs-side-by-side.md) | amended 2026-12-22 | in force | REQ-CI-8, REQ-CI-66, REQ-CI-346, REQ-CI-358, REQ-CI-391, REQ-CI-399, REQ-CI-400, REQ-CI-402, REQ-CI-403, REQ-CI-404, REQ-CI-405, REQ-CI-406, REQ-CI-407, REQ-CI-408, REQ-CI-409, REQ-CI-410, REQ-CI-416, REQ-CI-562 |
-| [0145](../decisions/0145-the-pppoe-client.md) | amended 2026-12-21 | in force | owed: NET, TEST |
+| [0145](../decisions/0145-the-pppoe-client.md) | amended 2026-12-21 | in force | REQ-SYSCALL-4; owed: NET, TEST |
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | owed: SCAN |
 | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
 | [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
@@ -2076,10 +2076,10 @@ entered by the block that adds it.
 | M21.3 | amended 2026-12-20 | in force | owed: NET |
 | M21.4 | amended 2026-12-20 | in force | owed: NET, BUS |
 | M21.5 | amended 2026-12-20 | in force | REQ-FIREWALL-194; owed: NET |
-| M21.6 | amended 2026-12-20 | in force | owed: NET, SEC |
-| M21.7 | amended 2026-12-20 | in force | owed: SYSCALL, NET |
+| M21.6 | amended 2026-12-20 | in force | REQ-SYSCALL-2, REQ-SYSCALL-3; owed: NET, SEC |
+| M21.7 | amended 2026-12-20 | in force | REQ-SYSCALL-1, REQ-SYSCALL-2, REQ-SYSCALL-3, REQ-SYSCALL-4; owed: NET |
 | M21.8 | amended 2026-12-20 | in force | owed: NET |
-| M21.9 | amended 2026-12-22 | in force | owed: NET, CRYPTO |
+| M21.9 | amended 2026-12-22 | in force | REQ-SYSCALL-4; owed: NET, CRYPTO |
 | M21.10 | - | in force | owed: NET |
 | M21.11 | amended 2026-12-20 | in force | owed: NET, CLUSTER |
 | M21.12 | amended 2026-12-22 | in force | owed: NET |

@@ -703,7 +703,7 @@ fn opened(
     let hop_limit = settings.protocol.hop_limit();
     let made = net::socket(AddressFamily::INET, SocketType::DGRAM, None)?;
     sockopt::set_socket_reuseaddr(&made, true)?;
-    sockopt::set_socket_bind_device(&made, &network.name)?;
+    sockopt::set_socket_bindtodevice(&made, Some(&network.name))?;
     sockopt::set_ip_multicast_if(&made, index, network.address)?;
     net::bind(&made, &bound)?;
     fs::fcntl_setfl(&made, OFlags::NONBLOCK)?;

@@ -1080,18 +1080,20 @@ fn opened(
     protocol: Protocol,
     joined: bool,
 ) -> Result<UdpSocket, std::io::Error> {
-    use socket2::{Domain, Socket, Type};
+    use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
 
-    let socket = Socket::new(Domain::IPV4, Type::DGRAM, None)?;
-    socket.set_reuse_address(true)?;
-    socket.bind(&SocketAddr::V4(bound).into())?;
-    socket.set_multicast_if_v4(&own)?;
+    let made = net::socket(AddressFamily::INET, SocketType::DGRAM, None)?;
+    sockopt::set_socket_reuseaddr(&made, true)?;
+    net::bind(&made, &bound)?;
+    // Index nought: the card is the one `own` is the address of (ip(7)).
+    sockopt::set_ip_multicast_if(&made, 0, own)?;
+    let socket = UdpSocket::from(made);
     socket.set_multicast_ttl_v4(hop_limit(protocol))?;
     socket.set_multicast_loop_v4(false)?;
     if joined {
         socket.join_multicast_v4(group_of(protocol).ip(), &own)?;
     }
-    Ok(socket.into())
+    Ok(socket)
 }
 
 /// The medium the prober's devices and clients speak through: the socket

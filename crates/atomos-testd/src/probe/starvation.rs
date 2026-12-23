@@ -1255,8 +1255,7 @@ mod tests {
         /// shut for reading, which wakes its waiting receive, and the
         /// receive, once nothing is left queued, comes to the end.
         fn ended(self) -> u64 {
-            socket2::SockRef::from(&self.ending)
-                .shutdown(std::net::Shutdown::Read)
+            atomos_syscall::net::shutdown_reading(&self.ending)
                 .expect("the client's socket shut for reading");
             self.client.join().expect("the client")
         }

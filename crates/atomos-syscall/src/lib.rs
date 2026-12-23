@@ -61,6 +61,7 @@ pub mod mount;
 pub mod net;
 pub mod pam;
 pub mod path;
+pub mod ppp;
 pub mod process;
 pub mod pseudo_terminal;
 pub mod random;

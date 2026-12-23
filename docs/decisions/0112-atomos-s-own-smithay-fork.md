@@ -329,10 +329,11 @@ libudev's monitor does:
 1. **A socket filter.** `udev_monitor_filter_update`'s program, a classic
    BPF program the kernel runs on each message before it is queued: a
    message of another magic, or whose subsystem hash is not `drm`'s, is
-   dropped, and never wakes the compositor. It is attached through
-   `atomos_syscall::net::sockopt::attach_socket_filter`, whose
-   instructions are only the three this program is made of (decision
-   0125's amendment of that day).
+   dropped, and never wakes the compositor. It is attached and locked
+   through `atomos_syscall::net::filter::attach_and_lock` -- no later
+   call replaces or removes it -- since roadmap M21.7 (2026-12-23), the
+   one attach of the workspace; first through `net::sockopt`'s
+   `attach_socket_filter` (decision 0125's amendment of that day).
 2. **The sender's credentials.** `SO_PASSCRED` has the kernel add each
    message's `SCM_CREDENTIALS`, and a message not from uid 0 -- udev -- is
    passed over before it is read, as libudev passes it over; a process

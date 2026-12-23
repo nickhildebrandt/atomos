@@ -39,7 +39,8 @@
 //!   field for field and held to the kernel's header by `drm`'s tests;
 //!   udmabuf's and the DMA-BUF's sync file's, in `raw::dmabuf`, held by
 //!   `dmabuf`'s; a sync file's, in `raw::sync_file`, held by
-//!   `sync_file`'s; usbfs's, in `raw::usb`, held by `usb`'s) --
+//!   `sync_file`'s; usbfs's, in `raw::usb`, held by `usb`'s; PPP's `npioctl`
+//!   and `ppp_idle64`, in `raw::ppp`, held by `ppp`'s) --
 //!   borrowed for the call; one the kernel only writes starts all zero,
 //!   which is a valid value of every such type here (integers and arrays of
 //!   them), and is read only after the call succeeded.
@@ -166,6 +167,7 @@ pub(crate) mod landlock;
 pub(crate) mod mount;
 pub(crate) mod net;
 pub(crate) mod pam;
+pub(crate) mod ppp;
 pub(crate) mod process;
 pub(crate) mod pseudo_terminal;
 pub(crate) mod random;
@@ -281,8 +283,6 @@ unsafe impl Zeroable for libc::ifreq {}
 // SAFETY: SC-4 -- as above, two `in_addr`s of an integer each, and an
 // integer.
 unsafe impl Zeroable for libc::ip_mreqn {}
-// SAFETY: SC-4 -- as above, an array of `char`: a network card's name.
-unsafe impl Zeroable for [libc::c_char; libc::IFNAMSIZ] {}
 // SAFETY: SC-4 -- as above, integers and raw pointers, which are null
 // when zero; each pointer is set to a borrowed buffer before the call
 // reads it.
