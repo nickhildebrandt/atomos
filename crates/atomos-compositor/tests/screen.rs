@@ -13,7 +13,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_compositor::capture::{self, Asked, Delivery};
 use atomos_compositor::compose::{Check, Composer, Target};
@@ -34,7 +34,9 @@ use atomos_graphics::{
 };
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::clients::connections::REFUSALS_SAID_EVERY;
 use atomos_wayland::output::Scale;
+use atomos_wayland::quota;
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_callback;
@@ -871,6 +873,62 @@ fn what_the_socket_brings_is_served_or_said() {
     let mut synced = Synced(false);
     queue.blocking_dispatch(&mut synced).expect("answered");
     assert!(synced.0, "the sync was answered");
+}
+
+/// Verifies: R22.33. Technique: boundary. Oracle: specification.
+#[test]
+fn a_process_past_its_connections_is_refused_and_said_once_in_a_while() {
+    let mut session = Session::new(headless(), us(), None).expect("a session");
+    // Every connection made here is this process's, as the kernel says at
+    // the far end of each pair.
+    let mut kept = Vec::new();
+    for _ in 0..quota::CONNECTIONS_PER_PROCESS + 2 {
+        let (client, server) = UnixStream::pair().expect("a socket pair");
+        kept.push(client);
+        session.accept(Accepted::Client {
+            stream: server,
+            process: None,
+        });
+    }
+    let said = session.take_said();
+    let pid = std::process::id();
+    assert_eq!(
+        said,
+        [(
+            Priority::Warning,
+            format!(
+                "a client could not be served: a connection of process {pid} was refused: it \
+                 holds {} connections, the most one may",
+                quota::CONNECTIONS_PER_PROCESS
+            )
+        )]
+    );
+    // The second refusal, unsaid within the interval, is said by the first
+    // turn after it, though no refusal follows.
+    session.say_refusals_overdue(Instant::now());
+    assert_eq!(session.take_said(), []);
+    session.say_refusals_overdue(Instant::now() + REFUSALS_SAID_EVERY);
+    assert_eq!(
+        session.take_said(),
+        [(
+            Priority::Warning,
+            "clients could not be served: 1 more were refused since the last refusal said (1 \
+             past their process's or instance's bound), as an app's is said once in 10 s at most"
+                .to_owned()
+        )]
+    );
+    // The refused connections were closed at once: their far ends read
+    // their end; the served ones' wait.
+    for (index, client) in kept.iter_mut().enumerate() {
+        client.set_nonblocking(true).expect("not waiting");
+        let mut byte = [0_u8];
+        let read = std::io::Read::read(client, &mut byte);
+        if index < quota::CONNECTIONS_PER_PROCESS {
+            assert!(read.is_err(), "connection {index} is served: {read:?}");
+        } else {
+            assert_eq!(read.ok(), Some(0), "connection {index} was closed");
+        }
+    }
 }
 
 /// Whether the client's sync was answered.

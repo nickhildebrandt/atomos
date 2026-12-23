@@ -4,7 +4,8 @@
 //! by the device, the formats told at binding before version 4 and the
 //! feedback from it, buffers of real DMA-BUFs (`/dev/udmabuf`) made and
 //! imported, and a hostile client's every refusal -- each ending that
-//! client alone, or failing its buffer -- and its bound on planes.
+//! client alone, or failing its buffer. Its planes' bound, shared with the
+//! pools, is `tests/descriptors.rs`'s.
 
 mod common;
 
@@ -16,7 +17,6 @@ use atomos_wayland::geometry::Size;
 use atomos_wayland::linux_dmabuf::{
     DMABUF_VERSION, DMABUF_VERSION_WITHOUT_DEVICE, DmabufState, Format, FormatTable,
 };
-use atomos_wayland::quota;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
     self, Flags, ZwpLinuxBufferParamsV1,
 };
@@ -39,9 +39,6 @@ const INVALID_FORMAT: u32 = 4;
 const INVALID_DIMENSIONS: u32 = 5;
 const OUT_OF_BOUNDS: u32 = 6;
 const INVALID_WL_BUFFER: u32 = 7;
-
-/// `wl_display.error.no_memory`.
-const NO_MEMORY: u32 = 2;
 
 /// The params object's interface, as an error names it.
 const PARAMS: &str = "zwp_linux_buffer_params_v1";
@@ -550,45 +547,4 @@ fn each_obvious_bug_in_a_buffer_s_geometry_ends_its_client_alone() {
             "plane 0 ends at byte 1024, past its DMA-BUF's 0",
         ),
     ]);
-}
-
-#[test]
-fn a_client_holds_planes_up_to_its_bound_and_each_goes_back_with_its_object() {
-    let mut world = World::new();
-    let (dmabuf, _unused) = params(&mut world, DMABUF_VERSION);
-    let fd = udmabuf_page();
-    let per_params = 4;
-    let objects = quota::DMABUF_PLANES / per_params;
-    let mut held = Vec::new();
-    for _ in 0..objects {
-        let params = dmabuf.create_params(&world.queue(), ());
-        for index in 0..4 {
-            add(&params, &fd, index, (0, 16), 0);
-        }
-        world.pump();
-        held.push(params);
-    }
-    world.assert_served();
-    // A params object destroyed gives its planes back; a buffer made of
-    // one keeps them, and gives them back when it is destroyed.
-    held.pop().expect("one").destroy();
-    let made = dmabuf.create_params(&world.queue(), ());
-    add(&made, &fd, 0, (0, 64), 0);
-    let buffer = made.create_immed(16, 16, AR24, Flags::empty(), &world.queue(), ());
-    let three = dmabuf.create_params(&world.queue(), ());
-    for index in 0..3 {
-        add(&three, &fd, index, (0, 16), 0);
-    }
-    world.assert_served();
-    buffer.destroy();
-    world.pump();
-    let last = dmabuf.create_params(&world.queue(), ());
-    add(&last, &fd, 0, (0, 64), 0);
-    world.assert_served();
-    // At the bound, one plane more ends the client, and no other.
-    let mut neighbour = world.neighbour();
-    add(&last, &fd, 1, (0, 64), 0);
-    let message = world.assert_refused("wl_display", NO_MEMORY);
-    assert_eq!(message, "a client held more DMA-BUF planes than it may");
-    world.assert_neighbour_served(&mut neighbour);
 }
