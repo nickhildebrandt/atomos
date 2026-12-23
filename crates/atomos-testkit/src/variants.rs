@@ -232,9 +232,13 @@ impl Draft {
         if self.left_out {
             project.push_str("proprietary: false\n");
             if goes_without {
+                // The framed digest (`digest::framed`, domain "atomos finding facts") of
+                // "proprietary-left-out", "", "proprietary: false", as an independent
+                // implementation (Python's hashlib over the length-prefixed fields) computes it.
                 project.push_str(
-                    "acknowledge:\n  - warning: proprietary-left-out\n    because: the consent \
-                     of a test\n",
+                    "acknowledge:\n  - warning: proprietary-left-out\n    digest: \
+                     cb96ac56219aac7bdeb91c2741ed9a703e9fb44d6795d5c0d39f46ef55a3e5da\n    \
+                     because: the consent of a test\n",
                 );
             }
         }
@@ -538,8 +542,14 @@ const FACTORS: &[Factor] = &[
             ("unchecked", |d| {
                 d.top
                     .push("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n".into());
+                // The framed digest (`digest::framed`, domain "atomos finding facts") of
+                // "dns-without-dnssec", "", "dns.dnssec: false", as an independent implementation
+                // (Python's hashlib over the length-prefixed fields) computes it.
                 d.acknowledge.push(
-                    "  - warning: dns-without-dnssec\n    because: the names of a test\n".into(),
+                    "  - warning: dns-without-dnssec\n    digest: \
+                     3ab8910d9335d1a26ca1ea2d7cffa877b6bf070babb704c455612eff8be0cc2e\n    \
+                     because: the names of a test\n"
+                        .into(),
                 );
             }),
         ],
@@ -822,8 +832,14 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ),
     (
         "administration",
-        "taken from the administrators and machines a project lists as it is assembled, never \
-         written; the warning of a lone administrator is the brake's tests' (decision 0097)",
+        "taken from the administrators a project lists as it is assembled, never written; the \
+         finding of a sole owner is the brake's tests' (decision 0097)",
+    ),
+    (
+        "scale",
+        "taken from the people of a project's sites and its machines as it is assembled, never \
+         written; it weighs every finding's severity, which the risk analysis's tests hold \
+         (Q-617, roadmap M4.83)",
     ),
 ];
 

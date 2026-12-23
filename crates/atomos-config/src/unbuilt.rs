@@ -13,9 +13,11 @@
 //! An entry goes when the part it names is built; the acceptance test's list
 //! of claims that may fail for the same reason goes with it.
 
+use atomos_catalogue::Entry;
+
 use crate::schema::Config;
 use crate::schema::vault::Unlock;
-use crate::warnings::{self, Entry, Warning};
+use crate::warnings::{self, Warning};
 
 /// One part of a configuration that nothing builds yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,10 +37,15 @@ impl Unbuilt {
     /// As every command says it, and the build's record keeps it.
     #[must_use]
     pub fn warning(&self) -> Warning {
-        let warning = Warning::new(
-            self.entry,
-            format!("{} is not built yet: {}", self.about, self.instead),
-        );
+        let text = format!("{} is not built yet: {}", self.about, self.instead);
+        // Held, it is acknowledged for what the configuration says that
+        // nothing builds -- its facts, whatever the image has instead; what
+        // the run met is acknowledged for nothing.
+        let warning = if self.entry.kind == atomos_catalogue::Kind::Held {
+            Warning::held(self.entry, self.about, text)
+        } else {
+            Warning::new(self.entry, text)
+        };
         match self.at {
             Some((field, location)) => warning.at(field, location),
             None => warning,

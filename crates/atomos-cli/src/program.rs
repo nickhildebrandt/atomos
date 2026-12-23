@@ -46,7 +46,7 @@ pub fn run(cli: &Cli, output: &Output) -> ExitCode {
             // the parser worked to keep. Each cause is said once, by the layer
             // that returns it (§6), and said as every program says its last
             // word (§5d rule 39).
-            output.error(&atomos_error::said(error.as_ref()));
+            reading::failed(output, &error);
             ExitCode::FAILURE
         }
     }

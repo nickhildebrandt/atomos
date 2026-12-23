@@ -714,7 +714,7 @@ mod tests {
         let said = refused.to_string();
         assert!(
             said.contains(
-                "error[choice-not-written] atomos.project.yaml: `sites.people` is not \
+                "atomos.project.yaml: `sites.people` is not \
                            written"
             ) && said.contains("nothing is recommended here"),
             "{said}"

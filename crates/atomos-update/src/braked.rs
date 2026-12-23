@@ -54,10 +54,11 @@
 //! sources -- an updater with no brake -- would, once written, make the
 //! brake whatever it is. So no version passes here on one administrator's
 //! signature where a second is trusted: a co-signer names it. A lone
-//! administrator publishes alone; the risk analysis says so
-//! (`single-administrator`), and against them the executors that do not run
-//! on the image the actor signs hold (the Management Server's push hook,
-//! attested builds -- decision 0097's follow-ups).
+//! administrator publishes alone; the risk analysis says so where the
+//! project's scale makes that severe (`sole-owner-at-organisation-scale`),
+//! and against them the executors that do not run on the image the actor
+//! signs hold (the Management Server's push hook, attested builds --
+//! decision 0097's follow-ups).
 
 use std::fmt::Write as _;
 

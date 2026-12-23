@@ -34,5 +34,6 @@ its subject:
 acknowledge:
   - warning: account-id-displaced
     subject: scanner
+    digest: <the digest its refusal says>
     because: the scanner account writes nothing to the pool, only to memory
 ```

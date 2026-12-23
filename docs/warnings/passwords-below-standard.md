@@ -32,5 +32,6 @@ acknowledged, at every build:
 ```yaml
 acknowledge:
   - warning: passwords-below-standard
+    digest: <the digest its refusal says>
     because: every person signs in with a security key as the second factor
 ```

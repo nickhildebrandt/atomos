@@ -351,6 +351,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-catalogue"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
@@ -382,6 +389,7 @@ dependencies = [
  "atomos-brake",
  "atomos-cache",
  "atomos-cargo",
+ "atomos-catalogue",
  "atomos-config",
  "atomos-cryptography",
  "atomos-cyclonedx",
@@ -567,6 +575,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-brake",
+ "atomos-catalogue",
  "atomos-config",
  "atomos-cryptography",
  "atomos-debian",
@@ -865,6 +874,7 @@ dependencies = [
  "atomos-brake",
  "atomos-cache",
  "atomos-cargo-configuration",
+ "atomos-catalogue",
  "atomos-config",
  "atomos-cryptography",
  "atomos-cyclonedx",
@@ -1506,6 +1516,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-brake",
+ "atomos-catalogue",
  "atomos-config",
  "atomos-cryptography",
  "atomos-debian",
@@ -1715,9 +1726,11 @@ dependencies = [
 name = "atomos-output"
 version = "0.1.0"
 dependencies = [
+ "atomos-catalogue",
  "atomos-error",
  "atomos-syscall-process",
  "proptest",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
@@ -2070,6 +2083,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-cache",
+ "atomos-catalogue",
  "atomos-config",
  "atomos-cryptography",
  "atomos-debian",
@@ -2077,6 +2091,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-https",
+ "atomos-output",
  "atomos-testkit",
  "flate2",
  "hex",

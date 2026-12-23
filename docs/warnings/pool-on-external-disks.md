@@ -51,5 +51,6 @@ pools:
 acknowledge:
   - warning: pool-on-external-disks
     subject: data
+    digest: <the digest its refusal says>
     because: the mini PC has one disk, an SD card, and stands in a locked rack
 ```

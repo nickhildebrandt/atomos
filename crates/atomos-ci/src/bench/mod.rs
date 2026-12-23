@@ -2596,13 +2596,11 @@ read -r passphrase && [ ${#passphrase} = 39 ] || exit 9"#;
     fn studio_refusals(more: &str) -> [String; 2] {
         [
             format!(
-                "error: error[choice-not-written] ./router.atomos.yaml: `updates.reachable_from` \
-                 is not written\n       error[choice-not-written] ./files.atomos.yaml: it is \
-                 not written\n       error[choice-not-written] ./intranet.atomos.yaml: it is \
-                 not written\nerror: error[finding-not-acknowledged] ./router.atomos.yaml: \
-                 warning[single-administrator] holds the build\n       \
-                 error[finding-not-acknowledged] ./desk.atomos.yaml: warning[unbuilt-receiver] \
-                 holds the build\n{more}"
+                "error[choice-not-written]: ./router.atomos.yaml: `updates.reachable_from` is \
+                 not written\nerror[choice-not-written]: ./files.atomos.yaml: it is not \
+                 written\nerror[choice-not-written]: ./intranet.atomos.yaml: it is not \
+                 written\nerror[finding-not-acknowledged]: ./desk.atomos.yaml: \
+                 warning[unbuilt-receiver] holds the build\n{more}"
             ),
             "error: ./router.atomos.yaml:33:17: the vault holds no entry called \
              \"uplink-login\"\nerror: ./router.atomos.yaml:85:13: the vault holds no entry \
@@ -2650,7 +2648,7 @@ read -r passphrase && [ ${#passphrase} = 39 ] || exit 9"#;
             read("router.atomos.yaml")
                 .contains("updates: { reachable_from: [staff, servers, remote] }")
         );
-        assert!(read("atomos.project.yaml").contains("warning: single-administrator"));
+        assert!(read("desk.atomos.yaml").contains("warning: unbuilt-receiver"));
         let keys = read("keys.log");
         assert!(
             keys.lines().count() == 3
@@ -2678,9 +2676,7 @@ read -r passphrase && [ ${#passphrase} = 39 ] || exit 9"#;
         let good = studio(&root.path().join("good"), &studio_refusals(""));
         let more = studio(
             &root.path().join("more"),
-            &studio_refusals(
-                "error: error[choice-not-written] ./lab.atomos.yaml: it is not written\n",
-            ),
+            &studio_refusals("error[choice-not-written]: ./lab.atomos.yaml: it is not written\n"),
         );
         let (status, file) = benched(&asked(
             &root.path().join("a"),

@@ -67,18 +67,7 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
         let machine = project::machine(&display, &source)?;
         machines.push((entry, display, machine));
     }
-    // What the project writes: not the bench's own acknowledgement of its
-    // one administrator, which an admission adds whatever its machines
-    // weigh -- read in here, or written into a copy by a test.
-    let written: Vec<_> = read
-        .acknowledge
-        .iter()
-        .filter(|acknowledged| {
-            !(acknowledged.warning.value == "single-administrator"
-                && acknowledged.because.value == common::administrators::BENCH)
-        })
-        .cloned()
-        .collect();
+    let written: Vec<_> = read.acknowledge.clone();
     let mut answered = std::collections::BTreeSet::new();
     // Every machine's findings, not the first machine's alone.
     let mut findings = Vec::new();
@@ -95,7 +84,7 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
         for warning in &raised {
             assert_eq!(
                 warning.entry.known,
-                atomos_config::warnings::Known::Configuration,
+                atomos_catalogue::Known::Configuration,
                 "{display}: {}",
                 warning.id()
             );
@@ -111,6 +100,7 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
                 path: shown.to_owned(),
                 warning,
                 in_the_project: false,
+                lapsed: None,
             }),
     );
     if findings.is_empty() {
@@ -196,7 +186,8 @@ const ADMITTED: &[(&str, &str, &str)] = &[
 /// machine on a network (decision 0098), each with the line to write. Where
 /// nothing is recommended -- no network the project runs inside reaches the
 /// machine -- the test answers as a person may: versions by stick alone,
-/// acknowledged. With those lines written, what is left is [`ADMITTED`],
+/// the finding each such machine raises acknowledged by its digest. With
+/// those lines written, what is left is [`ADMITTED`],
 /// each acknowledged as the test answers it; then the project holds.
 #[test]
 fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written() {
@@ -246,14 +237,12 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
             at.path()
                 .join(Path::new(path).file_name().expect("a machine's file"))
         };
-        for missing in asked.iter().filter(|missing| missing.recommended.is_none()) {
-            acknowledged(
-                &machine(&missing.path),
-                "updates-by-stick-alone",
-                "versions reach it by its installer stick alone, the test's own answer",
-            );
-        }
-        let left = match project(&file, &shown) {
+        let by_stick: std::collections::BTreeSet<PathBuf> = asked
+            .iter()
+            .filter(|missing| missing.recommended.is_none())
+            .map(|missing| machine(&missing.path))
+            .collect();
+        let stopped = match project(&file, &shown) {
             Ok(()) => Vec::new(),
             Err(atomos_config::error::Error::Unacknowledged(stopped)) => stopped.findings,
             Err(other) => panic!(
@@ -261,11 +250,30 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
                 atomos_error::said(&other)
             ),
         };
+        let (stick_alone, left): (Vec<_>, Vec<_>) = stopped.into_iter().partition(|finding| {
+            finding.warning.id() == "updates-by-stick-alone"
+                && by_stick.contains(&machine(&finding.path))
+        });
+        assert_eq!(
+            stick_alone
+                .iter()
+                .map(|finding| machine(&finding.path))
+                .collect::<std::collections::BTreeSet<_>>(),
+            by_stick,
+            "{shown}: each machine nothing reaches is by its stick alone"
+        );
+        for finding in &stick_alone {
+            acknowledged(
+                &machine(&finding.path),
+                &finding.warning,
+                "versions reach it by its installer stick alone, the test's own answer",
+            );
+        }
         as_admitted(&name, &shown, &left);
         for finding in &left {
             acknowledged(
                 &machine(&finding.path),
-                finding.warning.id(),
+                &finding.warning,
                 "the test's own answer to what is not built yet",
             );
         }
@@ -321,11 +329,23 @@ fn copied_tree(from: &Path, to: &Path) {
     }
 }
 
-/// The machine's file `machine` acknowledging `warning` for `because`: an
-/// entry first in its `acknowledge:` list, or the list begun with it.
-fn acknowledged(machine: &Path, warning: &str, because: &str) {
+/// The machine's file `machine` acknowledging `warning`, the finding it
+/// raised, for `because`: an entry first in its `acknowledge:` list, or the
+/// list begun with it, naming the finding's subject and the digest of its
+/// facts as an administrator's acknowledgement does.
+fn acknowledged(machine: &Path, warning: &atomos_config::warnings::Warning, because: &str) {
     let text = std::fs::read_to_string(machine).expect("the machine's file");
-    let entry = format!("  - warning: {warning}\n    because: {because}\n");
+    let subject = warning
+        .subject
+        .as_ref()
+        .map_or_else(String::new, |subject| format!("    subject: {subject}\n"));
+    let digest = warning
+        .digest()
+        .map_or_else(String::new, |digest| format!("    digest: {digest}\n"));
+    let entry = format!(
+        "  - warning: {}\n{subject}{digest}    because: {because}\n",
+        warning.id()
+    );
     let written = match text.split_once("\nacknowledge:\n") {
         Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
         None => format!("{text}acknowledge:\n{entry}"),

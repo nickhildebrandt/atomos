@@ -437,6 +437,7 @@ vault:
 
 acknowledge:
   - warning: state-in-memory
+    digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
     because: what it keeps is fetched or handed out again at every start
 ```
 

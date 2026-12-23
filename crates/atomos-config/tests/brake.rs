@@ -2,9 +2,9 @@
 
 //! The velocity brake as a project writes it (decision 0097): its limits,
 //! carried to every machine that takes updates and said as a decision; a
-//! limit raised above atomos's default, and a project of one administrator
-//! that is no small one, each a setting that weakens the machine until the
-//! project acknowledges it.
+//! limit raised above atomos's default, and a large project of one owner
+//! (decision 0097 as amended 2026-12-23), each a
+//! setting that weakens the machine until the project acknowledges it.
 
 mod common;
 
@@ -101,7 +101,7 @@ fn holding(config: &Config) -> Option<atomos_config::warnings::Stopped> {
         Ok(()) => None,
         Err(Error::Unacknowledged(unacknowledged)) => {
             unacknowledged.findings.into_iter().find(|stopped| {
-                ["brake-raised", "single-administrator"].contains(&stopped.warning.id())
+                ["brake-raised", "sole-owner-at-organisation-scale"].contains(&stopped.warning.id())
             })
         }
         Err(other) => panic!("{other:?}"),
@@ -208,8 +208,14 @@ fn a_limit_raised_above_its_default_weakens_every_machine_until_acknowledged() {
     );
     // The hour's limit acknowledged alone: the day's, a limit of its own,
     // still holds.
-    let hour = "  - warning: brake-raised\n    subject: brake.device_admissions per hour\n    \
-                because: the yearly rollout admits every pupil's tablet in a morning\n";
+    let unacknowledged = gw_read(&raised, false);
+    let because = "the yearly rollout admits every pupil's tablet in a morning";
+    let hour = common::acknowledging(
+        &unacknowledged,
+        "brake-raised",
+        Some("brake.device_admissions per hour"),
+        because,
+    );
     let config = gw_read(&format!("{raised}acknowledge:\n{hour}"), false);
     let day = holding(&config).expect("the day's limit holds");
     assert_eq!(
@@ -219,16 +225,20 @@ fn a_limit_raised_above_its_default_weakens_every_machine_until_acknowledged() {
     // Acknowledged by the project, for each limit it raises: said with its
     // reason at every build.
     let acknowledged = format!(
-        "{raised}acknowledge:\n{hour}  - warning: brake-raised\n    subject: \
-         brake.device_admissions per day\n    because: the yearly rollout admits every pupil's \
-         tablet in a morning\n"
+        "{raised}acknowledge:\n{hour}{}",
+        common::acknowledging(
+            &unacknowledged,
+            "brake-raised",
+            Some("brake.device_admissions per day"),
+            because,
+        )
     );
     let config = gw_read(&acknowledged, false);
     assert!(holding(&config).is_none());
     let said = atomos_config::warnings::said(
         &config,
         atomos_config::caveats::derive(&config),
-        Some(atomos_config::warnings::Known::Configuration),
+        Some(atomos_catalogue::Known::Configuration),
     );
     let raised: Vec<_> = said
         .iter()
@@ -250,98 +260,168 @@ fn a_limit_raised_above_its_default_weakens_every_machine_until_acknowledged() {
     );
 }
 
+/// The site of `people`, as a project's blocks declare it.
+fn site_of(people: u32) -> String {
+    format!("sites:\n  - name: hq\n    timezone: Europe/Berlin\n    people: {people}\n")
+}
+
+/// The finding of a sole owner `config` raises, if it raises one.
+fn sole_owner(config: &Config) -> Option<atomos_config::warnings::Warning> {
+    atomos_config::warnings::of_the_configuration(config)
+        .into_iter()
+        .find(|warning| warning.id() == "sole-owner-at-organisation-scale")
+}
+
+/// Partition by scale (the owner, 2026-12-23 02:48; decision 0097 as
+/// amended): one owner of a household's router that keeps a pool, or of a
+/// handful of people, is appropriate and raises nothing -- the router's own
+/// data and the networks it serves never raise it.
 #[test]
-fn one_administrator_of_a_machine_that_serves_a_network_is_warned_of_until_acknowledged() {
+fn one_owner_of_a_household_or_a_handful_is_appropriate_and_said_nowhere() {
     let one = administrators(&["ada"]);
-    let refused = holding(&gw_read(&one, true)).expect("refused");
-    assert_eq!(field(&refused), "administrators");
-    assert_eq!(refused.warning.id(), "single-administrator");
-    let config = gw_read(
+    let household = gw_read(&format!("{}{one}", site_of(4)), true);
+    assert_eq!(household.scale.tier(), atomos_config::risk::Tier::Micro);
+    assert_eq!(sole_owner(&household), None);
+    assert!(holding(&household).is_none());
+    let pooled = on(
         &format!(
-            "{one}acknowledge:\n  - warning: single-administrator\n    because: a one-person \
-             shop\n"
+            "domain: office.example.com\nnetworks:\n  - name: lan\n    range: \
+             192.168.10.0/24\n    vlan: 10\n{}{one}",
+            site_of(4)
+        ),
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\npools:\n  \
+         - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        path: /srv\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(sole_owner(&pooled), None);
+    // A handful of people, a small office, an enterprise short of large:
+    // still appropriate (the coordinator's ruling of 2026-12-23 on the
+    // review's finding 5 -- the owner's "only where the infrastructure is
+    // large").
+    for people in [9, 49, 50, 249] {
+        assert_eq!(
+            sole_owner(&gw_read(&format!("{}{one}", site_of(people)), true)),
+            None,
+            "{people}"
+        );
+    }
+}
+
+/// Boundary and state transition: from 250 people -- large, as the European
+/// Recommendation draws the line -- one owner is one finding of the
+/// project, raised at its `administrators` line, critical, held until the
+/// project acknowledges it; two owners raise nothing.
+#[test]
+fn one_owner_of_a_large_project_is_one_finding_of_the_project_until_acknowledged() {
+    let one = administrators(&["ada"]);
+    let large = format!("{}{one}", site_of(250));
+    let refused = holding(&gw_read(&large, true)).expect("refused");
+    assert_eq!(field(&refused), "administrators");
+    assert!(refused.in_the_project, "acknowledged in the project's file");
+    let warning = sole_owner(&gw_read(&large, true)).expect("raised");
+    assert_eq!(warning.severity, Some(atomos_catalogue::Severity::Critical));
+    assert!(
+        warning.text.starts_with(
+            "ada is the one administrator who holds `full` of a project of 250 people at its \
+             sites and 1 machine -- large by the European Commission's measure"
+        ),
+        "{}",
+        warning.text
+    );
+    let acknowledged = gw_read(
+        &format!(
+            "{large}acknowledge:\n{}",
+            common::acknowledging(
+                &gw_read(&large, true),
+                "sole-owner-at-organisation-scale",
+                None,
+                "the second owner starts in January",
+            )
         ),
         true,
     );
-    assert!(holding(&config).is_none());
-    let warning = atomos_config::caveats::derive(&config)
-        .into_iter()
-        .find(|warning| warning.id() == "single-administrator")
-        .expect("said");
-    assert!(
-        warning.text.starts_with(
-            "ada is the project's one administrator who holds `full`, and this machine weighs: it \
-             serves lan"
-        ),
-        "{}",
-        warning.text
-    );
-    // Hosting services weighs alike.
-    let hosting = on(
-        &format!(
-            "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n{one}"
-        ),
-        "networks:\n  - network: home\nservices:\n  - name: wiki\n    command: [/usr/sbin/nginx]\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let warning = atomos_config::caveats::derive(&hosting)
-        .into_iter()
-        .find(|warning| warning.id() == "single-administrator")
-        .expect("said");
-    assert!(
-        warning.text.contains("it hosts services"),
-        "{}",
-        warning.text
-    );
-    // A service the internet reaches weighs as the risk analysis weighs it.
-    let reached = on(
-        &format!("networks:\n  - name: uplink\n    internet: exposed\n{one}"),
-        "networks:\n  - network: uplink\nservices:\n  - name: web\n    command: \
-         [/usr/sbin/nginx]\n    ports: [tcp/443]\n    reachable_from: [uplink]\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let warning = atomos_config::caveats::derive(&reached)
-        .into_iter()
-        .find(|warning| warning.id() == "single-administrator")
-        .expect("said");
-    assert!(
-        warning
-            .text
-            .contains("the internet reaches service web, which this file asked for on tcp/443"),
-        "{}",
-        warning.text
+    assert!(holding(&acknowledged).is_none());
+    // Its facts are the owner and the tier, never the counts: grown by a
+    // hundred people, the acknowledgement still answers it (the review's
+    // finding 3, scenario ii).
+    let grown = format!("{}{one}", site_of(350));
+    assert_eq!(
+        sole_owner(&gw_read(&grown, true)).and_then(|raised| raised.digest()),
+        warning.digest()
     );
     // Two owners: four eyes, and nothing to say.
-    assert!(holding(&gw_read(&administrators(&["ada", "bert"]), true)).is_none());
+    assert_eq!(
+        sole_owner(&gw_read(
+            &format!("{}{}", site_of(300), administrators(&["ada", "bert"])),
+            true
+        )),
+        None
+    );
     // A second administrator who holds no `full` is no second pair of eyes
     // a machine verifies (decision 0096): still one owner, still said.
     let scoped = appointed(&[("ada", Right::Full), ("bert", Right::Diagnostics)]);
-    let refused = holding(&gw_read(&scoped, true)).expect("refused");
-    assert_eq!(field(&refused), "administrators");
-    // One administrator of a small machine that serves nobody: nothing.
-    assert!(holding(&gw_read(&one, false)).is_none());
+    assert!(sole_owner(&gw_read(&format!("{}{scoped}", site_of(300)), true)).is_some());
     // No administrator at all: nothing of this.
-    assert!(holding(&gw_read("", true)).is_none_or(|refused| field(&refused) != "administrators"));
+    assert_eq!(sole_owner(&gw_read(&site_of(300), true)), None);
 }
 
+/// Metamorphic (Q-617, the owner's 02:48 words): what one machine serves or
+/// keeps never changes the project's finding -- the same text and severity
+/// on a machine that serves a network and on one that serves nothing.
 #[test]
-fn one_administrator_of_a_class_of_devices_is_warned_of() {
+fn one_machine_s_exposure_neither_raises_nor_changes_the_project_s_finding() {
+    let one = administrators(&["ada"]);
+    let blocks = format!("{}{one}", site_of(300));
+    let serving = sole_owner(&gw_read(&blocks, true)).expect("raised");
+    let quiet = sole_owner(&gw_read(&blocks, false)).expect("raised");
+    assert_eq!(serving.text, quiet.text);
+    assert_eq!(serving.severity, quiet.severity);
+}
+
+/// A class's devices are its people's, counted as people (Q-617): a school
+/// of a gateway and a class of tablets is judged by its headcount, never as
+/// more machines than any number.
+#[test]
+fn a_class_of_devices_counts_by_its_people() {
+    let one = administrators(&["ada"]);
+    let school = |people: u32| {
+        let project = format!(
+            "{}{one}name: school\nmachines:\n  - name: gw\n    instances: one\n  - name: \
+             tablet\n    instances: many\n",
+            site_of(people)
+        );
+        common::projects::machine(&project, "gw", "")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    assert_eq!(school(6).scale.machines, 1);
+    assert_eq!(sole_owner(&school(6)), None);
+    assert!(sole_owner(&school(400)).is_some());
+}
+
+/// One finding per project, not per machine (the owner's 02:48 words): each
+/// machine of a large project raises the same finding -- the same facts, by
+/// their digest, at the project's line -- so that the project's one
+/// acknowledgement answers it for all.
+#[test]
+fn a_large_project_s_machines_raise_its_one_finding_alike() {
     let one = administrators(&["ada"]);
     let project = format!(
-        "{one}name: school\nmachines:\n  - name: gw\n    instances: one\n  - name: tablet\n    \
-         instances: many\n"
+        "{}{one}name: office\nmachines:\n  - name: gw\n    instances: one\n  - name: files\n    \
+         instances: one\n",
+        site_of(300)
     );
-    let config = common::projects::machine(&project, "gw", "")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let warning = atomos_config::caveats::derive(&config)
-        .into_iter()
-        .find(|warning| warning.id() == "single-administrator")
-        .expect("said");
-    assert!(
-        warning
-            .text
-            .contains("the project has more than 10 machines"),
-        "{}",
-        warning.text
+    let machine = |name: &str| {
+        common::projects::machine(&project, name, "")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let (gw, files) = (machine("gw"), machine("files"));
+    assert_eq!(gw.scale, files.scale);
+    assert_eq!(gw.scale.machines, 2);
+    let (raised_gw, raised_files) = (
+        sole_owner(&gw).expect("raised"),
+        sole_owner(&files).expect("raised"),
     );
+    assert_eq!(raised_gw.digest(), raised_files.digest());
+    assert_eq!(raised_gw.at, raised_files.at);
+    assert!(atomos_config::warnings::of_the_project(&gw, &raised_gw));
 }

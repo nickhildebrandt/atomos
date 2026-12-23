@@ -768,7 +768,7 @@ fn held(
     let said = atomos_config::warnings::said(
         config,
         std::mem::take(&mut assembled.warnings),
-        Some(atomos_config::warnings::Known::Tree),
+        Some(atomos_catalogue::Known::Tree),
     );
     atomos_config::warnings::held(delivery.file, config, &said)
         .map_err(|error| Error::Held(Box::new(error)))?;
@@ -1248,8 +1248,9 @@ fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
             .iter()
             .find(|(account, id)| *id == *wanted && account != name)
             .map_or("another account", |(account, _)| account);
-        let warning = Warning::new(
+        let warning = Warning::held(
             &warnings::ACCOUNT_ID_HELD_BY_THE_IMAGE,
+            format!("id: {has}; its own: {wanted}; held by: {holder}"),
             format!(
                 "the account {name:?} has id {has} rather than {wanted}, the one its name leads \
                  to: {holder:?}, which the image already had, holds {wanted}. It keeps {has} \
@@ -2399,7 +2400,7 @@ mod tests {
             assert_eq!(told[0].id(), "account-id-held-by-the-image");
             // Known by the tree alone: `validate` leaves an acknowledgement
             // of it to the build.
-            assert_eq!(told[0].entry.known, atomos_config::warnings::Known::Tree);
+            assert_eq!(told[0].entry.known, atomos_catalogue::Known::Tree);
             assert!(
                 told[0]
                     .text

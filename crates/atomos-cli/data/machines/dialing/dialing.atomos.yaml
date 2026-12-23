@@ -27,4 +27,5 @@ sleep: allowed  # lid, keys and idle time may suspend it; never for one that mus
 updates: { reachable_from: [] }
 acknowledge:
   - warning: updates-by-stick-alone
+    digest: 58f4f33b29a7e0f9bb3d890204455f1f424cc2ddf9021d87c7a58db3f4382173
     because: its one network is its provider's line, where a receiver of pushed versions would answer the internet

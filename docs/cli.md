@@ -385,11 +385,13 @@ carries none; `validate` says the same of the certificate kept.
 
 Reads a configuration, checks it, and says what it describes. Builds nothing.
 
-Each machine's summary has a **Risk** section: the level the analysis gives
-it (low, elevated, high, critical), the three factors it is made of -- how it
-is reached, the traffic of others it carries, the data it keeps -- each with
-its reason, and what it recommends, never requires ([the
-rule](schema/rules.md)).
+Each machine's summary has a **Risk** section: the level of what is at stake
+on it (low, medium, high, critical -- CVSS's words, the one severity of
+atomos), the three factors it is made of -- how it is reached, the traffic
+of others it carries, the data it keeps -- each with its reason, and what it
+recommends, never requires ([the rule](schema/rules.md)). Each finding's
+severity is that level against the scale of the machine's project, its
+people and machines ([the catalogue](warnings/README.md#severity)).
 
 A build where any step ran rather than came from the cache says **why**, in a
 box of its own after the summary (Q-312): each run of steps with one reason
@@ -523,7 +525,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ dnssec        every answer checked against    because it serves private, and its clients ask it  │
 │               the root's keys                                                                    │
 │ upstream      asked over TLS on port 853, as  because every resolver `dns.upstream` names, from  │
-│               dns.quad9.net                   line 54, is one atomos knows, and all prove that   │
+│               dns.quad9.net                   line 56, is one atomos knows, and all prove that   │
 │                                               name                                               │
 │ threats       refused as the feeds list       because this machine resolves upstream, and the    │
 │               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 43 of its      │
@@ -564,7 +566,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ journal       kept on the pool system, a      because it is the pool that holds the machine's    │
 │               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
 │                                               there, which atomos's standard bounds;             │
-│                                               `journal.keep` says 90 days, line 90               │
+│                                               `journal.keep` says 90 days, line 92               │
 │ proprietary   both vendors' processor         because the project's `proprietary: true`, line 30 │
 │               microcode, loaded early; the    of its file                                        │
 │               general firmware                                                                   │
@@ -601,16 +603,16 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               Kea's packet socket sees a frame before the        │
 │                                               ruleset, and broadcast and multicast where this    │
 │                                               machine provides the network (decision 0086)       │
-│ built         uki                             because `target: installation`, line 89: an        │
+│ built         uki                             because `target: installation`, line 91: an        │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
-│ level    elevated                                                                                │
+│ level    medium                                                                                  │
 │ reach    the internet reaches nothing                                                            │
 │ traffic  it serves private, 1 route through it                                                   │
 │ data     it keeps the pool system                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
+note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
@@ -1098,7 +1100,7 @@ Build examples/office/gw01.atomos.yaml · 53 steps
 │ record                               gw.manifest.json                                            │
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
+note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
@@ -1664,8 +1666,11 @@ packages and crates the image holds are kept of them.
 **It exits with 0 where every image was assessed against current feeds and
 no finding holds one back; with 4 where one does** -- a critical finding,
 by a CVSS score or as malicious code but not by GitHub's rating alone, or
-one CISA knows exploited in the wild (round 16, Q-338, [decision
-0287](decisions/0287-the-crates-of-crates-io-in-the-scan.md)); **with 3 where it
+one CISA knows exploited in the wild -- a score or a listing not where
+Debian holds it `unimportant` for its build, which the table says (round
+16, Q-338, [decision
+0287](decisions/0287-the-crates-of-crates-io-in-the-scan.md), [the
+scan](build/scan.md)); **with 3 where it
 holds no verdict** -- any package of an image not assessed, nothing of an
 image assessed, a feed older than a day or never fetched here, or one
 frozen at its source: its content older than its publisher ever leaves it,
@@ -1728,7 +1733,7 @@ $ atomos scan --bill-of-materials gw.cdx.json
 ...
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the cache: nothing freed; 454.6 MiB kept
-note: 520 findings hold the scan to failing: critical by a CVSS score or as malicious code, or exploited in the wild
+note: [..] urgent findings hold the scan to failing: listed in CISA's catalogue of known exploited vulnerabilities, a CVSS score of 9.0 or more, or malicious code
 ```
 
 (A bill of old versions, the scan's test fixture: trixie's own are some
@@ -1739,7 +1744,12 @@ of atomos's programs, a crate's findings named `crate <version>` and held
 by the programs built from it. A table wider than the frame is set a cell
 to a line, as every summary is.) Each finding says whether CISA knows it
 exploited, since when; its EPSS probability; and the version that fixes it,
-`not yet` where none does, `undetermined` where Debian has not looked. An
+`not yet` where none does, `undetermined` where Debian has not looked. A
+finding CISA lists, or of a CVSS score of 9.0 or more, that Debian holds
+`unimportant` for its build is said again under `Not urgent: the
+distribution's word on its build`, with why it holds nothing back (the
+fixture's CVE-2008-3844: `a CVSS score of 9.3, and not urgent: Debian holds
+it unimportant for its build`). An
 advisory of a crate that is no vulnerability -- RustSec's word that it is
 unmaintained, or a notice -- is said under `Maintenance`, with the rating
 a mirror of GitHub's gives it, and holds nothing back ([the
@@ -1751,7 +1761,7 @@ record of trixie and of `crates.io`, CISA's release, the tracker's
 | Option | Meaning |
 | --- | --- |
 | `--bill-of-materials <file>` | An image's bill of materials; given again for each image |
-| `--json` | The report on standard output in the versioned envelope of roadmap M3.19: `{"version": 2, "result": {"feeds": [...], "images": [...]}, "warnings": [{"id": ..., "text": ...}]}` -- version 2 since an image's `assessed` counts each kind and its crates' `maintenance` is said |
+| `--json` | The report on standard output in the one envelope of every answer (roadmap M3.19): `{"result": {"feeds": [...], "images": [...]}, "findings": [{"id": ..., "kind": ..., "text": ...}]}` -- each finding its catalogue `id`, its `kind`, its `severity` where the risk analysis weighed one, and its `text` |
 | `--feeds <report>` | Fetch nothing: exactly the feeds an earlier `--json` report names, by their digests, as they are kept here -- a reproduction of that report, said as one; feeds older than a day, or of content older than its publisher ever leaves it, exit 3 |
 | `--cache`, `--cache-size <size>` | Where the feeds are kept, as `build`'s |
 
@@ -3248,8 +3258,8 @@ $ atomos doctor --image build/gw.efi
 │ Network ports  1                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[below-recommended-processors] acknowledged: a household's traffic, measured light enough here
-error: Secure Boot is off: the firmware starts whatever it is given, and nothing holds the machine to atomos's signed images -- turn it on in the firmware's setup
-error: disks: 2 disks of 20.0 GB, 20.0 GB at the minimum, and the machine has 1 disk of 21.4 GB
+error[secure-boot-not-enforced]: Secure Boot is off: the firmware starts whatever it is given, and nothing holds the machine to atomos's signed images -- turn it on in the firmware's setup
+error[below-image-minimum]: disks: 2 disks of 20.0 GB, 20.0 GB at the minimum, and the machine has 1 disk of 21.4 GB
 note: the machine falls short of the image's minimum, which the installer and every update refuse: it exits with 4
 ```
 
@@ -3267,7 +3277,7 @@ it ([findings](warnings/README.md)).
 | Option | Meaning |
 | --- | --- |
 | `--image <uki>` | The finished build's UKI, `<machine>.efi`, its record `<machine>.manifest.json` beside it, as `atomos install --image` takes it |
-| `--json` | What the machine has, what the image needs and every shortfall as JSON on standard output, in the versioned envelope of roadmap M3.19: `{"version": 1, "result": {"machine": {..., "secure_boot": "on"}, "requirements": {"minimum": {...}, "recommended": {...}}, "shortfalls": [{"dimension": ..., "bound": ..., "needed": ..., "found": ...}]}, "warnings": [{"id": ..., "text": ..., "acknowledged": ...}]}`; `requirements` is `null` without `--image`, and `acknowledged` is there only where the configuration acknowledged the warning |
+| `--json` | What the machine has, what the image needs and every shortfall as JSON on standard output, in the one envelope of every answer (roadmap M3.19): `{"result": {"machine": {..., "secure_boot": "on"}, "requirements": {"minimum": {...}, "recommended": {...}}, "shortfalls": [{"dimension": ..., "bound": ..., "needed": ..., "found": ...}]}, "findings": [{"id": ..., "kind": ..., "severity": ..., "text": ..., "because": ...}]}`; `requirements` is `null` without `--image`, `severity` is there only where the risk analysis weighed the finding, and `because` only where the configuration acknowledged it, its reason |
 
 ## `atomos cache <verb>`
 
@@ -3466,14 +3476,17 @@ machine is somewhere else — a different uplink, a different firewall, a
 different country. A build that failed over that would be a build that refuses
 to produce an image for a network it was never on.
 
-So `validate` asks, says what it found as a note after its summary, and
+So `validate` asks, says what it found as a note of the catalogue after its
+summary -- `note[<id>]`, whose page is `docs/warnings/<id>.md` -- and
 carries on:
 
 ```
-note: 192.0.2.1 did not answer from this machine
-      from dns.upstream:8; the machine that boots this image is on a different network than the
-      one that built it, so this is worth knowing and not worth stopping for. The image claims
-      it can reach this resolver, and that claim is checked on the machine itself
+note[resolver-silent-from-here]: 192.0.2.1 did not answer from this machine: the machine that
+                                 boots this image is on a different network than the one that
+                                 built it, so this is worth knowing and not worth stopping for.
+                                 The image claims it can reach this resolver, and that claim is
+                                 checked on the machine itself
+                                 from dns.upstream:8
 ```
 
 The exit code is unchanged. The same question is asked again as an expectation
@@ -3490,15 +3503,17 @@ $ atomos validate docs/listings/refused/codeset/gw.atomos.yaml
 Validate docs/listings/refused/codeset/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: docs/listings/refused/codeset/gw.atomos.yaml:4:9: locale: missing the codeset
-         expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
-         found:    "de_DE"
-         a codeset is required, and it must be UTF-8
+error[value-refused]: docs/listings/refused/codeset/gw.atomos.yaml:4:9: locale: missing the codeset
+                        expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
+                        found:    "de_DE"
+                        a codeset is required, and it must be UTF-8
 ```
 
 The step that failed says so in its place on the route, and the route stops
-there. Then the error: file, line and column; the field by the name you wrote
-it under; what was expected against what was found; and what to do. That shape is required of every
+there. Then the error: its identifier in the catalogue, whose page
+`docs/warnings/<id>.md` says more; file, line and column; the field by the
+name you wrote it under; what was expected against what was found; and what
+to do. That shape is required of every
 error in the project (CONTRIBUTING.md §6), and the exit code is non-zero.
 
 A key misspelling is answered with the set of keys that would have worked
@@ -3510,7 +3525,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, journal, file_cache, target, updates, acknowledge
+error[schema-mismatch]: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, journal, file_cache, target, updates, acknowledge
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written

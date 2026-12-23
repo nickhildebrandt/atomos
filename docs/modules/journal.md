@@ -308,6 +308,7 @@ journal:
 
 acknowledge:
   - warning: data-without-backup
+    digest: 6bb354091d84d9fef149d3d5fb40bf143915555323942cd79700a8f204271d29
     because: the page shows the machine alone, without the hub its site would have
 ```
 

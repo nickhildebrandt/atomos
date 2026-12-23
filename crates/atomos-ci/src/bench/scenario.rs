@@ -201,39 +201,31 @@ pub const STUDIO_OPERATED: Operation = Operation {
     validated: None,
     writes: &[
         Write {
-            asked: &["error[choice-not-written] ./router.atomos.yaml:"],
+            asked: &["error[choice-not-written]: ./router.atomos.yaml:"],
             probe: Probe::Validated,
             file: "router.atomos.yaml",
             change: Change::Appended("\nupdates: { reachable_from: [staff, servers, remote] }\n"),
         },
         Write {
-            asked: &["error[choice-not-written] ./files.atomos.yaml:"],
+            asked: &["error[choice-not-written]: ./files.atomos.yaml:"],
             probe: Probe::Validated,
             file: "files.atomos.yaml",
             change: Change::Appended("\nupdates: { reachable_from: [servers] }\n"),
         },
         Write {
-            asked: &["error[choice-not-written] ./intranet.atomos.yaml:"],
+            asked: &["error[choice-not-written]: ./intranet.atomos.yaml:"],
             probe: Probe::Validated,
             file: "intranet.atomos.yaml",
             change: Change::Appended("\nupdates: { reachable_from: [servers] }\n"),
-        },
-        Write {
-            asked: &["warning[single-administrator]"],
-            probe: Probe::Validated,
-            file: "atomos.project.yaml",
-            change: Change::Appended(
-                "\nacknowledge:\n  - warning: single-administrator\n    because: the bench is \
-                 the one administrator of its own copy\n",
-            ),
         },
         Write {
             asked: &["warning[unbuilt-receiver]", "./desk.atomos.yaml:"],
             probe: Probe::Validated,
             file: "desk.atomos.yaml",
             change: Change::Appended(
-                "\nacknowledge:\n  - warning: unbuilt-receiver\n    because: the bench pushes \
-                 the class no version\n",
+                "\nacknowledge:\n  - warning: unbuilt-receiver\n    digest: \
+                 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179\n    because: the bench \
+                 pushes the class no version\n",
             ),
         },
         Write {
@@ -255,25 +247,16 @@ pub const OFFICE_OPERATED: Operation = Operation {
     validated: None,
     writes: &[
         Write {
-            asked: &["error[choice-not-written] ./gw01.atomos.yaml:"],
+            asked: &["error[choice-not-written]: ./gw01.atomos.yaml:"],
             probe: Probe::Validated,
             file: "gw01.atomos.yaml",
             change: Change::Appended("\nupdates: { reachable_from: [private] }\n"),
         },
         Write {
-            asked: &["error[choice-not-written] ./files.atomos.yaml:"],
+            asked: &["error[choice-not-written]: ./files.atomos.yaml:"],
             probe: Probe::Validated,
             file: "files.atomos.yaml",
             change: Change::Appended("\nupdates: { reachable_from: [private] }\n"),
-        },
-        Write {
-            asked: &["warning[single-administrator]"],
-            probe: Probe::Validated,
-            file: "atomos.project.yaml",
-            change: Change::Appended(
-                "\nacknowledge:\n  - warning: single-administrator\n    because: the bench is \
-                 the one administrator of its own copy\n",
-            ),
         },
         Write {
             asked: &["warning[unbuilt-receiver]", "./files.atomos.yaml"],
@@ -281,8 +264,9 @@ pub const OFFICE_OPERATED: Operation = Operation {
             file: "files.atomos.yaml",
             change: Change::Replaced {
                 from: "\nacknowledge:\n",
-                to: "\nacknowledge:\n  - warning: unbuilt-receiver\n    because: the bench \
-                     pushes the machine no version\n",
+                to: "\nacknowledge:\n  - warning: unbuilt-receiver\n    digest: \
+                     0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179\n    because: the bench pushes the \
+                     machine no version\n",
             },
         },
     ],

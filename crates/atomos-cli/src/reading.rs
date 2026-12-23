@@ -767,14 +767,18 @@ impl Read {
     }
 
     /// What a person should know about the configuration that is neither its
-    /// summary nor wrong: said after the summary, as notes.
+    /// summary nor wrong: said after the summary, as information of the
+    /// catalogue.
     pub(crate) fn noted(&self, path: &Path, output: &Output) {
         if let Secrets::NoVault { .. } = &self.secrets {
-            output.note(&format!(
-                "the secrets' names would be checked against a vault without a passphrase; \
-                 `atomos vault init {}` makes one",
-                path.display()
-            ));
+            output.finding(
+                &atomos_config::warnings::NO_VAULT_TO_CHECK_AGAINST,
+                &format!(
+                    "the secrets' names would be checked against a vault without a passphrase; \
+                     `atomos vault init {}` makes one",
+                    path.display()
+                ),
+            );
         }
     }
 }
@@ -1288,44 +1292,43 @@ pub(crate) fn resolved(
     Ok((resolved, rendered))
 }
 
-/// Every warning a command raised, said together at the end of what it says
-/// (decision 0042): each by its identifier, or, where the configuration
-/// acknowledged it, grey, as acknowledged and why (round 16).
+/// Every finding a command raised, said together at the end of what it says
+/// (decision 0042): each by its entry, its label its kind's
+/// ([`Output::finding`]), or, where the configuration acknowledged it, grey,
+/// as acknowledged and why (round 16).
 pub(crate) fn warned(output: &Output, warnings: &[Said]) {
     for said in warnings {
-        match saying(said) {
-            Saying::Acknowledged(because) => output.acknowledged(said.warning.id(), because),
-            Saying::Note => output.notice(said.warning.id(), &said.warning.text),
-            Saying::Warning => warn(output, &said.warning),
+        match &said.because {
+            Some(because) => output.acknowledged(said.warning.entry, because),
+            None => warn(output, &said.warning),
         }
     }
 }
 
-/// How one entry of the catalogue a command raised is said.
-#[derive(Debug, PartialEq, Eq)]
-enum Saying<'a> {
-    /// Grey, as acknowledged, with the configuration's reason.
-    Acknowledged(&'a str),
-    /// As a note by its identifier: information, not a warning, and never
-    /// acknowledged (Q-398, decision 0154).
-    Note,
-    /// As a warning by its identifier.
-    Warning,
-}
-
-/// How `said` is said: as acknowledged where the configuration did, as a
-/// note where it is information, and as a warning otherwise.
-fn saying(said: &Said) -> Saying<'_> {
-    match &said.because {
-        Some(because) => Saying::Acknowledged(because),
-        None if said.warning.is_information() => Saying::Note,
-        None => Saying::Warning,
-    }
-}
-
-/// One warning, said by its identifier.
+/// One finding, said by its entry.
 pub(crate) fn warn(output: &Output, warning: &Warning) {
-    output.warning(warning.id(), &warning.text);
+    output.finding(warning.entry, &warning.text);
+}
+
+/// Why a command failed, said as its last word (§5d rule 39): a
+/// configuration's error as each diagnostic it is, under its entry's label
+/// -- `error[value-refused]:`, the identifier said once, by the label
+/// (roadmap M3.114) -- after what the layers above it add; any other failure
+/// whole, every cause once, as an error.
+pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
+    let mut above: Vec<String> = Vec::new();
+    for cause in error.chain() {
+        if let Some(refused) = cause.downcast_ref::<atomos_config::error::Error>() {
+            for (entry, text) in refused.diagnostics() {
+                above.push(text);
+                output.finding(entry, &above.join(": "));
+                above.pop();
+            }
+            return;
+        }
+        above.push(cause.to_string());
+    }
+    output.error(&atomos_error::said(error.as_ref()));
 }
 
 #[cfg(test)]
@@ -1335,8 +1338,8 @@ mod tests {
     use atomos_config::warnings::{self, Said, Warning};
 
     use super::{
-        Absent, Place, Reading, Saying, assembled, backing_up, checked, hand_written, linking,
-        named_by_its_file, places, project_cache, restoring, saying, warned,
+        Absent, Place, Reading, assembled, backing_up, checked, hand_written, linking,
+        named_by_its_file, places, project_cache, restoring, warned,
     };
 
     /// The journal of one write, `id`, under `key`, in `directory`: the
@@ -1490,29 +1493,25 @@ mod tests {
     }
 
     #[test]
-    fn information_is_said_as_a_note_and_anything_else_as_a_warning() {
+    fn each_finding_is_said_once_by_its_entry_or_as_acknowledged() {
+        // Requirement: every finding a command raised is said, by its entry
+        // or grey with the configuration's reason (decision 0042, round
+        // 16). Technique: one of each saying -- information, operational,
+        // acknowledged. Oracle: nothing is refused on the way; the labels
+        // are atomos-output's to test.
         let said = |entry, because: Option<&str>| Said {
             warning: Warning::new(entry, "what it says"),
             because: because.map(str::to_owned),
+            lapsed: None,
         };
         let all = [
             said(&warnings::PACKAGE_UNIT_DISABLED, None),
             said(&warnings::ARCHIVE_NOT_ASKED, None),
-            said(&warnings::ROOT_OVER_SSH, None),
-            said(&warnings::ROOT_OVER_SSH, Some("the console is remote")),
+            said(
+                &warnings::BELOW_RECOMMENDED_MEMORY,
+                Some("the console is remote"),
+            ),
         ];
-        // An operational finding and a held one alike as a warning: the
-        // build stopped at a held one before anything was said.
-        assert_eq!(
-            all.iter().map(saying).collect::<Vec<_>>(),
-            [
-                Saying::Note,
-                Saying::Warning,
-                Saying::Warning,
-                Saying::Acknowledged("the console is remote")
-            ]
-        );
-        // And each is said the way it is said, one after another.
         warned(&atomos_output::Output::new(false), &all);
     }
 

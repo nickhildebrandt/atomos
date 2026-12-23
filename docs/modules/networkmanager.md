@@ -295,8 +295,10 @@ vault:
 
 acknowledge:
   - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: state-in-memory
+    digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
     because: what it keeps is fetched or handed out again at every start
 ```
 

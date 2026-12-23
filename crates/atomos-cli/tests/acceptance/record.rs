@@ -208,9 +208,7 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
     let report = at.join("scan-feeds.json");
     std::fs::write(
         &report,
-        serde_json::json!({"version": atomos_scan::report::VERSION, "result": {"feeds": named, "images": []},
-                           "warnings": []})
-        .to_string(),
+        serde_json::json!({"result": {"feeds": named, "images": []}, "findings": []}).to_string(),
     )
     .expect("the report of the feeds");
     let out = crate::common::atomos(crate::common::released::alone())
@@ -240,11 +238,11 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
         image["assessed"]
     );
     assert!(
-        answered["warnings"]
+        answered["findings"]
             .as_array()
-            .expect("warnings")
+            .expect("findings")
             .iter()
-            .all(|warning| warning["id"] != "not-assessed"),
+            .all(|finding| finding["id"] != "not-assessed"),
         "{said}"
     );
 }
@@ -758,7 +756,7 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
             let unheld = warning["id"]
                 .as_str()
                 .and_then(atomos_config::warnings::entry)
-                .is_some_and(|entry| entry.kind != atomos_config::warnings::Kind::Held);
+                .is_some_and(|entry| entry.kind != atomos_catalogue::Kind::Held);
             acknowledged || unheld
         }),
         "{warnings:?}"

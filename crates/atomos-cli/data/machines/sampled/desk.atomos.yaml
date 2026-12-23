@@ -3,6 +3,7 @@
 
 acknowledge:
   - warning: unbuilt-receiver
+    digest: 09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b
     because: a test's machine, which takes its one build and no pushed version
 target: vm
 

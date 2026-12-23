@@ -3,30 +3,25 @@
 //! What a scan says: every image's findings, and the feeds they were found
 //! by.
 //!
-//! As JSON, `atomos scan --json` writes it in a versioned envelope --
-//! `{"version": 2, "result": ..., "warnings": [...]}`, the form roadmap
-//! M3.19 is to give every command's answer -- its members named and its
-//! values written as the API standard writes a resource's: `snake_case`,
-//! nothing `null`, a list `[]` where it is empty. The `result` is read from
-//! no clock but when each feed was fetched: the same images and the same
-//! feeds make the same result, and a report names its feeds by their
-//! digests, so that `atomos scan --feeds <report>` takes exactly those
-//! again ([`read`]). The `warnings` are what the scan said beside it, each
-//! by its identifier in the catalogue (decision 0042), as a build's record
-//! keeps them.
+//! As JSON, `atomos scan --json` writes it in the one envelope of every
+//! answer ([`atomos_output::envelope`], roadmap M3.19) -- `{"result": ...,
+//! "findings": [...]}`, no version or format number in it before 1.0 -- its
+//! members named and its values
+//! written as the API standard writes a resource's: `snake_case`, nothing
+//! `null`, a list `[]` where it is empty. The `result` is read from no clock
+//! but when each feed was fetched: the same images and the same feeds make
+//! the same result, and a report names its feeds by their digests, so that
+//! `atomos scan --feeds <report>` takes exactly those again ([`read`]). The
+//! `findings` are what the scan said beside it, each by its identifier and
+//! kind in the catalogue (decision 0154), as a build's record keeps them.
 
 use atomos_config::warnings::Warning;
+use atomos_output::envelope::{self, Finding};
 use serde::{Deserialize, Serialize};
 
 use crate::feeds::Kept;
-use crate::finding::{Maintenance, Severity, Vulnerability};
+use crate::finding::{Maintenance, Rating, Vulnerability};
 use crate::matching::Unassessed;
-
-/// The version of the report's form: raised only by a change a reader of
-/// the last one would misread -- 2 since an image's `assessed` counts each
-/// kind, a critical finding may hold nothing back, and an image's crates
-/// have their `maintenance` (decision 0287).
-pub const VERSION: u32 = 2;
 
 /// A scan's report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -50,10 +45,10 @@ pub struct Image {
     pub release: Option<String>,
     /// How much of it was held to the feeds.
     pub assessed: Assessed,
-    /// How many of its findings are of each severity, and how many hold
-    /// the scan to failing.
+    /// How many of its findings are of each rating, and how many hold the
+    /// scan to failing.
     pub counts: Counts,
-    /// Every vulnerability of its packages, most severe first.
+    /// Every vulnerability of its packages, of the greatest severity first.
     pub vulnerabilities: Vec<Vulnerability>,
     /// Every advisory of its crates that is no vulnerability -- a crate
     /// unmaintained, a notice -- by name: none holds it back.
@@ -93,7 +88,7 @@ pub struct Described {
     pub sha256: Option<String>,
 }
 
-/// How many findings are of each severity.
+/// How many findings are of each rating.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct Counts {
     /// Critical.
@@ -108,9 +103,8 @@ pub struct Counts {
     pub negligible: usize,
     /// Of a severity nobody said yet.
     pub unknown: usize,
-    /// Those that hold the scan to failing: the critical -- but those
-    /// GitHub's rating alone ranks so -- and those known to be exploited that
-    /// are not negligible ([`Vulnerability::blocking`]).
+    /// Those that hold the scan to failing: the urgent
+    /// ([`Vulnerability::urgent`]).
     pub blocking: usize,
 }
 
@@ -120,55 +114,42 @@ impl Counts {
     pub fn of(vulnerabilities: &[Vulnerability]) -> Self {
         let mut counts = Self::default();
         for vulnerability in vulnerabilities {
-            let count = match vulnerability.severity {
-                Severity::Critical => &mut counts.critical,
-                Severity::High => &mut counts.high,
-                Severity::Medium => &mut counts.medium,
-                Severity::Low => &mut counts.low,
-                Severity::Negligible => &mut counts.negligible,
-                Severity::Unknown => &mut counts.unknown,
+            let count = match vulnerability.rating {
+                Rating::Critical => &mut counts.critical,
+                Rating::High => &mut counts.high,
+                Rating::Medium => &mut counts.medium,
+                Rating::Low => &mut counts.low,
+                Rating::Negligible => &mut counts.negligible,
+                Rating::Unknown => &mut counts.unknown,
             };
             *count += 1;
-            counts.blocking += usize::from(vulnerability.blocking());
+            counts.blocking += usize::from(vulnerability.urgent());
         }
         counts
     }
 }
 
-#[derive(Serialize)]
-struct Answer<'a> {
-    version: u32,
-    result: &'a Report,
-    warnings: Vec<Said<'a>>,
-}
-
-/// A warning, as an answer writes it: as a build's record does.
-#[derive(Serialize)]
-struct Said<'a> {
-    id: &'static str,
-    text: &'a str,
-}
-
 impl Report {
-    /// The report as `--json` writes it, with what the scan said beside it,
-    /// `warnings`, and its line's end.
-    #[must_use]
-    pub fn json(&self, warnings: &[Warning]) -> String {
-        // Strings, numbers, booleans and lists of them: it serialises.
-        let mut text = serde_json::to_string_pretty(&Answer {
-            version: VERSION,
-            result: self,
-            warnings: warnings
-                .iter()
-                .map(|warning| Said {
-                    id: warning.id(),
-                    text: &warning.text,
-                })
-                .collect(),
-        })
-        .unwrap_or_default();
-        text.push('\n');
-        text
+    /// The report as `--json` writes it, in the one envelope, with what the
+    /// scan said beside it, `warnings`, as its findings: each of its
+    /// severity where the risk analysis weighed one, none acknowledged -- a
+    /// scan's findings are operational or information (decision 0154).
+    ///
+    /// # Errors
+    ///
+    /// [`serde_json::Error`], where the report does not serialise.
+    pub fn json(&self, warnings: &[Warning]) -> Result<String, serde_json::Error> {
+        let findings: Vec<Finding<'_>> = warnings
+            .iter()
+            .map(|warning| Finding {
+                entry: warning.entry,
+                subject: warning.subject.as_deref(),
+                severity: warning.severity,
+                text: &warning.text,
+                because: None,
+            })
+            .collect();
+        envelope::written(self, &findings)
     }
 
     /// How many findings of every image hold the scan to failing.
@@ -178,23 +159,17 @@ impl Report {
     }
 }
 
-/// Why a report's feeds cannot be read.
+/// Why a report's feeds cannot be read: it is no report of `atomos scan
+/// --json`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is no report of `atomos scan --json`.
-    #[error("it is no report of `atomos scan --json`: {why}")]
-    Unread {
-        /// What the reader said.
-        why: String,
-    },
-    /// A report of another form than this atomos reads.
-    #[error("it is a report of version {0}, and this atomos reads version {VERSION}")]
-    Version(u32),
+#[error("it is no report of `atomos scan --json`: {why}")]
+pub struct Error {
+    /// What the reader said.
+    pub why: String,
 }
 
 #[derive(Deserialize)]
 struct Written {
-    version: u32,
     result: WrittenResult,
 }
 
@@ -210,12 +185,9 @@ struct WrittenResult {
 ///
 /// [`Error`], for a document that is no report of this form.
 pub fn read(input: &[u8]) -> Result<Vec<Kept>, Error> {
-    let written: Written = serde_json::from_slice(input).map_err(|error| Error::Unread {
+    let written: Written = serde_json::from_slice(input).map_err(|error| Error {
         why: atomos_error::said(&error),
     })?;
-    if written.version != VERSION {
-        return Err(Error::Version(written.version));
-    }
     Ok(written.result.feeds)
 }
 
@@ -223,13 +195,13 @@ pub fn read(input: &[u8]) -> Result<Vec<Kept>, Error> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Assessed, Counts, Described, Error, Image, Report, read};
+    use super::{Assessed, Counts, Described, Image, Report, read};
     use crate::feeds::Kept;
     use crate::feeds::kev::Exploited;
-    use crate::finding::{Affected, Severity, Status, Vulnerability};
+    use crate::finding::{Affected, Cvss, Rating, Status, Vulnerability};
     use crate::matching::{Reason, Unassessed};
 
-    fn found(id: &str, severity: Severity, exploited: bool) -> Vulnerability {
+    fn found(id: &str, rating: Rating, exploited: bool) -> Vulnerability {
         Vulnerability {
             id: id.to_owned(),
             aliases: BTreeSet::new(),
@@ -243,7 +215,7 @@ mod tests {
             },
             status: Status::Unfixed,
             fixed: None,
-            severity,
+            rating,
             cvss: None,
             exploited: exploited.then(|| Exploited {
                 added: "2024-07-01".to_owned(),
@@ -272,15 +244,36 @@ mod tests {
     }
 
     #[test]
-    fn findings_are_counted_by_severity_and_by_what_blocks() {
+    fn findings_are_counted_by_rating_and_the_urgent_as_blocking() {
+        // Requirement: a report counts each rating, and the urgent findings
+        // as those that hold the scan to failing (the owner's words of
+        // 2026-12-23 04:01). Technique: partition, one finding of each
+        // rating, urgent by KEV or by a CVSS score or not, and one listed
+        // in KEV that Debian holds unimportant for its build -- counted,
+        // not blocking (the coordinator's ruling of 2026-12-23 on review
+        // finding 2). Oracle: the definition of urgent.
+        let mut unimportant = found("CVE-8", Rating::Negligible, true);
+        unimportant.debian = Some(crate::finding::Debian {
+            urgency: crate::feeds::tracker::Urgency::Unimportant,
+            scope: None,
+            no_advisory: None,
+        });
+        let mut scored = found("CVE-1", Rating::Critical, false);
+        scored.cvss = Some(Cvss {
+            version: "3.1".to_owned(),
+            vector: String::new(),
+            score: 98,
+            source: "nvd.nist.gov".to_owned(),
+        });
         let vulnerabilities = [
-            found("CVE-1", Severity::Critical, false),
-            found("CVE-2", Severity::High, true),
-            found("CVE-3", Severity::Medium, false),
-            found("CVE-4", Severity::Low, false),
-            found("CVE-5", Severity::Negligible, true),
-            found("CVE-6", Severity::Unknown, false),
-            found("CVE-7", Severity::Unknown, false),
+            scored,
+            found("CVE-2", Rating::High, true),
+            found("CVE-3", Rating::Medium, false),
+            found("CVE-4", Rating::Low, false),
+            found("CVE-5", Rating::Negligible, true),
+            found("CVE-6", Rating::Unknown, false),
+            found("CVE-7", Rating::Unknown, false),
+            unimportant,
         ];
         assert_eq!(
             Counts::of(&vulnerabilities),
@@ -289,16 +282,20 @@ mod tests {
                 high: 1,
                 medium: 1,
                 low: 1,
-                negligible: 1,
+                negligible: 2,
                 unknown: 2,
-                blocking: 2,
+                blocking: 3,
             }
         );
     }
 
     #[test]
     fn a_report_is_written_as_the_standard_says_and_its_feeds_read_back() {
-        let vulnerabilities = vec![found("CVE-1", Severity::Critical, false)];
+        // Requirement: the report is the result of the one envelope, its
+        // warnings the envelope's findings (roadmap M3.19, decision 0154),
+        // and `--feeds` reads its feeds back. Technique: a report of two
+        // images, one empty. Oracle: the API standard's form.
+        let vulnerabilities = vec![found("CVE-1", Rating::Critical, true)];
         let report = Report {
             feeds: vec![kept()],
             images: vec![
@@ -335,16 +332,39 @@ mod tests {
             ],
         };
         assert_eq!(report.blocking(), 1);
-        let text = report.json(&[atomos_config::warnings::Warning::new(
-            &atomos_config::warnings::NOT_ASSESSED,
-            "gw: 1 component of `cargo`",
-        )]);
+        let text = report
+            .json(&[
+                atomos_config::warnings::Warning::new(
+                    &atomos_config::warnings::NOT_ASSESSED,
+                    "gw: 1 component of `cargo`",
+                ),
+                atomos_config::warnings::Warning::new(
+                    &atomos_config::warnings::FEEDS_REPRODUCED,
+                    "a reproduction",
+                )
+                .weighed(atomos_catalogue::Severity::Low),
+            ])
+            .expect("written");
         assert!(text.ends_with("}\n"));
         let written: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-        assert_eq!(written["version"], 2);
+        let members: std::collections::BTreeSet<&str> = written
+            .as_object()
+            .into_iter()
+            .flat_map(|envelope| envelope.keys().map(String::as_str))
+            .collect();
         assert_eq!(
-            written["warnings"],
-            serde_json::json!([{"id": "not-assessed", "text": "gw: 1 component of `cargo`"}])
+            members,
+            ["findings", "result"].into(),
+            "no version before 1.0"
+        );
+        assert_eq!(
+            written["findings"],
+            serde_json::json!([
+                {"id": "not-assessed", "kind": "operational",
+                 "text": "gw: 1 component of `cargo`"},
+                {"id": "feeds-reproduced", "kind": "information", "severity": "low",
+                 "text": "a reproduction"}
+            ])
         );
         let result = &written["result"];
         assert_eq!(
@@ -379,24 +399,16 @@ mod tests {
 
     #[test]
     fn a_document_that_is_no_report_of_this_form_names_no_feeds() {
-        let refused = read(b"{\"version\": 1}").expect_err("no result");
-        assert!(
-            refused
-                .to_string()
-                .starts_with("it is no report of `atomos scan --json`")
-        );
-        // An earlier form, and a later one: neither read.
-        for version in [1, 3] {
-            assert_eq!(
-                read(
-                    format!("{{\"version\": {version}, \"result\": {{\"feeds\": []}}}}").as_bytes()
-                ),
-                Err(Error::Version(version))
+        for refused in [&b"{\"findings\": []}"[..], b"[]", b"{\"result\": {}}"] {
+            let refused = atomos_error::said(&read(refused).expect_err("no report"));
+            assert!(
+                refused.starts_with("it is no report of `atomos scan --json`: "),
+                "{refused}"
             );
         }
         assert_eq!(
-            Error::Version(1).to_string(),
-            "it is a report of version 1, and this atomos reads version 2"
+            read(b"{\"result\": {\"feeds\": []}, \"findings\": []}"),
+            Ok(Vec::new())
         );
     }
 }

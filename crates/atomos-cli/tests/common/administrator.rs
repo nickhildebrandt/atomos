@@ -67,34 +67,6 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
     said
 }
 
-/// The project whose file is `file` acknowledging that it has one
-/// administrator (`single-administrator`, decision 0097), where a machine
-/// of it raises it: a router, a machine that keeps data or hosts services.
-/// A test's bench has one administrator by design; acknowledged in the
-/// project's file, it is answered by whichever of its machines raises it --
-/// and where none does, it is not written, as an acknowledgement nothing
-/// answers is refused (decision 0154). Beside what the project acknowledges
-/// already, or in a list of its own.
-pub(crate) fn alone_acknowledged(file: &Path) {
-    if raised_by_a_machine(file, &atomos_config::warnings::SINGLE_ADMINISTRATOR) {
-        acknowledged(
-            file,
-            ("single-administrator", None),
-            "a test's bench, whose one administrator is the test itself",
-        );
-    }
-}
-
-/// Whether a machine of the project whose file is `file` raises `entry`,
-/// as its configuration says it.
-fn raised_by_a_machine(file: &Path, entry: &atomos_config::warnings::Entry) -> bool {
-    every_machine(file).iter().any(|(_, config)| {
-        atomos_config::warnings::of_the_configuration(config)
-            .iter()
-            .any(|warning| warning.entry.id == entry.id)
-    })
-}
-
 /// Every machine of the project whose file is `file`, assembled as
 /// `atomos validate` assembles it, with the path of its file.
 fn every_machine(file: &Path) -> Vec<(std::path::PathBuf, atomos_config::schema::Config)> {
@@ -149,20 +121,42 @@ pub(crate) fn held_acknowledged(at: &Path, because: &str) {
             };
             let subject = held.warning.subject.clone();
             if written.insert((file.clone(), held.warning.id(), subject.clone())) {
-                acknowledged(&file, (held.warning.id(), subject.as_deref()), because);
+                acknowledged(&file, &held.warning, because);
             }
         }
     }
 }
 
+/// The finding `id` the machine of the file `file` in the project at `at`
+/// raises, as `atomos validate` raises it: what an acknowledgement of it
+/// names, its digest among it.
+pub(crate) fn raised(at: &Path, file: &str, id: &str) -> atomos_config::warnings::Warning {
+    every_machine(&at.join(atomos_config::project::FILE))
+        .into_iter()
+        .filter(|(path, _)| path.ends_with(file))
+        .flat_map(|(_, config)| atomos_config::warnings::of_the_configuration(&config))
+        .find(|warning| warning.id() == id)
+        .unwrap_or_else(|| panic!("{file} raises {id}"))
+}
+
 /// The file `file` -- a project's, or a machine's where the finding is
 /// raised at a line of its own -- acknowledging the finding `warning`, of
-/// its subject where it has one, for the reason `because`: beside what it
+/// its subject where it has one and by the digest of its facts, as its
+/// refusal says them to copy, for the reason `because`: beside what it
 /// acknowledges already, or in a list of its own.
-pub(crate) fn acknowledged(file: &Path, (warning, subject): (&str, Option<&str>), because: &str) {
+pub(crate) fn acknowledged(file: &Path, warning: &atomos_config::warnings::Warning, because: &str) {
     let text = std::fs::read_to_string(file).expect("the file to acknowledge in");
-    let subject = subject.map_or_else(String::new, |subject| format!("    subject: {subject}\n"));
-    let entry = format!("  - warning: {warning}\n{subject}    because: {because}\n");
+    let subject = warning
+        .subject
+        .as_ref()
+        .map_or_else(String::new, |subject| format!("    subject: {subject}\n"));
+    let digest = warning
+        .digest()
+        .map_or_else(String::new, |digest| format!("    digest: {digest}\n"));
+    let entry = format!(
+        "  - warning: {}\n{subject}{digest}    because: {because}\n",
+        warning.id()
+    );
     let text = match text.split_once("\nacknowledge:\n") {
         Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
         None => format!("{text}\nacknowledge:\n{entry}"),

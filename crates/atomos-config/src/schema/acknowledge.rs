@@ -4,7 +4,16 @@
 //! by its identifier -- and its subject, where its entry raises once per
 //! subject -- with the reason it builds anyway (Q-225,
 //! [decision 0154](../../../../docs/decisions/0154-one-taxonomy-of-findings.md)).
+//!
+//! The one acknowledgement of atomos (roadmap M3.114/M4.83; the owner's
+//! answer to evening item 3.4 of 2026-12-22, (a)): what a person accepts is
+//! bound to the facts it was accepted for, by their digest, and lapses at
+//! either end -- when the facts change, or at its `expires`. Every producer
+//! of findings acknowledges through it: the configuration's findings, the
+//! conflict detection's, a vulnerability's statement; a supplier's signed
+//! statement only proposes one ([`Proposal`]), which a person confirms.
 
+use atomos_vault::administrator::Day;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -12,13 +21,291 @@ use serde::Deserialize;
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Acknowledgement {
-    /// The warning's identifier, as its page is named.
+    /// The finding's identifier, as its page is named.
     pub warning: Spanned<String>,
     /// Which of the entry's findings it answers -- the pool, the network,
     /// the account its entry names as its subject: required where the
     /// entry has one, refused where it has none.
     #[serde(default)]
     pub subject: Option<Spanned<String>>,
+    /// The digest of the facts it was given for
+    /// ([`crate::warnings::Warning::digest`]), as the refusal of the finding
+    /// says it to copy: where written, it answers those facts alone, and
+    /// lapses the day they change.
+    #[serde(default)]
+    pub digest: Option<Spanned<String>>,
     /// Why the configuration is right anyway: a sentence, required.
     pub because: Spanned<String>,
+    /// The last day it answers, `YYYY-MM-DD`, where it is given for a
+    /// while: from the day after, the finding holds again.
+    #[serde(default)]
+    pub expires: Option<Spanned<String>>,
+    /// The administrators who signed it, by name: none in a file, whose
+    /// acknowledgements are unsigned until the project's ledger holds them as
+    /// signed acts (evening item 3.4 (a)); a second only where Q-480 lists
+    /// the act as a weakening.
+    #[serde(skip)]
+    pub signers: Vec<String>,
+    /// The signed statement that proposed it, where a supplier's did -- a
+    /// person's one line confirms it (the owner, 2026-12-22 20:27).
+    #[serde(skip)]
+    pub proposed_by: Option<Proposal>,
+}
+
+/// A supplier's signed statement that proposes an acknowledgement -- "not
+/// affected", say -- which a person confirms (the owner, 2026-12-22 20:27):
+/// it proposes only while it is younger than [`Proposal::VALID_DAYS`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proposal {
+    /// Who signed it: the supplier, as its key names it.
+    pub signer: String,
+    /// The day it was signed.
+    pub signed: Day,
+}
+
+impl Proposal {
+    /// How many days a supplier's statement proposes for (the owner,
+    /// 2026-12-22 20:27: "younger than 90 days").
+    pub const VALID_DAYS: i64 = 90;
+}
+
+/// Why an acknowledgement that names a finding answers it no more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Lapse {
+    /// It names no digest of the facts it answers: required of every
+    /// acknowledgement of a held finding of the configuration (evening item
+    /// 3.4 (a)), so that it binds facts rather than a name.
+    Undigested {
+        /// The digest of the facts now, to write.
+        now: String,
+    },
+    /// The finding's facts are no longer the ones it was given for.
+    FactsChanged {
+        /// The digest it names.
+        written: String,
+        /// The digest of the facts now.
+        now: String,
+    },
+    /// Its last day has passed.
+    Expired {
+        /// Its last day.
+        on: Day,
+    },
+    /// The supplier's statement that proposed it is older than
+    /// [`Proposal::VALID_DAYS`].
+    ProposalAged {
+        /// The day the statement was signed.
+        signed: Day,
+    },
+}
+
+impl std::fmt::Display for Lapse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Undigested { now } => write!(
+                formatter,
+                "it names no digest of the facts it answers, which every acknowledgement of a \
+                 finding of the configuration does: theirs is {now}"
+            ),
+            Self::FactsChanged { written, now } => write!(
+                formatter,
+                "the facts it was given for have changed: it names the digest {written}, and \
+                 theirs is now {now}"
+            ),
+            Self::Expired { on } => write!(formatter, "it expired on {on}"),
+            Self::ProposalAged { signed } => write!(
+                formatter,
+                "the supplier's statement that proposed it was signed on {signed}, more than {} \
+                 days ago",
+                Proposal::VALID_DAYS
+            ),
+        }
+    }
+}
+
+impl Acknowledgement {
+    /// Whether it names the finding of `id` about `subject`: its identity,
+    /// whatever its lapse.
+    #[must_use]
+    pub fn names(&self, id: &str, subject: Option<&str>) -> bool {
+        self.warning.value == id
+            && self.subject.as_ref().map(|written| written.value.as_str()) == subject
+    }
+
+    /// Why it answers the finding whose facts' digest is `digest` no more on
+    /// `today`, if it does not: it names no digest, or another -- the facts
+    /// changed -- its last day passed, or the statement that proposed it
+    /// aged. None while it answers. A finding acknowledged for no facts, the
+    /// hardware's, has no `digest` to bind. Its `expires` is read as the
+    /// check of the file let it through (`YYYY-MM-DD`).
+    #[must_use]
+    pub fn lapse(&self, digest: Option<&str>, today: Day) -> Option<Lapse> {
+        if let Some(now) = digest {
+            match &self.digest {
+                None => {
+                    return Some(Lapse::Undigested {
+                        now: now.to_owned(),
+                    });
+                }
+                Some(written) if written.value != now => {
+                    return Some(Lapse::FactsChanged {
+                        written: written.value.clone(),
+                        now: now.to_owned(),
+                    });
+                }
+                Some(_) => {}
+            }
+        }
+        if let Some(on) = self.last_day()
+            && today > on
+        {
+            return Some(Lapse::Expired { on });
+        }
+        self.proposed_by
+            .as_ref()
+            .filter(|proposal| today > proposal.signed.days_later(Proposal::VALID_DAYS))
+            .map(|proposal| Lapse::ProposalAged {
+                signed: proposal.signed,
+            })
+    }
+
+    /// Its last day, where it names one that reads as a day.
+    #[must_use]
+    pub fn last_day(&self) -> Option<Day> {
+        self.expires
+            .as_ref()
+            .and_then(|written| written.value.parse().ok())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_vault::administrator::Day;
+    use atomos_yaml::Spanned;
+
+    use super::{Acknowledgement, Lapse, Proposal};
+
+    /// 2026-12-23, as a day.
+    fn today() -> Day {
+        "2026-12-23".parse().expect("a day")
+    }
+
+    fn written(value: &str) -> Spanned<String> {
+        Spanned::new(value.to_owned(), atomos_yaml::Location::new(1, 1, 0))
+    }
+
+    fn acknowledgement() -> Acknowledgement {
+        Acknowledgement {
+            warning: written("reached-from-the-internet"),
+            subject: Some(written("web")),
+            digest: Some(written("ab12")),
+            because: written("the cache is the public mirror's, read-only"),
+            expires: Some(written("2026-12-31")),
+            signers: Vec::new(),
+            proposed_by: None,
+        }
+    }
+
+    /// Partition of identity (decision 0154): an acknowledgement names one
+    /// identifier and one subject, never another's.
+    #[test]
+    fn it_names_its_own_finding_and_subject_alone() {
+        let acknowledged = acknowledgement();
+        assert!(acknowledged.names("reached-from-the-internet", Some("web")));
+        assert!(!acknowledged.names("reached-from-the-internet", Some("ssh")));
+        assert!(!acknowledged.names("reached-from-the-internet", None));
+        assert!(!acknowledged.names("root-over-ssh", Some("web")));
+    }
+
+    /// State transition at both ends (evening item 3.4 (a), STD-SEC-03 as
+    /// the briefs cite it): it answers while the facts are the same and its
+    /// last day has not passed -- that day included -- and lapses at either.
+    #[test]
+    fn it_lapses_when_the_facts_change_or_after_its_last_day() {
+        let acknowledged = acknowledgement();
+        assert_eq!(acknowledged.lapse(Some("ab12"), today()), None);
+        assert_eq!(
+            acknowledged.lapse(Some("ab12"), "2026-12-31".parse().expect("a day")),
+            None
+        );
+        assert_eq!(
+            acknowledged.lapse(Some("ab12"), "2027-01-01".parse().expect("a day")),
+            Some(Lapse::Expired {
+                on: "2026-12-31".parse().expect("a day")
+            })
+        );
+        let changed = acknowledged.lapse(Some("cd34"), today());
+        assert_eq!(
+            changed,
+            Some(Lapse::FactsChanged {
+                written: "ab12".to_owned(),
+                now: "cd34".to_owned()
+            })
+        );
+        assert_eq!(
+            changed.map(|lapse| lapse.to_string()).as_deref(),
+            Some(
+                "the facts it was given for have changed: it names the digest ab12, and theirs \
+                 is now cd34"
+            )
+        );
+        // Without a digest it answers no finding of the configuration, and
+        // says the digest to write (the review's finding 3, evening item 3.4
+        // (a)); without a last day it is bound to no time.
+        let undigested = Acknowledgement {
+            digest: None,
+            expires: None,
+            ..acknowledgement()
+        };
+        let lapse = undigested.lapse(Some("ab12"), "2099-01-01".parse().expect("a day"));
+        assert_eq!(
+            lapse,
+            Some(Lapse::Undigested {
+                now: "ab12".to_owned()
+            })
+        );
+        assert_eq!(
+            lapse.map(|lapse| lapse.to_string()).as_deref(),
+            Some(
+                "it names no digest of the facts it answers, which every acknowledgement of a \
+                 finding of the configuration does: theirs is ab12"
+            )
+        );
+        assert_eq!(undigested.last_day(), None);
+        // A finding of the hardware is acknowledged for no facts: no digest
+        // binds it, written or not.
+        assert_eq!(
+            undigested.lapse(None, "2099-01-01".parse().expect("a day")),
+            None
+        );
+    }
+
+    /// Boundary of a supplier's proposal (the owner, 2026-12-22 20:27): it
+    /// proposes on its ninetieth day and not on the ninety-first.
+    #[test]
+    fn a_supplier_s_proposal_ages_after_ninety_days() {
+        let signed: Day = "2026-10-01".parse().expect("a day");
+        let proposed = Acknowledgement {
+            expires: None,
+            proposed_by: Some(Proposal {
+                signer: "vendor".to_owned(),
+                signed,
+            }),
+            ..acknowledgement()
+        };
+        assert_eq!(proposed.lapse(Some("ab12"), signed.days_later(90)), None);
+        let aged = proposed.lapse(Some("ab12"), signed.days_later(91));
+        assert_eq!(aged, Some(Lapse::ProposalAged { signed }));
+        assert_eq!(
+            aged.map(|lapse| lapse.to_string()).as_deref(),
+            Some(
+                "the supplier's statement that proposed it was signed on 2026-10-01, more than \
+                 90 days ago"
+            )
+        );
+        assert_eq!(
+            Lapse::Expired { on: signed }.to_string(),
+            "it expired on 2026-10-01"
+        );
+    }
 }

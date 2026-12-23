@@ -82,13 +82,17 @@ updates:
 
 acknowledge:
   - warning: dns-without-dnssec
+    digest: 3ab8910d9335d1a26ca1ea2d7cffa877b6bf070babb704c455612eff8be0cc2e
     because: the branch's provider strips the signatures, which its vendor is fixing
   - warning: pool-without-integrity
     subject: data
+    digest: 0b90201bbd7298f00fca8b9b47c7ee2e19b209178df6839969089998e808affd
     because: the hypervisor keeps the virtual disk on redundant storage
   - warning: updates-by-stick-alone
+    digest: 58f4f33b29a7e0f9bb3d890204455f1f424cc2ddf9021d87c7a58db3f4382173
     because: the branch's owner forbids any server on it, and its hypervisor is handed each version
   - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the hypervisor's own backup keeps the branch's virtual disks
 
 keyboard: us  # the console's layout, for a passphrase typed at boot

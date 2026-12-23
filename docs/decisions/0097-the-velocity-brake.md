@@ -55,6 +55,29 @@ ledger onto the one log engine, its anchor's protocol
 > `crates/atomos-ledger/tests/anchor.rs`, where 2026-12-22's amendment
 > names `atomos_update::anchor`; the machine's reading of the brake unit's
 > files is its first `Anchor`.
+>
+> **Amended 2026-12-23** (the owner, voice, 02:48; roadmap M4.83, Q-617):
+> **one owner is judged by proportion.** One person controlling everything
+> is appropriate for one person, a household, or a handful of people or
+> machines, and raises nothing there; it is a finding only for a large
+> infrastructure, by the risk analysis -- its impact and its scale -- and
+> never by a fixed rule. The former fixed rule (more than ten machines, or
+> any machine that serves a network or hosts services) is gone, and with
+> it the finding of every home router. The finding is
+> `sole-owner-at-organisation-scale`
+> ([its page](../warnings/sole-owner-at-organisation-scale.md)): the
+> project's scale is the people of its sites together and its machines --
+> a pair's two members two, a class's devices counted as people -- the
+> greater of the two in the tiers of the European Commission's
+> Recommendation 2003/361/EC (micro fewer than 10, small fewer than 50,
+> medium-sized fewer than 250, large); a finding's severity is a risk
+> matrix after NIST SP 800-30 Rev. 1 (Appendix I, Table I-2) of impact and
+> tier; the sole owner's impact is fixed at high, the whole
+> administration, so the finding is raised where the severity is high or
+> above -- from 50 people or machines, critical from 250. One machine's
+> data or exposure never raises it: it is the project's, raised at its
+> `administrators` line and acknowledged once in the project's file. Who
+> is counted is unchanged: the owners, who hold `full`.
 
 ## Context
 
@@ -129,7 +152,8 @@ ledger and asks the same function.
   second pair of eyes. **The recovery key** (Q-384) gives every consent
   alone, and releases any block; every use is said. A project of one
   administrator approves alone what wants four eyes, and the risk analysis
-  says so (`single-administrator`). **Every publication wants four eyes
+  says so (`sole-owner-at-organisation-scale`, judged by proportion since
+  the amendment of 2026-12-23). **Every publication wants four eyes
   where several administrators are trusted**: an administrator's key signs
   a whole image, and an image is its own executor, so a version is never
   written on one administrator's signature where a second is there to read
@@ -196,10 +220,16 @@ ledger and asks the same function.
   under the old limits, as a weakening wanting four eyes. Raising above the
   default is also the build warning `brake-raised`. Nothing is ever
   `unlimited`: bulk work is a plan.
-- **One administrator is warned of.** A project of one administrator and
-  more than ten machines, or a machine the risk analysis weighs — the
-  internet reaching a service, other machines' traffic, data kept, services
-  hosted — raises `single-administrator`, a build error until acknowledged.
+- **One administrator is warned of only where the project is large**
+  (amended 2026-12-23, the owner by voice at 02:48: "only where the
+  infrastructure is large"; its line ruled by the coordinator the same day
+  on the review of roadmap M4.83): a project of one owner whose sites'
+  people or machines number 250 or more -- large, as the European
+  Commission's Recommendation 2003/361/EC draws the line -- raises
+  `sole-owner-at-organisation-scale`, a build error until acknowledged,
+  critical by the risk analysis's matrix; a household, a handful of people
+  or machines or an enterprise short of large raises nothing, and one
+  machine's data or exposure never does.
   Since [decision 0096](0096-the-administrators-rights.md) the
   administrators a machine trusts are the project's owners, who hold
   `full`: they alone sign what it takes and approve what its brake blocks,

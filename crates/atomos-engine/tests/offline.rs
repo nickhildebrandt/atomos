@@ -58,6 +58,7 @@ const VAULTED: &str = "networks:\n  - network: wan\n    pppoe:\n      \
                        - name: data\n    disks: 1\n    mirrored: false\n    \
                        datasets:\n      - name: home\n        path: /srv/home\n\
                        vault:\n  unlock: passphrase\nacknowledge:\n  - warning: data-without-backup\n    \
+                       digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e\n    \
                        because: a test's machine, whose pool keeps nothing\n";
 
 /// A test, given the directory it may work in.
@@ -792,14 +793,18 @@ fn acknowledged_in_vain(work: &Path) {
     let Err(error) = outcome.built else {
         panic!("a build went on with an acknowledgement nothing answers");
     };
-    assert!(
-        matches!(error, build::Error::Held(_)),
-        "{}",
-        atomos_error::said(&error)
-    );
+    let build::Error::Held(held) = &error else {
+        panic!("{}", atomos_error::said(&error));
+    };
     let said = error.to_string();
+    let ids: Vec<&str> = held
+        .diagnostics()
+        .iter()
+        .map(|(entry, _)| entry.id)
+        .collect();
+    assert_eq!(ids, ["acknowledged-but-not-raised"], "{said}");
     assert!(
-        said.contains("error[acknowledged-but-not-raised] gw.atomos.yaml:"),
+        said.starts_with("gw.atomos.yaml: ") && said.contains("nothing raises it"),
         "{said}"
     );
     // Before the image is packed: its compression never began.

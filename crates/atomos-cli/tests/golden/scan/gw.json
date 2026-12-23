@@ -1,5 +1,4 @@
 {
-  "version": 2,
   "result": {
     "feeds": [
       {
@@ -111,7 +110,7 @@
               "carried_by": []
             },
             "status": "unfixed",
-            "severity": "critical",
+            "rating": "critical",
             "cvss": {
               "version": "3.1",
               "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
@@ -149,7 +148,7 @@
             },
             "status": "fixable",
             "fixed": "1:9.7p1-7",
-            "severity": "high",
+            "rating": "high",
             "cvss": {
               "version": "3.1",
               "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
@@ -189,7 +188,7 @@
             },
             "status": "fixable",
             "fixed": "6.12.58-1",
-            "severity": "medium",
+            "rating": "medium",
             "cvss": {
               "version": "4.0",
               "vector": "CVSS:4.0/AV:L/AC:L/AT:N/PR:L/UI:N/VC:L/VI:L/VA:H/SC:N/SI:N/SA:N",
@@ -207,6 +206,26 @@
             ]
           },
           {
+            "id": "CVE-2026-4",
+            "aliases": [],
+            "package": {
+              "ecosystem": "Debian:13",
+              "name": "busybox",
+              "version": "1:1.37.0-6",
+              "binaries": [
+                "busybox-static"
+              ],
+              "carried_by": []
+            },
+            "status": "fixable",
+            "fixed": "1:1.37.0-7",
+            "rating": "unknown",
+            "description": "busybox's wget follows a redirect to a file.",
+            "sources": [
+              "osv-debian-13"
+            ]
+          },
+          {
             "id": "CVE-2026-5",
             "aliases": [],
             "package": {
@@ -220,7 +239,7 @@
             },
             "status": "fixable",
             "fixed": "1.24.6-1",
-            "severity": "medium",
+            "rating": "medium",
             "debian": {
               "urgency": "medium",
               "scope": "remote"
@@ -245,7 +264,7 @@
             },
             "status": "fixable",
             "fixed": "2.4.6",
-            "severity": "medium",
+            "rating": "medium",
             "debian": {
               "urgency": "medium",
               "scope": "local"
@@ -253,40 +272,6 @@
             "description": "A fault in zfs receive.",
             "sources": [
               "debian-security-tracker"
-            ]
-          },
-          {
-            "id": "RUSTSEC-2024-0393",
-            "aliases": [
-              "GHSA-rm66-9gh4-4gp8"
-            ],
-            "package": {
-              "ecosystem": "crates.io",
-              "name": "cggmp21",
-              "version": "0.3.0",
-              "binaries": [],
-              "carried_by": [
-                "atomos-init",
-                "atomos-pools"
-              ]
-            },
-            "status": "fixable",
-            "fixed": "0.4.0",
-            "severity": "low",
-            "advisory": {
-              "cvss": {
-                "version": "4.0",
-                "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N/E:U",
-                "score": 2.7,
-                "source": "GHSA-rm66-9gh4-4gp8"
-              },
-              "rating": "low",
-              "malicious": false,
-              "unsound": false
-            },
-            "description": "cggmp21 vulnerable to ambiguous challenge derivation",
-            "sources": [
-              "osv-crates.io"
             ]
           },
           {
@@ -303,7 +288,7 @@
               "carried_by": []
             },
             "status": "unfixed",
-            "severity": "negligible",
+            "rating": "negligible",
             "cvss": {
               "version": "2.0",
               "vector": "AV:N/AC:M/Au:N/C:C/I:C/A:C",
@@ -325,23 +310,37 @@
             ]
           },
           {
-            "id": "CVE-2026-4",
-            "aliases": [],
+            "id": "RUSTSEC-2024-0393",
+            "aliases": [
+              "GHSA-rm66-9gh4-4gp8"
+            ],
             "package": {
-              "ecosystem": "Debian:13",
-              "name": "busybox",
-              "version": "1:1.37.0-6",
-              "binaries": [
-                "busybox-static"
-              ],
-              "carried_by": []
+              "ecosystem": "crates.io",
+              "name": "cggmp21",
+              "version": "0.3.0",
+              "binaries": [],
+              "carried_by": [
+                "atomos-init",
+                "atomos-pools"
+              ]
             },
             "status": "fixable",
-            "fixed": "1:1.37.0-7",
-            "severity": "unknown",
-            "description": "busybox's wget follows a redirect to a file.",
+            "fixed": "0.4.0",
+            "rating": "low",
+            "advisory": {
+              "cvss": {
+                "version": "4.0",
+                "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N/E:U",
+                "score": 2.7,
+                "source": "GHSA-rm66-9gh4-4gp8"
+              },
+              "rating": "low",
+              "malicious": false,
+              "unsound": false
+            },
+            "description": "cggmp21 vulnerable to ambiguous challenge derivation",
             "sources": [
-              "osv-debian-13"
+              "osv-crates.io"
             ]
           }
         ],
@@ -371,9 +370,10 @@
       }
     ]
   },
-  "warnings": [
+  "findings": [
     {
       "id": "feeds-reproduced",
+      "kind": "information",
       "text": "the feeds of feeds.json, fetched <when it was fetched>: a reproduction of that report, not an assessment of today"
     }
   ]

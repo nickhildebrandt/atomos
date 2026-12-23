@@ -991,6 +991,7 @@ impl Made {
                     ),
                 ),
                 because: None,
+                lapsed: None,
             })
             .chain(built.warnings)
             .collect();

@@ -42,8 +42,10 @@ updates:
 
 acknowledge:
   - warning: root-over-ssh
+    digest: 55bf6b7c763b7eb610c54aa1f81614a597785c394e4dbb68ba987549b244823f
     because: the test logs in as root with the key its build made
   - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the test's disk is thrown away with the test
 
 # The operator's own tests (Q-186), one of each kind a machine answers of

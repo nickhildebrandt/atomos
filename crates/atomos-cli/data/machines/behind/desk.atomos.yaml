@@ -17,4 +17,5 @@ sleep: allowed  # lid, keys and idle time may suspend it; never for one that mus
 updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone
 acknowledge:
   - warning: unbuilt-receiver
+    digest: 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179
     because: a test of a neighbour, which takes its one build and no pushed version

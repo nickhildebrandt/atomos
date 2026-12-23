@@ -55,7 +55,7 @@ use crate::feeds::nvd;
 use crate::feeds::osv::{self, Verdict};
 use crate::feeds::tracker::{Status as Tracked, Tracker};
 use crate::finding::{
-    Advisory, Affected, Cvss, Debian, Findings, Maintenance, Severity, Status, Vulnerability,
+    Advisory, Affected, Cvss, Debian, Findings, Maintenance, Rating, Status, Vulnerability,
 };
 use crate::{semver, upstream};
 
@@ -554,7 +554,7 @@ pub fn crates(crates: &[Crate], records: &[osv::Record]) -> Findings {
                         },
                         status: Status::Unfixed,
                         fixed: None,
-                        severity: Severity::Unknown,
+                        rating: Rating::Unknown,
                         cvss: None,
                         exploited: None,
                         epss: None,
@@ -565,7 +565,7 @@ pub fn crates(crates: &[Crate], records: &[osv::Record]) -> Findings {
                     });
                     known.aliases.extend(advisories.iter().cloned());
                     mend(known, fixed.as_ref(), unmended.contains(&key));
-                    known.severity = known.judged();
+                    known.rating = known.judged();
                     if let Some(kind) = &kind {
                         kinds.insert(key.clone(), kind.clone());
                     }
@@ -703,7 +703,7 @@ fn tracked(
                 package: package(subject, ecosystem),
                 status,
                 fixed,
-                severity: Severity::Unknown,
+                rating: Rating::Unknown,
                 cvss: None,
                 exploited: None,
                 epss: None,
@@ -716,7 +716,7 @@ fn tracked(
                 description: issue.description.clone(),
                 sources: [feed.clone()].into(),
             };
-            vulnerability.severity = vulnerability.judged();
+            vulnerability.rating = vulnerability.judged();
             found.insert(key(&issue.name, subject), vulnerability);
         }
     }
@@ -799,7 +799,7 @@ fn finding(
         package: package(subject, ecosystem),
         status,
         fixed,
-        severity: Severity::Unknown,
+        rating: Rating::Unknown,
         cvss: None,
         exploited: None,
         epss: None,
@@ -984,8 +984,9 @@ pub fn years(vulnerabilities: &[Vulnerability]) -> BTreeSet<u16> {
 
 /// What the rest of the feeds say of `vulnerabilities`: each one's CVSS
 /// assessment, whether it is known to be exploited and how likely it is to
-/// be, and its severity judged again from all of it; then every one in the
-/// order a report lists them -- most severe first, exploited before not,
+/// be, and its rating judged again from all of it; then every one in the
+/// order a report lists them -- of the greatest severity its rating maps to
+/// first ([`Rating::mapped`]), exploited before not,
 /// the more likely to be before the less, then by name and package.
 pub fn enrich(
     vulnerabilities: &mut [Vulnerability],
@@ -999,11 +1000,12 @@ pub fn enrich(
             .and_then(|assessed| Cvss::of(assessed));
         vulnerability.exploited = catalogue.entries.get(&vulnerability.id).cloned();
         vulnerability.epss = scores.scores.get(&vulnerability.id).copied();
-        vulnerability.severity = vulnerability.judged();
+        vulnerability.rating = vulnerability.judged();
     }
     vulnerabilities.sort_by(|one, other| {
-        one.severity
-            .cmp(&other.severity)
+        let severity = |vulnerability: &Vulnerability| vulnerability.rating.mapped().severity;
+        severity(other)
+            .cmp(&severity(one))
             .then_with(|| other.exploited.is_some().cmp(&one.exploited.is_some()))
             .then_with(|| other.epss.cmp(&one.epss))
             .then_with(|| one.id.cmp(&other.id))
@@ -1021,7 +1023,7 @@ mod tests {
     use crate::feeds::kev::{Catalogue, Exploited};
     use crate::feeds::nvd::Assessment;
     use crate::feeds::{osv, tracker};
-    use crate::finding::Severity;
+    use crate::finding::Rating;
     use crate::finding::Status;
 
     /// A bill of these packages: `(binary, distro, [(relation, source purl)])`.
@@ -1558,7 +1560,7 @@ mod tests {
                     found.id,
                     found.status.word(),
                     found.fixed.as_deref().unwrap_or("-"),
-                    found.severity.word(),
+                    found.rating.word(),
                     sources.join(",")
                 )
             })
@@ -1786,20 +1788,20 @@ mod tests {
             .into(),
         };
         enrich(&mut found, &assessments, &catalogue, &scores);
-        let order: Vec<(&str, Severity)> = found
+        let order: Vec<(&str, Rating)> = found
             .iter()
-            .map(|found| (found.id.as_str(), found.severity))
+            .map(|found| (found.id.as_str(), found.rating))
             .collect();
         assert_eq!(
             order,
             [
-                ("CVE-2023-3", Severity::Critical),
-                ("CVE-2024-6387", Severity::High),
-                ("CVE-2008-3844", Severity::Negligible),
+                ("CVE-2023-3", Rating::Critical),
+                ("CVE-2024-6387", Rating::High),
+                ("CVE-2008-3844", Rating::Negligible),
             ]
         );
-        // Critical, and high but exploited in the wild: both hold back.
-        assert!(found[0].blocking() && found[1].blocking() && !found[2].blocking());
+        // A CVSS score of 9.8, and high but listed in KEV: both urgent.
+        assert!(found[0].urgent() && found[1].urgent() && !found[2].urgent());
         assert_eq!(found[1].epss, Some(likely(90_000)));
         assert!(found[2].exploited.is_none() && found[0].epss.is_none());
         // Of one severity: exploited first, then the more likely, then by name.
@@ -1918,7 +1920,7 @@ mod tests {
                     vulnerability.id,
                     vulnerability.package.name,
                     vulnerability.package.version,
-                    vulnerability.severity.word(),
+                    vulnerability.rating.word(),
                     vulnerability.status.word(),
                     vulnerability.fixed.as_deref().unwrap_or("-"),
                 )
@@ -2001,13 +2003,13 @@ mod tests {
             scored(0),
             Some(("3.1".to_owned(), 98, "GHSA-43w2-9j62-hq99".to_owned()))
         );
-        assert_eq!(rated(0), (Some(Severity::Critical), false, false));
+        assert_eq!(rated(0), (Some(Rating::Critical), false, false));
         assert_eq!(scored(2).map(|(_, score, _)| score), Some(55));
         assert_eq!(scored(3), None, "GitHub's word alone");
-        assert_eq!(rated(3), (Some(Severity::Critical), false, false));
+        assert_eq!(rated(3), (Some(Rating::Critical), false, false));
         assert_eq!(
             rated(4),
-            (Some(Severity::High), true, false),
+            (Some(Rating::High), true, false),
             "malicious, whatever GitHub rates it: critical"
         );
         assert_eq!(
@@ -2019,21 +2021,21 @@ mod tests {
             Some(("4.0".to_owned(), 27, "GHSA-rm66-9gh4-4gp8".to_owned()))
         );
         assert_eq!(rated(7), (None, false, true));
-        assert_eq!(rated(8), (Some(Severity::Low), false, true));
+        assert_eq!(rated(8), (Some(Rating::Low), false, true));
         assert_eq!(
             rated(9),
-            (Some(Severity::Low), false, true),
+            (Some(Rating::Low), false, true),
             "GitHub's rating of the vulnerability, whichever versions its record covers"
         );
-        let blocking: Vec<&str> = found
+        let urgent: Vec<&str> = found
             .iter()
-            .filter(|vulnerability| vulnerability.blocking())
+            .filter(|vulnerability| vulnerability.urgent())
             .map(|vulnerability| vulnerability.package.name.as_str())
             .collect();
         assert_eq!(
-            blocking,
+            urgent,
             ["smallvec", "smallvec", "rustdecimal", "lz4-sys"],
-            "critical by a vector or as malicious; ckb, by GitHub's word alone, not"
+            "a score of 9.0 or more, or malicious; ckb, by GitHub's word alone, not"
         );
     }
 
@@ -2057,7 +2059,7 @@ mod tests {
                     advised.package.name,
                     advised.package.version,
                     advised.informational,
-                    advised.rating.map_or("-", Severity::word),
+                    advised.rating.map_or("-", Rating::word),
                     advised.status.word(),
                 )
             })
@@ -2130,22 +2132,22 @@ mod tests {
         ];
         let found = crates(&[held("c", "1.0.0")], &records);
         assert_eq!(found.maintenance, []);
-        let said: Vec<(&str, Severity, bool)> = found
+        let said: Vec<(&str, Rating, bool)> = found
             .vulnerabilities
             .iter()
             .map(|vulnerability| {
                 (
                     vulnerability.id.as_str(),
-                    vulnerability.severity,
-                    vulnerability.blocking(),
+                    vulnerability.rating,
+                    vulnerability.urgent(),
                 )
             })
             .collect();
         assert_eq!(
             said,
             [
-                ("RUSTSEC-2026-8", Severity::Critical, true),
-                ("RUSTSEC-2026-9", Severity::Unknown, false),
+                ("RUSTSEC-2026-8", Rating::Critical, true),
+                ("RUSTSEC-2026-9", Rating::Unknown, false),
             ]
         );
     }
@@ -2242,7 +2244,7 @@ mod tests {
             ],
             "fixed at the highest version a record of it says"
         );
-        let advised: Vec<(&str, &str, Option<Severity>)> = found
+        let advised: Vec<(&str, &str, Option<Rating>)> = found
             .maintenance
             .iter()
             .map(|advised| {
@@ -2257,7 +2259,7 @@ mod tests {
             advised,
             [
                 ("RUSTSEC-2026-6", "notice", None),
-                ("RUSTSEC-2026-7", "unmaintained", Some(Severity::High)),
+                ("RUSTSEC-2026-7", "unmaintained", Some(Rating::High)),
             ]
         );
     }

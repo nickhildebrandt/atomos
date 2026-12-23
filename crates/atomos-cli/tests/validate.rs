@@ -126,7 +126,6 @@ fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
         &temporary.path().join("backup"),
         Some(&administrator),
     );
-    administered_alone(&project);
     let out = atomos()
         .args(["validate"])
         .args([&project])
@@ -220,13 +219,6 @@ fn copied(
     at.to_owned()
 }
 
-/// The project in `project`, admitted, acknowledging its one administrator
-/// where a machine of it raises it, as its tests build it -- once what a
-/// test changes of it is written.
-fn administered_alone(project: &std::path::Path) {
-    common::administrator::alone_acknowledged(&project.join("atomos.project.yaml"));
-}
-
 /// `atomos validate` of the project in `project`, which holds `machines`
 /// machines: each said valid, or what it said.
 fn validates(project: &std::path::Path, machines: usize) -> Result<(), String> {
@@ -318,9 +310,6 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
                 &temporary.path().join(format!("{}-{state}", name(fixture))),
                 admitted.then_some(administrator.as_str()),
             );
-            if admitted {
-                administered_alone(&project);
-            }
             if let Err(why) = validates(&project, machines.len()) {
                 refused.push(format!("{} {state}:\n{why}", fixture.display()));
             }
@@ -342,7 +331,6 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
             let text = std::fs::read_to_string(&file).expect("the project");
             std::fs::write(&file, change(&text)).expect("the project, changed");
         }
-        administered_alone(&project);
         if let Err(why) = validates(&project, machines_of(&project).len()) {
             refused.push(format!("{}:\n{why}", form.name));
         }
@@ -755,14 +743,38 @@ fn a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one() {
     );
 }
 
+/// The digest the stop of `machine`, of the project in `at`, says to copy
+/// for its finding `id`: as a person copies it into the acknowledgement.
+fn digest_said(at: &std::path::Path, machine: &str, id: &str) -> String {
+    let out = atomos()
+        .args(["validate", machine])
+        .current_dir(at)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&out.stderr);
+    said.split(&format!("- warning: {id}\n"))
+        .nth(1)
+        .and_then(|block| {
+            block
+                .lines()
+                .find_map(|line| line.trim().strip_prefix("digest: "))
+        })
+        .unwrap_or_else(|| panic!("no digest of {id} said: {said}"))
+        .to_owned()
+}
+
 /// A project of a router and a server, written into a directory of its own:
-/// one of each test's, which `test` names.
+/// one of each test's, which `test` names. The router acknowledges its
+/// state in memory, by the digest its stop says.
 fn office_project(test: &str) -> tempfile::TempDir {
     let temporary = tempfile::Builder::new()
         .prefix(&format!("atomos-project-{test}-"))
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let at = temporary.path();
+    let router = "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
+                  consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+                  unlock: passphrase\n";
     for (file, text) in [
         (
             "atomos.project.yaml",
@@ -771,13 +783,7 @@ fn office_project(test: &str) -> tempfile::TempDir {
              vlan: 10\nmachines:\n  - name: gw\n    instances: one\n  - name: files\n    \
              instances: one\n",
         ),
-        (
-            "gw.atomos.yaml",
-            "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
-             consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
-             unlock: passphrase\nacknowledge:\n  - warning: state-in-memory\n    because: the \
-             router fetches its feeds again at every start\n",
-        ),
+        ("gw.atomos.yaml", router),
         (
             "files.atomos.yaml",
             "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
@@ -786,6 +792,16 @@ fn office_project(test: &str) -> tempfile::TempDir {
         std::fs::write(at.join(file), text).expect("written");
     }
     atomos_config::recommended::write(at).expect("its choices written");
+    let digest = digest_said(at, "gw", "state-in-memory");
+    let gw = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("written");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        format!(
+            "{gw}acknowledge:\n  - warning: state-in-memory\n    digest: {digest}\n    because: \
+             the router fetches its feeds again at every start\n"
+        ),
+    )
+    .expect("written");
     temporary
 }
 
@@ -941,7 +957,7 @@ fn every_machine_of_a_project_held_by_its_findings_is_said_in_one_run() {
     let at = temporary.path();
     let gw = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("written");
     let (unacknowledged, _) = gw
-        .split_once("acknowledge:\n  - warning: state-in-memory\n")
+        .split_once("\nacknowledge:\n  - warning: state-in-memory\n")
         .expect("the router acknowledges its state in memory");
     std::fs::write(at.join("gw.atomos.yaml"), unacknowledged).expect("written");
     let files = std::fs::read_to_string(at.join("files.atomos.yaml")).expect("written");
@@ -974,6 +990,93 @@ fn every_machine_of_a_project_held_by_its_findings_is_said_in_one_run() {
 }
 
 #[test]
+fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it() {
+    // Requirement: one finding per root cause (Q-617), said once per run
+    // (the review's finding 1): a large project of one owner -- 300 people
+    // -- raises its one owner on every machine, at the project's line, with
+    // one digest; `atomos validate` of the whole project says it once.
+    // Technique: state of two machines, both held by it, the second by it
+    // alone. Oracle: the count of its stop in what the command said, and
+    // the second machine's own held finding said where it is not answered.
+    let temporary = office_project("said-once");
+    let at = temporary.path();
+    let administrator = an_administrator(at);
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("written");
+    // Its site's people, as the recommended choices wrote them, become 300.
+    let grown: String = project
+        .lines()
+        .map(|line| match line.split_once("people: ") {
+            Some((indent, _)) => format!("{indent}people: 300\n"),
+            None => format!("{line}\n"),
+        })
+        .collect();
+    assert!(grown.contains("people: 300\n"), "{project}");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        format!("{grown}{administrator}"),
+    )
+    .expect("written");
+    atomos_config::recommended::write(at).expect("its choices written");
+    let whole = || {
+        let out = atomos()
+            .args(["validate"])
+            .current_dir(at)
+            .output()
+            .expect("run");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!out.status.success(), "{said}");
+        assert_eq!(
+            said.matches(
+                "warning[sole-owner-at-organisation-scale] holds the build until it is \
+                 acknowledged"
+            )
+            .count(),
+            1,
+            "{said}"
+        );
+        said
+    };
+    // The file server is held by its own receiver too, said beside it.
+    let said = whole();
+    assert!(
+        said.contains("./files.atomos.yaml: warning[unbuilt-receiver] holds the build"),
+        "{said}"
+    );
+    // Its receiver acknowledged (the digest of its facts, its one
+    // `administrators: pushed versions`), the project's finding is all
+    // that holds it, and said once still.
+    let files = std::fs::read_to_string(at.join("files.atomos.yaml")).expect("written");
+    std::fs::write(
+        at.join("files.atomos.yaml"),
+        format!(
+            "{files}acknowledge:\n  - warning: unbuilt-receiver\n    digest: \
+             0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179\n    because: the \
+             file server takes its versions by stick\n"
+        ),
+    )
+    .expect("written");
+    let said = whole();
+    assert!(!said.contains("warning[unbuilt-receiver]"), "{said}");
+    // Each machine raises it alike: either alone says it.
+    for machine in ["gw", "files"] {
+        let out = atomos()
+            .args(["validate", machine])
+            .current_dir(at)
+            .output()
+            .expect("run");
+        assert!(
+            String::from_utf8_lossy(&out.stderr)
+                .contains("warning[sole-owner-at-organisation-scale] holds the build"),
+            "{machine}"
+        );
+    }
+}
+
+#[test]
 fn a_machine_held_is_said_although_a_later_one_is_refused_otherwise() {
     // The router, read first, is held by its state in memory; the file
     // server after it is refused for a source it does not have. Both are
@@ -982,7 +1085,7 @@ fn a_machine_held_is_said_although_a_later_one_is_refused_otherwise() {
     let at = temporary.path();
     let gw = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("written");
     let (unacknowledged, _) = gw
-        .split_once("acknowledge:\n  - warning: state-in-memory\n")
+        .split_once("\nacknowledge:\n  - warning: state-in-memory\n")
         .expect("the router acknowledges its state in memory");
     std::fs::write(at.join("gw.atomos.yaml"), unacknowledged).expect("written");
     let files = std::fs::read_to_string(at.join("files.atomos.yaml")).expect("written");
@@ -1047,7 +1150,7 @@ fn validate_refuses_an_acknowledgement_nothing_answers_as_build_does() {
         acknowledged("  - warning: root-over-ssh\n    because: the console is remote\n");
     assert!(!valid, "{said}");
     assert!(
-        said.contains("error[acknowledged-but-not-raised] ./files.atomos.yaml:")
+        said.contains("error[acknowledged-but-not-raised]: ./files.atomos.yaml:")
             && said.contains("\"root-over-ssh\" is acknowledged"),
         "{said}"
     );
@@ -1067,8 +1170,12 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     std::fs::write(
         at.join("atomos.project.yaml"),
         format!(
-            "{}acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    because: the phones \
-             of the VLAN call each other\n  - warning: dns-without-dnssec\n    because: \
+            // The digest: the framed digest (`digest::framed`, domain "atomos finding facts") of
+            // "clients-not-isolated", "lan", "networks.isolation: none", as an independent
+            // implementation (Python's hashlib over the length-prefixed fields) computes it.
+            "{}acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    digest: \
+             dc5411759ef9840eecf76151abecea530c73a4544994635c4d2223b4185e42f3\n    because: the \
+             phones of the VLAN call each other\n  - warning: dns-without-dnssec\n    because: \
              the provider's resolvers are trusted here\n",
             project.replace("    vlan: 10\n", "    vlan: 10\n    isolation: none\n")
         ),
@@ -1107,7 +1214,7 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     );
     assert!(
         every.contains(
-            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 29)"
+            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 30)"
         ),
         "{every}"
     );

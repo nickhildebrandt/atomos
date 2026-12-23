@@ -30,5 +30,6 @@ copy at another site is not built:
 ```yaml
 acknowledge:
   - warning: backups-held-once
+    digest: <the digest its refusal says>
     because: a studio of four whose hub mirrors its disks; the copy at a second site follows once atomos builds it
 ```

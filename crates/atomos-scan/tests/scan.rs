@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_scan::feeds::kev::Exploited;
 use atomos_scan::fetch::{Taken, Taking};
-use atomos_scan::finding::{Advisory, Cvss, Findings, Severity, Vulnerability};
+use atomos_scan::finding::{Advisory, Cvss, Findings, Rating, Vulnerability};
 use atomos_scan::report::{self, Assessed, Report};
 use atomos_scan::scanning::{self, ECOSYSTEM, Error, Scanned};
 use atomos_scan::verdict::{self, Verdict};
@@ -56,8 +56,8 @@ fn scanned(
     (report, taken)
 }
 
-/// Each finding as a line: its name, package, severity, status, the
-/// version that fixes it, and whether it fails the scan.
+/// Each finding as a line: its name, package, rating, status, the version
+/// that fixes it, and whether it is urgent, which fails the scan.
 fn found(vulnerabilities: &[Vulnerability]) -> Vec<String> {
     vulnerabilities
         .iter()
@@ -66,17 +66,26 @@ fn found(vulnerabilities: &[Vulnerability]) -> Vec<String> {
                 "{} {} {} {} {}{}",
                 vulnerability.id,
                 vulnerability.package.name,
-                vulnerability.severity.word(),
+                vulnerability.rating.word(),
                 vulnerability.status.word(),
                 vulnerability.fixed.as_deref().unwrap_or("-"),
-                if vulnerability.blocking() {
-                    " blocking"
+                if vulnerability.urgent() {
+                    " urgent"
                 } else {
                     ""
                 }
             )
         })
         .collect()
+}
+
+/// The finding of `vulnerabilities` named `id`: the order a report lists
+/// them in is held to once, by the test of it.
+fn named<'a>(vulnerabilities: &'a [Vulnerability], id: &str) -> &'a Vulnerability {
+    vulnerabilities
+        .iter()
+        .find(|vulnerability| vulnerability.id == id)
+        .unwrap_or_else(|| panic!("{id} is found"))
 }
 
 /// The report of the fixtures' image `gw`, with every feed fetched into
@@ -112,17 +121,19 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
     assert_eq!(
         found(&image.vulnerabilities),
         [
-            "CVE-2026-2 openssl critical unfixed - blocking",
-            "CVE-2024-6387 openssh high fixable 1:9.7p1-7 blocking",
+            "CVE-2026-2 openssl critical unfixed - urgent",
+            "CVE-2024-6387 openssh high fixable 1:9.7p1-7 urgent",
             "CVE-2026-3 linux medium fixable 6.12.58-1",
+            "CVE-2026-4 busybox unknown fixable 1:1.37.0-7",
             "CVE-2026-5 golang-1.24 medium fixable 1.24.6-1",
             "CVE-2026-6 zfs-linux medium fixable 2.4.6",
-            "RUSTSEC-2024-0393 cggmp21 low fixable 0.4.0",
             "CVE-2008-3844 openssh negligible unfixed -",
-            "CVE-2026-4 busybox unknown fixable 1:1.37.0-7",
+            "RUSTSEC-2024-0393 cggmp21 low fixable 0.4.0",
         ],
-        "most severe first; fixed at exactly the version held, or never in trixie, not there; \
-         Debian's advisory and OSV's record of the tracker's not again; high and exploited in \
+        "of the greatest severity first, an unknown rating among the medium and a negligible \
+         among the low, the more likely exploited first among one; a CVSS 2.0 score of 9.3 \
+         Debian holds unimportant not urgent (Q-567); fixed at exactly the version held, or \
+         never in trixie, not there; Debian's advisory and OSV's record of the tracker's not again; high and exploited in \
          the wild holding back; OpenZFS, which atomos built, as Debian's zfs-linux, fixed in \
          its next release; Debian 12's fix of CVE-2026-8 and its advisory of openssl not read \
          as trixie's; a crate RustSec and GitHub both name once, rated by GitHub, smallvec past \
@@ -144,6 +155,19 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
     assert_eq!(
         (judged.verdict, judged.warnings.len()),
         (Verdict::Vulnerable, 0)
+    );
+    // Not urgent, and why: the distribution's word on its build (the
+    // coordinator's ruling of 2026-12-23 on review finding 2).
+    assert_eq!(
+        named(&image.vulnerabilities, "CVE-2008-3844")
+            .exception()
+            .as_deref(),
+        Some("a CVSS score of 9.3, and not urgent: Debian holds it unimportant for its build")
+    );
+    assert_eq!(
+        named(&image.vulnerabilities, "CVE-2024-6387").exception(),
+        None,
+        "urgent: nothing outweighs its listing"
     );
 }
 
@@ -183,7 +207,7 @@ fn a_finding_carries_what_every_feed_says_of_it() {
     );
     let cvss = regression.cvss.as_ref().expect("a CVSS assessment");
     assert_eq!((cvss.version.as_str(), cvss.score), ("3.1", 81));
-    let kernel = &image.vulnerabilities[2];
+    let kernel = named(&image.vulnerabilities, "CVE-2026-3");
     assert_eq!(
         kernel.package.carried_by,
         BTreeSet::from(["linux-image-6.12.57+deb13-amd64".to_owned()]),
@@ -193,13 +217,13 @@ fn a_finding_carries_what_every_feed_says_of_it() {
         kernel.cvss.as_ref().map(|cvss| cvss.version.as_str()),
         Some("4.0")
     );
-    let go = &image.vulnerabilities[3];
+    let go = named(&image.vulnerabilities, "CVE-2026-5");
     assert_eq!(
         go.package.carried_by,
         BTreeSet::from(["containerd".to_owned()]),
         "linked into containerd statically"
     );
-    let openzfs = &image.vulnerabilities[4];
+    let openzfs = named(&image.vulnerabilities, "CVE-2026-6");
     assert_eq!(
         (
             openzfs.package.upstream.as_deref(),
@@ -212,7 +236,7 @@ fn a_finding_carries_what_every_feed_says_of_it() {
         openzfs.package.binaries,
         BTreeSet::from(["atomos-openzfs".to_owned()])
     );
-    let osv_alone = &image.vulnerabilities[7];
+    let osv_alone = named(&image.vulnerabilities, "CVE-2026-4");
     assert_eq!(
         osv_alone.sources,
         BTreeSet::from(["osv-debian-13".to_owned()])
@@ -225,10 +249,11 @@ fn a_finding_carries_what_every_feed_says_of_it() {
     // The report names its feeds by their digests: a scan pinned to them
     // makes the same report, exactly -- and holds its verdict, the feeds
     // confirmed current here within the day.
-    let pinned = report::read(report.json(&[]).as_bytes()).expect("its feeds");
+    let written = report.json(&[]).expect("written");
+    let pinned = report::read(written.as_bytes()).expect("its feeds");
     let (again, taken) = gw_taken(directory.path(), &Taking::Pinned(pinned));
     assert_eq!(again, report);
-    assert_eq!(again.json(&[]), report.json(&[]));
+    assert_eq!(again.json(&[]).expect("written"), written);
     let judged = verdict::judged(&again, &taken, std::time::SystemTime::now());
     assert_eq!(judged.verdict, Verdict::Vulnerable);
     // A day on, the same reproduction holds no verdict on today; the
@@ -260,7 +285,7 @@ fn a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating() 
     let directory = tempfile::tempdir().expect("a directory");
     let report = of_gw(directory.path(), &Taking::Live);
     let image = &report.images[0];
-    let advised = &image.vulnerabilities[5];
+    let advised = named(&image.vulnerabilities, "RUSTSEC-2024-0393");
     assert_eq!(
         (
             advised.package.ecosystem.as_str(),
@@ -291,7 +316,7 @@ fn a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating() 
                 score: 27,
                 source: "GHSA-rm66-9gh4-4gp8".to_owned(),
             }),
-            rating: Some(Severity::Low),
+            rating: Some(Rating::Low),
             malicious: false,
             unsound: false
         }),

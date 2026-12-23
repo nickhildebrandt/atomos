@@ -179,7 +179,7 @@ $ atomos validate
 Validate ./first-image.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: ./first-image.atomos.yaml:16:8: expected one of allowed, never here, and found another word
+error[schema-mismatch]: ./first-image.atomos.yaml:16:8: expected one of allowed, never here, and found another word
 ```
 
 The error names the file, the line and the column of the mistake, and what

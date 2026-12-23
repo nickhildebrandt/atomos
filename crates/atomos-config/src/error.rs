@@ -6,6 +6,12 @@
 //! happened, what was expected against what was found, and what the reader can
 //! do about it. The location is carried from the parser through validation
 //! rather than reconstructed, because a reconstructed location is a guess.
+//!
+//! Every error is an entry of the one catalogue (CONTRIBUTING §6a, roadmap
+//! M3.114, decision 0282's E1): [`Error::entry`] names it, and the label a
+//! command says it with carries its identifier -- `error[value-refused]:` --
+//! taken from the entry where the command says it
+//! ([`Error::diagnostics`]), never written into its text a second time.
 
 use std::fmt;
 
@@ -64,6 +70,41 @@ pub enum Error {
 }
 
 impl Error {
+    /// Its entry of the catalogue: what it is looked up by.
+    #[must_use]
+    pub fn entry(&self) -> &'static atomos_catalogue::Entry {
+        match self {
+            Self::Parse { .. } => &crate::warnings::SCHEMA_MISMATCH,
+            Self::Invalid(_) => &crate::warnings::VALUE_REFUSED,
+            Self::Contradiction(_) => &crate::warnings::CONTRADICTION,
+            Self::Unwritten(_) => &crate::warnings::CHOICE_NOT_WRITTEN,
+            Self::Unacknowledged(_) => &crate::warnings::FINDING_NOT_ACKNOWLEDGED,
+        }
+    }
+
+    /// Each diagnostic it is, with the entry its label names: one for each
+    /// choice not written and each finding that stops the command, each a
+    /// diagnostic of its own as a compiler says several (decision 0154),
+    /// and the error whole for the rest.
+    #[must_use]
+    pub fn diagnostics(&self) -> Vec<(&'static atomos_catalogue::Entry, String)> {
+        match self {
+            Self::Unwritten(unwritten) => unwritten
+                .missing
+                .iter()
+                .map(|missing| (&crate::warnings::CHOICE_NOT_WRITTEN, missing.to_string()))
+                .collect(),
+            Self::Unacknowledged(unacknowledged) => unacknowledged
+                .findings
+                .iter()
+                .map(|stopped| (stopped.entry(), stopped.to_string()))
+                .collect(),
+            Self::Parse { .. } | Self::Invalid(_) | Self::Contradiction(_) => {
+                vec![(self.entry(), self.to_string())]
+            }
+        }
+    }
+
     /// The field the configuration is refused at: the one the error names
     /// first, `syntax` where the parser refused it -- what a page that shows
     /// a refused configuration names in its fence (`yaml refused syntax`).
@@ -205,7 +246,16 @@ mod tests {
             message: "not YAML".to_owned(),
         };
         assert_eq!(error.to_string(), "gw.yaml: not YAML");
+        assert_eq!(
+            error
+                .diagnostics()
+                .into_iter()
+                .map(|(entry, text)| (entry.id, text))
+                .collect::<Vec<_>>(),
+            [("schema-mismatch", "gw.yaml: not YAML".to_owned())]
+        );
         assert_eq!(error.field(), "syntax");
+        assert_eq!(error.entry().id, "schema-mismatch");
     }
 
     #[test]
@@ -222,6 +272,13 @@ mod tests {
         }
         .at();
         assert_eq!(invalid.field(), "hostname");
+        assert_eq!(invalid.entry().id, "value-refused");
+        assert!(
+            invalid
+                .to_string()
+                .starts_with("gw.yaml:3:5: hostname: too long"),
+            "{invalid}"
+        );
         let contradiction = Error::Contradiction(Box::new(Contradiction {
             path: "gw.yaml".to_owned(),
             problem: "two things".to_owned(),
@@ -234,6 +291,33 @@ mod tests {
             remedy: "say one".to_owned(),
         }));
         assert_eq!(contradiction.field(), "pools");
+        assert_eq!(contradiction.entry().id, "contradiction");
+        assert_eq!(
+            contradiction.to_string(),
+            "gw.yaml:3:5: two things\n  line 3: pools: one\n  say one"
+        );
+    }
+
+    /// Partition of the errors by their kind (decision 0282, E1): each
+    /// variant is one entry of the catalogue, refused, with its page.
+    #[test]
+    fn every_error_is_an_entry_of_the_catalogue_that_is_refused() {
+        let unwritten = Error::Unwritten(Box::new(crate::choices::Unwritten {
+            missing: Vec::new(),
+        }));
+        let unacknowledged = crate::warnings::Unacknowledged {
+            findings: Vec::new(),
+        }
+        .at();
+        assert_eq!(unwritten.entry().id, "choice-not-written");
+        assert_eq!(unacknowledged.entry().id, "finding-not-acknowledged");
+        for error in [unwritten, unacknowledged] {
+            assert_eq!(error.entry().kind, atomos_catalogue::Kind::Refused);
+            assert_eq!(
+                crate::warnings::entry(error.entry().id),
+                Some(error.entry())
+            );
+        }
     }
 
     #[test]

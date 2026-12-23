@@ -111,5 +111,6 @@ acknowledgement out if the reason goes:
 proprietary: false
 acknowledge:
   - warning: proprietary-left-out
+    digest: <the digest its refusal says>
     because: the foundation's licence policy admits free software alone
 ```

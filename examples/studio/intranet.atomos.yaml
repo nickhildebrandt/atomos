@@ -46,6 +46,7 @@ vault:
   unlock: passphrase
 acknowledge:
   - warning: backups-held-once
+    digest: 72e2bccd49b7cc40990732ba229f4dda80af5dbabd4618ead5654147d4706fc0
     because: a studio of four whose hub mirrors its disks; the copy at a second site follows once atomos builds it
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine

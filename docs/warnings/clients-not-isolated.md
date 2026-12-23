@@ -46,6 +46,7 @@ the network, with the reason:
 acknowledge:
   - warning: clients-not-isolated
     subject: voice
+    digest: b7b009efb2cd3992738e6d0d41552190eceff284aeaeab8abdf7b26021098d78
     because: the desk phones send their calls to each other directly
 ```
 

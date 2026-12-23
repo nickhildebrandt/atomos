@@ -11,11 +11,11 @@
 
 mod common;
 
-use atomos_config::choices::NOT_WRITTEN;
 use atomos_config::error::Error;
 use atomos_config::project;
 use atomos_config::schema::Config;
 use atomos_config::schema::location::Lookup;
+use atomos_config::warnings::CHOICE_NOT_WRITTEN;
 
 /// A person, Ada, at the machine's desktop.
 const DESKTOP: &str =
@@ -94,7 +94,13 @@ fn a_desktop_s_project_chooses_whom_it_asks_and_beacondb_is_recommended() {
         missing.command,
         "atomos project set location.lookup=beacondb"
     );
-    assert!(unwritten.to_string().contains(NOT_WRITTEN), "{unwritten}");
+    assert!(
+        Error::Unwritten(unwritten.clone())
+            .diagnostics()
+            .iter()
+            .all(|(entry, _)| entry.id == CHOICE_NOT_WRITTEN.id),
+        "{unwritten}"
+    );
     // The line proposed, written, is taken.
     let config = taken(&format!("{}{}\n", site(""), missing.text), DESKTOP);
     let location = config.location.expect("the lookup");

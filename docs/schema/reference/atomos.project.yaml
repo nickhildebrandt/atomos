@@ -417,14 +417,25 @@ acknowledge:
     # raises one for each of -- required where it has one, refused where it
     # has none.
     subject: vaduz-lan
+    # The digest of the facts it is given for, as the refusal of the finding
+    # says it to copy: it answers those facts alone, and lapses the day they
+    # change. Required of every finding of the configuration: one without
+    # answers nothing, and the refusal names the digest to write.
+    digest: 9b9d5f2d6ccbc151125cf2a010b8bc3bac6410020a8f7336a7d1a05a7e7af384
     # Why the configuration is right anyway, a sentence. Required.
     because: the branch's desks print on the printer beside them, until it has a network of its own
+    # The last day it answers, YYYY-MM-DD; from the day after, the finding
+    # holds again. Default: none, it answers until taken out.
+    expires: 2030-12-31
   - warning: external-administrator
     subject: dora
+    digest: 3065eb5b81f6c6a066ac66a43cb92434e9f418231a47a01a847a343062475584
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
   - warning: location-on-google-maps-only
+    digest: 54c398bff9e86d629b840a428797ba6d1acc2b11653e5c6f47f7c23582ae5738
     because: the desks show positions in Google Maps alone, under the project's agreement
   - warning: unbuilt-password-policy
+    digest: 363a94b1509c36a0aeb20289f476e99db5191144313e4ec46378faead8f25aaa
     because: the minimum is held once the login daemon is in the images (M6.29)
 
 # Each single machine's SSH host key, which the project's SSH host

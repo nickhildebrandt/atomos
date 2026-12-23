@@ -88,7 +88,7 @@ accident — which is how ports get left open.
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command` (with `logged_by` and `contains`), `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). A choice written on every machine, `installation` the recommendation and `vm` for a virtual machine's disk; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `updates` | block | How a new version reaches the machine, where its project admits an administrator: `reachable_from`, the networks the machine's receiver answers on, where the administrator's `atomos publish` pushes it over mutual TLS -- the receiver needs a vault that opens at boot (`unbuilt-receiver` where there is none). A choice, written on a single machine on the project's networks where the project admits an administrator ([decision 0100](../decisions/0100-no-implicit-choices.md)): what decision 0098 derived -- the networks the project runs that the machine is on, but one the internet reaches into, one whose DHCP pool hands an address to any device -- a network for guests, until `for: guests` names one -- and one kept apart that the machine takes its address on by DHCP or from a session -- is its recommendation. `reachable_from: []`: by its installer stick alone, nothing listening for a push -- the warning `updates-by-stick-alone`, acknowledged with why. A class runs no receiver (`unbuilt-receiver`) and refuses the field; so does a project with no administrator ([updates](../modules/updates.md#parameters)) |
-| `acknowledge` | list | Findings the configuration knows it raises, each of which holds the build until it is here: each a `warning`, the identifier it is said with; `subject`, which of its findings, where the entry raises one for each pool, network, account or port -- required there and refused elsewhere; and `because`, the reason the configuration is right anyway — required, a sentence. Only a finding about the configuration's described state may be acknowledged, never one about an operation ([the findings](../warnings/README.md#acknowledging-a-finding), decision 0154) |
+| `acknowledge` | list | Findings the configuration knows it raises, each of which holds the build until it is here: each a `warning`, the identifier it is said with; `subject`, which of its findings, where the entry raises one for each pool, network, account or port -- required there and refused elsewhere; `digest`, the digest of the facts it answers, as the refusal of the finding says it to copy -- required of every finding of the configuration, which an acknowledgement without one answers nothing of; `expires`, its last day where it has one; and `because`, the reason the configuration is right anyway — required, a sentence. Only a finding about the configuration's described state may be acknowledged, never one about an operation ([the findings](../warnings/README.md#acknowledging-a-finding), decision 0154) |
 
 A block is written where the machine has what it says; a machine that has
 none of them builds a minimal, hardened Debian system that boots to a
@@ -462,6 +462,7 @@ pools:
         path: /srv/work
 acknowledge:
   - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the hypervisor snapshots the virtual disk every night
 ```
 
@@ -518,7 +519,8 @@ to do. One about the configuration's described state holds `atomos validate`
 and `atomos build` until it is acknowledged (decision 0154): a configuration
 that knows of it, and is right anyway, says so by the identifier -- and, where
 the entry raises one for each network, pool, account or port, by the
-`subject` it is about -- and says why, which is required. Each file
+`subject` it is about -- names the digest of the facts it answers, as the
+refusal says it to copy, and says why; all three are required. Each file
 acknowledges what is raised at its own lines: the project's file what its
 networks say, for every machine of the project -- `isolation: none` on a
 network, once, rather than in each provider's file -- and a machine's file
@@ -542,6 +544,7 @@ machines:
 acknowledge:
   - warning: clients-not-isolated
     subject: visitors
+    digest: aaf28919bee8bdcd32a3e569482bf3f5ce39ca749731995195a0d3663ca653a5
     because: the visitors' telephones cast to the lobby's screens directly
 ```
 
@@ -555,6 +558,7 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 acknowledge:
   - warning: state-in-memory
+    digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
     because: what it keeps is fetched or handed out again at every start
 vault:
   unlock: passphrase
@@ -748,8 +752,10 @@ vault:
 
 acknowledge:
   - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: data-without-backup
+    digest: 6bb354091d84d9fef149d3d5fb40bf143915555323942cd79700a8f204271d29
     because: the page shows the machine alone, without the hub its site would have
 ```
 
@@ -1079,8 +1085,10 @@ vault:
 
 acknowledge:
   - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: state-in-memory
+    digest: 74b471efd8e062b130bc0a18010dfe5a12905669271c2f355bda35a2c0642aa6
     because: what it keeps is fetched or handed out again at every start
 ```
 
@@ -1185,7 +1193,7 @@ integrity off *by name*, which puts the trade-off in the file where a reader
 will see it:
 
 ```
-error: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to do it from
+error[contradiction]: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to do it from
   line 6: pools.disks: one disk: an error can be detected and not repaired
   integrity enforcement is on by default, because detection without repair is not
   integrity. Give the pool two disks, or set mirrored: false to say in the
@@ -1261,7 +1269,7 @@ errors that do not announce themselves, because both halves are individually
 valid:
 
 ```
-error: gw.yaml:4:14: "backups" is a service user and is granted SSH access
+error[contradiction]: gw.yaml:4:14: "backups" is a service user and is granted SSH access
   line 4: users.service: a service user has no shell and no keys
   line 12: ssh.users.user: and this lets it in
   grant the person who administers the service, not the account the service runs as
@@ -1462,8 +1470,10 @@ firewall:
 
 acknowledge:
   - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: state-in-memory
+    digest: 74b471efd8e062b130bc0a18010dfe5a12905669271c2f355bda35a2c0642aa6
     because: what it keeps is fetched or handed out again at every start
 ```
 
@@ -1511,6 +1521,7 @@ machines:
 acknowledge:
   - warning: clients-not-isolated
     subject: phones
+    digest: 49b2a619a12770340e26400cbe69d47e93ef7c78244ca6a0a5e9629c62386918
     because: the desk phones send their calls to each other directly
 ```
 
@@ -1583,8 +1594,10 @@ vault:
 
 acknowledge:
   - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: state-in-memory
+    digest: 74b471efd8e062b130bc0a18010dfe5a12905669271c2f355bda35a2c0642aa6
     because: what it keeps is fetched or handed out again at every start
 ```
 
@@ -1637,6 +1650,7 @@ vault:
 
 acknowledge:
   - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 ```
 
@@ -1737,6 +1751,7 @@ vault:
 
 acknowledge:
   - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 ```
 
@@ -1987,6 +2002,7 @@ journal:
 
 acknowledge:
   - warning: data-without-backup
+    digest: 6bb354091d84d9fef149d3d5fb40bf143915555323942cd79700a8f204271d29
     because: the page shows the machine alone, without the hub its site would have
 ```
 
@@ -2222,6 +2238,7 @@ vault:
 
 acknowledge:
   - warning: state-in-memory
+    digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
     because: what it keeps is fetched or handed out again at every start
 ```
 

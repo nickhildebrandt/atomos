@@ -55,5 +55,6 @@ threats:
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
 acknowledge:
   - warning: threat-feed-left-out
+    digest: <the digest its refusal says>
     because: the plant's network filters names upstream already, at its own resolver
 ```

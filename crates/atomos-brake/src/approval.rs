@@ -28,7 +28,8 @@
 //! the one bypass, always recorded; going from one administrator to two
 //! needs it, as four eyes begin there. **A project with one administrator**
 //! approves alone: no mechanism tells the one person's decision from their
-//! stolen key, and the risk analysis says so (`single-administrator`).
+//! stolen key, and the risk analysis says so where the project's scale
+//! makes that severe (`sole-owner-at-organisation-scale`).
 //!
 //! ```text
 //! atomos-brake-approval 1

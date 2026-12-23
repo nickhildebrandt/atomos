@@ -15,7 +15,8 @@
 //! was never on.
 //!
 //! So this is the third kind of answer, beside "valid" and "invalid": **what
-//! this machine noticed**. It is printed, it is never an error, and the same
+//! this machine noticed**, information of the catalogue (decision 0154's
+//! `note[<id>]`, Q-479's info). It is printed, it is never an error, and the same
 //! question is asked again as an expectation on the machine that will actually
 //! use it — where the answer means something (§7, level four).
 //!
@@ -32,20 +33,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::Uninterrupted;
 
 use crate::schema::Config;
-
-/// Something worth saying that is not a reason to stop.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Advisory {
-    /// The field it is about, as the file writes it.
-    pub field: String,
-    /// The line it is on, if it has one.
-    pub line: Option<u64>,
-    /// What was noticed.
-    pub noticed: String,
-    /// Why it is not an error, which is the half a person needs to decide
-    /// whether to act on it.
-    pub because: String,
-}
+use crate::warnings::{self, Warning};
 
 /// How long to wait for a resolver before saying nothing came back.
 ///
@@ -59,36 +47,36 @@ const PATIENCE: Duration = Duration::from_millis(1500);
 /// Never an error, whatever happens: a network that cannot be reached from
 /// here is the normal case for a build machine that is not the target.
 #[must_use]
-pub fn gather(config: &Config) -> Vec<Advisory> {
-    let mut noticed: Vec<Advisory> = an_unknown_timezone(config).into_iter().collect();
+pub fn gather(config: &Config) -> Vec<Warning> {
+    let mut noticed: Vec<Warning> = an_unknown_timezone(config).into_iter().collect();
     noticed.extend(resolvers_that_do_not_answer(config));
     noticed
 }
 
 /// A timezone the copy of tzdata in this crate does not have.
-fn an_unknown_timezone(config: &Config) -> Option<Advisory> {
+fn an_unknown_timezone(config: &Config) -> Option<Warning> {
     let zone = &config.timezone;
     if crate::country::is_a_known_zone(&zone.value) {
         return None;
     }
-    Some(Advisory {
-        field: "timezone".to_owned(),
-        line: Some(zone.defined.line()),
-        noticed: format!(
-            "{} is not a zone tzdata {} has",
-            zone.value,
-            crate::country::tzdata_release()
-        ),
-        because: "a zone newer than that copy is real, and the build decides against the \
-                  image's own zoneinfo -- after the packages are installed. A name is \
-                  spelled the way the zone directory spells it: Europe/Berlin, \
-                  America/Sao_Paulo"
-            .to_owned(),
-    })
+    Some(
+        Warning::new(
+            &warnings::ZONE_UNKNOWN_TO_THE_BUNDLED_TZDATA,
+            format!(
+                "{} is not a zone tzdata {} has: a zone newer than that copy is real, and the \
+                 build decides against the image's own zoneinfo -- after the packages are \
+                 installed. A name is spelled the way the zone directory spells it: \
+                 Europe/Berlin, America/Sao_Paulo",
+                zone.value,
+                crate::country::tzdata_release()
+            ),
+        )
+        .at("timezone", crate::schema::at(zone)),
+    )
 }
 
 /// The resolvers this machine asked and heard nothing from.
-fn resolvers_that_do_not_answer(config: &Config) -> Vec<Advisory> {
+fn resolvers_that_do_not_answer(config: &Config) -> Vec<Warning> {
     let Some(dns) = config.forwards_to().map(|dns| &dns.value) else {
         return Vec::new();
     };
@@ -125,16 +113,19 @@ fn resolvers_that_do_not_answer(config: &Config) -> Vec<Advisory> {
             if answered {
                 return None;
             }
-            Some(Advisory {
-                field: "dns.upstream".to_owned(),
-                line: Some(resolver.defined.line()),
-                noticed: format!("{} did not answer from this machine", resolver.value),
-                because: "the machine that boots this image is on a different network than the \
-                          one that built it, so this is worth knowing and not worth stopping \
-                          for. The image claims it can reach this resolver, and that claim is \
-                          checked on the machine itself"
-                    .to_owned(),
-            })
+            Some(
+                Warning::new(
+                    &warnings::RESOLVER_SILENT_FROM_HERE,
+                    format!(
+                        "{} did not answer from this machine: the machine that boots this \
+                         image is on a different network than the one that built it, so this \
+                         is worth knowing and not worth stopping for. The image claims it can \
+                         reach this resolver, and that claim is checked on the machine itself",
+                        resolver.value
+                    ),
+                )
+                .at("dns.upstream", crate::schema::at(resolver)),
+            )
         })
         .collect()
 }
@@ -367,15 +358,18 @@ mod tests {
         let config = sited("Europe/Berlinn").expect("a note, never a refusal");
         let noticed = gather(&config);
         assert_eq!(noticed.len(), 1, "{noticed:?}");
-        assert_eq!(noticed[0].field, "timezone");
+        assert_eq!(noticed[0].id(), "zone-unknown-to-the-bundled-tzdata");
+        assert!(noticed[0].is_information());
+        let (field, location) = noticed[0].at.as_ref().expect("said at its line");
+        assert_eq!(field, "timezone");
         // The site's line of the project file.
-        assert_eq!(noticed[0].line, Some(3));
+        assert_eq!(location.line, 3);
         assert!(
             noticed[0]
-                .noticed
+                .text
                 .starts_with("Europe/Berlinn is not a zone tzdata 20"),
             "{}",
-            noticed[0].noticed
+            noticed[0].text
         );
 
         // A zone with a country, one without, a link, and the default.
@@ -405,12 +399,17 @@ mod tests {
 
         let noticed = gather(&config);
         assert_eq!(noticed.len(), 2, "{noticed:?}");
-        assert_eq!(noticed[0].field, "dns.upstream");
-        assert!(noticed[0].noticed.contains("192.0.2.1"), "{noticed:?}");
+        assert_eq!(noticed[0].id(), "resolver-silent-from-here");
+        assert!(noticed[0].is_information());
+        assert_eq!(
+            noticed[0].at.as_ref().map(|(field, _)| field.as_str()),
+            Some("dns.upstream")
+        );
         assert!(
-            noticed[0].because.contains("different network"),
+            noticed[0].text.starts_with("192.0.2.1 did not answer"),
             "{noticed:?}"
         );
+        assert!(noticed[0].text.contains("different network"), "{noticed:?}");
     }
 
     #[test]

@@ -344,7 +344,7 @@ pub(crate) fn published(
     ));
     for unpruned in store.pruned(&target.version) {
         let warning = store::unpruned(name, &target.version, unpruned.as_ref());
-        output.warning(warning.id(), &warning.text);
+        output.finding(warning.entry, &warning.text);
     }
     Ok(target.version)
 }
@@ -791,12 +791,9 @@ mod tests {
     }
 
     /// The machine `gw`'s file: a vault that opens at boot, so that its
-    /// receiver answers with the key its project made, and the lone
-    /// administrator of a test's project acknowledged.
+    /// receiver answers with the key its project made.
     const MACHINE: &str = "networks:\n  - network: lan\n    role: provider\nusers:\n  - name: \
-                           nick\n    service: false\nvault:\n  unlock: passphrase\nacknowledge:\n  \
-                           - warning: single-administrator\n    because: a test's project has \
-                           one administrator\n";
+                           nick\n    service: false\nvault:\n  unlock: passphrase\n";
 
     /// A test's directory, with the project of `gw`, its one administrator
     /// `nick` of `key`, and the db key under `keys`.

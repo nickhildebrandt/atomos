@@ -10,12 +10,18 @@
 //! configuration's findings (M4.5) and the attacker prober's (M4.7). No
 //! member is one of several shapes told apart by a field (the API
 //! standard's API-022 and API-305). A finding that can hold an image back
-//! has a [`Severity`], so that a scan sorts and judges every one alike; a
-//! [`Maintenance`] holds nothing back, and says the rating a database gives
-//! it beside it.
+//! has a [`Rating`], so that a scan sorts and judges every one alike, and is
+//! [`Vulnerability::urgent`] or not; a [`Maintenance`] holds nothing back,
+//! and says the rating a database gives it beside it.
+//!
+//! A rating is what a vulnerability's sources say, not a severity of
+//! atomos's: it is mapped onto the one severity
+//! ([`atomos_catalogue::Severity`]), and onto each format a finding
+//! may be written in, by one table ([`Rating::mapped`]).
 
 use std::collections::BTreeSet;
 
+use atomos_catalogue::Severity;
 use serde::{Serialize, Serializer};
 
 use crate::feeds::epss::{self, Likelihood};
@@ -23,10 +29,16 @@ use crate::feeds::kev::Exploited;
 use crate::feeds::tracker::{Scope, Urgency};
 use crate::feeds::{nvd, osv};
 
-/// How severe a finding is, most severe first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+/// A vulnerability's rating as its sources say it: CVSS's qualitative
+/// steps, GitHub's words and Debian's urgencies, and beside them Debian's
+/// `unimportant` and the rating nobody has said yet.
+///
+/// It has no order of its own: the declaration order is no scale, and
+/// `Unknown` stands on none. Ratings are compared by the severity they map
+/// to ([`Rating::mapped`]), so that "worse" means one thing in atomos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Severity {
+pub enum Rating {
     /// CVSS's critical: a base score of 9.0 or more.
     Critical,
     /// CVSS's high: 7.0 to 8.9 -- or Debian's `high`, where no CVSS
@@ -44,7 +56,27 @@ pub enum Severity {
     Unknown,
 }
 
-impl Severity {
+/// What a [`Rating`] is in atomos's one severity and in each format a
+/// finding may be written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mapping {
+    /// The one severity of atomos, which orders what a person mends first.
+    pub severity: Severity,
+    /// SARIF 2.1.0's `result.level` (section 3.27.10): `error`, `warning`,
+    /// `note` or `none`.
+    pub sarif_level: &'static str,
+    /// OCSF 1.x's `severity_id` of a finding: 0 `Unknown`, 1
+    /// `Informational`, 2 `Low`, 3 `Medium`, 4 `High`, 5 `Critical`.
+    pub ocsf_severity_id: u8,
+    /// CycloneDX 1.6's `vulnerability.ratings[].severity`: `critical`,
+    /// `high`, `medium`, `low`, `info`, `none` or `unknown`.
+    pub cyclonedx_severity: &'static str,
+    /// The journal's `PRIORITY` (syslog's severity, RFC 5424 section
+    /// 6.2.1): 0 `emerg` to 7 `debug`, the more urgent the lower.
+    pub journal_priority: u8,
+}
+
+impl Rating {
     /// The word a report writes it with.
     #[must_use]
     pub fn word(self) -> &'static str {
@@ -55,6 +87,35 @@ impl Severity {
             Self::Low => "low",
             Self::Negligible => "negligible",
             Self::Unknown => "unknown",
+        }
+    }
+
+    /// What it is in atomos's one severity and in each format: the one
+    /// table, every rating a row.
+    ///
+    /// `Negligible` is the least severity there is, low -- no raised
+    /// finding is of none. `Unknown` is mapped as a precaution: a warning
+    /// when in doubt (Q-479), never dismissed as low, and never ranked above
+    /// what is known worse -- medium, SARIF's `warning` and the journal's
+    /// `warning`. A format that can say it is unknown says so: OCSF's 0 and
+    /// CycloneDX's `unknown`.
+    #[must_use]
+    pub fn mapped(self) -> Mapping {
+        let (severity, sarif_level, ocsf_severity_id, cyclonedx_severity, journal_priority) =
+            match self {
+                Self::Critical => (Severity::Critical, "error", 5, "critical", 2),
+                Self::High => (Severity::High, "error", 4, "high", 3),
+                Self::Medium => (Severity::Medium, "warning", 3, "medium", 4),
+                Self::Low => (Severity::Low, "note", 2, "low", 5),
+                Self::Negligible => (Severity::Low, "none", 1, "none", 6),
+                Self::Unknown => (Severity::Medium, "warning", 0, "unknown", 4),
+            };
+        Mapping {
+            severity,
+            sarif_level,
+            ocsf_severity_id,
+            cyclonedx_severity,
+            journal_priority,
         }
     }
 }
@@ -180,13 +241,13 @@ impl Cvss {
     /// Its qualitative rating, as its version of CVSS rates a score:
     /// version 2 has no critical, and rates 7.0 and more high.
     #[must_use]
-    pub fn severity(&self) -> Severity {
+    pub fn rating(&self) -> Rating {
         match (self.version.starts_with('2'), self.score) {
-            (_, 0) => Severity::Negligible,
-            (_, 1..=39) => Severity::Low,
-            (_, 40..=69) => Severity::Medium,
-            (true, _) | (false, 70..=89) => Severity::High,
-            (false, _) => Severity::Critical,
+            (_, 0) => Rating::Negligible,
+            (_, 1..=39) => Rating::Low,
+            (_, 40..=69) => Rating::Medium,
+            (true, _) | (false, 70..=89) => Rating::High,
+            (false, _) => Rating::Critical,
         }
     }
 }
@@ -220,7 +281,7 @@ pub struct Advisory {
     /// to low: its word alone, where its record gives no vector, ranks the
     /// finding and holds nothing back.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub rating: Option<Severity>,
+    pub rating: Option<Rating>,
     /// Whether it is malicious code: a package published to attack whoever
     /// builds with it -- OpenSSF's record of it (`MAL-...`), or one RustSec
     /// files as `malicious`.
@@ -236,10 +297,10 @@ impl Advisory {
     #[must_use]
     pub fn of(record: &osv::Record, affected: &osv::Affected) -> Self {
         let rating = match record.database_specific.severity.as_deref() {
-            Some("CRITICAL") => Some(Severity::Critical),
-            Some("HIGH") => Some(Severity::High),
-            Some("MODERATE") => Some(Severity::Medium),
-            Some("LOW") => Some(Severity::Low),
+            Some("CRITICAL") => Some(Rating::Critical),
+            Some("HIGH") => Some(Rating::High),
+            Some("MODERATE") => Some(Rating::Medium),
+            Some("LOW") => Some(Rating::Low),
             _ => None,
         };
         let specific = &affected.database_specific;
@@ -256,8 +317,8 @@ impl Advisory {
     }
 
     /// What it and `other`, of another record of the same, say together:
-    /// the higher score and the more severe rating, and malicious or unsound
-    /// where either says.
+    /// the higher score and the rating of the greater severity -- its own
+    /// where both are of one -- and malicious or unsound where either says.
     #[must_use]
     pub fn with(self, other: &Self) -> Self {
         Self {
@@ -267,7 +328,9 @@ impl Advisory {
                 (None, other) => other.clone(),
             },
             rating: match (self.rating, other.rating) {
-                (Some(one), Some(other)) => Some(one.min(other)),
+                (Some(one), Some(other)) if other.mapped().severity > one.mapped().severity => {
+                    Some(other)
+                }
                 (one, other) => one.or(other),
             },
             malicious: self.malicious || other.malicious,
@@ -275,6 +338,10 @@ impl Advisory {
         }
     }
 }
+
+/// The CVSS score at and above which a vulnerability is urgent
+/// ([`Vulnerability::urgent`]): 9.0, in tenths as a [`Cvss`] scores.
+pub const URGENT_SCORE: u8 = 90;
 
 /// A known vulnerability of a package an image holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -290,8 +357,8 @@ pub struct Vulnerability {
     /// The version that fixes it, where one does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fixed: Option<String>,
-    /// How severe it is.
-    pub severity: Severity,
+    /// Its rating, as its sources say it ([`Vulnerability::judged`]).
+    pub rating: Rating,
     /// Its CVSS assessment, where NVD's feed has one: NVD's own, else its
     /// numbering authority's.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -317,47 +384,125 @@ pub struct Vulnerability {
 }
 
 impl Vulnerability {
-    /// Its severity, from what is known of it: Debian's `unimportant` makes
+    /// Its rating, from what is known of it: Debian's `unimportant` makes
     /// it negligible whatever else is said, and malicious code critical
     /// whatever else is said -- whoever builds with it is attacked, the
     /// worst there is; otherwise its CVSS assessment's rating ([`Self::assessed`]),
     /// and where there is none, GitHub's rating, then Debian's urgency.
     #[must_use]
-    pub fn judged(&self) -> Severity {
+    pub fn judged(&self) -> Rating {
         let urgency = self.debian.as_ref().map(|debian| debian.urgency);
         if urgency == Some(Urgency::Unimportant) {
-            return Severity::Negligible;
+            return Rating::Negligible;
         }
         let advisory = self.advisory.as_ref();
         if advisory.is_some_and(|advisory| advisory.malicious) {
-            return Severity::Critical;
+            return Rating::Critical;
         }
         if let Some(cvss) = self.assessed() {
-            return cvss.severity();
+            return cvss.rating();
         }
         if let Some(rating) = advisory.and_then(|advisory| advisory.rating) {
             return rating;
         }
         match urgency {
-            Some(Urgency::High) => Severity::High,
-            Some(Urgency::Medium) => Severity::Medium,
-            Some(Urgency::Low) => Severity::Low,
-            _ => Severity::Unknown,
+            Some(Urgency::High) => Rating::High,
+            Some(Urgency::Medium) => Rating::Medium,
+            Some(Urgency::Low) => Rating::Low,
+            _ => Rating::Unknown,
         }
     }
 
-    /// Whether it holds a scan to failing (exit 4): critical, as round 16
-    /// decided -- by CVSS, or as malicious code -- but not where GitHub's
-    /// rating alone, of no vector, ranks it so, a word no score stands
-    /// behind (decision 0287); or known to be exploited in the wild (CISA's
-    /// KEV) and not negligible -- the strongest signal of risk there is,
-    /// which the risk analysis weighs above any score (Q-338). Debian's
-    /// `unimportant` stands even then: the code exploited is not in
-    /// Debian's build.
+    /// Whether it is urgent: the one definition of a severe vulnerability,
+    /// and what holds a scan to failing (exit 4). The owner's words of
+    /// 2026-12-23, 04:01: "KEV, CVSS >= 9, exploited, embargo lifted" --
+    ///
+    /// - listed in CISA's catalogue of known exploited vulnerabilities
+    ///   (KEV), whatever its rating -- the strongest signal of risk there
+    ///   is (Q-338);
+    /// - a CVSS score of [`URGENT_SCORE`] or more, of the assessment that
+    ///   rates it ([`Self::assessed`]), of whatever version of CVSS. GitHub's
+    ///   rating of no vector is no score, and never makes one urgent
+    ///   (decision 0287);
+    /// - otherwise known exploited: malicious code, a package published to
+    ///   attack whoever builds with it, is its own exploitation;
+    /// - an embargo lifted: no feed the scan reads says one today -- the
+    ///   input that is missing, and none is guessed.
+    ///
+    /// The first two hold one exception, the same for both, written once --
+    /// the distribution's word on its build -- as the coordinator ruled on
+    /// review finding 2 on 2026-12-23: "A known exploited vulnerability is
+    /// urgent, unless the distribution's record says our build is not
+    /// affected or the entry is `unimportant` there. The finding is still
+    /// shown, with that reason; it doesn't fail the scan. Same rule as the
+    /// CVSS branch, one function." The advisory step has no false positives
+    /// (Q-567, decision 0162), and the distribution's verdict on its own
+    /// build is how a listing or a score of code it does not build is told
+    /// from one that matters -- CVE-2008-3844, the trojaned OpenSSH of Red
+    /// Hat's, scores 9.3 and is no vulnerability of Debian's. Such a finding
+    /// is still listed, with the reason ([`Self::exception`]).
+    ///
+    /// Malicious code holds no exception: it is no question of how a
+    /// distribution builds a package -- the package itself is the attack,
+    /// on whoever builds with it, and no distribution's record speaks of a
+    /// crate of `crates.io`.
+    ///
+    /// The thresholds live here and nowhere else.
     #[must_use]
-    pub fn blocking(&self) -> bool {
-        (self.severity == Severity::Critical && !self.rated_alone())
-            || (self.exploited.is_some() && self.severity != Severity::Negligible)
+    pub fn urgent(&self) -> bool {
+        self.malicious()
+            || ((self.exploited.is_some() || self.urgent_score().is_some())
+                && self.distribution_exception().is_none())
+    }
+
+    /// Why it is not urgent though a KEV listing or a CVSS score of
+    /// [`URGENT_SCORE`] or more stands for it: what was said of it, and the
+    /// distribution's word on its build that outweighs it
+    /// ([`Self::urgent`]). None where nothing stands for it, where nothing
+    /// outweighs it, and for malicious code, urgent whatever is said.
+    #[must_use]
+    pub fn exception(&self) -> Option<String> {
+        let reason = self.distribution_exception()?;
+        if self.malicious() {
+            return None;
+        }
+        let listed = self
+            .exploited
+            .as_ref()
+            .map(|exploited| format!("listed in CISA's catalogue since {}", exploited.added));
+        let scored = self
+            .urgent_score()
+            .map(|cvss| format!("a CVSS score of {}.{}", cvss.score / 10, cvss.score % 10));
+        let said: Vec<String> = listed.into_iter().chain(scored).collect();
+        (!said.is_empty()).then(|| format!("{}, and not urgent: {reason}", said.join(", ")))
+    }
+
+    /// What the distribution's record says of its build that outweighs a
+    /// KEV listing and a CVSS score alike, the one exception of
+    /// [`Self::urgent`]: Debian's security team holds it `unimportant` for
+    /// Debian's build. Its other word of the kind, that the release is not
+    /// affected -- resolved at `0`, or at a version the image holds or
+    /// passed -- never reaches here: such an issue is no finding at all,
+    /// listed in KEV or not, and OSV's records of an issue the tracker assesses are not read
+    /// over its verdict ([`crate::matching`]).
+    fn distribution_exception(&self) -> Option<&'static str> {
+        self.debian
+            .as_ref()
+            .is_some_and(|debian| debian.urgency == Urgency::Unimportant)
+            .then_some("Debian holds it unimportant for its build")
+    }
+
+    /// Whether it is malicious code.
+    fn malicious(&self) -> bool {
+        self.advisory
+            .as_ref()
+            .is_some_and(|advisory| advisory.malicious)
+    }
+
+    /// The assessment that rates it, where its score is [`URGENT_SCORE`]
+    /// or more.
+    fn urgent_score(&self) -> Option<&Cvss> {
+        self.assessed().filter(|cvss| cvss.score >= URGENT_SCORE)
     }
 
     /// The CVSS assessment that rates it: NVD's, or GitHub's scored from
@@ -375,15 +520,6 @@ impl Vulnerability {
             (Some(nvd), _) => Some(nvd),
             (None, github) => github,
         }
-    }
-
-    /// Whether its severity is GitHub's rating alone: no CVSS assessment,
-    /// NVD's or GitHub's, and no malicious code.
-    fn rated_alone(&self) -> bool {
-        self.cvss.is_none()
-            && self.advisory.as_ref().is_some_and(|advisory| {
-                !advisory.malicious && advisory.cvss.is_none() && advisory.rating.is_some()
-            })
     }
 }
 
@@ -410,7 +546,7 @@ pub struct Maintenance {
     /// A mirror's rating of it, GitHub's, where one gives one: said beside
     /// it, and rating nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub rating: Option<Severity>,
+    pub rating: Option<Rating>,
     /// What it is.
     pub description: String,
     /// The feeds that said the crate is affected.
@@ -477,7 +613,9 @@ fn likelihood<S: Serializer>(
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Advisory, Affected, Cvss, Debian, Maintenance, Severity, Status, Vulnerability};
+    use super::{
+        Advisory, Affected, Cvss, Debian, Maintenance, Rating, Status, URGENT_SCORE, Vulnerability,
+    };
     use crate::feeds::epss::Likelihood;
     use crate::feeds::kev::Exploited;
     use crate::feeds::nvd::Assessment;
@@ -512,7 +650,7 @@ mod tests {
             },
             status: Status::Fixable,
             fixed: Some("1:9.7p1-7".to_owned()),
-            severity: Severity::Unknown,
+            rating: Rating::Unknown,
             cvss: None,
             exploited: None,
             epss: None,
@@ -531,7 +669,7 @@ mod tests {
         let older = [assessment("2.0", 100, true), assessment("3.1", 98, false)];
         let chosen = Cvss::of(&older).expect("one");
         assert_eq!((chosen.version.as_str(), chosen.score), ("3.1", 98));
-        assert_eq!(chosen.severity(), Severity::Critical);
+        assert_eq!(chosen.rating(), Rating::Critical);
         // Of one version, NVD's own first, wherever it is listed.
         let both = [
             assessment("3.1", 75, false),
@@ -551,34 +689,34 @@ mod tests {
     #[test]
     fn a_score_is_rated_as_its_version_of_cvss_rates_it() {
         for (version, score, rated) in [
-            ("3.1", 0, Severity::Negligible),
-            ("3.1", 1, Severity::Low),
-            ("3.1", 39, Severity::Low),
-            ("3.1", 40, Severity::Medium),
-            ("4.0", 69, Severity::Medium),
-            ("3.0", 70, Severity::High),
-            ("3.1", 89, Severity::High),
-            ("3.1", 90, Severity::Critical),
-            ("4.0", 100, Severity::Critical),
-            ("2.0", 100, Severity::High),
-            ("2.0", 50, Severity::Medium),
+            ("3.1", 0, Rating::Negligible),
+            ("3.1", 1, Rating::Low),
+            ("3.1", 39, Rating::Low),
+            ("3.1", 40, Rating::Medium),
+            ("4.0", 69, Rating::Medium),
+            ("3.0", 70, Rating::High),
+            ("3.1", 89, Rating::High),
+            ("3.1", 90, Rating::Critical),
+            ("4.0", 100, Rating::Critical),
+            ("2.0", 100, Rating::High),
+            ("2.0", 50, Rating::Medium),
         ] {
             let cvss = Cvss::of(&[assessment(version, score, true)]).expect("one");
-            assert_eq!(cvss.severity(), rated, "{version} {score}");
+            assert_eq!(cvss.rating(), rated, "{version} {score}");
         }
     }
 
     #[test]
-    fn severity_is_debians_unimportant_else_cvss_else_debians_urgency() {
+    fn the_rating_is_debians_unimportant_else_cvss_else_debians_urgency() {
         let mut found = vulnerability();
-        assert_eq!(found.judged(), Severity::Unknown, "nobody said");
+        assert_eq!(found.judged(), Rating::Unknown, "nobody said");
         for (urgency, judged) in [
-            (Urgency::High, Severity::High),
-            (Urgency::Medium, Severity::Medium),
-            (Urgency::Low, Severity::Low),
-            (Urgency::Unassigned, Severity::Unknown),
-            (Urgency::EndOfLife, Severity::Unknown),
-            (Urgency::Unimportant, Severity::Negligible),
+            (Urgency::High, Rating::High),
+            (Urgency::Medium, Rating::Medium),
+            (Urgency::Low, Rating::Low),
+            (Urgency::Unassigned, Rating::Unknown),
+            (Urgency::EndOfLife, Rating::Unknown),
+            (Urgency::Unimportant, Rating::Negligible),
         ] {
             found.debian = Some(Debian {
                 urgency,
@@ -588,13 +726,13 @@ mod tests {
             assert_eq!(found.judged(), judged, "{urgency:?}");
         }
         found.cvss = Cvss::of(&[assessment("3.1", 98, true)]);
-        assert_eq!(found.judged(), Severity::Negligible, "Debian's word stands");
+        assert_eq!(found.judged(), Rating::Negligible, "Debian's word stands");
         found.debian = Some(Debian {
             urgency: Urgency::Low,
             scope: Some(Scope::Remote),
             no_advisory: None,
         });
-        assert_eq!(found.judged(), Severity::Critical, "CVSS before an urgency");
+        assert_eq!(found.judged(), Rating::Critical, "CVSS before an urgency");
     }
 
     #[test]
@@ -610,19 +748,19 @@ mod tests {
             unsound,
         };
         let mut found = vulnerability();
-        found.advisory = Some(advised(Some(Severity::Low), false, false));
-        assert_eq!(found.judged(), Severity::Low, "GitHub's, NVD having none");
+        found.advisory = Some(advised(Some(Rating::Low), false, false));
+        assert_eq!(found.judged(), Rating::Low, "GitHub's, NVD having none");
         found.cvss = Some(Cvss {
             version: "3.1".to_owned(),
             vector: "CVSS:3.1/AV:N".to_owned(),
             score: 75,
             source: "nvd.nist.gov".to_owned(),
         });
-        assert_eq!(found.judged(), Severity::High, "NVD's before GitHub's");
+        assert_eq!(found.judged(), Rating::High, "NVD's before GitHub's");
         found.advisory = Some(advised(None, true, false));
         assert_eq!(
             found.judged(),
-            Severity::Critical,
+            Rating::Critical,
             "malicious, whatever NVD says"
         );
         found.debian = Some(Debian {
@@ -632,24 +770,33 @@ mod tests {
         });
         assert_eq!(
             found.judged(),
-            Severity::Negligible,
+            Rating::Negligible,
             "Debian's word on its build"
         );
         // Two records of one vulnerability: the more severe rating, and
         // what either says.
-        let together = advised(Some(Severity::Medium), false, true).with(&advised(
-            Some(Severity::High),
+        let together = advised(Some(Rating::Medium), false, true).with(&advised(
+            Some(Rating::High),
             true,
             false,
         ));
-        assert_eq!(together, advised(Some(Severity::High), true, true));
+        assert_eq!(together, advised(Some(Rating::High), true, true));
         assert_eq!(
-            advised(None, false, false).with(&advised(Some(Severity::Low), false, false)),
-            advised(Some(Severity::Low), false, false)
+            advised(Some(Rating::High), false, false).with(&advised(
+                Some(Rating::Medium),
+                false,
+                false
+            )),
+            advised(Some(Rating::High), false, false),
+            "the graver kept where it is the first"
         );
         assert_eq!(
-            advised(Some(Severity::Low), false, false).with(&advised(None, false, false)),
-            advised(Some(Severity::Low), false, false)
+            advised(None, false, false).with(&advised(Some(Rating::Low), false, false)),
+            advised(Some(Rating::Low), false, false)
+        );
+        assert_eq!(
+            advised(Some(Rating::Low), false, false).with(&advised(None, false, false)),
+            advised(Some(Rating::Low), false, false)
         );
     }
 
@@ -735,54 +882,50 @@ mod tests {
     }
 
     #[test]
-    fn a_critical_crate_blocks_by_its_cvss_or_as_malicious_and_by_github_s_word_alone_never() {
+    fn a_crate_is_urgent_by_its_cvss_or_as_malicious_and_by_github_s_word_alone_never() {
         // Requirement: GitHub's rating alone ranks a finding and never
-        // holds an image back; GitHub's vector scored, NVD's CVSS and
-        // malicious code do (decision 0287, the coordinator's rule of
-        // 2026-12-22). Technique: each source of a critical severity alone.
-        // Oracle: the rule.
+        // makes it urgent; GitHub's vector scored, NVD's CVSS and
+        // malicious code do (decision 0287, the owner's words of
+        // 2026-12-23 04:01). Technique: each source of a critical rating
+        // alone. Oracle: the rule.
         let critical = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H";
         let mut found = vulnerability();
         found.advisory = Some(Advisory {
-            rating: Some(Severity::Critical),
+            rating: Some(Rating::Critical),
             ..Advisory::default()
         });
-        found.severity = found.judged();
-        assert_eq!(found.severity, Severity::Critical, "ranked critical");
-        assert!(!found.blocking(), "GitHub's word alone holds nothing back");
+        found.rating = found.judged();
+        assert_eq!(found.rating, Rating::Critical, "ranked critical");
+        assert!(!found.urgent(), "GitHub's word alone holds nothing back");
         found.exploited = Some(Exploited {
             added: "2024-07-01".to_owned(),
             due: None,
             ransomware: false,
         });
-        assert!(found.blocking(), "exploited in the wild, whoever rates it");
+        assert!(found.urgent(), "exploited in the wild, whoever rates it");
         found.exploited = None;
         found.advisory = Some(Advisory {
             cvss: Cvss::of_github(&github("GHSA-1", &[critical])),
-            rating: Some(Severity::Low),
+            rating: Some(Rating::Low),
             ..Advisory::default()
         });
-        found.severity = found.judged();
-        assert_eq!(
-            found.severity,
-            Severity::Critical,
-            "the vector before the word"
-        );
-        assert!(found.blocking(), "a CVSS score of 9.8");
+        found.rating = found.judged();
+        assert_eq!(found.rating, Rating::Critical, "the vector before the word");
+        assert!(found.urgent(), "a CVSS score of 9.8");
         found.advisory = Some(Advisory {
-            rating: Some(Severity::Critical),
+            rating: Some(Rating::Critical),
             malicious: true,
             ..Advisory::default()
         });
-        found.severity = found.judged();
-        assert!(found.blocking(), "malicious code");
+        found.rating = found.judged();
+        assert!(found.urgent(), "malicious code");
         found.advisory = Some(Advisory {
-            rating: Some(Severity::Critical),
+            rating: Some(Rating::Critical),
             ..Advisory::default()
         });
         found.cvss = Cvss::of(&[assessment("3.1", 98, true)]);
-        found.severity = found.judged();
-        assert!(found.blocking(), "NVD's CVSS");
+        found.rating = found.judged();
+        assert!(found.urgent(), "NVD's CVSS");
     }
 
     #[test]
@@ -803,17 +946,17 @@ mod tests {
             Some("GHSA-1"),
             "GitHub's 3.1 before NVD's 2.0"
         );
-        found.severity = found.judged();
-        assert!(found.blocking(), "a 9.8 of 3.1, NVD's 2.0 high");
+        found.rating = found.judged();
+        assert!(found.urgent(), "a 9.8 of 3.1, NVD's 2.0 high");
         found.cvss = Cvss::of(&[assessment("3.1", 75, true)]);
         assert_eq!(
             found.assessed().map(|cvss| cvss.source.as_str()),
             Some("nvd.nist.gov"),
             "of one version, NVD's"
         );
-        assert_eq!(found.judged(), Severity::High);
+        assert_eq!(found.judged(), Rating::High);
         found.cvss = Cvss::of(&[assessment("4.0", 75, true)]);
-        assert_eq!(found.judged(), Severity::High, "NVD's newer");
+        assert_eq!(found.judged(), Rating::High, "NVD's newer");
         found.advisory = None;
         assert_eq!(found.assessed().map(|cvss| cvss.score), Some(75));
     }
@@ -831,7 +974,7 @@ mod tests {
                 "GHSA-hc92-9h3m-c39j",
                 &["CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"],
             )),
-            rating: Some(Severity::Critical),
+            rating: Some(Rating::Critical),
             ..Advisory::default()
         });
         let said = Maintenance::of(found.clone(), "unmaintained".to_owned());
@@ -857,33 +1000,346 @@ mod tests {
         assert!(written.get("rating").is_none() && written.get("fixed").is_none());
     }
 
+    /// Every rating, in the order of the severity it maps to, the least
+    /// first; `Unknown` beside them, on no scale.
+    const KNOWN: [Rating; 5] = [
+        Rating::Negligible,
+        Rating::Low,
+        Rating::Medium,
+        Rating::High,
+        Rating::Critical,
+    ];
+
+    /// CISA's entry of a vulnerability it lists as exploited.
+    fn listed() -> Exploited {
+        Exploited {
+            added: "2024-07-01".to_owned(),
+            due: None,
+            ransomware: false,
+        }
+    }
+
     #[test]
-    fn a_critical_finding_blocks_and_so_does_one_exploited_in_the_wild_unless_negligible() {
+    fn each_rating_maps_to_one_severity_and_one_word_of_every_format() {
+        // Requirement: one table maps a source's rating onto atomos's one
+        // severity, SARIF 2.1.0's level, OCSF 1.x's severity_id, CycloneDX
+        // 1.6's severity and the journal's priority; an unknown rating is a
+        // warning when in doubt (Q-479). Technique: every rating, a row
+        // each. Oracle: the formats' specifications (SARIF 3.27.10, OCSF's
+        // severity_id enumeration, CycloneDX's severity enumeration, RFC
+        // 5424 6.2.1).
+        use atomos_catalogue::Severity;
+        let rows = [
+            (
+                Rating::Critical,
+                Severity::Critical,
+                "error",
+                5,
+                "critical",
+                2,
+            ),
+            (Rating::High, Severity::High, "error", 4, "high", 3),
+            (Rating::Medium, Severity::Medium, "warning", 3, "medium", 4),
+            (Rating::Low, Severity::Low, "note", 2, "low", 5),
+            (Rating::Negligible, Severity::Low, "none", 1, "none", 6),
+            (
+                Rating::Unknown,
+                Severity::Medium,
+                "warning",
+                0,
+                "unknown",
+                4,
+            ),
+        ];
+        for (rating, severity, sarif, ocsf, cyclonedx, priority) in rows {
+            let mapped = rating.mapped();
+            assert_eq!(
+                (
+                    mapped.severity,
+                    mapped.sarif_level,
+                    mapped.ocsf_severity_id,
+                    mapped.cyclonedx_severity,
+                    mapped.journal_priority
+                ),
+                (severity, sarif, ocsf, cyclonedx, priority),
+                "{rating:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_worse_rating_never_maps_to_a_lesser_severity_or_a_less_urgent_word() {
+        // Requirement: the mapping is monotone -- a worse rating never maps
+        // to a lesser severity, SARIF level, OCSF id or CycloneDX word, nor
+        // to a higher (less urgent) journal priority. Technique: property,
+        // checked exhaustively over every ordered pair of the known
+        // ratings. Oracle: each format's own order.
+        let sarif = |level: &str| {
+            ["none", "note", "warning", "error"]
+                .iter()
+                .position(|word| *word == level)
+        };
+        let cyclonedx = |word: &str| {
+            ["none", "info", "low", "medium", "high", "critical"]
+                .iter()
+                .position(|step| *step == word)
+        };
+        for (less, lesser) in KNOWN.iter().enumerate() {
+            for worse in &KNOWN[less..] {
+                let (one, other) = (lesser.mapped(), worse.mapped());
+                assert!(other.severity >= one.severity, "{lesser:?} {worse:?}");
+                assert!(
+                    sarif(other.sarif_level) >= sarif(one.sarif_level),
+                    "{lesser:?} {worse:?}"
+                );
+                assert!(other.ocsf_severity_id >= one.ocsf_severity_id);
+                assert!(
+                    cyclonedx(other.cyclonedx_severity) >= cyclonedx(one.cyclonedx_severity),
+                    "{lesser:?} {worse:?}"
+                );
+                assert!(other.journal_priority <= one.journal_priority);
+            }
+        }
+        assert!(
+            KNOWN
+                .iter()
+                .all(|rating| sarif(rating.mapped().sarif_level).is_some()
+                    && cyclonedx(rating.mapped().cyclonedx_severity).is_some())
+        );
+    }
+
+    #[test]
+    fn a_rating_alone_makes_nothing_urgent_and_cisa_s_catalogue_makes_any_rating_urgent() {
+        // Requirement: urgent is KEV, a CVSS score of 9.0 or more,
+        // otherwise known exploited, an embargo lifted -- the owner's words
+        // of 2026-12-23 04:01; a rating said by no score (GitHub's word,
+        // Debian's urgency) is none of them. Technique: partition by
+        // rating, listed in KEV or not, of no word of Debian's. Oracle: the
+        // owner's words.
         let mut found = vulnerability();
-        for (severity, blocking, exploited) in [
-            (Severity::Critical, true, true),
-            (Severity::High, false, true),
-            (Severity::Medium, false, true),
-            (Severity::Low, false, true),
-            (Severity::Negligible, false, false),
-            (Severity::Unknown, false, true),
-        ] {
-            found.severity = severity;
+        for rating in KNOWN.into_iter().chain([Rating::Unknown]) {
+            found.rating = rating;
             found.exploited = None;
-            assert_eq!(found.blocking(), blocking, "{severity:?}");
-            found.exploited = Some(Exploited {
-                added: "2024-07-01".to_owned(),
-                due: None,
-                ransomware: false,
+            assert!(!found.urgent(), "{rating:?}, of no score and not listed");
+            found.exploited = Some(listed());
+            assert!(found.urgent(), "{rating:?}, listed in KEV");
+            assert_eq!(found.exception(), None, "{rating:?}: nothing outweighs it");
+        }
+    }
+
+    /// `urgency`, as Debian's security team says it of a finding.
+    fn debian(urgency: Urgency) -> Debian {
+        Debian {
+            urgency,
+            scope: None,
+            no_advisory: None,
+        }
+    }
+
+    #[test]
+    fn a_kev_entry_debian_holds_unimportant_is_not_urgent_and_is_shown_with_why() {
+        // Requirement: a known exploited vulnerability is urgent unless
+        // the distribution's record holds it `unimportant` for its build;
+        // the finding is still shown, with that reason, and does not fail
+        // the scan (the coordinator's ruling of 2026-12-23 on review
+        // finding 2). Technique: the boundary the ruling moves -- a KEV
+        // entry of Debian's `unimportant`, of no score and of a score of
+        // 9.3 -- and the report it is written in. Oracle: the ruling's
+        // words, and the reason written by hand.
+        let mut found = vulnerability();
+        found.exploited = Some(listed());
+        found.debian = Some(debian(Urgency::Unimportant));
+        found.rating = found.judged();
+        assert_eq!(found.rating, Rating::Negligible);
+        assert!(!found.urgent(), "Debian's word on its build outweighs KEV");
+        assert_eq!(
+            found.exception().as_deref(),
+            Some(
+                "listed in CISA's catalogue since 2024-07-01, and not urgent: Debian holds it \
+                 unimportant for its build"
+            )
+        );
+        found.cvss = Cvss::of(&[assessment("2.0", 93, true)]);
+        found.rating = found.judged();
+        assert!(
+            !found.urgent(),
+            "listed and scored 9.3: one exception for both"
+        );
+        assert_eq!(
+            found.exception().as_deref(),
+            Some(
+                "listed in CISA's catalogue since 2024-07-01, a CVSS score of 9.3, and not \
+                 urgent: Debian holds it unimportant for its build"
+            )
+        );
+        // Shown: written with the listing and Debian's word beside it, and
+        // counted, but not as blocking.
+        let written = serde_json::to_value(&found).expect("JSON");
+        assert_eq!(written["exploited"]["added"], "2024-07-01");
+        assert_eq!(written["debian"]["urgency"], "unimportant");
+        let counts = crate::report::Counts::of(std::slice::from_ref(&found));
+        assert_eq!((counts.negligible, counts.blocking), (1, 0));
+    }
+
+    #[test]
+    fn a_kev_entry_debian_rates_otherwise_stays_urgent_whatever_it_is_rated() {
+        // Requirement: the exception is Debian's `unimportant` alone; a
+        // KEV entry of any other word of Debian's, or none, stays urgent
+        // (the coordinator's ruling of 2026-12-23 on review finding 2).
+        // Technique: every other urgency of the tracker's, and the boundary
+        // a rating would wrongly draw -- negligible by a CVSS score of 0.0,
+        // which is no word of Debian's. Oracle: the ruling's words.
+        let mut found = vulnerability();
+        found.exploited = Some(listed());
+        for urgency in [
+            Urgency::Low,
+            Urgency::Medium,
+            Urgency::High,
+            Urgency::EndOfLife,
+            Urgency::Unassigned,
+        ] {
+            found.debian = Some(debian(urgency));
+            found.rating = found.judged();
+            assert!(found.urgent(), "{urgency:?}");
+            assert_eq!(found.exception(), None, "{urgency:?}");
+        }
+        found.debian = Some(debian(Urgency::Low));
+        found.cvss = Cvss::of(&[assessment("3.1", 0, true)]);
+        found.rating = found.judged();
+        assert_eq!(found.rating, Rating::Negligible, "a score of 0.0");
+        assert!(
+            found.urgent(),
+            "negligible by its score, not by Debian's word"
+        );
+        let counts = crate::report::Counts::of(std::slice::from_ref(&found));
+        assert_eq!((counts.negligible, counts.blocking), (1, 1));
+    }
+
+    #[test]
+    fn malicious_code_stays_urgent_whatever_debian_holds_and_says_no_exception() {
+        // Requirement: malicious code is urgent -- no distribution's word
+        // on its build excepts it, the package itself being the attack
+        // (the owner's words of 2026-12-23 04:01, the coordinator's ruling
+        // of the same day on review finding 2). Technique: malicious code
+        // with every signal the exception outweighs, and Debian's
+        // `unimportant`. Oracle: the rule.
+        let mut found = vulnerability();
+        found.advisory = Some(Advisory {
+            malicious: true,
+            ..Advisory::default()
+        });
+        found.debian = Some(debian(Urgency::Unimportant));
+        found.rating = found.judged();
+        assert!(found.urgent(), "malicious, Debian's unimportant beside it");
+        found.exploited = Some(listed());
+        found.cvss = Cvss::of(&[assessment("3.1", 98, true)]);
+        found.rating = found.judged();
+        assert!(found.urgent(), "malicious, listed and scored");
+        assert_eq!(found.exception(), None, "no exception is said of it");
+    }
+
+    #[test]
+    fn a_cvss_score_of_nine_is_urgent_and_eight_point_nine_is_not_of_every_version() {
+        // Requirement: a CVSS score of 9.0 or more is urgent (the owner's
+        // words of 2026-12-23 04:01), but not where Debian holds it
+        // unimportant for its build: the advisory step has no false
+        // positives (Q-567, decision 0162) -- the one exception of KEV's
+        // too (the coordinator's ruling of 2026-12-23 on review finding 2).
+        // Technique: boundary values 8.9 and 9.0 of every version of CVSS
+        // -- version 2, which rates nothing critical, too: the score, not
+        // its rating -- and the partition unimportant or not. Oracle: the
+        // owner's words and the rulings.
+        let mut found = vulnerability();
+        for version in ["2.0", "3.1", "4.0"] {
+            found.cvss = Cvss::of(&[assessment(version, URGENT_SCORE - 1, true)]);
+            found.rating = found.judged();
+            assert!(!found.urgent(), "{version}: 8.9");
+            found.cvss = Cvss::of(&[assessment(version, URGENT_SCORE, true)]);
+            found.rating = found.judged();
+            assert!(found.urgent(), "{version}: 9.0");
+        }
+        found.cvss = Cvss::of(&[assessment("2.0", 100, true)]);
+        found.rating = found.judged();
+        assert_eq!(found.rating, Rating::High, "version 2 rates it high");
+        assert!(found.urgent(), "and its 10.0 is urgent");
+        found.debian = Some(Debian {
+            urgency: Urgency::Unimportant,
+            scope: None,
+            no_advisory: None,
+        });
+        found.rating = found.judged();
+        assert_eq!(found.rating, Rating::Negligible);
+        assert!(
+            !found.urgent(),
+            "a 10.0 Debian holds unimportant: no false positive"
+        );
+        assert_eq!(
+            found.exception().as_deref(),
+            Some("a CVSS score of 10.0, and not urgent: Debian holds it unimportant for its build")
+        );
+        found.exploited = Some(listed());
+        assert!(!found.urgent(), "listed in KEV too: the same exception");
+        found.exploited = None;
+        found.advisory = Some(Advisory {
+            malicious: true,
+            ..Advisory::default()
+        });
+        assert!(found.urgent(), "malicious code, whatever Debian holds");
+        found.cvss = None;
+        found.debian = None;
+        found.rating = found.judged();
+        assert!(found.urgent(), "malicious code, of no score");
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn urgent_is_monotone_in_the_cvss_score(
+            lower in 0u8..=100,
+            raise in 0u8..=100,
+            version in proptest::sample::select(vec!["2.0", "3.1", "4.0"]),
+            kev in proptest::prelude::any::<bool>(),
+            malicious in proptest::prelude::any::<bool>(),
+            unimportant in proptest::prelude::any::<bool>(),
+        ) {
+            // Requirement: urgent is monotone in CVSS -- a higher score of
+            // the same finding is never less urgent. Technique: property,
+            // two scores of one finding over every other input. Oracle:
+            // the order of scores.
+            let higher = lower.saturating_add(raise).min(100);
+            let mut found = vulnerability();
+            found.exploited = kev.then(listed);
+            found.advisory = Some(Advisory {
+                malicious,
+                ..Advisory::default()
             });
-            assert_eq!(found.blocking(), exploited, "{severity:?}, exploited");
+            found.debian = unimportant.then_some(Debian {
+                urgency: Urgency::Unimportant,
+                scope: None,
+                no_advisory: None,
+            });
+            found.cvss = Cvss::of(&[assessment(version, lower, true)]);
+            found.rating = found.judged();
+            let at_lower = found.urgent();
+            found.cvss = Cvss::of(&[assessment(version, higher, true)]);
+            found.rating = found.judged();
+            proptest::prop_assert!(!at_lower || found.urgent());
+            proptest::prop_assert_eq!(
+                found.urgent(),
+                malicious || (!unimportant && (kev || higher >= URGENT_SCORE))
+            );
+            // A finding a listing or a score stands for and Debian's word
+            // outweighs says why, and no other does.
+            proptest::prop_assert_eq!(
+                found.exception().is_some(),
+                !malicious && unimportant && (kev || higher >= URGENT_SCORE)
+            );
         }
     }
 
     #[test]
     fn a_finding_is_written_in_the_api_standards_names_and_values() {
         let mut found = vulnerability();
-        found.severity = Severity::Critical;
+        found.rating = Rating::Critical;
         found.cvss = Cvss::of(&[assessment("3.1", 81, true)]);
         found.exploited = Some(Exploited {
             added: "2024-07-01".to_owned(),
@@ -909,7 +1365,7 @@ mod tests {
                             "binaries": ["openssh-server"], "carried_by": []},
                 "status": "fixable",
                 "fixed": "1:9.7p1-7",
-                "severity": "critical",
+                "rating": "critical",
                 "cvss": {"version": "3.1", "vector": "CVSS:3.1/x", "score": 8.1,
                          "source": "nvd.nist.gov"},
                 "exploited": {"added": "2024-07-01", "due": "2024-07-22", "ransomware": true},
@@ -933,16 +1389,16 @@ mod tests {
             serde_json::json!({"urgency": "end_of_life"})
         );
         assert!(written.get("exploited").is_none() && written.get("epss").is_none());
-        for (severity, word) in [
-            (Severity::Critical, "critical"),
-            (Severity::High, "high"),
-            (Severity::Medium, "medium"),
-            (Severity::Low, "low"),
-            (Severity::Negligible, "negligible"),
-            (Severity::Unknown, "unknown"),
+        for (rating, word) in [
+            (Rating::Critical, "critical"),
+            (Rating::High, "high"),
+            (Rating::Medium, "medium"),
+            (Rating::Low, "low"),
+            (Rating::Negligible, "negligible"),
+            (Rating::Unknown, "unknown"),
         ] {
-            assert_eq!(severity.word(), word);
-            assert_eq!(serde_json::to_value(severity).expect("JSON"), word);
+            assert_eq!(rating.word(), word);
+            assert_eq!(serde_json::to_value(rating).expect("JSON"), word);
         }
         for (status, word) in [
             (Status::Fixable, "fixable"),

@@ -357,8 +357,9 @@ pub fn raised(brake: &Brake) -> Vec<Warning> {
             Window::Day => ("a day", "day"),
         };
         said.push(
-            Warning::new(
+            Warning::held(
                 &warnings::BRAKE_RAISED,
+                format!("{field} per {per}: {count}; default: {default}"),
                 format!(
                     "the velocity brake lets {whose} make {count} {class} {during} ({field}, line \
                      {}), above atomos's {default}: a stolen key does that much before any \

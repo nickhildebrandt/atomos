@@ -549,12 +549,22 @@ acknowledge:
     # raises one for each of -- required where it has one, refused where it
     # has none.
     subject: archive
+    # The digest of the facts it is given for, as the refusal of the finding
+    # says it to copy: it answers those facts alone, and lapses the day they
+    # change. Required of every finding of the configuration: one without
+    # answers nothing, and the refusal names the digest to write.
+    digest: 5939b44bc9565b3a8ba0a33824b21049629fdde56f66d11bb2a1e9ca2667c19b
     # Why, a sentence of three words at least. Required.
     because: the archive keeps copies of what the backup holds, and loses nothing alone
+    # The last day it answers, YYYY-MM-DD; from the day after, the finding
+    # holds again. Default: none, it answers until taken out.
+    expires: 2030-12-31
   - warning: pool-on-external-disks
     subject: archive
+    digest: 4ac75a9ae2660dab64d48ecbe880257a741526c3a3457cfa7f28024429d255aa
     because: the archive is a disk that leaves the building for the night, and is encrypted
   - warning: backups-held-once
+    digest: 72e2bccd49b7cc40990732ba229f4dda80af5dbabd4618ead5654147d4706fc0
     because: the archive pool keeps a second copy, and leaves the building for the night
 
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone

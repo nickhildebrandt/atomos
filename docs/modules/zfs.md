@@ -185,6 +185,7 @@ pools:
 
 acknowledge:
   - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the page shows the machine alone, without the hub its site would have
 ```
 

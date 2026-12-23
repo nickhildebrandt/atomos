@@ -19,6 +19,7 @@ pools:
         path: /srv
 acknowledge:
   - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the office example has no hub; the studio's shows a site whose hub pulls its machines
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine

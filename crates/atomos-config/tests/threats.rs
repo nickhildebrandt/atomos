@@ -8,6 +8,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use atomos_config::error::Error;
 use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::schema::location::Lookup;
@@ -667,9 +669,11 @@ fn abuse_ch_s_feeds_are_claimed_where_the_project_names_them() {
 fn club_with(dns: &str, threats: &str, acknowledged: bool) -> String {
     let mut project = format!("{}dns:\n{dns}", club_project(threats));
     if acknowledged {
-        project.push_str(
-            "acknowledge:\n  - warning: threat-feed-left-out\n    because: the plant filters \
-             names upstream\n",
+        let _ = write!(
+            project,
+            "acknowledge:\n  - warning: threat-feed-left-out\n    digest: {}\n    because: the \
+             plant filters names upstream\n",
+            common::threats_left_out(threats)
         );
     }
     project
@@ -793,7 +797,7 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     let said = atomos_config::warnings::said(
         &config,
         atomos_config::caveats::derive(&config),
-        Some(atomos_config::warnings::Known::Configuration),
+        Some(atomos_catalogue::Known::Configuration),
     );
     let off = said
         .iter()

@@ -30,6 +30,7 @@ use atomos_hardware::inventory::Inventory;
 use atomos_hardware::judged::{self, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Requirements};
 use atomos_hardware::sysfs::SecureBoot;
+use atomos_output::envelope::{self, Finding};
 use atomos_output::{Output, Summary};
 
 use crate::command_line::arguments::DoctorArguments;
@@ -39,9 +40,6 @@ use crate::command_line::arguments::DoctorArguments;
 /// wrong with the subject, as roadmap M3.42 gives every command, distinct
 /// from hardware that could not be read (1).
 pub(crate) const SHORT: u8 = 4;
-
-/// The version of the answer `--json` writes.
-const VERSION: u32 = 1;
 
 /// `atomos doctor`, with what it is told: what it exits with.
 ///
@@ -111,7 +109,7 @@ fn examined(
     let found = found(arguments, machine)?;
     let requirements = found.image.as_ref().map(|(requirements, _)| requirements);
     if arguments.json {
-        atomos_output::answer(&answered(&found));
+        atomos_output::answer(&answered(&found)?);
     } else {
         output.summary(&table("This machine", &found.inventory.rows()));
         match requirements {
@@ -127,12 +125,15 @@ fn examined(
     crate::reading::warned(output, &found.said);
     let unenforced = unenforced(found.inventory.secure_boot);
     if let Some(why) = unenforced {
-        output.error(why);
+        output.finding(&atomos_config::warnings::SECURE_BOOT_NOT_ENFORCED, why);
     }
     let refuses = found.judgement.refuses();
     if refuses {
         for shortfall in found.judgement.below(Bound::Minimum) {
-            output.error(&shortfall.to_string());
+            output.finding(
+                &atomos_config::warnings::BELOW_IMAGE_MINIMUM,
+                &shortfall.to_string(),
+            );
         }
         output.note(&format!(
             "the machine falls short of the image's minimum, which the installer and every \
@@ -218,15 +219,6 @@ fn table(title: &str, rows: &[[String; 2]]) -> Summary {
     summary
 }
 
-/// The answer `--json` writes: its version, what the doctor found, and what
-/// it said beside it.
-#[derive(serde::Serialize)]
-struct Answer<'a> {
-    version: u32,
-    result: Examined<'a>,
-    warnings: Vec<Told<'a>>,
-}
-
 /// What the doctor found: what the machine has, what the image needs where
 /// one is named (`null` where none is), and every shortfall.
 #[derive(serde::Serialize)]
@@ -236,40 +228,32 @@ struct Examined<'a> {
     shortfalls: &'a [Shortfall],
 }
 
-/// A warning said, by its identifier, with the configuration's reason
-/// where it acknowledged it.
-#[derive(serde::Serialize)]
-struct Told<'a> {
-    id: &'a str,
-    text: &'a str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    acknowledged: Option<&'a str>,
-}
-
-/// The answer `--json` writes of what the doctor `found`, with its line's
-/// end.
-fn answered(found: &Found) -> String {
-    // Numbers, strings, booleans and lists of them: it serialises.
-    let mut text = serde_json::to_string_pretty(&Answer {
-        version: VERSION,
-        result: Examined {
-            machine: &found.inventory,
-            requirements: found.image.as_ref().map(|(requirements, _)| requirements),
-            shortfalls: &found.judgement.shortfalls,
-        },
-        warnings: found
-            .said
-            .iter()
-            .map(|said| Told {
-                id: said.warning.id(),
-                text: &said.warning.text,
-                acknowledged: said.because.as_deref(),
-            })
-            .collect(),
-    })
-    .unwrap_or_default();
-    text.push('\n');
-    text
+/// The answer `--json` writes of what the doctor `found`, in the one
+/// envelope of every answer (roadmap M3.19): what it found as its result,
+/// and what it said beside it as its findings, each with the
+/// configuration's reason where it acknowledged it.
+///
+/// # Errors
+///
+/// Where the answer does not serialise: said, never an empty answer.
+fn answered(found: &Found) -> Result<String, Error> {
+    let findings: Vec<Finding<'_>> = found
+        .said
+        .iter()
+        .map(|said| Finding {
+            entry: said.warning.entry,
+            subject: said.warning.subject.as_deref(),
+            severity: said.warning.severity,
+            text: &said.warning.text,
+            because: said.because.as_deref(),
+        })
+        .collect();
+    let result = Examined {
+        machine: &found.inventory,
+        requirements: found.image.as_ref().map(|(requirements, _)| requirements),
+        shortfalls: &found.judgement.shortfalls,
+    };
+    envelope::written(&result, &findings).context("writing the answer as JSON")
 }
 
 #[cfg(test)]
@@ -498,6 +482,10 @@ pub(crate) mod tests {
 
     #[test]
     fn the_answer_carries_the_machine_the_requirements_every_shortfall_and_each_reason() {
+        // Requirement: doctor's `--json` answer is the one envelope, its
+        // warnings findings in the catalogue's one shape (roadmap M3.19,
+        // decision 0154). Technique: partition -- acknowledged, not, and
+        // no image named. Oracle: the envelope's specification.
         let directory = tempfile::tempdir().expect("directory");
         let root = directory.path().join("root");
         a_machine(&root, 8);
@@ -513,11 +501,11 @@ pub(crate) mod tests {
         );
         assert_eq!(
             examined.said[0].warning.entry.kind,
-            atomos_config::warnings::Kind::Held
+            atomos_catalogue::Kind::Held
         );
-        let text = answered(&examined);
+        let text = answered(&examined).expect("written");
         let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
-        assert_eq!(answer["version"], 1);
+        assert!(answer.get("version").is_none(), "no version before 1.0");
         assert_eq!(answer["result"]["machine"]["cores"], 1);
         assert_eq!(answer["result"]["machine"]["secure_boot"], "on");
         assert_eq!(
@@ -530,10 +518,19 @@ pub(crate) mod tests {
         assert_eq!(shortfalls.len(), 2, "{text}");
         assert_eq!(shortfalls[0]["dimension"], "memory");
         assert_eq!(shortfalls[0]["bound"], "minimum");
-        assert_eq!(answer["warnings"][0]["id"], "below-recommended-processors");
+        let finding = &answer["findings"][0];
+        assert_eq!(finding["id"], "below-recommended-processors");
+        assert_eq!(finding["kind"], "held until acknowledged");
+        assert_eq!(finding["text"], examined.said[0].warning.text);
+        assert_eq!(finding["because"], "a gateway of a household");
+        // Its severity as the risk analysis weighed it, absent where it did
+        // not: a missing member reads as null.
         assert_eq!(
-            answer["warnings"][0]["acknowledged"],
-            "a gateway of a household"
+            finding["severity"],
+            examined.said[0]
+                .warning
+                .severity
+                .map_or(serde_json::Value::Null, |severity| severity.word().into())
         );
         assert!(text.ends_with("}\n"));
         // Unacknowledged: no reason carried.
@@ -543,10 +540,16 @@ pub(crate) mod tests {
             Some(&acknowledging(false)),
         );
         let examined = found(&told(Some(uki), true), (&root, processor())).expect("found");
-        let text = answered(&examined);
-        assert!(!text.contains("acknowledged"), "{text}");
+        let text = answered(&examined).expect("written");
+        let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
+        assert_eq!(
+            answer["findings"][0]["id"], "below-recommended-processors",
+            "{text}"
+        );
+        assert!(answer["findings"][0].get("because").is_none(), "{text}");
         // No image: nothing needed, nothing short.
-        let none = answered(&found(&told(None, true), (&root, processor())).expect("found"));
+        let none = answered(&found(&told(None, true), (&root, processor())).expect("found"))
+            .expect("written");
         assert!(none.contains("\"requirements\": null"), "{none}");
         assert!(none.contains("\"shortfalls\": []"), "{none}");
     }

@@ -124,7 +124,7 @@ fn choices_written(variant: &Variant, configuration: &Path) -> Result<(), String
             } else {
                 configuration
             },
-            (held.warning.id(), held.warning.subject.as_deref()),
+            &held.warning,
             "a test's bench, which boots a variant of the modules and keeps nothing",
         );
     }

@@ -123,7 +123,7 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
     let warned = atomos_config::warnings::said(
         &config,
         raised,
-        Some(atomos_config::warnings::Known::Configuration),
+        Some(atomos_catalogue::Known::Configuration),
     )
     .iter()
     .map(|said| match said.because {

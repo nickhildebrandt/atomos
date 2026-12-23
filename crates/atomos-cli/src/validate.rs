@@ -50,25 +50,36 @@ pub(crate) fn every(
     let mut public = Vec::new();
     let mut answered = std::collections::BTreeSet::new();
     let mut held = Vec::new();
+    let mut once = Once::new();
     for place in &places {
-        match validate(place, show_expectations, show_plan, output) {
+        match validate(place, (show_expectations, show_plan), output, &mut once) {
             Ok(validated) => {
                 public.extend(validated.exposure);
                 answered.extend(validated.answered);
             }
-            Err(error)
-                if matches!(
-                    error.downcast_ref::<atomos_config::error::Error>(),
-                    Some(atomos_config::error::Error::Unacknowledged(_))
-                ) =>
-            {
-                held.push(error);
-            }
-            Err(error) => {
-                // What the machines before it were held by is said all the
-                // same: the error ends the run, and nothing else would.
-                said(&held, output);
-                return Err(error);
+            Err(mut error) => {
+                // What another machine's stop said already of the project's
+                // lines is not said again: the machine is held all the same.
+                let left = match error.downcast_mut::<atomos_config::error::Error>() {
+                    Some(atomos_config::error::Error::Unacknowledged(stopped)) => {
+                        stopped.findings.retain(|stop| {
+                            !stop.in_the_project || first_time(&mut once, &stop.warning)
+                        });
+                        Some(!stopped.findings.is_empty())
+                    }
+                    _ => None,
+                };
+                match left {
+                    Some(true) => held.push(error),
+                    Some(false) => {}
+                    None => {
+                        // What the machines before it were held by is said
+                        // all the same: the error ends the run, and nothing
+                        // else would.
+                        said(&held, output);
+                        return Err(error);
+                    }
+                }
             }
         }
     }
@@ -95,6 +106,7 @@ pub(crate) fn every(
             path: acknowledged.file.clone(),
             warning,
             in_the_project: false,
+            lapsed: None,
         })
         .collect();
     if findings.is_empty() {
@@ -106,10 +118,23 @@ pub(crate) fn every(
     }
 }
 
+/// The findings raised at a line of the project's file that one run said
+/// already, each by its identifier, its subject and its facts' digest: every
+/// machine of the project raises it alike, and it is said once (Q-617, the
+/// review's finding 1) -- sixty machines of a large project say its one
+/// owner once, not sixty times.
+type Once = std::collections::BTreeSet<(&'static str, Option<String>, Option<String>)>;
+
+/// Whether `warning`, raised at a line of the project's file, is said the
+/// first time in this run -- and from now on said.
+fn first_time(once: &mut Once, warning: &atomos_config::warnings::Warning) -> bool {
+    once.insert((warning.id(), warning.subject.clone(), warning.digest()))
+}
+
 /// Each of `held`, the errors machines were held by, said as an error.
 fn said(held: &[anyhow::Error], output: &Output) {
     for error in held {
-        output.error(&atomos_error::said(error.as_ref()));
+        crate::reading::failed(output, error);
     }
 }
 
@@ -127,9 +152,9 @@ pub(crate) struct Validated {
 /// Answers what of it is said of the project ([`Validated`]).
 pub(crate) fn validate(
     place: &Place,
-    show_expectations: bool,
-    show_plan: bool,
+    (show_expectations, show_plan): (bool, bool),
     output: &Output,
+    once: &mut Once,
 ) -> Result<Validated, Error> {
     let route = output.route(format!("Validate {}", place.file().display()));
     let reading = Reading::on(&route);
@@ -231,25 +256,11 @@ pub(crate) fn validate(
 
     read.noted(place.home(), output);
     let warnings = read.warnings();
-    crate::reading::warned(output, &warnings);
     let answered = atomos_config::warnings::answered_by_the_project(
         config,
         warnings.iter().map(|said| &said.warning),
     );
-    // Never an error, and never silent: whether a resolver answers depends on
-    // the network the target will be on, and the build machine is somewhere
-    // else. The same question is asked again on the machine itself, where the
-    // answer means something.
-    for advisory in advisories::gather(config) {
-        let where_it_is = advisory.line.map_or_else(
-            || advisory.field.clone(),
-            |line| format!("{}:{line}", advisory.field),
-        );
-        output.note(&format!(
-            "{}\nfrom {where_it_is}; {}",
-            advisory.noticed, advisory.because
-        ));
-    }
+    told(config, &warnings, output, once);
     Ok(Validated {
         exposure: atomos_config::decisions::derive(config)
             .into_iter()
@@ -257,6 +268,39 @@ pub(crate) fn validate(
             .map(|decision| (config.name.value.clone(), decision.decided)),
         answered,
     })
+}
+
+/// What `config` raised, `warnings`, each finding of the project's lines
+/// once in a run ([`Once`]); and its advisories.
+fn told(
+    config: &atomos_config::schema::Config,
+    warnings: &[atomos_config::warnings::Said],
+    output: &Output,
+    once: &mut Once,
+) {
+    let unsaid: Vec<atomos_config::warnings::Said> = warnings
+        .iter()
+        .filter(|said| {
+            !atomos_config::warnings::of_the_project(config, &said.warning)
+                || first_time(once, &said.warning)
+        })
+        .cloned()
+        .collect();
+    crate::reading::warned(output, &unsaid);
+    // Never an error, and never silent: whether a resolver answers depends on
+    // the network the target will be on, and the build machine is somewhere
+    // else. The same question is asked again on the machine itself, where the
+    // answer means something. Information of the catalogue, by its
+    // identifier (decision 0154).
+    for advisory in advisories::gather(config) {
+        let where_it_is = advisory
+            .at
+            .as_ref()
+            .map_or_else(String::new, |(field, location)| {
+                format!("\nfrom {field}:{}", location.line)
+            });
+        output.finding(advisory.entry, &format!("{}{where_it_is}", advisory.text));
+    }
 }
 
 /// Each claim the image carries, with its level and the line it is derived

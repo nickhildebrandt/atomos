@@ -468,11 +468,12 @@ fn a_transcript_that_says_another_status_or_another_output_is_named() {
         refused[0].lines().next(),
         Some("test/page.md:6: `atomos validate` exits with Some(1), and the page says it succeeds")
     );
-    // Why it failed is there to read: the error it said.
+    // Why it failed is there to read: the error it said, under its
+    // entry's label.
     assert!(
         refused[0]
             .lines()
-            .any(|line| line.starts_with("    error: ")),
+            .any(|line| line.starts_with("    error[schema-mismatch]: ")),
         "{}",
         refused[0]
     );

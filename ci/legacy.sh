@@ -1376,8 +1376,9 @@ check_dependency_direction() {
         # And a directory taken away whole, as the oracles' tree is (§5d
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
-        # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
+        # (decision 0122). And the catalogue's entries a finding is said by
+        # (decision 0154): a leaf.
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-catalogue"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1403,7 +1404,7 @@ check_dependency_direction() {
         # the prober asks it (decision 0288): a leaf both sides reach.
         # And a kernel module's name as kmod compares one, which the module
         # blocklist is held to (roadmap M15.71, M4.144): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules atomos-catalogue"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1426,7 +1427,9 @@ check_dependency_direction() {
         # And Debian's own formats -- the archive's index and release file,
         # relationships, versions, dpkg's status, a package's members --
         # read by the one reader of each (decision 0273).
-        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules"
+        # And the catalogue's entries a finding is raised by (decision 0154):
+        # a leaf.
+        "atomos-engine: atomos-accounts atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init atomos-kernel-modules atomos-catalogue"
         # The module kit names a line of an image's account databases that
         # is no entry in a module's error (decision 0290).
         "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
@@ -1439,8 +1442,10 @@ check_dependency_direction() {
         # And an error made text, said with every cause under it (§5d rule
         # 39).
         # And OSV's archive of advisories, read by the one ZIP reader
-        # (decision 0135).
-        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-archive atomos-error atomos-epoch atomos-debian"
+        # (decision 0135). And the one envelope of every `--json` answer,
+        # the report's (roadmap M3.19). And the catalogue's severity a
+        # finding is weighed by (decision 0154): a leaf.
+        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-archive atomos-error atomos-epoch atomos-debian atomos-output atomos-catalogue"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf. And the response policy zones and the fetcher's
         # settings, written by the threats module as the fetcher reads them
@@ -1775,7 +1780,12 @@ check_dependency_direction() {
         # atomos-syscall does not build (decision 0200); and atomos-error, a
         # leaf of nothing, which says a timeline that could not be written
         # whole (§5d rule 39).
-        "atomos-output: atomos-syscall-process atomos-error"
+        "atomos-output: atomos-syscall-process atomos-error atomos-catalogue"
+        # The shape of the catalogue of findings and the one severity
+        # (decision 0154): a leaf, beneath atomos-output, which says every
+        # finding as one of its entries, and atomos-config, which declares
+        # them (roadmap M3.114).
+        "atomos-catalogue:"
         "atomos-tui: atomos-syscall atomos-syscall-process atomos-secret"
         # The kernel's interface (decision 0125): every system call atomos
         # makes beyond the standard library's, and with the crate beneath
@@ -8029,7 +8039,7 @@ PYEOF
 import re, sys
 
 REFUSAL = re.compile(
-    r"error\[choice-not-written\] .*\n\s*--> (?P<path>.+?), (?:after line (?P<after>\d+)|at its start)\n"
+    r"error\[choice-not-written\]: .*\n\s*--> (?P<path>.+?), (?:after line (?P<after>\d+)|at its start)\n"
     r"\s*\|\n(?P<text>(?:\s*\| .*\n)+)"
 )
 pasted = {}

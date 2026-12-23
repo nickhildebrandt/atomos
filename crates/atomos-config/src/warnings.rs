@@ -27,128 +27,11 @@
 
 use std::fmt;
 
-/// What a finding is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Category {
-    /// The machine is less safe than it could be, or than it looks.
-    Security,
-    /// The machine or its data survives less than it could: a fault, a
-    /// lost disk, a lost site.
-    Reliability,
-    /// The configuration says something it likely does not mean, or that the
-    /// machine cannot keep.
-    Sense,
-    /// What the configuration says and nothing builds yet.
-    Unbuilt,
-    /// What a command met on the machine it ran on, or did on its own: the
-    /// archive, the cache, the files beside the configuration.
-    Build,
-    /// A machine's hardware below what its image recommends: raised where
-    /// the hardware is known -- by the installer, by `atomos doctor` and on
-    /// the machine before an update -- never by a build, which knows no
-    /// machine's hardware and so never says an acknowledgement of one
-    /// answers nothing; refused by the installer until acknowledged
-    /// (decision 0099).
-    Hardware,
-    /// What a test could not show.
-    Test,
-    /// What a vulnerability scan could not show: a scan that holds no
-    /// verdict on all of an image (decision 0075).
-    Scan,
-}
+use atomos_catalogue::{Category, Entry, Kind, Known, Severity};
 
-/// As a page and the overview name it.
-impl fmt::Display for Category {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Security => "security",
-            Self::Reliability => "reliability",
-            Self::Sense => "configuration sense",
-            Self::Unbuilt => "not built yet",
-            Self::Build => "the run",
-            Self::Hardware => "the hardware",
-            Self::Test => "the test",
-            Self::Scan => "the scan",
-        })
-    }
-}
-
-/// What a finding does (decision 0154): whether it stops the command, and
-/// whether and where it is acknowledged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Kind {
-    /// About the configuration's described desired state: `validate`,
-    /// `build` -- and, for the hardware, the installer -- stop until the
-    /// configuration acknowledges it with a reason, bound to its subject.
-    Held,
-    /// What the operation met -- a run, the archive, a key's days, the
-    /// vault's entries, a use of the recovery key: recorded with the run,
-    /// signed where its record is, shown; never acknowledged, and stopping
-    /// nothing by itself. Where two administrators confirm each other, they
-    /// do so in the operation itself, never by an acknowledgement.
-    Operational,
-    /// No bearing on security, reliability or correctness: said as
-    /// `note[<id>]`, never acknowledged.
-    Information,
-    /// An error at its line, never acknowledged.
-    Refused,
-}
-
-impl Kind {
-    /// As the catalogue's table names it.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Held => "held until acknowledged",
-            Self::Operational => "operational",
-            Self::Information => "information",
-            Self::Refused => "refused",
-        }
-    }
-}
-
-/// Where a finding of an entry is first known (decision 0154): what a
-/// command must have read before it can say that an acknowledgement of the
-/// entry answers nothing. In the order a configuration meets them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Known {
-    /// From what `validate` reads -- the configuration, its project's
-    /// files, its vault and its records: `validate` raises it as `build`
-    /// does, and both refuse an acknowledgement of it that nothing answers.
-    Configuration,
-    /// Only from the tree the build assembles -- what the image already
-    /// holds: `build` refuses an acknowledgement of it that nothing answers,
-    /// and `validate`, which assembles nothing, cannot.
-    Tree,
-    /// Only on the machine's own hardware, by the installer: neither
-    /// `validate` nor `build` can say whether it is raised.
-    Hardware,
-    /// Only by an operation beyond reading -- a build's run, the archive,
-    /// a test, a scan, a publication: never about the desired state, never
-    /// acknowledged.
-    Operation,
-}
-
-/// One entry of the catalogue.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Entry {
-    /// What it is looked up and acknowledged by: lower case, words joined by
-    /// hyphens, never reused. Its page is `docs/warnings/<id>.md`.
-    pub id: &'static str,
-    /// What it is about.
-    pub category: Category,
-    /// What it does.
-    pub kind: Kind,
-    /// Where its findings are first known.
-    pub known: Known,
-    /// What tells one of its findings from another on one machine, where it
-    /// raises once for each such thing -- `pool`, `network`, `account`: then
-    /// an acknowledgement names it as its `subject`, and answers that one
-    /// alone. None where it raises once at most.
-    pub subject: Option<&'static str>,
-    /// What it says, in a few words: its page's title.
-    pub title: &'static str,
-}
+/// The domain of the digest a finding's facts are named by
+/// ([`Warning::digest`]): what kind of name it is, the framing's first field.
+const FACTS_DOMAIN: &str = "atomos finding facts";
 
 /// One finding raised: its entry, what it says this time, the setting that
 /// raised it where it is one, and its subject where its entry has one.
@@ -163,17 +46,54 @@ pub struct Warning {
     /// Which of its entry's subjects it is about: the pool's name, the
     /// network's -- as [`Entry::subject`] says.
     pub subject: Option<String>,
+    /// How severe it is, where the risk analysis weighed it
+    /// ([`crate::risk::judged`]): every finding about a configuration is, and
+    /// what an operation met is not.
+    pub severity: Option<Severity>,
+    /// The facts it is raised for, as its producer names them apart from
+    /// what it says ([`Warning::held`]): what its digest binds
+    /// ([`Warning::digest`]). None where it is acknowledged for no facts --
+    /// a finding not held, or the hardware's.
+    pub facts: Option<Box<str>>,
 }
 
 impl Warning {
-    /// A finding of `entry`, saying `text`.
+    /// A finding of `entry`, saying `text`: of an entry that is not held, or
+    /// of the hardware's, acknowledged for no facts. A held finding of the
+    /// configuration names its facts ([`Warning::held`]).
     #[must_use]
     pub fn new(entry: &'static Entry, text: impl Into<String>) -> Self {
+        debug_assert!(
+            entry.kind != Kind::Held || entry.known == Known::Hardware,
+            "{} is held: raised with its facts, by Warning::held",
+            entry.id
+        );
         Self {
             entry,
             text: text.into(),
             at: None,
             subject: None,
+            severity: None,
+            facts: None,
+        }
+    }
+
+    /// A held finding of `entry`, raised for `facts` and saying `text`: its
+    /// producer names what it is raised for -- the ports, the setting, the
+    /// accounts -- in words of its own, apart from what it says, so that
+    /// rewording a finding, or a line added above it, lapses no
+    /// acknowledgement and a change of the facts lapses every one
+    /// ([`Warning::digest`], evening item 3.4 (a)).
+    #[must_use]
+    pub fn held(entry: &'static Entry, facts: impl Into<String>, text: impl Into<String>) -> Self {
+        debug_assert!(entry.kind == Kind::Held, "{} is not held", entry.id);
+        Self {
+            entry,
+            text: text.into(),
+            at: None,
+            subject: None,
+            severity: None,
+            facts: Some(facts.into().into_boxed_str()),
         }
     }
 
@@ -195,10 +115,40 @@ impl Warning {
         }
     }
 
+    /// The same, of `severity`: what the risk analysis weighed it as.
+    #[must_use]
+    pub fn weighed(self, severity: Severity) -> Self {
+        Self {
+            severity: Some(severity),
+            ..self
+        }
+    }
+
     /// Its identifier.
     #[must_use]
     pub fn id(&self) -> &'static str {
         self.entry.id
+    }
+
+    /// The digest of its facts, where its producer named them
+    /// ([`Warning::held`]): the finding named by its parts -- its identifier,
+    /// its subject and its facts -- in the one framing every such name takes
+    /// ([`atomos_cryptography::digest::framed`], §13), in lower-case
+    /// hexadecimal. An acknowledgement of it names the digest and answers
+    /// these facts alone
+    /// ([`crate::schema::acknowledge::Acknowledgement::lapse`]). None for a
+    /// finding acknowledged for no facts: one not held, or the hardware's.
+    #[must_use]
+    pub fn digest(&self) -> Option<String> {
+        let facts = self.facts.as_deref()?;
+        Some(hex::encode(atomos_cryptography::digest::framed(
+            FACTS_DOMAIN,
+            &[
+                self.id().as_bytes(),
+                self.subject.as_deref().unwrap_or_default().as_bytes(),
+                facts.as_bytes(),
+            ],
+        )))
     }
 
     /// Whether it is information, said as a note rather than a warning.
@@ -208,9 +158,13 @@ impl Warning {
     }
 }
 
-/// An entry, declared once: its constant, and its line in [`CATALOGUE`].
+/// An entry, declared once: its constant, and its line in [`CATALOGUE`]. A
+/// held entry names its own impact beside its kind -- `Held(High)` -- and
+/// no other entry does ([`Entry::impact`]).
 macro_rules! entries {
-    ($($(#[$doc:meta])* $name:ident = $id:literal, $category:ident, $kind:ident, $known:ident, $subject:expr, $title:literal;)+) => {
+    (@impact) => { None };
+    (@impact $impact:ident) => { Some(Severity::$impact) };
+    ($($(#[$doc:meta])* $name:ident = $id:literal, $category:ident, $kind:ident $(($impact:ident))?, $known:ident, $subject:expr, $title:literal;)+) => {
         $(
             $(#[$doc])*
             pub static $name: Entry = Entry {
@@ -220,6 +174,7 @@ macro_rules! entries {
                 known: Known::$known,
                 subject: $subject,
                 title: $title,
+                impact: entries!(@impact $($impact)?),
             };
         )+
 
@@ -232,7 +187,7 @@ entries! {
     /// `isolation: none` on a network a machine provides: its clients reach
     /// each other unfiltered, where atomos's standard keeps them apart
     /// (Q-492, Q-518).
-    CLIENTS_NOT_ISOLATED = "clients-not-isolated", Security, Held, Configuration, Some("network"),
+    CLIENTS_NOT_ISOLATED = "clients-not-isolated", Security, Held(Medium), Configuration, Some("network"),
         "A network's clients reach each other unfiltered";
     /// A machine that keeps the clients of wired networks apart (Q-492):
     /// on a wire, they are apart only where the switch keeps its ports
@@ -252,23 +207,23 @@ entries! {
     /// An administrator of the project is none of its organisation's staff
     /// (decision 0096): a contractor or a service provider, whose leaving
     /// nothing of the organisation's own records.
-    EXTERNAL_ADMINISTRATOR = "external-administrator", Security, Held, Configuration, Some("administrator"),
+    EXTERNAL_ADMINISTRATOR = "external-administrator", Security, Held(High), Configuration, Some("administrator"),
         "An administrator is none of the organisation's staff";
     /// A limit of the velocity brake raised above atomos's default
     /// (decision 0097): a stolen key does that much more before any
     /// machine stops it.
-    BRAKE_RAISED = "brake-raised", Security, Held, Configuration, Some("limit, by its field and window -- `brake.deletions per hour`"),
+    BRAKE_RAISED = "brake-raised", Security, Held(Medium), Configuration, Some("limit, by its field and window -- `brake.deletions per hour`"),
         "A limit of the velocity brake is raised above atomos's default";
     /// A minimum length of a person's password below the standard's 15
     /// (decision 0270): right only where every login also asks a second
     /// factor.
-    PASSWORDS_BELOW_STANDARD = "passwords-below-standard", Security, Held, Configuration, None,
+    PASSWORDS_BELOW_STANDARD = "passwords-below-standard", Security, Held(Medium), Configuration, None,
         "A person's password may be shorter than the standard's fifteen characters";
-    /// One administrator for a project of more than ten machines, or for a
-    /// machine that hosts services or serves networks (decision 0097): no
-    /// second pair of eyes for an approval of the velocity brake.
-    SINGLE_ADMINISTRATOR = "single-administrator", Security, Held, Configuration, None,
-        "The project has one administrator, and no four eyes approve its brake's releases";
+    /// One owner of a large project -- 250 people or machines or more --
+    /// judged by proportion (decision 0097 as amended 2026-12-23): no second pair of
+    /// eyes for an approval of the velocity brake.
+    SOLE_OWNER_AT_ORGANISATION_SCALE = "sole-owner-at-organisation-scale", Security, Held(High), Configuration, None,
+        "One owner administers a large project, and no four eyes approve its brake's releases";
     /// An administrator's key expires within a month (Q-389).
     ADMINISTRATOR_KEY_EXPIRING = "administrator-key-expiring", Security, Operational, Configuration, None,
         "An administrator's key expires within a month";
@@ -295,46 +250,46 @@ entries! {
     SSH_HOST_CERTIFICATE_ENDING = "ssh-host-certificate-ending", Security, Operational, Configuration, None,
         "A machine's SSH host certificate ends within two months, or it ships none";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
-    ROOT_OVER_SSH = "root-over-ssh", Security, Held, Configuration, None,
+    ROOT_OVER_SSH = "root-over-ssh", Security, Held(High), Configuration, None,
         "Root may log in over SSH, by key";
     /// No network reaches the receiver -- `updates.reachable_from: []`, or
     /// none named and none derived: no version reaches the machine but by
     /// somebody at it, a fix of a flaw among them (decision 0098).
-    UPDATES_BY_STICK_ALONE = "updates-by-stick-alone", Security, Held, Configuration, None,
+    UPDATES_BY_STICK_ALONE = "updates-by-stick-alone", Security, Held(High), Configuration, None,
         "Versions reach the machine by an installer stick alone";
     /// Something the internet reaches that has no business there: SSH, a
     /// database, a resolver, a clock, DHCP, administration (Q-336).
-    REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, Held, Configuration,
-        Some("thing the internet reaches -- `ssh`, `updates`, or a service and its port, `web tcp/6379`"),
+    REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, Held(Critical), Configuration,
+        Some("thing the internet reaches -- `ssh`, `updates`, or a service, `service web`"),
         "The internet reaches something that has no business there";
     /// `external: true`: a pool whose members may be on a disk anybody can
     /// take out, carry away, or put a copy in place of (Q-370).
-    POOL_ON_EXTERNAL_DISKS = "pool-on-external-disks", Security, Held, Configuration, Some("pool"),
+    POOL_ON_EXTERNAL_DISKS = "pool-on-external-disks", Security, Held(Medium), Configuration, Some("pool"),
         "A pool's disks may be ones anybody can take out";
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
-    DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, Held, Configuration, None,
+    DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, Held(Low), Configuration, None,
         "Names are passed on without their signatures checked";
     /// `dns.tls_name: none`: the resolvers upstream asked in the clear, on
     /// port 53, where anybody on the way reads and changes every question
     /// and answer (M3.55, Q-518).
-    DNS_IN_THE_CLEAR = "dns-in-the-clear", Security, Held, Configuration, None,
+    DNS_IN_THE_CLEAR = "dns-in-the-clear", Security, Held(Medium), Configuration, None,
         "The resolvers upstream are asked in the clear";
     /// A free feed of the catalogue the project's `threats` leaves out where
     /// a machine of it would take it -- or `threats: []` -- so that the
     /// resolver refuses, or the firewall drops, less than it could (Q-496,
     /// Q-518, decision 0100).
-    THREAT_FEED_LEFT_OUT = "threat-feed-left-out", Security, Held, Configuration, None,
+    THREAT_FEED_LEFT_OUT = "threat-feed-left-out", Security, Held(Low), Configuration, None,
         "A free threat feed is left out of the project's threats";
     /// `proprietary: false`: the project takes nothing proprietary, so a
     /// machine of it goes without its processor's microcode, the firmware
     /// its hardware needs and hardware video decoding (Q-521), raised where
     /// the machine would take any of it.
-    PROPRIETARY_LEFT_OUT = "proprietary-left-out", Security, Held, Configuration, None,
+    PROPRIETARY_LEFT_OUT = "proprietary-left-out", Security, Held(Medium), Configuration, None,
         "The project takes no microcode, non-free firmware or patent-pool codecs";
     /// What the machine's services keep that protects somebody -- Kea's
     /// leases, the DNS threat feeds' zones -- in memory, on a machine with
     /// no pool, and lost at every start (decision 0094).
-    STATE_IN_MEMORY = "state-in-memory", Security, Held, Configuration, None,
+    STATE_IN_MEMORY = "state-in-memory", Security, Held(Low), Configuration, None,
         "What the machine's services keep is in memory, and lost at every reboot";
     /// The archive could not be asked, and the packages are as of its last
     /// answer (decision 0034).
@@ -365,33 +320,56 @@ entries! {
     /// redundancy -- a machine others depend on (Q-337, the owner's rule of
     /// 2026-12-20): a checksum error found and not repaired, and the
     /// machine down with its one disk.
-    POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Reliability, Held, Configuration, Some("pool"),
+    POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Reliability, Held(High), Configuration, Some("pool"),
         "A pool finds its checksum errors and does not repair them";
     /// A machine that keeps data on a pool, and no hub of its site backs it
     /// up (Q-454): what a lost disk, a theft or a mistake takes is gone.
-    DATA_WITHOUT_BACKUP = "data-without-backup", Reliability, Held, Configuration, None,
+    DATA_WITHOUT_BACKUP = "data-without-backup", Reliability, Held(High), Configuration, None,
         "The machine keeps data, and nothing backs it up";
     /// A pool that holds its site's backups, the one copy of them (Q-454):
     /// a second, at another site, is not built yet (3-2-1).
-    BACKUPS_HELD_ONCE = "backups-held-once", Reliability, Held, Configuration, None,
+    BACKUPS_HELD_ONCE = "backups-held-once", Reliability, Held(Medium), Configuration, None,
         "The site's backups are held in one copy, here";
     /// Two declared accounts whose names lead to one id (Q-125), on a
     /// machine that keeps their files on a pool.
-    ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, Held, Configuration, Some("account"),
+    ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, Held(Medium), Configuration, Some("account"),
         "An account has another id than its name leads to";
     /// A declared account whose id the image already held (Q-125), on a
     /// machine that keeps its files on a pool.
-    ACCOUNT_ID_HELD_BY_THE_IMAGE = "account-id-held-by-the-image", Sense, Held, Tree, Some("account"),
+    ACCOUNT_ID_HELD_BY_THE_IMAGE = "account-id-held-by-the-image", Sense, Held(Medium), Tree, Some("account"),
         "An account's id is held by one the image already had";
     /// An acknowledgement that answers no finding: a reason that answers
     /// nothing would silence the finding unread the day it is raised again.
     ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, Refused, Configuration, None,
         "A finding is acknowledged that nothing raises";
+    /// A file that does not fit the configuration's schema: no YAML, a key
+    /// the block does not take, a value of another shape (decision 0282,
+    /// E1).
+    SCHEMA_MISMATCH = "schema-mismatch", Sense, Refused, Configuration, None,
+        "A file does not fit the configuration's schema";
+    /// A value no declaration of its kind takes, on its own terms (decision
+    /// 0282, E1: a refused value): what was expected, what was found and what
+    /// to write.
+    VALUE_REFUSED = "value-refused", Sense, Refused, Configuration, None,
+        "A value is refused on its own terms";
+    /// Declarations that are each valid and cannot both hold, every line of
+    /// them named (decision 0282, E1).
+    CONTRADICTION = "contradiction", Sense, Refused, Configuration, None,
+        "Declarations contradict each other";
+    /// A choice the configuration has to make and does not write -- or a
+    /// required fact, a site's people -- every one of them at once (Q-518,
+    /// decision 0282, E1: missing).
+    CHOICE_NOT_WRITTEN = "choice-not-written", Sense, Refused, Configuration, None,
+        "A choice the configuration has to make is not written";
+    /// A held finding no acknowledgement answers -- none names it, or the
+    /// one that does has lapsed -- which holds the command (decision 0154).
+    FINDING_NOT_ACKNOWLEDGED = "finding-not-acknowledged", Sense, Refused, Configuration, None,
+        "A held finding is not acknowledged";
     /// `location.lookup: google` on a machine with a desktop session: the
     /// Geolocation API's terms allow its positions to be shown on Google's
     /// maps alone, and a desktop's applications show them on any (decision
     /// 0201, the owner's P-1).
-    LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, Held, Configuration, None,
+    LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, Held(Low), Configuration, None,
         "Google's terms allow the positions it finds on Google's maps alone";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
@@ -403,12 +381,12 @@ entries! {
     /// it installs the machine (decision 0258), and Setup is not built
     /// (M8.24): `atomos install` and `atomos installer write` refuse the
     /// machine until it is.
-    UNBUILT_TPM_STAGING = "unbuilt-tpm-staging", Unbuilt, Held, Configuration, None,
+    UNBUILT_TPM_STAGING = "unbuilt-tpm-staging", Unbuilt, Held(High), Configuration, None,
         "Nothing seals the vault to the TPM but atomos Setup, not built yet";
     /// A machine an administrator pushes versions to with no vault to give
     /// its receiver the key its project made for it, or a class, whose
     /// devices would share that key (decision 0098).
-    UNBUILT_RECEIVER = "unbuilt-receiver", Unbuilt, Held, Configuration, None,
+    UNBUILT_RECEIVER = "unbuilt-receiver", Unbuilt, Held(High), Configuration, None,
         "Versions an administrator pushes do not reach the machine yet";
     /// A journal kept on a pool, which nothing seals until atomos's own
     /// sealer is built (Q-439 as amended 2026-12-22, roadmap M4.123).
@@ -417,12 +395,12 @@ entries! {
     /// A machine of a project that names a telemetry receiver, which does
     /// not ship its journal to it: no vault opened at boot to give the
     /// shipper its certificate, or a class's device (roadmap M7.5).
-    UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, Held, Configuration, None,
+    UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, Held(Low), Configuration, None,
         "The machine does not ship its journal to the project's receiver";
     /// A project's password policy, which no image holds yet: nothing lays
     /// the login daemon or a way to set a person's password (decision
     /// 0270, roadmap M6.29).
-    UNBUILT_PASSWORD_POLICY = "unbuilt-password-policy", Unbuilt, Held, Configuration, None,
+    UNBUILT_PASSWORD_POLICY = "unbuilt-password-policy", Unbuilt, Held(Medium), Configuration, None,
         "The project's password policy is not held on the machine yet";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
@@ -434,6 +412,20 @@ entries! {
     /// The archive's package indexes could not be read.
     INDEXES_UNREAD = "indexes-unread", Build, Operational, Operation, None,
         "The archive's package indexes could not be read";
+    /// A timezone the copy of tzdata atomos carries does not have (Q-105):
+    /// a newer zone is real, and the image's own zoneinfo decides at the
+    /// build.
+    ZONE_UNKNOWN_TO_THE_BUNDLED_TZDATA = "zone-unknown-to-the-bundled-tzdata", Sense, Information, Configuration, None,
+        "A timezone is not one the bundled tzdata has";
+    /// A resolver upstream that did not answer the machine `validate` ran
+    /// on: the machine that boots the image is on another network, and its
+    /// own claim asks there.
+    RESOLVER_SILENT_FROM_HERE = "resolver-silent-from-here", Build, Information, Operation, None,
+        "A resolver did not answer the machine the check ran on";
+    /// A project with no vault, whose secrets' names `validate` checks
+    /// against none: `atomos vault init` makes one.
+    NO_VAULT_TO_CHECK_AGAINST = "no-vault-to-check-against", Build, Information, Configuration, None,
+        "The secrets' names are checked against no vault";
     /// Something built was not kept in the cache: the next build makes it
     /// again.
     NOT_KEPT = "not-kept", Build, Information, Operation, None,
@@ -458,21 +450,31 @@ entries! {
     /// 0101).
     WRITE_FINISHED = "write-finished", Build, Information, Configuration, None,
         "A write of several files that a crash cut short was finished";
+    /// A machine below its image's minimum in one dimension -- memory,
+    /// processors, a capability, disks, ports (decision 0099): the
+    /// installer and every update refuse it, and `atomos doctor` says each
+    /// shortfall.
+    BELOW_IMAGE_MINIMUM = "below-image-minimum", Hardware, Refused, Hardware, None,
+        "The machine falls short of its image's minimum";
+    /// Secure Boot off, or in setup mode: the firmware starts whatever it is
+    /// given, and nothing holds the machine to atomos's signed images.
+    SECURE_BOOT_NOT_ENFORCED = "secure-boot-not-enforced", Hardware, Refused, Hardware, None,
+        "Secure Boot does not hold the machine to signed images";
     /// A machine with less memory than its image recommends (the owner's
     /// decision of 2026-12-16).
-    BELOW_RECOMMENDED_MEMORY = "below-recommended-memory", Hardware, Held, Hardware, None,
+    BELOW_RECOMMENDED_MEMORY = "below-recommended-memory", Hardware, Held(Medium), Hardware, None,
         "The machine has less memory than its image recommends";
     /// A machine with fewer processors than its image recommends.
-    BELOW_RECOMMENDED_PROCESSORS = "below-recommended-processors", Hardware, Held, Hardware, None,
+    BELOW_RECOMMENDED_PROCESSORS = "below-recommended-processors", Hardware, Held(Low), Hardware, None,
         "The machine has fewer processors than its image recommends";
     /// A machine without a capability its image recommends.
-    BELOW_RECOMMENDED_CAPABILITIES = "below-recommended-capabilities", Hardware, Held, Hardware, None,
+    BELOW_RECOMMENDED_CAPABILITIES = "below-recommended-capabilities", Hardware, Held(Medium), Hardware, None,
         "The machine lacks a capability its image recommends";
     /// A machine with fewer or smaller disks than its image recommends.
-    BELOW_RECOMMENDED_DISKS = "below-recommended-disks", Hardware, Held, Hardware, None,
+    BELOW_RECOMMENDED_DISKS = "below-recommended-disks", Hardware, Held(Medium), Hardware, None,
         "The machine has fewer or smaller disks than its image recommends";
     /// A machine with fewer network ports than its image recommends.
-    BELOW_RECOMMENDED_PORTS = "below-recommended-ports", Hardware, Held, Hardware, None,
+    BELOW_RECOMMENDED_PORTS = "below-recommended-ports", Hardware, Held(Low), Hardware, None,
         "The machine has fewer network ports than its image recommends";
     /// `atomos install` onto disks whose machine is not the one installing
     /// them -- from the build PC onto a disk it carries to the machine, a
@@ -505,13 +507,18 @@ entries! {
 }
 
 /// A finding as a command says it: with the reason the configuration
-/// acknowledged it with, where it did.
+/// acknowledged it with, where it did, and why an acknowledgement that names
+/// it answers it no more, where one lapsed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Said {
     /// The finding.
     pub warning: Warning,
-    /// The configuration's reason, where it acknowledged it (Q-225).
+    /// The configuration's reason, where an acknowledgement answers it
+    /// (Q-225).
     pub because: Option<String>,
+    /// Why the acknowledgement that names it answers it no more: its facts
+    /// changed, or its last day passed.
+    pub lapsed: Option<crate::schema::acknowledge::Lapse>,
 }
 
 /// Whether `warning` is raised at a line of the project's file: at a value a
@@ -526,19 +533,14 @@ pub fn of_the_project(config: &crate::schema::Config, warning: &Warning) -> bool
     })
 }
 
-/// Whether `acknowledged` answers `warning`: its identifier, and its
-/// subject where it has one -- never another subject's finding of the same
-/// entry (decision 0154).
+/// Whether `acknowledged` names `warning`: its identifier, and its subject
+/// where it has one -- never another subject's finding of the same entry
+/// (decision 0154) -- whether or not it has lapsed.
 fn answers(acknowledged: &crate::schema::acknowledge::Acknowledgement, warning: &Warning) -> bool {
-    acknowledged.warning.value == warning.id()
-        && acknowledged
-            .subject
-            .as_ref()
-            .map(|subject| subject.value.as_str())
-            == warning.subject.as_deref()
+    acknowledged.names(warning.id(), warning.subject.as_deref())
 }
 
-/// The acknowledgement that answers `warning`: the machine's own, or --
+/// The acknowledgement that names `warning`: the machine's own, or --
 /// where it is raised at a line of the project's file -- the project's;
 /// none for a finding that is not held.
 fn acknowledgement<'a>(
@@ -612,13 +614,21 @@ pub fn said(
             .collect(),
         None => Vec::new(),
     };
+    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
     raised
         .into_iter()
         .chain(unanswered)
-        .map(|warning| Said {
-            because: acknowledgement(config, &warning)
-                .map(|acknowledged| acknowledged.because.value.clone()),
-            warning,
+        .map(|warning| {
+            let named = acknowledgement(config, &warning);
+            let lapsed = named
+                .and_then(|acknowledged| acknowledged.lapse(warning.digest().as_deref(), today));
+            Said {
+                because: named
+                    .filter(|_| lapsed.is_none())
+                    .map(|acknowledged| acknowledged.because.value.clone()),
+                lapsed,
+                warning,
+            }
         })
         .collect()
 }
@@ -714,14 +724,17 @@ pub const REMOVED: &[(&str, &str)] = &[
          no network boot (Q-404, decision 0063)",
     ),
     (
+        "single-administrator",
+        "one owner is judged by proportion now, and is a finding only where the project's scale \
+         makes it severe: `sole-owner-at-organisation-scale` (decision 0097 as amended \
+         2026-12-23)",
+    ),
+    (
         "databases-in-memory",
         "no machine runs a PostgreSQL of its own any more: PostgreSQL runs only through \
          CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16)",
     ),
 ];
-
-/// The error's identifier a held finding not acknowledged is refused with.
-pub const NOT_ACKNOWLEDGED: &str = "finding-not-acknowledged";
 
 /// One finding that stops a command.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -733,6 +746,22 @@ pub struct Stopped {
     /// Whether the project's file acknowledges it, raised at one of its
     /// lines, rather than the machine's.
     pub in_the_project: bool,
+    /// Why the acknowledgement that names it answers it no more, where one
+    /// lapsed.
+    pub lapsed: Option<crate::schema::acknowledge::Lapse>,
+}
+
+impl Stopped {
+    /// The entry its label names: the refused finding's own, or -- a held
+    /// one no acknowledgement answers -- `finding-not-acknowledged`.
+    #[must_use]
+    pub fn entry(&self) -> &'static Entry {
+        if self.warning.entry.kind == Kind::Refused {
+            self.warning.entry
+        } else {
+            &FINDING_NOT_ACKNOWLEDGED
+        }
+    }
 }
 
 impl fmt::Display for Stopped {
@@ -741,16 +770,16 @@ impl fmt::Display for Stopped {
             path,
             warning,
             in_the_project,
+            lapsed,
         } = self;
         let id = warning.id();
         let refused = warning.entry.kind == Kind::Refused;
+        // Its label, `error[<id>]`, is the entry's (`Stopped::entry`), said
+        // where the command says it.
         let said = if refused {
-            format!("error[{id}] {path}: {}", warning.entry.title)
+            format!("{path}: {}", warning.entry.title)
         } else {
-            format!(
-                "error[{NOT_ACKNOWLEDGED}] {path}: warning[{id}] holds the build until it is \
-                 acknowledged"
-            )
+            format!("{path}: warning[{id}] holds the build until it is acknowledged")
         };
         writeln!(formatter, "{said}")?;
         let (file, its) = if *in_the_project {
@@ -769,6 +798,19 @@ impl fmt::Display for Stopped {
             return Ok(());
         }
         writeln!(formatter)?;
+        if let Some(severity) = warning.severity {
+            writeln!(
+                formatter,
+                "   = severity: {severity} -- what is at stake on the machine, against its \
+                 project's scale"
+            )?;
+        }
+        if let Some(lapse) = lapsed {
+            writeln!(
+                formatter,
+                "   = its acknowledgement answers it no more: {lapse}"
+            )?;
+        }
         let mend = format!(
             "   = mend it -- docs/warnings/{id}.md says how -- or acknowledge it in {its}, with why \
              it is right anyway:"
@@ -778,6 +820,11 @@ impl fmt::Display for Stopped {
         writeln!(formatter, "         - warning: {id}")?;
         if let Some(subject) = &warning.subject {
             writeln!(formatter, "           subject: {subject}")?;
+        }
+        // The hardware's finding is acknowledged for no facts: the installer's
+        // record keeps the reason alone, and a digest there is refused.
+        if let Some(digest) = warning.digest() {
+            writeln!(formatter, "           digest: {digest}")?;
         }
         write!(formatter, "           because: <why it is right anyway>")
     }
@@ -867,6 +914,7 @@ pub fn held(
             Stopped {
                 path: path.to_owned(),
                 in_the_project: owned.is_some(),
+                lapsed: said.lapsed.clone(),
                 warning,
             }
         })
@@ -905,14 +953,17 @@ pub fn acknowledged(path: &str, config: &crate::schema::Config) -> Result<(), cr
 /// to before anything is built.
 #[must_use]
 pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
-    crate::caveats::derive(config)
-        .into_iter()
-        .chain(
-            crate::unbuilt::derive(config)
-                .iter()
-                .map(crate::unbuilt::Unbuilt::warning),
-        )
-        .collect()
+    crate::risk::judged(
+        config,
+        crate::caveats::derive(config)
+            .into_iter()
+            .chain(
+                crate::unbuilt::derive(config)
+                    .iter()
+                    .map(crate::unbuilt::Unbuilt::warning),
+            )
+            .collect(),
+    )
 }
 
 #[cfg(test)]
@@ -960,6 +1011,146 @@ mod tests {
                 assert_eq!(one.kind, Kind::Held, "{}", one.id);
             }
         }
+    }
+
+    /// Error guessing (CONTRIBUTING §6a: a rendering never says less than
+    /// it was asked without failing): a stop written to a writer that
+    /// takes `accepted` writes and refuses the next fails, whichever write
+    /// that is -- its severity's and its lapse's lines among them -- and
+    /// one that takes every write gets the whole rendering.
+    #[test]
+    fn a_stop_fails_where_what_it_is_written_to_fails_at_any_of_its_lines() {
+        use std::fmt::Write as _;
+
+        use super::{CLIENTS_NOT_ISOLATED, Severity, Stopped, Warning};
+        use crate::schema::acknowledge::Lapse;
+
+        /// Takes `left` writes, and refuses every one after.
+        struct Taking {
+            left: usize,
+            taken: String,
+        }
+        impl std::fmt::Write for Taking {
+            fn write_str(&mut self, text: &str) -> std::fmt::Result {
+                if self.left == 0 {
+                    return Err(std::fmt::Error);
+                }
+                self.left -= 1;
+                self.taken.push_str(text);
+                Ok(())
+            }
+        }
+        let stopped = Stopped {
+            path: "gw.atomos.yaml".to_owned(),
+            warning: Warning::held(
+                &CLIENTS_NOT_ISOLATED,
+                "networks.isolation: none",
+                "the clients reach each other unfiltered",
+            )
+            .of("lan")
+            .weighed(Severity::High),
+            in_the_project: false,
+            lapsed: Some(Lapse::Expired {
+                on: "2026-01-31".parse().expect("a day"),
+            }),
+        };
+        let whole = stopped.to_string();
+        assert!(
+            whole.contains("   = severity: high -- ")
+                && whole.contains(
+                    "   = its acknowledgement answers it no more: it expired on \
+                                   2026-01-31"
+                ),
+            "{whole}"
+        );
+        let mut accepted = 0;
+        loop {
+            let mut taking = Taking {
+                left: accepted,
+                taken: String::new(),
+            };
+            if write!(taking, "{stopped}").is_ok() {
+                assert_eq!(taking.taken, whole);
+                break;
+            }
+            assert!(whole.starts_with(&taking.taken), "{accepted}");
+            accepted += 1;
+        }
+        assert!(
+            accepted > 10,
+            "every line is a write of its own: {accepted}"
+        );
+        // A finding the risk analysis does not weigh -- the hardware's, the
+        // installer's -- is said with what it says and how to answer it.
+        let unweighed = Stopped {
+            path: "gw.atomos.yaml".to_owned(),
+            warning: Warning::new(&super::BELOW_RECOMMENDED_MEMORY, "4 GiB, and 8 recommended"),
+            in_the_project: false,
+            lapsed: None,
+        };
+        assert_eq!(
+            unweighed.to_string(),
+            "gw.atomos.yaml: warning[below-recommended-memory] holds the build until it is \
+             acknowledged\n  --> gw.atomos.yaml\n   = 4 GiB, and 8 recommended\n   = mend it -- \
+             docs/warnings/below-recommended-memory.md says how -- or acknowledge it in the \
+             machine's file, with why it is right anyway:\n       acknowledge:\n         - \
+             warning: below-recommended-memory\n           because: <why it is right anyway>"
+        );
+        assert_eq!(unweighed.entry().id, "finding-not-acknowledged");
+        let refused = Stopped {
+            warning: Warning::new(&super::ACKNOWLEDGED_BUT_NOT_RAISED, "nothing raises it"),
+            ..unweighed
+        };
+        assert_eq!(refused.entry().id, "acknowledged-but-not-raised");
+    }
+
+    /// Partition of the facts a digest binds (evening item 3.4 (a), the
+    /// review's finding 3): its identifier, its subject and the facts its
+    /// producer names -- a change of any is another digest -- in SHA-256's 64
+    /// lower-case hexadecimal digits; what it says, where it was raised and
+    /// how severe it is are no facts of it. A finding acknowledged for no
+    /// facts has none.
+    #[test]
+    fn a_finding_s_digest_binds_its_identifier_subject_and_facts() {
+        use super::{BELOW_RECOMMENDED_MEMORY, POOL_ON_EXTERNAL_DISKS, Severity, Warning};
+        let held = |facts: &str, text: &str| {
+            Warning::held(&POOL_ON_EXTERNAL_DISKS, facts, text).of("data")
+        };
+        let one = held("pools.external: true", "data may be taken out");
+        let digest = one.digest().expect("a held finding's");
+        // The framed digest (`digest::framed`, domain "atomos finding facts") of
+        // "pool-on-external-disks", "data", "pools.external: true", as an independent
+        // implementation (Python's hashlib over the length-prefixed fields) computes it.
+        assert_eq!(
+            digest,
+            "f1cd8b0d49e8e0028fb7c5aa9e7e1b96b3cb146725bf2a121545015b3253f896"
+        );
+        assert_ne!(one.clone().of("backup").digest(), Some(digest.clone()));
+        assert_ne!(
+            held("pools.external: false", "data may be taken out").digest(),
+            Some(digest.clone())
+        );
+        // Reworded, weighed, or raised at another line: the same facts.
+        assert_eq!(
+            held("pools.external: true", "other words, line 268").digest(),
+            Some(digest.clone())
+        );
+        assert_eq!(
+            one.clone().weighed(Severity::High).digest(),
+            Some(digest.clone())
+        );
+        assert_eq!(
+            one.at(
+                "pools.external",
+                crate::error::Location { line: 4, column: 3 }
+            )
+            .digest(),
+            Some(digest)
+        );
+        assert_eq!(
+            Warning::new(&BELOW_RECOMMENDED_MEMORY, "4 GiB, and 8 recommended").digest(),
+            None
+        );
     }
 
     #[test]
