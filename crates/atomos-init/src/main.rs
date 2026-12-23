@@ -425,7 +425,7 @@ fn run() -> Result<(), Failure> {
     })?;
 
     load_drivers()?;
-    let (slot, entry, root_hash) = mount_root(&image, options.upper_size)?;
+    let (slot, entry) = mount_root(&image, options.upper_size)?;
     lay_over_a_test()?;
     // `/run` in the new root, in a step of its own: what is handed to
     // systemd there is handed only on it, never into the root beneath it,
@@ -442,7 +442,7 @@ fn run() -> Result<(), Failure> {
     }
     // Before systemd, which reads both first: what the running machine is
     // told of the slot it booted from (decision 0061).
-    told_of_the_slot(&slot, (entry.as_deref(), &root_hash), run.is_ok());
+    told_of_the_slot(&slot, entry.as_deref(), run.is_ok());
     // Before systemd reads the units: on a boot that is counted, none stops
     // the machine (decision 0067).
     // atomos Setup is no try of the version it starts from: the trial is
@@ -533,13 +533,15 @@ fn load_drivers() -> Result<(), Failure> {
 /// image's own command line says (decisions 0061, 0063 and 0102): the line
 /// alone decides it, and one that names no verified root starts nothing.
 ///
-/// The slot's partition the system was read from, the entry systemd-boot
-/// says it started, as efivarfs gives it, and the root hash dm-verity was
-/// given.
+/// The slot's partition the system was read from, and the entry
+/// systemd-boot says it started, as efivarfs gives it. The verified root's
+/// device is made with the identifier that names the root hash its table is
+/// loaded with ([`atomos_init::verity::Root::identifier`]): what the
+/// updater reads of what the running system was verified against.
 fn mount_root(
     cmdline: &str,
     upper_size: boot::UpperSize,
-) -> Result<(PathBuf, Option<Vec<u8>>, String), Failure> {
+) -> Result<(PathBuf, Option<Vec<u8>>), Failure> {
     for directory in [LOWER, UPPER, MERGED] {
         std::fs::create_dir_all(directory)
             .map_err(|error| Failure::new(format!("making {directory}"), error))?;
@@ -574,23 +576,23 @@ fn mount_root(
         &format!("lowerdir={LOWER},upperdir={upper},workdir={work}"),
     )
     .map_err(|error| Failure::new("stacking the writable layer over the image", error))?;
-    Ok((slot, entry, root.root_hash().to_owned()))
+    Ok((slot, entry))
 }
 
 /// What the running machine is told of the slot it booted from, `slot` the
-/// partition the system was read from, `entry` the entry systemd-boot says
-/// it started and `root_hash` the one dm-verity was given (decisions 0061
-/// and 0078): its version in `/etc/os-release` -- the name it was started
-/// under, exactly a version's UKI's, which nothing signs, and which
-/// `atomos-update` believes only where the manifest an administrator signed
-/// for it, beside it on the ESP, names the root hash -- and, where `run`
-/// says [`run_mounted`] mounted `/run`, which systemd then keeps, the root
-/// hash at [`atomos_init::slot::ROOT_HASH`] and the partition as
-/// `/run/systemd/volatile-root` ([`atomos_init::slot`]). Never a reason to
-/// stop the boot: a machine that cannot say its version, what it was
-/// verified against, or where its root came from, runs, cannot be updated
-/// and fails its check of the minimum, and says so.
-fn told_of_the_slot(slot: &Path, (entry, root_hash): (Option<&[u8]>, &str), run: bool) {
+/// partition the system was read from and `entry` the entry systemd-boot
+/// says it started (decisions 0061 and 0078): its version in
+/// `/etc/os-release` -- the name it was started under, exactly a version's
+/// UKI's, which nothing signs, and which `atomos-update` believes only where
+/// the manifest an administrator signed for it, beside it on the ESP, names
+/// the root hash the kernel shows of the verified root
+/// ([`atomos_init::verity::identifier`]) -- and, where `run` says
+/// [`run_mounted`] mounted `/run`, which systemd then keeps, the partition
+/// as `/run/systemd/volatile-root` ([`atomos_init::slot`]). Never a reason
+/// to stop the boot: a machine that cannot say its version or where its
+/// root came from runs, cannot be updated and fails its check of the
+/// minimum, and says so.
+fn told_of_the_slot(slot: &Path, entry: Option<&[u8]>, run: bool) {
     let block = slot.file_name().map_or_else(PathBuf::new, |name| {
         Path::new("/sys/class/block").join(name)
     });
@@ -610,15 +612,6 @@ fn told_of_the_slot(slot: &Path, (entry, root_hash): (Option<&[u8]>, &str), run:
     }
     if !run {
         return;
-    }
-    if let Err(why) = told_its_root_hash(root_hash) {
-        say(
-            Priority::Warning,
-            &format!(
-                "atomos-init: the root hash the system was verified against is not recorded, \
-                 so no version it runs is proven: {why}\n"
-            ),
-        );
     }
     match told_its_disk(&block) {
         Ok(target) => say(
@@ -874,17 +867,6 @@ fn run_mounted() -> Result<(), Untold> {
         .map_err(|why| Untold::Unmounted { why })
 }
 
-/// On `/run` in the new root, mounted by [`run_mounted`], the root hash
-/// dm-verity was given, `root_hash`, at [`atomos_init::slot::ROOT_HASH`]:
-/// what the updater holds the manifest of the version that runs to.
-fn told_its_root_hash(root_hash: &str) -> Result<(), Untold> {
-    let path = Path::new(MERGED).join(atomos_init::slot::ROOT_HASH);
-    path.parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&path, atomos_init::slot::root_hash(root_hash)))
-        .map_err(|why| Untold::Unwritten { path, why })
-}
-
 /// On `/run` in the new root, mounted by [`run_mounted`],
 /// `/run/systemd/volatile-root` pointing at the partition the kernel shows
 /// at `block`; what it points at.
@@ -938,7 +920,7 @@ fn verified_root(
     for (kind, mut request, doing) in [
         (
             atomos_syscall::device_mapper::Command::DevCreate,
-            atomos_init::verity::create(name),
+            atomos_init::verity::create(name, &root.identifier()),
             "making the verified root's device",
         ),
         (
