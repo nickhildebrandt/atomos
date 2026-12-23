@@ -1,1 +1,1 @@
-{"method":"org.atomos.Location.Watch","parameters":{"application":"org.example.Maps","grant":"precise","accuracy":"exact","distance":0,"interval":30},"more":true}
+{"method":"de.ts13.atomos.Location.Watch","parameters":{"application":"org.example.Maps","grant":"precise","accuracy":"exact","distance":0,"interval":30},"more":true}

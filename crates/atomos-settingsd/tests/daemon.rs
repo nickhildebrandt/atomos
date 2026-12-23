@@ -338,7 +338,10 @@ fn the_battery_warns_low_then_critical_and_the_mains_withdraws_it() {
         power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
     });
     let call = power.calls.lock().expect("the calls")[0].clone();
-    assert!(call.contains("\"org.atomos.Power.Subscribe\""), "{call}");
+    assert!(
+        call.contains("\"de.ts13.atomos.Power.Subscribe\""),
+        "{call}"
+    );
     assert!(call.contains("\"more\":true"), "{call}");
     power.order(Power::State(laptop(false, 15, false)));
     awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
@@ -661,7 +664,7 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
         power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
     });
     power.order(Power::Raw(
-        b"{\"method\":\"org.atomos.Power.GetState\"}\0".to_vec(),
+        b"{\"method\":\"de.ts13.atomos.Power.GetState\"}\0".to_vec(),
     ));
     power.order(Power::State(laptop(false, 15, false)));
     awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
@@ -698,7 +701,7 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
     assert_eq!(places.session_bus, "unix:path=/run/user/1000/bus");
     assert_eq!(
         places.power,
-        std::path::Path::new("/run/atomos-power/org.atomos.Power")
+        std::path::Path::new("/run/atomos-power/de.ts13.atomos.Power")
     );
     assert_eq!(
         places.backlights,
@@ -763,7 +766,7 @@ fn an_error_or_a_last_reply_of_the_power_service_ends_it_and_the_battery_is_forg
     // An error, as the service writes one.
     power.order(Power::Raw(answered_an_error()));
     machine.journal.awaited(
-        "the power service is gone (it answered the error org.atomos.Power.ProfileNotOffered)",
+        "the power service is gone (it answered the error de.ts13.atomos.Power.ProfileNotOffered)",
     );
     // Not known, the battery warns of nothing: the warning is withdrawn.
     awaited("the warning withdrawn", || {

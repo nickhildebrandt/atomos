@@ -2,7 +2,7 @@
 
 //! `atomos-login`: the login daemon of the atomos Desktop (roadmap M22.16).
 //!
-//! `atomos-login --socket PATH --attempts PATH` serves `io.atomos.Login`
+//! `atomos-login --socket PATH --attempts PATH` serves `de.ts13.atomos.Login`
 //! on the Unix socket `PATH`, which it binds, readable and writable by
 //! every account -- whom it answers is decided per connection, by the
 //! kernel's word on the process at the other end -- and keeps every
@@ -225,7 +225,8 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
         .map_err(Error::Spawn)?;
     say!(
         Priority::Info,
-        "serving io.atomos.Login on {}",
+        "serving {} on {}",
+        atomos_login::protocol::INTERFACE,
         socket.display()
     );
     // Ready once the socket is bound and served, and not before: the

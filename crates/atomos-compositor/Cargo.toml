@@ -31,6 +31,9 @@ atomos-kiosk-options = { workspace = true }
 # The desktop's one motion (decision 0257): the overview's move and a
 # capture's flash take its duration and its curves, as the apps' do.
 atomos-motion = { workspace = true }
+# Its name on the session's bus, built from atomos's namespace (decision
+# 0319).
+atomos-namespace = { workspace = true }
 # The colours it draws without a stylesheet -- the background, the
 # overview's backdrop, the accent -- from the one place the portal and the
 # tests that look for them take them too.
@@ -68,6 +71,9 @@ xkbcommon = { workspace = true }
 # The shadow test's client styled as every app of the desktop is, by
 # libadwaita's stylesheet, so that its shadows are the ones people see.
 adw = { workspace = true }
+# A bus whose policy refuses the compositor's name, as a system bus's does:
+# atomos's own broker, on a thread of the test's own (decision 0319).
+atomos-bus = { workspace = true }
 # A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
 # rule 32).
 atomos-desktop-testkit = { workspace = true }

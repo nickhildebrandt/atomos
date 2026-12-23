@@ -2,7 +2,7 @@
 
 //! The scan service's scanners on USB end to end (decision 0305, roadmap
 //! M22.95; SC-1, SC-7, SC-8, SC-16, SC-19, SC-23): an app's calls over
-//! `org.atomos.Scanner` against the IPP-over-USB simulator of
+//! `de.ts13.atomos.Scanner` against the IPP-over-USB simulator of
 //! `atomos_testkit::ippusb` -- the owner's Canon `LiDE 400` on two in-memory
 //! interfaces, with its faults and the devices ipp-usb's quirks name --
 //! found as a sysfs would list them, and linked as the service links a
@@ -376,7 +376,10 @@ fn a_scanner_on_usb_is_listed_within_a_second_of_its_announcement_beside_a_silen
         &json!({ "scanner": printer_id.expect("an id") }),
         false,
     );
-    assert_eq!(failed(&answer).0, Some("org.atomos.Scanner.NoSuchScanner"));
+    assert_eq!(
+        failed(&answer).0,
+        Some("de.ts13.atomos.Scanner.NoSuchScanner")
+    );
     assert_eq!(lide.requests().len(), 1);
     assert_eq!(printer.requests().len(), 1);
     assert_eq!(claims_of(&plugged, &mute_id), 1);
@@ -588,7 +591,7 @@ fn a_scanner_unplugged_in_the_middle_of_a_page_is_said_disconnected_at_once() {
     assert_eq!(
         failed(&ended),
         (
-            Some("org.atomos.Scanner.Disconnected"),
+            Some("de.ts13.atomos.Scanner.Disconnected"),
             json!({ "scanner": id })
         )
     );
@@ -600,7 +603,10 @@ fn a_scanner_unplugged_in_the_middle_of_a_page_is_said_disconnected_at_once() {
         &json!({ "scanner": id }),
         false,
     );
-    assert_eq!(failed(&answer).0, Some("org.atomos.Scanner.Disconnected"));
+    assert_eq!(
+        failed(&answer).0,
+        Some("de.ts13.atomos.Scanner.Disconnected")
+    );
 }
 
 // Requirement: SC-8 -- an app that goes cancels its scan: the job is told
@@ -784,7 +790,10 @@ fn a_scanner_plugged_again_is_reached_at_its_new_plug_by_the_same_id() {
         &json!({ "scanner": id }),
         false,
     );
-    assert_eq!(failed(&answer).0, Some("org.atomos.Scanner.NoSuchScanner"));
+    assert_eq!(
+        failed(&answer).0,
+        Some("de.ts13.atomos.Scanner.NoSuchScanner")
+    );
 }
 
 // Requirement: SC-1 -- a list never waits for a device: one that asks to
@@ -861,7 +870,7 @@ fn no_key_is_confirmed_for_a_scanner_on_usb() {
     assert_eq!(
         failed(&answer),
         (
-            Some("org.atomos.Scanner.Unsupported"),
+            Some("de.ts13.atomos.Scanner.Unsupported"),
             json!({ "setting": "key" })
         )
     );
@@ -1069,7 +1078,10 @@ fn a_device_that_cannot_be_claimed_is_not_listed_and_what_kept_it_is_said() {
             &json!({ "scanner": attached.id }),
             false,
         );
-        assert_eq!(failed(&answer).0, Some("org.atomos.Scanner.NoSuchScanner"));
+        assert_eq!(
+            failed(&answer).0,
+            Some("de.ts13.atomos.Scanner.NoSuchScanner")
+        );
         let said = served.said();
         if said_why {
             assert!(

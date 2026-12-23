@@ -16,10 +16,13 @@ mod common;
 
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;
+use std::os::fd::{AsFd as _, AsRawFd as _};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_bus::broker::{Broker, Limits, Monitoring, Options, Ownership};
 use atomos_compositor::capture;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::interfaces::callers::{Callers, MANAGER, unit_path};
@@ -29,12 +32,14 @@ use atomos_compositor::interfaces::{
 };
 use atomos_compositor::session::Session;
 use atomos_compositor::time::now_us;
+use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::{Roots, UserUnit, group_of};
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
@@ -103,7 +108,11 @@ impl Manager {
         let mut connection = Connection::open(bus.address(), PATIENCE).expect("a manager");
         // `DO_NOT_QUEUE`, and the name taken.
         let taken = connection
-            .request_name(MANAGER, 4, PATIENCE)
+            .request_name(
+                const { ReverseDomainName::standard(Standard::FreeDesktop, MANAGER) },
+                4,
+                PATIENCE,
+            )
             .expect("asked for the name");
         assert_eq!(taken, 1, "the manager's name taken");
         Self {
@@ -345,7 +354,7 @@ fn the_bus_drops_a_reply_nobody_asked_for(place: &Place) {
 /// A call of `member` of `interface` at `path`, with `body`.
 fn call(path: &str, interface: Option<&str>, member: &str, body: Vec<Value>) -> Message {
     let call = Message::method_call(path, member)
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .expect("a call");
     let call = match interface {
         Some(interface) => call.with_interface(interface).expect("an interface"),
@@ -772,6 +781,9 @@ fn what_the_object_does_not_have_is_answered_by_the_standard_errors() {
     assert_eq!(place.interfaces.judging(), 0);
 }
 
+/// Verifies: REQ-COMPOSITOR-1. Technique: state-transition, the name
+/// held by another connection, then a bus that ends. Oracle: observation,
+/// the bus's answer to `RequestName`.
 #[test]
 fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     let place = Place::in_unit(&ASKING);
@@ -882,6 +894,56 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     assert_eq!(Rc::strong_count(&lines), 1, "a source of theirs is left");
 }
 
+/// Verifies: REQ-COMPOSITOR-1. Technique: partition, a bus whose policy
+/// lets no one own a name, as a system bus does. Oracle: observation, the
+/// bus's own refusal.
+#[test]
+fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-compositor-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    // The socket reached through the directory's descriptor, so that the
+    // path stays within a socket address's bound wherever the test runs.
+    let held = std::fs::File::open(directory.path()).expect("the directory");
+    let address = format!("/proc/self/fd/{}/bus", held.as_raw_fd());
+    let listener = UnixListener::bind(&address).expect("listening");
+    let options = Options {
+        guid: Guid::new([0x5a; 16]),
+        machine_id: None,
+        monitoring: Monitoring::Refused,
+        ownership: Ownership::default(),
+        limits: Limits::default(),
+        own_uid: own_uid(),
+        own_pid: std::process::id(),
+    };
+    let (stop, stopped) = UnixStream::pair().expect("a pair");
+    let serving = thread::spawn(move || {
+        let mut bus =
+            atomos_bus::event_loop::EventLoop::new(listener.into(), Broker::new(options))?;
+        bus.run(stopped.as_fd(), &mut |_, _| {})
+    });
+    let refused = Interfaces::open(
+        &format!("unix:path={address}"),
+        Callers::new(own_uid(), Roots::machine(), ALLOWED),
+    )
+    .expect_err("the name is refused");
+    assert!(
+        matches!(
+            &refused,
+            interfaces::Error::Bus(atomos_dbus::connection::Error::Refused { name, .. })
+                if name == "org.freedesktop.DBus.Error.AccessDenied"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    drop(stop);
+    serving
+        .join()
+        .expect("the bus's thread")
+        .expect("the bus ran to its stop");
+}
+
 #[test]
 fn an_answer_of_another_connection_with_the_question_s_serial_is_passed_over() {
     // The caller is in no unit allowed; a second connection answers every
@@ -891,7 +953,7 @@ fn an_answer_of_another_connection_with_the_question_s_serial_is_passed_over() {
     the_bus_drops_a_reply_nobody_asked_for(&place);
     let mut forger = place.client();
     let compositor = forger
-        .name_owner(NAME, PATIENCE)
+        .name_owner(NAME.word(), PATIENCE)
         .expect("asked")
         .expect("the compositor holds its name")
         .to_string();
@@ -1339,7 +1401,11 @@ fn ended_the_interfaces_let_go_of_their_name_whoever_holds_their_socket() {
     } = place;
     interfaces.end();
     let start = Instant::now();
-    while client.name_owner(NAME, PATIENCE).expect("asked").is_some() {
+    while client
+        .name_owner(NAME.word(), PATIENCE)
+        .expect("asked")
+        .is_some()
+    {
         assert!(start.elapsed() < PATIENCE, "the name is still held");
         thread::sleep(Duration::from_millis(1));
     }

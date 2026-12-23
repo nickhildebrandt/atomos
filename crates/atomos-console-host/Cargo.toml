@@ -37,6 +37,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The bus names the stand-in service manager asks for, built from the
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35), and the program run to its
 # end.
 atomos-testkit = { workspace = true }

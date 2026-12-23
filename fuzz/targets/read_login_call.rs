@@ -2,7 +2,7 @@
 
 //! A call to the login daemon as atomos-login reads it (roadmap M22.16;
 //! §7: every parser boundary): what the greeter and a lock screen send
-//! over the daemon's socket, a Varlink call of `io.atomos.Login`. Any bytes
+//! over the daemon's socket, a Varlink call of `de.ts13.atomos.Login`. Any bytes
 //! are read as a call or refused, never a panic; a call read with an
 //! account is the same call when Varlink writes it again; and every reply
 //! the daemon writes -- a refusal, `org.varlink.service`'s answer -- is

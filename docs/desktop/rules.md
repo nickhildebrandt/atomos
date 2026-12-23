@@ -1113,7 +1113,7 @@ the shell's or Settings' block before it lands, in the kind named.)*
   - It survives a log-out and a restart.
 - **R21.4 Power management.**
   - Power profiles through atomos's own power service
-    (`org.atomos.Power`, decision 0202, which replaces SP-19's
+    (`de.ts13.atomos.Power`, decision 0202, which replaces SP-19's
     power-profiles-daemon), in Settings, and in the top bar, with why
     performance is held back and who holds a profile (DQ-20 (Q-616, the
     research's recommendation, in the coordinator's disposition of
@@ -1289,7 +1289,7 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   interface (ME-9, ME-13).
 - **R22.22** [A] The camera only through the Camera portal and PipeWire
   (ME-15).
-- **R22.23** [A] Scanning only through `org.atomos.Scanner`; pages arrive
+- **R22.23** [A] Scanning only through `de.ts13.atomos.Scanner`; pages arrive
   as file descriptors and are streamed; devices that scan lossy only are
   shown as such; every device error is a translated sentence saying what
   to do (SC-9 to SC-11, SC-21).

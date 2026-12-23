@@ -57,6 +57,8 @@ atomos-dbus = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# The names a test's host and manager ask the bus for (decision 0319).
+atomos-namespace = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }

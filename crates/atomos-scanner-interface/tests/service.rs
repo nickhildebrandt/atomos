@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The client of the scan service, over `org.atomos.Scanner` as the service
+//! The client of the scan service, over `de.ts13.atomos.Scanner` as the service
 //! itself speaks it: the real service (`atomos_scand`) answering on a
 //! socket of the test's, scanning from the eSCL scanners of
 //! `atomos_testkit::escl` -- the scanners listed, a key confirmed, a page
@@ -146,7 +146,7 @@ fn served(found: &[&Scanner]) -> Served {
         Box::new(Journal(Arc::clone(&journal))),
     ));
     let directory = socket_directory();
-    let socket = directory.path().join("org.atomos.Scanner");
+    let socket = directory.path().join("de.ts13.atomos.Scanner");
     let listener = UnixListener::bind(&socket)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The thread waits for connections until the test's process ends.
@@ -267,10 +267,10 @@ fn the_scanners_found_are_listed_and_a_service_not_running_is_said_so() {
         }]
     );
     let directory = socket_directory();
-    let missing = Service::at(&directory.path().join("org.atomos.Scanner"));
+    let missing = Service::at(&directory.path().join("de.ts13.atomos.Scanner"));
     assert_eq!(
         missing,
-        Service::at(&directory.path().join("org.atomos.Scanner"))
+        Service::at(&directory.path().join("de.ts13.atomos.Scanner"))
     );
     let error = missing.scanners().expect_err("nobody listens");
     assert!(
@@ -290,7 +290,7 @@ fn the_scanners_found_are_listed_and_a_service_not_running_is_said_so() {
     ));
     assert_eq!(
         Service::at(Path::new(atomos_scanner_interface::service::SOCKET)),
-        Service::at(Path::new("/run/atomos-scand/org.atomos.Scanner"))
+        Service::at(Path::new("/run/atomos-scand/de.ts13.atomos.Scanner"))
     );
 }
 
@@ -603,7 +603,7 @@ impl Peer {
 /// thread of its own.
 fn fake(answer: impl FnOnce(&mut Peer) + Send + 'static) -> Fake {
     let directory = socket_directory();
-    let socket = directory.path().join("org.atomos.Scanner");
+    let socket = directory.path().join("de.ts13.atomos.Scanner");
     let listener = UnixListener::bind(&socket)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::thread::spawn(move || {
@@ -649,7 +649,7 @@ fn pipe_of(bytes: &[u8]) -> OwnedFd {
 fn first_page(answer: impl FnOnce(&mut Peer) + Send + 'static) -> Result<Option<Scanned>, Error> {
     let fake = fake(move |peer| {
         let call = peer.call();
-        assert_eq!(call.method, "org.atomos.Scanner.Scan");
+        assert_eq!(call.method, "de.ts13.atomos.Scanner.Scan");
         assert!(call.more);
         answer(peer);
         peer.gone();
@@ -797,7 +797,10 @@ fn a_reply_that_breaks_the_interface_or_refuses_is_said_so() {
     assert_eq!(error.to_string(), "the scan service's answer was not taken");
     let error = first_page(|peer| {
         peer.send(
-            &Reply::failed("org.atomos.Scanner.ReaderStalled", serde_json::Map::new()),
+            &Reply::failed(
+                "de.ts13.atomos.Scanner.ReaderStalled",
+                serde_json::Map::new(),
+            ),
             Vec::new(),
         );
     })
@@ -809,7 +812,7 @@ fn a_reply_that_breaks_the_interface_or_refuses_is_said_so() {
 fn a_connection_the_service_ends_is_a_conversation_that_failed() {
     let ended = fake(|peer| {
         let call = peer.call();
-        assert_eq!(call.method, "org.atomos.Scanner.ListScanners");
+        assert_eq!(call.method, "de.ts13.atomos.Scanner.ListScanners");
     });
     let error = Service::at(&ended.socket).scanners().expect_err("ended");
     assert!(

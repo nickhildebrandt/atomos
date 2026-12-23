@@ -13,7 +13,7 @@
 //!
 //! - [`panel`]: the panels, their categories, icons and search, and which
 //!   wait for their service's interface;
-//! - [`power`]: the battery and the power modes, from `org.atomos.Power`;
+//! - [`power`]: the battery and the power modes, from `de.ts13.atomos.Power`;
 //! - [`network`]: the wired networks, from the atomos Network Manager's
 //!   model stream;
 //! - [`system`]: System's rows and its About subpage;

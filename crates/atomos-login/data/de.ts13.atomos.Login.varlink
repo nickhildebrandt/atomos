@@ -1,7 +1,7 @@
 # The login daemon of the atomos Desktop: who may log in at the machine's
 # screen, and whether a person is who they say. The greeter lists the people
 # and logs one in; a session's lock screen asks only for its own person.
-interface io.atomos.Login
+interface de.ts13.atomos.Login
 
 # A person who may log in here: the account, and the name shown.
 type Person (account: string, name: string)

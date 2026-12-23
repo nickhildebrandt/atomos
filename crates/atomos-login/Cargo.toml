@@ -22,6 +22,8 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# Its interface's name, built from atomos's namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # The project's password policy (decision 0270): an answer's normal form,
 # the list of compromised passwords a right one is looked up in, and the
 # throttle every account's failed attempts are counted by.

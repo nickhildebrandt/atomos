@@ -25,6 +25,7 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
 
 /// A unit the manager has loaded.
@@ -122,7 +123,11 @@ impl Systemd {
             Connection::open(address, Timeout::Answer.duration()).expect("a connection");
         assert_eq!(
             connection
-                .request_name(manager::SYSTEMD, 4, Timeout::Answer.duration())
+                .request_name(
+                    const { ReverseDomainName::standard(Standard::FreeDesktop, manager::SYSTEMD) },
+                    4,
+                    Timeout::Answer.duration(),
+                )
                 .expect("the name"),
             1
         );

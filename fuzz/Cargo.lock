@@ -262,6 +262,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kiosk-options",
  "atomos-motion",
+ "atomos-namespace",
  "atomos-palette",
  "atomos-peer",
  "atomos-syscall",
@@ -349,6 +350,7 @@ dependencies = [
 name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-namespace",
  "hex",
  "thiserror",
 ]
@@ -380,6 +382,7 @@ dependencies = [
 name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
+ "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
  "bitflags",
@@ -563,6 +566,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -756,6 +760,7 @@ name = "atomos-greeter-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-namespace",
  "serde",
  "serde_json",
  "thiserror",
@@ -884,6 +889,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
@@ -917,6 +923,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
@@ -938,6 +945,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-password-policy",
  "atomos-peer",
  "atomos-secret",
@@ -997,6 +1005,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-namespace"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
@@ -1005,6 +1017,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-network-plan",
  "atomos-peer",
  "atomos-secret",
@@ -1066,6 +1079,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-syscall-process",
  "atomos-version",
  "thiserror",
@@ -1248,6 +1262,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-palette",
  "atomos-peer",
  "atomos-syscall",
@@ -1265,6 +1280,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1292,6 +1308,7 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
+ "atomos-namespace",
  "hex",
  "thiserror",
 ]
@@ -1310,6 +1327,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1395,6 +1413,7 @@ dependencies = [
  "atomos-https",
  "atomos-journal",
  "atomos-mdns",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1412,6 +1431,7 @@ name = "atomos-scanner-interface"
 version = "0.1.0"
 dependencies = [
  "atomos-document-scanner-model",
+ "atomos-namespace",
  "atomos-varlink",
  "serde_json",
  "thiserror",
@@ -1437,6 +1457,7 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-mounts",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1462,6 +1483,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
@@ -1490,6 +1512,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
@@ -1595,6 +1618,7 @@ dependencies = [
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-mounts",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
@@ -1686,6 +1710,7 @@ dependencies = [
 name = "atomos-varlink"
 version = "0.1.0"
 dependencies = [
+ "atomos-namespace",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1772,6 +1797,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-matching",
+ "atomos-namespace",
  "atomos-places",
  "jiff",
  "serde_json",

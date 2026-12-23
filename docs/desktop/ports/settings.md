@@ -86,11 +86,11 @@ Program crate `atomos-system-settings`:
 The program reads no file of its own beyond its settings; what it reads
 from outside is read by the model and fuzzed (`fuzz/targets/read_settings_answers.rs`):
 
-- **The power service's state**: the parameters of `org.atomos.Power`'s
+- **The power service's state**: the parameters of `de.ts13.atomos.Power`'s
   `GetState` and `Subscribe` replies, `{"state": {...}}`, as the service's
   interface defines them (decision 0202).
 - **The Network Manager's answers**: the parameters of
-  `org.atomos.NetworkManager`'s `Subscribe` replies -- generation,
+  `de.ts13.atomos.NetworkManager`'s `Subscribe` replies -- generation,
   lineage, snapshot, objects -- each object of the kinds `network` and
   `link` taken in; an answer of another lineage, or a generation that went
   back, makes the page subscribe again.

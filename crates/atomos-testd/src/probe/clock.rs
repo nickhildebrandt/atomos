@@ -50,9 +50,12 @@ use atomos_syscall::time::{ClockId, Timespec, clock_settime};
 use atomos_test_world::clock::{question, read, serve};
 
 /// Where the harness answers the machine's time, on the virtual clock: the
-/// port QEMU's virtio console names `org.atomos.clock`, which udev links
+/// port QEMU's virtio console names `de.ts13.atomos.clock`, which udev links
 /// here.
-pub(crate) const PORT: &str = "/dev/virtio-ports/org.atomos.clock";
+pub(crate) const PORT: &str = concat!(
+    "/dev/virtio-ports/",
+    atomos_namespace::reverse_domain!("clock")
+);
 
 /// Where the daemon answers the world's time.
 pub(crate) const SOCKET: &str = "/run/atomos-probe/time.sock";

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, the machine powered off at an empty one, and the profiles served over Varlink as org.atomos.Power"
+description = "The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, the machine powered off at an empty one, and the profiles served over Varlink as de.ts13.atomos.Power"
 
 [dependencies]
 # systemd's manager asked to power the machine off at an empty battery,
@@ -18,6 +18,9 @@ atomos-error = { workspace = true }
 # What it says, as every program in an image says it, and systemd told it
 # is ready.
 atomos-journal = { workspace = true }
+# Its interface's name, its socket's and its errors', built from atomos's
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
@@ -28,7 +31,7 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's id and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
-# The interface org.atomos.Power: Varlink, atomos's own (decision 0136).
+# The interface de.ts13.atomos.Power: Varlink, atomos's own (decision 0136).
 atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068), and what its service interface says it is.

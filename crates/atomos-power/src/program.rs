@@ -88,8 +88,8 @@ use crate::seat::{SEAT, Seat};
 use crate::server::Server;
 use crate::supply::{self, Supply};
 
-/// The service's socket, `org.atomos.Power`, in its runtime directory.
-pub const SOCKET: &str = "/run/atomos-power/org.atomos.Power";
+/// The service's socket, `de.ts13.atomos.Power`, in its runtime directory.
+pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-power", "Power");
 
 /// Where the profile the person chose is kept across restarts, in the
 /// service's state directory.

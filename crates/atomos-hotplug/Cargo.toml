@@ -27,6 +27,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# logind's name, which a test's played logind asks for, typed by the
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # A test's system bus with logind played on it (§7), and every wait of a
 # test bounded by its category (§5d rule 35).
 atomos-testkit = { workspace = true }

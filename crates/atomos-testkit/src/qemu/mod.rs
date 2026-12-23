@@ -2017,7 +2017,7 @@ mod tests {
             ]
         );
         assert_eq!(asked(at).socket, at.join("asked.sock"));
-        assert_eq!(asked(at).name, "org.atomos.testd");
+        assert_eq!(asked(at).name, "de.ts13.atomos.testd");
         assert_eq!(
             bench(at),
             Identity::Bench {

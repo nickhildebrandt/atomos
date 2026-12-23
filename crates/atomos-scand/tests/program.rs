@@ -134,13 +134,13 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     let line = seen(&|_| true);
     assert_eq!(
         line,
-        "<3>atomos-scand: /run/atomos-scand/org.atomos.Scanner: a connection could not be accepted, 1 time(s) in a row: Too many open files (os error 24); asked again in 10 ms"
+        "<3>atomos-scand: /run/atomos-scand/de.ts13.atomos.Scanner: a connection could not be accepted, 1 time(s) in a row: Too many open files (os error 24); asked again in 10 ms"
     );
     seen(&|line| line.contains("a connection could not be accepted, 4 time(s) in a row"));
     limited(pid, 1024);
     seen(&|line| {
         line.starts_with(
-            "<6>atomos-scand: /run/atomos-scand/org.atomos.Scanner: accepting again, after ",
+            "<6>atomos-scand: /run/atomos-scand/de.ts13.atomos.Scanner: accepting again, after ",
         )
     });
     // The connection that waited is answered.

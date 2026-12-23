@@ -5,8 +5,8 @@
 //!
 //! | Page | Service | How |
 //! | --- | --- | --- |
-//! | Power | `atomos-power` | `org.atomos.Power.Subscribe`, `SetProfile` (Varlink) |
-//! | Network | the atomos Network Manager | `org.atomos.NetworkManager.Subscribe` of networks and links (Varlink) |
+//! | Power | `atomos-power` | `de.ts13.atomos.Power.Subscribe`, `SetProfile` (Varlink) |
+//! | Network | the atomos Network Manager | `de.ts13.atomos.NetworkManager.Subscribe` of networks and links (Varlink) |
 //! | Sound | PipeWire's `PulseAudio` server | the `PulseAudio` native protocol on `pulse/native` in the person's runtime directory (decision 0241) |
 //! | Date & Time | the time service, as timedated reports the kernel's word; the machine's time zone; the desktop's settings | `org.freedesktop.timedate1`'s `NTPSynchronized` (D-Bus), asked each minute; the C library's and GLib's local zone, `/etc/localtime` (Q-043); `org.gnome.desktop.interface`'s `clock-format` |
 //! | Users | accountsservice | `org.freedesktop.Accounts.FindUserByName`, the person's `org.freedesktop.Accounts.User` (D-Bus) |
@@ -83,7 +83,8 @@ pub const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 
 /// The Network Manager's error for a stream that lost what it told and
 /// asks to be subscribed to anew.
-pub const RESYNC_REQUIRED: &str = "org.atomos.NetworkManager.ResyncRequired";
+pub const RESYNC_REQUIRED: &str =
+    atomos_namespace::reverse_domain!("NetworkManager", "ResyncRequired");
 
 /// How much of a file is read at a time.
 const CHUNK: usize = 16 * 1024;
@@ -206,7 +207,7 @@ fn power_fed<F: Fn(&str) + 'static>(
     sources: &Sources,
 ) -> impl Future<Output = ()> + use<F> {
     let call = Call {
-        method: String::from("org.atomos.Power.Subscribe"),
+        method: String::from(atomos_namespace::reverse_domain!("Power", "Subscribe")),
         more: true,
         ..Call::default()
     };
@@ -239,7 +240,7 @@ pub async fn set_profile(sources: &Sources, profile: &str) -> Result<(), Error> 
     );
     varlink::call(
         &sources.power,
-        "org.atomos.Power.SetProfile",
+        atomos_namespace::reverse_domain!("Power", "SetProfile"),
         parameters,
         sources.answer,
     )
@@ -257,7 +258,10 @@ fn network_fed(page: Page, sources: &Sources) -> impl Future<Output = ()> + use<
         serde_json::Value::from(network::KINDS.to_vec()),
     );
     let call = Call {
-        method: String::from("org.atomos.NetworkManager.Subscribe"),
+        method: String::from(atomos_namespace::reverse_domain!(
+            "NetworkManager",
+            "Subscribe"
+        )),
         parameters: kinds,
         more: true,
         ..Call::default()

@@ -2,7 +2,7 @@
 
 //! The Power page: GNOME Settings' power panel (`panels/power/`), its
 //! battery level and its power modes, made of the state the atomos power
-//! service reports on `org.atomos.Power` (decision 0202) in place of `UPower`
+//! service reports on `de.ts13.atomos.Power` (decision 0202) in place of `UPower`
 //! and power-profiles-daemon.
 //!
 //! - **Battery Level**: one row for the machine's batteries taken
@@ -114,7 +114,7 @@ pub struct Battery {
     pub charging: bool,
 }
 
-/// The machine's power, as `org.atomos.Power` reports it.
+/// The machine's power, as `de.ts13.atomos.Power` reports it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State {

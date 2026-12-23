@@ -14,7 +14,7 @@
 //!   write the difference in the research's order.
 //! - [`model`]: what the service publishes -- every object by its kind and
 //!   key, a generation per transaction -- and why each is as it is.
-//! - [`control`]: the interface `org.atomos.NetworkManager`, and the one
+//! - [`control`]: the interface `de.ts13.atomos.NetworkManager`, and the one
 //!   reader of what reaches the service on it.
 //! - [`scope`]: who may do what on it, by the peer's uid.
 //! - [`server`]: its socket -- calls answered, subscribers sent each
