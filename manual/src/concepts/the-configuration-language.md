@@ -11,7 +11,12 @@ fields that name what is meant rather than how a program does it, one
 spelling for each thing, a kind for every field that decides what leaving
 it out means, the part of YAML atomos reads and what it makes of each value
 -- and why a file that breaks one of these rules is refused at its line
-rather than read as atomos guesses it was meant.
+rather than read as atomos guesses it was meant. The rules themselves, each
+with its identifier, its reason and the check that holds it, are written
+once, in
+[*The configuration's rules*](https://github.com/nickhildebrandt/atomos/blob/main/docs/schema/rules.md),
+with the glossary of every word a file writes and where the word comes from;
+this page explains them.
 
 ## Fields that say what is meant
 
@@ -31,8 +36,8 @@ and a field keeps its meaning when the program beneath it changes.
 
 The same holds for yes and no:
 
-- **A yes or no names the property, positively**: `tagged`, `dot_files`,
-  `service`. Never `enable_…`, `disable_…`, `no_…` or `use_…`.
+- **A yes or no names the property, positively**: `tagged`, `mirrored`,
+  `encrypted`. Never `enable_…`, `disable_…`, `no_…` or `use_…`.
 - **Where a yes or no would hide a third answer, the field names the
   values.** `internet` is three words because a yes or no left "behind
   somebody else's router" unsaid; `tunnel: split | full` and `instances:
@@ -289,11 +294,13 @@ a folded block scalar (`>`): write text over several lines as a literal one (`|`
 
 - **Another tool may read the same file differently.** Where a file relies
   on atomos's spellings, another reader of YAML -- a script, a linter, an
-  editor's plugin -- can take a value for something else. An unquoted
-  `0644` is the text `0644` to atomos, which a file's `mode` takes as the
-  mode 0644, and the number 644 to YAML 1.2's core schema. The portable
-  habit is to quote text that looks like a number or a truth value --
-  `mode: "0644"` -- which every reader takes for text, atomos too.
+  editor's plugin -- can take a value for something else. `on` in a field
+  of text is the text `on` to atomos and true to a reader of YAML 1.1. Where
+  a value of any kind goes, and in a file's `mode`, atomos refuses such a
+  word and asks for quotes -- an unquoted `0644` is refused there, as YAML
+  1.2's core schema reads the number 644 -- and elsewhere the portable habit
+  is the same: quote text that looks like a number or a truth value, which
+  every reader takes for text, atomos too.
 - **A field of text cannot tell a word meant otherwise.** `on` in a field
   of text is the text `on`; whether that text is right is the field's own
   type to say, as a field of a fixed set of words does, naming them.
