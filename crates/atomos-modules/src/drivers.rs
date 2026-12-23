@@ -45,8 +45,9 @@
 //! its radio may transmit in, and the confinement of the supplicant it
 //! brings, which Debian starts as root with nothing taken from it -- and
 //! which runs here as a user of its own, `atomos-wpa-supplicant`, keeping of
-//! root's power the two capabilities it drives the radio with (decision
-//! 0243, point 9). The
+//! root's power the two capabilities it drives the radio with, and called on
+//! the system bus by what drives the radio alone, by atomos's policy in
+//! place of Debian's (decision 0243, point 9). The
 //! kernel's own device matching loads the right driver when the hardware is
 //! there, and module loading is open (§12) — so there is no list of modules
 //! to load early. There used to be
@@ -56,9 +57,10 @@
 //! would only load `i915` on a machine with an AMD card.
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 
 use atomos_config::proprietary::Parts;
-use atomos_config::schema::hardware::{Hardware, chosen};
+use atomos_config::schema::hardware::{Hardware, SUPPLICANT_BUS_NAME, chosen};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -124,29 +126,107 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
 /// not root.
 pub const SUPPLICANT_ACCOUNT: &str = "atomos-wpa-supplicant";
 
-/// Where the system bus is told that the supplicant's user may hold its
-/// name.
+/// Where the system bus is told who may hold the supplicant's name and who
+/// may call it: atomos's policy for the name, the one the bus reads.
 pub const SUPPLICANT_POLICY: &str = "/etc/dbus-1/system.d/atomos-wpa-supplicant.conf";
 
-/// The supplicant's user, and it alone besides root, holds
-/// `fi.w1.wpa_supplicant1`, and asks the bus for nothing else -- its
-/// answers and signals are the bus's to pass; who may call it stays
-/// Debian's policy's (`/usr/share/dbus-1/system.d/wpa_supplicant.conf`: root, which
-/// NetworkManager runs as, and `netdev`) while NetworkManager drives the
-/// radio, until the atomos Network Manager's group takes their place (M21.3).
-/// No document type: `dbus-daemon` reads none, and it would be a host's
-/// address in an image that never fetches it.
-const SUPPLICANT_POLICY_TEXT: &str = "<?xml version=\"1.0\"?>\n\
-     <!-- Written by atomos: wpa_supplicant runs as a user of its own (decision 0243). -->\n\
-     <busconfig>\n  \
-     <policy user=\"atomos-wpa-supplicant\">\n    \
-     <allow own=\"fi.w1.wpa_supplicant1\"/>\n  \
-     </policy>\n\
-     </busconfig>\n";
+/// Debian's policy for the same name, which dpkg is told never to unpack
+/// ([`crate::apt`]'s filters): it lets root hold the name, and root and every
+/// member of `netdev` call it -- a group nobody on an atomos machine is a
+/// member of, and so a grant nobody declared. Read beside atomos's, it would
+/// widen it whatever atomos's says: the bus merges every policy file into
+/// one set of rules and applies a group's or a user's after the default
+/// context's, so its grant to `netdev` would override atomos's denial
+/// (decision 0243, point 9).
+pub(crate) const DEBIAN_S_SUPPLICANT_POLICY: &str =
+    "/usr/share/dbus-1/system.d/wpa_supplicant.conf";
 
-/// The name the bus starts the supplicant by, which its unit's `Alias=` gives
-/// it: NetworkManager asks for it there.
-const SUPPLICANT_ON_THE_BUS: &str = "dbus-fi.w1.wpa_supplicant1.service";
+/// What drives the radio through the supplicant in an image, and so calls
+/// it on the system bus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RadioDriver {
+    /// NetworkManager, which runs as root (Q-120).
+    NetworkManager,
+}
+
+impl RadioDriver {
+    /// The principal of the bus's policy it calls as.
+    const fn principal(self) -> Principal {
+        match self {
+            Self::NetworkManager => Principal::User("root"),
+        }
+    }
+}
+
+/// Who a `<policy>` element of the bus's configuration is for, as
+/// `dbus-daemon(1)` names it: the attribute and its value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Principal {
+    /// `user="..."`: the processes of one user.
+    User(&'static str),
+}
+
+impl Principal {
+    /// The element's opening tag.
+    fn policy(self) -> String {
+        match self {
+            Self::User(name) => format!("<policy user=\"{name}\">"),
+        }
+    }
+}
+
+/// What drives the radio in every image with one today: NetworkManager.
+/// The atomos Network Manager's engine joins this list behind
+/// `network-manager-preview` (M21.12), and takes NetworkManager's place at
+/// the switch (M21.27).
+const RADIO_DRIVERS: &[RadioDriver] = &[RadioDriver::NetworkManager];
+
+/// The supplicant's bus policy, whole: who may hold its name, who may call
+/// it, and who hears its signals (decision 0243, point 9).
+///
+/// - **Nobody but those named below**, in the default context: no other
+///   process may hold the name, call it -- by the name or by the unique name
+///   of its holder, which the bus matches alike -- nor hear its signals,
+///   which tell the networks in range, a machine's whereabouts.
+/// - **Its own user holds the name**, and asks the bus for nothing else: its
+///   answers are the bus's to pass.
+/// - **Each of `drivers`, as the principal it runs as, calls it and hears its
+///   signals**: NetworkManager, as root, today.
+///
+/// `dbus-daemon` applies the default context before any group's or user's,
+/// so each grant overrides the denial for its principal alone; atomos's own
+/// broker is to compile the same files (decision 0240). No document type:
+/// `dbus-daemon` reads none, and it would be a host's address in an image
+/// that never fetches it.
+fn supplicant_policy(drivers: &[RadioDriver]) -> String {
+    let mut policy = format!(
+        "<?xml version=\"1.0\"?>\n\
+         <!-- Written by atomos: who holds and who calls wpa_supplicant on the system bus \
+         (decision 0243, point 9). -->\n\
+         <busconfig>\n  \
+         <policy context=\"default\">\n    \
+         <deny own=\"{SUPPLICANT_BUS_NAME}\"/>\n    \
+         <deny send_destination=\"{SUPPLICANT_BUS_NAME}\"/>\n    \
+         <deny receive_sender=\"{SUPPLICANT_BUS_NAME}\" receive_type=\"signal\"/>\n  \
+         </policy>\n  \
+         {}\n    \
+         <allow own=\"{SUPPLICANT_BUS_NAME}\"/>\n  \
+         </policy>\n",
+        Principal::User(SUPPLICANT_ACCOUNT).policy()
+    );
+    for driver in drivers {
+        let _ = write!(
+            policy,
+            "  {}\n    \
+             <allow send_destination=\"{SUPPLICANT_BUS_NAME}\"/>\n    \
+             <allow receive_sender=\"{SUPPLICANT_BUS_NAME}\" receive_type=\"signal\"/>\n  \
+             </policy>\n",
+            driver.principal().policy()
+        );
+    }
+    policy.push_str("</busconfig>\n");
+    policy
+}
 
 /// The units of the packages this module installs that start, as it runs
 /// them (Q-398): the supplicant, where a radio is named.
@@ -235,7 +315,13 @@ pub fn support(
     // the bus, as wpasupplicant's script enables it -- which the package
     // facility took back: a service runs only through a module (Q-398).
     systemd::enable(build.image, SUPPLICANT.unit, "multi-user.target")?;
-    systemd::alias(build.image, SUPPLICANT.unit, SUPPLICANT_ON_THE_BUS)?;
+    // The name the bus starts it by, `dbus-<name>.service`, which its unit's
+    // `Alias=` gives it: NetworkManager asks for it there.
+    systemd::alias(
+        build.image,
+        SUPPLICANT.unit,
+        &format!("dbus-{SUPPLICANT_BUS_NAME}.service"),
+    )?;
     systemd::harden(build.image, &SUPPLICANT)?;
     // Its own user, given the name on the bus and the two capabilities its
     // hardening keeps; its group stays Debian's `netdev`, its control
@@ -246,8 +332,9 @@ pub fn support(
         build.image,
         &SystemFile {
             path: SUPPLICANT_POLICY.to_owned(),
-            contents: SUPPLICANT_POLICY_TEXT.to_owned(),
-            because: "the supplicant's user holds its name on the system bus (decision 0243)"
+            contents: supplicant_policy(RADIO_DRIVERS),
+            because: "the supplicant's user holds its name on the system bus, and what drives \
+                      the radio alone calls it (decision 0243)"
                 .to_owned(),
         },
     )
