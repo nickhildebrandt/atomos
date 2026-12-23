@@ -9,9 +9,10 @@
 //! - **The key** is carried in the source, `data/rust/release-key.asc`, as
 //!   `static.rust-lang.org/rust-key.gpg.ascii` serves it, and its pin beside
 //!   it here -- the SHA-256 of its key packet, as a version-4 fingerprint
-//!   frames it ([`Keyring::anchor`]): a signature counts only where that key
+//!   frames it ([`Keyring::pinned`]): a signature counts only where that key
 //!   made it. Its own signatures are SHA-1, which count for nothing, so it
-//!   is **anchored by its pin** (Q-283) -- its primary signs on that alone.
+//!   is **pinned** (Q-283) -- its primary signs on its pin alone, and its
+//!   file holds that key and no other.
 //!   Its fingerprint, `108F 6620 5EAE B0AA A8DD 5E1C 85AB 96E6 FA1B E5FE`,
 //!   names it, as the Rust project publishes it, and pins nothing.
 //! - **The manifest**, `channel-rust-<version>.toml`, is fetched with its
@@ -50,7 +51,7 @@ pub struct Project<'a> {
     /// or not.
     pub key: &'a [u8],
     /// That key's pin, sixty-four hexadecimal digits: the SHA-256 of its
-    /// key packet ([`Keyring::anchor`]), what atomos trusts, rather than
+    /// key packet ([`Keyring::pinned`]), what atomos trusts, rather than
     /// whatever key the file holds.
     pub pin: &'a str,
 }
@@ -128,12 +129,10 @@ pub enum Refused {
     /// Its manifest, or the signature over it, could not be fetched.
     #[error(transparent)]
     Unfetched(crate::upstream::Unfetched),
-    /// The release key atomos carries does not read.
+    /// The release key atomos carries does not read, or is not the one it
+    /// pins alone.
     #[error("the release key atomos carries: {0}")]
     Key(crate::openpgp::Error),
-    /// The release key atomos carries is another than the one it pins.
-    #[error("the release key atomos carries is not the key of {0}, which it pins")]
-    Unanchored(String),
     /// The signature over its manifest does not hold.
     #[error("its manifest: {0}")]
     Unsigned(crate::openpgp::Error),
@@ -362,19 +361,15 @@ fn components(
 }
 
 /// That `signature` is a signature over `manifest` by the key `project`
-/// carries -- the one key in the keyring it is checked against -- as of
-/// `now`.
+/// carries -- the one key in the keyring it is checked against, its file
+/// holding that key alone ([`Keyring::pinned`]) -- as of `now`.
 fn signed(
     project: &Project<'_>,
     manifest: &[u8],
     signature: &[u8],
     now: SystemTime,
 ) -> Result<(), Refused> {
-    let mut keyring = Keyring::default();
-    keyring.read(project.key).map_err(Refused::Key)?;
-    if !keyring.anchor(project.pin) {
-        return Err(Refused::Unanchored(project.pin.to_owned()));
-    }
+    let keyring = Keyring::pinned(project.key, &[project.pin]).map_err(Refused::Key)?;
     verify_detached(&keyring, manifest, signature, now)
         .map(|_| ())
         .map_err(Refused::Unsigned)
@@ -930,12 +925,16 @@ mod tests {
             pin: "0000000000000000000000000000000000000000000000000000000000000000",
             ..RUST
         };
-        let unanchored =
+        let unpinned =
             signed(&other, b"", b"", std::time::SystemTime::now()).expect_err("another key");
         assert_eq!(
-            unanchored.to_string(),
-            "the release key atomos carries is not the key of \
-             0000000000000000000000000000000000000000000000000000000000000000, which it pins"
+            unpinned.to_string(),
+            format!(
+                "the release key atomos carries: the key file is to hold the pin \
+                 0000000000000000000000000000000000000000000000000000000000000000 alone, and \
+                 holds the pin {}",
+                RUST.pin
+            )
         );
         let unread = super::Project {
             key: b"not a key",
