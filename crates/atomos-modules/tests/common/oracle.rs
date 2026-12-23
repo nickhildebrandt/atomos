@@ -108,7 +108,8 @@ pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
 /// What `behaviour.sh` prints asked `what` of `ruleset`, loaded where the
 /// router is, whose namespace runs under the kernel settings `image`
 /// applies at its start ([`super::files::settings`]), with `environment`
-/// set for it.
+/// set for it. The script is read by a shell [`NAMESPACED`] is defined in,
+/// which it makes each of its namespaces with.
 pub(crate) fn behaviour(
     image: &Rootfs,
     ruleset: &str,
@@ -132,7 +133,9 @@ pub(crate) fn behaviour(
         "/tests/fixtures/filtering/behaviour.sh"
     );
     let asked = atomos_testkit::run::command("timeout")
-        .args(["90", "unshare", "--map-root-user", "--net", "sh", script])
+        .args(["90", "unshare", "--map-root-user", "--net", "sh", "-c"])
+        .arg(format!("{NAMESPACED}\n. \"$0\""))
+        .arg(script)
         .arg(ruleset.path())
         .arg(what)
         .arg(settings.path())
