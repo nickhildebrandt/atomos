@@ -5,9 +5,10 @@ area: desktop
 
 # Desktop apps
 
-The atomos Desktop is the desktop of atomos's graphical images. Its apps are
-GNOME's apps rewritten in Rust, on GTK 4 and libadwaita, GNOME's own
-toolkit and its library of adaptive widgets. They look and behave as
+The atomos Desktop is the desktop a machine starts when its configuration
+has a `desktop` block. Its apps are GNOME's apps rewritten in Rust, on
+GTK 4 and libadwaita, GNOME's own toolkit and its library of adaptive
+widgets. They look and behave as
 GNOME's do: the same windows, the same controls, the same keys. What
 changed is underneath: each app is written in a memory-safe language, and
 bugs and weaknesses of the original are fixed.

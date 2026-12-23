@@ -228,8 +228,8 @@ pub struct Site {
     /// application is given (decision 0201, amended 2026-12-22).
     #[serde(default)]
     pub position: Option<Spanned<crate::schema::location::Position>>,
-    /// Its parts -- server rooms, floors, buildings -- each a machine's
-    /// entry may name (decision 0201): failure domains, with the project's
+    /// Its parts -- a building, a floor, a room -- each a machine's entry
+    /// may name (decision 0201): failure domains, with the project's
     /// own position of each where one is written.
     #[serde(default)]
     pub rooms: Vec<crate::schema::location::Room>,
@@ -349,8 +349,9 @@ pub enum Instances {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
-    /// Its name: the host name of a single machine, a class's name.
-    pub name: Spanned<String>,
+    /// Its name: the host name of a single machine, a class's name --
+    /// identity alone, never read for what it says ([`crate::name`]).
+    pub name: Spanned<crate::name::MachineName>,
     /// Its file, `<name>.atomos.yaml` unless written.
     #[serde(default)]
     pub file: Option<Spanned<String>>,
@@ -384,12 +385,11 @@ impl Entry {
     /// its pair's, as rights are held on it (decision 0128), any other
     /// machine by its own.
     #[must_use]
-    pub fn known_as(&self) -> &str {
-        self.pair
-            .as_ref()
-            .map_or(self.name.value.as_str(), |membership| {
-                membership.pair.value.as_str()
-            })
+    pub fn known_as(&self) -> String {
+        self.pair.as_ref().map_or_else(
+            || self.name.value.to_string(),
+            |membership| membership.pair.value.clone(),
+        )
     }
 }
 
@@ -850,7 +850,7 @@ impl Project {
         let machines = || {
             self.machines
                 .iter()
-                .map(|entry| entry.name.value.as_str())
+                .map(|entry| entry.name.value.to_string())
                 .collect::<Vec<_>>()
                 .join(", ")
         };
@@ -1106,7 +1106,7 @@ impl Project {
                 "a project is the machines it builds; `atomos init` writes one",
             ));
         }
-        let names: Vec<Spanned<String>> = self
+        let names: Vec<Spanned<crate::name::MachineName>> = self
             .machines
             .iter()
             .map(|machine| machine.name.clone())
@@ -1129,7 +1129,12 @@ impl Project {
                     "is the pair's name, and each member's with `-a` or `-b` after it",
                 ),
             };
-            units::named(path, "machines.name", &machine.name, longest, becomes)?;
+            // The name's syntax is its host name's (Q-273), checked as one.
+            let host_name = Spanned::new(
+                machine.name.value.host_name().to_owned(),
+                machine.name.defined,
+            );
+            units::named(path, "machines.name", &host_name, longest, becomes)?;
             if let Some(file) = &machine.file {
                 let fine = file.value.ends_with(".atomos.yaml")
                     && !file.value.starts_with('/')
@@ -1210,12 +1215,13 @@ impl Project {
         act: impl FnOnce(crate::schema::administrators::Places<'_>) -> T,
     ) -> T {
         // A pair once, by its name: what the project file names it by.
-        let mut machines: Vec<&str> = Vec::with_capacity(self.machines.len());
+        let mut known: Vec<String> = Vec::with_capacity(self.machines.len());
         for name in self.machines.iter().map(Entry::known_as) {
-            if !machines.contains(&name) {
-                machines.push(name);
+            if !known.contains(&name) {
+                known.push(name);
             }
         }
+        let machines: Vec<&str> = known.iter().map(String::as_str).collect();
         let sites: Vec<&str> = self
             .sites
             .iter()
@@ -1279,10 +1285,11 @@ impl Project {
         else {
             return false;
         };
+        let known_as = at.known_as();
         appointment.rights.cosigns(
             used,
             atomos_vault::administrator::rights::Place {
-                machine: at.known_as(),
+                machine: &known_as,
                 site: site.map(|site| site.name.value.as_str()),
             },
         )
@@ -2637,7 +2644,7 @@ pub fn one_provider_each(machines: &[(&Entry, String, MachineFile)]) -> Result<(
         let name = entry
             .pair
             .as_ref()
-            .map_or(entry.name.value.as_str(), |membership| {
+            .map_or(entry.name.value.host_name(), |membership| {
                 membership.pair.value.as_str()
             });
         for attachment in &machine.networks {

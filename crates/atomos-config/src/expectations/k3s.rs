@@ -214,7 +214,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // Each claim of the field it comes of: the block, its members, or the
     // network they speak on.
     let origin = |field: &str| Origin::in_the_project(field, Some(cluster.entered.line));
-    let name = config.name.value.as_str();
+    let name = config.name.value.host_name();
     vec![
         Expectation {
             breaker: Breaker::Unbreakable(

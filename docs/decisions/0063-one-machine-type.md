@@ -23,12 +23,14 @@ ways)
 
 > **Amended 2026-12-20** (reconciliation R-38, R-39, R-44; Q-585). These
 > parts below no longer hold, and their text stays for its reasons:
-> - **Not every machine starts by itself.** The PIN follows the place
->   (the owner, voice, the night of 2026-12-18, "Unlocking FINAL"): a
+> - **Not every machine starts by itself.** The PIN follows the declared
+>   physical-access protection (the owner, voice, the night of 2026-12-18, "Unlocking FINAL"): a
 >   machine whose `physical_access` is `open` opens its vault by the TPM
 >   and a PIN, and waits for the PIN at every start; `restricted` and
 >   `controlled` machines open by the TPM alone and start by themselves
 >   ([decision 0080](0080-physical-access-and-the-pin.md) as amended).
+>   **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "the place" became
+>   the declared physical-access protection.
 > - **There is no installer image.** "The installer image is built like
 >   any atomos system ... with the installer role on top" is superseded by
 >   Q-370 as amended (owner, voice 2026-12-18, read back and confirmed):

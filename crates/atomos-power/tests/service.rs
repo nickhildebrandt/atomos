@@ -265,7 +265,7 @@ fn a_person_s_choice_is_written_kept_and_sent_to_every_subscriber() {
     assert_eq!(
         state(&first),
         &json!({
-            "defaults": false,
+            "defaults": true,
             "profile": "balanced",
             "chosen": "balanced",
             "profiles": ["power-saver", "balanced", "performance"],
@@ -311,10 +311,8 @@ fn a_person_s_choice_is_written_kept_and_sent_to_every_subscriber() {
         journal.starts_with(
             "<6>atomos-power: 4 frequency policies (intel_pstate), 4 processors with a bias, a \
              platform profile of low-power, balanced, performance; it offers power-saver, \
-             balanced, performance\n<6>atomos-power: balanced is in force, on mains, the \
-             battery at 64 %, charging: 13 of 13 settings read back as written\n<6>atomos-power: \
-             performance is in force, on mains, the battery at 64 %, charging: 13 of 13 settings \
-             read back as written\n"
+             balanced, performance\n<6>atomos-power: performance is in force, on mains, the \
+             battery at 64 %, charging: 13 of 13 settings read back as written\n"
         ),
         "{journal}"
     );
@@ -1032,8 +1030,145 @@ fn a_machine_without_a_battery_keeps_its_defaults_until_someone_acts() {
     assert_eq!(code, 1);
     assert!(
         journal.contains(
-            "<6>atomos-power: nothing is kept or held: the machine's own settings are back: 3 \
+            "<6>atomos-power: on mains, nothing kept or held: the machine's own settings are back: 3 \
              of 3 settings read back as written\n"
+        ),
+        "{journal}"
+    );
+}
+
+/// The laptop of [`common::intel_laptop`] with its energy-performance
+/// preference at `default`, which no profile's row writes, so that a row
+/// written shows and the machine's own setting written back shows too.
+fn intel_laptop_at_its_default(sysfs: &Path) {
+    common::intel_laptop(sysfs);
+    for number in 0..4 {
+        common::write(
+            sysfs,
+            format!("devices/system/cpu/cpufreq/policy{number}/energy_performance_preference"),
+            "default\n",
+        );
+    }
+}
+
+// Requirement: Q-631 as D-20261223-0828 states it -- the service writes
+// where a profile is kept, a program holds one, or the machine runs on its
+// battery now; on mains with nothing kept or held every machine keeps its
+// kernel's and firmware's settings, whether it has a battery or not.
+// Technique: equivalence partitioning over {kept, held, discharging, on
+// mains with a battery, no battery}, one service each. Oracle: the
+// preference (the governor and the boost without one) read back from the
+// sysfs, and the state's `defaults`.
+#[test]
+fn the_service_acts_where_a_profile_is_kept_or_held_or_the_battery_discharges() {
+    let defaults = |service: &Service| {
+        let mut client = service.client();
+        state(&asked(&mut client, &call("GetState", &json!({}), false)))["defaults"].clone()
+    };
+    // Kept: its row written at the start, on mains.
+    let kept = started(
+        |sysfs| {
+            intel_laptop_at_its_default(sysfs);
+            common::write(
+                sysfs.parent().unwrap_or(sysfs),
+                "state/profile",
+                "power-saver\n",
+            );
+        },
+        Timeout::Answer.duration(),
+    );
+    assert_eq!(defaults(&kept), false);
+    assert_eq!(preference(&kept.sysfs()), "power");
+    kept.stopped();
+    // Held: written while the hold lasts, on mains.
+    let held = started(intel_laptop_at_its_default, Timeout::Answer.duration());
+    let mut holder = held.client();
+    asked(
+        &mut holder,
+        &call(
+            "HoldProfile",
+            &json!({"profile": "performance", "application": "build", "reason": "a build runs"}),
+            true,
+        ),
+    );
+    assert_eq!(defaults(&held), false);
+    assert_eq!(preference(&held.sysfs()), "performance");
+    drop(holder);
+    held.stopped();
+    // Discharging: balanced on battery, which leans to saving.
+    let discharging = started(
+        |sysfs| {
+            intel_laptop_at_its_default(sysfs);
+            common::mains(sysfs, false);
+            common::battery(sysfs, "BAT0", "Discharging", 32_000_000);
+        },
+        Timeout::Answer.duration(),
+    );
+    assert_eq!(defaults(&discharging), false);
+    assert_eq!(preference(&discharging.sysfs()), "balance_power");
+    discharging.stopped();
+    // On mains with a battery: nothing written, the battery read.
+    let on_mains = started(intel_laptop_at_its_default, Timeout::Answer.duration());
+    let mut client = on_mains.client();
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["defaults"], true);
+    assert_eq!(state(&read)["mains"], true);
+    assert_eq!(
+        state(&read)["battery"],
+        json!({"percent": 64, "charging": true})
+    );
+    assert_eq!(preference(&on_mains.sysfs()), "default");
+    on_mains.stopped();
+    // No battery: nothing written, the governor and the boost the machine
+    // had standing where balanced would write schedutil and the boost on.
+    let without = started(common::older_desktop, Timeout::Answer.duration());
+    assert_eq!(defaults(&without), true);
+    assert_eq!(
+        common::read(
+            &without.sysfs(),
+            "devices/system/cpu/cpufreq/policy0/scaling_governor"
+        ),
+        "ondemand"
+    );
+    assert_eq!(
+        common::read(&without.sysfs(), "devices/system/cpu/cpufreq/boost"),
+        "0"
+    );
+    without.stopped();
+}
+
+// Requirement: once the machine is on mains again with nothing kept or
+// held, the settings the service found at its start are written back, as
+// at a hold's end (Q-631). Technique: the transition from the discharging
+// class to the class on mains with a battery. Oracle: the preference read
+// back from the sysfs, the state's `defaults`, and the journal's line.
+#[test]
+fn on_mains_again_with_nothing_kept_or_held_the_machine_s_own_settings_are_back() {
+    let mut service = started(
+        |sysfs| {
+            intel_laptop_at_its_default(sysfs);
+            common::mains(sysfs, false);
+            common::battery(sysfs, "BAT0", "Discharging", 32_000_000);
+        },
+        Timeout::Answer.duration(),
+    );
+    let mut subscriber = service.client();
+    let first = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    assert_eq!(state(&first)["defaults"], false);
+    assert_eq!(preference(&service.sysfs()), "balance_power");
+    common::mains(&service.sysfs(), true);
+    common::battery(&service.sysfs(), "BAT0", "Charging", 32_000_000);
+    service.announce();
+    let mains = received(&mut subscriber);
+    assert_eq!(state(&mains)["mains"], true);
+    assert_eq!(state(&mains)["defaults"], true);
+    assert_eq!(state(&mains)["unmet"], json!([]));
+    assert_eq!(preference(&service.sysfs()), "default");
+    let (_, journal) = service.stopped();
+    assert!(
+        journal.contains(
+            "<6>atomos-power: on mains, nothing kept or held: the machine's own settings are back: 13 \
+             of 13 settings read back as written\n"
         ),
         "{journal}"
     );

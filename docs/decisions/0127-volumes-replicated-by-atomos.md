@@ -11,13 +11,16 @@ the virtual-machine tests, which wait for k3s (M5.1), the workload schema
 synchronous option across sites, struck (roadmap M5.39 dropped) ·
 **Paragraphs:** §5, §7
 
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): machines and
+cluster nodes are counted as such, not as "servers".
+
 ## Context
 
 Databases and the S3 store replicate themselves (CloudNativePG, the S3's
 three copies). What does not -- a single-instance application's
 acknowledged local volume, a virtual machine's zvol -- the owner decided on
 2026-12-20 that atomos replicates itself: a local snapshot every 15
-minutes, an incremental raw ZFS send to another server in the site and to
+minutes, an incremental raw ZFS send to another machine of the site and to
 other sites, automatic failover where three nodes or sites can form a
 majority, manual with two, and a planned move -- stop, final snapshot,
 start elsewhere -- that loses nothing. Each volume has exactly one
@@ -331,9 +334,9 @@ proves them.
   level, the claims and the virtual-machine fault tests follow as their
   rows; none can be built before k3s, the workload schema and the CSI
   driver are.
-- **Not built, and not designed: the manual failover with two servers.**
+- **Not built, and not designed: the manual failover with two nodes.**
   The owner decided that failover is automatic from three nodes or sites
-  and manual with two. With two servers, etcd loses its quorum when one
+  and manual with two. With two nodes, etcd loses its quorum when one
   fails, so no Lease can be written and no generation raised: the
   operator's forced takeover has no record to write, and the data-path
   token cannot advance. How it raises the generation without etcd --
@@ -342,4 +345,4 @@ proves them.
 - The model's timing is the standard's shape at a scale the explorer
   covers: a Lease of 6 s, margins of 500 ms, a drift of 5 %. The real
   values are measured under the virtual-machine fault tests.
-- A recovery point of nought survives a server, not a site.
+- A recovery point of nought survives a machine, not a site.

@@ -337,28 +337,28 @@ pub fn restore_unit(pool: &str) -> String {
 /// The entry of the project's vault the backup endpoint of `machine` proves
 /// itself with: its SSH host key, `backup_host_<machine>`.
 #[must_use]
-pub fn host_entry(machine: &str) -> String {
+pub fn host_entry(machine: impl std::fmt::Display) -> String {
     format!("backup_host_{machine}")
 }
 
 /// The entry the hub `hub` logs in at the machines it pulls with:
 /// `backup_pull_<hub>`.
 #[must_use]
-pub fn pull_entry(hub: &str) -> String {
+pub fn pull_entry(hub: impl std::fmt::Display) -> String {
     format!("backup_pull_{hub}")
 }
 
 /// The entry `machine` logs in at its hub with to fetch its own backups
 /// back: `backup_restore_<machine>`.
 #[must_use]
-pub fn restore_entry(machine: &str) -> String {
+pub fn restore_entry(machine: impl std::fmt::Display) -> String {
     format!("backup_restore_{machine}")
 }
 
 /// The entry `machine` signs each of its snapshots with, so that a restore
 /// onto a pool that lost its bookmarks knows its own: `backup_signer_<machine>`.
 #[must_use]
-pub fn signer_entry(machine: &str) -> String {
+pub fn signer_entry(machine: impl std::fmt::Display) -> String {
     format!("backup_signer_{machine}")
 }
 
@@ -1194,7 +1194,10 @@ impl Backup {
     /// fetches its backups back with and the one it signs its snapshots
     /// with.
     #[must_use]
-    pub fn entries(&self, machine: &str) -> Vec<(&'static str, Location, String)> {
+    pub fn entries(
+        &self,
+        machine: &crate::name::MachineName,
+    ) -> Vec<(&'static str, Location, String)> {
         match &self.holding {
             Some(holding) => vec![
                 ("pools.holds", holding.at, host_entry(machine)),

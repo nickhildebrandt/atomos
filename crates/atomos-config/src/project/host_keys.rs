@@ -92,10 +92,10 @@ pub struct SshHosts {
 /// member's own, once the pair is expanded -- and a class's, which may not.
 fn machines_of(entry: &Entry) -> Vec<(String, bool)> {
     match entry.instances.value {
-        Instances::One => vec![(entry.name.value.clone(), true)],
-        Instances::Many => vec![(entry.name.value.clone(), false)],
+        Instances::One => vec![(entry.name.value.to_string(), true)],
+        Instances::Many => vec![(entry.name.value.to_string(), false)],
         // A member, once the project's pairs are expanded into theirs.
-        Instances::Pair if entry.pair.is_some() => vec![(entry.name.value.clone(), true)],
+        Instances::Pair if entry.pair.is_some() => vec![(entry.name.value.to_string(), true)],
         Instances::Pair => ["a", "b"]
             .iter()
             .map(|member| (format!("{}-{member}", entry.name.value), true))
@@ -309,7 +309,7 @@ impl Project {
     /// patterns, its principals, its recorded key and the keys revoked --
     /// read from what [`Project::check_host_keys`] held already.
     pub(super) fn ssh_hosts(&self, entry: &Entry, subdomains: &[&str]) -> SshHosts {
-        let name = entry.name.value.as_str();
+        let name = entry.name.value.host_name();
         let principals = if entry.instances.value == Instances::Many {
             Vec::new()
         } else {

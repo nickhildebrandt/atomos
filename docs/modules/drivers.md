@@ -12,8 +12,8 @@ AMD card in this machine*; what that means in packages is this module's to know
 It is [§12c](../../CONTRIBUTING.md#12c-the-minimal-standard-and-only-additions)
 in one module: **take the minimal standard and only add.** Nothing is on by
 default, nothing is removed, and a configuration that names no category gets a
-machine with exactly what Debian ships — a server image has no Mesa stack in it
-because nobody asked for one.
+machine with exactly what Debian ships — an image whose configuration names no
+graphics category has no Mesa stack in it, because nobody asked for one.
 
 "Configured" means installed and nothing written beside it, with four
 exceptions: `wifi`'s two, the country the radio may transmit in and the
@@ -451,7 +451,7 @@ locale: de_DE.UTF-8
 hardware: [intel_graphics, audio, wifi]
 ```
 
-A workstation with an NVIDIA card:
+A machine with an NVIDIA card:
 
 ```yaml
 # workstation.atomos.yaml

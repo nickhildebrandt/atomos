@@ -2631,7 +2631,7 @@ fn links_forwarding(config: &Config, out: &mut String) {
 fn pods_forwarding(config: &Config, out: &mut String) {
     if let Some(cluster) = &config.cluster {
         let others: Vec<&str> = cluster
-            .others(&config.name.value)
+            .others(config.name.value.as_reference())
             .map(|member| member.address.as_str())
             .collect();
         // Across the pods' interfaces alone -- their bridge, their own and

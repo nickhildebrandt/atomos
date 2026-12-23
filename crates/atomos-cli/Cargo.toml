@@ -78,9 +78,10 @@ assets = [
 ]
 depends = "$auto"
 extended-description = """\
-atomos builds a bootable, immutable Debian 13 system image -- a router, a \
-server, a kiosk, a workstation -- from one short declarative YAML file, \
-reproducibly and without root: Debian's own packages, installed in a \
+atomos builds a bootable, immutable Debian 13 system image -- whatever it \
+is to run: the networks it serves, its services, a desktop session or a \
+kiosk -- from one short declarative YAML file, reproducibly and without \
+root: Debian's own packages, installed in a \
 sandbox, sealed with dm-verity and signed for Secure Boot. It tests the \
 images it builds in virtual machines against the claims their \
 configuration implies."""

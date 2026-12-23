@@ -22,6 +22,13 @@ use crate::common::fixtures::edited;
 /// place of [`EXAMPLE_KEY`] a key the test makes for the occasion.
 pub(crate) const BOUNDED_CONFIGURATION: &str = "data/machines/bounded/bounded.atomos.yaml";
 
+/// The `sleep` line of a machine of [`BOUNDED_CONFIGURATION`] given a
+/// desktop session for `ada`: SSH that lets others in keeps a machine
+/// awake, and the desktop session's own person's does not, so the choice
+/// applies and is written (CONTRIBUTING 14a), as the machine's file wrote
+/// it before.
+pub(crate) const SLEEPS: &str = "sleep: allowed  # lid, keys and idle time may suspend it\n";
+
 /// The key [`BOUNDED_CONFIGURATION`] gives `ada`, which the test replaces.
 pub(crate) const EXAMPLE_KEY: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop";

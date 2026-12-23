@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The weather forecasts of a desktop machine (decision 0206): MET Norway's,
-//! fetched for a cell of about 2 km by the one process with the network for
-//! them, kept as long as MET says they are current, and served over Varlink
-//! to the Weather app and its search -- as a library its program runs and
-//! its tests and fuzz targets hold to their rules.
+//! The weather forecasts of the atomos Desktop's Weather app (decision
+//! 0206): MET Norway's, fetched for a cell of about 2 km by the one process
+//! with the network for them, kept as long as MET says they are current, and
+//! served over Varlink to the Weather app and its search -- as a library its
+//! program runs and its tests and fuzz targets hold to their rules.
 //!
 //! - [`cell`]: the cell a position falls in, the one place MET is asked for.
 //! - [`time`]: MET's moments and HTTP's dates, read.

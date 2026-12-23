@@ -30,8 +30,8 @@
 //! with the login: what fills one is told the disk is full, and nobody else
 //! is.
 //!
-//! **Where a seat session makes what the machine shows its work** -- a
-//! desktop session or a kiosk ([`SeatSession`]) -- a quarter starved it:
+//! **Where a seat session is configured** -- a desktop session or a kiosk
+//! ([`SeatSession`]) -- a quarter starved it:
 //! the compositor, the session's services and every app run as logins do, in
 //! `user.slice`, and a kiosk's page or program in its account's slice there.
 //! So there every login together holds all but the services' floor: three

@@ -305,7 +305,8 @@ project by default, or on one machine.
   pinned, compiled from source in the Debian chroot and shipped -- server,
   unixd client, PAM/NSS -- only to machines that need it. Two servers for HA.
   No Windows domain join. Clients cache credentials so laptops work offline
-  (the allowed offline time is checked later). Every application's access
+  (the allowed offline time is checked later). *(Changed 2026-12-23 (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it):
+  every machine caches credentials and works offline.)* Every application's access
   goes through Kanidm SSO (OIDC); Grafana's roles follow Kanidm groups.
   [Decision 0048](../decisions/0048-kanidm.md).
 - **Kanidm is no certificate authority.** One atomos CA per project stays:
@@ -332,7 +333,9 @@ project by default, or on one machine.
   local journal stays complete on each device, size-bounded; a copy goes over
   mTLS (project CA) to VictoriaLogs. Servers send everything; **clients send
   only warnings, errors and system services** (GDPR, works council). Log
-  lines become metrics where a service has none. Retention per log kind
+  lines become metrics where a service has none. *(Superseded by decision
+  0122 of 2026-12-20: the line is drawn by the entry, not the machine, as
+  atomos has no kinds of machine; marked 2026-12-23, D-20261223-0828.)* Retention per log kind
   (normal 30 days, security a year, say) is set in the YAML.
 - **Stores and view:** VictoriaMetrics and VictoriaLogs; **Grafana** (AGPL,
   unmodified) with Kanidm OIDC and complete prebuilt dashboards -- overview,
@@ -349,7 +352,8 @@ project by default, or on one machine.
 ## The build service and updates
 
 - **Optional, no head node.** It is a role one machine of the project takes,
-  usually a server, running on the host. Without it, `atomos build` on the
+  usually a server, running on the host. *(Changed 2026-12-23 (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it):
+  whichever machine the project names, never a kind of machine.)* Without it, `atomos build` on the
   admin's machine and installing by hand, as today. One build machine is
   enough; **distributed building** across several machines with a shared
   cache is a second stage.
@@ -387,6 +391,8 @@ project by default, or on one machine.
 - **Firmware** via fwupd/LVFS: capsules staged and applied in the same reboot
   as the image, the same wave rules, a canary per hardware model first
   (firmware rarely rolls back); laptops only on mains; not in VM images.
+  *(Changed 2026-12-23 (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): only on mains power where a battery is
+  present.)*
 - **Restore drills**: about weekly the build service restores a backup into a
   test VM and checks the services come up with their data.
 - **`atomos docs`** regenerated after every publish.

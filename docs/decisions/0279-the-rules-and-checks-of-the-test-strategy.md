@@ -208,18 +208,20 @@ decision; a ban that only remembers a removal is class H (0259 section
 ### 4. Budgets
 
 One table, `ci/budgets.tsv`: id · quantity · unit · scope (crate,
-program, app, image kind, project, stage) · class · bound · noise model ·
+program, app, image, project, stage) · class · bound · noise model ·
 instrument · measurement record · rule · breaker test. Its own
 conformance rule (a base-comparing one) fails: a row without a
 measurement record, a wall-clock unit with a gate class, a missing
 breaker, and a bound looser than at the merge base without its
 justification -- for a count that follows from configuration (packages
-per image kind, programs) the reason cited in the change; for a
-processor-time bound the owner's grant.
+per image, programs) the reason cited in the change; for a
+processor-time bound the owner's grant. **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): the scope "image kind" became
+"image" -- an image of the example library (M0.46), by its name --, here,
+in the table below and in question 12.4.
 
 | Class (§5d rule 45) | Admitted quantities | Verdict |
 | --- | --- | --- |
-| **count gate** | steps run, bytes fetched, packages per image kind, binary bytes, PSS bytes, dropped frames, system calls, allocations, the depth of the step graph | exact bound or moving level, fails |
+| **count gate** | steps run, bytes fetched, packages per image, binary bytes, PSS bytes, dropped frames, system calls, allocations, the depth of the step graph | exact bound or moving level, fails |
 | **cpu gate** | processor time of a process or of a stage's jobs, the build's critical path (below) | the judge's moving level (`atomos_ci::judge`) or a bound, fails |
 | **A/B regression** | wall time of a build, a test, a start | benchgate's alternating rounds on one host, Hodges-Lehmann shift with its confidence interval; its threshold is open (question 12.1) |
 | **measurement** | absolute wall latency (a person's wait) | a quiet reserved machine, recorded, never a gate |
@@ -425,7 +427,7 @@ and the rest is built.
 | 12.1 | What makes a wall-clock slowdown of the build fail? | stage 3 fails when benchgate's A/B comparison shows a slowdown over 2 % whose 95 % interval excludes 0, unless a measurement in the same change justifies it; also shown | section 4 |
 | 12.2 | The stage-1 limit: the owner said one minute | a gate on the stage-1 jobs' summed processor time at 60 s, the wall clock shown (§5d rule 45) | sections 3, 4 |
 | 12.3 | Build time against runtime performance and energy | runtime performance and energy before build time; every build-time increase justified by a measured runtime gain in the same change | section 4; §11a |
-| 12.4 | What of image size is gated | the packages per image kind as a count, each added package with its reason from the dependency model; bytes shown, never gated | section 4 |
+| 12.4 | What of image size is gated | the packages per image as a count, each added package with its reason from the dependency model; bytes shown, never gated | section 4 |
 | 12.5 | One positive vocabulary for all names | a gate over a dictionary (British English, the glossary, the admitted abbreviations), adopted code as named exceptions | section 2 (class R checks of names) |
 | 12.6 | What the machine cannot check | the generated checklist at intake, no language model as a gate; the owner carries the residual risk | section 7 |
 | 12.7 | The structure read-backs (an app's help in its own folder; the new tree's groups and names), with "every tool in the CI folder" against 0200's CI crates (archreview-r1 item 9) | accept them all | M3.79; section 3 and 0200 |

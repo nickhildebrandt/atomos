@@ -562,7 +562,7 @@ fn stores(project: &Path, arguments: &ApproveArguments) -> Result<Vec<(String, P
         .machines
         .iter()
         .map(|entry| {
-            let machine = entry.name.value.clone();
+            let machine = entry.name.value.to_string();
             let directory = brake::store_of(project, &machine, None);
             (machine, directory)
         })

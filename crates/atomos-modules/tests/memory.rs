@@ -251,7 +251,7 @@ fn a_seat_session_s_account_holds_what_every_login_together_may() {
 
 #[test]
 fn a_kiosk_s_program_on_its_screen_runs_in_its_account_s_slice() {
-    // What the seat shows is the machine's work, held with the logins'
+    // What the seat shows runs as logins do, held with the logins'
     // (D-20261223-0720-3): the page's browser in the kiosk's account's
     // slice, the slice the account's drop-in holds; the compositor in the
     // session logind makes it, which no slice of the unit's says anything
@@ -394,7 +394,7 @@ fn the_media_stack_whose_packages_bring_the_same_package_comes_after() {
     // libpam-systemd (Debian 13). Installed before the memory module's step,
     // they bring it without the profile, its script runs then, and the
     // memory module's install of it later does nothing: no login has a
-    // directory of its own (the QEMU desktop machine showed it).
+    // directory of its own (the desktop test's QEMU machine showed it).
     let sandbox = Watching::default();
     let (_, order) = build_in_order(DESKTOP, &sandbox);
     let at = |module: &str| {

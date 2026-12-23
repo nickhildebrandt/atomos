@@ -9,6 +9,8 @@
 //! the lines a refusal proposes, pasted where it says, are a project that
 //! validates.
 
+use std::fmt::Write as _;
+
 use atomos_config::choices::Missing;
 use atomos_config::error::Error;
 use atomos_config::project;
@@ -530,6 +532,89 @@ fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
     assert_eq!(
         (threats.field.as_str(), threats.location.line),
         ("threats", 10)
+    );
+}
+
+/// A machine with a desktop session that also provides a service gets the
+/// rules of both, never a choice between them (D-20261223-0828): its person
+/// has the desktop session, and the service keeps it up, so `sleep` is no
+/// choice there -- not asked where it is left out, refused where written.
+#[test]
+fn a_desktop_session_beside_a_service_never_sleeps_and_is_not_asked_whether_it_does() {
+    let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\n";
+    let solo = format!("name: solo\n{site}machines:\n  - name: solo\n    instances: one\n");
+    let both = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\nservices:\n  - name: echo\n    package: socat\n    command: [/usr/bin/socat, \"TCP-LISTEN:8080\", \"EXEC:/usr/bin/cat\"]\n";
+    let asked = fields_missing(&missing_of(&solo, &[both]));
+    assert!(
+        asked.contains(&"solo.atomos.yaml: keyboard".to_owned()),
+        "{asked:?}"
+    );
+    assert_eq!(
+        asked
+            .iter()
+            .filter(|field| field.ends_with(": sleep"))
+            .count(),
+        0,
+        "{asked:?}"
+    );
+    let written = format!("{both}sleep: allowed\n");
+    let sleep = refused_where_it_does_not_apply(&solo, &[written.as_str()]);
+    assert_eq!((sleep.field.as_str(), sleep.location.line), ("sleep", 11));
+    assert!(sleep.remedy.contains("never sleeps"), "{sleep:?}");
+}
+
+/// A listener others reach keeps the machine up (the coordinator, 2026-12-23,
+/// on roleout's review: the known fact, never a role): a file share served
+/// as a service, and SSH that lets in a person the machine does not hold a
+/// desktop session for -- files over SFTP -- each make `sleep` no choice;
+/// a machine with neither, and one whose SSH lets in only its own desktop
+/// session's person and root, which administers it, is asked. Technique:
+/// one machine of each class. Oracle: the ruling's text.
+#[test]
+fn a_share_or_ssh_served_to_others_keeps_a_machine_up_and_neither_leaves_sleep_its_choice() {
+    let plant = "name: plant\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nnetworks:\n  - name: floor\n    range: 10.0.0.0/24\n    internet: none\nmachines:\n  - name: m\n    instances: one\n";
+    let on = "networks:\n  - network: floor\n";
+    let person =
+        |name: &str| format!("  - name: {name}\n    service: false\n    shell: /bin/bash\n");
+    let ssh = |users: &[&str]| {
+        users.iter().fold(
+            "ssh:\n  reachable_from: [floor]\n  users:\n".to_owned(),
+            |mut block, user| {
+                writeln!(
+                    block,
+                    "    - user: {user}\n      keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse {user}@desk"
+                )
+                .expect("a string takes a line");
+                block
+            },
+        )
+    };
+    let share = format!(
+        "{on}services:\n  - name: share\n    package: socat\n    command: [/usr/bin/socat, \"TCP-LISTEN:8080\", \"EXEC:/usr/bin/cat\"]\n"
+    );
+    let sftp = format!("{on}users:\n{}{}", person("lena"), ssh(&["lena"]));
+    let own = format!(
+        "{on}users:\n{}desktop:\n  users: [ada]\n{}",
+        person("ada"),
+        ssh(&["ada", "root"])
+    );
+    let asked = |machine: &str| {
+        fields_missing(&missing_of(plant, &[machine]))
+            .iter()
+            .any(|field| field == "m.atomos.yaml: sleep")
+    };
+    assert!(!asked(&share), "{share}");
+    assert!(!asked(&sftp), "{sftp}");
+    assert!(asked(on), "{on}");
+    assert!(asked(&own), "{own}");
+    let written = format!("{sftp}sleep: allowed\n");
+    let refused = refused_where_it_does_not_apply(plant, &[written.as_str()]);
+    assert_eq!(refused.field, "sleep");
+    assert!(
+        refused
+            .remedy
+            .contains("its SSH lets lena in, a person it serves, so it never sleeps"),
+        "{refused:?}"
     );
 }
 

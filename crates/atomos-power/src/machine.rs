@@ -8,10 +8,9 @@
 //! back: a `ThinkPad` on a lap, and an Intel processor whose turbo the
 //! firmware switched off for heat (decision 0202).
 //!
-//! What it finds decides what the service does, never the machine's role
-//! (Q-631): a server whose processor offers a preference has the profiles
-//! a laptop has, and a virtual machine whose processor offers nothing has
-//! none.
+//! What it finds decides what the service does (Q-631): what the processor
+//! and the firmware offer decides the profiles, on every machine, and a
+//! virtual machine whose processor offers nothing has none.
 //!
 //! Every place here is relative to the sysfs it is read under, `/sys` on a
 //! machine and a directory of a test's in a test, so that the rows the

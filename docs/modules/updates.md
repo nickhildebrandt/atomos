@@ -153,14 +153,14 @@ version that runs alone, as before the minimum was kept. Updates go on; the stat
 another TPM and the machine installed again ([decision 0078, "The residual
 risk"](../decisions/0078-the-tpm-anchored-minimum-version.md#consequences)).
 
-### The boot assessment by role
+### The boot assessment by what the machine runs
 
 A new version is kept once `boot-complete.target` is reached, and each
-check the target requires is a unit the machine's role cannot do without,
-made one by the module that runs it where it enables it
+check the target requires is a unit that something the configuration names
+cannot do without, made one by the module that runs it where it enables it
 ([`boot_critical`](systemd-unit.md)):
 
-| Role, as the configuration says it | Checked |
+| What the configuration says | Checked |
 | --- | --- |
 | Every machine on a disk | `systemd-boot-check-no-failures.service`: no unit failed |
 | Every machine | The clock's keeper, `atomos-time.service`, the clock every certificate, signature and update is judged by; `nftables.service`, the firewall (§12) |
@@ -284,8 +284,8 @@ internet is behind, the opening is narrowed to its own subnet (Q-330).
 
 For every machine on a disk, the one link: `boot-complete.target` requires
 `systemd-boot-check-no-failures.service`, so that a version with a failed
-unit is never marked good; the modules of the machine's role add theirs
-([above](#the-boot-assessment-by-role)). For a machine that takes updates, the module
+unit is never marked good; the modules the configuration names add theirs
+([above](#the-boot-assessment-by-what-the-machine-runs)). For a machine that takes updates, the module
 writes what the program is told, and the build puts the program into the
 image and nothing else of it. The program's units are this module's,
 written by its step "Write the units that run atomos-update" through the

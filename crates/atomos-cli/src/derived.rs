@@ -345,7 +345,7 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
     // The certificate it ships its journal with, issued by the root above
     // (roadmap M7.5): where its vault carries it.
     if ships {
-        out.push(Key::telemetry(&config.name.value));
+        out.push(Key::telemetry(&config.name.value.to_string()));
     }
     out.extend(
         config
@@ -354,7 +354,7 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
             .map(|access| Key::access(&access.network.value)),
     );
     for link in &config.links {
-        out.push(Key::end(&link.name, &config.name.value));
+        out.push(Key::end(&link.name, &config.name.value.to_string()));
         out.push(Key::end(&link.name, &link.peer.name));
     }
     // Its pair's authority, which both members' vaults carry (decision
@@ -377,13 +377,14 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
     // The key its receiver answers with, where versions are pushed to it
     // and its vault carries it (decision 0098).
     if config.pushed().is_some() && config.vault.is_some() {
-        out.push(Key::receiver(&config.name.value));
+        out.push(Key::receiver(&config.name.value.to_string()));
     }
     // The backup's keys (Q-454): of both ends of each pull, as of both ends
     // of a link, the other end's public half being what this end is
     // configured with.
     if let Some(backup) = &config.backup {
-        let machine = config.name.value.as_str();
+        let machine = config.name.value.to_string();
+        let machine = machine.as_str();
         let host = |name: &str| {
             Key::backup(
                 backup::host_entry(name),

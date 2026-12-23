@@ -1246,7 +1246,7 @@ can test.
 | `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
-| `atomos-forecasts` | The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
+| `atomos-forecasts` | The weather forecasts of the atomos Desktop's Weather app (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
@@ -1583,9 +1583,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-error`, which says an error whole, on `atomos-journal` and on
   `atomos-version`, whose line it says to
   `--version`; of the libraries, on `flate2` over Debian's zlib, which unpacks
-  MET's answer (decision 0206). It runs on a desktop machine, the one
-  process with the network for the weather; nothing depends on it, and the
-  Weather reads its answers through its interface alone.
+  MET's answer (decision 0206). It runs where the atomos Desktop's Weather
+  app does, the one process with the network for the weather; nothing
+  depends on it, and the Weather reads its answers through its interface
+  alone.
 - `atomos-graphics` depends on `atomos-syscall` alone, which asks each
   descriptor a client hands over as a DMA-BUF what it is and how long,
   without waiting on any other process, before EGL imports it (decision
@@ -5815,7 +5816,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    | golden and reference picture | the exact artefact, approved | for every artefact whose exact form is the requirement |
    | fault injection | what holds when the world fails | for every module (the module contract) and every I/O path |
    | performance and resources | a budget held, no regression beyond noise | for every requirement with a budget |
-   | endurance | no resource grows over the long run | for every image kind: the long run of at least 36 hours of machine time (Q-266, M0.78), its slopes judged (M0.138) |
+   | endurance | no resource grows over the long run | for every image of the example library (M0.46), so that every module runs the long run: at least 36 hours of machine time (Q-266, M0.78), its slopes judged (M0.138) |
    | mutation | the tests notice a change of the code | for all code, on the router's VM (§7) |
 
 6. **The techniques** (29119-4), and the coverage items each must
@@ -9790,6 +9791,45 @@ follows from it is decided in one place (§11b).
 it repeats it, whatever it is delivered as** — and a stateless image says that
 it is one. That is derived, not configured, and — like every derived decision
 (§6a) — printed when the machine is built.
+
+### One machine type, and no kind of machine
+
+atomos never knows what a machine is for. Whether it is a server or a
+desktop cannot be known -- server is a role, no property of hardware -- and
+neither can whether it stands in a rack, on a desk, in a bag, or hangs on a
+wall as a gateway (the owner, 2026-12-23 08:28, D-20261223-0828; said
+before as Q-344, Q-465, Q-594 and Q-623; recorded at
+[Q-499](docs/QUESTIONS.md#settled)). So **nothing is built on that
+distinction**: no field, setup question or flag asks for a machine's kind,
+role, purpose or place; no code guesses it from the hardware (a chassis
+type, a battery, a lid, a screen, the number of network cards, the memory);
+no default is written "on servers" or "on desktops"; no device is forced
+into a role (D-20261223-0852); and the risk analysis never argues from an
+assumed place ("a server stands in a locked room", "a laptop is stolen").
+
+What atomos knows in its place, and what every rule follows:
+
+- the named components the configuration contains -- a desktop session, a
+  kiosk, a served network, a pool, a backup hub, k3s, containers;
+- its open listeners, and from where each is reached;
+- who may log in -- persons' accounts and service accounts;
+- the physical-access protection declared for it (`physical_access`,
+  decision 0080; read once M8.21 builds it);
+- `sleep`;
+- hardware that is really present, used only for rules about that hardware
+  itself (a battery's charge limit, a lid).
+
+**Names of images and machines are identity only**: free text that tells
+one from another, never read for what it says. A machine with a desktop
+session and services gets both sets of rules, never a choice between them.
+
+**Enforcement:** by construction where code reads the configuration: a
+machine's name is `atomos_config::name::MachineName`, which offers
+equality, order, a hash, display and a path component but no view of its
+text a branch could inspect -- the host name, the one use that needs the
+text, has its own method. Review carries the rule wherever no type reaches
+-- the prose of the records and the manual: a rule there stated per kind of
+machine is a defect, restated where it is found by the fact it follows.
 
 ### One layout, the same sizes on every boot disk
 

@@ -65,7 +65,7 @@ The terminal itself stays unconfined (R18.4, `rules.md:704-715`).
   own, where root's processes read as the overflow user. The image
   installs the Console's app unit, under `/usr/lib/systemd/user`, with the
   Console itself (the desktop module, decision 0239), and the Console is
-  in the desktop image since M22.124's first step; the host service is
+  in the image with a desktop session since M22.124's first step; the host service is
   not yet (this row), so the Console there says its shell failed to
   start, and its confinement is M22.3's.
 - **The Console checks the service.** Before each `Open` the app asks the

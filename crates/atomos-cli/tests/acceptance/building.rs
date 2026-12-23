@@ -681,8 +681,12 @@ pub(crate) fn started_from(at: &Path) -> PathBuf {
 /// The project in `at` managed with its plane on `machine`, one of its
 /// machines, whose file is `<machine>.atomos.yaml` there: a project of two
 /// administrators or more is managed and writes where its plane runs
-/// (Q-511, Q-515), and the plane's machine never sleeps, so the `sleep`
-/// line of its file goes. The plane is written before the administrators,
+/// (Q-511, Q-515), and the plane's machine never sleeps: a machine that
+/// provides anything never sleeps, which follows and is not written, so its
+/// file is left with no `sleep` line, whether it had one or not (the files
+/// of machines that provide something hold none since the rule over a
+/// machine's kind went), and the file written is read back as one that
+/// says nothing of sleep, so never sleeps. The plane is written before the administrators,
 /// to which a test may add an entry by hand, where the project handed over
 /// from a build before does not write it already.
 pub(crate) fn plane_written(at: &Path, machine: &str) {
@@ -690,10 +694,15 @@ pub(crate) fn plane_written(at: &Path, machine: &str) {
     let text = std::fs::read_to_string(&file).expect("the machine");
     let kept: String = text
         .split_inclusive('\n')
-        .filter(|line| !line.starts_with("sleep: allowed"))
+        .filter(|line| !line.starts_with("sleep:"))
         .collect();
-    assert_ne!(kept, text, "its file allows it to sleep: {text}");
-    std::fs::write(&file, kept).expect("written");
+    std::fs::write(&file, &kept).expect("written");
+    let read = atomos_config::project::machine(&file.display().to_string(), &kept)
+        .unwrap_or_else(|why| panic!("{}: {why}", file.display()));
+    assert!(
+        read.sleep.is_none(),
+        "the plane's machine reads as one that never sleeps, as it provides: {kept}"
+    );
     let project = at.join(atomos_config::project::FILE);
     let text = std::fs::read_to_string(&project).expect("the project");
     let plane = format!("plane: {machine}  # a project of two administrators is managed\n");

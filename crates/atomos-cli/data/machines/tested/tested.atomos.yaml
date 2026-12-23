@@ -16,4 +16,4 @@ mounts:
     uuid: 6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5c
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
-sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

@@ -12,7 +12,8 @@ when M7.6's dashboards and M7.7's alerts are built.
   more (round 16, M7), and in clusters more again.
 - **Dashboards follow the project and the environment.** What Grafana shows
   is made from the configuration, per project and per machine kind, not one
-  fixed board for all.
+  fixed board for all. *(Changed 2026-12-23 (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "per machine kind"
+  reads per what each machine contains (Q-465).)*
 - **Clean, and built for insight.** What is shown, and how, must not
   overwhelm: each view answers the questions that decide something, and
   nothing is shown twice or three times. A value may appear again in another

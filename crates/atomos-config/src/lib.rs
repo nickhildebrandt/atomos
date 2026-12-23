@@ -34,6 +34,7 @@ pub mod machine;
 pub mod makeshift;
 pub mod media;
 pub mod memory;
+pub mod name;
 pub mod near;
 pub mod openings;
 pub mod os_release;

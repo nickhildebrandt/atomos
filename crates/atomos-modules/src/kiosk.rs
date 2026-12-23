@@ -655,7 +655,7 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         // compositor's unit once it serves, and stopped with it.
         let compositor = format!("{UNIT}.service");
         // In its account's slice, not among the services: what the seat
-        // shows is the machine's work, counted and bounded with every
+        // shows runs as logins do, counted and bounded with every
         // login's, and held to what every login together may hold (Q-229,
         // measurement 0193; D-20261223-0720-3).
         service.slice = Slice::Account(shown.uid);

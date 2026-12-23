@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A desktop machine's memory, driven to its bounds (Q-229, measurement
-//! 0193): the person's session -- the compositor and every app of the kit,
-//! all running -- kept through a login that fills all it may hold, and
-//! through a program of the session's own that grows past everything the
-//! logins may hold together; and the machine's services touched by
-//! neither.
+//! The memory of a machine with a desktop session, driven to its bounds (Q-229,
+//! measurement 0193): the person's session -- the compositor and every app of
+//! the kit, all running -- kept through a login that fills all it may hold, and
+//! through a program of the session's own that grows past everything the logins
+//! may hold together; and the machine's services touched by neither.
 //!
 //! Everything the kernel says of the memory around each step is printed,
 //! under lines that start [`READ`]: the machine's account, compressed swap,
@@ -447,9 +446,9 @@ pub(crate) fn kills_since(machine: &Machine, before: usize) -> Vec<String> {
     }
 }
 
-/// The memory of a desktop machine after its session's work -- hostile
-/// clients, every app drawn, an alarm, two apps arranged: read out under
-/// `READ memory <when>`, the pressure included, and no process killed for
+/// The memory of a machine with a desktop session after its session's work --
+/// hostile clients, every app drawn, an alarm, two apps arranged: read out
+/// under `READ memory <when>`, the pressure included, and no process killed for
 /// its memory, neither by the kernel's account on the console nor by any
 /// control group of the logins' or the services' (Q-229, measurement 0193).
 pub(crate) fn nothing_was_killed_for_memory(machine: &Machine, port: u16, root: &Path, when: &str) {
