@@ -36,7 +36,7 @@ crates/atomos-modules/src/drivers.rs	unit rendering, a base module -- `drivers` 
 crates/atomos-modules/src/unbound.rs	unit rendering, a base module -- `unbound` — the resolver of every network this machine runs
 crates/atomos-modules/src/kea.rs	unit rendering, a base module -- `kea` — the addresses every network this machine runs hands out
 crates/atomos-modules/src/networks.rs	unit rendering, a base module -- `networks` — what this machine is on each network
-crates/atomos-modules/src/firewall.rs	unit rendering, a base module -- `firewall` — closed, and then opened in single places
+crates/atomos-modules/src/firewall/mod.rs	unit rendering, a base module -- `firewall` — closed, and then opened in single places
 crates/atomos-modules/src/time.rs	unit rendering, a base module -- `time` — the clock, which nobody should have to configure
 crates/atomos-modules/src/account.rs	unit rendering, a base module -- `account` — the one place a user or a group comes into existence
 crates/atomos-modules/src/users.rs	unit rendering, a base module -- `users` — the people who may log in
