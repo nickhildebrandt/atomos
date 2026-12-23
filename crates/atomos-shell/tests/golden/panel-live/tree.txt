@@ -28,7 +28,7 @@ Window AtomosShellPanel [named]
                     Label GtkLabel "10:00" [named]
         GridCell GtkFlowBoxChild
           Button GtkMenuButton [named]
-            ToggleButton GtkToggleButton
+            ToggleButton GtkToggleButton [named]
               Generic GtkBox
                 Group GtkGizmo
                   Generic GtkBox
