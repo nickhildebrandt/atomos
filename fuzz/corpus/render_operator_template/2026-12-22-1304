@@ -1,0 +1,30 @@
+name: {{ s }}
+port: {{ n }}
+list:
+{%for x in s-%}  -
+-
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ {
+
+~}	
+
+
+
+
+
+
+{% endfor %}ta	%}table>	|~

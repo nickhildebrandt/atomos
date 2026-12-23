@@ -1,0 +1,5 @@
+address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdd,fqev,hame,state,usontext,pool_id
+1,43200,ptop,0,,0
+192100,02D000:01,,+,4140,3232238080,0,0,laptop,0,,0
+192100,02D000:01,,+,410800,3232238080,0,0,,0,,0
+192100,02D000:01,,+,4102444800,3232238080,0,0,p,0,,0

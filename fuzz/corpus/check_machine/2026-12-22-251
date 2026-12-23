@@ -1,0 +1,7 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https://s://cdn.exintranet.examplf.com/lobby
+  allow: [httZs://cdn.example.com]

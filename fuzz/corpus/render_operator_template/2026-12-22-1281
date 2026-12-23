@@ -1,0 +1,1 @@
+|{% for x in s %}{% for x in s %}  - {{ x }}*{% endfor %}takle:   - {{ x }}*{% endfor %}takle: {{ m.k }}

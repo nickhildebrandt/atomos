@@ -1,0 +1,18 @@
+{
+  "bomFormat": "CycloneDX",
+  "spesion": "1.7",
+  "serialNumber": "uru>ijmea,fcde.2fef.caef,bbababababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12,04W07@11<11Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operating-system",
+      "bom-ref": "image",
+      "name": "ib1g",
+      "version"
+ 							#

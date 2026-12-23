@@ -1,0 +1,6 @@
+users:
+ 
+kiosk:
+  user: kiosk
+  url: https://intr>net.example.com/lobby
+  allow: [https:n.example.com]

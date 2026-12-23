@@ -1,0 +1,5 @@
+memory 4296
+cores 2
+capabilities x86-64-v3,aes,tpm  on
+368
+portport enp0s3

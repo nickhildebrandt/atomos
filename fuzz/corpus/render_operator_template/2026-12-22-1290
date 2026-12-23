@@ -1,0 +1,6 @@
+name: {{ s }}
+port: {{ n }}
+lis@:
+{% for x in l %}-	#e: {{ s }}
+port: {{ n }}*lis	|~}
+{% endfor %}%a {{ m.k }}

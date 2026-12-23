@@ -1,0 +1,12 @@
+atomos-proof 1
+project wedzbb
+machine gg
+version 80631919T1310Z
+requires none
+root-hash 8a75c051349f3d724c8ffbd0f54be019c8fe8b1f7e0f675bb13c6b18f0d00a18
+system 55200 7f53f69c42eba93fa65b483c1e80912319335d603237fea0f36e5e627638c8bd
+verity 5667619 ebad6d5eddd52ec906701db971aa8b2d936d10bf229eb05eee5811d42dea4ff4
+uki 21987050 bba2e0765f5760fda0d4c652150875c4714aa47fd8bd0447048905f469993092
+hardware-minimum boot 139689507 memory 1333194691 cores 1 disks 4000010 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 142638918 memory 1496152581 cores 1 disks 400000000,1 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+expires 6047-03-02

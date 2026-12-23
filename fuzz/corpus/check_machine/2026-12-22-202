@@ -1,0 +1,15 @@
+<< :
+  
+  
+pools:
+users:
+  - name: nick
+    groups: [skbw]
+  - name: nick
+    groups: [skbw]
+
+network
+
+networks:
+
+ 

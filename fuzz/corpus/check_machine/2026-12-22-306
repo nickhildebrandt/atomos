@@ -1,0 +1,14 @@
+target: vm
+mounts:
+  - path: /srw+
+    uuid: 0e5c1d9d,6f4e.3a42,3e0d,6e6f9a7e3c9f
+  - path: zbs
+    label: neh
+    subvolume: bew
+users:
+  - name: kwltk
+    service: true
+kiosk:
+  user: ksrgs
+  command: [/uil+ejo+gvp, -b]
+  display: text
