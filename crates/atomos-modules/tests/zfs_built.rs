@@ -189,6 +189,9 @@ fn main() -> ExitCode {
     }
     openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice();
     println!("ok: OpenZFS is built for the image's kernel, signed and installed, the same twice");
+    // libtest's summary, which the stages count a run's tests by: a run
+    // that says none counts as one that ran nothing.
+    println!("test result: ok. 1 passed; 0 failed;");
     ExitCode::SUCCESS
 }
 
@@ -365,21 +368,17 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
             "{path} is not dpkg's"
         );
     }
-    for left_out in [
-        "zarcstat",
-        "/usr/share/pam-configs/zfs_key",
-        "/usr/share/initramfs-tools/",
-        "/usr/lib/dracut/",
-    ] {
-        assert!(
-            !listed.contains(left_out),
-            "{left_out} is in the package: {listed}"
-        );
+    // What the package leaves out, by the one list it is made by: no path
+    // dpkg lists is one of them -- the Python diagnostics, make install's
+    // unsigned modules, the initramfs generators' hooks, the PAM profile --
+    // each by its exact place, so that a file of another name that only
+    // contains one of theirs (the test suite's zarcstat_001_pos.ksh) is
+    // the package's as it should be.
+    for path in listed.lines() {
+        if let Some(why) = atomos_modules::zfs::left_out(path.trim_start_matches('/')) {
+            panic!("{path} is in the package, which leaves it out: {why}");
+        }
     }
-    assert!(
-        !listed.lines().any(|line| line.starts_with("/lib/modules/")),
-        "make install's unsigned modules are in the package: {listed}"
-    );
     assert!(
         text(&format!("/usr/lib/modules/{kernel}/modules.dep"))
             .contains("extra/zfs.ko.xz: extra/spl.ko.xz"),
