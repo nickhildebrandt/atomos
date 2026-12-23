@@ -236,7 +236,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             lifted: &[],
         },
     )?;
-    systemd::enable(build.image, UNIT, "multi-user.target")?;
+    systemd::presets::enable(build.image, ID, UNIT)?;
     systemfile::install(
         build.image,
         &SystemFile {
@@ -267,7 +267,7 @@ fn sensors_watched(build: &mut Build<'_>) -> Result<(), Error> {
     )
     .running(&["/bin/sh", "-c", SENSORS_WATCHED])
     .wanted_by("multi-user.target");
-    systemd::install(build.image, &service)
+    systemd::install(build.image, ID, &service)
 }
 
 /// The memory controllers' error counters checked every day, by a oneshot
@@ -280,9 +280,10 @@ fn memory_errors_counted(build: &mut Build<'_>) -> Result<(), Error> {
     .running(&["/bin/sh", "-c", COUNTED]);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;
-    systemd::install(build.image, &service)?;
+    systemd::install(build.image, ID, &service)?;
     systemd::timer(
         build.image,
+        ID,
         &Timer {
             service: MEMORY_ERRORS,
             description: "Check the memory controllers' error counters every day",

@@ -499,16 +499,10 @@ fn wireless(build: &mut Build<'_>, country: &str) -> Result<(), Error> {
         },
     )?;
     // Started at every boot, a network to join or not, and by its name on
-    // the bus, as wpasupplicant's script enables it -- which the package
-    // facility took back: a service runs only through a module (Q-398).
-    systemd::enable(build.image, SUPPLICANT.unit, "multi-user.target")?;
-    // The name the bus starts it by, `dbus-<name>.service`, which its unit's
-    // `Alias=` gives it: NetworkManager asks for it there.
-    systemd::alias(
-        build.image,
-        SUPPLICANT.unit,
-        &format!("dbus-{SUPPLICANT_BUS_NAME}.service"),
-    )?;
+    // the bus -- `dbus-fi.w1.wpa_supplicant1.service`, its unit's `Alias=`,
+    // which NetworkManager asks for -- decided here: a service runs only
+    // through a module (Q-398).
+    systemd::presets::enable(build.image, ID, SUPPLICANT.unit)?;
     systemd::harden(build.image, &SUPPLICANT)?;
     // Its own user, given the name on the bus and the two capabilities its
     // hardening keeps; its group stays Debian's `netdev`, its control

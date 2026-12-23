@@ -60,14 +60,14 @@ What one install does, in order:
    Where every package asked for is installed already, dpkg is asked
    `--audit` instead: that none is half-installed, which is what the step
    stands on.
-6. Takes the tree as the sandbox handed it back, takes back what the
-   packages' scripts enabled ([below](#a-plain-package-brings-programs)),
-   takes out what a maintainer script made for one machine
+6. Takes the tree as the sandbox handed it back, applies the image's preset
+   to the units the run's packages ship
+   ([below](#a-plain-package-brings-programs)), takes out what a maintainer
+   script made for one machine
    ([below](#what-a-package-makes-for-one-machine)) and puts in its place
    what the machine needs, and removes what does not ship -- the policy
    among it.
-7. Disables the periodic jobs Debian's packages enable.
-8. Refuses the result if a package replaced a file a module wrote.
+7. Refuses the result if a package replaced a file a module wrote.
 
 **Which versions it installs is the project's lock list's**
 (`atomos.project.lock`, [the
@@ -150,8 +150,8 @@ What every install carries, and no caller can leave out
 | No distribution initramfs | `INITRD=No`, which the kernel's hook reads and stops on |
 | Signed archive | The release files are checked against Debian's archive keyring, `debian-archive-keyring.pgp` as the release's package ships it, which this module carries: the root is not there yet to take it from |
 | Our decisions, said | `/etc/dpkg/dpkg.cfg.d/99-atomos` and `/etc/apt/apt.conf.d/99-atomos.conf` say, with the reasons in them, how this project installs: no `fsync`, no lintian overrides, no blocked kernel module, translations, documentation and manual pages kept ([below](#what-dpkg-leaves-out)) |
-| No service a module does not run | What a package's maintainer script enabled -- a service, a socket, a timer, a path unit -- is taken back after every install, whoever asked for the package, but systemd's own ([below](#a-plain-package-brings-programs)) |
-| Nothing periodic | `apt-daily.timer`, `apt-daily-upgrade.timer` and `dpkg-db-backup.timer`, which the root's packages enable, are disabled after every install. An image updates by being replaced |
+| No service a module does not run | The image's preset enables what a module runs and disables every other unit; after every install it is applied to what the packages ship, whoever asked for them ([below](#a-plain-package-brings-programs)) |
+| Nothing periodic | `apt-daily.timer`, `apt-daily-upgrade.timer` and `dpkg-db-backup.timer`, which the root's packages enable, are disabled by the preset. An image updates by being replaced |
 | Neutralised, not deleted | The cron scripts `apt` and `dpkg` ship stay ([§12a](../../CONTRIBUTING.md#neutralise-never-delete)); every `APT::Periodic` key is `0`, which is what both read as "never" |
 | No log file of their own | Everything logs to the journal ([`journal`](journal.md)). dpkg reports each package's state to the journal through its status logger, under the name `dpkg` — in the sandbox, where there is no journal, to nowhere. Its own log file is named by Debian's `dpkg.cfg`, which dpkg reads after every file of ours, `update-alternatives` takes its from the command line maintainer scripts write, and fontconfig's script redirects what `fc-cache` prints: so `/var/log/dpkg.log`, `/var/log/alternatives.log` and `/var/log/fontconfig.log` are links to `/dev/null`, made before the first install and again after every one |
 | Nothing made for one machine | What a maintainer script makes for the machine it believes it is on -- a key, a certificate, an identity -- is taken out after every install, whoever asked for the package, by [the catalogue below](#what-a-package-makes-for-one-machine): `/etc/machine-id` is emptied, so the machine has its own at boot, and D-Bus's copy becomes a link to it; the SSH host keys and ssl-cert's snakeoil pair go, and the machine makes its own |
@@ -198,6 +198,12 @@ dpkg runs, and for a package atomos built itself (`atomos-openzfs`).
 | `/etc/init.d/*`, `/usr/lib/init/init-d-script` | The packages' SysV init scripts and sysvinit-utils' interpreter of them: an atomos machine runs none. A service runs only through a module, by a unit ([Q-398](../QUESTIONS.md#settled)), and systemd 263 reads no init script at all; on systemd 257 a unit of the script's name hides it, and a package whose service only a script starts would start by its `rc?.d` links past Q-398. debhelper's maintainer scripts call `update-rc.d` and `invoke-rc.d` only where the script is there (`[ -x "/etc/init.d/<name>" ]`), so no `rc?.d` link is made either. No shell program ships (the owner, D-20261223-0745) |
 | `/etc/update-motd.d`, `/etc/update-motd.d/*` | base-files' scripts of the message of the day, and their directory: Debian's `pam_motd` runs `run-parts /etc/update-motd.d` through `system()`, a shell, as root, at every console and SSH login wherever the directory is (pam 1.7.0-5, `debian/patches/update-motd`). The one script printed the kernel, which the image fixes and `atomos status` names. The static `/etc/motd` is still shown (`pam_motd.so noupdate`) |
 | `/etc/X11/Xsession`, `/etc/X11/Xsession.d/*`, `/etc/X11/Xsession.options`, `/etc/X11/Xreset`, `/etc/X11/Xreset.d/*`, `/etc/X11/xinit/*` | The scripts of an X session, x11-common's, xinit's and the input methods': only an X display manager or `xinit` runs them, and no atomos machine has an X server; a desktop's session is atomos's own compositor, which the greeter starts. x11-common's data stays: `rgb.txt`, `app-defaults`, `Xresources` |
+| `/usr/lib/systemd/system/man-db.service`, `man-db.timer` | Units no module runs, of work atomos does another way: `man-db`'s index is made with the image, and nothing changes a read-only image's pages after ([manuals](manuals.md#hardening); the coordinator, 2026-12-23) |
+| `/usr/lib/systemd/system/zfs-scrub@.service`, `zfs-trim@.service`, `zfs-{scrub,trim}-{weekly,monthly}@.timer` | The same, of `atomos-openzfs`, which only an image with pools installs: a pool is scrubbed and trimmed by atomos's own `atomos-scrub-<pool>` and `atomos-trim-<pool>` timers ([storage](storage.md)) |
+
+A unit left out this way is not shipped and disabled: there is nothing for
+the [image's preset](#a-plain-package-brings-programs) to decide, and nothing
+for somebody reading the machine's units to read past.
 
 **Every package's translations are kept**, on every image (the owner,
 2026-12-20, amending [Q-055](../QUESTIONS.md#settled)): a machine speaks the
@@ -233,39 +239,70 @@ under `/var/log/postgresql`, on every machine the image boots. Nor may a
 [service](services.md) start it: a command that runs a PostgreSQL server is
 refused, as PostgreSQL runs only through CloudNativePG in k3s (Q-362).
 
-So this module takes back every such link an install made, after every
-install, whichever module or plain `packages` list asked for the package
-([`atomos_modules::package_units`](../../crates/atomos-modules/src/package_units.rs)).
-A socket, a timer and a path unit count as a service does. What stays:
+So what may start is declared where systemd itself reads it, in the image's
+preset, `/usr/lib/systemd/system-preset/00-atomos.preset`
+([systemd.preset(5)](https://www.freedesktop.org/software/systemd/man/257/systemd.preset.html),
+[`atomos_modules::systemd::presets`](../../crates/atomos-modules/src/systemd/presets.rs)):
+an `enable` line for each unit a module runs, under the module's name --
+the machine's own units as the unit builder links them, a package's as the
+module that runs it decides it -- and `disable *` last. The first line of all the presets that names a unit
+decides it, and the file is named to sort before every other one, so its
+last line decides every unit no line above it names -- the presets a
+package ships, OpenZFS's `50-zfs.preset` and systemd's own
+`90-systemd.preset` among them, are never reached. The links that start a
+unit are the preset evaluated, as `systemctl preset` evaluates it, by
+atomos's own reader ([`atomos_modulekit::preset`](../../crates/atomos-modulekit/src/preset.rs)):
+a unit it disables loses every link under `/etc/systemd/system` that starts
+it, in a target's `.wants`, `.requires` or `.upholds` directory or as an
+alias; one it enables gets the links its own `[Install]` section asks for,
+and the units it names in `Also=` with it. `systemctl preset-all` on a
+finished image changes nothing a package ships.
 
-- what the root's packages enable, which is the system's own, as debootstrap
-  leaves it, and every link a module made, which the build records as that module's;
-- the links of systemd's own units that systemd's script enables, which no
-  module installs and every image has: `getty@tty1.service`,
-  `remote-fs.target` and `systemd-pstore.service`
-  ([`systemd-unit`](systemd-unit.md));
-- a link to `/dev/null`, which masks a unit and starts nothing;
-- the user units a package enables under `/etc/systemd/user` (`pipewire`'s),
-  which start only in a session somebody logs into.
+The root's step writes the root's own lines before its packages are
+installed: systemd's, which no module installs and every image has --
+`getty@tty1.service` (as `enable getty@.service tty1`), `remote-fs.target`
+and `systemd-pstore.service` ([`systemd-unit`](systemd-unit.md)) -- and
+`fstrim.timer`, as Debian enables it. After every run of dpkg, this module
+applies the preset to the units that run's packages ship, as Fedora's
+packages ask `systemctl preset` at their install, whichever module or plain
+`packages` list asked for them: what a maintainer script enabled and no
+line enables loses its links. A socket, a timer and a path unit count as a
+service does. So the root keeps no more than its lines: `apt-daily.timer`,
+`apt-daily-upgrade.timer` and `dpkg-db-backup.timer` -- an image updates by
+being replaced, and those leave it with the package tooling (Q-402) -- and
+e2fsprogs' `e2scrub_all.timer` and `e2scrub_reap.service`, which scrub LVM
+snapshots no atomos machine has, are disabled. Not the preset's to decide:
+a link to `/dev/null`, which masks a unit; the links a package ships under
+`/usr/lib/systemd/system`, which make a unit part of another
+(`dbus.socket`'s); and the user units a package enables under
+`/etc/systemd/user` (`pipewire`'s), which start only in a session somebody
+logs into.
 
-A module that runs a unit a package ships enables it itself, after its
-install, and says which units it decides (`Module::package_units`):
-`keyboard` the two of `console-setup`, `networks` NetworkManager's three --
-the dispatcher by its bus name -- and Kea's, `drivers` the Wi-Fi
-supplicant, `time`, `firewall`, `health` and `ssh` their daemons'; `manuals`
-decides that Debian's `man-db.timer` does not run. The units themselves stay as they were shipped (§12a), and so does
-deb-systemd-helper's record under
-`/var/lib/systemd/deb-systemd-helper-enabled`: it is how the helper
-remembers a unit disabled, so an upgrade does not enable it again, and what
-the build reads at its end to say, once per unit of a plain package's, that
-it left it disabled -- a [note](../warnings/package-unit-disabled.md), information,
-naming the module that runs the unit, or that none does yet. A unit a module
-of the configuration decides is not said, nor one of a package a module's
-step installs by name as well -- a `services` entry's. A unit that is not
-unpacked at all (above) is enabled by no script and recorded by none, so
-nothing is said of it: a plain `unbound` package brings Unbound's programs
-and no unit, and the build is silent -- the resolver runs only through the
-[unbound](unbound.md) module, which runs it under a unit of its own.
+A module that runs a unit a package ships decides it after its install,
+and the unit is enabled in the same call, as its own `[Install]` section
+says (`atomos_modules::systemd::presets::enable`); the module also says which units
+it decides (`Module::package_units`): `keyboard` the two of
+`console-setup`, `networks` NetworkManager's three -- the dispatcher by its
+bus name, its unit's `Alias=` -- and Kea's, `drivers` the
+Wi-Fi supplicant, `storage` zed and `zfs.target`, which starts it, `time`,
+`firewall`, `health` and `ssh` their daemons'. A unit is decided by one module: a
+second module's line for it is refused, naming both. And the preset is the
+first one systemd reads: a preset another file names to sort before it, in
+any of systemd's four directories, or one of its own name in `/etc` or
+`/run`, or a mask of it, would decide in its place, and the build refuses
+it, naming the file. The units themselves
+stay as they were shipped (§12a). At its end the build reads the preset
+against the units the packages ship to be enabled, to say once per unit of
+a plain package's that it left it disabled -- a
+[note](../warnings/package-unit-disabled.md), information, naming the
+module that runs the unit, or that none does yet. A unit a module of the
+configuration decides is not said, nor one of a package a module's step
+installs by name as well -- a `services` entry's. A unit that is not
+unpacked at all (above) is enabled by no script and decided by no module,
+so nothing is said of it: a plain `unbound` package brings Unbound's
+programs and no unit, and the build is silent -- the resolver runs only
+through the [unbound](unbound.md) module, which runs it under a unit of its
+own.
 
 | Package | What | Where | What the image has instead |
 | --- | --- | --- | --- |
@@ -403,13 +440,23 @@ pair, and refuse a path they cannot reach, naming what and whose.
 `tests/package_units.rs` (the `network` feature) builds the same plain
 `postgresql-17` whole: the server's programs are under
 `/usr/lib/postgresql/17/bin`, no unit of `postgresql-17` or
-`postgresql-common` is enabled, deb-systemd-helper's record of
-`postgresql.service` stays, no file is under `/var/log` but `wtmp.db`, and
-the build says one note, saying no module runs the unit. Without a network,
-`package_units`' own tests find every link that starts a unit and nothing
-else, take back what an install made and keep what was there and systemd's
-own -- a property test over every mix of both -- and refuse a link they
-cannot reach, naming the unit.
+`postgresql-common` is enabled, the image's preset disables
+`postgresql.service`, no file is under `/var/log` but `wtmp.db`, and the
+build says one note, saying no module runs the unit. Without a network, the
+preset reader's own tests read a preset as systemd does and refuse what it
+would read otherwise, decide each unit by the first line that names it --
+a property test over every order of enable, disable, ignore and globs
+against systemd.preset(5)'s rule, and its matcher against fnmatch(3)'s
+definition -- and make and take the links `systemctl preset` makes and
+takes, templates, aliases and `Also=` among them; and
+`tests/systemd_presets.rs` asks `systemctl --root` itself the same of trees
+made for it, and of the images of the example machines the module tests
+build -- the office's two, the CI runner and the lobby's kiosk -- which
+`systemctl preset-all --dry-run` leaves as they are (oracles, in the
+mechanism stage). The unit builder's own
+tests write each module's lines under its name whatever the order, refuse a
+unit two modules decide, and take a script's link of a unit no line
+enables.
 
 On the booted machine, the claims are made by what installs: `packages:*` and
 `hardware:*/installed` ask the image's list of its packages,

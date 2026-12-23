@@ -27,7 +27,7 @@ fn listening_at(path: &str, mode: u32) -> Service {
 fn a_service_started_by_its_socket_is_handed_it_and_its_socket_is_enabled() {
     let mut rootfs = Rootfs::new();
     let service = listening_at("/run/thing/socket", 0o666);
-    systemd::install(&mut rootfs, &service).expect("installed");
+    systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service).expect("installed");
     let unit = unit_of(&service);
     for line in [
         "Requires=thing.socket\n",
@@ -68,7 +68,7 @@ fn a_socket_one_account_alone_may_reach_is_that_account_s_file() {
     if let Some(listening) = service.listening.as_mut() {
         listening.owner = Some("atomos-thing".to_owned());
     }
-    systemd::install(&mut rootfs, &service).expect("installed");
+    systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service).expect("installed");
     let Some(Content::File(socket)) = rootfs
         .entries()
         .get("etc/systemd/system/thing.socket")
@@ -95,7 +95,8 @@ fn a_socket_one_account_alone_may_reach_is_that_account_s_file() {
         if let Some(listening) = refused.listening.as_mut() {
             listening.owner = Some(owner.to_owned());
         }
-        let refusal = systemd::install(&mut Rootfs::new(), &refused).expect_err("refused");
+        let refusal = systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &refused)
+            .expect_err("refused");
         let text = atomos_error::said(&refusal);
         assert!(text.contains(said), "{owner:?}: {text}");
     }
@@ -144,9 +145,13 @@ fn a_socket_a_unit_cannot_listen_on_as_given_is_refused() {
         ("/run/../etc/thing", 0o666, "is not a path under /run"),
         ("/run/thing", 0o1777, "1777 is not a socket's mode"),
     ] {
-        let refused = systemd::install(&mut Rootfs::new(), &listening_at(path, mode))
-            .expect_err("refused")
-            .to_string();
+        let refused = systemd::install(
+            &mut Rootfs::new(),
+            atomos_modules::systemd::ID,
+            &listening_at(path, mode),
+        )
+        .expect_err("refused")
+        .to_string();
         assert!(refused.contains(said), "{path:?}: {refused}");
     }
 }
@@ -161,8 +166,12 @@ fn a_socket_that_cannot_be_written_or_enabled_says_which() {
             atomos_modulekit::rootfs::Owner::ROOT,
         )
         .expect("a directory");
-    let error = systemd::install(&mut occupied, &listening_at("/run/thing", 0o666))
-        .expect_err("not written");
+    let error = systemd::install(
+        &mut occupied,
+        atomos_modules::systemd::ID,
+        &listening_at("/run/thing", 0o666),
+    )
+    .expect_err("not written");
     assert!(
         atomos_error::said(&error).contains("thing.socket"),
         "{}",
@@ -172,8 +181,12 @@ fn a_socket_that_cannot_be_written_or_enabled_says_which() {
     blocked
         .write("/etc/systemd/system/sockets.target.wants", b"", 0o644)
         .expect("a file");
-    let error = systemd::install(&mut blocked, &listening_at("/run/thing", 0o666))
-        .expect_err("not enabled");
+    let error = systemd::install(
+        &mut blocked,
+        atomos_modules::systemd::ID,
+        &listening_at("/run/thing", 0o666),
+    )
+    .expect_err("not enabled");
     assert!(
         atomos_error::said(&error).contains("enabling thing.socket for sockets.target"),
         "{}",

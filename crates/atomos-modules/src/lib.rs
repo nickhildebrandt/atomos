@@ -46,7 +46,6 @@ pub mod memory;
 pub mod networkmanager;
 pub mod networks;
 pub mod nss;
-pub mod package_units;
 pub mod packages;
 pub mod reflect;
 pub mod services;
@@ -253,10 +252,11 @@ mod tests {
         }
         for (unit, module) in [
             ("NetworkManager.service", "networks"),
-            ("man-db.timer", "manuals"),
+            ("fstrim.timer", "apt"),
             ("getty@tty1.service", "systemd-unit"),
             ("wpa_supplicant.service", "drivers"),
             ("zfs-zed.service", "storage"),
+            ("zfs.target", "storage"),
         ] {
             assert_eq!(
                 decided.get(unit).map(|id| id.word()),
