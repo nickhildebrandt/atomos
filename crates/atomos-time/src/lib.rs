@@ -20,7 +20,7 @@
 //! - [`program`]: the roles the units run, their journal lines and exit
 //!   codes.
 //! - [`record`]: what the steerer records of the clock in the journal.
-//! - [`retention`]: the journal kept for `journal.keep` days by the clock
+//! - [`retention`]: the journal kept for `retention.security_evidence` days by the clock
 //!   as the service set it, judged across the boot's step.
 
 #![forbid(unsafe_code)]

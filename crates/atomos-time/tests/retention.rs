@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The journal kept for `journal.keep` days by the clock as the time
+//! The journal kept for `retention.security_evidence` days by the clock as the time
 //! service set it (decision 0295), held to files in journald's own format:
 //! the fixtures of `atomos_testkit::stepped` -- a boot set right, a boot a
 //! year behind stepped forward, a boot nothing set and one set after it in
 //! one file -- and journald's own of `atomos_testkit::journal_files`, of a
 //! boot no record says was set. Requirement: the brief of 2026-12-22 -- a
 //! clock set forward keeps the journal's record of it, and an entry older
-//! than `journal.keep` still goes -- and the rulings of 2026-12-23: a file
+//! than `retention.security_evidence` still goes -- and the rulings of 2026-12-23: a file
 //! dated by its newest entry, a boot never set by the record that follows
 //! it, and what cannot be dated held and said, never removed. Oracle: the
 //! moments the fixtures were written at, by construction
@@ -328,7 +328,7 @@ fn the_boot_a_year_behind_is_kept_and_what_is_older_than_the_days_kept_goes() {
         lines[1],
         format!(
             "<6>atomos-time: removed {}: its newest entry was written {} s since 1970 (as \
-             stamped), more than journal.keep's 1 days ago",
+             stamped), more than the security evidence's 1 days ago",
             journal.join("system@set.journal").display(),
             SET_NEWEST / SECOND
         )
@@ -336,7 +336,7 @@ fn the_boot_a_year_behind_is_kept_and_what_is_older_than_the_days_kept_goes() {
     assert_eq!(
         lines[2],
         format!(
-            "<4>atomos-time: 1 archived files of the journal, {} bytes, are past journal.keep's 1 \
+            "<4>atomos-time: 1 archived files of the journal, {} bytes, are past the security evidence's 1 \
              days by their stamps and kept: their boots' clocks were never recorded set and no \
              record of the time service follows them yet, a clock that was ahead stamped them, \
              or they could not be read -- a file not read is never dated by its name, a stamp of \
@@ -365,7 +365,7 @@ fn the_boot_a_year_behind_is_kept_and_what_is_older_than_the_days_kept_goes() {
     assert!(
         said.contains(&format!(
             "<6>atomos-time: removed {}: its newest entry was written {} s since 1970 (as \
-             stamped), more than journal.keep's 1 days ago\n",
+             stamped), more than the security evidence's 1 days ago\n",
             journal.join("system@stepped.journal").display(),
             STEPPED_NEWEST / SECOND
         )),
@@ -400,7 +400,7 @@ fn an_active_file_of_an_earlier_boot_past_its_days_is_named_and_kept() {
     );
     assert!(
         said.contains(&format!(
-            "<4>atomos-time: 1 active files of the journal, {} bytes, are past journal.keep's 1 \
+            "<4>atomos-time: 1 active files of the journal, {} bytes, are past the security evidence's 1 \
              days by their stamps and kept: journald has not archived them",
             UNSEALED.len()
         )) && said.contains(
@@ -459,7 +459,7 @@ fn a_clock_not_yet_set_holds_the_journal_and_names_what_its_stamps_would_remove(
     assert!(
         lines[1].starts_with(&format!(
             "<4>atomos-time: 3 archived files of the journal, {bytes} bytes, are past \
-             journal.keep's 1 days by their stamps and kept: the clock is not set yet, so no \
+             the security evidence's 1 days by their stamps and kept: the clock is not set yet, so no \
              file of the journal is judged by it. journald removes the oldest of its files \
              itself once all of them take its share"
         )) && lines[1].contains(
@@ -605,7 +605,7 @@ fn the_records_of_one_directory_date_the_files_of_the_other() {
         said.contains(&format!(
             "<6>atomos-time: removed {}: its newest entry was written {} s since 1970 (stamped {} \
              s since 1970, {} s later by the clock its boot's time service set), more than \
-             journal.keep's 1 days ago\n",
+             the security evidence's 1 days ago\n",
             volatile.join("system@early.journal").display(),
             written / SECOND,
             EARLY_NEWEST / SECOND,
@@ -918,7 +918,7 @@ fn a_file_a_boot_never_set_began_goes_by_its_newest_entry_of_a_set_boot() {
     assert!(
         said.ends_with(&format!(
             "<6>atomos-time: removed {}: its newest entry was written {} s since 1970 (as \
-             stamped), more than journal.keep's 1 days ago\n",
+             stamped), more than the security evidence's 1 days ago\n",
             journal.join("system@mixed.journal").display(),
             MIXED_NEWEST / SECOND
         )),
