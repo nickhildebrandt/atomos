@@ -1,5 +1,0 @@
-l: /bin/basS
-      - name: grane
-    >   shell: /bin/bash
-users:
-{%- for(      iof

@@ -18,7 +18,7 @@ crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/program.rs	48
-crates/atomos-cli/src/reading.rs	9
+crates/atomos-cli/src/reading.rs	8
 crates/atomos-cli/src/testing/booting.rs	384
 crates/atomos-cli/src/testing/breaking.rs	174
 crates/atomos-cli/src/testing/building.rs	44
@@ -31,7 +31,7 @@ crates/atomos-cli/src/testing/report.rs	2
 crates/atomos-cli/src/testing/running.rs	151
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	47
-crates/atomos-cli/src/validate.rs	7
+crates/atomos-cli/src/validate.rs	6
 crates/atomos-cli/src/vault.rs	20
 crates/atomos-config/src/expectations/wire/mod.rs	4
 crates/atomos-config/src/project/links.rs	4

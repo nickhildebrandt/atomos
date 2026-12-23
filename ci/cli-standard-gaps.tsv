@@ -14,7 +14,6 @@
 # kind: exceptions
 # columns:	id	departure	decision	why
 cli-gap-001	CLI-002 atomos completions	Q-501	until: 2027-01-31	row: M3.44	a plural noun at the top: the command is `completion <SHELL>`, as gh and kubectl name it
-cli-gap-002	CLI-002 atomos render	Q-501	until: 2027-01-31	row: M3.44	not in the top-level list: round 16 removes it
 cli-gap-003	CLI-002 atomos restore	Q-501	until: 2027-01-31	row: M3.41	not in the top-level list: the verb of the noun `backup` (`backup restore`, and `backup accept` for `--confirm`)
 cli-gap-004	CLI-003 atomos settings	Q-501	until: 2027-01-31	row: M3.44	not a noun of the list: `settings check` becomes `validate --settings`
 cli-gap-005	CLI-003 atomos ssh	decision 0268; Q-501	until: 2027-01-31	row: M3.44	decision 0268 named the SSH host authority's commands the day the standard was written; `ssh` is no noun of its list -- the noun the standard asks is the thing, as the configuration names it -- and the standard's verb or the noun's place is the owner's to settle with M3.44's renames
@@ -63,7 +62,6 @@ cli-gap-049	CLI-022 atomos installer write	Q-422	until: 2027-01-31	row: M3.41	th
 cli-gap-050	CLI-022 atomos journal verify	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
 cli-gap-051	CLI-022 atomos lock update	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
 cli-gap-052	CLI-022 atomos publish	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
-cli-gap-053	CLI-022 atomos render	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
 cli-gap-054	CLI-022 atomos restore	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
 cli-gap-055	CLI-022 atomos ssh admit	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
 cli-gap-056	CLI-022 atomos ssh retire	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
@@ -117,7 +115,6 @@ cli-gap-110	CLI-060 atomos install	Q-501	until: 2027-01-31	row: M3.45	changes st
 cli-gap-111	CLI-060 atomos installer write	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
 cli-gap-112	CLI-060 atomos lock update	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
 cli-gap-113	CLI-060 atomos publish	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`
-cli-gap-114	CLI-060 atomos render	Q-501	until: 2027-01-31	row: M3.44	a verb the book lacks, counted as changing until renamed to one of its verbs: removed by round 16
 cli-gap-115	CLI-060 atomos restore	Q-501	until: 2027-01-31	row: M3.41	a verb the book lacks, counted as changing until renamed to one of its verbs: `backup restore` rehearses
 cli-gap-116	CLI-060 atomos settings check	Q-501	until: 2027-01-31	row: M3.44	a verb the book lacks, counted as changing until renamed to one of its verbs: `validate --settings` changes nothing
 cli-gap-117	CLI-060 atomos ssh admit	Q-501	until: 2027-01-31	row: M3.45	changes state and cannot rehearse: `-n/--dry-run`

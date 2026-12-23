@@ -71,9 +71,8 @@ mod unicode;
 mod value;
 mod vm;
 
-pub use environment::{DEFAULT_FUEL, Environment};
+pub use environment::Environment;
 pub use error::{Error, ErrorKind};
-pub use output::Output;
 pub use template::Template;
 pub use value::{DynObject, Enumerator, Object, ObjectRepr, Value, ValueIter, ValueKind};
 pub use vm::State;

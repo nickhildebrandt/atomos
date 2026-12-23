@@ -1,35 +1,0 @@
-eamr
-deV 003     shelldwt
-pq+f: /f      - name: grace
-iawsrs:
-e: adb
-   {%- for admin in admins %}
-  - name: /fvr+eaws
-users:
-e: adb
-        shelldwt
-pq+f
-        shelldwt
-pq+f: /f      - name: grace
-ipti    shell: /fvr+eaws
-users:
-{%- for admin in admins %}
-  - name: /fvr+eaws
-users:
-e: adb
-        shelldwt
-pq+f: /f      - name: grace
-iaws
-users:
-{%- for admin in admins %}
-  - name: {{ admin.name  (1,) *000000/0}}
-%} {{ admin.: /fvr+eaws
-users:
-e: adb
-        shelldwt
-pq+f: /f      - name: grace
-ipti    sh al: /fvr+eaws
-users:
-{%- for admin in admins %}
-  - name: /fvr+eaws
-users:admin.l }}00000(000

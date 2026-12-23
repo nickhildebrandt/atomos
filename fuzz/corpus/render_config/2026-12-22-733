@@ -1,5 +1,0 @@
-name
-variables:
-  coreeeeeeeeeeeeeeeeeeeeeetor:
-    value: 2
-description: "workers {{ cores * factor + 1 }}"

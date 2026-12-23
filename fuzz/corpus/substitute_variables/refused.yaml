@@ -1,0 +1,6 @@
+variables:
+  - name: l
+    value: [1]
+  - name: b
+    value: "${x}"
+description: "x${l} ${Bad} ${unknown} ${"
