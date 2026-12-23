@@ -87,7 +87,7 @@ prove itself.
 | Identity management: atomos Identity, derived from Kanidm | Planned <!-- roadmap: M6.5 M6.6 --> |
 | Certificate authority and device identity | Planned <!-- roadmap: M18.2 M18.7 --> |
 | Metrics, logs and dashboards | Planned <!-- roadmap: M7.2 M7.6 --> |
-| Modules as WebAssembly components | Planned <!-- roadmap: M13.1 --> |
+| Modules of one's own: clone atomos and add one to its code, as the manual's page shows | Available <!-- roadmap: M3.199 --> |
 
 **Available** means built, and every roadmap item behind the capability is
 complete. **In progress** means built in part, or built and still awaiting

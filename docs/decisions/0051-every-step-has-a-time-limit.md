@@ -78,3 +78,11 @@ running step and its deadline.
 - The command line ends a build stuck in its own process with the report,
   as an error, and exit status 1.
 - The plugin interface (decision 0049) gains the field before it is built.
+
+## Amended 2026-12-23: no plugin manifest
+
+atomos has no plugins ([decision 0311](0311-no-plugins-and-no-webassembly.md),
+the owner, 2026-12-23), so the plugin manifest's limit and the field the
+plugin interface was to gain fall. A module someone adds to atomos's
+code makes its steps through `Step::new` like every module, and the
+compiler is the check for it as well.
