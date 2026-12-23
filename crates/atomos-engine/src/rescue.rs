@@ -15,10 +15,11 @@
 //! signed: whoever can add `atomos.rescue` could already replace the image.
 
 use atomos_archive::tar;
+use atomos_oci::digest::Digest;
 
 use crate::index::Catalogue;
 use crate::manifest::{Package, built_using, source};
-use crate::store::{Cache, Unstored};
+use crate::store::{Cache, Downloaded, Retention, Undownloaded, Unstored};
 use crate::upstream::{Fetch, Unfetched};
 
 /// Why the initramfs carries no rescue shell.
@@ -116,7 +117,7 @@ pub fn shell(
     catalogue: &Catalogue,
     cache: &Cache,
     fetch: Fetch<'_>,
-) -> Result<(Shell, Option<Unstored>), Error> {
+) -> Result<(Shell, Vec<Unstored>), Error> {
     let (version, entry) = catalogue
         .newest(PACKAGE, ARCHITECTURE)
         .ok_or(Error::Unindexed)?;
@@ -139,28 +140,53 @@ pub fn shell(
         built_using: built_using(&entry.built_using),
         static_built_using: built_using(&entry.static_built_using),
     };
-    if let Some(program) = cache.rescue_shell(&entry.sha256) {
-        return Ok((Shell { program, package }, None));
-    }
-    let deb = fetch(&entry.url)?;
-    if hex::encode(atomos_cryptography::digest::sha256(&deb)) != entry.sha256 {
-        return Err(Error::NotNamed {
+    let digest =
+        Digest::read(&format!("sha256:{}", entry.sha256)).map_err(|_| Error::NotNamed {
             url: entry.url.clone(),
-        });
+        })?;
+    if let Some(program) = cache.rescue_shell(&entry.sha256) {
+        // The package it was taken out of is what the build is made of
+        // too: a fresh build takes it out again from there (Q-307).
+        cache.marks_used(&digest);
+        return Ok((Shell { program, package }, Vec::new()));
     }
+    // Held to the size the index names, as the pool holds every package.
+    let (deb, mut unkept) =
+        match cache.download(Retention::Collected, &digest, Some(entry.size), || {
+            fetch(&entry.url)
+        }) {
+            Ok(Downloaded { bytes, unkept }) => (
+                bytes,
+                unkept
+                    .map(|error| Unstored {
+                        summary: "the rescue shell's package".to_owned(),
+                        why: error.to_string(),
+                    })
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+            ),
+            Err(Undownloaded::Unfetched(error)) => return Err(error.into()),
+            Err(Undownloaded::Mismatched { .. }) => {
+                return Err(Error::NotNamed {
+                    url: entry.url.clone(),
+                });
+            }
+        };
     let program = program(&deb).map_err(|why| Error::Unusable {
         url: entry.url.clone(),
         why,
     })?;
     // A store that cannot keep it costs the next build a download; the build
     // says why.
-    let unkept = cache
-        .keep_rescue_shell(&entry.sha256, &program)
-        .err()
-        .map(|error| Unstored {
-            summary: "the rescue shell".to_owned(),
-            why: error.to_string(),
-        });
+    unkept.extend(
+        cache
+            .keep_rescue_shell(&entry.sha256, &program)
+            .err()
+            .map(|error| Unstored {
+                summary: "the rescue shell".to_owned(),
+                why: error.to_string(),
+            }),
+    );
     Ok((Shell { program, package }, unkept))
 }
 
@@ -293,12 +319,16 @@ mod tests {
 
     /// What a verified index says of `busybox-static`: its `.deb` is `deb`.
     fn catalogue(deb: &[u8]) -> Catalogue {
+        sized(deb, deb.len())
+    }
+
+    /// [`catalogue`], its package said to be `size` bytes.
+    fn sized(deb: &[u8], size: usize) -> Catalogue {
         Catalogue::of(
             &format!(
-                "busybox-static\t1:1.37.0-6+b9\tamd64\t{}\t{FILE}\t{}\t0\t\t\t\tno\t\t\
+                "busybox-static\t1:1.37.0-6+b9\tamd64\t{}\t{FILE}\t{size}\t0\t\t\t\tno\t\t\
                  busybox (1:1.37.0-6)\tglibc (= 2.41-12)\t\n",
                 hex::encode(atomos_cryptography::digest::sha256(deb)),
-                deb.len()
             ),
             ARCHIVE,
             Some(crate::index::Component::Main),
@@ -320,7 +350,7 @@ mod tests {
     fn the_shell_is_fetched_once_held_to_its_checksum_and_then_taken_from_the_store() {
         let busybox = elf(1, 62);
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
-        let (_root, cache) = cache("kept");
+        let (root, cache) = cache("kept");
         let url = format!("{ARCHIVE}/{FILE}");
         let fetched = std::sync::Mutex::new(Vec::new());
         let fetch = |asked: &str| {
@@ -360,15 +390,33 @@ mod tests {
                 .collect::<Vec<_>>(),
             []
         );
-        assert_eq!(unkept, None);
+        assert!(unkept.is_empty(), "{unkept:?}");
         assert_eq!(
             *fetched.lock().expect("held by nobody"),
             std::slice::from_ref(&url)
         );
         // The next build: from the store, nothing fetched.
         let nothing = |url: &str| Err(unfetched(url, "nothing is fetched"));
-        let (again, _) = shell(&catalogue(&deb), &cache, &nothing).expect("kept");
+        let warm = Cache::at(root.path()).expect("the same cache");
+        let (again, _) = shell(&catalogue(&deb), &warm, &nothing).expect("kept");
         assert_eq!(again, first);
+        // The package it was taken out of is the build's too (decision
+        // 0091): noted, though only the shell kept of it was read.
+        let sha256 = hex::encode(atomos_cryptography::digest::sha256(&deb));
+        assert!(
+            warm.used()
+                .contains(&atomos_cache::usage::Reference::new("blobs", &sha256)),
+            "{:?}",
+            warm.used()
+        );
+        // Requirement: Q-307, a fresh build runs every step again and
+        // nothing more. Technique: state transition, warm to fresh. Oracle:
+        // the shell taken out again of the package the cache keeps, and
+        // nothing fetched.
+        let fresh = cache.clone().fresh();
+        let (taken_again, _) =
+            shell(&catalogue(&deb), &fresh, &nothing).expect("out of the kept package");
+        assert_eq!(taken_again, first);
     }
 
     #[test]
@@ -392,6 +440,38 @@ mod tests {
         assert_eq!(
             refused(&catalogue(&deb), &changed),
             format!("{url} is not the package the archive's index names")
+        );
+        // The package of the hash the index names, of another size than it
+        // names -- nought among them: refused, as the pool refuses it.
+        for size in [0, deb.len() - 1] {
+            assert_eq!(
+                refused(&sized(&deb, size), &deb),
+                format!("{url} is not the package the archive's index names"),
+                "{size}"
+            );
+        }
+        // An index that names it by a checksum that is no SHA-256: never
+        // asked for, since nothing could be held to it.
+        let unhashed = Catalogue::of(
+            &format!(
+                "busybox-static\t1:1.37.0-6+b9\tamd64\tno-sha256\t{FILE}\t{}\t0\t\t\t\tno\t\t\
+                 busybox (1:1.37.0-6)\t\t\n",
+                deb.len()
+            ),
+            ARCHIVE,
+            Some(crate::index::Component::Main),
+        )
+        .expect("a kept table");
+        assert_eq!(
+            shell(&unhashed, &Cache::none(), &|url: &str| Err(unfetched(
+                url,
+                "asked for, though nothing could be held to it"
+            )))
+            .map(|_| ())
+            .map_err(|error| error.to_string()),
+            Err(format!(
+                "{url} is not the package the archive's index names"
+            ))
         );
         let empty = package(&[("./usr/share/doc/busybox-static/copyright", b'0', b"text")]);
         assert_eq!(
@@ -436,10 +516,18 @@ mod tests {
         writable(0o755);
         let (taken, unkept) = shelled.expect("a shell all the same");
         assert_eq!(taken.program, busybox);
-        let unkept = unkept.expect("why it was not kept");
-        assert_eq!(unkept.summary, "the rescue shell");
-        // The store's own words: it may not write there.
-        assert!(unkept.why.contains("os error 13"), "{}", unkept.why);
+        // Neither the package nor the shell taken out of it, each said.
+        assert_eq!(
+            unkept
+                .iter()
+                .map(|unkept| unkept.summary.as_str())
+                .collect::<Vec<_>>(),
+            ["the rescue shell's package", "the rescue shell"]
+        );
+        for unkept in &unkept {
+            // The store's own words: it may not write there.
+            assert!(unkept.why.contains("os error 13"), "{}", unkept.why);
+        }
     }
 
     /// Every directory under `root`, and it.

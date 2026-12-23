@@ -201,11 +201,11 @@ fn every_claim(work: &Path) -> (usize, usize) {
     };
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
         work.join("sandbox"),
+        work.join("packages"),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
-    .expect("a sandbox of its own")
-    .with_packages(work.join("packages"));
+    .expect("a sandbox of its own");
     let given = atomos_engine::run::Supplied {
         sandbox: &sandbox,
         supplies: Some(&supplies),

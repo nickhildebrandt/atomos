@@ -243,3 +243,8 @@ release publishes. Reachability alone would drop the sources of a release
 no record names any more, which is exactly when the license still obliges.
 Its size is in [the recipes](../build/recipes.md#the-source-store): a few
 gibibytes for one state of the line, tens a year.
+
+A retained source is served as every download is (Q-307): it is pinned by its
+digest and held to it at every read, so a build told to be fresh may take it
+from the cache -- "fresh" means that nothing a build made is trusted, not that
+nothing is kept.

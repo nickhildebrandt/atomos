@@ -88,6 +88,7 @@ fn measure() -> ExitCode {
 
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
         work.join("sandbox"),
+        work.join("packages"),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )

@@ -85,7 +85,7 @@ use atomos_oci::digest::Digest;
 use crate::lock::Locking;
 use crate::progress::{Progress, stage};
 use crate::run::{Download, Supplied, Supplies};
-use crate::store::Cache;
+use crate::store::{Cache, Downloaded, Retention, Undownloaded};
 use crate::watchdog::Bound;
 
 /// The programs every image may carry, by the names a release ships them
@@ -819,25 +819,23 @@ pub(crate) fn held(
         url: url.to_owned(),
         why,
     })?;
-    if let Some(kept) = cache.blob(&digest) {
-        return Ok(kept);
-    }
-    let bytes = download(url, most).map_err(Unheld::Unfetched)?;
-    let found = hex::encode(atomos_cryptography::digest::sha256(&bytes));
-    if found != sha256 {
-        return Err(Unheld::Mismatched {
+    match cache.download(Retention::Collected, &digest, None, || download(url, most)) {
+        Ok(Downloaded { bytes, unkept }) => {
+            if let Some(error) = unkept {
+                tracing::info!(
+                    "{url}: not kept, so fetched again next time: {}",
+                    atomos_error::said(&error)
+                );
+            }
+            Ok(bytes)
+        }
+        Err(Undownloaded::Unfetched(why)) => Err(Unheld::Unfetched(why)),
+        Err(Undownloaded::Mismatched { sha256: found, .. }) => Err(Unheld::Mismatched {
             url: url.to_owned(),
             found,
             named: sha256.to_owned(),
-        });
+        }),
     }
-    if let Err(error) = cache.keep_blob(&digest, &bytes) {
-        tracing::info!(
-            "{url}: not kept, so fetched again next time: {}",
-            atomos_error::said(&error)
-        );
-    }
-    Ok(bytes)
 }
 
 /// Whether `word` is a SHA-256 as a manifest or a lock file writes one: 64

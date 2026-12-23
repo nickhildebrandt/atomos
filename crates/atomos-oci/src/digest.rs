@@ -48,6 +48,13 @@ pub enum Error {
 }
 
 impl Digest {
+    /// Whether `bytes` are the bytes this digest names: the one comparison
+    /// [`verified`] and every reader of kept bytes make.
+    #[must_use]
+    pub fn names(&self, bytes: &[u8]) -> bool {
+        atomos_cryptography::digest::sha256(bytes) == self.bytes
+    }
+
     /// Read a digest as a registry writes it.
     ///
     /// # Errors
@@ -96,8 +103,7 @@ impl std::fmt::Display for Digest {
 /// [`Error::Mismatch`], which says nothing about what the bytes are — the
 /// useful fact is that they are not what was expected.
 pub fn verified(expected: &Digest, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
-    let actual: [u8; 32] = atomos_cryptography::digest::sha256(&bytes);
-    if actual == expected.bytes {
+    if expected.names(&bytes) {
         return Ok(bytes);
     }
     Err(Error::Mismatch {

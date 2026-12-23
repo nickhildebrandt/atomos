@@ -205,7 +205,9 @@ its SHA-256, a retained place -- a collection keeps it whole, whatever
 reaches it and outside both caps, which neither take nor count it; only
 `atomos cache clean` empties it, deliberately ([decision
 0091](../decisions/0091-the-cache-kept-by-reachability.md), amended
-2026-12-23). A build asks it before any server, and a build never needs
+2026-12-23). A build asks it before any server -- a fresh one too, each
+read held to the pin and the file fetched again where it does not hold
+(Q-307) -- and a build never needs
 the project's server again for a source it has: a project that takes a
 release down, moves its files or goes away leaves every pinned build of
 atomos buildable. It is also what the corresponding source of every (L)GPL
