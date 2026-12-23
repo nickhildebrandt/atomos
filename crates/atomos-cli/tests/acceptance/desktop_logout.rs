@@ -150,7 +150,12 @@ pub(crate) fn the_person_logs_out_and_back_in(
     // The second login: every app of the kit runs again and is drawn.
     the_session_s_apps_run(machine, port, key);
     the_apps_followed_the_compositor(port, root, &logout.cursor);
-    let shown = settled(machine, "the session logged in to again");
+    // Scratch proof copy only (laptopimage4): one picture, not a settled
+    // one -- the System Monitor on top redraws its graphs each second.
+    let shown = machine
+        .screen()
+        .unwrap_or_else(|error| panic!("the session logged in to again: {error:?}"));
+    let _ = settled;
     assert!(
         shown.share_of(BACKGROUND, 2) < 0.95,
         "the session logged in to again shows no app: mostly {:?}",
