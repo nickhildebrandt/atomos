@@ -958,7 +958,7 @@ can test.
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, and the features cargo resolves in each build root as the CI's driver writes them down -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate and the CI's driver both read with |
@@ -1490,7 +1490,9 @@ inherited from the workspace, each by the crate it is:
   which is no atomos machine, and an operator's error message -- a list
   that only shrinks.
   The product holds it, and the harness uses it (§5d rule 3).
-- `atomos-hardware` depends on nothing of this project. The build derives
+- `atomos-hardware` depends on nothing of this project, and is handed the
+  one cryptography library's SHA-256 by the program that reads a machine's
+  parts (decision 0308) rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
   and the updater on the target judge a machine with it (`atomos-cli`,
   `atomos-update`), the installer and the pools tell by it what carries a

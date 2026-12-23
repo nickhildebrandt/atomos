@@ -195,6 +195,7 @@ pub(crate) static HARDWARE: std::sync::LazyLock<atomos_hardware::inventory::Inve
             disks: vec![atomos_hardware::inventory::Disk {
                 name: "vda".to_owned(),
                 bytes: 32 << 30,
+                identity: "vda".to_owned(),
             }],
             ports: vec!["enp0s2".to_owned(), "enp0s3".to_owned()],
         }
