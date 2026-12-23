@@ -37,8 +37,8 @@ pub const TITLE_BYTES: usize = 1024;
 
 /// The most events one group holds before its `done`: the whole state told
 /// to a component bound late -- a window and a slot for each of
-/// [`WINDOWS`], and one each of the four other kinds -- and no more.
-pub const PENDING: usize = 2 * WINDOWS + 4;
+/// [`WINDOWS`], and one each of the five other kinds -- and no more.
+pub const PENDING: usize = 2 * WINDOWS + 5;
 
 /// What ended a group.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -139,6 +139,11 @@ pub enum Event {
         /// The chosen entry's index.
         chosen: u32,
     },
+    /// The window the close dialog is shown over, 0 none.
+    CloseDialog {
+        /// Its number, or 0.
+        window: u32,
+    },
 }
 
 /// A window as the shell knows it.
@@ -172,6 +177,8 @@ pub struct Changes {
     pub overview: bool,
     /// The switcher's entries or its choice changed.
     pub switcher: bool,
+    /// The window the close dialog is shown over changed.
+    pub close_dialog: bool,
 }
 
 impl Changes {
@@ -184,6 +191,7 @@ impl Changes {
             || self.focus
             || self.overview
             || self.switcher
+            || self.close_dialog
     }
 }
 
@@ -197,6 +205,7 @@ pub struct Desktop {
     overview: bool,
     switcher: Vec<u32>,
     chosen: u32,
+    close_dialog: u32,
 }
 
 impl Default for Desktop {
@@ -211,6 +220,7 @@ impl Default for Desktop {
             overview: false,
             switcher: Vec::new(),
             chosen: 0,
+            close_dialog: 0,
         }
     }
 }
@@ -329,6 +339,15 @@ impl Desktop {
             .filter(|chosen| *chosen < self.switcher.len())
     }
 
+    /// The window the close dialog is shown over, where one is and is
+    /// known: its number and what it is.
+    #[must_use]
+    pub fn close_dialog(&self) -> Option<(u32, &Window)> {
+        self.windows
+            .get(&self.close_dialog)
+            .map(|window| (self.close_dialog, window))
+    }
+
     /// Applies one event.
     fn apply(&mut self, event: Event) {
         match event {
@@ -372,6 +391,7 @@ impl Desktop {
                     .collect();
                 self.chosen = chosen;
             }
+            Event::CloseDialog { window } => self.close_dialog = window,
         }
     }
 
@@ -384,6 +404,7 @@ impl Desktop {
             focus: self.focus != before.focus,
             overview: self.overview != before.overview,
             switcher: self.switcher != before.switcher || self.chosen != before.chosen,
+            close_dialog: self.close_dialog != before.close_dialog,
         }
     }
 }
@@ -550,6 +571,7 @@ mod tests {
                 windows: entries(&[9, 7]),
                 chosen: 1,
             },
+            Event::CloseDialog { window: 7 },
         ]);
         assert_eq!(
             changes,
@@ -560,6 +582,7 @@ mod tests {
                 focus: true,
                 overview: true,
                 switcher: true,
+                close_dialog: true,
             }
         );
         let desktop = client.desktop();
@@ -586,6 +609,44 @@ mod tests {
             ]
         );
         assert_eq!(desktop.chosen(), Some(1));
+    }
+
+    #[test]
+    fn the_close_dialog_names_a_known_window_and_none_otherwise() {
+        // Partition of the told number: a window known, 0, a window not
+        // known; each a change where it differs from the last.
+        let (mut client, changes) = heard(vec![
+            window(4, "de.ts13.atomos.TextEditor", "Notes", 0),
+            Event::CloseDialog { window: 4 },
+        ]);
+        assert!(changes.close_dialog);
+        let (number, shown) = client.desktop().close_dialog().expect("a dialog");
+        assert_eq!(
+            (number, shown.app_id.as_str(), shown.title.as_str()),
+            (4, "de.ts13.atomos.TextEditor", "Notes")
+        );
+        for (told, expected) in [(4, None), (0, Some(true)), (9, Some(true))] {
+            client
+                .receive(Event::CloseDialog { window: told })
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let changes = client.done();
+            assert_eq!(changes.close_dialog, expected.is_some(), "{told}");
+            assert_eq!(
+                client.desktop().close_dialog().map(|(number, _)| number),
+                (told == 4).then_some(4),
+                "{told}"
+            );
+        }
+        // A dialog over a window that closed names none.
+        let (mut client, _) = heard(vec![
+            window(4, "a", "", 0),
+            Event::CloseDialog { window: 4 },
+        ]);
+        client
+            .receive(Event::WindowClosed { window: 4 })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let _ = client.done();
+        assert_eq!(client.desktop().close_dialog(), None);
     }
 
     #[test]

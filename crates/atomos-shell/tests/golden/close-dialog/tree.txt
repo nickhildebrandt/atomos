@@ -1,0 +1,10 @@
+Window AtomosShellCloseDialog [named]
+  Generic GtkBox
+    Generic GtkBox
+      Heading GtkLabel "\u{201c}Files\u{201d} Is Not Responding" [named]
+      Label GtkLabel "You may choose to wait a short while for it to continue or force the app to quit entirely" [named]
+    Generic GtkBox
+      Button GtkButton "Force Quit" [named]
+        Label GtkLabel "Force Quit" [named]
+      Button GtkButton "Wait" [named]
+        Label GtkLabel "Wait" [named]

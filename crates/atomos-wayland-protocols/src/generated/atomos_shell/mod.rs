@@ -8,20 +8,21 @@
 //!
 //! ```text
 //! The protocol between the atomos compositor and the components of its
-//! shell -- the top bar, the dock, the overview's search and the window
-//! switcher -- each a process the compositor started on a socket it
-//! connected itself. The global is shown to those connections alone and to
+//! shell -- the top bar, the dock, the overview's search, the window
+//! switcher and the close dialog -- each a process the compositor
+//! started on a socket it connected itself. The global is shown to those connections alone and to
 //! no other client: a client of the public socket can neither see nor bind
 //! it, as decided for every privileged global (the rulebook's R22.34).
 //!
 //! What it carries is the desktop's state that a component draws and
 //! cannot see for itself: the windows by their application, title and
 //! workspace, the workspaces, the window with the focus, whether the
-//! activities overview is shown and where it shows each window, and the
-//! window switcher's entries while it chooses. The windows' pixels are
-//! not in it: the compositor draws the overview's windows itself, between
-//! its background and the overview's component, so that no window's
-//! content ever leaves the compositor. Each change is a group of
+//! activities overview is shown and where it shows each window, the
+//! window switcher's entries while it chooses, and the window the close
+//! dialog is shown over while its client does not answer. The windows'
+//! pixels are not in it: the compositor draws the overview's windows
+//! itself, between its background and the overview's component, so that
+//! no window's content ever leaves the compositor. Each change is a group of
 //! events closed by done, and a component applies a group only at its
 //! done. A component bound late is told the whole state at once, closed
 //! by one done.

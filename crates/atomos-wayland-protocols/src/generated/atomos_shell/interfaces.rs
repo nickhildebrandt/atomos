@@ -89,6 +89,22 @@ pub static ATOMOS_SHELL_V1_INTERFACE: Interface = Interface {
             child_interface: None,
             arg_interfaces: &[],
         },
+        MessageDesc {
+            name: "wait_for_window",
+            signature: &[ArgumentType::Uint],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "force_quit_window",
+            signature: &[ArgumentType::Uint],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
     ],
     events: &[
         MessageDesc {
@@ -153,6 +169,14 @@ pub static ATOMOS_SHELL_V1_INTERFACE: Interface = Interface {
         MessageDesc {
             name: "switcher",
             signature: &[ArgumentType::Array, ArgumentType::Uint],
+            since: 1u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "close_dialog",
+            signature: &[ArgumentType::Uint],
             since: 1u32,
             is_destructor: false,
             child_interface: None,

@@ -316,7 +316,7 @@ impl Accepting {
             .insert_source(
                 source,
                 |(accepted, identity), kept: &mut Kept| match accepted {
-                    Accepted::Client(stream) => kept.accepted.push((stream, identity)),
+                    Accepted::Client { stream, .. } => kept.accepted.push((stream, identity)),
                     Accepted::Refused { .. } => kept.refused += 1,
                     Accepted::Resumed(_) => {}
                 },

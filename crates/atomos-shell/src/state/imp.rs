@@ -62,6 +62,16 @@ pub struct State {
     /// What the providers give the shell (decision 0262).
     #[property(get)]
     pub(super) provided: Provided,
+    /// Whether the close dialog is shown: over a window whose client does
+    /// not answer.
+    #[property(get)]
+    pub(super) close_dialog_shown: Cell<bool>,
+    /// The close dialog's title, the app it is shown for by its name.
+    #[property(get)]
+    pub(super) close_dialog_title: RefCell<String>,
+    /// The window the close dialog is shown over, 0 none: the one a choice
+    /// in it names.
+    pub(super) close_dialog: Cell<u32>,
     /// The desktop as the compositor last told it.
     pub(super) desktop: RefCell<Desktop>,
     /// The apps installed, with their icons.
@@ -95,6 +105,9 @@ impl Default for State {
             results: gio::ListStore::new::<AppItem>(),
             workspaces: gio::ListStore::new::<WorkspaceItem>(),
             provided: Provided::new(),
+            close_dialog_shown: Cell::new(false),
+            close_dialog_title: RefCell::default(),
+            close_dialog: Cell::new(0),
             desktop: RefCell::default(),
             installed: RefCell::default(),
             favourites: RefCell::default(),

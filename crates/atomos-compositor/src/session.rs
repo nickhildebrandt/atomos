@@ -575,7 +575,7 @@ pub struct Session<S> {
     shell: Option<Supervisor>,
     /// The pidfds of the shell's components started since the loop last
     /// took them ([`turn`]), each to be watched until it becomes readable.
-    started_components: Vec<Rc<OwnedFd>>,
+    started_components: Vec<Arc<OwnedFd>>,
     /// Whether a component's pidfd became readable since the components
     /// were last reaped: they are, in the turn's [`Session::advance`].
     component_ended: bool,
@@ -944,11 +944,12 @@ impl<S: Screen> Session<S> {
     /// its component's role, and keeps their pidfds for the loop to watch.
     fn serve_components(&mut self, started: Vec<Started>) {
         for component in started {
-            self.started_components.push(component.process);
             let role = component.role;
             for stream in component.sockets {
-                self.accept_as(Accepted::Client(stream), || ClientAccess::shell(role));
+                let process = Some(Arc::clone(&component.process));
+                self.serve(stream, ClientAccess::shell(role).with_process(process));
             }
+            self.started_components.push(component.process);
         }
     }
 
@@ -974,7 +975,9 @@ impl<S: Screen> Session<S> {
     /// that program holds (rules R22.34): a component of the shell, or the
     /// input method. It sees the privileged globals its role is given
     /// (desktop-quality SE-17), and no other client ever can. A program may
-    /// hold more than one such connection.
+    /// hold more than one such connection. Its `process`, the pidfd the
+    /// compositor started it by, is what the desktop ends it through where
+    /// it stops answering (`desktop::liveness`).
     ///
     /// # Errors
     ///
@@ -983,8 +986,9 @@ impl<S: Screen> Session<S> {
         &mut self,
         stream: UnixStream,
         role: ShellRole,
+        process: Option<Arc<OwnedFd>>,
     ) -> Result<(), io::Error> {
-        self.insert(stream, ClientAccess::shell(role))
+        self.insert(stream, ClientAccess::shell(role).with_process(process))
     }
 
     /// Serves `stream` as a client of `access`, dispatched on its own
@@ -1000,8 +1004,8 @@ impl<S: Screen> Session<S> {
     pub fn accept(&mut self, accepted: Accepted) {
         match accepted {
             // A kiosk serves its program alone, one connection at a time.
-            Accepted::Client(stream) if self.desktop.is_kiosk() => {
-                self.connect_kiosk_client(stream);
+            Accepted::Client { stream, process } if self.desktop.is_kiosk() => {
+                self.connect_kiosk_client(stream, process);
             }
             accepted => self.accept_as(accepted, ClientAccess::public),
         }
@@ -1042,13 +1046,12 @@ impl<S: Screen> Session<S> {
     }
 
     /// What a socket brought, a client served with the access `access`
-    /// makes.
+    /// makes, and the process the kernel named as it connected: what the
+    /// person's Force Quit ends (`desktop::liveness`).
     fn accept_as(&mut self, accepted: Accepted, access: impl FnOnce() -> ClientAccess) {
         match accepted {
-            Accepted::Client(stream) => {
-                if let Err(error) = self.insert(stream, access()) {
-                    self.client_refused(&error);
-                }
+            Accepted::Client { stream, process } => {
+                self.serve(stream, access().with_process(process.map(Arc::new)));
             }
             Accepted::Resumed(said)
             | Accepted::Refused {
@@ -1066,6 +1069,13 @@ impl<S: Screen> Session<S> {
         self.clients.machine()
     }
 
+    /// Serves `stream` as a client of `access`, or says why it could not be.
+    fn serve(&mut self, stream: UnixStream, access: ClientAccess) {
+        if let Err(error) = self.insert(stream, access) {
+            self.client_refused(&error);
+        }
+    }
+
     /// Says why a client could not be served.
     fn client_refused(&mut self, error: &io::Error) {
         self.said.push((
@@ -1077,9 +1087,10 @@ impl<S: Screen> Session<S> {
         ));
     }
 
-    /// Serves `stream` as the kiosk's program's client, where no client is
-    /// connected; closes it at once where one is.
-    fn connect_kiosk_client(&mut self, stream: UnixStream) {
+    /// Serves `stream`, connected by `process`, as the kiosk's program's
+    /// client, where no client is connected; closes it at once where one
+    /// is.
+    fn connect_kiosk_client(&mut self, stream: UnixStream, process: Option<OwnedFd>) {
         self.kiosk_client_left();
         if self.kiosk_client.is_some() {
             drop(stream);
@@ -1095,7 +1106,7 @@ impl<S: Screen> Session<S> {
         let connected_us = now_us().unwrap_or(self.desktop.dispatched_us);
         // A client of the public socket, as every client of the kiosk's
         // is; what the display holds of it says once it left.
-        let access = Arc::new(ClientAccess::public());
+        let access = Arc::new(ClientAccess::public().with_process(process.map(Arc::new)));
         match self.clients.insert(
             &mut self.display.handle(),
             stream,
@@ -1150,6 +1161,7 @@ impl<S: Screen> Session<S> {
         }
         self.kiosk_client_left();
         self.desktop.repick_if_stale(milliseconds(now_us));
+        self.desktop.send_pings(now_us);
         self.want_frames(now_us);
         self.flush();
         Ok(())
@@ -1182,6 +1194,7 @@ impl<S: Screen> Session<S> {
                 seat.devices.set_leds(leds);
             }
         }
+        self.desktop.send_pings(now_us);
         self.want_frames(now_us);
         self.flush();
     }
@@ -1425,8 +1438,8 @@ impl<S: Screen> Session<S> {
 
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
-    /// global gone, the switcher's list shown, or a shell's component
-    /// started again --, in microseconds.
+    /// global gone, the switcher's list shown, a client's ping reaching its
+    /// bound, or a shell's component started again --, in microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
         let restart = self.shell.as_ref().and_then(Supervisor::deadline);
@@ -1453,6 +1466,7 @@ impl<S: Screen> Session<S> {
             .flatten()
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
+            .chain(self.desktop.answer_deadline())
             .chain(restart)
             .chain(self.blank_deadline())
             .chain(self.desktop.handover_deadline())
@@ -1525,16 +1539,30 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// Does what is due at `now_us`: the desktop's own -- the switcher's
-    /// list shown --, then presents the frames whose time has come,
-    /// dispatches the frames the clocks ask for, head by head, reaps the
-    /// shell's components that ended and starts again those whose time has
-    /// come.
+    /// Does what is due at `now_us`, once the loop read every client: the
+    /// clients whose ping reached its bound marked, a component of the
+    /// shell among them ended -- so that no client is marked whose answer
+    /// only waited to be read --; the desktop's own -- the switcher's list
+    /// shown --; then presents the frames whose time has come, dispatches
+    /// the frames the clocks ask for, head by head, reaps the shell's
+    /// components that ended and starts again those whose time has come.
     ///
     /// # Errors
     ///
     /// When the screen fails to draw.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
+        self.desktop.expire_pings(now_us);
+        self.step(now_us)
+    }
+
+    /// Does what is due at `now_us` but the pings' bound: the desktop's
+    /// own -- the switcher's list shown --, then presents the frames whose
+    /// time has come, dispatches the frames the clocks ask for, head by
+    /// head, reaps the shell's components that ended and starts again those
+    /// whose time has come. A page flip is read in the middle of the
+    /// loop's turn, before the clients may be, so it marks no client
+    /// ([`Self::advance`] does, at the turn's end).
+    fn step(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.advance(now_us);
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
@@ -1590,6 +1618,7 @@ impl<S: Screen> Session<S> {
             self.serve_components(started);
         }
         self.blank_when_due(now_us);
+        self.desktop.send_pings(now_us);
         self.flush();
         Ok(())
     }
@@ -1630,7 +1659,7 @@ impl<S: Screen> Session<S> {
                 };
             }
         }
-        self.advance(now_us)
+        self.step(now_us)
     }
 
     /// Says, once a frame, of every head whose drawn frame has waited for

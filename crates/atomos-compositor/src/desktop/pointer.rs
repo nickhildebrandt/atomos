@@ -711,6 +711,7 @@ impl Desktop {
                 .as_ref()
                 .and_then(|(surface, ..)| surface.client())
         {
+            self.want_answer(client.id());
             self.pressed = Some(Press {
                 serial,
                 client: client.id(),

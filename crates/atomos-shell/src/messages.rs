@@ -18,13 +18,18 @@ pub const WORKSPACE: Message = Message::new("Workspace %d");
 /// message, translated in its catalogue.
 pub const LAUNCH_FAILED: Message = Message::new("Failed to launch “%s”");
 
+/// The close dialog's title, the app that does not answer by its name:
+/// gnome-shell's own message (`js/ui/closeDialog.js`), translated in its
+/// catalogue.
+pub const NOT_RESPONDING: Message = Message::new("“%s” Is Not Responding");
+
 /// Every message the program's code says; the templates' own are in
 /// `data/ui/`.
-pub const ALL: [Message; 2] = [WORKSPACE, LAUNCH_FAILED];
+pub const ALL: [Message; 3] = [WORKSPACE, LAUNCH_FAILED, NOT_RESPONDING];
 
 /// The port's comments to translators, by message: what a placeholder
-/// stands for.
-const NOTES: [(Message, &str); 2] = [
+/// stands for -- upstream's own where it has one.
+const NOTES: [(Message, &str); 3] = [
     (
         WORKSPACE,
         "Translators: A workspace's name; %d is its number, counted from 1.",
@@ -33,6 +38,7 @@ const NOTES: [(Message, &str); 2] = [
         LAUNCH_FAILED,
         "Translators: Said in the overview when an app could not be started; %s is the app's name.",
     ),
+    (NOT_RESPONDING, "Translators: %s is an application name"),
 ];
 
 /// Upstream's comment to translators of `message`, or the port's.

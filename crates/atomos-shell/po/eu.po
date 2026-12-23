@@ -10,6 +10,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
+msgstr "Pixka bat itxaron dezakezu ea jarraitzen duen edo aplikazioaren amaiera behartu dezakezu"
+
+msgid "Force Quit"
+msgstr "Behartu irtetera"
+
+msgid "Wait"
+msgstr "Itxaron"
+
 msgid "Previous month"
 msgstr "Aurreko hila"
 
@@ -225,3 +234,7 @@ msgstr ""
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "Huts egin du '%s' abiarazteak"
+
+#. Translators: %s is an application name
+msgid "“%s” Is Not Responding"
+msgstr "“%s” aplikazioak ez du erantzuten"

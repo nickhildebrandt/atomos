@@ -5,7 +5,7 @@
 //! `desktop::Client` (§7: every state machine; rules R15.1, R18.2). The
 //! input is a run of events, each a byte that says which and what it takes:
 //!
-//! | Byte `% 9` | Event | Takes |
+//! | Byte `% 10` | Event | Takes |
 //! | --- | --- | --- |
 //! | 0 | `window` | a byte of the number, a length byte and the identifier, a length byte and the title, a byte of the workspace |
 //! | 1 | `window_closed` | a byte of the number |
@@ -14,12 +14,13 @@
 //! | 4 | `workspaces` | two bytes: count, active |
 //! | 5 | `slot` | a byte of the number, four signed bytes |
 //! | 6 | `switcher` | a length byte and that many bytes, a byte of the choice |
-//! | 7, 8 | `done` | |
+//! | 7 | `close_dialog` | a byte of the number |
+//! | 8, 9 | `done` | |
 //!
 //! What is checked: nothing panics; a refused event drops its group; nothing
 //! is applied before `done`; after each `done` the desktop keeps its
-//! bounds, every slot is of a known window, the focus and the choice name
-//! what is there, and what `done` said changed is what changed.
+//! bounds, every slot is of a known window, the focus, the choice and the
+//! close dialog's window name what is there, and what `done` said changed is what changed.
 
 use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES, WINDOWS};
 
@@ -59,7 +60,7 @@ fn exercise(data: &[u8]) {
     let mut bytes = Bytes { data };
     let mut client = Client::new();
     while let Some(kind) = bytes.byte() {
-        let event = match kind % 9 {
+        let event = match kind % 10 {
             0 => Event::Window {
                 window: bytes.number(),
                 app_id: bytes.text(),
@@ -91,6 +92,9 @@ fn exercise(data: &[u8]) {
             6 => Event::Switcher {
                 windows: bytes.bytes(),
                 chosen: bytes.number(),
+            },
+            7 => Event::CloseDialog {
+                window: bytes.number(),
             },
             _ => {
                 let before = client.desktop().clone();
@@ -124,6 +128,9 @@ fn checked(client: &Client) {
     }
     if let Some(chosen) = desktop.chosen() {
         assert!(chosen < desktop.switcher().len());
+    }
+    if let Some((number, window)) = desktop.close_dialog() {
+        assert_eq!(desktop.windows().get(&number), Some(window));
     }
     let applications = desktop.applications();
     for (index, application) in applications.iter().enumerate() {

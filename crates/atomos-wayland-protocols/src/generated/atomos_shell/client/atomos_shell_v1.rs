@@ -33,11 +33,13 @@ use crate::atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE;
 pub enum Error {
     /// a value outside the request's range
     InvalidValue = 0,
+    /// a request another component's role makes
+    Unpermitted = 1,
 }
 
 impl Error {
     /// Every value, in the protocol's order.
-    pub const ALL: [Self; 1] = [Self::InvalidValue];
+    pub const ALL: [Self; 2] = [Self::InvalidValue, Self::Unpermitted];
 }
 
 impl TryFrom<u32> for Error {
@@ -102,6 +104,18 @@ pub const REQUEST_SET_OVERVIEW_AREAS_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_SET_OVERVIEW_AREAS_OPCODE: u16 = 7;
 
+/// The first version of the interface with this request.
+pub const REQUEST_WAIT_FOR_WINDOW_SINCE: u32 = 1;
+
+/// This request's opcode on the wire.
+pub const REQUEST_WAIT_FOR_WINDOW_OPCODE: u16 = 8;
+
+/// The first version of the interface with this request.
+pub const REQUEST_FORCE_QUIT_WINDOW_SINCE: u32 = 1;
+
+/// This request's opcode on the wire.
+pub const REQUEST_FORCE_QUIT_WINDOW_OPCODE: u16 = 9;
+
 /// The first version of the interface with this event.
 pub const EVENT_WINDOW_SINCE: u32 = 1;
 
@@ -145,10 +159,16 @@ pub const EVENT_SWITCHER_SINCE: u32 = 1;
 pub const EVENT_SWITCHER_OPCODE: u16 = 6;
 
 /// The first version of the interface with this event.
+pub const EVENT_CLOSE_DIALOG_SINCE: u32 = 1;
+
+/// This event's opcode on the wire.
+pub const EVENT_CLOSE_DIALOG_OPCODE: u16 = 7;
+
+/// The first version of the interface with this event.
 pub const EVENT_DONE_SINCE: u32 = 1;
 
 /// This event's opcode on the wire.
-pub const EVENT_DONE_OPCODE: u16 = 7;
+pub const EVENT_DONE_OPCODE: u16 = 8;
 
 /// What the client asks of the object.
 #[derive(Debug)]
@@ -255,6 +275,38 @@ pub enum Request {
         /// the workspace strip's height
         strip_height: i32,
     },
+    /// wait for a window that does not answer
+    ///
+    /// ```text
+    /// The person chose to wait for the window numbered window, which the
+    /// close dialog was told (close_dialog): the compositor hides the
+    /// dialog, sends the window's client a ping again, and shows the
+    /// dialog again only once that ping too has gone unanswered for as
+    /// long as the first. Asked by the close dialog's component alone;
+    /// from another, it is the error unpermitted. A number other than the
+    /// one told is ignored: the window may have answered, or gone, while
+    /// the request travelled.
+    /// ```
+    WaitForWindow {
+        /// the window's number
+        window: u32,
+    },
+    /// end the program of a window that does not answer
+    ///
+    /// ```text
+    /// The person chose to end the program of the window numbered window,
+    /// which the close dialog was told (close_dialog): the compositor
+    /// sends SIGKILL, through a pidfd, to the process the kernel named
+    /// when the window's client connected, and ends the client's
+    /// connection. Asked by the close dialog's component alone; from
+    /// another, it is the error unpermitted. A number other than the one
+    /// told is ignored: the window may have answered while the request
+    /// travelled, and a program that answers is never ended so.
+    /// ```
+    ForceQuitWindow {
+        /// the window's number
+        window: u32,
+    },
 }
 
 impl Request {
@@ -270,6 +322,8 @@ impl Request {
             Self::SwitchWorkspace { .. } => 5,
             Self::MoveWindowToWorkspace { .. } => 6,
             Self::SetOverviewAreas { .. } => 7,
+            Self::WaitForWindow { .. } => 8,
+            Self::ForceQuitWindow { .. } => 9,
         }
     }
 }
@@ -369,6 +423,20 @@ pub enum Event {
         /// the index of the chosen entry
         chosen: u32,
     },
+    /// the window the close dialog is shown over
+    ///
+    /// ```text
+    /// The window numbered window has the focus, and its client has not
+    /// answered the compositor's last xdg_wm_base.ping within the
+    /// compositor's bound: the close dialog is shown over it, as
+    /// gnome-shell shows its own (js/ui/closeDialog.js), until the client
+    /// answers, the person chooses (wait_for_window, force_quit_window),
+    /// or the focus goes elsewhere. 0 where no dialog is shown.
+    /// ```
+    CloseDialog {
+        /// the window's number, or 0
+        window: u32,
+    },
     /// the end of a group of changes
     ///
     /// ```text
@@ -390,7 +458,8 @@ impl Event {
             Self::Workspaces { .. } => 4,
             Self::Slot { .. } => 5,
             Self::Switcher { .. } => 6,
-            Self::Done => 7,
+            Self::CloseDialog { .. } => 7,
+            Self::Done => 8,
         }
     }
 }
@@ -533,7 +602,8 @@ impl Proxy for AtomosShellV1 {
             4 => read_workspaces(arguments),
             5 => read_slot(arguments),
             6 => read_switcher(arguments),
-            7 => Some(Event::Done),
+            7 => read_close_dialog(arguments),
+            8 => Some(Event::Done),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -609,6 +679,12 @@ impl Proxy for AtomosShellV1 {
                         .collect(),
                     None,
                 )
+            }
+            Request::WaitForWindow { window } => {
+                (8, [Argument::Uint(window)].into_iter().collect(), None)
+            }
+            Request::ForceQuitWindow { window } => {
+                (9, [Argument::Uint(window)].into_iter().collect(), None)
             }
         };
         Ok((
@@ -727,6 +803,16 @@ fn read_switcher(
     };
     let windows = *windows;
     Some(Event::Switcher { windows, chosen })
+}
+
+/// `close_dialog`, read from its arguments; none where they are not what its table says.
+fn read_close_dialog(
+    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+) -> Option<Event> {
+    let Some(Argument::Uint(window)) = arguments.next() else {
+        return None;
+    };
+    Some(Event::CloseDialog { window })
 }
 
 impl AtomosShellV1 {
@@ -890,6 +976,46 @@ impl AtomosShellV1 {
                 },
                 None,
             );
+    }
+
+    /// wait for a window that does not answer
+    ///
+    /// ```text
+    /// The person chose to wait for the window numbered window, which the
+    /// close dialog was told (close_dialog): the compositor hides the
+    /// dialog, sends the window's client a ping again, and shows the
+    /// dialog again only once that ping too has gone unanswered for as
+    /// long as the first. Asked by the close dialog's component alone;
+    /// from another, it is the error unpermitted. A number other than the
+    /// one told is ignored: the window may have answered, or gone, while
+    /// the request travelled.
+    /// ```
+    pub fn wait_for_window(&self, window: u32) {
+        let Some(backend) = self.backend.upgrade() else {
+            return;
+        };
+        let connection = Connection::from_backend(backend);
+        let _ = connection.send_request(self, Request::WaitForWindow { window }, None);
+    }
+
+    /// end the program of a window that does not answer
+    ///
+    /// ```text
+    /// The person chose to end the program of the window numbered window,
+    /// which the close dialog was told (close_dialog): the compositor
+    /// sends SIGKILL, through a pidfd, to the process the kernel named
+    /// when the window's client connected, and ends the client's
+    /// connection. Asked by the close dialog's component alone; from
+    /// another, it is the error unpermitted. A number other than the one
+    /// told is ignored: the window may have answered while the request
+    /// travelled, and a program that answers is never ended so.
+    /// ```
+    pub fn force_quit_window(&self, window: u32) {
+        let Some(backend) = self.backend.upgrade() else {
+            return;
+        };
+        let connection = Connection::from_backend(backend);
+        let _ = connection.send_request(self, Request::ForceQuitWindow { window }, None);
     }
 }
 
