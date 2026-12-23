@@ -18,6 +18,7 @@
 use std::io;
 use std::os::fd::AsFd;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_event_loop::{
@@ -25,7 +26,7 @@ use atomos_event_loop::{
 };
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
-use wayland_server::{BindError, ListeningSocket};
+use wayland_server::ListeningSocket;
 
 /// What the socket hands the compositor.
 #[derive(Debug)]
@@ -239,34 +240,90 @@ impl<L: Listener> Accepting<L> {
     }
 }
 
-/// A listening socket under `$XDG_RUNTIME_DIR`, locked against a second
-/// compositor on the same name, as an event source.
+/// A listening socket in the directory its caller names, locked against a
+/// second compositor on the same name, as an event source.
+///
+/// The directory is always the caller's to name, never read from the
+/// process's environment: a compositor started in a login session is
+/// handed `XDG_RUNTIME_DIR` by PAM, last of all, and inside its unit's
+/// confinement that directory is not there (`atomos-compositor` binds in
+/// the runtime directory its unit is given, `$RUNTIME_DIRECTORY`).
 #[derive(Debug)]
 pub struct ListeningSocketSource {
     accepting: Accepting<ListeningSocket>,
 }
 
+/// The numbers [`ListeningSocketSource::bind_free`] tries, `wayland-1` to
+/// `wayland-32`, as Smithay's did: libwayland's `wl_display_add_socket_auto`
+/// starts at `wayland-0`, which this leaves to a compositor that names it
+/// (a kiosk's).
+const FREE: std::ops::Range<u8> = 1..33;
+
+/// What [`ListeningSocketSource::bind_free`] tried, said when every name
+/// was taken.
+const FREE_NAMES: &str = "every name of wayland-1 to wayland-32";
+
+/// Why a socket was not bound in its directory. wayland-server's own error
+/// keeps no errno of the lock file it could not open and names
+/// `XDG_RUNTIME_DIR` whatever directory was asked; this names the
+/// directory and the name.
+#[derive(Debug, thiserror::Error)]
+pub enum Unbound {
+    /// The socket's lock file could not be made in the directory: the
+    /// directory is not there, or is not the process's to write in.
+    #[error("the lock file of a socket could not be made in {}", .0.display())]
+    Unwritable(PathBuf),
+    /// The name is held by another compositor, whose lock is on its file.
+    #[error("{0} is held by another compositor")]
+    Taken(String),
+    /// The socket itself could not be bound, or an old one removed.
+    #[error("{} could not be bound", .path.display())]
+    Io {
+        /// The socket's path.
+        path: PathBuf,
+        /// What the kernel answered.
+        #[source]
+        source: io::Error,
+    },
+}
+
 impl ListeningSocketSource {
-    /// Binds `name` in `$XDG_RUNTIME_DIR`.
+    /// Binds `name` in the directory `runtime`.
     ///
     /// # Errors
     ///
-    /// [`BindError`] where the directory is unset or the name is taken.
-    pub fn bind(name: &str) -> Result<Self, BindError> {
-        Ok(Self::of(ListeningSocket::bind(name)?, name))
+    /// [`Unbound`] where the directory cannot be written in -- or is not
+    /// there -- or the name is taken.
+    pub fn bind(runtime: &Path, name: &str) -> Result<Self, Unbound> {
+        let path = runtime.join(name);
+        match ListeningSocket::bind_absolute(path.clone()) {
+            Ok(socket) => Ok(Self::of(socket, name)),
+            // bind_absolute never reads the environment: an unset runtime
+            // directory is a directory it could not write in, as it is.
+            Err(
+                wayland_server::BindError::PermissionDenied
+                | wayland_server::BindError::RuntimeDirNotSet,
+            ) => Err(Unbound::Unwritable(runtime.to_owned())),
+            Err(wayland_server::BindError::AlreadyInUse) => Err(Unbound::Taken(name.to_owned())),
+            Err(wayland_server::BindError::Io(source)) => Err(Unbound::Io { path, source }),
+        }
     }
 
-    /// Binds the first free name of `wayland-1` to `wayland-32`.
+    /// Binds the first free name of `wayland-1` to `wayland-32` in the
+    /// directory `runtime`.
     ///
     /// # Errors
     ///
-    /// [`BindError`] where the directory is unset or every name is taken.
-    pub fn bind_free() -> Result<Self, BindError> {
-        let socket = ListeningSocket::bind_auto("wayland", 1..33)?;
-        let name = socket
-            .socket_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        Ok(Self::of(socket, &name))
+    /// [`Unbound`] where the directory cannot be written in, or every
+    /// name is taken.
+    pub fn bind_free(runtime: &Path) -> Result<Self, Unbound> {
+        for number in FREE {
+            match Self::bind(runtime, &format!("wayland-{number}")) {
+                Err(Unbound::Taken(_)) => {}
+                bound => return bound,
+            }
+        }
+        Err(Unbound::Taken(FREE_NAMES.to_owned()))
     }
 
     fn of(socket: ListeningSocket, name: &str) -> Self {

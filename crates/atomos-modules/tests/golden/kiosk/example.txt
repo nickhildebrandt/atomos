@@ -162,7 +162,7 @@ After=getty@tty1.service systemd-user-sessions.service
 
 [Service]
 Type=notify
-ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk /usr/lib/atomos/atomos-compositor --kiosk
+ExecStart=/usr/lib/atomos/atomos-compositor --kiosk
 Restart=always
 RestartSec=1s
 RestartSteps=4
@@ -180,6 +180,7 @@ StandardOutput=journal
 StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
+UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
 Environment=GALLIUM_DRIVER=softpipe
 Environment=XDG_SESSION_CLASS=user
 Environment=XDG_SESSION_TYPE=wayland
