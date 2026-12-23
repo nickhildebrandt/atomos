@@ -2544,7 +2544,10 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     workspace (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
-    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A fixture's
+    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1` -- but for a
+    golden the manual shows, which is its listing's file under
+    `manual/listings/`, the only place the manual includes from (a new
+    project's `AGENTS.md`, in the tutorial's project). A fixture's
     generator sits beside it as `make-fixtures.*`. A file atomos writes for
     a program of its own to read is made by the writer the product uses,
     never written by hand: a build's record is begun with

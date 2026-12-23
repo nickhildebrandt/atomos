@@ -2570,6 +2570,12 @@ that the reader could take for another type -- `no`, `nULL`, `2026-12-12`
 -- is written quoted. A file whose text is no YAML as written -- a
 template's `{% for %}` -- is not changed, and the refusal names the line.
 
+A file of the project that is no configuration keeps what a person wrote
+too: `atomos init` adds its line to a `.gitignore` and its part to an
+`AGENTS.md` that are there already, after what they say and only where
+they do not say it yet; an `AGENTS.md` that is a symbolic link, no file or
+no text it leaves as it is, and says so.
+
 ## Every field is a claim
 
 A declaration is not only an instruction to the builder. It is a claim about the
