@@ -13,13 +13,13 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use atomos_dbus::connection::Error;
 use atomos_login::caller::Caller;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Sessions;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
+use atomos_systemd_client::Error;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::{self, Message};
 use serde_json::Value;
@@ -71,7 +71,9 @@ pub(crate) struct Shared(pub Arc<Started>);
 impl Sessions for Shared {
     fn start(&self, account: &str) -> Result<(), Error> {
         if self.0.refuse {
-            return Err(Error::Address(atomos_dbus::address::Error::Empty));
+            return Err(Error::AccessDenied {
+                text: "refused by the test".to_owned(),
+            });
         }
         self.0
             .accounts

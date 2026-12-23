@@ -18,6 +18,7 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_systemd_client::unit::UnitPath;
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
@@ -949,14 +950,14 @@ fn a_shell_s_end_another_sender_says_is_not_taken() {
     )
     .expect("a{sv}");
     let forged = Message::signal(
-        &manager::object_of(&unit),
+        UnitPath::of(&unit).as_ref(),
         "org.freedesktop.DBus.Properties",
         "PropertiesChanged",
     )
     .and_then(|signal| signal.with_destination(&service_name))
     .and_then(|signal| {
         signal.with_body(vec![
-            manager::SERVICE.into(),
+            "org.freedesktop.systemd1.Service".into(),
             Value::Array(ended),
             Value::Array(Array::new(Type::String, Vec::new()).expect("as")),
         ])
@@ -1184,7 +1185,7 @@ fn a_manager_that_cannot_describe_the_caller_s_unit_refuses_the_caller() {
     };
     assert_eq!(name, interface::ACCESS_DENIED);
     assert!(
-        text.contains("the service manager's answer to GetAll is not of its method's shape"),
+        text.contains("systemd's manager's answer to GetAll is not of its method's shape"),
         "{text}"
     );
     assert_eq!(world.started().len(), 0, "no shell was started");
@@ -1213,49 +1214,10 @@ fn a_manager_that_cannot_list_its_shells_keeps_the_service_from_starting() {
     assert!(
         matches!(
             &refused,
-            service::Error::Manager(manager::Error::Call(connection::Error::Refused { name, .. }))
-                if name == "org.freedesktop.DBus.Error.AccessDenied"
+            service::Error::Manager(manager::Error::Manager(
+                atomos_systemd_client::Error::AccessDenied { text }
+            )) if text == "not listed"
         ),
         "{refused:?}"
     );
-}
-
-/// A change of a unit's service in another shape than the manager's --
-/// fewer arguments than `PropertiesChanged` has -- says no end, where the
-/// same change in its shape does.
-#[test]
-fn a_change_of_another_shape_says_no_end() {
-    let object = manager::object_of(&shell::unit_name([3; 16]));
-    let variant = |value: Value| Value::Variant(Box::new(value));
-    let changed = || {
-        Value::Array(
-            Array::dictionary(
-                Type::String,
-                Type::Variant,
-                vec![
-                    ("MainPID".into(), variant(0_u32.into())),
-                    ("ExecMainCode".into(), variant(1_i32.into())),
-                    ("ExecMainStatus".into(), variant(7_i32.into())),
-                ],
-            )
-            .expect("a{sv}"),
-        )
-    };
-    let signal = |body: Vec<Value>| {
-        Message::signal(&object, manager::PROPERTIES, "PropertiesChanged")
-            .and_then(|signal| signal.with_sender(":1.9"))
-            .and_then(|signal| signal.with_body(body))
-            .expect("a signal")
-    };
-    let whole = signal(vec![
-        manager::SERVICE.into(),
-        changed(),
-        Value::Array(Array::new(Type::String, Vec::new()).expect("as")),
-    ]);
-    assert_eq!(
-        manager::main_ended(&whole, ":1.9"),
-        Some((object.clone(), 1, 7))
-    );
-    let short = signal(vec![manager::SERVICE.into()]);
-    assert_eq!(manager::main_ended(&short, ":1.9"), None);
 }

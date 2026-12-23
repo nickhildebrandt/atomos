@@ -32,8 +32,10 @@
 //! session's bus (R22.35): not transient, its fragment under `/usr`, and
 //! every drop-in under `/usr` -- the image's, which nothing of the person
 //! writes. The manager is asked by its unique name, which the bus names
-//! the owner of `org.freedesktop.systemd1` at the moment, and only that
-//! connection's answer, or the bus's own error, is read. Once it answers,
+//! the owner of systemd's name at the moment ([`manager::owner`]), and
+//! only that connection's answer, or the bus's own error, is read; the
+//! questions and their answers are the one client's of systemd
+//! (`atomos-systemd-client`). Once it answers,
 //! the sender's process is judged again by the same pidfd: still there, and
 //! still in the unit asked about -- not one that left a transient unit of
 //! the name while the image's was started in its place.
@@ -44,8 +46,10 @@ use std::path::{Component, Path};
 use atomos_dbus::connection::{BUS, BUS_PATH};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::names::BusName;
-use atomos_dbus::value::{Array, Value};
 use atomos_peer::{Roots, UserUnit};
+use atomos_systemd_client::manager;
+use atomos_systemd_client::unit::{self, Unit, UnitPath};
+use atomos_systemd_client::{Answer, Error as Refusal};
 
 /// The portal's unit, of the person's own service manager, in the
 /// session's infrastructure (rulebook R22.46): atomos's own portal front
@@ -58,18 +62,6 @@ pub const PORTAL: UserUnit<'static> = UserUnit {
 
 /// The units that may call the compositor's privileged methods.
 pub const ALLOWED: &[UserUnit<'static>] = &[PORTAL];
-
-/// The name the person's service manager holds on the session's bus.
-pub const MANAGER: &str = "org.freedesktop.systemd1";
-
-/// Where the manager's units are, each at its name escaped.
-const UNITS: &str = "/org/freedesktop/systemd1/unit";
-
-/// The manager's interface of every unit.
-const UNIT: &str = "org.freedesktop.systemd1.Unit";
-
-/// The standard interface of an object's properties.
-const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
 /// The image's own tree, which no process of the person writes: an
 /// allowed unit's fragment and drop-ins are read from it alone.
@@ -117,29 +109,27 @@ pub enum Error {
         #[source]
         source: atomos_peer::Refusal,
     },
-    /// The bus named no owner of [`MANAGER`], or refused to.
-    #[error("the bus named no manager of {sender}'s unit {unit}: {name}: {text}")]
+    /// The bus named no owner of the manager's name, or refused to.
+    #[error("the bus named no manager of {sender}'s unit {unit}")]
     NoManager {
         /// The sender.
         sender: String,
         /// The unit it was judged in.
         unit: String,
         /// The error the bus answered.
-        name: String,
-        /// What it said.
-        text: String,
+        #[source]
+        source: Refusal,
     },
     /// The manager, or the bus for it, refused to say what the unit is.
-    #[error("the person's manager did not say what {sender}'s unit {unit} is: {name}: {text}")]
+    #[error("the person's manager did not say what {sender}'s unit {unit} is")]
     Unsaid {
         /// The sender.
         sender: String,
         /// The unit.
         unit: String,
         /// The error answered.
-        name: String,
-        /// What it said.
-        text: String,
+        #[source]
+        source: Refusal,
     },
     /// An answer of the bus or the manager not of its method's shape.
     #[error("the answer of what {sender}'s unit {unit} is is not of its method's shape")]
@@ -317,136 +307,104 @@ impl Callers {
         self.allowed.get(index)
     }
 
-    /// The question to the bus of who holds [`MANAGER`] now.
+    /// The question to the bus of who holds the manager's name now, and
+    /// how its answer is read.
     ///
     /// # Errors
     ///
-    /// [`message::Error`] where the message cannot be made.
-    pub fn manager_asked() -> Result<Message, message::Error> {
-        Message::method_call(BUS_PATH, "GetNameOwner")?
-            .with_interface(BUS)?
-            .with_destination(BUS)?
-            .with_body(vec![MANAGER.into()])
+    /// [`Refusal::Message`] where the message cannot be made.
+    pub fn manager_asked() -> Result<(Message, Answer<BusName>), Refusal> {
+        Ok(manager::owner()?.into_parts())
     }
 
     /// The manager's unique name, as the bus's `answer` to
-    /// [`Callers::manager_asked`] says, asked for `sender` in `unit`.
+    /// [`Callers::manager_asked`] says, read by `reading`, asked for
+    /// `sender` in `unit`: a unique name, which the bus gives one
+    /// connection for its life, never a well-known one, which another may
+    /// take by the next question.
     ///
     /// # Errors
     ///
     /// [`Error::NoManager`] where the bus refused, [`Error::Shapeless`] for
     /// an answer of another shape.
-    pub fn manager(sender: &str, unit: &str, answer: &Message) -> Result<String, Error> {
-        if answer.kind() == Kind::Error {
-            return Err(Error::NoManager {
-                sender: sender.to_owned(),
-                unit: unit.to_owned(),
-                name: answer.error_name().map_or_default(ToString::to_string),
-                text: answer.error_text().unwrap_or_default().to_owned(),
-            });
-        }
-        // A unique name, which the bus gives one connection for its life:
-        // never a well-known one, which another may take by the next
-        // question.
-        match answer.body() {
-            Ok([owner]) => owner
-                .string()
-                .filter(|owner| owner.starts_with(':') && BusName::read(owner).is_ok())
-                .map(ToOwned::to_owned),
-            _ => None,
-        }
-        .ok_or_else(|| Error::Shapeless {
-            sender: sender.to_owned(),
-            unit: unit.to_owned(),
-        })
+    pub fn manager(
+        sender: &str,
+        unit: &str,
+        reading: &Answer<BusName>,
+        answer: &Message,
+    ) -> Result<String, Error> {
+        reading
+            .read(answer)
+            .map(|owner| owner.to_string())
+            .map_err(|source| match source {
+                Refusal::Unexpected { .. } => Error::Shapeless {
+                    sender: sender.to_owned(),
+                    unit: unit.to_owned(),
+                },
+                source => Error::NoManager {
+                    sender: sender.to_owned(),
+                    unit: unit.to_owned(),
+                    source,
+                },
+            })
     }
 
     /// The question to the manager, by its unique name `manager`, of what
-    /// `unit` is: every property of its unit interface.
+    /// `unit` is -- every property of its unit interface --, and how its
+    /// answer is read.
     ///
     /// # Errors
     ///
-    /// [`message::Error`] for a manager that is no bus name.
-    pub fn unit_asked(manager: &str, unit: &str) -> Result<Message, message::Error> {
-        Message::method_call(&unit_path(unit), "GetAll")?
-            .with_interface(PROPERTIES)?
-            .with_destination(manager)?
-            .with_body(vec![UNIT.into()])
+    /// [`Refusal::Message`] for a manager that is no bus name.
+    pub fn unit_asked(manager: &str, unit: &str) -> Result<(Message, Answer<Unit>), Refusal> {
+        let (question, reading) = unit::described(&UnitPath::of(unit))?.into_parts();
+        Ok((question.with_destination(manager)?, reading))
     }
 
     /// Whether `unit`, as the manager's `answer` to [`Callers::unit_asked`]
-    /// says, is installed: not transient, its fragment and every drop-in
-    /// under [`INSTALLED`].
+    /// says, read by `reading`, is installed: not transient, its fragment
+    /// and every drop-in under [`INSTALLED`].
     ///
     /// # Errors
     ///
     /// [`Error::Unsaid`] for a refusal, [`Error::Shapeless`] for an answer
     /// of another shape, [`Error::Transient`] and [`Error::Uninstalled`]
     /// for a unit not installed.
-    pub fn installed(sender: &str, unit: &str, answer: &Message) -> Result<(), Error> {
-        let error = |make: fn(String, String) -> Error| make(sender.to_owned(), unit.to_owned());
-        if answer.kind() == Kind::Error {
-            return Err(Error::Unsaid {
+    pub fn installed(
+        sender: &str,
+        unit: &str,
+        reading: &Answer<Unit>,
+        answer: &Message,
+    ) -> Result<(), Error> {
+        let described = reading.read(answer).map_err(|source| match source {
+            Refusal::Unexpected { .. } => Error::Shapeless {
                 sender: sender.to_owned(),
                 unit: unit.to_owned(),
-                name: answer.error_name().map_or_default(ToString::to_string),
-                text: answer.error_text().unwrap_or_default().to_owned(),
+            },
+            source => Error::Unsaid {
+                sender: sender.to_owned(),
+                unit: unit.to_owned(),
+                source,
+            },
+        })?;
+        if described.transient {
+            return Err(Error::Transient {
+                sender: sender.to_owned(),
+                unit: unit.to_owned(),
             });
         }
-        let shapeless = || error(|sender, unit| Error::Shapeless { sender, unit });
-        let properties = match answer.body() {
-            Ok([properties]) => properties.array().ok_or_else(shapeless)?,
-            _ => return Err(shapeless()),
-        };
-        let field = |key: &str| properties.entry(key).and_then(Value::variant);
-        let transient = field("Transient")
-            .and_then(Value::boolean)
-            .ok_or_else(shapeless)?;
-        if transient {
-            return Err(error(|sender, unit| Error::Transient { sender, unit }));
-        }
-        let fragment = field("FragmentPath")
-            .and_then(Value::string)
-            .ok_or_else(shapeless)?;
-        let drop_ins = field("DropInPaths")
-            .and_then(Value::array)
-            .map(Array::items)
-            .ok_or_else(shapeless)?
-            .iter()
-            .map(|path| path.string().ok_or_else(shapeless))
-            .collect::<Result<Vec<_>, _>>()?;
-        match std::iter::once(fragment)
-            .chain(drop_ins)
+        match std::iter::once(&described.fragment)
+            .chain(&described.drop_ins)
             .find(|path| !under_installed(path))
         {
             Some(path) => Err(Error::Uninstalled {
                 sender: sender.to_owned(),
                 unit: unit.to_owned(),
-                path: path.to_owned(),
+                path: path.clone(),
             }),
             None => Ok(()),
         }
     }
-}
-
-/// The path of `unit`'s object at its manager: its name escaped as
-/// systemd's `sd_bus_path_encode` escapes it -- every byte but a letter,
-/// or a digit past the first, as `_` and two hexadecimal digits.
-#[must_use]
-pub fn unit_path(unit: &str) -> String {
-    let mut path = format!("{UNITS}/");
-    if unit.is_empty() {
-        path.push('_');
-    }
-    for (at, byte) in unit.bytes().enumerate() {
-        if byte.is_ascii_alphabetic() || (at > 0 && byte.is_ascii_digit()) {
-            path.push(char::from(byte));
-        } else {
-            path.push('_');
-            path.push_str(&hex::encode([byte]));
-        }
-    }
-    path
 }
 
 /// Whether `path` is a file under [`INSTALLED`]: absolute, below it, and no
@@ -480,7 +438,7 @@ mod tests {
     use atomos_syscall_process::process::Pid;
     use atomos_testkit::peers::{own_uid, written};
 
-    use super::{ALLOWED, Callers, Error, MANAGER, PORTAL, under_installed, unit_path};
+    use super::{ALLOWED, Callers, Error, PORTAL, under_installed};
 
     /// A unit the tests allow.
     const ASKING: UserUnit<'static> = UserUnit {
@@ -518,7 +476,7 @@ mod tests {
 
     /// The manager's answer of what [`PORTAL`] is: `fields` of `a{sv}`.
     fn unit(fields: Vec<(&str, Value)>) -> Message {
-        let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name).expect("asked"));
+        let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name).expect("asked").0);
         let entries = fields
             .into_iter()
             .map(|(key, value)| (key.into(), Value::Variant(Box::new(value))))
@@ -539,6 +497,9 @@ mod tests {
         .expect("as");
         vec![
             ("Id", Value::from(PORTAL.name)),
+            ("LoadState", Value::from("loaded")),
+            ("ActiveState", Value::from("active")),
+            ("SubState", Value::from("running")),
             ("Transient", Value::Boolean(transient)),
             ("FragmentPath", Value::from(fragment)),
             ("DropInPaths", drop_ins.into()),
@@ -548,7 +509,8 @@ mod tests {
     /// What [`Callers::installed`] says of `answer`, for [`SENDER`] in
     /// [`PORTAL`].
     fn judged_unit(answer: &Message) -> Result<(), String> {
-        Callers::installed(SENDER, PORTAL.name, answer).map_err(|error| said(&error))
+        let (_, reading) = Callers::unit_asked(":1.2", PORTAL.name).expect("asked");
+        Callers::installed(SENDER, PORTAL.name, &reading, answer).map_err(|error| said(&error))
     }
 
     /// A pidfd of this process.
@@ -785,22 +747,15 @@ mod tests {
     }
 
     #[test]
-    fn a_unit_s_object_is_at_its_name_escaped_as_systemd_escapes_it() {
-        assert_eq!(
-            unit_path("atomos-portal.service"),
-            "/org/freedesktop/systemd1/unit/atomos_2dportal_2eservice"
-        );
-        // A first digit, an underscore and a byte past ASCII are escaped; a
-        // later digit is not.
-        assert_eq!(
-            unit_path("1a_b2\u{e9}.service"),
-            "/org/freedesktop/systemd1/unit/_31a_5fb2_c3_a9_2eservice"
-        );
-        assert_eq!(unit_path(""), "/org/freedesktop/systemd1/unit/_");
-        let asked = Callers::unit_asked(":1.2", PORTAL.name).expect("asked");
+    fn the_unit_is_asked_of_the_manager_by_its_unique_name() {
+        let (asked, reading) = Callers::unit_asked(":1.2", PORTAL.name).expect("asked");
         assert_eq!(
             asked.destination().map(ToString::to_string).as_deref(),
             Some(":1.2")
+        );
+        assert_eq!(
+            asked.path().map(ToString::to_string).as_deref(),
+            Some("/org/freedesktop/systemd1/unit/atomos_2dportal_2eservice")
         );
         assert_eq!(
             asked.interface().map(ToString::to_string).as_deref(),
@@ -810,6 +765,11 @@ mod tests {
             asked.body().expect("a body"),
             &[Value::from("org.freedesktop.systemd1.Unit")][..]
         );
+        assert_eq!(reading.method(), "GetAll");
+        assert!(matches!(
+            Callers::unit_asked("not a name", PORTAL.name),
+            Err(atomos_systemd_client::Error::Message(_))
+        ));
     }
 
     #[test]
@@ -837,18 +797,21 @@ mod tests {
 
     #[test]
     fn the_manager_is_asked_of_the_bus_and_named_by_its_answer() {
-        let asked = Callers::manager_asked().expect("asked");
+        let (asked, reading) = Callers::manager_asked().expect("asked");
         assert_eq!(
             asked.member().map(ToString::to_string).as_deref(),
             Some("GetNameOwner")
         );
-        assert_eq!(asked.body().expect("a body"), &[Value::from(MANAGER)][..]);
+        assert_eq!(
+            asked.body().expect("a body"),
+            &[Value::from("org.freedesktop.systemd1")][..]
+        );
         let call = delivered(&asked);
         let named = Message::method_return(&call)
             .and_then(|answer| answer.with_body(vec![Value::from(":1.2")]))
             .expect("an answer");
         assert_eq!(
-            Callers::manager(SENDER, PORTAL.name, &named).map_err(|error| said(&error)),
+            Callers::manager(SENDER, PORTAL.name, &reading, &named).map_err(|error| said(&error)),
             Ok(":1.2".to_owned())
         );
         let nobody = Message::error(
@@ -858,9 +821,9 @@ mod tests {
         )
         .expect("an error");
         assert_eq!(
-            Callers::manager(SENDER, PORTAL.name, &nobody).map_err(|error| said(&error)),
+            Callers::manager(SENDER, PORTAL.name, &reading, &nobody).map_err(|error| said(&error)),
             Err(format!(
-                "the bus named no manager of {SENDER}'s unit atomos-portal.service: org.freedesktop.DBus.Error.NameHasNoOwner: no owner"
+                "the bus named no manager of {SENDER}'s unit atomos-portal.service: the call was refused as org.freedesktop.DBus.Error.NameHasNoOwner: no owner"
             ))
         );
         // A number, a well-known name, no name at all, no answer at all and
@@ -876,7 +839,8 @@ mod tests {
                 .and_then(|answer| answer.with_body(body))
                 .expect("an answer");
             assert_eq!(
-                Callers::manager(SENDER, PORTAL.name, &shapeless).map_err(|error| said(&error)),
+                Callers::manager(SENDER, PORTAL.name, &reading, &shapeless)
+                    .map_err(|error| said(&error)),
                 Err(format!(
                     "the answer of what {SENDER}'s unit atomos-portal.service is is not of its method's shape"
                 ))
@@ -921,7 +885,7 @@ mod tests {
 
     #[test]
     fn a_manager_s_refusal_or_an_answer_of_another_shape_is_refused() {
-        let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name).expect("asked"));
+        let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name).expect("asked").0);
         let refused = Message::error(
             &call,
             "org.freedesktop.DBus.Error.NoReply",
@@ -931,7 +895,7 @@ mod tests {
         assert_eq!(
             judged_unit(&refused),
             Err(format!(
-                "the person's manager did not say what {SENDER}'s unit atomos-portal.service is: org.freedesktop.DBus.Error.NoReply: the manager went"
+                "the person's manager did not say what {SENDER}'s unit atomos-portal.service is: the call was refused as org.freedesktop.DBus.Error.NoReply: the manager went"
             ))
         );
         let fragment = "/usr/lib/systemd/user/atomos-portal.service";

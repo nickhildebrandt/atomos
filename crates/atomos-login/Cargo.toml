@@ -23,8 +23,8 @@ atomos-accounts = { workspace = true }
 # Every read and write of a connection bounded by its silence and made
 # again where a signal interrupts it (§5d rule 38).
 atomos-cryptography = { workspace = true }
-# systemd asked over the system bus to start a person's session: atomos's
-# own client, synchronous (decision 0150).
+# The system bus, connected to by atomos's own client, synchronous
+# (decision 0150).
 atomos-dbus = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
@@ -47,6 +47,9 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
+# systemd asked to start a person's session, through the one client of its
+# manager.
+atomos-systemd-client = { workspace = true }
 # Varlink (decision 0136): the messages read and written, and
 # `org.varlink.service` answered.
 atomos-varlink = { workspace = true }

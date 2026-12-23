@@ -166,6 +166,22 @@ system bus elsewhere, where `atomos-dbus` reads no environment; and where a
 stranger's flood made the connection let go of what came during a call,
 it asks logind again whether the session is in front.
 
+**Amended 2026-12-23** (the coordinator's ruling on the systemdclient
+block; D-20261223-0653, one function once): a service atomos asks has
+one client, written once on `atomos-dbus` -- systemd's manager first,
+`atomos-systemd-client` -- and a GLib process asks that service through
+it as well. GDBus carries the message: the process sends the client's
+call over its own GDBus connection, as the message's bytes
+(`g_dbus_message_new_from_blob`), and reads the answer back from its
+bytes into the client's types, so that the process keeps one connection
+and one dispatcher, as this decision has it, and the service's names,
+arguments and answers are still read in one place. The one client of a
+service writing and reading its message's body is the only use of
+`atomos-dbus` in a GLib process; GDBus does all else, and a GLib process
+speaks no other D-Bus of `atomos-dbus`'s. The Console is the first: its
+caller's unit, asked of the person's service manager by the process's
+pidfd.
+
 ## What checks it
 
 - **Unit and property tests** in every module: the spec's own example
