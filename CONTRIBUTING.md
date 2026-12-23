@@ -2539,13 +2539,17 @@ leaves a derive list as written, and its `group_imports` is unstable, which
     `org.gtk.Actions.Changed` -- never as soon as the bus lists its unique
     name: the bus lists it at its `Hello`, before GLib has ended the
     connection's start, and GLib answers a call in between with a critical
-    message and no answer (measurement 0183). What a program writes on a
-    terminal is read between marks it prints itself, made so that the
-    terminal's echo of the typed line cannot show them (the shell's own
-    arithmetic, `end-$((N))`), never by where a prompt falls: a prompt comes
-    before or after a line's echo as the shell is quick or slow (measurement
-    0170). The `flakes` stage of stage 3 runs the tests under varied
-    threads, zones, umasks and networks, beside each other (§10; the flake hunt,
+    message and no answer (measurement 0183). A GLib connection a test
+    closes refuses a send only once it has said `closed`, never as soon as
+    its close returned: GIO's worker returns the close and marks the
+    connection closed as two events in no fixed order (measurement 0214).
+    What a program writes on a terminal is read between marks it prints
+    itself, made so that the terminal's echo of the typed line cannot show
+    them (the shell's own arithmetic, `end-$((N))`), never by where a prompt
+    falls: a prompt comes before or after a line's echo as the shell is
+    quick or slow (measurement 0170). The `flakes` stage of stage 3 runs the
+    tests under varied threads, zones, umasks and networks, beside each
+    other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
 45. **A performance budget in a gate is counted in what the code
     controls, never on the wall clock alone.** A gate shares its machine
