@@ -11,7 +11,12 @@
 //! contributes a [`Level`] at each level (`atomos_config::requirements`),
 //! and [`Level::joined`] adds them up -- memory added, processors the most
 //! any part needs, capabilities together, disks listed, the `NVMe` disk the
-//! largest any part needs, ports added.
+//! largest any part needs, ports added. What the configuration asks so is
+//! known before the image is; the share that follows from the UKI's size,
+//! the phases of which the largest counts, and the whole the kept shares
+//! leave are closed over it last, by one rule ([`crate::asked`]) -- which
+//! the build records the requirements by, and atomos Setup, on the machine
+//! itself, holds the image it started to (roadmap M8.29).
 //!
 //! Signed in the image's manifest (decisions 0067 and 0078) as two lines,
 //! the one way each is written, which [`read`] reads and nothing else:
@@ -116,7 +121,7 @@ impl Level {
 
     /// Its line's words after the level's name, the one way they are
     /// written.
-    fn words(&self) -> String {
+    pub(crate) fn words(&self) -> String {
         let listed = |words: Vec<String>| {
             if words.is_empty() {
                 NONE.to_owned()
@@ -435,7 +440,7 @@ pub fn read(text: &str) -> Result<Requirements, Error> {
 
 /// A level's words, each key in its place with its value in its one way of
 /// being written; none for anything else.
-fn level(words: &str) -> Option<Level> {
+pub(crate) fn level(words: &str) -> Option<Level> {
     let mut words = words.split(' ');
     let mut value = |key: &str| {
         (words.next()? == key).then_some(())?;
@@ -474,7 +479,7 @@ fn list<T>(text: &str, item: impl Fn(&str) -> Option<T>) -> Option<Vec<T>> {
 }
 
 /// A decimal number written without a leading nought.
-fn number(text: &str) -> Option<u64> {
+pub(crate) fn number(text: &str) -> Option<u64> {
     let canonical = !text.is_empty()
         && text.bytes().all(|byte| byte.is_ascii_digit())
         && (text == "0" || !text.starts_with('0'));

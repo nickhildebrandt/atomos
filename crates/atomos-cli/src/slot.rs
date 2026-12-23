@@ -7,8 +7,9 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Error, anyhow};
+use atomos_installer::held::Held;
 
-use crate::install::finished::{Build, Held};
+use crate::install::finished::Build;
 
 /// The UKI at `path` -- the file itself, or what the disk around it holds
 /// where the firmware looks -- and the system its build wrote beside it, for
@@ -278,7 +279,7 @@ pub(crate) mod tests {
         );
         // Every UKI has it beside it.
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let naming = a_uki_of(Section::Cmdline, &written.verity.cmdline());
         std::fs::write(&path, &naming).expect("written");
         std::fs::write(directory.path().join("gw.root.raw"), &image).expect("written");
@@ -300,7 +301,7 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("gw.efi");
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let line = format!("quiet {}", written.verity.cmdline());
         assert!(Slot::beside(&path, "quiet").is_err());
         let missing = Slot::beside(&path, &line).err().expect("nothing beside it");
@@ -403,7 +404,7 @@ pub(crate) mod tests {
     /// record what it says of the machine and nothing of the files.
     pub(crate) fn a_record_of(of: &str) -> atomos_engine::manifest::Manifest {
         use crate::testing::enrolling::tests::{a_system, an_image};
-        let held = atomos_image::verity::write(&a_system().0, [1; 32], [2; 16]).expect("held");
+        let held = atomos_image::verity::write(&a_system().0, [1; 32]).expect("held");
         a_record(of, RECORDED, (&an_image(), &held.verity), Vec::new())
     }
 
@@ -429,11 +430,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_build_is_described_from_what_was_verified_and_nothing_is_read_by_its_name_again() {
-        use crate::install::finished::{Build, Held};
+        use atomos_installer::held::Held;
+
+        use crate::install::finished::Build;
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("gw.efi");
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let line = format!("quiet {}", written.verity.cmdline());
         let uki = a_uki_of(Section::Cmdline, &line);
         let root = directory.path().join("gw.root.raw");

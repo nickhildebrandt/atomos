@@ -17,9 +17,10 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
 use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
 use crate::acceptance::router::{
-    CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, WAY_OUT, WORLD_CARD, cables_pulled_and_reset,
+    CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, WORLD_CARD, cables_pulled_and_reset,
     on_wires_alone, router_client_and_world_built, the_router,
 };
+use crate::common::fixtures::WAY_OUT;
 
 #[test]
 fn a_router_serves_its_network_to_a_machine_on_it() {

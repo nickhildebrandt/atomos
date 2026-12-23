@@ -192,17 +192,20 @@ impl Legacy for Updates {
         .writes(Place::path(format!(
             "{DIRECTORY}/{CHECK}.d/{}",
             systemd::BOOT_CHECK
-        )));
+        )))
+        // In every image: the floor its machine is held to, which the
+        // hardware's reader holds it to where it takes updates, and atomos
+        // Setup holds it to before it installs it (roadmap M8.29).
+        .with("floor", hardware_floor(config))
+        .writes(Place::path(FLOOR_IN_IMAGE));
         if let Some(published) = published {
             step = step
                 .declared("administrators", published.at)
                 .with("settings", settings(config, published))
                 .with("administrators", administrators(published))
                 .with("brake", published.brake.text())
-                .with("floor", hardware_floor(config))
                 .with("entries", published.entries.text())
                 .writes(Place::path(SETTINGS))
-                .writes(Place::path(FLOOR_IN_IMAGE))
                 .writes(Place::path(ADMINISTRATORS))
                 .writes(Place::path(BRAKE))
                 .writes(Place::path(ENTRIES));
@@ -241,11 +244,24 @@ impl Legacy for Updates {
         // Decided here, as its unit asks: required by `boot-complete.target`.
         systemd::presets::enable(build.image, ID, CHECK)?;
         systemd::boot_critical(build.image, ID, CHECK, Failed::declared(step)?)?;
-        let (Some(settings), Some(administrators), Some(brake), Some(floor), Some(entries)) = (
+        if let Some(floor) = step.inputs.get("floor") {
+            systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: FLOOR_IN_IMAGE.to_owned(),
+                    contents: floor.clone(),
+                    because: "updates: the least the configuration alone holds this machine to, \
+                              which the hardware's reader holds it to at every start where it \
+                              takes updates, and atomos Setup before it installs it (Q-513, \
+                              decision 0099)"
+                        .to_owned(),
+                },
+            )?;
+        }
+        let (Some(settings), Some(administrators), Some(brake), Some(entries)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
             step.inputs.get("brake"),
-            step.inputs.get("floor"),
             step.inputs.get("entries"),
         ) else {
             return Ok(());
@@ -270,12 +286,6 @@ impl Legacy for Updates {
                 brake,
                 "how many acts of each class one administrator and the project may make \
                  before the velocity brake blocks the next",
-            ),
-            (
-                FLOOR_IN_IMAGE,
-                floor,
-                "the least the configuration alone holds this machine to, which the \
-                 hardware's reader holds it to at every start (Q-513, decision 0099)",
             ),
             (
                 ENTRIES,

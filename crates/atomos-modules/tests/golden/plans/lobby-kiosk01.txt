@@ -6,6 +6,7 @@ health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, microcode and firmware
 manuals	Install manual page viewer (man-db)
 nss	Find the accounts systemd makes up by name (libnss-systemd)
+setup	Install the libraries atomos Setup's install program links
 time	Configure time synchronisation over NTS (atomos-time)
 updates	Count a new version's boots
 keyboard	Set keyboard layout: de
@@ -17,7 +18,7 @@ packages	Install packages: chromium
 hostname	Set hostname: kiosk01
 ingress	Compile the XDP ingress program and attach it: 1:office=early
 journal	Configure the journal: in memory, 90 days
-setup	Write atomos Setup's target, which the UKI's Setup profile starts into
+setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
 identity	Write OS identification: kiosk01
 timezone	Set timezone: Europe/Berlin
 users	Create service account: kiosk

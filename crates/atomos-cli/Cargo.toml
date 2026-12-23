@@ -39,6 +39,7 @@ assets = [
     ["target/release/atomos-ingress", "usr/lib/atomos/", "644"],
     ["target/release/atomos-reflect", "usr/lib/atomos/", "644"],
     ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-setup", "usr/lib/atomos/", "644"],
     ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
     ["target/release/atomos-time", "usr/lib/atomos/", "644"],
     ["target/release/atomos-feeds", "usr/lib/atomos/", "644"],
@@ -185,6 +186,9 @@ atomos-image = { workspace = true }
 # the disk it goes through: atomos-init's, which PID 1 repairs the volume
 # with (§5).
 atomos-init = { workspace = true }
+# The installer's core, which atomos Setup's install program calls too
+# (roadmap M8.18, M8.29): the disks laid out, written and started.
+atomos-installer = { workspace = true }
 # The admission register's log in a project without a plane: its
 # checkpoint's composite key, made from a seed the vault keeps, and the
 # verifier the register is read with (decisions 0307 and 0379).

@@ -111,8 +111,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-ask-password-serial.service", true, Layer::Trust),
     ("atomos-ssh-host-key", false, Layer::Trust),
     // The agent: logins, the journal's retention and shipping, the
-    // machine's health, its updates, its backups, its domain and the feeds
-    // it fetches.
+    // machine's health, its updates, its backups, its domain, the feeds
+    // it fetches, and atomos Setup's install program and the restart after
+    // it (roadmap M8.29).
     ("ssh.service", true, Layer::Agent),
     ("atomos-desktop-console.service", true, Layer::Agent),
     ("atomos-kiosk-console.service", true, Layer::Agent),
@@ -126,6 +127,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-backup-", false, Layer::Agent),
     ("atomos-dyndns.service", true, Layer::Agent),
     ("atomos-feeds.service", true, Layer::Agent),
+    ("atomos-setup", false, Layer::Agent),
 ];
 
 /// The units of a person's session that run in their account's slice,

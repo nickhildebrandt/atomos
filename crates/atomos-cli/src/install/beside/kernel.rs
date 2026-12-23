@@ -12,11 +12,11 @@ use std::fs::File;
 use std::path::Path;
 
 use anyhow::Error;
+use atomos_installer::admission::{Disk, EspExclusive, Found};
+use atomos_installer::direct::{self, Alignment};
 use atomos_syscall::fs::OFlags;
 
 use super::Plan;
-use crate::admission::{Disk, EspExclusive, Found};
-use crate::direct::{self, Alignment};
 
 /// The ESP of `disk`, the partition the kernel lists as `numbers`, found
 /// by them under `nodes` -- the link there followed -- and admitted as an
@@ -48,7 +48,7 @@ pub(super) fn esp_device(
     let Some(found) = Found::opened(&node, OFlags::empty())? else {
         // No device to hold it by: written through the whole disk, and
         // refused all the same where it is mounted.
-        crate::device::esp_unmounted(&esp)?;
+        atomos_installer::device::esp_unmounted(&esp)?;
         return Ok(None);
     };
     let admitted = found.of(&esp, None)?;
@@ -123,12 +123,13 @@ mod tests {
     use std::fs::File;
     use std::path::{Path, PathBuf};
 
+    use atomos_installer::direct::Alignment;
+
     use super::super::Plan;
     use super::super::tests::{
         ESP, SECTORS, THEIRS, a_disk_beside_another_system, a_disk_beside_another_system_in,
     };
     use super::{esp_device, esp_known};
-    use crate::direct::Alignment;
 
     #[test]
     fn the_esp_is_the_partition_the_kernel_lists_where_the_table_puts_it() {
@@ -136,7 +137,7 @@ mod tests {
         // byte, by its numbers, another partition beside it; nothing for
         // another disk, nor for numbers it does not write as numbers; and a
         // partition where the slots go refused. A partition named instead
-        // of the disk is the disk's admission's (crate::device's
+        // of the disk is the disk's admission's (atomos_installer::device's
         // whole_disk), and a mounted ESP the ESP's (esp_device).
         let directory = tempfile::tempdir().expect("a directory");
         let disk = directory.path().join("disk.raw");
@@ -292,7 +293,7 @@ mod tests {
         );
         std::fs::create_dir(nodes.join("8:2")).expect("no device");
         assert!(said((8, 2), &[]).contains("is neither a disk nor a file"));
-        let Some(device) = crate::admission::tests::a_disk_of_this_machine() else {
+        let Some(device) = atomos_testkit::disks::a_disk_of_this_machine() else {
             return;
         };
         let rdev =

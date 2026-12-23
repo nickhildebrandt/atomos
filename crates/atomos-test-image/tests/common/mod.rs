@@ -249,7 +249,7 @@ pub(crate) fn bootable(settings: &str) -> Rootfs {
 pub(crate) fn held(system: &[u8]) -> atomos_image::verity::Written {
     let mut image = system.to_vec();
     image.resize(image.len().next_multiple_of(atomos_image::verity::BLOCK), 0);
-    atomos_image::verity::write(&image, [9; 32], [0; 16]).expect("whole blocks")
+    atomos_image::verity::write(&image, [9; 32]).expect("whole blocks")
 }
 
 /// The UKI a build makes of `image` for a machine whose system `squashfs`

@@ -208,14 +208,17 @@ fn openssl_and_the_certificates_tls_is_checked_against_come_always() {
     // -- the build checks of the binary it puts there, and the booted machine
     // runs it; this is the half the module decides.
     // What the step that installs the program's library asked for: every
-    // image has the authorities for its clock's sake (the time module), and
-    // what is asked here is whether this module needs them.
+    // image has the authorities for its clock's sake (the time module) and
+    // the library for Setup's install program (the setup module, whose step
+    // asks for its links alone), and what is asked here is whether this
+    // module needs them.
     let asked = |source: common::Case<'_>, package: &str| {
         let sandbox = Recording::default();
         common::build_case(source, &sandbox);
         let asked = sandbox.installs();
         asked
             .iter()
+            .filter(|step| step.as_slice() != atomos_modules::setup::LINKS)
             .find(|step| step.iter().any(|word| word == "libssl3t64"))
             .is_some_and(|step| step.contains(&package.to_owned()))
     };

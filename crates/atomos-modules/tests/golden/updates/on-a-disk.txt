@@ -1,3 +1,8 @@
+== /etc/atomos/hardware-floor  file, 0644, 0:0
+# Written by atomos: updates: the least the configuration alone holds this machine to, which the hardware's reader holds it to at every start where it takes updates, and atomos Setup before it installs it (Q-513, decision 0099).
+# Changes here are replaced on the next build; change the configuration instead.
+hardware-minimum boot 0 memory 0 cores 0 disks none nvme 0 ports 0 capabilities none
+hardware-recommended boot 0 memory 0 cores 0 disks none nvme 0 ports 0 capabilities none
 == /etc/systemd/system/boot-complete.target.requires/systemd-boot-check-no-failures.service  link to /usr/lib/systemd/system/systemd-boot-check-no-failures.service, 0777, 0:0
 == /etc/systemd/system/systemd-boot-check-no-failures.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: systemd-boot-check-no-failures.service, a check boot-complete.target is ordered after.
@@ -36,6 +41,9 @@ enable atomos-time-retain-journal.timer
 # The units the keyboard module runs:
 enable console-setup.service
 enable keyboard-setup.service
+
+# The units the setup module runs:
+enable atomos-setup.service
 
 # The units the systemd-unit module runs:
 enable getty@.service tty1
