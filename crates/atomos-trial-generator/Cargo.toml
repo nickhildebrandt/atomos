@@ -1,0 +1,30 @@
+[package]
+name = "atomos-trial-generator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067)"
+
+[dependencies]
+atomos-error = { workspace = true }
+# The names of the boot loader's variables, the ESP's places and a UKI's
+# count, Setup's line, and which unit stops the machine: what PID 1 reads
+# the same boot by.
+atomos-init = { workspace = true }
+atomos-journal = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (CONTRIBUTING 5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

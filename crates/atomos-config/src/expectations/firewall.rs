@@ -735,9 +735,9 @@ fn without_rules_of(chains: &[(&str, &str)]) -> Breaker {
 
 /// What the connection tracker is told: on every machine the size of its
 /// table -- a share of the memory, worked out on the machine as
-/// `atomos-init` works it out, or the fixed size; where the SYN proxy
-/// answers, that it takes up no connection in its middle, and the
-/// thresholds `atomos-init` derives from the table; and where the machine
+/// `atomos-connection-table` works it out, or the fixed size; where the SYN
+/// proxy answers, that it takes up no connection in its middle, and the
+/// thresholds `atomos-connection-table` derives from the table; and where the machine
 /// carries other machines' connections, how long it remembers an idle one:
 /// the kernel's five days for one it routes, two hours and four minutes for
 /// one it translates (measurement 0097).
@@ -748,7 +748,7 @@ fn tracking(config: &Config) -> Vec<Expectation> {
     };
     use crate::schema::firewall::CONNECTION_TABLE;
     let origin = Origin::defaulted("firewall");
-    // The size, as `atomos-init` works it out: the share of the memory over
+    // The size, as `atomos-connection-table` works it out: the share of the memory over
     // an entry's bytes, held between the least and the most; the buckets as
     // many, rounded up to a whole page of them, as the kernel rounds them.
     let share = connection_share(config);
@@ -842,7 +842,8 @@ fn tracking(config: &Config) -> Vec<Expectation> {
 }
 
 /// That each port the SYN proxy answers is kept from the tracker above the
-/// threshold `atomos-init` derived from the table it sized, `wanted` --
+/// threshold `atomos-connection-table` derived from the table it sized,
+/// `wanted` --
 /// a [`crate::filtering::FLOOD_SHARE`]th of it over every proxied port, for
 /// [`crate::filtering::HANDSHAKE_SECONDS`] each entry. Broken by every limit
 /// of a SYN a second, written into the ruleset again.

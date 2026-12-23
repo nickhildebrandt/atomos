@@ -1436,6 +1436,8 @@ mod tests {
             threats: Some(&other),
             ingress: Some(&other),
             reflect: Some(&other),
+            trial_generator: Some(&other),
+            connection_table: Some(&other),
             manual: Some(&other),
             desktop: Some(&other),
             cache: Some(&other),
@@ -1470,6 +1472,10 @@ mod tests {
             (
                 None, None, None, None, None, None, None, None, None, None, None
             )
+        );
+        assert_eq!(
+            (prober.trial_generator, prober.connection_table),
+            (None, None)
         );
         assert!(!prober.new_policy_key);
     }

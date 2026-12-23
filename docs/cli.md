@@ -525,7 +525,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  338                                                                                │
+│ Expectations  342                                                                                │
 │ Build steps   36                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -1528,6 +1528,8 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--node` | The program that ships the machine's journal to the project's telemetry receiver, for a machine of a project with a `telemetry` block whose vault opens at boot. Defaults to `atomos-node` beside this program |
 | `--pools` | The program that looks at a pool's disks before the machine creates the pool at its first start, for a configuration with a pool ([atomos-pools](boot/atomos-pools.md)). Defaults to `atomos-pools` beside this program |
 | `--update` | The program that writes a newer version into the machine's free slot and receives what an administrator pushes, for a machine of a project that admits an administrator ([updates](modules/updates.md)). Defaults to `atomos-update` beside this program |
+| `--trial-generator` | The generator that lays a version on trial's drop-ins over the units that stop the machine, for a machine of a project that admits an administrator ([updates](modules/updates.md)). Defaults to `atomos-trial-generator` beside this program |
+| `--connection-table` | The program that sizes the connection table by the machine's memory, for a machine that carries other machines' connections. Defaults to `atomos-connection-table` beside this program |
 
 A build's version is the minute it is made (Q-325), unless
 `ATOMOS_BUILD_VERSION` names another: a moment to the minute, written as a
@@ -1626,13 +1628,15 @@ networked package test passed on each, with no AppArmor or SELinux denial.
 RHEL 9 and Arch are what their documentation and their kernels say.
 
 **Where `atomos-init` comes from**, and `atomos-testd`, `atomos-keyring`,
-`atomos-dyndns`, `atomos-node`, `atomos-pools` and `atomos-update` with it. They are this project's own programs, so they cannot
+`atomos-dyndns`, `atomos-node`, `atomos-pools`, `atomos-update`,
+`atomos-trial-generator` and `atomos-connection-table` with it. They are this project's own programs, so they cannot
 come out of a Debian archive the way the kernel and the EFI stub do. The
 release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
 there; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--init`, `--testd`, `--keyring`, `--dyndns`, `--node`, `--pools` or `--update`. Each is asked for
+and passes `--init`, `--testd`, `--keyring`, `--dyndns`, `--node`, `--pools`,
+`--update`, `--trial-generator` or `--connection-table`. Each is asked for
 only by a configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather
 than at boot. They are linked against Debian's libraries, as everything is
@@ -1717,7 +1721,7 @@ $ atomos lock update examples/office
 | --- | --- |
 | `--cache` | Where the images are built, and results kept between builds, as `build`'s |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
-| `--init`, `--keyring`, `--dyndns`, `--node`, `--pools`, `--update` | The programs the images carry, as `build`'s |
+| `--init`, `--keyring`, `--dyndns`, `--node`, `--pools`, `--update`, `--trial-generator`, `--connection-table` | The programs the images carry, as `build`'s |
 
 ## `atomos scan --bill-of-materials <file>`
 
@@ -2589,7 +2593,7 @@ that is removed.
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with, which an image's test is refused without. Its db key's certificate is what the firmware enrols ([under Secure Boot](#atomos-test-file)). The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
-| `--keyring`, `--dyndns`, `--node`, `--pools`, `--update`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
+| `--keyring`, `--dyndns`, `--node`, `--pools`, `--update`, `--trial-generator`, `--connection-table`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, swtpm for every machine's
 TPM and swtpm-tools' `swtpm_setup`, which manufactures it as a PC's TPM is,
@@ -3030,6 +3034,12 @@ $ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image
 What it builds is kept beside the cache (`atomos-install/`), not in the
 working directory: what is installed is the disks.
 
+Where it builds, what the image carries of atomos's own is taken as
+[`atomos build`](#atomos-build-config) takes it: `--init`, `--keyring`,
+`--dyndns`, `--node`, `--pools`, `--update`, `--threats`, `--ingress`,
+`--trial-generator`, `--connection-table`, `--manual` and `--desktop`, each
+beside this program unless said.
+
 ## `atomos publish [config] --at <address>`
 
 Pushes a machine its new version, where its project has no Management
@@ -3112,6 +3122,8 @@ before anything is asked: update them by their installer stick.
 | `--threats <program>` | The program that fetches the DNS threat feeds, for a build made here. Defaults to `atomos-feeds` beside this program |
 | `--ingress <program>` | The program that loads, pins and attaches the XDP ingress program, for a build made here. Defaults to `atomos-ingress` beside this program |
 | `--reflect <program>` | The program that reflects multicast DNS and SSDP between the networks a router provides, one way along its routes, for a build made here. Defaults to `atomos-reflect` beside this program |
+| `--trial-generator <program>` | The generator that lays a version on trial's drop-ins over the units that stop the machine, for a build made here. Defaults to `atomos-trial-generator` beside this program |
+| `--connection-table <program>` | The program that sizes the connection table by the machine's memory, for a build made here. Defaults to `atomos-connection-table` beside this program |
 | `--cache <dir>` | Where results are kept between builds, for a build made here. Defaults to the user cache |
 | `--keys <dir>` | The keys directory the db certificate is in, and where the versions published are kept, where it is not the machine's |
 | `--planned` | Hold each hop's manifest back as `manifest.planned` in the versions kept of the machine, and push nothing, until [`atomos approve`](#atomos-approve-statement) approves it; a publication that wants four eyes or the recovery key is held back without it |

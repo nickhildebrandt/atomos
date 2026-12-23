@@ -12,6 +12,7 @@ pub mod audit;
 pub mod bootstrap;
 pub mod build;
 pub mod carried;
+mod connection_table;
 pub mod deb;
 pub mod deliver;
 mod der;

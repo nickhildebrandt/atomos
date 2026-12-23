@@ -32,7 +32,7 @@
 //! | `ip6 saddr :: ip6 daddr != ff02::/16 drop`, in `early`, where IPv6 is on | The unspecified source but for a neighbour's duplicate address detection and listener reports on the link. The loopback's address and multicast as sources Linux drops over IPv6 as it takes a packet in, before any hook (`ip6_rcv_core`, RFC 4291 2.5.3), so the IPv4 rule above has no IPv6 twin |
 //! | `fib saddr . mark . iif oif missing drop`, in `early` | Strict reverse-path filtering; loose on a tunnel. Where there are several ways out, what arrives by one is marked for the lookup to ask that one's table (Q-272). Over IPv6 strict wherever it is on, as no tunnel carries it |
 //! | TCP flags no stack sends, dropped in `early` | A scan's or a flood's, before the tracker looks them up |
-//! | `limit name "handshakes.<network>.tcp<port>" notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into, but the backup's endpoint, which one address alone reaches | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are a file `atomos-init` writes for the table it sizes |
+//! | `limit name "handshakes.<network>.tcp<port>" notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into, but the backup's endpoint, which one address alone reaches | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are a file `atomos-connection-table` writes for the table it sizes |
 //! | `udp dport <port> notrack`, and its answers in `early_output`, for `WireGuard` on a network the internet reaches into | A forged datagram is no entry of the table. Each sender's handshakes are counted by what the datagram carries (`@th,64,32 0x1000000`, an initiation), since no new conversation can be told of an untracked port; `WireGuard`'s own limiter stays behind it |
 //! | `ct timeout set "translated"`, in `translation` before each `masquerade`: after the tracker, which a timeout object needs | A connection this machine translates is remembered idle for 2 h 4 min (RFC 5382); every other for the kernel's five days |
 //! | `ip saddr @own.<way out> meta mark set <table>`, in `ways_out`, where there are several | What this machine sends from its address on one way out leaves by that one, its address learnt as what arrives asks for it (Q-272) |
@@ -111,9 +111,9 @@ use atomos_config::ipv6;
 use atomos_config::openings::{self, Counting, ECHO, Limit, Of, Source};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
-    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, Way,
-    network_concurrent_set, network_limit, network_new_set, nft_named_limit, peer_attempts_set,
-    route_limit,
+    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, TABLE_PROGRAM,
+    TABLE_UNIT, Way, network_concurrent_set, network_limit, network_new_set, nft_named_limit,
+    peer_attempts_set, route_limit,
 };
 use atomos_config::schema::networks::{Network, Role};
 use atomos_config::schema::units::Rate;
@@ -313,20 +313,30 @@ const TABLE_SETTINGS: &str = "/etc/sysctl.d/80-atomos-connections.conf";
 const TABLE_MODULE: &str = "/etc/modules-load.d/atomos-conntrack.conf";
 
 /// Where the image carries the share of the memory the table may take, on a
-/// machine that carries other machines' connections: `atomos-init` works the
-/// size out of it and the memory at every start
-/// (`atomos_init::connections::SHARE` names it).
+/// machine that carries other machines' connections: [`TABLE_UNIT`] works
+/// the size out of it and the memory at every start
+/// (`atomos_connection_table::SHARE` names it).
 pub const CONNECTION_SHARE: &str = "/etc/atomos/connection-share";
+
+/// Where the size such a machine's table has is written for
+/// `systemd-sysctl`: by the build for the least table, and again by
+/// [`TABLE_UNIT`] at every start for the table it sizes
+/// (`atomos_connection_table::SETTINGS` names it).
+pub const TABLE_SIZED: &str = "/etc/sysctl.d/81-atomos-connection-table.conf";
+
+/// How long sizing the table may take: two files written.
+const TABLE_LIMIT: &str = "30s";
 
 /// What a step says of a table whose size is fixed: a machine that carries
 /// no other machine's connections.
 const FIXED: &str = "fixed";
 
 /// The connection table, sized by the image: on a machine that carries other
-/// machines' connections a share of its memory, which `atomos-init` works out
-/// at every start, and elsewhere the fixed size every client's ceiling is a
-/// sixteenth of (Q-156, Q-196, measurements 0051 and 0097) -- followed by
-/// what the tracker is told beside it, `tracking` ([`tracking`]).
+/// machines' connections a share of its memory, which [`TABLE_UNIT`] works
+/// out at every start ([`table_sized`]), and elsewhere the fixed size every
+/// client's ceiling is a sixteenth of (Q-156, Q-196, measurements 0051 and
+/// 0097) -- followed by what the tracker is told beside it, `tracking`
+/// ([`tracking`]).
 fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(), Error> {
     systemfile::install(
         build.image,
@@ -359,7 +369,8 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
                 path: CONNECTION_SHARE.to_owned(),
                 contents: format!(
                     "# The share of the memory, in per cent, the connection table may take,\n\
-                     # which atomos-init sizes it by at every start (measurement 0097).\n\
+                     # which atomos-connection-table sizes it by at every start (measurement\n\
+                     # 0097).\n\
                      {share}\n"
                 ),
                 because: "this machine carries other machines' connections, and how much \
@@ -367,6 +378,7 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
                     .to_owned(),
             },
         )?;
+        table_sized(build)?;
     }
     settings.push_str(tracking);
     if settings.is_empty() {
@@ -382,6 +394,54 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
                 .to_owned(),
         },
     )
+}
+
+/// A machine's table sized at every start by a unit of its own,
+/// [`TABLE_UNIT`], of the share the image carries and the memory the
+/// kernel counts: written to [`TABLE_SIZED`] before `systemd-sysctl` applies
+/// it, and the SYN proxy's thresholds of it to the file the ruleset includes
+/// ([`filtering::HANDSHAKE_LIMITS`]) before the ruleset loads -- each a file
+/// the build writes for the least table, which the machine keeps where the
+/// unit fails. Root's ([`systemd::Root::Sizing`]): both files are root's,
+/// written in place, the two paths it may write, and it asks no capability
+/// and no network. The kernel's tables are `systemd-sysctl`'s to set, as
+/// every other of the image's settings are, and never a program's that sees
+/// `/proc/sys`: `ProcSubset=pid` shows the unit none of it.
+fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: TABLE_SIZED.to_owned(),
+            contents: format!(
+                "# The connection table's least size, which atomos-connection-table writes\n\
+                 # again at every start for the table it sizes (measurement 0097).\n\
+                 net.netfilter.nf_conntrack_max = {CONNECTION_TABLE}\n\
+                 net.netfilter.nf_conntrack_buckets = {CONNECTION_TABLE}\n"
+            ),
+            because: "the connection table's least size, which this machine sizes again for \
+                      its memory"
+                .to_owned(),
+        },
+    )?;
+    let mut service = systemd::Service::new(
+        TABLE_UNIT.trim_end_matches(".service"),
+        "Size the connection table for the machine's memory",
+    )
+    .running(&[TABLE_PROGRAM])
+    .wanted_by("sysinit.target");
+    service.kind = systemd::Kind::Standing;
+    service.restart = systemd::Restart::Never;
+    service.early = true;
+    service.user = systemd::User::Root(systemd::Root::Sizing);
+    // The thresholds where the image proxies a port: `-`, as one that
+    // proxies none carries none.
+    service.writable = vec![
+        TABLE_SIZED.to_owned(),
+        format!("-{}", filtering::HANDSHAKE_LIMITS),
+    ];
+    service.before = vec!["systemd-sysctl.service".to_owned(), UNIT.to_owned()];
+    service.limits.time = Some(TABLE_LIMIT.to_owned());
+    systemd::install(build.image, &service)
 }
 
 /// The sets the ceilings count in: each client's forwarded connections, and
@@ -697,8 +757,8 @@ impl Module for Firewall {
                     path: filtering::HANDSHAKE_LIMITS.to_owned(),
                     contents: format!(
                         "# The SYN proxy's thresholds for the least table, {CONNECTION_TABLE}\n\
-                         # entries, which atomos-init writes again at every start for the\n\
-                         # table it sizes (measurement 0097).\n{handshakes}"
+                         # entries, which atomos-connection-table writes again at every start\n\
+                         # for the table it sizes (measurement 0097).\n{handshakes}"
                     ),
                     because: "the SYN proxy's thresholds, of the table this machine sizes"
                         .to_owned(),
@@ -933,11 +993,11 @@ fn early(config: &Config) -> String {
              \t\t# from the tracker until its sender has answered the proxy's cookie.\n\
              \t\t# Below it, a SYN is tracked as any other, with every option its\n\
              \t\t# client offered. Each port's threshold is a named limit of\n\
-             \t\t# {}, which atomos-init writes at every\n\
-             \t\t# start for the table it sizes, so that a flood below every threshold\n\
-             \t\t# holds at most a {}th of the table, for {} s each entry. Only a SYN\n\
-             \t\t# for an address of the network it came in on: one for another is\n\
-             \t\t# tracked, and dropped as it arrives, flood or not.",
+             \t\t# {}, which atomos-connection-table writes\n\
+             \t\t# at every start for the table it sizes, so that a flood below\n\
+             \t\t# every threshold holds at most a {}th of the table, for {} s each\n\
+             \t\t# entry. Only a SYN for an address of the network it came in on: one\n\
+             \t\t# for another is tracked, and dropped as it arrives, flood or not.",
             filtering::HANDSHAKE_LIMITS,
             filtering::FLOOD_SHARE,
             filtering::HANDSHAKE_SECONDS
@@ -1464,7 +1524,7 @@ fn objects(config: &Config) -> String {
         let _ = writeln!(
             out,
             "\t# The SYN proxy's thresholds, a limit for each port, of the table\n\
-             \t# atomos-init sizes at every start.\n\
+             \t# atomos-connection-table sizes at every start.\n\
              \tinclude \"{}\"\n",
             filtering::HANDSHAKE_LIMITS
         );
@@ -1474,7 +1534,7 @@ fn objects(config: &Config) -> String {
 
 /// The SYN proxy's thresholds, as the image carries them in
 /// [`filtering::HANDSHAKE_LIMITS`] (`handshakes` in the step): for the least
-/// table, which `atomos-init` writes again for the table it sizes -- empty
+/// table, which [`TABLE_UNIT`] writes again for the table it sizes -- empty
 /// where no port is proxied.
 fn handshakes(config: &Config) -> String {
     let limits: Vec<String> = filtering::proxied(config)

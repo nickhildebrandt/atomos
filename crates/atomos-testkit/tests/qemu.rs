@@ -1028,11 +1028,24 @@ fn add_with_its_libraries(fs: &mut Initramfs, path: &str, binary: Vec<u8>) {
 /// [`add_with_its_libraries`] of each of `programs`, a library they share
 /// added once.
 fn add_with_their_libraries(fs: &mut Initramfs, programs: Vec<(&str, Vec<u8>)>) {
+    for (path, bytes) in with_their_libraries(programs) {
+        fs.add(&path, 0o755, Entry::File(bytes)).unwrap();
+    }
+    fs.add("lib", 0o777, Entry::Symlink("usr/lib".to_owned()))
+        .unwrap();
+}
+
+/// Each of `programs` at its path, with what they need to start: their
+/// loader and the libraries they name and those name in turn, each once,
+/// the build machine's -- Debian 13's, as an image's are -- where the
+/// loader looks for them, paths relative to the root.
+fn with_their_libraries(programs: Vec<(&str, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
     let mut wanted = Vec::new();
     let mut interpreters = std::collections::BTreeSet::new();
     for (path, binary) in programs {
         let program = atomos_image::elf::read(&binary).expect("a program");
-        fs.add(path, 0o755, Entry::File(binary)).unwrap();
+        out.push((path.to_owned(), binary));
         interpreters.insert(
             program
                 .interpreter
@@ -1041,12 +1054,10 @@ fn add_with_their_libraries(fs: &mut Initramfs, programs: Vec<(&str, Vec<u8>)>) 
         wanted.extend(program.needed);
     }
     for interpreter in interpreters {
-        fs.add(
-            interpreter.trim_start_matches('/'),
-            0o755,
-            Entry::File(std::fs::read(&interpreter).expect("the loader is readable")),
-        )
-        .unwrap();
+        out.push((
+            interpreter.trim_start_matches('/').to_owned(),
+            std::fs::read(&interpreter).expect("the loader is readable"),
+        ));
     }
     let mut added = std::collections::BTreeSet::new();
     while let Some(library) = wanted.pop() {
@@ -1056,15 +1067,9 @@ fn add_with_their_libraries(fs: &mut Initramfs, programs: Vec<(&str, Vec<u8>)>) 
         let bytes = std::fs::read(format!("/usr/lib/x86_64-linux-gnu/{library}"))
             .expect("the library is on the build machine");
         wanted.extend(atomos_image::elf::read(&bytes).expect("a library").needed);
-        fs.add(
-            &format!("usr/lib/x86_64-linux-gnu/{library}"),
-            0o755,
-            Entry::File(bytes),
-        )
-        .unwrap();
+        out.push((format!("usr/lib/x86_64-linux-gnu/{library}"), bytes));
     }
-    fs.add("lib", 0o777, Entry::Symlink("usr/lib".to_owned()))
-        .unwrap();
+    out
 }
 
 /// What the probe's system calls itself, and so reports: the laptop's.

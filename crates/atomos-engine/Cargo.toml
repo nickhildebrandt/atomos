@@ -67,9 +67,9 @@ atomos-ingress = { workspace = true }
 # API asks its implementations by, which the initramfs carries for PID 1
 # (roadmap M15.87); the modules atomos-init loads from the initramfs, as it
 # declares them, which are the initramfs's roots (decision 0061, roadmap
-# M15.71), never a copy; and, in the tests, where atomos-init finds what a
-# build carries for a boot on trial (decision 0067), held equal to where the
-# build writes it. The build knows what runs on the target, never the other
+# M15.71), never a copy; and, in the tests, where atomos-trial-generator
+# finds, by atomos-init's names, what a build carries for a boot on trial
+# (decision 0067), held equal to where the build writes it. The build knows what runs on the target, never the other
 # way.
 atomos-init = { workspace = true }
 # The kernel's modules as depmod describes them, read by the one reader

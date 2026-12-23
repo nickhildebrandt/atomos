@@ -351,6 +351,44 @@ pub enum Error {
     )]
     Reflect(bool),
 
+    /// `atomos-trial-generator` could not be put where the generator's link
+    /// names it (decision 0067).
+    #[error(
+        "putting atomos-trial-generator into the image, which lays a version on trial's drop-ins: \
+         {0}"
+    )]
+    TrialGeneratorLaid(Box<rootfs::Error>),
+
+    /// The project admits an administrator, who signs and pushes the
+    /// machine's versions, and the build was handed no
+    /// `atomos-trial-generator` to lay a version on trial's drop-ins with,
+    /// or the build was handed one for a machine that takes none (decision
+    /// 0067).
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "takes the versions an administrator pushes" } else { "takes no updates" },
+        if *.0 { "no atomos-trial-generator for it" } else { "an atomos-trial-generator for it" }
+    )]
+    TrialGenerator(bool),
+
+    /// `atomos-connection-table` could not be put where the unit that sizes
+    /// the connection table runs it (measurement 0097).
+    #[error(
+        "putting atomos-connection-table into the image, which sizes its connection table: {0}"
+    )]
+    ConnectionTableLaid(Box<rootfs::Error>),
+
+    /// The configuration carries other machines' connections, whose table
+    /// the machine sizes by its memory, and the build was handed no
+    /// `atomos-connection-table` to size it with, or the build was handed
+    /// one for a configuration whose table is fixed (measurement 0097).
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "sizes its connection table by its memory" } else { "has a fixed connection table" },
+        if *.0 { "no atomos-connection-table for it" } else { "an atomos-connection-table for it" }
+    )]
+    ConnectionTable(bool),
+
     /// The atomos Manual could not be laid where every app's Help opens
     /// it (M12.16).
     #[error("laying the atomos Manual into the image, where Help opens it: {0}")]
@@ -466,6 +504,14 @@ pub struct Delivery<'a> {
     /// along the firewall's allowances, for a machine that reflects
     /// anything between the networks it provides (roadmap M5.68).
     pub reflect: Option<&'a [u8]>,
+    /// `atomos-trial-generator`, which lays the drop-ins of a version on
+    /// trial over the units that stop the machine, for a machine that takes
+    /// updates (decision 0067).
+    pub trial_generator: Option<&'a [u8]>,
+    /// `atomos-connection-table`, which sizes the connection table by the
+    /// machine's memory at every start, for a machine that carries other
+    /// machines' connections (measurement 0097).
+    pub connection_table: Option<&'a [u8]>,
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page (M12.16, Q-465).
     pub manual: Option<&'a crate::manual::Manual>,
@@ -534,6 +580,14 @@ impl std::fmt::Debug for Delivery<'_> {
             .field(
                 "reflect",
                 &format_args!("{} bytes", self.reflect.map_or(0, <[u8]>::len)),
+            )
+            .field(
+                "trial_generator",
+                &format_args!("{} bytes", self.trial_generator.map_or(0, <[u8]>::len)),
+            )
+            .field(
+                "connection_table",
+                &format_args!("{} bytes", self.connection_table.map_or(0, <[u8]>::len)),
             )
             .field("manual", &self.manual)
             .field("desktop", &self.desktop)
@@ -1300,8 +1354,10 @@ fn codename(rootfs: &Rootfs) -> String {
 }
 
 /// What goes into the image once its steps have run and its kernel is out:
-/// `atomos-pools`, for a machine with a pool, `atomos-update`, for one an
-/// administrator pushes versions to, `atomos-feeds`, for one that fetches
+/// `atomos-pools`, for a machine with a pool, `atomos-update` and
+/// `atomos-trial-generator`, for one an administrator pushes versions to,
+/// `atomos-connection-table`, for one that sizes its connection table by
+/// its memory, `atomos-feeds`, for one that fetches
 /// feeds, `atomos-ingress`, for one with an interface to attach the XDP program
 /// to, `atomos-reflect`, for one that reflects mDNS and SSDP between the
 /// networks it provides, the atomos Manual and the atomos Desktop -- the Clocks' alarms among
@@ -1315,6 +1371,8 @@ fn fit_out(
 ) -> Result<(), Error> {
     checker_written(config, rootfs, delivery.pools)?;
     crate::updater::written(config, rootfs, delivery.update)?;
+    crate::updater::generator_written(config, rootfs, delivery.trial_generator)?;
+    crate::connection_table::written(config, rootfs, delivery.connection_table)?;
     crate::fetcher::written(config, rootfs, delivery.threats)?;
     crate::ingress::written(config, rootfs, delivery.ingress)?;
     crate::reflect::written(config, rootfs, delivery.reflect)?;

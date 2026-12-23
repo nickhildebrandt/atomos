@@ -334,6 +334,17 @@ pub const SMART_EXPOSURE: u32 = 25;
 /// needs.
 pub const ZED_EXPOSURE: u32 = 25;
 
+/// The ceiling for the units that size what the kernel holds for the
+/// machine's memory at every start, `atomos-zfs-arc.service` and
+/// `atomos-connection-table.service`, in tenths: units of atomos's own,
+/// written through the unit module and so under its baseline -- root, for
+/// files root owns (`Root::Sizing`), holding no capability, no address
+/// family and no network, writing one or two named files alone -- scoring
+/// 1.1 each (systemd 257, `systemd-analyze security --offline`,
+/// 2026-12-23). 1.4 leaves the room a systemd update moving a weight needs,
+/// as the other ceilings do.
+pub const SIZING_EXPOSURE: u32 = 14;
+
 /// The name of the drop-in that confines a package's unit, beside the
 /// unit, for a daemon of the machine's or a person's alike: after the unit
 /// module's conditions (`10-atomos`), so that it is read last.
@@ -1558,6 +1569,19 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // And ZFS's event daemon, where there is a pool (decision 0054).
     if config.is_persistent() {
         daemons.push((crate::schema::storage::ZED.to_owned(), ZED_EXPOSURE));
+    }
+    // And the units that size what the kernel holds by the machine's memory
+    // at every start: the ARC's most where there is a pool (decision 0054),
+    // the connection table where the machine carries other machines'
+    // connections (measurement 0097).
+    if config.is_persistent() {
+        daemons.push((crate::schema::storage::ARC_UNIT.to_owned(), SIZING_EXPOSURE));
+    }
+    if crate::filtering::connection_share(config).is_some() {
+        daemons.push((
+            crate::schema::firewall::TABLE_UNIT.to_owned(),
+            SIZING_EXPOSURE,
+        ));
     }
     daemons
 }

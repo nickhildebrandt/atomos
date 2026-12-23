@@ -92,6 +92,8 @@ atomos build
     --threats <THREATS>
     --ingress <INGRESS>
     --reflect <REFLECT>
+    --trial-generator <TRIAL_GENERATOR>
+    --connection-table <CONNECTION_TABLE>
     --manual <MANUAL>
     --desktop <DESKTOP>
     --from-record <RECORD>
@@ -148,6 +150,8 @@ atomos install
     --threats <THREATS>
     --ingress <INGRESS>
     --reflect <REFLECT>
+    --trial-generator <TRIAL_GENERATOR>
+    --connection-table <CONNECTION_TABLE>
     --manual <MANUAL>
     --desktop <DESKTOP>
     --cache <CACHE>
@@ -185,6 +189,8 @@ atomos lock update
     --threats <THREATS>
     --ingress <INGRESS>
     --reflect <REFLECT>
+    --trial-generator <TRIAL_GENERATOR>
+    --connection-table <CONNECTION_TABLE>
     --manual <MANUAL>
     --desktop <DESKTOP>
     --cache <CACHE>
@@ -212,6 +218,8 @@ atomos publish
     --threats <THREATS>
     --ingress <INGRESS>
     --reflect <REFLECT>
+    --trial-generator <TRIAL_GENERATOR>
+    --connection-table <CONNECTION_TABLE>
     --manual <MANUAL>
     --desktop <DESKTOP>
     --cache <CACHE>
@@ -276,6 +284,8 @@ atomos test
     --threats <THREATS>
     --ingress <INGRESS>
     --reflect <REFLECT>
+    --trial-generator <TRIAL_GENERATOR>
+    --connection-table <CONNECTION_TABLE>
     --manual <MANUAL>
     --desktop <DESKTOP>
     --keys <KEYS>
