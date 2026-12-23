@@ -806,10 +806,10 @@ fn journal(config: &Config) -> Decision {
     }
 }
 
-/// What the logins hold of the memory where a desktop session makes the
-/// person's session the machine's work ([`crate::memory`], measurement
-/// 0193). Without one, every image holds its logins to a quarter, which is
-/// no derivation but what every image has.
+/// What the logins hold of the memory where a desktop session runs as
+/// logins do ([`crate::memory`], measurement 0193). Without one, every image
+/// holds its logins to a quarter, which is no derivation but what every
+/// image has.
 fn memory(config: &Config) -> Option<Decision> {
     let desktop = config.desktop.as_ref()?;
     let shares = crate::memory::Shares::of(config);
@@ -837,8 +837,8 @@ fn memory(config: &Config) -> Option<Decision> {
             shares.logins_protected
         ),
         because: format!(
-            "the desktop session, line {}, makes the person's session the machine's work, \
-             and a quarter starved it (Q-229, measurement 0193)",
+            "the desktop session, line {}, runs as logins do, and a quarter starved it \
+             (Q-229, measurement 0193)",
             desktop.defined.line()
         ),
     })

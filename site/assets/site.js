@@ -25,7 +25,7 @@
 // - The two slots play an update, a good one or one that fails to start;
 //   the first time they are seen, one that fails, so the way back is shown.
 // - The counted numbers count up to themselves once in view.
-// - A pair of gateways plays a stopped router and a cut line, at the
+// - A router pair plays a stopped router and a cut line, at the
 //   times measured on a pair, shown faster.
 // - The ground's atoms move on their own, bounce off one another as hard
 //   spheres of their own masses, and fall towards a hovering pointer as
@@ -706,7 +706,7 @@
         });
     }
 
-    // A pair of gateways: router A serves, router B stands by in step. A
+    // A router pair: router A serves, router B stands by in step. A
     // stopped primary leaves the standby to take the leases over; a cut
     // line between two living routers leaves the primary to serve alone,
     // and never both at once.

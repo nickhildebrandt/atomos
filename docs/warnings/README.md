@@ -77,8 +77,8 @@ never that an existing one stops being held.** A weakening the file writes
 held on every machine that writes it. A finding about a circumstance exists
 where the analysis requires what it misses
 ([the risk analysis](../schema/rules.md)): a pool's redundancy where others
-depend on the machine (`pool-without-integrity`; a single office machine
-needs no mirror, Q-337), a backup where it keeps data
+depend on the machine (`pool-without-integrity`; a machine nobody else
+depends on needs no mirror, Q-337), a backup where it keeps data
 (`data-without-backup`), one owner where the project is large,
 250 people or machines or more (`sole-owner-at-organisation-scale`; for a
 household, a handful of people or an enterprise short of large, one owner

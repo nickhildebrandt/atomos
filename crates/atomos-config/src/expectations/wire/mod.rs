@@ -539,7 +539,7 @@ fn fetched_by(out: &mut String, config: &Config) {
 /// and the machine's own, which a test boots the hub beside.
 fn pulled_by(out: &mut String, config: &Config) {
     if let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) {
-        world_line(out, Kind::Hub, &[&hub.name, &config.name.value]);
+        world_line(out, Kind::Hub, &[&hub.name, config.name.value.host_name()]);
     }
 }
 

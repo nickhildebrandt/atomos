@@ -5,7 +5,7 @@
 The machine watches its own hardware ([health and long operation](../planning/health.md),
 V5). A disk says long before it fails that it is failing — the sectors it
 moved aside, the reads it retried, the self-test it did not pass — and nobody
-asks it on a machine nobody sits at. So on every image **`smartd` watches
+reads those counts by hand. So on every image **`smartd` watches
 every disk that answers SMART**: SATA, SAS and NVMe. Each disk runs a short
 self-test every week and a long one every month. What it finds is in the
 journal, and a disk whose health fails is said at the journal's critical
@@ -51,7 +51,7 @@ panic's line, its call trace, and what it said before -- into the firmware's
 UEFI variable store, through Debian's `efi_pstore`: on every machine the one
 store `pstore` takes, named on the kernel command line
 (`pstore.backend=efi_pstore`), so that no other store a platform offers --
-ACPI's ERST on a server -- registers first, and every machine keeps its
+ACPI's ERST, where the platform has one -- registers first, and every machine keeps its
 records the way its virtual machines are tested. A hardware profile may name
 `erst` instead, for a platform that has it (Q-340, roadmap M7.52); the room
 claim then follows the store chosen. At the next start,

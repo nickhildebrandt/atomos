@@ -33,8 +33,8 @@ type Unmet (
 
 # The machine's power. A profile is power-saver, balanced or performance;
 # degraded lists lap-detected and high-operating-temperature. While
-# defaults is true nothing is kept or held: the settings the kernel and
-# the firmware chose stand, as the service found them. poweringOff is true
+# defaults is true the machine is on mains and nothing is kept or held:
+# the settings the kernel and the firmware chose stand, as found. poweringOff is true
 # from the first reading of a battery at 2 % or less on battery: the
 # machine is powered off 20 seconds later unless power is connected or a
 # reading says more charge, and it stays true while systemd is asked, until

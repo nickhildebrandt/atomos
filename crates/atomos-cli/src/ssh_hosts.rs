@@ -146,7 +146,7 @@ fn kept(config: &Config, machine_keys: &Path, now: u64) -> Result<Option<HostCer
 fn ending(config: &Config, kept: Option<&HostCertificate>, now: u64) -> Vec<Warning> {
     kept.map_or_else(Vec::new, |certificate| {
         atomos_config::risk::lagging_host_certificates(
-            &[(config.name.value.clone(), certificate.validity().1)],
+            &[(config.name.value.to_string(), certificate.validity().1)],
             now,
         )
     })

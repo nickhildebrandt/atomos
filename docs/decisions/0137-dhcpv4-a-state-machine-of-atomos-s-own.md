@@ -10,9 +10,9 @@ row 21.8, and `research/strands/protocols.md` sections 2, 3 and 10
 ## Context
 
 The atomos Network Manager replaces NetworkManager on every image (A-1).
-Every machine that learns its address on a link -- a laptop in a hotel, a
-router's uplink, a server on a network the plan declares learnt -- needs a
-DHCPv4 client. NetworkManager's is n-dhcp4, which asks for its old address
+Every machine that learns its address on a link -- on a hotel's network,
+on the uplink of the networks it serves, on a network the plan declares --
+needs a DHCPv4 client. NetworkManager's is n-dhcp4, which asks for its old address
 on every network it joins, gives up after four tries and waits five
 minutes (an uplink stayed offline three minutes after its server came back,
 measurement 0059), tells every network its host name, and puts the routes
@@ -27,10 +27,29 @@ stands for in a test, and the installer's probe of the internet lines
 The owner's rule of 2026-12-18: a network is the project's own only by a
 cryptographic proof, such as the 802.1X server's certificate -- never by
 its SSID, its gateway or anything else a network can say of itself. The
-coordinator's answer to Q-539 (2026-12-20): a wired network the plan
-declares the project's own counts as own on a stationary machine -- a
-server, a router, a desktop whose machine type is fixed --; on a mobile
-machine, a laptop, only with 802.1X.
+coordinator's answer to Q-539 (2026-12-20), as amended 2026-12-23: a
+wired network the plan declares counts as the project's own where the plan
+places this machine on it (its address there is the plan's), on every
+machine alike; every other network is the project's own by 802.1X alone.
+
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of
+machine cannot be known and nothing is built on it): the answer to Q-539
+first split a declared wired network by the machine's mobility -- own on a
+stationary machine, foreign on a mobile one without 802.1X. Whether a
+machine moves is known to nothing in a configuration or its hardware, and
+decision 0201's amendment of 2026-12-22 had already rejected "a machine
+marked portable" and "a 'stationary' machine that is moved" as heuristics
+wrong at their edges. Mobility is gone from this record, from
+`privacy::Grounds` and from the roadmap (M21.37 not taken): one rule on
+every machine -- a declared wired network on which the plan places this
+machine is its own, an 802.1X server certificate as before, and every
+other network foreign (RFC 7844). The risk this accepts, said: the plan's
+word is no cryptographic proof, so a machine plugged into a stranger's
+cable that looks like the declared network tells it its host name and its
+DUID -- the price of the plan's own lease names (decision 0076) until
+802.1X proves the network. Whether the owner takes it or wants 802.1X
+alone is his open question (rolesweep Q1); 802.1X alone is the `Declared`
+arm removed and nothing else.
 
 ## Decision
 
@@ -53,8 +72,9 @@ machine, a laptop, only with 802.1X.
    (`privacy::Standing`). `Own` only with a `Proof` (`Proof::of`) -- the
    SHA-256 of the 802.1X server's certificate the supplicant verified
    (M21.13), on any machine and link, or the plan's declaration of a wired
-   network on a stationary machine (Q-539) -- and the machine's identity
-   there; `Foreign` otherwise: a laptop at a cable the plan declares, any
+   network on which it places this machine, its address there the plan's
+   (Q-539) -- and the machine's identity there; `Foreign` otherwise: a
+   cable to a network the plan does not place this machine on, any
    machine over the air without 802.1X, whatever the network says. On a
    foreign network RFC 7844's anonymity profile: the card's address
    randomised by the Network Manager before the client starts (locally
@@ -137,7 +157,7 @@ machine, a laptop, only with 802.1X.
 5. **The option policy** (`lease::Lease::of`): a lease without a server
    identifier that is a host's unicast address -- not the unspecified,
    loopback, link-local, multicast or broadcast address, to which renewals
-   and the release would go: on a router its own Kea --, a lease time, a
+   and the release would go: on a machine that serves the network its own Kea --, a lease time, a
    host's unicast address -- not its network's own or broadcast address,
    where the server says the mask -- or a sane mask (/8 to /32,
    classful where none is said) is refused; a lease shorter than 20 s is
@@ -256,12 +276,11 @@ machine, a laptop, only with 802.1X.
   the wakes, the lease remembered across restarts (a reader
   `read_dhcp4_lease`, fuzzed, comes with it) and the fingerprint of a
   network; the reconciler takes a lease as the intended state's `Lease`.
-- On a stationary machine, a wired network the plan declares the
-  project's own is its own: the machine's host name and DUID, and Kea's
-  lease named after it (decision 0076). A laptop there without 802.1X is
-  foreign: no host name, a random MAC (Q-539). Whether a machine is
-  stationary is the engine's input (M21.6): no machine type in the
-  configuration says so yet.
+- On every machine, a wired network the plan declares and places this
+  machine on is its own: the machine's host name and DUID, and Kea's
+  lease named after it (decision 0076). A cable to any other network
+  without 802.1X is foreign: no host name, a random MAC (Q-539, amended
+  2026-12-23).
 - `publicsuffix` is a package of every image that learns an address.
 - Fuzzed: `read_dhcp4_message`, `read_dhcp4_datagram`, `read_arp_packet`,
   `read_domain_search`, `read_public_suffix_list` and the sequence target

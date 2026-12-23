@@ -234,7 +234,7 @@ fn a_desktop_session_s_survivors_are_each_kept_what_they_run_in() {
 
 #[test]
 fn a_desktop_session_s_logins_hold_all_but_the_services_floor_and_the_services_are_kept() {
-    // The person's session is the machine's work: every login together
+    // The desktop session runs as logins do: every login together
     // three fifths and three twentieths more in swap, protected from the
     // machine's own background work; the services guaranteed their share of
     // the quarter left; each login a fifth, none of it in swap, as anywhere.
@@ -355,7 +355,7 @@ fn the_media_stack_whose_packages_bring_the_same_package_comes_after() {
     // libpam-systemd (Debian 13). Installed before the memory module's step,
     // they bring it without the profile, its script runs then, and the
     // memory module's install of it later does nothing: no login has a
-    // directory of its own (the QEMU desktop machine showed it).
+    // directory of its own (the desktop test's QEMU machine showed it).
     let sandbox = Watching::default();
     let (_, order) = build_in_order(DESKTOP, &sandbox);
     let at = |module: &str| {

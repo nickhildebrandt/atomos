@@ -86,7 +86,7 @@ pub const CA_ROOT: &str = "ca_root";
 /// beside the project's keys that `atomos publish` takes the machine by and
 /// by nothing else.
 #[must_use]
-pub fn receiver_entry(machine: &str) -> String {
+pub fn receiver_entry(machine: impl std::fmt::Display) -> String {
     format!("receiver_{machine}")
 }
 

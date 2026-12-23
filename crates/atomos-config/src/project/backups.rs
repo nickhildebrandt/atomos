@@ -83,7 +83,7 @@ pub(super) fn derived(
             {
                 continue;
             }
-            encrypted(path, config, &hub.name.value)?;
+            encrypted(path, config, &hub.name.value.to_string())?;
             let Some((network, address, hub_address)) = shared(config, hub) else {
                 return Err(refused(
                     project_path,
@@ -104,7 +104,7 @@ pub(super) fn derived(
             // Every pool encrypted, so a vault, whose key it is
             // (`coherence::vault`), gives its endpoint the key it takes.
             sources.push(Source {
-                name: entry.name.value.clone(),
+                name: entry.name.value.to_string(),
                 account: receive_account(sources.len() + 1),
                 address,
                 network: network.clone(),
@@ -119,7 +119,7 @@ pub(super) fn derived(
             reached.push((
                 index,
                 Hub {
-                    name: hub.name.value.clone(),
+                    name: hub.name.value.to_string(),
                     address: hub_address,
                     network,
                     key: None,

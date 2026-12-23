@@ -118,7 +118,7 @@ fn made(
     let prepared = prepared.fetching(crate::fetching::shared()?);
     let signer = route.step("Make a Secure Boot db key for the run", || {
         let (key, certificate) =
-            atomos_engine::secure_boot::made_for_a_project(&config.name.value)?;
+            atomos_engine::secure_boot::made_for_a_project(&config.name.value.to_string())?;
         atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
     })?;
     let prebuilt = route.step("Build the recipes", || {

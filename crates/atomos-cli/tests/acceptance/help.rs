@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What F1 opens on a desktop machine (roadmap M12.16): the atomos Manual's
-//! HTML at /usr/share/doc/atomos/html, claimed whole by the machine itself
-//! -- every page of its desktop part, what it loads and links to, its
-//! search index -- and a page handed to the desktop opening in Chromium, as
-//! GIO resolves it.
+//! What F1 opens on a machine with a desktop session (roadmap M12.16): the
+//! atomos Manual's HTML at /usr/share/doc/atomos/html, claimed whole by the
+//! machine itself -- every page of its desktop part, what it loads and links
+//! to, its search index -- and a page handed to the desktop opening in
+//! Chromium, as GIO resolves it.
 
 #![expect(
     clippy::print_stdout,

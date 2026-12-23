@@ -94,9 +94,12 @@ writes it.
 > them. In the standard class: `boot.disks`, `survives`, `encrypted`,
 > `cluster_storage.encrypted` (gone with Ceph, 2026-12-18/20), `vault.pin`
 > and persons' data opened at their login (research `storage-design.md`
-> §6.1). `physical_access` is a fact, set by the user for every image and
+> §6.1). `physical_access` is a fact -- the physical-access protection in
+> force --, declared by the user for every image and
 > refused where absent (Q-585), no longer "assumed open" (decision 0080 as
-> amended).
+> amended). **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): `physical_access` is named as the
+> protection in force, not a place, and "a router" below as a machine that
+> provides a network.
 
 ### The choices
 
@@ -205,7 +208,7 @@ becomes "What follows from a configuration".
 ## Consequences
 
 - About four to six lines more per machine file and five per project file;
-  one line fewer on a router (`sleep: never`). The examples gain about 34
+  one line fewer on a machine that provides a network (`sleep: never`). The examples gain about 34
   lines and lose 3.
 - The rulebook's D1, D2, D6 and D7 are rewritten; the kinds `tuning` and
   `settings` retire (a *part* block holds what every machine has);

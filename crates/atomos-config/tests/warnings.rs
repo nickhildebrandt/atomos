@@ -729,14 +729,14 @@ const PUBLIC: &str = "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n
 
 #[test]
 fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_it() {
-    // Q-337, the owner's rule of 2026-12-20: a single office machine needs
-    // no mirror, and a laptop of one disk could not have one; a machine
+    // Q-337, the owner's rule of 2026-12-20: a machine nobody depends on
+    // needs no mirror, and a pool of one disk could not have one; a machine
     // others depend on does.
     let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
                 name: srv\n        path: /srv\n";
-    let office = alone(pool).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let lone = alone(pool).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
-        atomos_config::caveats::derive(&office)
+        atomos_config::caveats::derive(&lone)
             .iter()
             .all(|warning| warning.id() != "pool-without-integrity")
     );
@@ -779,8 +779,8 @@ fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_
 fn data_nothing_backs_up_and_backups_held_once_are_findings_of_their_own() {
     let pool = "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
                 path: /srv\n";
-    let office = alone(pool).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let raised = atomos_config::caveats::derive(&office);
+    let lone = alone(pool).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let raised = atomos_config::caveats::derive(&lone);
     let lost = raised
         .iter()
         .find(|warning| warning.id() == "data-without-backup")

@@ -6,9 +6,9 @@ type: explanation
 
 A disk rarely fails without warning. Before it dies it moves bad sectors
 aside, retries reads, runs hotter or wears out its flash, and it keeps
-counts of all of that. On a machine nobody sits at, the only way to hear
-those warnings is to ask the disk regularly and to say loudly what it
-answers. This page explains what disks report about themselves, through
+counts of all of that. Nobody reads those counts by hand, so the only way
+to hear those warnings is to ask the disk regularly and to say loudly what
+it answers. This page explains what disks report about themselves, through
 SMART on SATA and SAS disks and the health log on NVMe drives, how
 self-tests work, what a filesystem with checksums adds, and how little any
 of it can promise.
@@ -107,8 +107,8 @@ long.
 
 ## Error recovery and redundancy
 
-A desktop disk that meets an unreadable sector may retry for a minute or
-more, hoping to read it after all, because for a lone disk that sector is
+A disk without error recovery control that meets an unreadable sector may
+retry for a minute or more, hoping to read it after all, because for a lone disk that sector is
 the only copy. In a redundant group that behaviour is harmful: the system
 waits a minute for a block it could have read from the other copy in
 milliseconds, and may even drop the whole disk as unresponsive. Disks meant

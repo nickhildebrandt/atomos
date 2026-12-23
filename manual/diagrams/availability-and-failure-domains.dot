@@ -10,18 +10,18 @@ digraph "Where three copies of a service sit, and which failure each survives" {
         label="Site one\nbuilding, uplinks, people";
         subgraph cluster_rack_a {
             label="Rack A\npower feed, switch";
-            one [label="Copy one\nserver 1, the copy that serves", class="accent"];
-            mirror [label="Disk mirror\nin server 1"];
+            one [label="Copy one\nmachine 1, the copy that serves", class="accent"];
+            mirror [label="Disk mirror\nin machine 1"];
         }
         subgraph cluster_rack_b {
             label="Rack B\nanother power feed";
-            two [label="Copy two\nserver 2"];
+            two [label="Copy two\nmachine 2"];
         }
     }
 
     subgraph cluster_site_two {
         label="Site two\nanother building";
-        three [label="Copy three\nserver 3"];
+        three [label="Copy three\nmachine 3"];
     }
 
     one -> mirror [label="survives a disk"];

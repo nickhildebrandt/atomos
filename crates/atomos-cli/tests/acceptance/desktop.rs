@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A desktop machine as its person finds it (roadmap M12.1): started under
-//! Secure Boot straight into the person's session, the compositor serving
-//! on the machine's screen -- how long after the kernel's start said, and
-//! measured apart on a quiet machine (measurement 0208) -- and every app of
-//! the kit drawing its window there, each held, alone on the screen, to a
-//! reference picture of the screen.
+//! A machine with a desktop session, as its person finds it (roadmap M12.1):
+//! started under Secure Boot straight into the person's session, the
+//! compositor serving on the machine's screen -- how long after the kernel's
+//! start said, and measured apart on a quiet machine (measurement 0208) --
+//! and every app of the kit drawing its window there, each held, alone on
+//! the screen, to a reference picture of the screen.
 
 #![expect(
     clippy::print_stdout,

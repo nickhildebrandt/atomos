@@ -28,11 +28,15 @@ struck)
 > `people` is required, never estimated (the owner, 2026-12-20, dependency
 > model Q1).
 
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): the
+recommendations count machines, not "servers"; the cited hardware fault
+rate is the source's own measurement and stays.
+
 ## Context
 
 Q-361 decided how several sites work and M5.23 sketched recovery
 objectives on workloads. What was missing was a model in the standards'
-own terms, a basis on which atomos may recommend a second server or a
+own terms, a basis on which atomos may recommend a second machine or a
 second site without inventing thresholds, and a decision on how data
 crosses between sites. The owner set the frame on 2026-12-14: workloads
 carry their importance in the standard terms; the project carries its
@@ -82,8 +86,8 @@ on:
   (Eurostat) × yearly server hardware fault rate (8 %, Vishwanath and
   Nagappan, SoCC 2010) × outage hours removed within `hours`, against the
   measure's documented yearly cost. With German labour costs that puts a
-  second server at about 30 people and three servers at about 150 -- the
-  owner's examples (10 people: nothing; 50: a second server) follow, and no
+  second machine at about 30 people and three machines at about 150 -- the
+  owner's examples (10 people: nothing; 50: a second machine) follow, and no
   threshold is a constant in the code.
 
 **Replication between sites is chosen in the project**: a plain restore
@@ -101,7 +105,7 @@ excluded: it spans sites and needs a witness (Q-361).
 
 ## Alternatives
 
-- **Fixed thresholds** ("a second server from 50 people"): invented, and
+- **Fixed thresholds** ("a second machine from 50 people"): invented, and
   wrong for every country and every working week but one.
 - **Recommendations without stated objectives**: nothing to check them
   against; atomos prints what is achievable instead, and judges nothing.
