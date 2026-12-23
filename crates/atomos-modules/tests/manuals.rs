@@ -127,7 +127,7 @@ fn the_step_says_what_it_is_for() {
     let config = common::projects::alone("").expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let summaries: Vec<&str> = plan::steps_of(&plan, "manuals")
+    let summaries: Vec<&str> = plan::steps_of(&plan, atomos_modules::manuals::ID)
         .iter()
         .map(|planned| planned.step.summary.as_str())
         .collect();

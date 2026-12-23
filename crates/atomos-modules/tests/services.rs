@@ -102,7 +102,9 @@ fn its_package_is_installed_once_however_many_services_run_it() {
         .plan
         .steps
         .iter()
-        .filter(|planned| planned.module == "services" && !planned.step.installs.is_empty())
+        .filter(|planned| {
+            planned.module == atomos_modules::services::ID && !planned.step.installs.is_empty()
+        })
         .map(|planned| planned.step.summary.as_str())
         .collect();
     assert_eq!(installing, ["Install nginx, which releases, mirror runs"]);
@@ -114,7 +116,7 @@ fn its_package_is_installed_once_however_many_services_run_it() {
             .plan
             .steps
             .iter()
-            .filter(|planned| planned.module == "services")
+            .filter(|planned| planned.module == atomos_modules::services::ID)
             .all(|planned| planned.step.installs.is_empty())
     );
 }
@@ -162,7 +164,7 @@ fn run_step(step: &Step, image: &mut Rootfs, sandbox: &dyn Sandbox) -> Result<()
 
 /// The module's install step for `package`, as the planner writes it.
 fn installing(package: &str) -> Step {
-    Step::new("services", "Install", Limit::minutes(2)).with("installs", package)
+    Step::new(atomos_modules::services::ID, "Install", Limit::minutes(2)).with("installs", package)
 }
 
 #[test]
@@ -240,11 +242,15 @@ fn a_unit_or_a_directory_a_package_has_of_the_service_s_name_is_refused() {
             },
         );
         let mut image = Rootfs::seeded(entries).expect("a tree");
-        let step = Step::new("services", "Run the service releases", Limit::seconds(30))
-            .with("name", "releases")
-            .with("command", "/usr/sbin/nginx")
-            .with("privileged", "no")
-            .with("reads", "");
+        let step = Step::new(
+            atomos_modules::services::ID,
+            "Run the service releases",
+            Limit::seconds(30),
+        )
+        .with("name", "releases")
+        .with("command", "/usr/sbin/nginx")
+        .with("privileged", "no")
+        .with("reads", "");
         let why = run_step(&step, &mut image, &common::sandboxes::Nothing).expect_err("refused");
         assert!(why.contains(says), "{why}");
         assert!(why.contains(&format!("/{taken}")), "{why}");
@@ -256,7 +262,11 @@ fn a_unit_or_a_directory_a_package_has_of_the_service_s_name_is_refused() {
 fn a_step_with_nothing_in_it_says_so() {
     let mut image = common::image();
     let why = run_step(
-        &Step::new("services", "Run the service", Limit::seconds(30)),
+        &Step::new(
+            atomos_modules::services::ID,
+            "Run the service",
+            Limit::seconds(30),
+        ),
         &mut image,
         &common::sandboxes::Nothing,
     )

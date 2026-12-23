@@ -34,7 +34,7 @@
 use atomos_config::schema::{Config, UNIT_DIRECTORIES};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
@@ -214,7 +214,7 @@ pub fn replace(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
 }
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "system-file";
+pub const ID: ModuleId = ModuleId::new("system-file");
 
 /// The module itself, for the registry.
 ///
@@ -227,7 +227,7 @@ pub const ID: &str = "system-file";
 pub struct SystemFileModule;
 
 impl Module for SystemFileModule {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 

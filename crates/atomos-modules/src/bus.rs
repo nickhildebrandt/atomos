@@ -11,13 +11,13 @@
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "bus";
+pub const ID: ModuleId = ModuleId::new("bus");
 
 /// Debian's system bus.
 const PACKAGE: &str = "dbus";
@@ -27,11 +27,11 @@ const PACKAGE: &str = "dbus";
 pub struct Bus;
 
 impl Module for Bus {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[apt::ID]
     }
 

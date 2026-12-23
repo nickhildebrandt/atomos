@@ -80,7 +80,7 @@ use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::{Component, Migrations};
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
@@ -89,7 +89,7 @@ use crate::apt::{self, Local, Request};
 use crate::deb::{Control, Scripts};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "zfs";
+pub const ID: ModuleId = ModuleId::new("zfs");
 
 /// The OpenZFS release this atomos builds: the newest of the current stable
 /// series, 2.4, released on 2026-12-03.
@@ -280,7 +280,7 @@ pub fn left_out(path: &str) -> Option<&'static str> {
 pub struct Zfs;
 
 impl Module for Zfs {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -297,10 +297,14 @@ impl Module for Zfs {
         ))
     }
 
-    fn after(&self) -> &'static [&'static str] {
-        // After the kernel, whose release it builds for; and the conventions
-        // it installs through have to be registered.
-        &[apt::ID, crate::kernel::ID]
+    fn after(&self) -> &'static [ModuleId] {
+        // The conventions it installs through have to be registered.
+        &[apt::ID]
+    }
+
+    fn same_machine(&self) -> &'static [ModuleId] {
+        // The kernel, whose release its module is built for, first.
+        &[crate::kernel::ID]
     }
 
     /// One step, on a machine with a pool (decision 0054: an image that
@@ -1231,7 +1235,12 @@ mod tests {
             "the step signs what it installs"
         );
         assert!(Zfs.builds_from_source(), "in the facility");
-        assert_eq!(Zfs.after(), [crate::apt::ID, crate::kernel::ID]);
+        assert_eq!(Zfs.after(), [crate::apt::ID]);
+        assert_eq!(
+            Zfs.same_machine(),
+            [crate::kernel::ID],
+            "the kernel its module is built for, first"
+        );
     }
 
     #[test]

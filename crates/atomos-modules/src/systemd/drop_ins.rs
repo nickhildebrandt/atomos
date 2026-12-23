@@ -1241,7 +1241,7 @@ mod tests {
 
     /// A step that makes a check.
     fn step() -> Step {
-        Step::new("ssh", "make a check", Limit::minutes(1))
+        Step::new(crate::ssh::ID, "make a check", Limit::minutes(1))
     }
 
     /// Requirement: decision 0078 -- a check that fails for good on a

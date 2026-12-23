@@ -66,7 +66,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
@@ -75,7 +75,7 @@ use crate::systemd;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "drivers";
+pub const ID: ModuleId = ModuleId::new("drivers");
 
 /// What the step says of a part of what is proprietary the project's
 /// consent takes, and of one it does not.
@@ -705,11 +705,11 @@ fn codecs_for(driver: Hardware) -> &'static [&'static str] {
 pub struct Drivers;
 
 impl Module for Drivers {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID, account::ID]
     }
 

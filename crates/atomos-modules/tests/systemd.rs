@@ -610,7 +610,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     let mut rootfs = Rootfs::new();
     let Err(error) = systemd::SystemdUnit.run(
         &Step::new(
-            "systemd-unit",
+            atomos_modules::systemd::ID,
             "write a unit",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
@@ -2822,7 +2822,7 @@ fn the_pcr_barrier_is_laid_only_for_a_step_that_installs_the_tpm_stack() {
     use atomos_modules::systemd::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier};
     let step = || {
         Step::new(
-            "ssh",
+            atomos_modules::ssh::ID,
             "install a unit that opens a sealed secret",
             atomos_modulekit::limit::Limit::minutes(1),
         )

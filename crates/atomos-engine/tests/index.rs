@@ -961,14 +961,14 @@ fn every_name_the_index_does_not_have_is_found_at_once_with_what_was_meant() {
         .expect("read")
         .0;
     let listed = Step::new(
-        "packages",
+        atomos_modulekit::module::ModuleId::new("packages"),
         "install base-file, nothing-like-it, zlib1, zlib1g",
         atomos_modulekit::limit::Limit::minutes(1),
     )
     .installs(["zlib1g", "zlib1", "base-file", "nothing-like-it"])
     .declared("packages", Location { line: 7, column: 5 });
     let default = Step::new(
-        "ssh",
+        atomos_modulekit::module::ModuleId::new("ssh"),
         "install the ssh server",
         atomos_modulekit::limit::Limit::minutes(1),
     )
@@ -989,7 +989,7 @@ fn every_name_the_index_does_not_have_is_found_at_once_with_what_was_meant() {
     );
     assert_eq!(
         catalogue.unknown([&Step::new(
-            "packages",
+            atomos_modulekit::module::ModuleId::new("packages"),
             "install zlib1g",
             atomos_modulekit::limit::Limit::minutes(1)
         )

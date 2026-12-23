@@ -290,12 +290,15 @@ mod tests {
     use crate::store::Cache;
     use crate::upstream::{Asked, Unfetched};
 
+    /// The module the steps here are of.
+    const APT: atomos_modulekit::module::ModuleId = atomos_modulekit::module::ModuleId::new("apt");
+
     /// A plan of one step, installing `names` where there are any.
     fn plan(names: &[&str]) -> Plan {
         Plan {
             steps: vec![Planned {
-                step: Step::new("apt", "packages", Limit::minutes(2)).installs(names.to_vec()),
-                module: "apt",
+                step: Step::new(APT, "packages", Limit::minutes(2)).installs(names.to_vec()),
+                module: APT,
                 key: Key::root(),
                 installs: !names.is_empty(),
             }],
@@ -399,8 +402,8 @@ mod tests {
         .expect("a kept table");
         let universe = crate::resolve::Universe::of(&catalogue);
         let step = |names: &[&str]| Planned {
-            step: Step::new("apt", "packages", Limit::minutes(2)).installs(names.to_vec()),
-            module: "apt",
+            step: Step::new(APT, "packages", Limit::minutes(2)).installs(names.to_vec()),
+            module: APT,
             key: Key::root(),
             installs: !names.is_empty(),
         };

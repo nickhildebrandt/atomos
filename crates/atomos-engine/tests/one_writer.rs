@@ -36,11 +36,16 @@ struct Touches {
 }
 
 impl Module for Touches {
-    fn id(&self) -> &'static str {
-        self.id
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new(self.id)
     }
-    fn after(&self) -> &'static [&'static str] {
-        self.after
+    fn after(&self) -> &'static [atomos_modulekit::module::ModuleId] {
+        Box::leak(
+            self.after
+                .iter()
+                .map(|&name| atomos_modulekit::module::ModuleId::new(name))
+                .collect(),
+        )
     }
     fn steps(
         &self,
@@ -50,7 +55,7 @@ impl Module for Touches {
         // Declared as a field of its own name, so a refusal can be seen to
         // say where the step that was refused was asked for.
         let step = Step::new(
-            self.id,
+            self.id(),
             format!("touch {}", self.path),
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -78,7 +83,7 @@ impl Module for Touches {
                     .directory(self.path, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
             }
         };
-        done.map_err(|source| atomos_modulekit::module::Error::tree(self.id, "touching", source))
+        done.map_err(|source| atomos_modulekit::module::Error::tree(self.id(), "touching", source))
     }
 }
 
@@ -168,8 +173,8 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
 struct Yields;
 
 impl Module for Yields {
-    fn id(&self) -> &'static str {
-        "yields"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("yields")
     }
     fn replaceable(&self) -> &'static [&'static str] {
         &["etc/one"]
@@ -181,7 +186,7 @@ impl Module for Yields {
     ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             Step::new(
-                "yields",
+                atomos_modulekit::module::ModuleId::new("yields"),
                 "write /etc/one",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -193,7 +198,13 @@ impl Module for Yields {
         build
             .image
             .write("/etc/one", b"yields", 0o644)
-            .map_err(|source| atomos_modulekit::module::Error::tree("yields", "writing", source))
+            .map_err(|source| {
+                atomos_modulekit::module::Error::tree(
+                    atomos_modulekit::module::ModuleId::new("yields"),
+                    "writing",
+                    source,
+                )
+            })
     }
 }
 
@@ -236,8 +247,8 @@ fn taking_away_what_another_module_wrote_is_refused_like_writing_over_it() {
 struct Twice;
 
 impl Module for Twice {
-    fn id(&self) -> &'static str {
-        "twice"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("twice")
     }
     fn steps(
         &self,
@@ -246,14 +257,14 @@ impl Module for Twice {
     ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             Step::new(
-                "twice",
+                atomos_modulekit::module::ModuleId::new("twice"),
                 "write it",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
             .writes(Place::path("/etc/one"))
             .with("round", "1"),
             Step::new(
-                "twice",
+                atomos_modulekit::module::ModuleId::new("twice"),
                 "write it again",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -270,7 +281,13 @@ impl Module for Twice {
         build
             .image
             .write("/etc/one", round.as_bytes(), 0o644)
-            .map_err(|source| atomos_modulekit::module::Error::tree("twice", "writing", source))
+            .map_err(|source| {
+                atomos_modulekit::module::Error::tree(
+                    atomos_modulekit::module::ModuleId::new("twice"),
+                    "writing",
+                    source,
+                )
+            })
     }
 }
 
@@ -359,8 +376,8 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
 struct InstallsAndWrites;
 
 impl Module for InstallsAndWrites {
-    fn id(&self) -> &'static str {
-        "installs"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("installs")
     }
     fn steps(
         &self,
@@ -369,7 +386,7 @@ impl Module for InstallsAndWrites {
     ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             Step::new(
-                "installs",
+                atomos_modulekit::module::ModuleId::new("installs"),
                 "install, and write its own",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -379,7 +396,13 @@ impl Module for InstallsAndWrites {
         ])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
-        let tree = |source| atomos_modulekit::module::Error::tree("installs", "writing", source);
+        let tree = |source| {
+            atomos_modulekit::module::Error::tree(
+                atomos_modulekit::module::ModuleId::new("installs"),
+                "writing",
+                source,
+            )
+        };
         build.image.undergo(&[], from_a_package()).map_err(tree)?;
         build
             .image
@@ -410,7 +433,7 @@ fn after_the_installing_one(path: &'static str) -> Registry {
                 does: Touch::Write,
             }),
         ],
-        |id| atomos_modulekit::registry::Derived::new(1, id == "installs"),
+        |id| atomos_modulekit::registry::Derived::new(1, id.word() == "installs"),
     )
     .expect("registers")
 }
@@ -425,9 +448,9 @@ fn what_a_module_wrote_is_its_own_even_in_a_step_that_ran_the_sandbox() {
         matches!(
             &error,
             run::Error::Overwrites {
-                first: "installs",
+                first,
                 ..
-            }
+            } if first.word() == "installs"
         ),
         "{}",
         atomos_error::said(&error)
@@ -477,9 +500,9 @@ fn and_a_step_from_the_cache_says_the_same() {
         matches!(
             &warm,
             run::Error::Overwrites {
-                first: "installs",
+                first,
                 ..
-            }
+            } if first.word() == "installs"
         ),
         "{}",
         atomos_error::said(&warm)
@@ -516,11 +539,13 @@ fn two_modules_making_one_directory_are_both_accepted() {
 struct MakesItADirectory;
 
 impl Module for MakesItADirectory {
-    fn id(&self) -> &'static str {
-        "second"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("second")
     }
-    fn after(&self) -> &'static [&'static str] {
-        &["first"]
+    fn after(&self) -> &'static [atomos_modulekit::module::ModuleId] {
+        const FIRST: &[atomos_modulekit::module::ModuleId] =
+            &[atomos_modulekit::module::ModuleId::new("first")];
+        FIRST
     }
     fn steps(
         &self,
@@ -529,7 +554,7 @@ impl Module for MakesItADirectory {
     ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             Step::new(
-                "second",
+                atomos_modulekit::module::ModuleId::new("second"),
                 "make it a directory",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -538,7 +563,13 @@ impl Module for MakesItADirectory {
         ])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
-        let tree = |source| atomos_modulekit::module::Error::tree("second", "replacing", source);
+        let tree = |source| {
+            atomos_modulekit::module::Error::tree(
+                atomos_modulekit::module::ModuleId::new("second"),
+                "replacing",
+                source,
+            )
+        };
         build.image.remove("/etc/one").map_err(tree)?;
         build
             .image

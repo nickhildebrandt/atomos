@@ -718,7 +718,7 @@ mod tests {
         // build of it, in this process, takes it and builds.
         let failed = super::recipe(&cache, (what, &[6; 32]), &mut || {
             Err(atomos_modulekit::module::Error::sandboxed(
-                "zfs",
+                atomos_modulekit::module::ModuleId::new("zfs"),
                 "building OpenZFS",
                 Refusal("make: *** [all] Error 2".to_owned()),
             ))

@@ -193,7 +193,7 @@ fn a_machine_that_did_not_ask_for_ssh_does_not_get_it() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(
-        plan::steps_of(&plan, "ssh"),
+        plan::steps_of(&plan, atomos_modules::ssh::ID),
         Vec::<&atomos_engine::plan::Planned>::new()
     );
 }
@@ -692,7 +692,7 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
             // no host key: the server, and the stack its key is sealed with.
             &atomos_modules::systemd::Failed::Said
                 .carry(Step::new(
-                    "ssh",
+                    atomos_modules::ssh::ID,
                     "install the ssh server",
                     atomos_modulekit::limit::Limit::minutes(1),
                 ))
@@ -1298,7 +1298,7 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
             .expect("a plan")
             .steps
             .into_iter()
-            .filter(|planned| planned.module == "ssh")
+            .filter(|planned| planned.module == atomos_modules::ssh::ID)
             .map(|planned| planned.key)
             .collect::<Vec<_>>()
     };
@@ -1984,7 +1984,7 @@ fn a_right_held_here_leaves_the_module_its_declared_steps_and_places_alone() {
         .steps
         .iter()
         .zip(&built.report.wrote)
-        .filter(|(planned, _)| planned.module == "ssh")
+        .filter(|(planned, _)| planned.module == atomos_modules::ssh::ID)
         .collect();
     let said: Vec<&str> = ssh
         .iter()
@@ -2030,7 +2030,7 @@ fn a_right_held_here_leaves_the_module_its_declared_steps_and_places_alone() {
         Some(atomos_vault::ssh::host_key(AUTHORITY).expect("the authority's public half"));
     let registry = atomos_modules::registry().expect("it registers");
     let planned = plan::derive(&trusting, &registry, &Auxiliary::new()).expect("a plan");
-    let said: Vec<String> = plan::steps_of(&planned, "ssh")
+    let said: Vec<String> = plan::steps_of(&planned, atomos_modules::ssh::ID)
         .iter()
         .map(|planned| planned.step.summary.clone())
         .collect();
@@ -2316,7 +2316,7 @@ fn a_new_certificate_or_a_key_revoked_is_a_new_plan() {
     let registry = atomos_modules::registry().expect("it registers");
     let keys_of = |config: &atomos_config::schema::Config| -> Vec<atomos_engine::keys::Key> {
         let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, "ssh")
+        plan::steps_of(&plan, atomos_modules::ssh::ID)
             .iter()
             .map(|planned| planned.key)
             .collect()

@@ -17,6 +17,7 @@ use atomos_config::error::Location;
 use crate::download::{Download, Pin, Wanted};
 use crate::effects::{Place, Places};
 use crate::limit::Limit;
+use crate::module::ModuleId;
 use crate::sources::{Kind, Need};
 
 /// Where the configuration asked for a step, so that a step that fails can say
@@ -53,7 +54,7 @@ impl fmt::Display for Declared {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
     /// Which module does the work.
-    pub module: &'static str,
+    pub module: ModuleId,
 
     /// What distinguishes this step from the module's others, and what a
     /// person sees in a build log. One line, no punctuation at the end.
@@ -123,7 +124,7 @@ pub struct Step {
 impl Step {
     /// A step with no inputs yet, and how long it may take.
     #[must_use]
-    pub fn new(module: &'static str, summary: impl Into<String>, limit: Limit) -> Self {
+    pub fn new(module: ModuleId, summary: impl Into<String>, limit: Limit) -> Self {
         Self {
             module,
             summary: summary.into(),
@@ -316,10 +317,14 @@ fn push_field(out: &mut Vec<u8>, bytes: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::Step;
+    use crate::module::ModuleId;
+
+    /// The module the steps here are of.
+    const FILES: ModuleId = ModuleId::new("files");
 
     #[test]
     fn where_a_step_was_asked_for_is_said_as_a_person_finds_it() {
-        let step = Step::new("files", "copy /etc/motd", crate::limit::Limit::minutes(1)).declared(
+        let step = Step::new(FILES, "copy /etc/motd", crate::limit::Limit::minutes(1)).declared(
             "files",
             atomos_config::error::Location {
                 line: 12,
@@ -334,10 +339,10 @@ mod tests {
     fn the_order_a_module_records_its_inputs_in_does_not_reach_the_key() {
         // Two steps describing the same work must render identically, or the
         // cache turns into a source of differences (§13).
-        let one = Step::new("files", "copy /etc/motd", crate::limit::Limit::minutes(1))
+        let one = Step::new(FILES, "copy /etc/motd", crate::limit::Limit::minutes(1))
             .with("to", "/etc/motd")
             .with("mode", "0644");
-        let other = Step::new("files", "copy /etc/motd", crate::limit::Limit::minutes(1))
+        let other = Step::new(FILES, "copy /etc/motd", crate::limit::Limit::minutes(1))
             .with("mode", "0644")
             .with("to", "/etc/motd");
         assert_eq!(one.canonical(), other.canonical());
@@ -349,8 +354,8 @@ mod tests {
         // a character. With `key=value` lines, these two would render the same
         // and cache as one another.
         let sneaky =
-            Step::new("files", "copy", crate::limit::Limit::minutes(1)).with("to", "/a\nmode=0777");
-        let plain = Step::new("files", "copy", crate::limit::Limit::minutes(1))
+            Step::new(FILES, "copy", crate::limit::Limit::minutes(1)).with("to", "/a\nmode=0777");
+        let plain = Step::new(FILES, "copy", crate::limit::Limit::minutes(1))
             .with("to", "/a")
             .with("mode", "0777");
         assert_ne!(sneaky.canonical(), plain.canonical());
@@ -361,10 +366,10 @@ mod tests {
         // Inputs and what is read are both pairs; without each half counted,
         // an input `b` of `file` rendered as reading the file `b`.
         use crate::sources::Need;
-        let input = Step::new("files", "copy", crate::limit::Limit::minutes(1))
+        let input = Step::new(FILES, "copy", crate::limit::Limit::minutes(1))
             .with("a", "1")
             .with("b", "file");
-        let read = Step::new("files", "copy", crate::limit::Limit::minutes(1))
+        let read = Step::new(FILES, "copy", crate::limit::Limit::minutes(1))
             .with("a", "1")
             .reading(Need::file("b"));
         assert_ne!(input.canonical(), read.canonical());
@@ -373,10 +378,10 @@ mod tests {
     #[test]
     fn changing_any_input_changes_the_rendering() {
         let base =
-            Step::new("files", "copy", crate::limit::Limit::minutes(1)).with("to", "/etc/motd");
+            Step::new(FILES, "copy", crate::limit::Limit::minutes(1)).with("to", "/etc/motd");
         for changed in [
-            Step::new("files", "copy", crate::limit::Limit::minutes(1)).with("to", "/etc/issue"),
-            Step::new("files", "copy", crate::limit::Limit::minutes(1))
+            Step::new(FILES, "copy", crate::limit::Limit::minutes(1)).with("to", "/etc/issue"),
+            Step::new(FILES, "copy", crate::limit::Limit::minutes(1))
                 .with("to", "/etc/motd")
                 .with("mode", "0644"),
         ] {
@@ -388,10 +393,10 @@ mod tests {
     fn the_summary_is_for_people_and_does_not_reach_the_key() {
         // Rewording a log line must not invalidate a cache. If it did, nobody
         // would improve a message.
-        let one = Step::new("files", "copy /etc/motd", crate::limit::Limit::minutes(1))
+        let one = Step::new(FILES, "copy /etc/motd", crate::limit::Limit::minutes(1))
             .with("to", "/etc/motd");
         let other = Step::new(
-            "files",
+            FILES,
             "place the message of the day",
             crate::limit::Limit::minutes(1),
         )
@@ -406,7 +411,7 @@ mod tests {
         // Two steps that write the same path from different sources are not
         // one step, and a tree with dot files is not the same input as the
         // same tree without them.
-        let base = Step::new("files", "copy", crate::limit::Limit::minutes(1)).with("to", "/srv");
+        let base = Step::new(FILES, "copy", crate::limit::Limit::minutes(1)).with("to", "/srv");
         let renderings = [
             base.clone().canonical(),
             base.clone().reading(Need::file("./motd")).canonical(),
@@ -428,10 +433,10 @@ mod tests {
     fn the_order_a_step_names_what_it_reads_in_does_not_reach_the_key() {
         use crate::sources::Need;
 
-        let one = Step::new("files", "copy", crate::limit::Limit::minutes(1))
+        let one = Step::new(FILES, "copy", crate::limit::Limit::minutes(1))
             .reading(Need::file("./a"))
             .reading(Need::tree("./b", true));
-        let other = Step::new("files", "copy", crate::limit::Limit::minutes(1))
+        let other = Step::new(FILES, "copy", crate::limit::Limit::minutes(1))
             .reading(Need::tree("./b", true))
             .reading(Need::file("./a"));
         assert_eq!(one.canonical(), other.canonical());
@@ -446,9 +451,13 @@ mod tests {
             template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
             most: 1 << 26,
         };
-        let planned = Step::new("geo", "place countries", crate::limit::Limit::minutes(1))
-            .downloading(Wanted { most: 1, ..wanted })
-            .downloading(wanted);
+        let planned = Step::new(
+            crate::module::ModuleId::new("geo"),
+            "place countries",
+            crate::limit::Limit::minutes(1),
+        )
+        .downloading(Wanted { most: 1, ..wanted })
+        .downloading(wanted);
         assert_eq!(planned.downloads.len(), 1, "wanted again, the last stands");
         assert_eq!(planned.downloads[0].wanted, wanted);
         assert_eq!(
@@ -483,7 +492,7 @@ mod tests {
 
     #[test]
     fn recording_the_same_input_twice_keeps_the_last() {
-        let step = Step::new("files", "copy", crate::limit::Limit::minutes(1))
+        let step = Step::new(FILES, "copy", crate::limit::Limit::minutes(1))
             .with("to", "/a")
             .with("to", "/b");
         assert_eq!(step.inputs["to"], "/b");

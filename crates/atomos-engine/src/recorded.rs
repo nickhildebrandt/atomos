@@ -267,7 +267,7 @@ impl Recorded {
         }
         for (position, (now, then)) in plan.steps.iter().zip(&self.steps).enumerate() {
             let key = now.key.to_string();
-            if now.module != then.module || key != then.key {
+            if now.module.word() != then.module || key != then.key {
                 return Err(Refusal(format!(
                     "step {}, `{}` of {}, is keyed {key} now, and the record's, `{}` of {}, {}: \
                      the configuration, a file it names, a module or the key material is not \
@@ -706,6 +706,7 @@ mod tests {
     }
 
     fn plan(module: &'static str, key: Key) -> Plan {
+        let module = atomos_modulekit::module::ModuleId::new(module);
         Plan {
             steps: vec![plan::Planned {
                 step: Planned::new(module, "Install packages: vim", Limit::minutes(1)),

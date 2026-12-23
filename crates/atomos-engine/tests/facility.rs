@@ -701,7 +701,7 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
         facility::recipe(&cache, ("a recipe", &[7; 32]), &mut || {
             heard.push("build");
             Err(atomos_modulekit::module::Error::sandboxed(
-                "recipe",
+                atomos_modulekit::module::ModuleId::new("recipe"),
                 "building",
                 atomos_modulekit::sandbox::Refusal("the compiler failed".to_owned()),
             ))
@@ -808,8 +808,8 @@ fn said() -> Vec<String> {
 struct Recipe;
 
 impl atomos_modulekit::module::Module for Recipe {
-    fn id(&self) -> &'static str {
-        "recipe"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("recipe")
     }
     fn signs_kernel_modules(&self) -> bool {
         true
@@ -821,7 +821,7 @@ impl atomos_modulekit::module::Module for Recipe {
     ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             atomos_modulekit::step::Step::new(
-                "recipe",
+                atomos_modulekit::module::ModuleId::new("recipe"),
                 "build from source",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -1213,8 +1213,8 @@ fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
 struct Marking;
 
 impl atomos_modulekit::module::Module for Marking {
-    fn id(&self) -> &'static str {
-        "marking"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("marking")
     }
     fn steps(
         &self,
@@ -1223,7 +1223,7 @@ impl atomos_modulekit::module::Module for Marking {
     ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             atomos_modulekit::step::Step::new(
-                "marking",
+                atomos_modulekit::module::ModuleId::new("marking"),
                 "Mark the image",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -1239,7 +1239,13 @@ impl atomos_modulekit::module::Module for Marking {
         build
             .image
             .write("/etc/marked", b"yes", 0o644)
-            .map_err(|source| atomos_modulekit::module::Error::tree("marking", "marking", source))
+            .map_err(|source| {
+                atomos_modulekit::module::Error::tree(
+                    atomos_modulekit::module::ModuleId::new("marking"),
+                    "marking",
+                    source,
+                )
+            })
     }
 }
 
@@ -1258,8 +1264,8 @@ struct Compiling {
 }
 
 impl atomos_modulekit::module::Module for Compiling {
-    fn id(&self) -> &'static str {
-        "recipe"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("recipe")
     }
     fn signs_kernel_modules(&self) -> bool {
         true
@@ -1271,7 +1277,7 @@ impl atomos_modulekit::module::Module for Compiling {
     ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             atomos_modulekit::step::Step::new(
-                "recipe",
+                atomos_modulekit::module::ModuleId::new("recipe"),
                 "Build from source",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -1288,7 +1294,7 @@ impl atomos_modulekit::module::Module for Compiling {
     ) -> Result<(), atomos_modulekit::module::Error> {
         let facility = build.sandbox.facility().ok_or_else(|| {
             atomos_modulekit::module::Error::sandboxed(
-                "recipe",
+                atomos_modulekit::module::ModuleId::new("recipe"),
                 "building",
                 atomos_modulekit::sandbox::Refusal("no facility".to_owned()),
             )
@@ -1296,7 +1302,7 @@ impl atomos_modulekit::module::Module for Compiling {
         let (result, _) = facility.recipe(("the test's recipe", &[9; 32]), &mut || {
             if self.fails {
                 return Err(atomos_modulekit::module::Error::sandboxed(
-                    "recipe",
+                    atomos_modulekit::module::ModuleId::new("recipe"),
                     "compiling",
                     atomos_modulekit::sandbox::Refusal("make: *** [all] Error 2".to_owned()),
                 ));
@@ -1311,7 +1317,13 @@ impl atomos_modulekit::module::Module for Compiling {
         build
             .image
             .write("/usr/lib/built", &laid, 0o644)
-            .map_err(|source| atomos_modulekit::module::Error::tree("recipe", "laying", source))
+            .map_err(|source| {
+                atomos_modulekit::module::Error::tree(
+                    atomos_modulekit::module::ModuleId::new("recipe"),
+                    "laying",
+                    source,
+                )
+            })
     }
 }
 
@@ -1320,8 +1332,8 @@ impl atomos_modulekit::module::Module for Compiling {
 struct Sealing;
 
 impl atomos_modulekit::module::Module for Sealing {
-    fn id(&self) -> &'static str {
-        "sealing"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("sealing")
     }
     fn steps(
         &self,
@@ -1330,7 +1342,7 @@ impl atomos_modulekit::module::Module for Sealing {
     ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             atomos_modulekit::step::Step::new(
-                "sealing",
+                atomos_modulekit::module::ModuleId::new("sealing"),
                 "Seal the image",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -1424,7 +1436,10 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     // Its step's whole result in the cache, signed with this key: the
     // recipe is not asked again, and the step is said.
     let kept = recipes_alone(modules(false), &cache, &signer).expect("kept");
-    let step = vec![("recipe".to_owned(), "Build from source".to_owned())];
+    let step = vec![(
+        atomos_modulekit::module::ModuleId::new("recipe"),
+        "Build from source".to_owned(),
+    )];
     assert_eq!(said(&kept), (2, vec![], step));
     // Another key: the step runs again and finds the recipe kept.
     let (other_key, other_certificate) = db_key();

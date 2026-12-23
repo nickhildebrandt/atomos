@@ -26,14 +26,14 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemfile::{self, SystemFile, SystemLink};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "locale";
+pub const ID: ModuleId = ModuleId::new("locale");
 
 /// What systemd reads, and therefore what every service gets.
 const LOCALE_CONF: &str = "/etc/locale.conf";
@@ -55,11 +55,11 @@ const BUILT_IN: &str = "C.UTF-8";
 pub struct Locale;
 
 impl Module for Locale {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The conventions it writes through have to be registered, or the
         // declaration that this module calls them is only a comment. Where its
         // steps run is worked out from what they read and write (Q-106).

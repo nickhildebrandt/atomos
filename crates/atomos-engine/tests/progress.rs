@@ -96,8 +96,8 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
 struct Installs;
 
 impl Module for Installs {
-    fn id(&self) -> &'static str {
-        "installs"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("installs")
     }
     fn steps(
         &self,
@@ -106,7 +106,7 @@ impl Module for Installs {
     ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             Step::new(
-                "installs",
+                atomos_modulekit::module::ModuleId::new("installs"),
                 "install something",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -144,8 +144,8 @@ fn a_build_that_cannot_install_stops_at_its_first_stage() {
 struct Signs;
 
 impl Module for Signs {
-    fn id(&self) -> &'static str {
-        "signs"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("signs")
     }
     fn signs_kernel_modules(&self) -> bool {
         true
@@ -157,7 +157,7 @@ impl Module for Signs {
     ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             Step::new(
-                "signs",
+                atomos_modulekit::module::ModuleId::new("signs"),
                 "build and sign",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
@@ -310,8 +310,8 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
 struct Running;
 
 impl Module for Running {
-    fn id(&self) -> &'static str {
-        "running"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("running")
     }
     fn programs(&self) -> &'static [atomos_modulekit::module::Runs] {
         &[

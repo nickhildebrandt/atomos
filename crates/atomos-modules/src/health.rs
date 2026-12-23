@@ -60,7 +60,7 @@
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -68,7 +68,7 @@ use crate::systemd::{self, Capability, Daemon, Kind, Restart, Service, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "health";
+pub const ID: ModuleId = ModuleId::new("health");
 
 /// What watches the disks.
 const PACKAGE: &str = "smartmontools";
@@ -163,11 +163,11 @@ const CRASH_RECORDS_KEPT: &str = "[PStore]\n\
 pub struct Health;
 
 impl Module for Health {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID]
     }
 

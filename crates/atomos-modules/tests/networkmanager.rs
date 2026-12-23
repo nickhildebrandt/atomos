@@ -284,7 +284,7 @@ fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
     let mut image = common::image();
     let Err(error) = atomos_modules::networkmanager::NetworkManager.run(
         &Step::new(
-            "networkmanager",
+            atomos_modules::networkmanager::ID,
             "bring up something",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
