@@ -27,7 +27,7 @@ fn a_window_is_configured_with_the_output_as_its_bounds() {
     let (width, height, states) = world.told.toplevel.last().cloned().expect("a configure");
     assert_eq!((width, height), (0, 0), "the client chooses its size");
     // Not activated before it is shown.
-    assert_eq!(states, []);
+    assert_eq!(states, Vec::<u8>::new());
 }
 
 #[test]
@@ -633,7 +633,7 @@ fn asking_to_be_maximised_or_full_screen_is_answered_with_a_configure() {
     assert_eq!(world.told.toplevel.len(), before + 4);
     let (width, height, states) = world.told.toplevel.last().cloned().expect("a configure");
     assert_eq!((width, height), (0, 0), "the window's state as it is");
-    assert_eq!(states, [], "never shown, so not activated");
+    assert_eq!(states, Vec::<u8>::new(), "never shown, so not activated");
 }
 
 #[test]

@@ -1,27 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-NETLINK-4, REQ-NETLINK-7. Technique: property. Oracle: invariant.
+//!
 //! What `atomos-feeds settle` reads of the kernel's connection tracker
-//! (§7: every parser boundary, decision 0092): a read of a `ctnetlink` dump
-//! and the kernel's answer to a delete, as netlink messages.
+//! (§7: every parser boundary, decisions 0092 and 0312): a datagram of the
+//! answer to a `ctnetlink` dump, as `atomos_netlink` frames and reads it
+//! and the tracker's own messages are read, and the deletion of each entry
+//! read.
 //!
 //! What reads is an entry with both ends of its original direction, named
-//! by attributes the read held, and the request that deletes it carries
-//! them after its headers.
+//! by attributes the datagram held, and the request that deletes it
+//! carries them after its headers.
 
-use atomos_feeds::conntrack::{acknowledged, read, request};
+use atomos_feeds::conntrack::{Asked, read};
+use atomos_netlink::Requests;
 
-/// One run: read the input as a read of the tracker's answers.
+/// The length of the headers before a deletion's attributes: netlink's
+/// and netfilter's.
+const HEADERS: usize = 16 + 4;
+
+/// One run: read the input as a datagram of the answer to a socket's first
+/// request -- the dump, which the seeds' messages answer.
 fn exercise(data: &[u8]) {
+    let mut requests = Requests::default();
+    let mut answer = requests.framed(Asked::dump(), 0).answer();
     let mut found = Vec::new();
-    if read(data, &mut found).is_ok() {
+    if read(&mut answer, data, &mut found).is_ok() {
         for entry in &found {
             assert!(entry.named.len() <= data.len());
-            let asked = request(0x0102, 0x0005, &entry.named);
-            assert_eq!(asked.len(), 20 + entry.named.len());
-            assert_eq!(&asked[20..], entry.named.as_slice());
+            let asked = requests.framed(Asked::deletion(entry), 0);
+            assert_eq!(asked.bytes().len(), HEADERS + entry.named.len());
+            assert_eq!(&asked.bytes()[HEADERS..], entry.named.as_slice());
         }
     }
-    let _ = acknowledged(data);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

@@ -13,8 +13,9 @@
 //! started, and theirs, by which a test finds its own. And documents
 //! [`published`] over HTTPS, as a feed's publisher publishes them. And
 //! Debian's programs an oracle test asks, laid over the machine's own:
-//! [`oracle`]. And whether the client's end of a TCP connection is
-//! [`held`] open, as the kernel and the client's descriptors say. And the
+//! [`oracle`]. And whether the client's end of a TCP connection is held
+//! open, as the kernel's [`sockets`] diagnostics and the client's
+//! descriptors say. And the
 //! log of a test's process, [`heard`]. And what a page's [`transcript`]
 //! shows, held to what the program printed. And journald's own files, with
 //! journalctl asked as their reader's oracle: [`journal_files`]. And systemd
@@ -60,7 +61,6 @@ pub mod credentials;
 pub mod escl;
 pub mod executable;
 pub mod heard;
-pub mod held;
 pub mod hosted;
 pub mod ippusb;
 pub mod journal_files;

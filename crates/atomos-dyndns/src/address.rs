@@ -7,16 +7,25 @@
 //! The interface is asked over a route netlink socket (rtnetlink(7)): a dump
 //! of its IPv4 addresses, and the kernel's announcements of every address
 //! added or taken away, which is how a PPPoE session's new address is noticed
-//! the moment it is there rather than at the next poll.
+//! the moment it is there rather than at the next poll. The dump is framed
+//! and read by atomos-netlink, the one reading of netlink (decision 0312):
+//! an answer of the dump's own sequence, read whole or refused, and asked
+//! again where the kernel changed its addresses while it was read.
+//!
+//! [`read`] is pure, and fuzzed (§7).
 
 use std::io::ErrorKind;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{Socket, Uninterrupted};
+use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
+use netlink_packet_core::NLM_F_DUMP;
+use netlink_packet_route::address::AddressMessage;
+use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
 /// Why the address could not be had from where it is asked.
 #[derive(Debug, thiserror::Error)]
@@ -47,34 +56,13 @@ pub enum Error {
     },
 }
 
-/// What the kernel answered instead of its list of addresses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unlisted {
-    /// A message shorter than it says it is.
-    #[error("a netlink message cut short")]
-    Cut,
-    /// The kernel refused the request.
-    #[error("the kernel refused the request for addresses")]
-    Refused,
-}
-
-/// `RTM_NEWADDR`: an address added, or one in a dump.
-const NEW_ADDRESS: u16 = 20;
-/// `RTM_GETADDR`: the request for a dump.
-const GET_ADDRESS: u16 = 22;
-/// `NLMSG_DONE` and `NLMSG_ERROR`: the end of a dump, and its failure.
-const DONE: u16 = 3;
-const FAILED: u16 = 2;
-/// `NLM_F_REQUEST | NLM_F_DUMP`.
-const DUMP: u16 = 0x0001 | 0x0300;
 /// `RTMGRP_IPV4_IFADDR`: the announcements of IPv4 addresses.
 const IPV4_ADDRESSES: u32 = 0x10;
-/// `AF_INET`.
-const INET: u8 = 2;
-/// `IFA_ADDRESS` and `IFA_LOCAL`: on a point-to-point link the first is the
-/// other end's, the second this end's.
-const ADDRESS: u16 = 1;
-const LOCAL: u16 = 2;
+
+/// The most one datagram of the dump holds: the kernel fills a dump's
+/// datagram to 32 KiB at most (`netlink_dump`, `SKB_WITH_OVERHEAD(32768)`),
+/// which this room holds whole.
+const DATAGRAM: usize = 32 * 1024;
 
 /// A route netlink socket, which the standard library has no type for:
 /// its timeouts set through atomos-syscall, for [`Uninterrupted`] to read it within
@@ -191,88 +179,58 @@ pub fn of_interface(name: &str) -> Result<Vec<Ipv4Addr>, std::io::Error> {
         Err(error) => return Err(error.into()),
     };
     atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
-    // nlmsghdr, then ifaddrmsg asking for IPv4.
-    let mut request = Vec::with_capacity(24);
-    request.extend_from_slice(&24u32.to_ne_bytes());
-    request.extend_from_slice(&GET_ADDRESS.to_ne_bytes());
-    request.extend_from_slice(&DUMP.to_ne_bytes());
-    request.extend_from_slice(&1u32.to_ne_bytes());
-    request.extend_from_slice(&0u32.to_ne_bytes());
-    request.extend_from_slice(&[INET, 0, 0, 0]);
-    request.extend_from_slice(&0u32.to_ne_bytes());
-    atomos_syscall::net::sendto(&socket, &request, &SocketAddrNetlink::new(0, 0))?;
     let mut socket = Uninterrupted::new(Netlink(socket), Duration::from_secs(5));
-    let mut found = Vec::new();
-    let mut buffer = vec![0u8; 32 * 1024];
-    loop {
-        let received = socket.received(|socket| {
-            Ok(atomos_syscall::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
-        })?;
-        match addresses(&buffer[..received], index, &mut found) {
-            Ok(true) => return Ok(found),
-            Ok(false) => {}
-            Err(error) => return Err(std::io::Error::other(error)),
+    let mut requests = Requests::default();
+    let mut buffer = vec![0u8; DATAGRAM];
+    atomos_netlink::redumped(|| {
+        let mut asked = AddressMessage::default();
+        asked.header.family = AddressFamily::Inet;
+        let request = requests.framed(RouteNetlinkMessage::GetAddress(asked), NLM_F_DUMP);
+        atomos_syscall::net::sendto(
+            &socket.get_ref().0,
+            request.bytes(),
+            &SocketAddrNetlink::new(0, 0),
+        )?;
+        let mut answer = request.answer();
+        let mut found = Vec::new();
+        loop {
+            let received = socket.received(|socket| {
+                Ok(atomos_syscall::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
+            })?;
+            if read(&mut answer, &buffer[..received], index, &mut found)
+                .map_err(std::io::Error::other)?
+            {
+                return Ok((found, answer));
+            }
         }
-    }
+    })
 }
 
-/// The addresses of `index` in one read of netlink messages, added to
-/// `found`; whether the dump is done.
+/// The IPv4 addresses of the interface of `index` that one datagram of the
+/// dump's `answer` holds, added to `found` -- of each, this end's: the
+/// local one where the link has another end beside it, as on a
+/// point-to-point link; whether the dump is done.
 ///
 /// # Errors
 ///
-/// [`Unlisted`]: what the kernel answered instead.
-pub fn addresses(messages: &[u8], index: u32, found: &mut Vec<Ipv4Addr>) -> Result<bool, Unlisted> {
-    let mut at = 0;
-    while at + 16 <= messages.len() {
-        let length = u32::from_ne_bytes(ne(&messages[at..at + 4])) as usize;
-        let kind = u16::from_ne_bytes([messages[at + 4], messages[at + 5]]);
-        if length < 16 || at + length > messages.len() {
-            return Err(Unlisted::Cut);
+/// What the kernel answered instead of its addresses
+/// ([`atomos_netlink::Error`]).
+pub fn read(
+    answer: &mut Answer,
+    datagram: &[u8],
+    index: u32,
+    found: &mut Vec<Ipv4Addr>,
+) -> Result<bool, atomos_netlink::Error> {
+    let heard = answer.read(datagram, |message| {
+        if let RouteNetlinkMessage::NewAddress(message) = message
+            && let Some(address) = atomos_netlink::route::address(&message)
+            && let IpAddr::V4(local) = address.local.address()
+            && address.link == index
+        {
+            found.push(local);
         }
-        let message = &messages[at..at + length];
-        match kind {
-            DONE => return Ok(true),
-            FAILED => return Err(Unlisted::Refused),
-            NEW_ADDRESS if message.len() >= 24 => {
-                let family = message[16];
-                let interface = u32::from_ne_bytes(ne(&message[20..24]));
-                if family == INET && interface == index {
-                    found.extend(local(&message[24..]));
-                }
-            }
-            _ => {}
-        }
-        at += length.next_multiple_of(4);
-    }
-    Ok(false)
-}
-
-/// This end's address, from an address message's attributes: the local one
-/// where there is one, which a point-to-point link has beside the other end's.
-fn local(mut attributes: &[u8]) -> Option<Ipv4Addr> {
-    let (mut local, mut address) = (None, None);
-    while attributes.len() >= 4 {
-        let length = usize::from(u16::from_ne_bytes([attributes[0], attributes[1]]));
-        let kind = u16::from_ne_bytes([attributes[2], attributes[3]]);
-        if length < 4 || length > attributes.len() {
-            break;
-        }
-        if length == 8 {
-            let value = Ipv4Addr::new(attributes[4], attributes[5], attributes[6], attributes[7]);
-            match kind {
-                LOCAL => local = Some(value),
-                ADDRESS => address = Some(value),
-                _ => {}
-            }
-        }
-        attributes = &attributes[length.next_multiple_of(4).min(attributes.len())..];
-    }
-    local.or(address)
-}
-
-fn ne(bytes: &[u8]) -> [u8; 4] {
-    [bytes[0], bytes[1], bytes[2], bytes[3]]
+    })?;
+    Ok(heard != Heard::Continues)
 }
 
 /// Whether nobody outside can reach `address`: one of the private ranges
@@ -320,13 +278,20 @@ pub fn asked(agent: &ureq::Agent, url: &str) -> Result<Ipv4Addr, Error> {
 #[cfg(test)]
 mod tests {
     use std::io::ErrorKind;
+    use std::net::{IpAddr, Ipv6Addr};
 
     use atomos_cryptography::tls::Socket as _;
+    use atomos_netlink::{Answer, Requests};
     use atomos_syscall::net::Waiting;
     use atomos_syscall::net::sockopt::{self, Timeout as Direction};
     use atomos_testkit::timeout::Timeout;
+    use netlink_packet_core::{
+        DoneMessage, NLM_F_DUMP, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+    };
+    use netlink_packet_route::address::{AddressAttribute, AddressMessage};
+    use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
-    use super::{Ipv4Addr, Netlink, addresses, private, waited_out};
+    use super::{Ipv4Addr, Netlink, private, read, waited_out};
 
     #[test]
     fn a_netlink_socket_is_given_its_timeouts_through_atomos_syscall() {
@@ -366,52 +331,146 @@ mod tests {
         )));
     }
 
-    /// A netlink read: one `RTM_NEWADDR` for interface 3 on a point-to-point
-    /// link -- the other end's address, then this end's -- one for
-    /// interface 2, and the end of the dump.
-    fn dumped() -> Vec<u8> {
-        let mut out = Vec::new();
-        for (index, attributes) in [
-            (3u32, vec![(1u16, [10, 0, 0, 1]), (2, [203, 0, 113, 7])]),
-            (2, vec![(2, [192, 168, 1, 5])]),
+    /// The answer to a dump of addresses, and the bytes of one datagram
+    /// of it, as the kernel writes it: an `RTM_NEWADDR` for interface 3 on
+    /// a point-to-point link -- the other end's address, then this end's
+    /// --, one for interface 2, one of IPv6 for interface 3, and the end of
+    /// the dump.
+    fn dumped() -> (Answer, Vec<u8>) {
+        let mut requests = Requests::default();
+        let request = requests.framed(
+            RouteNetlinkMessage::GetAddress(AddressMessage::default()),
+            NLM_F_DUMP,
+        );
+        let mut datagram = Vec::new();
+        let mut add = |payload: NetlinkPayload<RouteNetlinkMessage>| {
+            let mut header = NetlinkHeader::default();
+            header.sequence_number = request.sequence();
+            let mut message = NetlinkMessage::new(header, payload);
+            message.finalize();
+            let mut bytes = vec![0; message.buffer_len()];
+            message.serialize(&mut bytes);
+            datagram.extend(bytes);
+        };
+        for (family, index, attributes) in [
+            (
+                AddressFamily::Inet,
+                3,
+                vec![
+                    AddressAttribute::Address(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1))),
+                    AddressAttribute::Local(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7))),
+                ],
+            ),
+            (
+                AddressFamily::Inet,
+                2,
+                vec![AddressAttribute::Local(IpAddr::V4(Ipv4Addr::new(
+                    192, 168, 1, 5,
+                )))],
+            ),
+            (
+                AddressFamily::Inet6,
+                3,
+                vec![AddressAttribute::Address(IpAddr::V6(Ipv6Addr::LOCALHOST))],
+            ),
         ] {
-            let mut message = Vec::new();
-            message.extend_from_slice(&0u32.to_ne_bytes());
-            message.extend_from_slice(&20u16.to_ne_bytes());
-            message.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-            message.extend_from_slice(&[2, 32, 0, 0]);
-            message.extend_from_slice(&index.to_ne_bytes());
-            for (kind, value) in attributes {
-                message.extend_from_slice(&8u16.to_ne_bytes());
-                message.extend_from_slice(&kind.to_ne_bytes());
-                message.extend_from_slice(&value);
-            }
-            let length = u32::try_from(message.len()).expect("small");
-            message[0..4].copy_from_slice(&length.to_ne_bytes());
-            out.extend_from_slice(&message);
+            let mut message = AddressMessage::default();
+            message.header.family = family;
+            message.header.index = index;
+            message.header.prefix_len = 32;
+            message.attributes = attributes;
+            add(NetlinkPayload::InnerMessage(
+                RouteNetlinkMessage::NewAddress(message),
+            ));
         }
-        let mut done = vec![0u8; 20];
-        done[0..4].copy_from_slice(&20u32.to_ne_bytes());
-        done[4..6].copy_from_slice(&3u16.to_ne_bytes());
-        out.extend_from_slice(&done);
-        out
+        add(NetlinkPayload::Done(DoneMessage::default()));
+        (request.answer(), datagram)
     }
 
+    /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
     #[test]
     fn an_interface_s_address_is_its_own_end_of_the_link() {
+        let (mut answer, datagram) = dumped();
         let mut found = Vec::new();
-        assert_eq!(addresses(&dumped(), 3, &mut found), Ok(true));
+        assert!(read(&mut answer, &datagram, 3, &mut found).expect("read"));
         assert_eq!(found, [Ipv4Addr::new(203, 0, 113, 7)]);
+        let (mut answer, datagram) = dumped();
         let mut other = Vec::new();
-        assert_eq!(addresses(&dumped(), 2, &mut other), Ok(true));
+        assert!(read(&mut answer, &datagram, 2, &mut other).expect("read"));
         assert_eq!(other, [Ipv4Addr::new(192, 168, 1, 5)]);
     }
 
+    /// Verifies: REQ-NETLINK-3, REQ-NETLINK-4. Technique: partition. Oracle: specification.
     #[test]
-    fn a_message_cut_short_is_said_rather_than_read_past() {
+    fn a_dump_goes_on_until_its_end_and_one_cut_short_is_refused() {
+        let (mut answer, datagram) = dumped();
         let mut found = Vec::new();
-        let cut = &dumped()[..30];
-        assert!(addresses(cut, 3, &mut found).is_err());
+        // The datagram without its end: the dump goes on.
+        let end = datagram.len() - 20;
+        assert!(!read(&mut answer, &datagram[..end], 3, &mut found).expect("read"));
+        assert_eq!(found, [Ipv4Addr::new(203, 0, 113, 7)]);
+        let (mut answer, datagram) = dumped();
+        assert!(matches!(
+            read(&mut answer, &datagram[..30], 3, &mut Vec::new()),
+            Err(atomos_netlink::Error::Undecodable)
+        ));
+    }
+
+    /// Verifies: REQ-NETLINK-3, REQ-NETLINK-5, REQ-NETLINK-6. Technique: partition. Oracle: specification.
+    /// The fuzz target's seeds read as the kernel's answers they stand
+    /// for, so that its runs start from what the kernel says.
+    #[test]
+    fn the_fuzzers_seeds_are_read() {
+        let seed = |name: &str| {
+            let datagram = std::fs::read(format!(
+                "{}/../../fuzz/corpus/read_interface_addresses/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("a seed");
+            // The seeds answer request 1, the first a socket makes, of the
+            // addresses of interface 3.
+            let mut answer = Requests::default()
+                .framed(
+                    RouteNetlinkMessage::GetAddress(AddressMessage::default()),
+                    NLM_F_DUMP,
+                )
+                .answer();
+            let mut found = Vec::new();
+            let outcome = read(&mut answer, &datagram, 3, &mut found);
+            (outcome, found, answer.interrupted())
+        };
+        let (outcome, found, interrupted) = seed("addresses.bin");
+        assert!(outcome.expect("read"), "the dump's end");
+        assert_eq!(found, [Ipv4Addr::new(203, 0, 113, 7)]);
+        assert!(!interrupted);
+        let (outcome, found, interrupted) = seed("interrupted.bin");
+        assert!(outcome.expect("read"));
+        assert_eq!(found, [Ipv4Addr::new(203, 0, 113, 7)]);
+        assert!(interrupted, "NLM_F_DUMP_INTR");
+        let (outcome, _, _) = seed("refused.bin");
+        assert_eq!(outcome.expect_err("refused").errno(), Some(1));
+    }
+
+    /// Verifies: REQ-NETLINK-3. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_dump_the_kernel_ended_with_an_errno_is_refused_not_read_as_no_address() {
+        // The datagram with its end replaced by one carrying ENOMEM, as a
+        // dump callback that failed says it: the addresses before it are
+        // no list of the interface's.
+        let (mut answer, datagram) = dumped();
+        let mut ended = datagram[..datagram.len() - 20].to_vec();
+        let mut header = NetlinkHeader::default();
+        header.sequence_number = 1;
+        let mut done = DoneMessage::default();
+        done.code = -12;
+        let mut message =
+            NetlinkMessage::<RouteNetlinkMessage>::new(header, NetlinkPayload::Done(done));
+        message.finalize();
+        let mut bytes = vec![0; message.buffer_len()];
+        message.serialize(&mut bytes);
+        ended.extend(bytes);
+        let refused = read(&mut answer, &ended, 3, &mut Vec::new()).expect_err("refused");
+        assert_eq!(refused.errno(), Some(12));
     }
 
     #[test]

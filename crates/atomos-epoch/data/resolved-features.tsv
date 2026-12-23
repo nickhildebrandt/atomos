@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	5dbef64dbae9ce28
+inputs	1ced07a9e9ea5b42
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -105,6 +105,7 @@ workspace	atomos-modules 0.1.0	-
 workspace	atomos-motion 0.1.0	-
 workspace	atomos-mounts 0.1.0	-
 workspace	atomos-multiprecision 0.1.0	-
+workspace	atomos-netlink 0.1.0	-
 workspace	atomos-network-manager 0.1.0	-
 workspace	atomos-network-plan 0.1.0	-
 workspace	atomos-network-pppoe 0.1.0	-
@@ -324,6 +325,7 @@ workspace	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_path
 workspace	muldiv 1.0.1	-
 workspace	netlink-packet-core 0.9.0	-
 workspace	netlink-packet-route 0.34.0	-
+workspace	netlink-packet-sock-diag 0.5.0	-
 workspace	new_debug_unreachable 1.0.6	-
 workspace	num-integer 0.1.47	i128
 workspace	num-modular 0.6.5	-
@@ -549,6 +551,7 @@ workspace-tests	atomos-modules 0.1.0	-
 workspace-tests	atomos-motion 0.1.0	-
 workspace-tests	atomos-mounts 0.1.0	-
 workspace-tests	atomos-multiprecision 0.1.0	-
+workspace-tests	atomos-netlink 0.1.0	-
 workspace-tests	atomos-network-manager 0.1.0	-
 workspace-tests	atomos-network-plan 0.1.0	-
 workspace-tests	atomos-network-pppoe 0.1.0	-
@@ -769,6 +772,7 @@ workspace-tests	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shape
 workspace-tests	muldiv 1.0.1	-
 workspace-tests	netlink-packet-core 0.9.0	-
 workspace-tests	netlink-packet-route 0.34.0	-
+workspace-tests	netlink-packet-sock-diag 0.5.0	-
 workspace-tests	new_debug_unreachable 1.0.6	-
 workspace-tests	num-integer 0.1.47	i128
 workspace-tests	num-modular 0.6.5	-
@@ -941,6 +945,7 @@ atomos-cli	atomos-mdns 0.1.0	-
 atomos-cli	atomos-modulekit 0.1.0	-
 atomos-cli	atomos-modules 0.1.0	-
 atomos-cli	atomos-mounts 0.1.0	-
+atomos-cli	atomos-netlink 0.1.0	-
 atomos-cli	atomos-network-plan 0.1.0	-
 atomos-cli	atomos-node 0.1.0	-
 atomos-cli	atomos-oci 0.1.0	-
@@ -1002,8 +1007,10 @@ atomos-cli	libc 0.2.191	default,std
 atomos-cli	liblzma 0.4.8	bindgen,default
 atomos-cli	liblzma-sys 0.4.9	bindgen
 atomos-cli	libz-sys 1.1.33	-
-atomos-cli	log 0.4.34	-
+atomos-cli	log 0.4.34	alloc,std
 atomos-cli	memchr 2.8.3	alloc,std
+atomos-cli	netlink-packet-core 0.9.0	-
+atomos-cli	netlink-packet-route 0.34.0	-
 atomos-cli	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
 atomos-cli	once_cell 1.21.4	alloc,default,race,std
 atomos-cli	percent-encoding 2.3.2	alloc,default,std
@@ -1020,7 +1027,7 @@ atomos-cli	serde_json 1.0.157	default,std
 atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
 atomos-cli	strsim 0.11.1	-
-atomos-cli	syn 2.0.119	clone-impls,derive,parsing,printing,proc-macro
+atomos-cli	syn 2.0.119	clone-impls,default,derive,full,parsing,printing,proc-macro
 atomos-cli	syn 3.0.10	clone-impls,default,derive,full,parsing,printing,proc-macro
 atomos-cli	thiserror 2.0.21	default,std
 atomos-cli	thiserror-impl 2.0.21	-
@@ -1035,6 +1042,8 @@ atomos-cli	ureq 3.4.2	-
 atomos-cli	ureq-proto 0.6.4	client
 atomos-cli	utf8-zero 0.8.1	default,std
 atomos-cli	vcpkg 0.2.15	-
+atomos-cli	zerocopy 0.8.66	derive,zerocopy-derive
+atomos-cli	zerocopy-derive 0.8.66	-
 atomos-cli	zeroize 1.9.2	alloc,default
 atomos-cli	zmij 1.0.23	-
 atomos-cli	zstd 0.14.5	pkg-config
@@ -1085,6 +1094,7 @@ atomos-manual-build	atomos-mdns 0.1.0	-
 atomos-manual-build	atomos-modulekit 0.1.0	-
 atomos-manual-build	atomos-modules 0.1.0	-
 atomos-manual-build	atomos-mounts 0.1.0	-
+atomos-manual-build	atomos-netlink 0.1.0	-
 atomos-manual-build	atomos-network-plan 0.1.0	-
 atomos-manual-build	atomos-node 0.1.0	-
 atomos-manual-build	atomos-oci 0.1.0	-
@@ -1176,7 +1186,7 @@ atomos-manual-build	liblzma-sys 0.4.9	bindgen
 atomos-manual-build	libz-sys 1.1.33	-
 atomos-manual-build	linux-raw-sys 0.12.1	auxvec,elf,errno,general,ioctl,no_std
 atomos-manual-build	lock_api 0.4.14	atomic_usize,default
-atomos-manual-build	log 0.4.34	-
+atomos-manual-build	log 0.4.34	alloc,std
 atomos-manual-build	markup5ever 0.39.0	-
 atomos-manual-build	mdbook-core 0.5.4	-
 atomos-manual-build	mdbook-driver 0.5.4	search
@@ -1186,6 +1196,8 @@ atomos-manual-build	mdbook-preprocessor 0.5.4	-
 atomos-manual-build	mdbook-renderer 0.5.4	-
 atomos-manual-build	mdbook-summary 0.5.4	-
 atomos-manual-build	memchr 2.8.3	alloc,default,std
+atomos-manual-build	netlink-packet-core 0.9.0	-
+atomos-manual-build	netlink-packet-route 0.34.0	-
 atomos-manual-build	new_debug_unreachable 1.0.6	-
 atomos-manual-build	num-modular 0.6.5	-
 atomos-manual-build	num-order 1.2.0	default
@@ -1265,6 +1277,8 @@ atomos-manual-build	utf8-zero 0.8.1	default,std
 atomos-manual-build	vcpkg 0.2.15	-
 atomos-manual-build	web_atoms 0.2.6	-
 atomos-manual-build	winnow 1.0.5	-
+atomos-manual-build	zerocopy 0.8.66	derive,zerocopy-derive
+atomos-manual-build	zerocopy-derive 0.8.66	-
 atomos-manual-build	zeroize 1.9.2	alloc,default
 atomos-manual-build	zmij 1.0.23	-
 atomos-manual-build	zstd 0.14.5	pkg-config
