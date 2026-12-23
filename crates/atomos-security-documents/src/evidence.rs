@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The evidence model (decision 0281, R1): what atomos holds of a document
+//! about software it reads -- where the document comes from, which bytes it
+//! is about and who wrote it, each kept apart from the others.
+//!
+//! What a document says is one of the model's assertions: a composition
+//! (an artefact holds a component: [`crate::cyclonedx::Component`]), a
+//! vulnerability record (versions of a component are affected:
+//! [`crate::cyclonedx::Vulnerability`], [`crate::osv::Record`]) or a
+//! statement (a vulnerability does or does not affect a product:
+//! [`crate::statement::Statement`]). A CycloneDX document carries the
+//! [`Origin`] it was read from ([`crate::cyclonedx::Document::origin`]); an
+//! OSV record is a feed's, and what is known of where it comes from -- the
+//! feed, when it was fetched -- is the feed's reader's (`atomos-scan`), not
+//! the record's.
+//!
+//! Three things are never taken from the document itself:
+//! - **who wrote it** ([`Writer`]): its reader is told, by the caller that
+//!   knows; a document that calls itself atomos's is not atomos's for it;
+//! - **who vouches for it** ([`Authorship`]): "author unverified" until a
+//!   signature checks against a root atomos carries (roadmap M4.111), never
+//!   the author it declares, which is kept as declared;
+//! - **which vulnerability it is about**: the feeds' identity (decision
+//!   0075); a document's own aliases are recorded and join nothing.
+//!
+//! Which bytes a document is about ([`Integrity`]) is judged against a
+//! subject, by the digest the document names: the same is bound, none is
+//! unbound, another is refused -- it describes other bytes, typically the
+//! release before.
+
+use std::fmt;
+use std::time::SystemTime;
+
+/// The SHA-256 of a document, or of the artefact a document names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Digest([u8; atomos_cryptography::digest::SHA256]);
+
+impl Digest {
+    /// The SHA-256 of `bytes`.
+    #[must_use]
+    pub fn of(bytes: &[u8]) -> Self {
+        Self(atomos_cryptography::digest::sha256(bytes))
+    }
+}
+
+/// Lowercase hexadecimal, as atomos writes every digest (decision 0053).
+impl fmt::Display for Digest {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&hex::encode(self.0))
+    }
+}
+
+/// Who wrote a document, as its reader is told by whoever hands it over,
+/// never as the document says of itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Writer {
+    /// atomos: the bill of an image `atomos build` wrote, handed to
+    /// `atomos scan` as such by whoever built the image. What atomos writes
+    /// in its own namespace of properties (`atomos:`) is read from it.
+    Atomos,
+    /// Anyone else -- a supplier, a scanner, a tool -- whatever the
+    /// document says it is: atomos's own namespace of properties is
+    /// stripped from it, and every reference in it held to the document
+    /// ([`Reference::Namespaced`]).
+    ThirdParty,
+}
+
+impl Writer {
+    /// The word the writer is said with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Atomos => "atomos",
+            Self::ThirdParty => "third party",
+        }
+    }
+}
+
+/// Who vouches for a document's words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Authorship {
+    /// No signature over it checked against a root atomos carries: its
+    /// declared author is no more than declared. Signatures are read with
+    /// roadmap M4.111.
+    Unverified,
+}
+
+/// How a person is told it: "author unverified".
+impl fmt::Display for Authorship {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unverified => formatter.write_str("author unverified"),
+        }
+    }
+}
+
+/// Which bytes a document is about, against the subject it is held to:
+/// judged when a subject's documents are read (roadmap M4.105).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Integrity {
+    /// It names the subject's digest: it is about these bytes. That proves
+    /// which bytes, not who wrote it ([`Authorship`]).
+    Bound,
+    /// It names no digest: what it says may be of any release of the
+    /// subject.
+    Unbound,
+    /// It names another digest and not the subject's: it is about other
+    /// bytes -- the release before, typically -- and refused.
+    Refused {
+        /// The digest it names.
+        named: Digest,
+        /// The subject's.
+        subject: Digest,
+    },
+}
+
+/// The format a document is written in, and its version.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Format {
+    /// CycloneDX's JSON, of the specification's version it names: `1.4` to
+    /// `1.7`.
+    CycloneDx {
+        /// Its `specVersion`.
+        version: String,
+    },
+}
+
+/// Where a document comes from: the facts its assertions carry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Origin {
+    /// The format it is written in.
+    pub format: Format,
+    /// The SHA-256 of its bytes, as read.
+    pub sha256: Digest,
+    /// Who wrote it, as its reader was told.
+    pub writer: Writer,
+    /// Who vouches for it.
+    pub authorship: Authorship,
+    /// The authors it declares, by name, as declared: never taken as who
+    /// wrote it.
+    pub authors: Vec<String>,
+    /// The supplier it declares, by name, as declared.
+    pub supplier: Option<String>,
+    /// The moment it says it was made, where it says one: what it is
+    /// current by (decision 0147).
+    pub moment: Option<SystemTime>,
+}
+
+/// A reference within a document (CycloneDX's `bom-ref`), as atomos holds
+/// it: one of a document atomos wrote is its own, one of any other held to
+/// that document by its digest, so that no reference of a third party's can
+/// ever be one of atomos's -- the image's `image` among them.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Reference {
+    /// A reference of a document atomos wrote, as written.
+    Own(String),
+    /// A reference of a third party's document, within it.
+    Namespaced {
+        /// The document's SHA-256.
+        document: Digest,
+        /// The reference as written there.
+        local: String,
+    },
+}
+
+impl Reference {
+    /// The reference `local`, as a document of `writer` whose SHA-256 is
+    /// `document` writes it.
+    #[must_use]
+    pub fn of(local: &str, writer: Writer, document: Digest) -> Self {
+        match writer {
+            Writer::Atomos => Self::Own(local.to_owned()),
+            Writer::ThirdParty => Self::Namespaced {
+                document,
+                local: local.to_owned(),
+            },
+        }
+    }
+}
+
+/// An own reference as written; one held to its document as
+/// `sha256:<digest>#<reference>`, which no reference atomos writes is.
+impl fmt::Display for Reference {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Own(local) => formatter.write_str(local),
+            Self::Namespaced { document, local } => write!(formatter, "sha256:{document}#{local}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Authorship, Digest, Reference, Writer};
+
+    /// The SHA-256 of nothing, as `sha256sum` writes it.
+    const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    #[test]
+    fn a_digest_is_written_as_lowercase_hexadecimal() {
+        // Requirement: a document's digest is the SHA-256 of its bytes,
+        // written as atomos writes every digest (decision 0281, R1; decision
+        // 0053). Technique: an example. Oracle: SHA-256 of nothing, as
+        // `sha256sum` writes it.
+        assert_eq!(Digest::of(b"").to_string(), EMPTY);
+    }
+
+    #[test]
+    fn authorship_is_unverified_and_said_so() {
+        // Requirement: a document is never attributed to the author it
+        // claims; until a signature checks it is "author unverified"
+        // (decision 0281, R1). Technique: the one value. Oracle: R1 as
+        // written.
+        assert_eq!(Authorship::Unverified.to_string(), "author unverified");
+        assert_eq!(Writer::Atomos.word(), "atomos");
+        assert_eq!(Writer::ThirdParty.word(), "third party");
+    }
+
+    #[test]
+    fn a_third_party_s_reference_is_never_one_of_atomos_s() {
+        // Requirement: every bom-ref of a document atomos did not write is
+        // held to the document's digest (decision 0281, R2). Technique:
+        // hostile partition -- a third party's reference spelled as
+        // atomos's own `image`. Oracle: R2.
+        let document = Digest::of(b"a supplier's bill");
+        let own = Reference::of("image", Writer::Atomos, document);
+        let theirs = Reference::of("image", Writer::ThirdParty, document);
+        assert_eq!(own, Reference::Own("image".to_owned()));
+        assert_eq!(
+            theirs,
+            Reference::Namespaced {
+                document,
+                local: "image".to_owned()
+            }
+        );
+        assert_eq!(own.to_string(), "image");
+        assert_eq!(theirs.to_string(), format!("sha256:{document}#image"));
+    }
+}

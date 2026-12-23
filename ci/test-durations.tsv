@@ -170,6 +170,8 @@ crates/atomos-scan/src/verdict.rs	Duration::from_secs(60)	a feed's age past a wh
 crates/atomos-scan/tests/fetch.rs	Duration::from_mins(1)	the publisher's moment is of this run: within a minute before the assertion
 crates/atomos-scan/tests/fetch.rs	Duration::from_secs(1)	the second a moment is recorded to: a feed fetched now is confirmed no earlier
 crates/atomos-scan/tests/scan.rs	Duration::from_secs(1_728_057_204)	the moment the publisher is frozen at, 2024-10-04T15:53:24Z, as OSV's archive of Debian 13 was
+crates/atomos-security-documents/tests/measurement.rs	Duration::from_millis(30)	the budget measurement 0238 set for reading a bill of 4 MB, which the measurement asserts the reader took
+crates/atomos-security-documents/tests/measurement.rs	Duration::from_millis(80)	the budget measurement 0238 set for reading a bill of 11 MB, which the measurement asserts the reader took
 crates/atomos-testd/src/settling.rs	Duration::from_secs(37)	the claim's time on a virtual clock: a router's clock synchronising took 36.6 s (measurement 0084)
 crates/atomos-testd/src/settling.rs	Duration::from_millis(5)	a pause handed to the code under test, and the claim: the clock moves by it
 crates/atomos-manual-build/src/oracles.rs	Duration::from_hours(497_625)	a moment, 2026-10-08T09:00:00Z, after the test archive's release file was signed

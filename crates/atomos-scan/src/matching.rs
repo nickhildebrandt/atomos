@@ -47,12 +47,12 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_debian::version::compare;
+use atomos_security_documents::cyclonedx::{Component, Document, Relation};
+use atomos_security_documents::osv::{self, Verdict};
 
-use crate::bill::{Bill, Relation};
 use crate::feeds::epss::Scores;
 use crate::feeds::kev::Catalogue;
 use crate::feeds::nvd;
-use crate::feeds::osv::{self, Verdict};
 use crate::feeds::tracker::{Status as Tracked, Tracker};
 use crate::finding::{
     Advisory, Affected, Cvss, Debian, Findings, Maintenance, Rating, Status, Vulnerability,
@@ -164,7 +164,7 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error`], for packages of a release the scan does not know, or of two.
-pub fn subjects(bill: &Bill) -> Result<Subjects, Error> {
+pub fn subjects(bill: &Document) -> Result<Subjects, Error> {
     let mut release: Option<String> = None;
     let mut found = Held::new();
     let mut crates = Crates::new();
@@ -228,23 +228,7 @@ pub fn subjects(bill: &Bill) -> Result<Subjects, Error> {
             });
             continue;
         }
-        for ancestor in &component.ancestors {
-            let (Some(version), name) = (&ancestor.purl.version, &ancestor.purl.name) else {
-                unassessed.push(Unassessed {
-                    component: component.name.clone(),
-                    reason: Reason::NoVersion,
-                    why: format!("its ancestor `{}` names no version", ancestor.purl.name),
-                });
-                continue;
-            };
-            let subject = held(&mut found, name, version, None);
-            match ancestor.relation {
-                Relation::Source => subject.binaries.insert(component.name.clone()),
-                Relation::BuiltUsing | Relation::StaticBuiltUsing => {
-                    subject.carried_by.insert(component.name.clone())
-                }
-            };
-        }
+        unassessed.extend(ancestry(component, &mut found));
     }
     let release = release.map(known).transpose()?;
     // A crate of another registry several programs are built from is one
@@ -260,6 +244,45 @@ pub fn subjects(bill: &Bill) -> Result<Subjects, Error> {
         crates: crates.into_values().collect(),
         unassessed,
     })
+}
+
+/// The source packages `component` holds by its ancestors, among `found`:
+/// the one it was built from, and those whose code it carries; and each
+/// ancestor that names no version, which no feed can be held to.
+fn ancestry(component: &Component, found: &mut Held) -> Vec<Unassessed> {
+    let mut unassessed = Vec::new();
+    for ancestor in &component.ancestors {
+        let Some((version, name)) = ancestor
+            .purl
+            .as_ref()
+            .and_then(|purl| Some((purl.version.as_ref()?, &purl.name)))
+        else {
+            unassessed.push(Unassessed {
+                component: component.name.clone(),
+                reason: Reason::NoVersion,
+                why: format!(
+                    "its ancestor `{}` names no version",
+                    ancestor
+                        .purl
+                        .as_ref()
+                        .map_or(&ancestor.name, |purl| &purl.name)
+                ),
+            });
+            continue;
+        };
+        let subject = held(found, name, version, None);
+        match ancestor.relation {
+            Relation::Source => subject.binaries.insert(component.name.clone()),
+            // `Derived` is only a third party's word, and the scan reads
+            // only bills atomos wrote, so it is never met here; what a
+            // supplier's ancestors count for -- its `pkg:deb` entries
+            // ignored (decision 0281, R4) -- is the join's to rule (M4.82).
+            Relation::BuiltUsing | Relation::StaticBuiltUsing | Relation::Derived => {
+                subject.carried_by.insert(component.name.clone())
+            }
+        };
+    }
+    unassessed
 }
 
 /// The release of Debian `codename` names, by its codename and OSV's
@@ -280,8 +303,8 @@ type Crates = BTreeMap<(String, String), Crate>;
 /// assessed.
 fn held_crate(
     crates: &mut Crates,
-    component: &crate::bill::Component,
-    purl: &crate::purl::Purl,
+    component: &Component,
+    purl: &atomos_security_documents::purl::Purl,
 ) -> Option<Unassessed> {
     let version = match registered(component, purl) {
         Ok(version) => version,
@@ -309,8 +332,8 @@ fn held_crate(
 /// `vcs_url` or `download_url`, a fork that no record of `crates.io`'s
 /// speaks of.
 fn registered(
-    component: &crate::bill::Component,
-    purl: &crate::purl::Purl,
+    component: &Component,
+    purl: &atomos_security_documents::purl::Purl,
 ) -> Result<String, Unassessed> {
     let unassessed = |reason, why: String| Unassessed {
         component: component.name.clone(),
@@ -387,7 +410,7 @@ fn held<'a>(
 /// of it a feed could know are the crates within it, each a component of
 /// its own (roadmap M4.102): nothing, but where the bill says they are not
 /// known.
-fn unlisted(component: &crate::bill::Component) -> Option<Unassessed> {
+fn unlisted(component: &Component) -> Option<Unassessed> {
     component.crates_unknown.then(|| Unassessed {
         component: component.name.clone(),
         reason: Reason::UnknownCrates,
@@ -400,15 +423,13 @@ fn unlisted(component: &crate::bill::Component) -> Option<Unassessed> {
 /// The upstream release a package atomos built was built from, as the bill
 /// names it, where it is one of an upstream the scan knows; else why it is
 /// not assessed.
-fn built_from(
-    component: &crate::bill::Component,
-) -> Result<(upstream::Upstream, String), Unassessed> {
+fn built_from(component: &Component) -> Result<(upstream::Upstream, String), Unassessed> {
     let unassessed = |reason, why: String| Unassessed {
         component: component.name.clone(),
         reason,
         why,
     };
-    let Some(address) = &component.source_distribution else {
+    let Some(address) = component.source_distribution() else {
         return Err(unassessed(
             Reason::NoSource,
             "a package atomos built, whose bill names no release it was built from, which its \
@@ -1017,12 +1038,15 @@ pub fn enrich(
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
+    use atomos_security_documents::cyclonedx::{self, Document};
+    use atomos_security_documents::evidence::Writer;
+    use atomos_security_documents::osv;
+
     use super::{Crate, Error, Reason, Subject, affected, crates, enrich, subjects, years};
-    use crate::bill;
     use crate::feeds::epss::{Likelihood, Scores};
     use crate::feeds::kev::{Catalogue, Exploited};
     use crate::feeds::nvd::Assessment;
-    use crate::feeds::{osv, tracker};
+    use crate::feeds::tracker;
     use crate::finding::Rating;
     use crate::finding::Status;
 
@@ -1030,6 +1054,11 @@ mod tests {
     /// A package of a test's bill: its name, its `distro`, and its
     /// ancestors, `(relation, purl)` each.
     type Package<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
+
+    /// The bill `input` holds, as atomos wrote it.
+    fn own(input: &[u8]) -> Result<Document, cyclonedx::Error> {
+        cyclonedx::read(input).and_then(|read| read.attributed(Writer::Atomos))
+    }
 
     /// Where OpenZFS 2.4.5 is released, as `atomos-openzfs` names it.
     const OPENZFS: &str =
@@ -1049,7 +1078,7 @@ mod tests {
 
     /// A bill of `packages`, a file, a crate, and the packages atomos
     /// built, `built`, as [`built`] writes them.
-    fn bill_of(packages: &[Package<'_>], built: &[String]) -> bill::Bill {
+    fn bill_of(packages: &[Package<'_>], built: &[String]) -> Document {
         let components = packages
             .iter()
             .map(|(name, distro, ancestors)| {
@@ -1078,8 +1107,8 @@ mod tests {
             .chain(built.iter().cloned())
             .collect::<Vec<_>>()
             .join(", ");
-        bill::read(
-            format!("{{\"bomFormat\": \"CycloneDX\", \"components\": [{components}]}}").as_bytes(),
+        own(
+            format!("{{\"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.7\", \"components\": [{components}]}}").as_bytes(),
         )
         .expect("a bill")
     }
@@ -1092,8 +1121,8 @@ mod tests {
         // form a crate is named in. Oracle: purl's specification of
         // `cargo` -- no namespace, crates.io's unless a `repository_url`
         // says another registry -- and the bill's nesting.
-        let bill = bill::read(
-            br#"{"bomFormat": "CycloneDX", "components": [
+        let bill = own(
+            br#"{"bomFormat": "CycloneDX", "specVersion": "1.7", "components": [
               {"type": "application", "name": "atomos-init",
                "components": [
                  {"type": "library", "name": "libc", "purl": "pkg:cargo/libc@0.2.191"},
@@ -1195,8 +1224,8 @@ mod tests {
         // M4.102). Technique: one program whose bill says its crates are
         // not known, beside one whose crates are named and none. Oracle:
         // the bill's property, as atomos_engine::sbom writes it.
-        let bill = bill::read(
-            br#"{"bomFormat": "CycloneDX", "components": [
+        let bill = own(
+            br#"{"bomFormat": "CycloneDX", "specVersion": "1.7", "components": [
               {"type": "application", "name": "atomos-keyring",
                "properties": [{"name": "atomos:crates", "value": "unknown"}]},
               {"type": "application", "name": "atomos-ingress"},
