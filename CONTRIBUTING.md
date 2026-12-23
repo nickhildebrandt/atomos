@@ -2326,6 +2326,19 @@ a linked module to whatever it points at.
     that failed so is not explained by it -- its five to seven programs a
     processor predict about ten seconds, and its swap was full
     ([measurement 0123](docs/measurements/0123-a-close-is-not-the-moment-and-a-timeout-is-the-program-s.md), Q-536).
+    A process a test waits on for something else -- an answer on its
+    channel -- is waited for by an `atomos_testkit::run::Bound` set on it,
+    each poll given the bound's rest, and its end on its pidfd beside the
+    answer, never the answer alone: a datagram socket whose peer closes
+    wakes no poll, and a picture helper ended before its first frame was
+    waited out for the clock's half minute and said only that nothing came
+    (M0.216). The own time is the clock less what the process's first
+    thread waited for a processor, so it is only as strict as the clock
+    while that thread sleeps on another of its process, or of the test's
+    -- the picture helper on the bands of its resize, a traced helper on
+    the tracer's listener: a band starved past the bound is said as a
+    hang. Own time over every thread of a process is the follow-up
+    (owntimethreads), for `Run` and `ended` alike.
 36. **A file a test starts is written by a process of its own** --
     `atomos_testkit::executable::write` -- never through a descriptor of the
     test process; so is a file the test hands a program to start. Every

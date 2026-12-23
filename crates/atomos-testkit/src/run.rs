@@ -401,7 +401,7 @@ impl Following {
         mut open: usize,
         heard: &Receiver<Heard>,
     ) -> Result<Output, Error> {
-        let bound = Bound::new(child.id(), self.within.duration());
+        let bound = Bound::new(child.id(), self.within);
         let (mut stdout, mut stderr, mut ended) = (Vec::new(), Vec::new(), false);
         let reaped = loop {
             if open == 0 && ended {
@@ -711,7 +711,7 @@ pub(crate) fn ended_within(child: &Child, bound: Duration) -> std::io::Result<Re
 fn waited_for(child: &Child, bound: Duration) -> std::io::Result<Result<(), Overrun>> {
     let pid = Pid::from_child(child.id()).ok_or_else(|| std::io::Error::other("no process"))?;
     let process = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty())?;
-    let bound = Bound::new(child.id(), bound);
+    let bound = Bound::of(child.id(), bound);
     loop {
         let rest = match bound.rest() {
             Ok(rest) => Timespec::from(rest),
@@ -748,8 +748,39 @@ fn killed(child: &Child) {
 /// A program's bound of its own time, from when it was set: the clock less
 /// what its main thread waited on a run queue since, and the clock's
 /// [`ceiling`] over it (the module's words).
+///
+/// [`Run`] and [`ended`] wait by it; so does a test that waits for a
+/// process of its own by other means -- an answer on a socket, or the
+/// process's end on its pidfd, whichever comes first -- each poll given
+/// [`Bound::rest`] and the bound asked again when it passed:
+///
+/// ```
+/// use atomos_syscall::event::{PollFd, PollFlags, poll};
+/// use atomos_syscall::process::{PidfdFlags, pidfd_open};
+/// use atomos_syscall::time::Timespec;
+/// use atomos_syscall_process::process::Pid;
+/// use atomos_testkit::run::{Bound, command};
+/// use atomos_testkit::timeout::Timeout;
+///
+/// let mut child = command("/bin/true").spawn().expect("started");
+/// let pid = Pid::from_child(child.id()).expect("its process");
+/// let process = pidfd_open(pid, PidfdFlags::empty()).expect("its pidfd");
+/// let bound = Bound::new(child.id(), Timeout::Answer);
+/// // Its end -- in a test, an answer beside it -- each poll given the rest,
+/// // and the bound asked again where the rest passed with nothing come.
+/// loop {
+///     let rest = bound
+///         .rest()
+///         .unwrap_or_else(|overrun| panic!("it hangs: {overrun}"));
+///     let mut waited = [PollFd::new(&process, PollFlags::IN)];
+///     if poll(&mut waited, Some(&Timespec::from(rest))).expect("polled") > 0 {
+///         break;
+///     }
+/// }
+/// child.wait().expect("reaped");
+/// ```
 #[derive(Debug)]
-struct Bound {
+pub struct Bound {
     /// The program's process.
     pid: u32,
     /// How much of its own time it is given.
@@ -761,8 +792,15 @@ struct Bound {
 }
 
 impl Bound {
+    /// The duration of `within` of the own time of the program `pid`, from
+    /// now.
+    #[must_use]
+    pub fn new(pid: u32, within: Timeout) -> Self {
+        Self::of(pid, within.duration())
+    }
+
     /// `bound` of the own time of the program `pid`, from now.
-    fn new(pid: u32, bound: Duration) -> Self {
+    fn of(pid: u32, bound: Duration) -> Self {
         Self {
             pid,
             own: bound,
@@ -772,8 +810,15 @@ impl Bound {
     }
 
     /// The rest of the wait by the clock, as long as the bound may still be
-    /// met; how the program overran, where it may not.
-    fn rest(&self) -> Result<Duration, Overrun> {
+    /// met; how the program overran, where it may not. A wait given the rest
+    /// that passes asks again: the program's own time may have grown less
+    /// than the clock meanwhile, and the bound gives more.
+    ///
+    /// # Errors
+    ///
+    /// The [`Overrun`], once the program's own time since the bound was set
+    /// has reached it, or the clock its [`ceiling`].
+    pub fn rest(&self) -> Result<Duration, Overrun> {
         let wall = self.began.elapsed();
         let queued = run_queue_wait(self.pid).saturating_sub(self.before);
         // Its own time grows no faster than the clock: nothing is decided
