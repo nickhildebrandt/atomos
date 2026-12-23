@@ -22,6 +22,10 @@
 //! - `cargo xtask control-groups lay|enter|end ...` -- the control groups
 //!   of a run of acceptance tests, its guests weighed above its builds
 //!   ([`crate::control_groups`]);
+//! - `cargo xtask adopted check|lock <root>` and `adopted advisories <root>
+//!   <report.json>` -- adopted code's record and the advisories against it,
+//!   as the `deps` stage asks them ([`crate::adopted`]), with that module's
+//!   exit codes;
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
@@ -109,6 +113,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
         "control-groups" => crate::control_groups::main(rest),
+        "adopted" => crate::adopted::main(rest),
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
@@ -152,6 +157,8 @@ fn usage() -> String {
          \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
          \x20                    the control groups of a run of acceptance tests: its guests\n\
          \x20                    weighed above its builds, each test's killed when it ends\n\
+         \x20 adopted check|lock <root>, adopted advisories <root> <report.json>\n\
+         \x20                    adopted code's record, and the advisories against it (the deps stage)\n\
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\

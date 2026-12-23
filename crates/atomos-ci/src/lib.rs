@@ -45,6 +45,11 @@
 //! byte for byte, and the release key's signer, which signs only what both
 //! agree on ([`release`], `cargo xtask release`).
 //!
+//! A check that is new is written here from the start (decision 0200's
+//! slices), and a legacy stage asks it as a task of the program the driver
+//! hands it: adopted code's record and its advisories ([`adopted`]), which
+//! the `deps` stage asks.
+//!
 //! Beside the pipeline, the program gives the desktop's fluidity harness,
 //! `atomos-frametrace`, its grammar ([`frametrace`], decision 0225): every
 //! tool of the project lives in the CI folder. The harness is no crate of
@@ -57,6 +62,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod adopted;
 pub mod bless;
 pub mod commits;
 pub mod control_groups;

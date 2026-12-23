@@ -15,8 +15,8 @@ Upstream is watched all the same, as CONTRIBUTING's rule 4 watches all
 adopted code whose files follow another's crate (decision 0030 as amended on
 2026-12-22): the Jinja2 oracle compares answers, not robustness, so a
 MiniJinja release that changes a file named below is to be read, and what
-matters taken over. The row of `ci/adopted.tsv` that makes `ci/adopted.py`
-fail the `deps` stage on such a release, with `ci/adopted/minijinja.sha256`,
+matters taken over. The row of `ci/adopted.tsv` that makes such a release a
+dated work item of `ci/adopted.py watch`, with `ci/adopted/minijinja.sha256`,
 is roadmap M3.88's, still to be written.
 
 ## Licence

@@ -516,7 +516,7 @@ pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <
     \x20                the same, the index entries of the crates the checkout's adopted code\n\
     \x20                follows recorded and kept, fetched with the Rust release it pins\n\
     \x20 run advisory-snapshot --adopted <lock> <release>\n\
-    \x20                the same with a lock as ci/adopted.py lock writes it and a release\n\
+    \x20                the same with a lock as cargo xtask adopted lock writes it and a release\n\
     \x20                in place of a checkout's: for a machine's own account\n\
     \x20 check <job>    whether the snapshot the job keeps is current, and its timer runs this\n\
     \x20                program; exit 1 where either is not\n\
