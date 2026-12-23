@@ -165,17 +165,15 @@ impl TransferKey {
     /// [`Undecrypted`], whatever kept it so: an IV that is not 16 bytes, a
     /// length that is no whole number of blocks, a padding that is none.
     pub fn decrypt(&self, iv: &[u8], sealed: &[u8]) -> Result<SecretBox<Vec<u8>>, Undecrypted> {
-        let iv = <&[u8; IV]>::try_from(iv).map_err(|_| Undecrypted)?;
-        if sealed.is_empty() || !sealed.len().is_multiple_of(IV) {
-            return Err(Undecrypted);
-        }
+        let sealed = Ciphertext::try_from((iv, sealed))?;
+        let blocks = sealed.blocks.as_flattened();
         // Opened into the box it is kept in, room made first, so that no
         // grown vector leaves a copy behind.
-        let mut plain = SecretBox::new(Box::new(Vec::with_capacity(sealed.len() + IV)));
+        let mut plain = SecretBox::new(Box::new(Vec::with_capacity(blocks.len() + IV)));
         primitives::decrypt(
             self.key.expose_secret(),
-            iv,
-            sealed,
+            sealed.iv,
+            blocks,
             plain.expose_secret_mut(),
         )
         .map_err(|_| Undecrypted)?;
@@ -183,11 +181,37 @@ impl TransferKey {
     }
 }
 
+/// A ciphertext of the transfer in the one form it takes: an IV of one
+/// block, and one whole block of AES-128-CBC or more -- what PKCS #7's
+/// padding makes of any secret, an empty one too. Any other is refused
+/// before a key is used: a defence of its own, beside OpenSSL's refusal of
+/// a final block that is not one.
+struct Ciphertext<'a> {
+    /// Its IV.
+    iv: &'a [u8; IV],
+    /// Its blocks, one at the least.
+    blocks: &'a [[u8; IV]],
+}
+
+impl<'a> TryFrom<(&'a [u8], &'a [u8])> for Ciphertext<'a> {
+    type Error = Undecrypted;
+
+    /// A ciphertext `sealed` under the IV `iv`, where they have its form.
+    fn try_from((iv, sealed): (&'a [u8], &'a [u8])) -> Result<Self, Undecrypted> {
+        let iv = iv.try_into().map_err(|_| Undecrypted)?;
+        let (blocks, rest) = sealed.as_chunks::<IV>();
+        if blocks.is_empty() || !rest.is_empty() {
+            return Err(Undecrypted);
+        }
+        Ok(Self { iv, blocks })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_openssl::secret_service as primitives;
 
-    use super::{Error, Exchange, GROUP, IV, Undecrypted};
+    use super::{Ciphertext, Error, Exchange, GROUP, IV, Undecrypted};
 
     /// The provider's private exponent of the known answers, computed once
     /// with Python's own integers, `hmac` and the `cryptography` package's
@@ -339,6 +363,11 @@ mod tests {
         assert!(provider.agree(&minus_two).is_ok());
     }
 
+    /// Verifies: REQ-SECRETS-1. Technique: partition. Oracle: specification.
+    /// Through the transfer's decryption: a known answer decrypts; a short
+    /// IV, no block and a part of one are refused; a whole block that is no
+    /// ciphertext of the key, and another key's, are refused as well, each
+    /// as undecrypted and no more (decision 0242).
     #[test]
     fn what_is_no_ciphertext_of_the_key_does_not_decrypt_and_says_no_more() {
         // The known answer's key and IV, so that every case is decided by
@@ -376,6 +405,46 @@ mod tests {
             .expect("agreed");
         assert!(other.decrypt(&iv, &sealed).is_err());
         assert_eq!(Undecrypted.to_string(), "the secret did not decrypt");
+    }
+
+    /// Verifies: REQ-SECRETS-1. Technique: boundary, decision-table. Oracle: specification.
+    /// The IV one byte below, at and one above a block; the ciphertext none,
+    /// one byte below, at and one above a block, and two blocks. Decision
+    /// 0242, AES-128-CBC with PKCS #7 and a fresh IV per secret: an IV is one
+    /// block, and a padded secret one whole block or more; no key is asked, as
+    /// none is given.
+    #[test]
+    fn only_an_iv_of_a_block_and_whole_blocks_are_a_ciphertext() {
+        let iv = [7_u8; 17];
+        let sealed = [9_u8; 33];
+        for (iv, sealed, held) in [
+            (&iv[..15], &sealed[..16], false),
+            (&iv[..16], &sealed[..16], true),
+            (&iv[..17], &sealed[..16], false),
+            (&iv[..16], &sealed[..0], false),
+            (&iv[..16], &sealed[..15], false),
+            (&iv[..16], &sealed[..17], false),
+            (&iv[..16], &sealed[..32], true),
+        ] {
+            let read = Ciphertext::try_from((iv, sealed));
+            if held {
+                let ciphertext = read.expect("a ciphertext");
+                assert_eq!(
+                    (&ciphertext.iv[..], ciphertext.blocks.as_flattened()),
+                    (iv, sealed),
+                    "{} {}",
+                    iv.len(),
+                    sealed.len()
+                );
+            } else {
+                assert!(
+                    matches!(read, Err(Undecrypted)),
+                    "{} {}",
+                    iv.len(),
+                    sealed.len()
+                );
+            }
+        }
     }
 
     #[test]
