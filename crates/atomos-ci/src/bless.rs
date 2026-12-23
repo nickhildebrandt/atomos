@@ -4,9 +4,10 @@
 //! and every file the run wrote said, so that a run on a build VM can bring
 //! back exactly those (decision 0252).
 //!
-//! - `cargo xtask bless <package> <test> [<filter>...]` runs `cargo test
-//!   --package <package> --all-features` of the test target `<test>` --
-//!   `lib` for the unit tests -- with `ATOMOS_BLESS=1` (CONTRIBUTING §5d
+//! - `cargo xtask bless [--ignored] <package> <test> [<filter>...]` runs
+//!   `cargo test --package <package> --all-features` of the test target
+//!   `<test>` -- `lib` for the unit tests; its ignored tests alone with
+//!   `--ignored`, an oracle's -- with `ATOMOS_BLESS=1` (CONTRIBUTING §5d
 //!   rule 32), and lists every file of the work tree the run changed, made
 //!   or took away: a line each, its Git object and its path, or `deleted`
 //!   and its path, written to `target/bless/written.tsv` and said.
@@ -42,18 +43,59 @@ pub const LIST: &str = "target/bless/written.tsv";
 /// What a list says of a path taken away.
 const DELETED: &str = "deleted";
 
+/// A test that writes its goldens under `ATOMOS_BLESS=1`, as `bless`
+/// names it: the command a row of `ci/generated.tsv` names for each file
+/// such a test writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Test {
+    /// The package.
+    pub package: String,
+    /// Its test target; `lib` for its unit tests.
+    pub test: String,
+    /// Which of its tests, by libtest's filters; every one where none.
+    pub filters: Vec<String>,
+    /// Its ignored tests alone: an oracle's.
+    pub ignored: bool,
+}
+
+impl Test {
+    /// The test's run, in the repository at `root`: with `ATOMOS_BLESS=1`
+    /// where `blessed`, writing its goldens, and otherwise holding the
+    /// files to what it would write.
+    #[must_use]
+    pub fn program(&self, root: &Path, blessed: bool) -> Program {
+        let mut program = Program::cargo()
+            .args([
+                "test",
+                "--locked",
+                "--package",
+                &self.package,
+                "--all-features",
+            ])
+            .current_dir(root);
+        if blessed {
+            program = program.env("ATOMOS_BLESS", "1");
+        }
+        program = if self.test == "lib" {
+            program.arg("--lib")
+        } else {
+            program.args(["--test", &self.test])
+        };
+        if self.ignored || !self.filters.is_empty() {
+            program = program.arg("--");
+        }
+        if self.ignored {
+            program = program.arg("--ignored");
+        }
+        program.args(&self.filters)
+    }
+}
+
 /// A command line of `bless`, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     /// Run a test with its goldens written.
-    Bless {
-        /// The package.
-        package: String,
-        /// Its test target; `lib` for its unit tests.
-        test: String,
-        /// Which of its tests, by libtest's filters; every one where none.
-        filters: Vec<String>,
-    },
+    Bless(Test),
     /// Hold the files of a list where they arrived.
     Verify {
         /// The list.
@@ -84,7 +126,14 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         [flag, list] if flag == "--verify" => Ok(Command::Verify {
             list: PathBuf::from(list),
         }),
-        [package, test, filters @ ..] => {
+        _ => {
+            let (ignored, named) = match arguments.split_first() {
+                Some((flag, named)) if flag == "--ignored" => (true, named),
+                _ => (false, arguments),
+            };
+            let [package, test, filters @ ..] = named else {
+                return Err(Misused::Unnamed);
+            };
             if let Some(option) = [package, test]
                 .into_iter()
                 .chain(filters)
@@ -92,13 +141,13 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
             {
                 return Err(Misused::Option(option.clone()));
             }
-            Ok(Command::Bless {
+            Ok(Command::Bless(Test {
                 package: package.clone(),
                 test: test.clone(),
                 filters: filters.to_vec(),
-            })
+                ignored,
+            }))
         }
-        _ => Err(Misused::Unnamed),
     }
 }
 
@@ -334,32 +383,32 @@ fn staged_object(root: &Path, path: &str) -> Option<String> {
 /// Git could not be asked, the test not run, or the list not written.
 pub fn bless(
     root: &Path,
-    package: &str,
-    test: &str,
-    filters: &[String],
+    test: &Test,
     output: &Output,
 ) -> Result<(BTreeMap<String, Option<String>>, bool), Error> {
     let before = changed(root)?;
-    let mut program = Program::cargo()
-        .args(["test", "--locked", "--package", package, "--all-features"])
-        .env("ATOMOS_BLESS", "1")
-        .current_dir(root);
-    program = if test == "lib" {
-        program.arg("--lib")
-    } else {
-        program.args(["--test", test])
-    };
-    if !filters.is_empty() {
-        program = program.arg("--").args(filters);
-    }
+    let program = test.program(root, true);
     output.note(&format!("ATOMOS_BLESS=1 {}", program.said()));
     let said = program.output(RUNNING)?;
     if !said.exit.success() {
         output.relayed(&String::from_utf8_lossy(&said.output));
         output.relayed(&String::from_utf8_lossy(&said.errors));
     }
+    Ok((listed_since(root, &before)?, said.exit.success()))
+}
+
+/// What changed in the work tree at `root` since it was as `before` says,
+/// as [`written`] finds it, listed in [`LIST`]: what a run wrote.
+///
+/// # Errors
+///
+/// Git could not be asked, or the list not written.
+pub fn listed_since(
+    root: &Path,
+    before: &BTreeMap<String, Option<String>>,
+) -> Result<BTreeMap<String, Option<String>>, Error> {
     let after = changed(root)?;
-    let written = written(&before, &after, &|path| staged_object(root, path));
+    let written = written(before, &after, &|path| staged_object(root, path));
     let list = root.join(LIST);
     let unwritten = |source| Error::List {
         path: list.clone(),
@@ -367,7 +416,7 @@ pub fn bless(
     };
     std::fs::create_dir_all(root.join(KEPT)).map_err(unwritten)?;
     std::fs::write(&list, listed(&written)).map_err(unwritten)?;
-    Ok((written, said.exit.success()))
+    Ok(written)
 }
 
 /// `cargo xtask bless ...`.
@@ -389,18 +438,14 @@ pub fn task(arguments: &[String]) -> ExitCode {
         }
     };
     let held = match command {
-        Command::Bless {
-            package,
-            test,
-            filters,
-        } => bless(&root, &package, &test, &filters, &output).map(|(written, passed)| {
+        Command::Bless(test) => bless(&root, &test, &output).map(|(written, passed)| {
             output.outcome(
                 if passed {
                     Outcome::Held
                 } else {
                     Outcome::Failed
                 },
-                &format!("{package}'s {test}, blessed"),
+                &format!("{}'s {}, blessed", test.package, test.test),
                 if passed { "" } else { "the test failed" },
             );
             output.note(&format!(
@@ -441,7 +486,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Command, Misused, Unlisted, listed, read, read_command, written};
+    use super::{Command, Misused, Test, Unlisted, listed, read, read_command, written};
 
     fn words(line: &str) -> Vec<String> {
         line.split_whitespace().map(str::to_owned).collect()
@@ -451,11 +496,53 @@ mod tests {
     fn the_command_line_names_a_test_or_a_list() {
         assert_eq!(
             read_command(&words("atomos-calculator translations catalogue")),
-            Ok(Command::Bless {
+            Ok(Command::Bless(Test {
                 package: "atomos-calculator".to_owned(),
                 test: "translations".to_owned(),
                 filters: vec!["catalogue".to_owned()],
-            })
+                ignored: false,
+            }))
+        );
+        assert_eq!(
+            read_command(&words("--ignored atomos-places oracle the_table")),
+            Ok(Command::Bless(Test {
+                package: "atomos-places".to_owned(),
+                test: "oracle".to_owned(),
+                filters: vec!["the_table".to_owned()],
+                ignored: true,
+            }))
+        );
+        assert_eq!(
+            read_command(&words("--ignored atomos-ci")),
+            Err(Misused::Unnamed)
+        );
+        // The test's run, as cargo is told it: blessed or not, its ignored
+        // tests alone or not, filtered or not.
+        let said = |test: &Test, blessed: bool| {
+            let program = test.program(std::path::Path::new("/r"), blessed);
+            let words = program.said();
+            words[words.find(" test ").expect("cargo test")..].to_owned()
+        };
+        let oracle = Test {
+            package: "atomos-places".to_owned(),
+            test: "oracle".to_owned(),
+            filters: vec!["the_table".to_owned()],
+            ignored: true,
+        };
+        assert_eq!(
+            said(&oracle, false),
+            " test --locked --package atomos-places --all-features --test oracle -- --ignored \
+             the_table"
+        );
+        let units = Test {
+            package: "atomos-ci".to_owned(),
+            test: "lib".to_owned(),
+            filters: Vec::new(),
+            ignored: false,
+        };
+        assert_eq!(
+            said(&units, true),
+            " test --locked --package atomos-ci --all-features --lib"
         );
         assert_eq!(
             read_command(&words("--verify target/bless/written.tsv")),

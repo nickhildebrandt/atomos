@@ -11,7 +11,10 @@
 //! the manifests' keys, a root's attributes, a precondition's definition
 //! and its `SAFETY:` comments. They are a test's file as well, and each
 //! list a rule holds the Rust to -- `ci/pauses.tsv` (C-TEST-44) and
-//! `ci/polls.tsv` (C-CODE-44) -- read row by row. Whoever changes the
+//! `ci/polls.tsv` (C-CODE-44) -- read row by row; the registry of
+//! generated files, read as every list is and held to the files it names
+//! (C-GENERATED-1); and the documentation's two entries and a page, whose
+//! links are walked (C-DOCS-1). Whoever changes the
 //! checkout writes them. Whatever they are, the rules answer with findings,
 //! each in a file of the tree or at a named place of a rule that the tree
 //! does not hold (D8) -- a docs rule's page, a deps rule's manifest or
@@ -26,7 +29,7 @@
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 11] = [
+const PATHS: [&str; 15] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-fuzzed/Cargo.toml",
@@ -38,6 +41,10 @@ const PATHS: [&str; 11] = [
     "docs/modules/fuzzed.md",
     "ci/pauses.tsv",
     "ci/polls.tsv",
+    "ci/generated.tsv",
+    "docs/README.md",
+    "docs/fuzzed.md",
+    "manual/src/SUMMARY.md",
 ];
 
 /// One run: the input as each file of a tree, and every rule asked.

@@ -456,10 +456,6 @@ BREAKERS=(
     "check_protocol_code_checked_in|breaker_protocol_table|-|crates/atomos-alpha/Cargo.toml:3 depends on wayland-protocols"
     "check_protocol_code_checked_in|breaker_protocol_dotted|-|crates/atomos-alpha/Cargo.toml:3 depends on wayland-protocols"
     "check_protocol_code_checked_in|breaker_protocol_quoted|-|crates/atomos-alpha/Cargo.toml:3 depends on wayland-scanner"
-    "check_protocol_code_generated|breaker_generated_edited|-|crates/atomos-wayland-protocols/src/generated is not what its pins generate"
-    "check_protocol_code_generated|breaker_generated_extra|-|crates/atomos-wayland-protocols/src/generated is not what its pins generate"
-    "check_protocol_code_generated|breaker_generated_xml|-|crates/atomos-wayland-protocols/src/generated is not what its pins generate"
-    "check_protocol_code_generated|breaker_generated_elsewhere|-|crates/atomos-alpha/src/generated/mod.rs is generated code outside crates/atomos-wayland-protocols"
     "check_modules_leave_the_record|breaker_record_moved|-|crates/atomos-modules/src is not there"
     "check_modules_leave_the_record|breaker_record_taken|-|crates/atomos-modules/src/lib.rs:2 takes the record its step is checked against"
     "check_kit_inhibitor|breaker_kit_inhibitor_moved|-|crates/atomos-desktop-kit/src/inhibit.rs is not there"
@@ -3696,7 +3692,7 @@ breaker_record_taken() {
 }
 
 # M22.74, the owner's decision of 2026-12-21: the Wayland protocols' code is
-# generated once, by `cargo xtask wayland regenerate`, into the files
+# generated once, by `cargo xtask generate`, into the files
 # crates/atomos-wayland-protocols checks in -- never at build time by a
 # macro, which no reader of the repository can read and no review sees
 # change. wayland-scanner's macros called anywhere, or a dependency on
@@ -3716,7 +3712,7 @@ check_protocol_code_checked_in() {
             found=$((found + 1))
             fail "$(rel "$file"):$line generates protocol code at build time (M22.74)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
-            action "pin the protocol's XML in crates/atomos-wayland-protocols/protocols/pins.yaml and run cargo xtask wayland regenerate"
+            action "pin the protocol's XML in crates/atomos-wayland-protocols/protocols/pins.yaml and run cargo xtask generate"
         done < <(grep -nE 'generate_(server_code|client_code|interfaces)[[:space:]]*!' "$file")
     done < <(tracked_files '*.rs' | sort)
     # A key bare, quoted or dotted (`wayland-protocols.workspace = true`),
@@ -3776,74 +3772,6 @@ breaker_protocol_quoted() {
     printf '[package]\n[dependencies]\n"wayland-scanner" = "0.31"\n' \
         >"$1/crates/atomos-alpha/Cargo.toml"
     check_protocol_code_checked_in
-}
-
-# M22.74: the protocols' checked-in code is what its pins generate, byte for
-# byte -- the XML each held to its SHA-256, every file generated there and
-# no other -- as `cargo xtask wayland check` compares it, writing nothing,
-# through the program it hands the task to.
-# And generated code is in that crate alone: coverage does not measure a
-# `src/generated/` (CONTRIBUTING.md 7) because this check holds it to its
-# generator, so a `src/generated/` of any other crate would be code no test
-# reaches and none holds. The generator is this checkout's own, built once;
-# a breaker's tree is compared by it.
-check_protocol_code_generated() {
-    WAYLAND_GENERATOR_ROOT="${WAYLAND_GENERATOR_ROOT:-$REPO_ROOT}"
-    ask_breakers check_protocol_code_generated || return
-    local held=crates/atomos-wayland-protocols file elsewhere=0 said
-    while IFS= read -r file; do
-        [ -z "$file" ] && continue
-        case "$(rel "$file")" in "$held"/src/generated/*) continue ;; esac
-        elsewhere=$((elsewhere + 1))
-        fail "$(rel "$file") is generated code outside $held, which no check holds to its generator (M22.74)"
-        action "generate it into $held from pinned XML, or write it by hand outside src/generated/"
-    done < <(tracked_files 'crates/*/src/generated/*' | sort)
-    [ -d "$REPO_ROOT/$held/src/generated" ] || { missing "$held/src/generated" "the generated code's check"; return; }
-    if ! said="$(cd "$WAYLAND_GENERATOR_ROOT" && nice -n 19 cargo build --quiet --locked --package atomos-manual-build 2>&1)"; then
-        fail "the generator of the protocols' code does not build (M22.74)"
-        note "  $(printf '%s' "$said" | tail -n 3 | tr '\n' ' ' | cut -c1-200)"
-        return
-    fi
-    if ! said="$(cd "$WAYLAND_GENERATOR_ROOT" && nice -n 19 cargo run --quiet --locked --package atomos-manual-build -- \
-        wayland check --crate "$REPO_ROOT/$held" 2>&1)"; then
-        fail "$held/src/generated is not what its pins generate, byte for byte (M22.74)"
-        note "  $(printf '%s' "$said" | tail -n 3 | tr '\n' ' ' | cut -c1-300)"
-        action "run cargo xtask wayland regenerate; change the generator or the pins, never its output"
-        return
-    fi
-    [ "$elsewhere" -eq 0 ] &&
-        note "$held/src/generated is what its pins generate, byte for byte, and no other crate holds generated code (M22.74)"
-}
-
-# The breakers of the generated code's check: the protocols' crate as this
-# checkout holds it, its code then edited, added to, or its XML changed;
-# and generated code in another crate.
-generated_crate_copy() {
-    local from="$WAYLAND_GENERATOR_ROOT/crates/atomos-wayland-protocols"
-    mkdir -p "$1/crates/atomos-wayland-protocols/src" &&
-        cp -R "$from/protocols" "$1/crates/atomos-wayland-protocols/" &&
-        cp -R "$from/src/generated" "$1/crates/atomos-wayland-protocols/src/"
-}
-breaker_generated_edited() {
-    generated_crate_copy "$1"
-    printf '// edited by hand\n' >>"$1/crates/atomos-wayland-protocols/src/generated/mod.rs"
-    check_protocol_code_generated
-}
-breaker_generated_extra() {
-    generated_crate_copy "$1"
-    printf '//! Not generated.\n' >"$1/crates/atomos-wayland-protocols/src/generated/extra.rs"
-    check_protocol_code_generated
-}
-breaker_generated_xml() {
-    generated_crate_copy "$1"
-    printf '<!-- changed -->\n' >>"$1/crates/atomos-wayland-protocols/protocols/xdg-shell.xml"
-    check_protocol_code_generated
-}
-breaker_generated_elsewhere() {
-    generated_crate_copy "$1"
-    mkdir -p "$1/crates/atomos-alpha/src/generated"
-    printf '//! Written by hand.\n' >"$1/crates/atomos-alpha/src/generated/mod.rs"
-    check_protocol_code_generated
 }
 
 check_modules_leave_the_record() {
@@ -7171,7 +7099,6 @@ stage_contract() {
         check_modules_resolve_nothing \
         check_modules_leave_the_record \
         check_protocol_code_checked_in \
-        check_protocol_code_generated \
         check_toolchain \
         check_license_headers \
         check_anyhow \

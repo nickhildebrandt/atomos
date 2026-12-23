@@ -2,7 +2,7 @@
 
 //! Rust code generated from the XML of Wayland protocols, for the code the
 //! atomos Desktop checks in (roadmap M22.74, the owner's decision of
-//! 2026-12-21): generated once, by `cargo xtask wayland regenerate`, into
+//! 2026-12-21): generated once, by `cargo xtask generate`, into
 //! readable files that are never edited by hand -- never at build time by a
 //! macro, which no reader of the repository can read and no review can see
 //! change.

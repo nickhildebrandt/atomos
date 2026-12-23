@@ -56,6 +56,9 @@
 //! - `cargo xtask features regenerate|check` -- what cargo resolves, the
 //!   features each build root turns on, written down for the cache epochs
 //!   ([`crate::features`]);
+//! - `cargo xtask generate [--check] [<name>...]` -- every generated file
+//!   written again by the command `ci/generated.tsv` names for it
+//!   ([`crate::generate`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`
 //!   and `wayland ...` -- handed to `atomos-manual-build`, which links the
 //!   product the driver does not.
@@ -138,6 +141,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "release" => crate::release::main(rest),
         "features" => crate::features::main(rest),
         "bench" => crate::bench::main(rest),
+        "generate" => crate::generate::task(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
@@ -186,7 +190,7 @@ fn usage() -> String {
          \x20 fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>\n\
          \x20                    a batch folded: a conflicted index, lock or file of counts merged\n\
          \x20                    three ways, and the stack checked after a block's commit is picked\n\
-         \x20 bless <package> <test> [<filter>...], bless --verify <list>\n\
+         \x20 bless [--ignored] <package> <test> [<filter>...], bless --verify <list>\n\
          \x20                    golden files written by a test's own run, each listed with its\n\
          \x20                    object; and a list's files checked against it where they arrived\n\
          \x20 release build|compare|request|sign ...\n\
@@ -211,7 +215,11 @@ fn usage() -> String {
          \x20                    written down for the cache epochs, or held to the file\n\
          \x20 manual ..., desktop ..., site ..., oracles ..., wayland ...\n\
          \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-         \x20                    packages and the Wayland protocols' code (atomos-manual-build)\n\n\
+         \x20                    packages and the Wayland protocols' code (atomos-manual-build)\n\
+         \x20 generate [--check] [<name>...]\n\
+         \x20                    every file ci/generated.tsv names written again by its command,\n\
+         \x20                    or the generators named alone; --check writes nothing and fails\n\
+         \x20                    where a file differs\n\n\
          {}\n\
          ATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with\n\
          ATOMOS_FLAKES_BASE, ATOMOS_FLAKES_ROUNDS, ATOMOS_FLAKES_ROWS: what the flakes stage\n\

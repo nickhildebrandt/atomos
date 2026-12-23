@@ -367,8 +367,13 @@ mod tests {
         let deepest = nested(DEEPEST - 2, LONGEST - 1);
         let mut tree = Tree::new();
         tree.insert("crates/atomos-ci/src/deep.rs", deepest.as_bytes());
-        // The gtk-rs macros' list, which R6.5 finds absent otherwise.
+        // The gtk-rs macros' list, which R6.5 finds absent otherwise, and
+        // the registry of generated files, which C-GENERATED-1 does.
         tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+        tree.insert(
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
         // The rules that read Rust: the docs rules would find their own
         // places absent, and the records' rule, which reads no Rust, says
         // only that the records are not in a tree of one file.
