@@ -1731,6 +1731,10 @@ name = "find_makeshifts"
 path = "targets/find_makeshifts.rs"
 
 [[bin]]
+name = "check_moment"
+path = "targets/check_moment.rs"
+
+[[bin]]
 name = "read_administrator_list"
 path = "targets/read_administrator_list.rs"
 

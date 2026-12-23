@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_engine::keys::Key;
-use atomos_engine::miss::Miss;
+use atomos_engine::miss::{Miss, Outcome};
 use atomos_engine::store::{Cache, Remembered, Unstored};
 use atomos_engine::upstream::{self, Asked};
 use atomos_engine::{plan, run};
@@ -99,7 +99,14 @@ fn a_security_update_reruns_the_first_step_that_installs_and_everything_after() 
     );
     // The run knows no more than that the cache held no result: the record
     // of the build before says the archive moved (Q-312).
-    assert_eq!(updated.missed, [Miss::Absent, Miss::AfterPackages]);
+    assert_eq!(
+        updated.outcomes,
+        [
+            Outcome::FromTheCache,
+            Outcome::Ran(Miss::Absent),
+            Outcome::Ran(Miss::AfterPackages)
+        ]
+    );
 }
 
 #[test]
@@ -121,8 +128,12 @@ fn an_unknown_state_neither_serves_nor_keeps_what_depends_on_it() {
         .collect();
     assert_eq!(unkept, ["write installs", "write after"]);
     assert_eq!(
-        unknown.missed,
-        [Miss::ArchiveUnknown, Miss::AfterPackages],
+        unknown.outcomes,
+        [
+            Outcome::FromTheCache,
+            Outcome::Ran(Miss::ArchiveUnknown),
+            Outcome::Ran(Miss::AfterPackages)
+        ],
         "the step past the packages is kept under a state nobody knows"
     );
     assert!(
@@ -175,7 +186,14 @@ fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
     let again = build(&registry, &common::cache(workspace.path()));
     assert_eq!(again.reused, ["write before"], "before it, nothing moves");
     assert_eq!(again.ran, ["write installs", "write after"]);
-    assert_eq!(again.missed, [Miss::Absent, Miss::AfterPackages]);
+    assert_eq!(
+        again.outcomes,
+        [
+            Outcome::FromTheCache,
+            Outcome::Ran(Miss::Absent),
+            Outcome::Ran(Miss::AfterPackages)
+        ]
+    );
 
     // Told to be fresh, the cache is not asked at all.
     let fresh = build(
@@ -184,7 +202,7 @@ fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
             .map(Cache::fresh)
             .expect("a usable cache"),
     );
-    assert_eq!(fresh.missed, [Miss::Unasked, Miss::Unasked, Miss::Unasked]);
+    assert_eq!(fresh.outcomes, [const { Outcome::Ran(Miss::Unasked) }; 3]);
 }
 
 /// Every entry in a directory's step store.
