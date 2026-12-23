@@ -2,13 +2,18 @@
 
 //! Whether a response over TLS came whole where its connection ended
 //! without TLS's closure: RFC 9112 section 9.8's incomplete close, the one
-//! place atomos takes such an end for anything but an error.
+//! place atomos takes such an end for anything but an error -- and only
+//! from a server of the world's or a device's.
 //!
 //! atomos's TLS reads the peer's `close_notify` alone as the end of a
 //! stream (decision 0261, amended 2026-12-23): a stream that ends without
 //! it, or is reset, may be cut short at any byte (RFC 8446 section 6.1),
-//! and is an error. Between atomos's own programs that stays so. A server
-//! of the world often closes without the alert, and HTTP says by itself
+//! and is an error. Between atomos's own programs that stays so: an agent
+//! of atomos's own endpoints, which trusts roots atomos holds, follows its
+//! responses strictly ([`Closure::strict`]), and any end without the
+//! closure it reads is [`Incomplete`], whatever the framing says (the
+//! coordinator's ruling of 2026-12-23 22:42). A server of the world, or a
+//! device, often closes without the alert, and HTTP says by itself
 //! where most responses end; RFC 9112 section 9.8 says what a client then
 //! takes: a response is complete where it brought as much as its
 //! `Content-Length` said, or its terminal chunk; one with neither is
@@ -41,9 +46,12 @@ use crate::framing::Framing;
 pub struct Incomplete(#[source] pub io::Error);
 
 /// The response a connection over TLS receives, followed to its end.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Closure {
     following: Following,
+    /// Whether the server is one of atomos's own, whose every end without
+    /// the closure is an error: no RFC 9112 section 9.8 leniency.
+    strict: bool,
 }
 
 /// What is known of the response being received.
@@ -68,6 +76,25 @@ impl<'byte> Extend<&'byte u8> for Dropped {
 }
 
 impl Closure {
+    /// The follower of a connection to a server of the world's or a
+    /// device's: an end without the closure is taken where the response
+    /// came whole by its framing (RFC 9112 section 9.8).
+    pub(crate) fn lenient() -> Self {
+        Self {
+            following: Following::Idle,
+            strict: false,
+        }
+    }
+
+    /// The follower of a connection to one of atomos's own servers: every
+    /// end without the closure is [`Incomplete`].
+    pub(crate) fn strict() -> Self {
+        Self {
+            following: Following::Idle,
+            strict: true,
+        }
+    }
+
     /// The request beginning with `request` is sent: a response to it is
     /// followed from its first byte, where none is under way -- the last
     /// came whole by its framing, or none came yet. The bytes of a
@@ -95,8 +122,9 @@ impl Closure {
     /// What `ureq` is told of a read that failed with `error`: where it is
     /// an end of the connection other than the closure -- an unexpected
     /// end of the file, a reset or an abort, each of which `ureq` takes for
-    /// the close -- the error itself if the response came whole by its
-    /// framing, else [`Incomplete`]; any other error as it is.
+    /// the close -- the error itself if the server is not one of atomos's
+    /// own and the response came whole by its framing, else
+    /// [`Incomplete`]; any other error as it is.
     pub(crate) fn failed(&self, error: io::Error) -> io::Error {
         let cut = matches!(
             error.kind(),
@@ -108,7 +136,7 @@ impl Closure {
             &self.following,
             Following::Response(framing) if framing.complete_by_its_framing()
         );
-        if cut && !whole {
+        if cut && (self.strict || !whole) {
             io::Error::other(Incomplete(error))
         } else {
             error
@@ -162,7 +190,7 @@ mod tests {
     /// the close.
     #[test]
     fn every_end_ureq_takes_for_the_close_is_judged_by_the_framing() {
-        let mut closure = Closure::default();
+        let mut closure = Closure::lenient();
         closure.sent(b"GET / HTTP/1.1\r\n\r\n");
         closure.received(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\no");
         for kind in CUTS {
@@ -176,9 +204,34 @@ mod tests {
         }
     }
 
+    /// The same partition for a server of atomos's own: every end without
+    /// the closure is incomplete, before the response came whole by its
+    /// framing and after (decision 0261 as amended, the ruling of
+    /// 2026-12-23 22:42); any other failure is handed on as it is.
+    #[test]
+    fn every_end_without_the_closure_is_incomplete_from_a_server_of_atomos_s_own() {
+        let mut closure = Closure::strict();
+        closure.sent(b"GET / HTTP/1.1\r\n\r\n");
+        closure.received(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\no");
+        for whole in [false, true] {
+            if whole {
+                closure.received(b"k");
+            }
+            for kind in CUTS {
+                let told = at(&closure, kind);
+                assert!(is_incomplete(&told), "{kind:?}, whole: {whole}");
+                assert_eq!(told.kind(), io::ErrorKind::Other, "{kind:?}");
+            }
+        }
+        assert_eq!(
+            at(&closure, io::ErrorKind::TimedOut).kind(),
+            io::ErrorKind::TimedOut
+        );
+    }
+
     #[test]
     fn any_other_failure_is_handed_on_as_it_is() {
-        let closure = Closure::default();
+        let closure = Closure::lenient();
         let timed_out = at(&closure, io::ErrorKind::TimedOut);
         assert_eq!(timed_out.kind(), io::ErrorKind::TimedOut);
         assert!(timed_out.get_ref().is_none(), "the read's own error");
@@ -190,7 +243,7 @@ mod tests {
     /// chunk.
     #[test]
     fn the_follower_begins_a_response_with_each_request_and_not_within_one() {
-        let mut closure = Closure::default();
+        let mut closure = Closure::lenient();
         let eof = io::ErrorKind::UnexpectedEof;
         assert!(is_incomplete(&at(&closure, eof)), "nothing asked");
         closure.sent(b"POST / HTTP/1.1\r\nContent-Length: 4\r\n\r\n");
@@ -221,7 +274,7 @@ mod tests {
             is_incomplete(&at(&closure, eof)),
             "a request after a terminal chunk is followed from its own response's beginning"
         );
-        let mut closure = Closure::default();
+        let mut closure = Closure::lenient();
         closure.sent(b"GET / HTTP/1.1\r\n\r\n");
         closure.received(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nall of it");
         assert!(
