@@ -22,12 +22,13 @@
 use std::collections::BTreeSet;
 
 use atomos_catalogue::Severity;
+use atomos_security_documents::osv;
 use serde::{Serialize, Serializer};
 
 use crate::feeds::epss::{self, Likelihood};
 use crate::feeds::kev::Exploited;
+use crate::feeds::nvd;
 use crate::feeds::tracker::{Scope, Urgency};
-use crate::feeds::{nvd, osv};
 
 /// A vulnerability's rating as its sources say it: CVSS's qualitative
 /// steps, GitHub's words and Debian's urgencies, and beside them Debian's
@@ -801,7 +802,7 @@ mod tests {
     }
 
     /// GitHub's record `id` of the vectors `vectors`.
-    fn github(id: &str, vectors: &[&str]) -> crate::feeds::osv::Record {
+    fn github(id: &str, vectors: &[&str]) -> atomos_security_documents::osv::Record {
         let severity: Vec<serde_json::Value> = vectors
             .iter()
             .map(|vector| {
@@ -813,7 +814,7 @@ mod tests {
                 serde_json::json!({"type": kind, "score": vector})
             })
             .collect();
-        crate::feeds::osv::read(
+        atomos_security_documents::osv::read(
             serde_json::json!({"id": id, "modified": "2026-12-22T00:00:00Z", "severity": severity})
                 .to_string()
                 .as_bytes(),
@@ -848,7 +849,7 @@ mod tests {
             "the one that scores"
         );
         assert_eq!(Cvss::of_github(&github("GHSA-4", &["CVSS:3.1/AV:N"])), None);
-        let ubuntu = crate::feeds::osv::read(
+        let ubuntu = atomos_security_documents::osv::read(
             serde_json::json!({"id": "GHSA-6", "severity": [{"type": "Ubuntu", "score": critical}]})
                 .to_string()
                 .as_bytes(),
