@@ -1588,6 +1588,7 @@ dependencies = [
  "png",
  "proptest",
  "tempfile",
+ "thiserror",
  "zune-jpeg",
 ]
 

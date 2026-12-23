@@ -52,6 +52,7 @@ use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::Signal;
+use atomos_testkit::run::{Bound, Overrun};
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 use moxcms::ColorProfile;
@@ -143,6 +144,10 @@ fn main() {
             a_helper_that_does_not_answer_or_ends_early_is_said_as_such,
         ),
         Trial::test(
+            "a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended_one",
+            a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended_one,
+        ),
+        Trial::test(
             "the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget",
             the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget,
         ),
@@ -170,9 +175,9 @@ fn main() {
 /// The probe's work: `arguments` are the layers -- `helper` (the helper's
 /// own), `traced` (its limits, and a list of every call), or some of
 /// `limits`, `privileges`, `access` and `calls` (its list) -- and what to
-/// do: `work` (the helper's), `ready` (say so), `open` (a file) or
-/// `socket` (a call off the list). Never returns: it waits on its channel
-/// until it is ended.
+/// do: `work` (the helper's), `ready` (say so), `silent` (nothing, as a
+/// helper that hangs), `open` (a file) or `socket` (a call off the list).
+/// Never returns: it waits on its channel until it is ended.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     let Ok(mut given) = given() else {
@@ -186,6 +191,7 @@ fn probe(arguments: &[String]) -> ! {
                 None
             }
             "ready" => Some("ok".to_owned()),
+            "silent" => None,
             "open" => Some(match std::fs::File::open("/etc/hostname") {
                 Ok(_) => "ok".to_owned(),
                 Err(error) => format!("refused {}", error.raw_os_error().unwrap_or(-1)),
@@ -315,26 +321,14 @@ impl Probe {
         Self { helper, channel }
     }
 
-    /// What it said, within the strictest timeout: `None` where it ended
-    /// without a word.
+    /// What it said, within the strictest timeout of its own time: `None`
+    /// where it ended without a word.
     fn said(&mut self) -> Option<String> {
-        let pidfd = self.helper.pidfd();
-        let mut waited = [
-            PollFd::new(&self.channel, PollFlags::IN),
-            PollFd::new(&pidfd, PollFlags::IN),
-        ];
-        let within = Timespec {
-            tv_sec: i64::try_from(Timeout::Answer.duration().as_secs()).expect("seconds"),
-            tv_nsec: 0,
-        };
-        retry_on_intr(|| poll(&mut waited, Some(&within))).expect("polled");
-        if !waited[0].revents().contains(PollFlags::IN) {
-            assert!(
-                !waited[1].revents().is_empty(),
-                "the probe said nothing within {:?}",
-                Timeout::Answer.duration()
-            );
-            return None;
+        let bound = Bound::new(process_id(self.helper.pidfd()), Timeout::Answer);
+        match heard(&self.channel, &mut self.helper, &bound) {
+            Ok(()) => {}
+            Err(Short::Ended { .. }) => return None,
+            Err(short) => panic!("the probe said nothing: {}", atomos_error::said(&short)),
         }
         let mut said = [0; 256];
         let length = self.channel.recv(&mut said).expect("what it said");
@@ -361,31 +355,123 @@ fn run(arguments: &[&str]) -> (Option<String>, ChildStatus) {
     (said, probe.ended())
 }
 
-/// The messages `channel` brings in answer to one request, the descriptors
-/// beside each counted, each within the strictest timeout.
-fn answer_on(channel: &UnixDatagram) -> Vec<(Message, usize)> {
-    let within = Timespec {
-        tv_sec: i64::try_from(Timeout::Answer.duration().as_secs()).expect("seconds"),
-        tv_nsec: 0,
-    };
+/// Why a helper's answer stopped short of its last message.
+#[derive(Debug, thiserror::Error)]
+enum Short {
+    /// The helper ended first, as `status` says, having used
+    /// `processor_nanoseconds` of processor time on all its threads: its
+    /// filter's end, its processor limit's (`SIGXCPU`), or its own.
+    #[error(
+        "the helper ended ({status:?}) after {processor_nanoseconds} ns of processor time on all \
+         its threads"
+    )]
+    Ended {
+        status: ChildStatus,
+        processor_nanoseconds: u64,
+    },
+    /// Its own time passed the strictest timeout without a word: it hangs
+    /// (CONTRIBUTING.md §5d rule 35).
+    #[error("the helper hangs: {0}")]
+    Overran(Overrun),
+    /// What came could not be received, or was no message.
+    #[error("what came was unreadable: {0}")]
+    Unreadable(String),
+}
+
+/// What came first: something to read on `channel`, or the end of `helper`,
+/// within `bound` of the helper's own time (CONTRIBUTING.md §5d rule 35):
+/// the clock less what its first thread waited for a processor -- as
+/// strict as the clock while that thread waits on others of its own, as the
+/// work helper's waits on the bands of its resize. Its end is taken, and
+/// its processor time read before it is reaped.
+fn heard(channel: &UnixDatagram, helper: &mut Helper, bound: &Bound) -> Result<(), Short> {
+    loop {
+        let rest = Timespec::from(bound.rest().map_err(Short::Overran)?);
+        let ended = {
+            let pidfd = helper.pidfd();
+            let mut waited = [
+                PollFd::new(channel, PollFlags::IN),
+                PollFd::new(&pidfd, PollFlags::IN),
+            ];
+            retry_on_intr(|| poll(&mut waited, Some(&rest))).expect("polled");
+            // What it said before it ended is read before its end. A poll
+            // looks at the channel before the pidfd, so a helper that sent
+            // and ended between the two looks is found by a second look at
+            // its channel, which holds all it sent once it has ended.
+            let ended = !waited[1].revents().is_empty();
+            if waited[0].revents().contains(PollFlags::IN) || (ended && readable_now(channel)) {
+                return Ok(());
+            }
+            ended.then(|| all_threads_nanoseconds(pidfd))
+        };
+        // Its pidfd is readable once it ended -- and a child of this process,
+        // as every helper is, is not reaped by anyone else -- so its status
+        // is there.
+        if let Some(processor_nanoseconds) = ended
+            && let Some(status) = helper
+                .wait_within(Duration::ZERO)
+                .unwrap_or_else(|error| panic!("its end: {}", atomos_error::said(&error)))
+        {
+            return Err(Short::Ended {
+                status,
+                processor_nanoseconds,
+            });
+        }
+    }
+}
+
+/// Whether `channel` has something to read now, without waiting.
+fn readable_now(channel: &UnixDatagram) -> bool {
+    let mut waited = [PollFd::new(channel, PollFlags::IN)];
+    retry_on_intr(|| poll(&mut waited, Some(&Timespec::from(Duration::ZERO)))).expect("polled");
+    waited[0].revents().contains(PollFlags::IN)
+}
+
+/// Why an answer stopped short, said: or that it did not.
+fn said_short(short: Option<&Short>) -> String {
+    short.map_or_else(
+        || "its last message came".to_owned(),
+        |short| atomos_error::said(short),
+    )
+}
+
+/// The messages `channel` brings from `helper` in answer to one request,
+/// the descriptors beside each counted: each waited for until it comes or
+/// the helper ends, within the strictest timeout of the helper's own time
+/// for the whole answer; and, where it stopped short, why.
+fn answer_on(
+    channel: &UnixDatagram,
+    helper: &mut Helper,
+) -> (Vec<(Message, usize)>, Option<Short>) {
+    let bound = Bound::new(process_id(helper.pidfd()), Timeout::Answer);
     let mut messages = Vec::new();
     loop {
-        let mut waited = [PollFd::new(channel, PollFlags::IN)];
-        retry_on_intr(|| poll(&mut waited, Some(&within))).expect("polled");
-        if !waited[0].revents().contains(PollFlags::IN) {
-            return messages;
+        if let Err(short) = heard(channel, helper, &bound) {
+            return (messages, Some(short));
         }
         let mut buffer = vec![0; LONGEST_MESSAGE + 1];
-        let Ok(received) = recvmsg(channel, &mut buffer, RecvFlags::empty()) else {
-            return messages;
+        let received = match recvmsg(channel, &mut buffer, RecvFlags::empty()) {
+            Ok(received) => received,
+            Err(error) => {
+                return (
+                    messages,
+                    Some(Short::Unreadable(atomos_error::said(&error))),
+                );
+            }
         };
-        let Ok(message) = protocol::read(&buffer[..received.length]) else {
-            return messages;
+        let message = match protocol::read(&buffer[..received.length]) {
+            Ok(message) => message,
+            Err(error) => {
+                return (
+                    messages,
+                    Some(Short::Unreadable(atomos_error::said(&error))),
+                );
+            }
         };
         let last = !matches!(message, Message::Metadata(_));
         messages.push((message, received.descriptors.len()));
         if last {
-            return messages;
+            return (messages, None);
         }
     }
 }
@@ -470,9 +556,9 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
         let mut traced = traced.map_err(|error| atomos_error::said(&error))?;
         for request in requests {
             channel.send(&request).expect("the request");
-            let answer = answer_on(&channel);
+            let (answer, short) = answer_on(&channel, traced.helper());
             if answer.is_empty() {
-                return Err(format!("{what}: no answer").into());
+                return Err(format!("{what}: no answer: {}", said_short(short.as_ref())).into());
             }
         }
         let _ = traced.helper().end();
@@ -715,6 +801,36 @@ fn a_helper_that_does_not_answer_or_ends_early_is_said_as_such() -> Result<(), F
     }
 }
 
+fn a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended_one()
+-> Result<(), Failed> {
+    let request = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
+    // A helper that takes the request and says nothing: its own time grows
+    // with the clock as it waits, and the wait ends once it reaches the
+    // strictest timeout -- however long a busy machine kept it from a
+    // processor, which only lengthens the wait.
+    let mut silent = Probe::start(&["helper", "silent"], None);
+    silent.channel.send(&request.bytes()).expect("the request");
+    match answer_on(&silent.channel, &mut silent.helper) {
+        (messages, Some(Short::Overran(Overrun { wall, queued, .. })))
+            if messages.is_empty() && wall.saturating_sub(queued) >= Timeout::Answer.duration() => {
+        }
+        other => return Err(format!("a helper that hangs: {other:?}").into()),
+    }
+    // A helper its filter ends before it answers: its end is the answer's,
+    // said at once, its status and its processor time with it.
+    let mut ending = Probe::start(&["helper", "socket"], None);
+    match answer_on(&ending.channel, &mut ending.helper) {
+        (
+            messages,
+            Some(Short::Ended {
+                status: ChildStatus::Killed(Signal::SYS),
+                ..
+            }),
+        ) if messages.is_empty() => Ok(()),
+        other => Err(format!("a helper ended before its answer: {other:?}").into()),
+    }
+}
+
 /// The 24-megapixel photo of the budget, made once.
 fn photo() -> &'static [u8] {
     static PHOTO: OnceLock<Vec<u8>> = OnceLock::new();
@@ -740,12 +856,12 @@ fn processor_nanoseconds(pidfd: BorrowedFd<'_>) -> u64 {
 
 /// The process ID of `pidfd`, read from its entry in this process's
 /// `fdinfo`.
-fn process_id(pidfd: BorrowedFd<'_>) -> String {
+fn process_id(pidfd: BorrowedFd<'_>) -> u32 {
     let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd()))
         .expect("the pidfd's information");
     info.lines()
         .find_map(|line| line.strip_prefix("Pid:"))
-        .map(|pid| pid.trim().to_owned())
+        .and_then(|pid| pid.trim().parse().ok())
         .expect("a process ID")
 }
 
@@ -778,15 +894,16 @@ fn first_frame(path: &Path) -> (u64, Duration, u64) {
     // helper would begin where that one's reading ended.
     let picture = std::fs::File::open(path).expect("the photo");
     let started = Instant::now();
-    let probe = Probe::start(&["helper", "work"], Some(&picture));
+    let mut probe = Probe::start(&["helper", "work"], Some(&picture));
     let request = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
     probe.channel.send(&request.bytes()).expect("the request");
-    let answer = answer_on(&probe.channel);
+    let (answer, short) = answer_on(&probe.channel, &mut probe.helper);
     let took = started.elapsed();
     assert!(
         matches!(answer.as_slice(), [(Message::Metadata(_), 0), (Message::Frame(header), 1)]
             if (header.width, header.height) == (2400, 1600)),
-        "the first frame: {answer:?}"
+        "the first frame: {answer:?}, after {took:?}; {}",
+        said_short(short.as_ref())
     );
     let nanoseconds = processor_nanoseconds(probe.helper.pidfd());
     let all = all_threads_nanoseconds(probe.helper.pidfd());

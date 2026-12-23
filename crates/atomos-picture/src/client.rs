@@ -455,11 +455,26 @@ impl Exchange<'_> {
             });
             poll(&mut waited, left.as_ref())
         })?;
-        Ok((
+        looked_again(
+            self.channel,
             waited[0].revents().contains(PollFlags::IN),
             !waited[1].revents().is_empty(),
-        ))
+        )
     }
+}
+
+/// What a poll saw -- whether `channel` was `readable` and whether the
+/// helper had `ended` -- made whole: a poll looks at the channel before the
+/// helper's pidfd, so a helper that sent its last message and ended between
+/// the two looks is seen ended with nothing to read. Once it has ended, its
+/// channel holds all it sent, and a second look without waiting finds it.
+fn looked_again(channel: &UnixDatagram, readable: bool, ended: bool) -> io::Result<(bool, bool)> {
+    if readable || !ended {
+        return Ok((readable, ended));
+    }
+    let mut again = [PollFd::new(&channel, PollFlags::IN)];
+    retry_on_intr(|| poll(&mut again, Some(&Timespec::from(Duration::ZERO))))?;
+    Ok((again[0].revents().contains(PollFlags::IN), ended))
 }
 
 /// The record the helper wrote, read by the reader that wrote it -- its
@@ -545,7 +560,7 @@ mod tests {
     use atomos_syscall_process::process::Signal;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Breach, Error, Exchange, Frame, Loader, Stop, launch};
+    use super::{Breach, Error, Exchange, Frame, Loader, Stop, launch, looked_again};
     use crate::protocol::{
         Colour, Format, Header, MAXIMUM_IMAGE_BYTES, MemoryFormat, Message, Refusal, Request, Space,
     };
@@ -975,6 +990,33 @@ mod tests {
             }
             .to_string(),
             "the decode helper made no frame: the picture's colours could not be converted"
+        );
+    }
+
+    #[test]
+    fn a_message_sent_before_the_helper_ended_is_read_though_the_poll_saw_only_its_end() {
+        // A poll that looked at the channel before the message came and at
+        // the pidfd after the helper ended: the second look reads the
+        // message; with none sent, the end is the answer.
+        let (channel, helper) = UnixDatagram::pair().expect("a channel");
+        assert_eq!(
+            looked_again(&channel, false, true).expect("looked"),
+            (false, true)
+        );
+        helper.send(b"the last message").expect("sent");
+        drop(helper);
+        assert_eq!(
+            looked_again(&channel, false, true).expect("looked"),
+            (true, true)
+        );
+        // What the poll saw whole is taken as it is.
+        assert_eq!(
+            looked_again(&channel, true, true).expect("looked"),
+            (true, true)
+        );
+        assert_eq!(
+            looked_again(&channel, false, false).expect("looked"),
+            (false, false)
         );
     }
 }
