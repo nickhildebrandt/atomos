@@ -259,7 +259,7 @@ fn exercise(data: &[u8]) {
     let (ours, theirs) =
         socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a channel");
     let serving = std::thread::spawn(move || {
-        atomos_archive_reader::serve(&file, length, &theirs);
+        let _ = atomos_archive_reader::serve(&file, length, &theirs);
     });
     let listed = answered(
         &ours,

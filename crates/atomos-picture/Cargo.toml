@@ -23,9 +23,8 @@ atomos-image-viewer-model = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
-# A frame's sealed memory, its seals and size checked, the helper's
-# messages and the descriptor beside a frame received, and the wait on
-# both.
+# A frame's memory made, sent beside the request and sealed, its size
+# checked, the helper's messages received, and the wait on both.
 atomos-syscall = { workspace = true }
 # The kernel's error numbers: a request the helper leaves unread.
 atomos-syscall-process = { workspace = true }
