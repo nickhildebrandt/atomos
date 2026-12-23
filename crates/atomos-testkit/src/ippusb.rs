@@ -45,7 +45,8 @@ use std::time::{Duration, Instant};
 use atomos_syscall_process::Errno;
 use atomos_usb::ippusb::channel::Pipe;
 
-use crate::escl::{self, Device, Ending, Faults, Scanner, Shared};
+use crate::escl::{Device, Faults, Scanner};
+use crate::http_device::{self, Answering, Ending};
 
 /// The longest packet of each interface's endpoint in: a high-speed bulk
 /// endpoint's, as the `LiDE 400`'s.
@@ -215,7 +216,12 @@ pub fn start(
 
 /// Interface `index` of `bus` served by the simulator until it stops or
 /// the device is unplugged, one exchange after another.
-pub(crate) fn served(bus: &Arc<Bus>, index: usize, shared: &Arc<Mutex<Shared>>, changed: &Condvar) {
+pub(crate) fn served<S>(
+    bus: &Arc<Bus>,
+    index: usize,
+    (shared, changed): http_device::Shared<'_, S>,
+    answering: Answering<S>,
+) {
     loop {
         let exchange = {
             let state = bus.locked();
@@ -224,14 +230,14 @@ pub(crate) fn served(bus: &Arc<Bus>, index: usize, shared: &Arc<Mutex<Shared>>, 
             }
             state.interfaces[index].exchange
         };
-        let number = escl::locked(shared).opened(Ending::Interface(Arc::clone(bus), index));
+        let number = http_device::locked(shared).opened(Ending::Interface(Arc::clone(bus), index));
         let end = DeviceEnd {
             bus: Arc::clone(bus),
             index,
             exchange,
         };
-        escl::exchanged(end, (shared, changed), number, true);
-        escl::locked(shared).closed(number);
+        http_device::exchanged(end, (shared, changed), (number, true), answering);
+        http_device::locked(shared).closed(number);
     }
 }
 
