@@ -298,7 +298,7 @@ crate	vte4	atomos-console	-	a binding built on GLib, which gives its dependents 
 # calls no row above refuses.
 crate	nix	-	-	a second wrapper of the system calls beside atomos-syscall, its exec family safe to call (§3, decision 0200)
 # M22.74, the owner's decision of 2026-12-21: the Wayland protocols' code is
-# generated once, by `cargo xtask wayland regenerate`, into the files
+# generated once, by `cargo xtask generate wayland`, into the files
 # atomos-wayland-protocols checks in -- never at build time by a macro, which
 # no reader of the repository can read and no review sees change.
 # wayland-client and wayland-server run the scanner for their own core
