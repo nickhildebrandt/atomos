@@ -532,3 +532,5 @@ crates/atomos-power/tests/service.rs	Duration::from_millis(200)	systemd's watchd
 crates/atomos-power/tests/poweroff.rs	Duration::from_secs(3)	the one wait for reaching systemd's manager and its answer, which the test shortens from 25 s
 crates/atomos-power/tests/poweroff.rs	Duration::from_secs(2)	how late the played manager takes the connection up and answers, each within the wait and both not
 crates/atomos-compositor/src/interfaces/mod.rs	Duration::from_millis(200)	the bound a silent bus's opening is given, which the opening is to end at, and the error to name
+crates/atomos-testd/src/read_cost.rs	Duration::from_millis(1500)	how long the test's machine waits for its target to be active: the bound a target never reached is held to, the test's subject
+crates/atomos-testd/src/read_cost.rs	Duration::from_secs(2)	how long the test's machine gives a program started cold to end: the bound a program that never ends is held to, the test's subject

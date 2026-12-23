@@ -1417,6 +1417,53 @@ unreadable, so that no pool is created (stage 3 at 6004d425). The `pool` line
 carries the size since that fix; an image built before it is refused, as
 every test builds its own image.
 
+## What reading the system costs
+
+A measurement asks the daemon what reading the system from its slot costs
+the machine ([measurement
+0196](../measurements/0196-the-system-read-from-its-slot.md)): an operator's
+test whose command is the daemon itself, run as root once the machine has
+settled, as every such command is.
+
+```
+atomos-testd read-cost <under> <reads> <seed> <report> [<program>[,<argument>]...]...
+```
+
+It waits for the target the machine starts into to be active (`systemctl
+get-default`, five minutes at most) -- not for the manager's start-up to
+end, which holds the daemon's own unit -- then writes to `<report>` -- the console,
+where the harness reads the serial line -- every line at once after the last
+time was taken, each a tab-separated record after `SLOT-READS`. A getty
+starting on the serial line hangs up every description of the console open
+before it (`vhangup(2)`), and a write to one fails with `EIO`; the report is
+then opened again, three times at most, and goes on where the failed write
+stopped, which wrote nothing:
+
+| Record | What it holds |
+| --- | --- |
+| `boot <property> <microseconds>` | systemd's `FirmwareTimestampMonotonic`, `LoaderTimestampMonotonic`, `InitRDTimestampMonotonic`, `UserspaceTimestampMonotonic` and `FinishTimestampMonotonic`, and the moments `multi-user.target` and `graphical.target` were entered, on the kernel's monotonic clock, `0` for a target never entered; and `boot default <target>`, the target waited for |
+| `memory after-boot <key> <KiB>` | `MemTotal`, `MemFree`, `MemAvailable`, `Buffers`, `Cached`, `Shmem`, `Active(file)` and `Inactive(file)` of `/proc/meminfo` |
+| `device after-boot <name> <reads> <sectors>` | every device the system is read through -- what holds the slot `/run/systemd/volatile-root` names, the dm-verity device, and its slaves, the slot and the verity partition -- with the reads and the sectors it has read since the kernel started (`Documentation/block/stat.rst`) |
+| `start <program> <round> <nanoseconds> <exit> <devices>` | three rounds for each program: the page cache, dentries and inodes dropped (`3` to `/proc/sys/vm/drop_caches`), then the program run to its end with nothing to read or write, thirty seconds at most, timed from its start to within a tenth of a millisecond; `<exit>` is its status, `signalled`, `timed-out` where it had not ended by then (it is killed, and the boot's other answers are given), or `unstartable:` and why; `<devices>` what each device read meanwhile, `name=reads/sectors` |
+| `reads <what> <value>` | the random reads: the regular files under `<under>` of the system's layer that no process maps and their pages (`files`, `pages`), every file a process of the machine maps (`mapped-files`), and how many files under `<under>` were of other layers (`other-layers-files`) -- an overlay gives each layer's files a device of its own, so the system's is the device most files are on, the writable layer holding a handful, the test's parts among them; how many reads were done and failed, the reading thread's processor time (`processor-ns`, from its `schedstat`), how much the page cache grew (`cache-grew-kB`) and what the devices read (`devices`), each over every read and the opening of its file |
+| `read-ns <n>,<n>,...` | each read's time, sixty-four a line, in the order they were made |
+| `read-summary <statistic> <nanoseconds>` | `min`, `mean`, `max` and the nearest-rank percentiles `p100`, `p500`, `p900`, `p990`, `p999` |
+| `uptime at-report <seconds>` | the first field of `/proc/uptime` as the report is written: the host's time to the report less this is the time before the kernel -- the firmware, the loader, and the unified kernel image's load |
+| `end` | the last line |
+
+The pages read are drawn uniformly over the 4 KiB pages of those files by
+SplitMix64 from `<seed>`, mapped onto the pages by Lemire's multiplication,
+over the files in the order of their paths -- so the same tree is asked the
+same pages whatever packed it, where the same files are mapped: those left
+out shift the draw -- and at most one in any aligned mebibyte of a file,
+squashfs's largest block, so that no read finds what an earlier one
+decompressed. Each file is opened before its time is taken; the cache is
+dropped once before the first. What dropping it leaves: the pages of mapped
+files, which are therefore never drawn; squashfs's own cache of three
+fragment blocks and of its metadata; and dm-bufio's of the hash tree. The
+hashing itself runs in a kernel worker, so `processor-ns` is the file
+system's and the decompressor's.
+
 ## Related
 
 - [atomos-init](atomos-init.md) — what starts the machine this runs on

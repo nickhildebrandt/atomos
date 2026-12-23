@@ -7,6 +7,15 @@ cost?
 **Answer:** **1.5 MB of image, which is 5.7 %**, and nothing measurable in
 sequential reading. Packing is 20 % faster at 128 KiB. The decision stands, and
 its price is now a number.
+**Amended 2026-12-22:** the image no longer lies in RAM but in a slot of
+its own, read through dm-verity ([decision
+0061](../decisions/0061-the-system-on-partitions-of-its-own.md)), and the
+random read this record could not measure has been measured in booted
+machines: [measurement 0196](0196-the-system-read-from-its-slot.md). There
+64 KiB reads a random page in 28 to 36 % less time than 128 KiB, for 1.9 to
+3.6 % more image, and 256 KiB reads 1.1 to 1.6 times slower; the RAM this record
+weighed is now a slot's disk. Its numbers stand for the tree they were
+taken on; its conclusion is put to the owner again there.
 
 ---
 
