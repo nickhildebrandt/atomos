@@ -17,7 +17,7 @@ crates/atomos-config/src/expectations/nss.rs	how every image finds an account sy
 crates/atomos-config/src/expectations/reflect.rs	the discovery a machine that routes reflects between its networks: the derivation of the firewall's allowances, routes and hairpins alike (decision 0284)
 crates/atomos-config/src/expectations/state.rs	what a machine's services keep from one start to the next (decision 0094): the state model's derivation, of the pool, the DHCP server and DNS threat protection alike
 crates/atomos-config/src/expectations/trust.rs	the internal CA a project's machines trust: the project's derivation, Config::trust
-crates/atomos-config/src/expectations/wire.rs	the claims as the daemon that answers them reads them, a format, for every block alike
+crates/atomos-config/src/expectations/wire/mod.rs	the claims as the daemon that answers them reads them, a format, for every block alike
 crates/atomos-config/src/expectations/world.rs	the world the claims ask about, as the prober serves it, for every block alike
 crates/atomos-config/src/expectations/updates/mod.rs	the slot every machine on a disk runs from and whether the version in it was marked good: the target's, as the `updates` module writes for every such machine
 crates/atomos-config/src/expectations/ingress.rs	the XDP program every machine on a network loads (decision 0086), derived from the roles of its networks, which no block of a machine's file writes

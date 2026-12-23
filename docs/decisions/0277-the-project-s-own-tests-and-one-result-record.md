@@ -8,8 +8,8 @@ always in the run before a publication, gating nothing (§9); F2 (b),
 following from Q-186, settle and then ask once (§3); F3 yes, the machines
 of the test world alone (§5); F4 yes, `AGENTS.md` (§10); F5 (a), an own
 application without a behavioural test a finding, not a gate (§9) -- F3 to
-F5 from the owner's words; nothing of it is built yet, §6 being M3.149, the
-projecttests1 block · **Rows:** M3.149 -- M3.162 (each
+F5 from the owner's words; §6 is built, M3.149, the projecttests1 block ·
+**Rows:** M3.149 -- M3.162 (each
 enters the roadmap with its block), M3.175 · **Paragraphs:**
 §4, §5, §6, §7, §10, §13a, §15.9
 
@@ -247,11 +247,10 @@ output from it:
   outcomes map explicitly: `held` → passed; `failed` and
   `held_while_broken` → failed; `not_asked` and `not_built` → skipped,
   with the reason; `not_breakable` → other.
-- **`--report junit=<file>`** (built before this record, a case per claim
-  with its family as `classname`; M3.149 gives it this shape): the flat
-  variant forges read -- a suite per machine, `classname` the machine and
-  family, `name` the claim's id, a `file` attribute, the evidence as
-  `[[ATTACHMENT|<path>]]` in the case's `system-out`.
+- **`--report junit=<file>`** (built): the flat variant forges read --
+  a suite per machine, `classname` the machine and family, `name` the claim's
+  id, a `file` attribute, the evidence as `[[ATTACHMENT|<path>]]` in the
+  case's `system-out`.
 - **`--report tap=<file>`**: TAP 14, a test point per claim, its YAML block
   with id, file, line and reason.
 - **`--report events=<file>`**: CTRF Stream 0.4.0, the JSON Lines
@@ -290,16 +289,15 @@ STD-MOD-10) keep 0259's trace through it. The record is one entry a claim
 and phase: the first round, each round after a disturbance, the breaking
 run.
 
-As M3.149 builds it (the projecttests1 block; not yet built): the
-daemon's answer line carries `from`, `took`, `expected` and `found` as
-keyed fields after its reason, one reader and one writer of it in
-`atomos-test-world` for both daemons and the run (`docs/boot/testd.md`,
-with a fuzz target); a kind's values are said where the claim did not
-hold, `latency` always; `file-contains` says none, as a file holding the
-text sought may hold a secret beside it. `memory` and `disk` become kinds
-of their own (`memory-available`, `space-available`), answered by the
-daemon from the kernel rather than a script, so that their values are
-fields too. The place carries its column for the project's own tests; a
+As built (M3.149, the projecttests1 block): the daemon's answer line
+carries `from`, `took`, `expected` and `found` as keyed fields after its
+reason, one reader and one writer of it in `atomos-test-world` for both
+daemons and the run (`docs/boot/testd.md`, with a fuzz target); a kind's
+values are said where the claim did not hold, `latency` always;
+`file-contains` says none, as a file holding the text sought may hold a
+secret beside it. `memory` and `disk` became kinds of their own
+(`memory-available`, `space-available`), answered by the daemon from the
+kernel rather than a script, so that their values are fields too. The place carries its column for the project's own tests; a
 derived claim names its field and line.
 The evidence is the serial console of whoever answered, each card's
 capture and each provider's log for what the prober or the run answered,

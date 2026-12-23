@@ -1,0 +1,1 @@
+TESTD unbuilt vault:sealed [vault.unlock:-]	the TPM\tseal waits\\

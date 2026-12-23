@@ -1,0 +1,28 @@
+[package]
+name = "atomos-report-oracles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples"
+
+[dependencies]
+# What a reader could not read, said with every cause under it (§5d rule
+# 39).
+atomos-error = { workspace = true }
+# A TAP test point's YAML diagnostic block, read as YAML 1.2 by atomos's
+# one reader of it.
+atomos-yaml = { workspace = true }
+# The documents CTRF and CTRF Stream are, read as JSON.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The SHA-256 CTRF's own examples are pinned by (decision 0074).
+atomos-cryptography = { workspace = true }
+hex = { workspace = true }
+
+[lints]
+workspace = true

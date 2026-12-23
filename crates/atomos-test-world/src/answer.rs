@@ -1,0 +1,532 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The test daemon's answer to one claim, as a line (`docs/boot/testd.md`,
+//! "What it says"): what the daemon inside a machine says of each claim it
+//! answers, and what the prober says of each claim it asks from a network.
+//!
+//! ```text
+//! TESTD failed tests:sysctl-forwarding [tests.sysctl:14:7]<TAB>/proc/sys/net/ipv4/ip_forward holds "1"<TAB>took=3<TAB>expected=0<TAB>found=1
+//! ```
+//!
+//! (each `<TAB>` a tab)
+//! The word after the prefix is the [`Verdict`]; the prober says `probed`
+//! before it ([`Speaker`]). Then the claim's id, its origin in brackets, and
+//! -- after a tab, where there is anything to say -- the reason, then each
+//! value the answer has, `key=value`, in the order of [`Key`]: the network
+//! the claim was asked from, how long asking it took in milliseconds, and
+//! the value the claim expects and the one the machine was found to hold.
+//! The reason and every value are escaped as a field of the claims file is
+//! ([`crate::escape`]), so that no output of the machine's -- a file's
+//! contents, a page's body -- breaks the line or reads as a field of its own.
+//!
+//! The line stands anywhere on a line of a serial console, after what the
+//! kernel or the journal put before it, and may end in the carriage return a
+//! console adds; it is read from the first `TESTD ` on it. The daemon that
+//! writes it and every reader -- `atomos test`, which builds its record of the
+//! run from it -- hold it by this one definition (§5d rule 28).
+
+use std::fmt::Write as _;
+
+/// What every line of a test daemon's begins with.
+pub const PREFIX: &str = "TESTD ";
+
+/// The word the prober says after [`PREFIX`], before its verdict.
+pub const PROBED: &str = "probed ";
+
+/// What another writer's line begins with where a serial console puts it
+/// into an answer's: the kernel's time, `[    3.1]`, or systemd's status,
+/// `[  OK  ]`.
+pub const INTERRUPTED: char = '[';
+
+/// Who answered: the daemon inside the machine, of what can be asked from
+/// there, or the prober, of what is asked from a network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Speaker {
+    /// The daemon inside the machine: `TESTD <verdict> ...`.
+    Machine,
+    /// The prober: `TESTD probed <verdict> ...`.
+    Prober,
+}
+
+impl Speaker {
+    /// What a line of this speaker's begins with.
+    #[must_use]
+    pub const fn prefix(self) -> &'static str {
+        match self {
+            Self::Machine => PREFIX,
+            Self::Prober => "TESTD probed ",
+        }
+    }
+}
+
+/// What came of asking a claim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Verdict {
+    /// The machine does what the claim says: `ok`.
+    Ok,
+    /// It does not: `failed`.
+    Failed,
+    /// Not a question for whoever said it; the reason names who asks it:
+    /// `elsewhere`. Never a pass.
+    Elsewhere,
+    /// About something not built yet, and it does not hold: `unbuilt`.
+    Unbuilt,
+}
+
+impl Verdict {
+    /// Every verdict.
+    pub const ALL: [Self; 4] = [Self::Ok, Self::Failed, Self::Elsewhere, Self::Unbuilt];
+
+    /// The word the line says it by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Failed => "failed",
+            Self::Elsewhere => "elsewhere",
+            Self::Unbuilt => "unbuilt",
+        }
+    }
+
+    /// The verdict a word says, where it is one.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|verdict| verdict.word() == word)
+    }
+}
+
+/// A value an answer may carry after its reason, in the order they are
+/// written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Key {
+    /// `from=`: the network the prober asked the claim from.
+    From,
+    /// `took=`: how long asking it took, in whole milliseconds.
+    Took,
+    /// `expected=`: the value the claim expects.
+    Expected,
+    /// `found=`: the value the machine was found to hold.
+    Found,
+}
+
+impl Key {
+    /// Every key, in the order they are written.
+    pub const ALL: [Self; 4] = [Self::From, Self::Took, Self::Expected, Self::Found];
+
+    /// The word before its `=`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::From => "from",
+            Self::Took => "took",
+            Self::Expected => "expected",
+            Self::Found => "found",
+        }
+    }
+}
+
+/// One answer to one claim.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    /// Who said it.
+    pub speaker: Speaker,
+    /// What came of it.
+    pub verdict: Verdict,
+    /// The claim's id: `<area>:<facet>`, which holds no space.
+    pub id: String,
+    /// Where in the configuration the claim came from, as the claims file
+    /// says it: `<field path>:<line>`, `<field path>:<line>:<column>`, or
+    /// `<field path>:-` for a default.
+    pub origin: String,
+    /// Why, or what was measured; empty where there is nothing to say.
+    pub reason: String,
+    /// The network the prober asked it from.
+    pub from: Option<String>,
+    /// How long asking it took, in milliseconds.
+    pub took: Option<u64>,
+    /// The value the claim expects, where its kind has one.
+    pub expected: Option<String>,
+    /// The value the machine was found to hold, where its kind has one.
+    pub found: Option<String>,
+}
+
+impl Answer {
+    /// An answer of `speaker`'s with `verdict` to the claim `id` from
+    /// `origin`, with nothing to say and no value.
+    #[must_use]
+    pub fn new(speaker: Speaker, verdict: Verdict, id: &str, origin: &str) -> Self {
+        Self {
+            speaker,
+            verdict,
+            id: id.to_owned(),
+            origin: origin.to_owned(),
+            reason: String::new(),
+            from: None,
+            took: None,
+            expected: None,
+            found: None,
+        }
+    }
+
+    /// The line that says it, without its newline: the reason and each value
+    /// there is after a tab, escaped; nothing after the origin where there is
+    /// neither.
+    ///
+    /// An id must hold no space, tab or line break and an origin no `]`,
+    /// tab or line break, as no claim's does (the claims file's own
+    /// escaping keeps the two out of either): one that does is written all
+    /// the same and does not read back as itself.
+    #[must_use]
+    pub fn written(&self) -> String {
+        let mut out = format!(
+            "{}{} {} [{}]",
+            self.speaker.prefix(),
+            self.verdict.word(),
+            self.id,
+            self.origin
+        );
+        let values = self.values();
+        if self.reason.is_empty() && values.is_empty() {
+            return out;
+        }
+        out.push('\t');
+        out.push_str(&crate::escape(&self.reason));
+        for (key, value) in values {
+            // Into a string, which cannot fail to be written to.
+            let _ = write!(out, "\t{}={}", key.word(), crate::escape(&value));
+        }
+        out
+    }
+
+    /// Each value the answer has, by its key, in the order they are written.
+    #[must_use]
+    pub fn values(&self) -> Vec<(Key, String)> {
+        Key::ALL
+            .into_iter()
+            .filter_map(|key| {
+                let value = match key {
+                    Key::From => self.from.clone(),
+                    Key::Took => self.took.map(|took| took.to_string()),
+                    Key::Expected => self.expected.clone(),
+                    Key::Found => self.found.clone(),
+                };
+                value.map(|value| (key, value))
+            })
+            .collect()
+    }
+
+    /// The answer `line` says, where it is one: from the first `TESTD ` on
+    /// it, a verdict, an id and an origin in brackets, and after a tab the
+    /// reason and each value -- once each, in the order of [`Key`]. None for
+    /// any other line: a summary, a round, a breaking run's line, or one cut
+    /// short or garbled, which is no answer.
+    ///
+    /// A serial console puts what another writer says -- the kernel's
+    /// messages, systemd's -- into a line where it comes, and that begins
+    /// with [`INTERRUPTED`]: where it follows the origin, or stands in a
+    /// field that is no field, the answer is what came before it.
+    #[must_use]
+    pub fn read(line: &str) -> Option<Self> {
+        let line = line.trim_end_matches('\r');
+        let rest = &line[line.find(PREFIX)? + PREFIX.len()..];
+        let (speaker, rest) = match rest.strip_prefix(PROBED) {
+            Some(rest) => (Speaker::Prober, rest),
+            None => (Speaker::Machine, rest),
+        };
+        let (word, rest) = rest.split_once(' ')?;
+        let verdict = Verdict::named(word)?;
+        let (id, rest) = rest.split_once(" [")?;
+        let (origin, after) = rest.split_once(']')?;
+        // A line holds no control character but the tabs between its
+        // fields: an id or an origin with one is garbled.
+        if id.is_empty()
+            || id.contains(' ')
+            || id.chars().chain(origin.chars()).any(char::is_control)
+        {
+            return None;
+        }
+        let mut answer = Self::new(speaker, verdict, id, origin);
+        let after = match after.strip_prefix('\t') {
+            Some(fields) => fields,
+            None if after.is_empty() || after.starts_with(INTERRUPTED) => return Some(answer),
+            None => return None,
+        };
+        let mut fields = after.split('\t');
+        answer.reason = crate::unescape(fields.next().unwrap_or_default());
+        let mut keys = Key::ALL.into_iter();
+        for field in fields {
+            match answer.valued(&mut keys, field) {
+                Some(()) => {}
+                None if field.contains(INTERRUPTED) => break,
+                None => return None,
+            }
+        }
+        Some(answer)
+    }
+
+    /// `field`, `key=value`, taken in where its key is among `keys` -- the
+    /// keys after the last one taken -- and its value is one.
+    fn valued(&mut self, keys: &mut impl Iterator<Item = Key>, field: &str) -> Option<()> {
+        let (word, value) = field.split_once('=')?;
+        let key = keys.find(|key| key.word() == word)?;
+        let value = crate::unescape(value);
+        match key {
+            Key::From => self.from = Some(value),
+            Key::Took => self.took = Some(decimal(&value)?),
+            Key::Expected => self.expected = Some(value),
+            Key::Found => self.found = Some(value),
+        }
+        Some(())
+    }
+}
+
+/// A whole number written in decimal digits alone, as `took` is.
+fn decimal(text: &str) -> Option<u64> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::{Answer, Key, Speaker, Verdict};
+
+    /// The answer lines of the specification, `docs/boot/testd.md`: the
+    /// daemon's and the prober's examples, each line as it is written there.
+    fn specified() -> Vec<&'static str> {
+        include_str!("../../../docs/boot/testd.md")
+            .lines()
+            .filter(|line| line.starts_with("TESTD "))
+            .filter(|line| Answer::read(line).is_some())
+            .collect()
+    }
+
+    #[test]
+    fn every_answer_the_specification_shows_reads_as_it_says_and_writes_back_as_written() {
+        // Technique: specification-based, over the document's own examples.
+        // Oracle: the specification's literal lines -- each read as the
+        // fields the document names, and written back character for
+        // character.
+        let shown = specified();
+        assert!(shown.len() >= 9, "{shown:?}");
+        for line in &shown {
+            let answer = Answer::read(line).expect("an answer");
+            assert_eq!(&answer.written(), line);
+        }
+        let failed = Answer::read(
+            "TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing in the output matched \
+             \"198.41.0.4\"",
+        )
+        .expect("an answer");
+        assert_eq!(
+            failed,
+            Answer {
+                reason: "nothing in the output matched \"198.41.0.4\"".to_owned(),
+                ..Answer::new(
+                    Speaker::Machine,
+                    Verdict::Failed,
+                    "dns:reaches/9.9.9.9",
+                    "dns.upstream:12"
+                )
+            }
+        );
+        let valued = shown
+            .iter()
+            .filter_map(|line| Answer::read(line))
+            .find(|answer| answer.expected.is_some())
+            .expect("the specification shows an answer with its values");
+        assert_eq!(valued.verdict, Verdict::Failed);
+        assert!(
+            valued.found.is_some() && valued.took.is_some(),
+            "{valued:?}"
+        );
+    }
+
+    #[test]
+    fn each_speaker_and_verdict_is_read_from_wherever_a_console_puts_it() {
+        // Technique: partition -- the two speakers by the four verdicts --
+        // with what a console puts around a line: the kernel's time and the
+        // journal's prefix before it, a carriage return after it.
+        // Oracle: the specification's grammar.
+        for speaker in [Speaker::Machine, Speaker::Prober] {
+            for verdict in Verdict::ALL {
+                let answer = Answer::new(speaker, verdict, "ssh:reachable/private", "ssh:20");
+                let line = format!("[   12.0] atomos-testd[431]: {}\r", answer.written());
+                assert_eq!(Answer::read(&line), Some(answer.clone()), "{line}");
+                assert_eq!(Verdict::named(verdict.word()), Some(verdict));
+            }
+        }
+        assert_eq!(Verdict::named("held"), None);
+    }
+
+    #[test]
+    fn what_is_no_answer_is_read_as_none() {
+        // Technique: partition of the lines that are not answers -- the
+        // daemon's other lines, and answers cut short or garbled.
+        // Oracle: the specification's grammar: a verdict, an id, an origin
+        // in brackets, then the keys once each, in their order.
+        for none in [
+            "TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt",
+            "TESTD probed summary 45 answered, 1 failed",
+            "TESTD round 2",
+            "TESTD probing: on every wire, waiting for the machine",
+            "TESTD broken failed system:hostname/live [hostname:4]",
+            "TESTD broke ssh:reachable/private",
+            "TESTD nothing /usr/lib/atomos/expectations could not be read",
+            "TESTD failed <line 7>\twhy",
+            "TESTD ok system:hostname/live",
+            "TESTD ok system:hostname/live [hostname:4",
+            "TESTD ok  [hostname:4]",
+            "TESTD ok a:b [x]y]",
+            "TESTD ok a:b [x]\twhy\tcolour=red",
+            "TESTD ok a:b [x]\twhy\tfound=1\texpected=2",
+            "TESTD ok a:b [x]\twhy\ttook=1\ttook=2",
+            "TESTD ok a:b [x]\twhy\ttook=-1",
+            "TESTD ok a:b [x]\twhy\ttook=",
+            "TESTD ok a:b [x]\twhy\ttook=99999999999999999999",
+            "TESTD ok a:b [x]\twhy\tfound",
+            "TESTD ok a:\u{1b}b [x]",
+            "TESTD ok a:b [x\ny]",
+            "Welcome to gw!",
+            "",
+        ] {
+            assert_eq!(Answer::read(none), None, "{none:?}");
+        }
+    }
+
+    #[test]
+    fn an_answer_a_console_put_another_line_into_is_read_up_to_that_line() {
+        // Technique: fault injection -- the serial console of a run, where
+        // the kernel's message came in the middle of the daemon's line (the
+        // project's acceptance test, 2026-12-22). Oracle: the answer as the
+        // daemon wrote it, up to where the other line begins.
+        let cut = Answer::read(
+            "[  117.2] atomos-testd[681]: TESTD ok hardening:modules/needs_met \
+             [hardening:-][  116.571905] loop0: detected capacity change from 0 to 10486808",
+        )
+        .expect("an answer");
+        assert_eq!(
+            cut,
+            Answer::new(
+                Speaker::Machine,
+                Verdict::Ok,
+                "hardening:modules/needs_met",
+                "hardening:-"
+            )
+        );
+        let mut values = Answer::read(
+            "TESTD failed a:b [x:1]\twhy\tfrom=lan\ttook=3315[  116.5] loop0: detected\tfound=1",
+        )
+        .expect("an answer");
+        assert_eq!(
+            (values.reason.as_str(), values.from.as_deref(), values.took),
+            ("why", Some("lan"), None)
+        );
+        assert_eq!(
+            values.found, None,
+            "what came after the other line is not the answer's"
+        );
+        // What is read is written back as an answer of its own.
+        values.verdict = Verdict::Failed;
+        assert_eq!(Answer::read(&values.written()), Some(values));
+        // Text that is not another line is no answer.
+        assert_eq!(Answer::read("TESTD ok a:b [x]tail"), None);
+        assert_eq!(Answer::read("TESTD ok a:b [x]\twhy\ttook=3x"), None);
+    }
+
+    #[test]
+    fn a_reason_and_values_hold_any_text_and_nothing_after_the_origin_where_there_is_none() {
+        // Technique: boundary -- an empty reason beside values, and values
+        // holding the four characters a field escapes.
+        // Oracle: the specification: a tab before the reason wherever
+        // anything follows the origin, every field escaped.
+        let bare = Answer::new(Speaker::Machine, Verdict::Ok, "a:b", "x:1");
+        assert_eq!(bare.written(), "TESTD ok a:b [x:1]");
+        let valued = Answer {
+            took: Some(12),
+            found: Some("line one\nline\ttwo\\ \r".to_owned()),
+            ..bare.clone()
+        };
+        let line = valued.written();
+        assert_eq!(
+            line,
+            "TESTD ok a:b [x:1]\t\ttook=12\tfound=line one\\nline\\ttwo\\\\ \\r"
+        );
+        assert!(!line.contains('\n'));
+        assert_eq!(Answer::read(&line), Some(valued));
+        assert_eq!(
+            valued_keys(&Answer {
+                from: Some("lan".to_owned()),
+                expected: Some(String::new()),
+                ..bare
+            }),
+            [Key::From, Key::Expected]
+        );
+    }
+
+    fn valued_keys(answer: &Answer) -> Vec<Key> {
+        answer.values().into_iter().map(|(key, _)| key).collect()
+    }
+
+    fn an_answer() -> impl Strategy<Value = Answer> {
+        // A reason and a value hold any text: a tab, a line break and every
+        // other control character among it, which the line escapes.
+        let text = "(?s).{0,32}";
+        let field = proptest::option::of(text);
+        (
+            (
+                prop_oneof![Just(Speaker::Machine), Just(Speaker::Prober)],
+                proptest::sample::select(Verdict::ALL.to_vec()),
+                // An id and an origin as a claims file holds them: no
+                // control character, and no space in an id.
+                "[a-z]{1,8}:[^ \\p{Cc}]{0,16}",
+                "[^\\]\\p{Cc}]{0,24}",
+            ),
+            (
+                text,
+                field.clone(),
+                proptest::option::of(any::<u64>()),
+                field.clone(),
+                field,
+            ),
+        )
+            .prop_map(
+                |((speaker, verdict, id, origin), (reason, from, took, expected, found))| Answer {
+                    speaker,
+                    verdict,
+                    id,
+                    origin,
+                    reason,
+                    from,
+                    took,
+                    expected,
+                    found,
+                },
+            )
+    }
+
+    proptest! {
+        /// Technique: property over generated answers. Oracle: the
+        /// invariant that a line is one line, and says what it was written
+        /// from.
+        #[test]
+        fn every_answer_is_one_line_that_reads_back_as_itself(answer in an_answer()) {
+            let line = answer.written();
+            prop_assert!(!line.contains('\n'));
+            prop_assert_eq!(Answer::read(&line), Some(answer));
+        }
+
+        /// Technique: property over any text, the reader's totality.
+        /// Oracle: the invariant that what is read is written as a line that
+        /// reads the same.
+        #[test]
+        fn any_text_is_read_or_refused_and_what_is_read_writes_back_the_same(line in "\\PC*\t?\\PC*") {
+            if let Some(answer) = Answer::read(&line) {
+                prop_assert_eq!(Answer::read(&answer.written()), Some(answer));
+            }
+        }
+    }
+}
