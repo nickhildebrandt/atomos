@@ -29,6 +29,7 @@ cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the dea
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
 cargo xtask release build main <builds>       # a release built anew, listed and attested
 cargo xtask release compare <first> <second>  # two builders' releases compared byte for byte
+cargo xtask adopted check .      # adopted code's record, as the deps stage judges it
 ```
 
 `--strict` makes a skipped stage a failure. The exit code says the outcome:
@@ -580,6 +581,7 @@ same command at the same times:
 | Release rebuild | `cargo xtask release build --environment changed main ~/.local/state/atomos-release/rebuilds`, in a checkout kept at `main`'s newest state: compiled anew, the surroundings changed on purpose (`ci/jobs/atomos-release-rebuild.{service,timer}`) | every six hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the router's VM, outside the release VM's operators -- roadmap M2.8, M2.10 |
 | Release evidence | `cargo xtask release compare --evidence <builds>/<commit>.evidence <builds>/<commit> <fetched>/<commit>`, the rebuild's named artefact fetched beside the release VM's own: diffoscope's report, bounded (`ci/jobs/atomos-release-evidence@.service`, the commit its instance) | once the signing machine refused a candidate | the release VM, `atomos-build4`, never where the key is -- decision 0115, §3 |
 | Release signature | `cargo xtask release request <commit> <first> <second> /var/lib/atomos-release-sign`, both builds' `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`) | once both builds of a candidate are there | the test laptop, whose TPM holds the release key -- held until the release set is a root of the epoch generator |
+| Adopted code's releases | `python3 -I ci/adopted.py watch <root> <items.tsv>` on `develop`'s record: each upstream release after the version followed becomes a dated work item, due in 14 days or 2 where it speaks of security ([decision 0125](decisions/0125-atomos-syscall.md) §6) | daily (`OnCalendar=*-*-* 05:30:00 UTC`, cron `30 5 * * *`) | the router's VM -- roadmap M0.123 |
 
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.

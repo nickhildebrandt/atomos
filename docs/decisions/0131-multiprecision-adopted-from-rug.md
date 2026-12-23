@@ -128,11 +128,15 @@ licence of the one crate that links it, `atomos-calculator-model`. `rug`,
    1.6.8) and the version followed with its `.crate`'s SHA-256, and
    `ci/adopted/rug.sha256` and `ci/adopted/gmp-mpfr-sys.sha256` the 15
    files the adoption took meaning from, which `ATTRIBUTION.md` names; a
-   crate may adopt from more than one upstream, and `ci/adopted.py` holds
-   its `ATTRIBUTION.md` to the files of them all. The `deps` stage fails on
+   crate may adopt from more than one upstream, and the `deps` stage
+   (`cargo xtask adopted check`) holds its `ATTRIBUTION.md` to the files
+   of them all. The `deps` stage fails on
    a later release that changes one of those files until it is read, what
    applies is taken over by hand and the version followed moved on, and
-   `cargo audit` fails on an advisory against the version followed. `rug`
+   `cargo audit` fails on an advisory against the version followed
+   (*changed 2026-12-22 with [decision 0125](0125-atomos-syscall.md) §6*:
+   a later release is a dated work item of a scheduled job, no failure of
+   the stage; an advisory still fails it). `rug`
    1.29.0 and 1.30.0 and `gmp-mpfr-sys` 1.7.0 and 1.7.1 were read on
    2026-12-20 -- casts renamed, MPC 1.4's `exp2`, `exp10` and `log2`
    (Debian 13 has MPC 1.3.1), operators of the `Mini` types, the

@@ -7,9 +7,10 @@ crates.io's `calloop-0.14.5.crate`, SHA-256
 compositor and atomos-wayland use, taken in, restructured and cut down, as
 decision 0149 records. calloop is named here as the origin only; the code is
 atomos's own, held to atomos's whole standard, and compatible with nothing
-upstream. Upstream is watched: `ci/adopted.py` fails the `deps` stage where
-a newer calloop release changes a file named below, or where an advisory
-names the version followed (`ci/adopted.tsv`).
+upstream. Upstream is watched: the CI driver (`cargo xtask adopted`) fails
+the `deps` stage where an advisory names the version followed
+(`ci/adopted.tsv`), and `ci/adopted.py watch` makes a newer calloop release
+a dated work item, to be read for what changed in the files named below.
 
 ## Licence
 

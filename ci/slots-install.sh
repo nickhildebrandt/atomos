@@ -19,11 +19,10 @@
 #
 # The person's toolchain, cargo programs, snapshot and AFL++ are stand-ins
 # -- what the script links and opens a way to, not what it runs -- and the
-# snapshot's refresh, which runs in the setup, is answered by stand-ins of
-# cargo-deny and cargo-audit that write what the real ones would, without
-# the network (the refresh itself: crates/atomos-ci/tests/advisory_snapshot.rs).
-# The scripts are this checkout's ci/ and rust-toolchain.toml as they
-# stand, uncommitted changes included.
+# snapshot's refresh, which runs in the setup, is answered by a stand-in of
+# cargo-deny that writes what the real one would, without the network (the
+# refresh itself: crates/atomos-ci/tests/advisory_snapshot.rs). The scripts
+# are this checkout's ci/ as it stands, uncommitted changes included.
 #
 # Exit 0: every check held. 1: a run or a check failed. 2: it could not run
 # here -- a tool, KVM, or the pinned image.
@@ -60,10 +59,9 @@ private_directory "$IMAGES"
 private_directory "$WORK"
 base="$(debian_13_image "$IMAGES")" || exit 2
 
-# The checkout's ci/ as it stands, Python's caches left out, and the Rust
-# release it pins (the snapshot's refresh fetches the index entries with it).
+# The checkout's ci/ as it stands, Python's caches left out.
 scripts="$WORK/slots-install.tar"
-tar --create --directory "$REPO_ROOT" --file "$scripts" --exclude=__pycache__ ci rust-toolchain.toml
+tar --create --directory "$REPO_ROOT" --file "$scripts" --exclude=__pycache__ ci
 
 dir="$WORK/slots-install"
 say "debian-13 ($DEBIAN_13_IMAGE), $CLOUD_CPUS processors, $CLOUD_MEMORY"
@@ -95,16 +93,7 @@ while [ $# -gt 0 ]; do [ "$1" = --config ] && config=$2; shift; done
 db=$(sed -n 's/^db-path = "\(.*\)"$/\1/p' "$config")
 mkdir -p "$db/advisory-db-0123456789abcdef/crates"
 STAND_IN
-cat >~/.cargo/bin/cargo-audit <<'STAND_IN'
-#!/bin/sh
-# `cargo audit`: the index entry of every crate of the lock --file names.
-while [ $# -gt 0 ]; do [ "$1" = --file ] && lock=$2; shift; done
-cache="$CARGO_HOME/registry/index/index.crates.io-1949cf8c6b5b557f/.cache"
-sed -n 's/^name = "\(.*\)"$/\1/p' "$lock" | while read -r name; do
-    mkdir -p "$cache/st/an" && echo "$name" >"$cache/st/an/$name"
-done
-STAND_IN
-chmod +x ~/.cargo/bin/cargo-deny ~/.cargo/bin/cargo-audit
+chmod +x ~/.cargo/bin/cargo-deny
 # shellcheck disable=SC2016 # the person's shell expands it
 printf 'export PATH="$HOME/.cargo/bin:$PATH"\n' >~/.cargo/env
 # shellcheck disable=SC2016
@@ -137,12 +126,12 @@ for slot in lane01 lane02; do
     expect "$slot's RUSTUP_HOME is the person's" "RUSTUP_HOME=$HOME/.rustup" \
         "$(sudo -u "$slot" bash -lc 'echo "RUSTUP_HOME=$RUSTUP_HOME"')"
     expect "$slot links the snapshot's entries, not its locks" \
-        "advisory-db-0123456789abcdef>$HOME/.cargo/advisory-dbs/advisory-db-0123456789abcdef atomos-index>$HOME/.cargo/advisory-dbs/atomos-index atomos-refreshed>$HOME/.cargo/advisory-dbs/atomos-refreshed" \
+        "advisory-db-0123456789abcdef>$HOME/.cargo/advisory-dbs/advisory-db-0123456789abcdef atomos-refreshed>$HOME/.cargo/advisory-dbs/atomos-refreshed" \
         "$(sudo find "$home/.cargo/advisory-dbs" -mindepth 1 -maxdepth 1 -printf '%f>%l\n' | sort | paste -sd' ')"
     expect "$slot links AFL++'s place" "$HOME/.local/share/afl.rs" "$(sudo readlink "$home/.local/share/afl.rs")"
     expect "$slot without its groups reads AFL++'s place" afl "$(as_slot cat "$home/.local/share/afl.rs/marker" 2>&1)"
-    expect "$slot without its groups reads the index entries" calloop \
-        "$(as_slot cat "$home/.cargo/advisory-dbs/atomos-index/registry/index/index.crates.io-1949cf8c6b5b557f/.cache/st/an/calloop" 2>&1)"
+    expect "$slot without its groups reads the snapshot's stamp" "$(cat ~/.cargo/advisory-dbs/atomos-refreshed)" \
+        "$(as_slot cat "$home/.cargo/advisory-dbs/atomos-refreshed" 2>&1)"
     expect "$slot without its groups passes the toolchain's place" yes "$(as_slot test -x "$HOME/.rustup" && echo yes)"
 done
 expect "no two ranges of subordinate IDs overlap" "" "$(for kind in uid gid; do

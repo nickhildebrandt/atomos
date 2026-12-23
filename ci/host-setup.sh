@@ -96,16 +96,16 @@ fi
 # timer is the person's user manager's, reached through its runtime
 # directory: a login shell inside the session sudo was run from is given
 # none (pam_systemd sets it for a new session alone).
-# Its refresh needs the person's cargo-deny and cargo-audit, which `cargo
-# xtask setup` installs after this script: where they are not there yet,
-# the timer is installed and refreshes it once they are.
+# Its refresh needs the person's cargo-deny, which `cargo xtask setup`
+# installs after this script: where it is not there yet, the timer is
+# installed and refreshes it once it is.
 runuser -l "$who" -c \
     "export XDG_RUNTIME_DIR=/run/user/$(id -u "$who") \
      && cd $(printf '%q' "$checkout") \
-     && if command -v cargo-deny >/dev/null && command -v cargo-audit >/dev/null; then \
-            ci/advisory-snapshot.py refresh .; \
+     && if command -v cargo-deny >/dev/null; then \
+            ci/advisory-snapshot.py refresh; \
         else \
-            echo 'host-setup: the advisory snapshot is not refreshed now: cargo-deny or cargo-audit is not installed yet (cargo xtask setup installs them); its timer refreshes it'; \
+            echo 'host-setup: the advisory snapshot is not refreshed now: cargo-deny is not installed yet (cargo xtask setup installs it); its timer refreshes it'; \
         fi \
      && ci/advisory-snapshot.py install"
 
@@ -184,14 +184,12 @@ fi
 #    PATH (~/.cargo/env, which a gate sources); cargo's own home is the
 #    slot's, with its crate registry, its locks and its cache, filled by its
 #    own fetches -- the workspace's 310 crates in 4.4 s, measured on
-#    2026-12-22 -- but for the index entries of the crates adopted code
-#    follows, which no fetch of the workspace's brings (below);
+#    2026-12-22;
 #  - judges against the person's advisory snapshot, read-only: each entry of
-#    the person's ~/.cargo/advisory-dbs -- the database's copy, its stamp and
-#    the index entries the yanked check reads, all refreshed together
-#    (ci/advisory-snapshot.py) -- is linked into the slot's own, where cargo
-#    deny and cargo audit take their locks, so that the one refresh serves
-#    every slot;
+#    the person's ~/.cargo/advisory-dbs -- the database's copy and its stamp,
+#    refreshed together (ci/advisory-snapshot.py) -- is linked into the
+#    slot's own, where cargo deny and cargo audit take their locks, so that
+#    the one refresh serves every slot;
 #  - fuzzes with the person's AFL++, built by cargo afl, linked read-only.
 # What a slot links it reaches: each directory between the person's home and
 # a linked place that the slot cannot pass is made passable for it alone --

@@ -198,7 +198,7 @@ the clock, in none of the three stages, not even briefly. It is
 | QA (stage 2) | the development machine | checks every finished block with stage 2 and brings it onto `develop` |
 | Acceptance (stage 3, and a block's own QEMU tests) | the build VM | boots every virtual machine: a block's named QEMU tests before handover; stage 3's acceptance tests and everything else of it that boots an image, against the newest `develop` again and again, reporting what it finds as the next task |
 | Release (stage 3) | the test laptop | makes the signed release and the nightly builds, where time does not matter |
-| Continuous runs | the server (the router's VM) | fuzzing and mutation, around the clock |
+| Continuous runs | the server (the router's VM) | fuzzing and mutation, around the clock; once a day, the releases upstream of adopted code, each a dated work item ([decision 0125](0125-atomos-syscall.md) §6, changed 2026-12-22) |
 
 **Amended 2026-12-20** (reconciliation R-41; Q-586): the table's
 *Release* row no longer holds. The owner, 2026-12-18 about 19:10: releases go simply to a new

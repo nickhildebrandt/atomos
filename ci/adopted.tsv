@@ -1,6 +1,8 @@
 # Others' code adopted into a crate of atomos's own (decision 0125): taken in,
 # restructured and held to the whole standard, kept compatible with nothing
-# upstream -- but watched. ci/adopted.py reads this list (CONTRIBUTING.md §3).
+# upstream -- but watched. The CI driver judges this list in the deps stage
+# (`cargo xtask adopted`), and ci/adopted.py watch reads it for upstream's
+# releases (CONTRIBUTING.md §3).
 # Each line: the adopting crate's directory, a tab, the upstream crate, a tab,
 # the version its code was taken from, a tab, the version it follows now --
 # the newest release whose changes to the kept files have been read and,

@@ -1,0 +1,15 @@
+# The advisories against a version adopted code follows that were read and
+# do not fail the `deps` stage (decision 0125 §6, changed 2026-12-22). A
+# vulnerability or an unsound advisory fails at once; a row here clears one
+# only where the CI driver (`cargo xtask adopted advisories`) finds it holds:
+#   taken   its fix taken over: the upstream release or commit of the fix,
+#           and the commit of atomos's that took it over, which must be in
+#           the history up to HEAD and change the adopting crate;
+#   absent  its code not in the copy: the upstream file it is in, which the
+#           crate must not follow (ci/adopted/<upstream>.sha256), and `-`.
+# An unmaintained advisory or a notice needs no row: adopted code is
+# atomos's own and maintained here. A row that clears no advisory is said,
+# to be removed. No other kind of row exists.
+# Each line: the advisory, a tab, the adopting crate's directory, a tab, the
+# day it was read, a tab, taken or absent, a tab, the upstream release,
+# commit or file, a tab, atomos's commit or `-`, a tab, why, in a line.

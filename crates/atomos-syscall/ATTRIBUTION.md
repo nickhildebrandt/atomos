@@ -8,10 +8,12 @@ atomos calls, taken in, restructured and trimmed, on its libc backend alone,
 as the owner's decision A-2 of 2026-12-18 and decision 0125 record. rustix
 is named here as the origin only; the code is atomos's own, held to atomos's
 whole standard, and compatible with nothing upstream. Upstream is watched:
-`ci/adopted.py` fails the `deps` stage where a newer rustix release changes a
-file named below, or where an advisory names the version followed
-(`ci/adopted.tsv`). The code follows rustix 1.1.7, read on 2026-12-22 (see
-[Releases read](#releases-read)).
+the CI driver (`cargo xtask adopted`) fails the `deps` stage where an
+advisory names the version followed (`ci/adopted.tsv`), and `ci/adopted.py
+watch` makes a newer rustix release a dated work item, to be read for what
+changed in the files named below. The code
+follows rustix 1.1.7, read on 2026-12-22 (see [Releases
+read](#releases-read)).
 
 ## Releases read
 

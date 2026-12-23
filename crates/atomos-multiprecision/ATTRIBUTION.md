@@ -10,9 +10,10 @@ trimmed to what the Calculator counts with and restructured, as decision
 0131 records. It is atomos code: held to every rule of atomos's own, not
 offered back, and not kept compatible with either crate. Their upstream is
 watched all the same, as decision 0125 watches adopted code
-(`ci/adopted.tsv`, `ci/adopted.py`): the code follows rug 1.30.0 and
-gmp-mpfr-sys 1.7.1, read on 2026-12-20, and a later release that changes a
-file named below fails the `deps` stage until it is read.
+(`ci/adopted.tsv`, `cargo xtask adopted`, `ci/adopted.py watch`): the code follows rug 1.30.0 and
+gmp-mpfr-sys 1.7.1, read on 2026-12-20; an advisory against either fails
+the `deps` stage, and a later release is a dated work item, to be read for
+what changed in the files named below.
 
 ## Licence
 
