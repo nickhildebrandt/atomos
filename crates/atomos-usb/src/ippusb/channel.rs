@@ -168,6 +168,10 @@ impl<P: Pipe> Channel<P> {
                     self.kept = 0..came.min(asked);
                     break;
                 }
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "ipp-usb's backoff after a packet of no bytes: a device with nothing to say answers with an empty packet, never an event, so the channel asks again after a growing pause, as ipp-usb does"
+                )]
                 std::thread::sleep(pause.min(left(deadline)?));
                 pause = (pause + pause / 4).min(LONGEST_PAUSE);
             }

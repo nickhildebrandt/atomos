@@ -34,6 +34,10 @@ pub(crate) fn plain() -> Conditions {
 
 /// How long a test waits between two looks at what it waits for.
 pub(crate) fn pause() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): a look again after 5 ms at what a test or a stand-in waits for: the journal's words, the daemon's state, an order or a client for a stand-in's loop; the event would be each one's own, the line said, the message on the bus, the stand-in's descriptors and channel in one poll(2)"
+    )]
     std::thread::sleep(Duration::from_millis(5));
 }
 

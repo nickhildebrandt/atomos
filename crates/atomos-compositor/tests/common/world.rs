@@ -377,6 +377,10 @@ impl<S: Screen> World<S> {
                     )
                     .min(Duration::from_millis(2))
                 });
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): what a client sent and the session's next deadline, pumped for every 2 ms in a session the test runs in its own thread; the event would be the session's own loop, its display's descriptor and a timer at its deadline"
+            )]
             thread::sleep(wait);
         }
     }

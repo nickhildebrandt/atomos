@@ -235,7 +235,7 @@ impl Giving {
 /// What the listener said where it could not be waited on.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a listener, its accept bounded by atomos-syscall's receive timeout: the loop takes an interrupted accept as a wait gone by and waits again for what is left (CONTRIBUTING.md §5d rule 38)"
+    reason = "a listener, its accept bounded by atomos-syscall's receive timeout: the loop takes an interrupted accept as a wait gone by and waits again for what is left (CONTRIBUTING.md §5d rule 38); and a failed accept's backoff (atomos_journal::accepting): the descriptor or the memory it wanted comes back when something is closed, which no event says"
 )]
 pub fn serve(
     listener: &UnixListener,

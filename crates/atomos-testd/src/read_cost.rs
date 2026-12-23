@@ -215,6 +215,10 @@ impl Machine {
                     state.printed.trim()
                 ));
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/polls.tsv): a poll of the target's ActiveState every second until it is active; the event would be the unit's PropertiesChanged on the system bus"
+            )]
             std::thread::sleep(Duration::from_secs(1));
         }
     }

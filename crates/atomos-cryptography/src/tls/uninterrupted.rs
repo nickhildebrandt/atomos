@@ -313,6 +313,13 @@ mod tests {
         }
 
         fn next(&mut self) -> std::io::Result<usize> {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a scripted read takes the time a slow \
+                          peer's would, so that the bound or the deadline passes on the clock \
+                          the code reads; the event it should wait on instead: a clock the test \
+                          moves, handed to the code under test"
+            )]
             std::thread::sleep(self.pause);
             self.answers.pop_front().expect("an answer left")
         }

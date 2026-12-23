@@ -177,6 +177,10 @@ pub(crate) fn settled(machine: &Machine, what: &str) -> Picture {
             "{what}: the screen did not settle\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the screen still, pictures 200 ms apart the same for four seconds; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
+        )]
         std::thread::sleep(LOOKED_AT_EVERY.saturating_sub(looked.elapsed()));
     }
 }
@@ -1233,6 +1237,10 @@ impl Hostile {
                 return events;
             }
             assert!(Instant::now() < deadline, "{what}: no answer: {events:?}");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the compositor's events for the hostile client, the reader thread's channel looked at every 100 ms; the event it should wait on instead: the channel's own recv_timeout, the reader's word as bytes arrive"
+            )]
             std::thread::sleep(Duration::from_millis(100));
         }
     }
@@ -1422,6 +1430,10 @@ fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) -> u32 
             "the flooding client was never disconnected\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the flooding client's writer ended, its thread looked at every 100 ms; the event it should wait on instead: a channel the writer sends on as its write fails, received within the bound"
+        )]
         std::thread::sleep(Duration::from_millis(100));
     }
     assert_eq!(
@@ -1458,6 +1470,10 @@ fn a_client_past_its_objects_is_ended(machine: &Machine, port: u16, key: &Path, 
         client.write(&made);
         let callback = chunk.last().expect("a region") + 1;
         assert_eq!(client.answered(callback), None);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the hostile client's own pacing, the case's subject: a quarter of the dispatch window between its batches, so that no dispatch comes near the deadline"
+        )]
         std::thread::sleep(quota::DISPATCH_WINDOW / 4);
     }
     // Messages enough that the client is counted again, each of which
@@ -1502,6 +1518,10 @@ fn said_on_the_console(machine: &Machine, what: &str) {
             "the console never said {what:?}\n{}",
             tail(&console)
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): a line on the serial console, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     }
 }
@@ -1632,6 +1652,10 @@ fn until_logged_in(machine: &Machine, port: u16, key: &Path) {
             "ada could not log in:\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
+        )]
         std::thread::sleep(Duration::from_secs(3));
     }
 }
@@ -1662,6 +1686,10 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
             Instant::now() < up_by,
             "the session's apps did not all come up:\n{running}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): every app unit of the session active, asked of ada's service manager over ssh every second; the event it should wait on instead: each unit's start as her service manager says it, the JobRemoved signal for it on her session bus, watched by one `busctl --user monitor` over a single ssh session"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -1718,6 +1746,10 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
                 app.program,
                 tail(&plain(&machine.said()))
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): an app's window drawn, the screen settled again every second until it is not the background; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
+            )]
             std::thread::sleep(Duration::from_secs(1));
         };
         let reference = references.join(format!("{}.ppm.gz", app.program));
@@ -1807,6 +1839,10 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
                 "the alarm service's journal",
             )
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the Clocks started for the ringing alarm, their unit's state asked over ssh every two seconds; the event it should wait on instead: the unit's start as ada's service manager says it, the JobRemoved signal for it on her session bus, watched by one `busctl --user monitor` over a single ssh session"
+        )]
         std::thread::sleep(Duration::from_secs(2));
     }
     let alarms = as_ada(port, key, &format!("{CALL} Get"), "the alarms read");
@@ -1824,6 +1860,10 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
             "the Clocks drew no window\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the Clocks' window drawn, the screen settled again every second until it is not the background; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     };
     println!(
@@ -2147,6 +2187,10 @@ fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
                 "{identifier} drew no window\n{}",
                 tail(&plain(&machine.said()))
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): an app's window drawn, the screen settled again every second until it differs from the one before; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
+            )]
             std::thread::sleep(Duration::from_secs(1));
         };
         // QMP takes one client at a time: asked anew for each, as each

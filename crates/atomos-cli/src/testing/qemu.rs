@@ -248,9 +248,12 @@ pub(crate) enum Opened<'a> {
 }
 
 /// What systemd's console agent says each time it asks for a password: the
-/// passphrase is typed a second after, once the agent reads the line --
-/// what arrives before it does is lost.
+/// passphrase is typed [`READ_AFTER`] later, once the agent reads the line
+/// -- what arrives before it does is lost.
 const ASKED: &str = "Starting password query on /dev/ttyS0";
+
+/// How long after it asked the console agent reads the line: a second.
+const READ_AFTER: Duration = Duration::from_secs(1);
 
 /// A passphrase typed at a machine's console when it asks for one.
 struct Typing {
@@ -534,7 +537,7 @@ impl Running {
             return Ok(());
         }
         let since = *typing.asked.get_or_insert_with(Instant::now);
-        if since.elapsed() < Duration::from_secs(1) {
+        if since.elapsed() < READ_AFTER {
             return Ok(());
         }
         if typing.stream.is_none() {
@@ -757,6 +760,11 @@ impl Running {
             if Instant::now() > deadline {
                 return Ok(Watched::Waited(said));
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/polls.tsv): a poll of the serial log and of QEMU's end; the events would be the \
+                          serial line read as QEMU writes it and QEMU's pidfd"
+            )]
             std::thread::sleep(Duration::from_millis(250));
         }
     }
@@ -1052,6 +1060,11 @@ fn ended(
                 said()
             );
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the program's end; the event would be its pidfd, waited on until \
+                      the deadline"
+        )]
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -1093,7 +1106,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        ASKED, Asked, Emulator, Lines, Machine, Opened, Running, Typing, Watched, said_last,
+        ASKED, Asked, Emulator, Lines, Machine, Opened, READ_AFTER, Running, Typing, Watched,
+        said_last,
     };
 
     /// A process to stand for a machine's TPM, its state named in `at`.
@@ -1681,12 +1695,12 @@ mod tests {
             "{told}"
         );
         running.answer(&once).expect("nothing typed yet");
-        std::thread::sleep(std::time::Duration::from_millis(1100));
+        asked_a_while_ago(&mut running);
         running.answer(&once).expect("typed");
         running.answer(&once).expect("not again");
         let twice = format!("{once}that passphrase does not open the vault\n{ASKED}\n");
         running.answer(&twice).expect("nothing typed yet");
-        std::thread::sleep(std::time::Duration::from_millis(1100));
+        asked_a_while_ago(&mut running);
         running.answer(&twice).expect("typed again");
         let (mut line, _) = listener.accept().expect("connected");
         // As much as was typed: the line stays open, as QEMU's does, while
@@ -1817,6 +1831,19 @@ mod tests {
             "{halted}"
         );
         drop(running);
+    }
+
+    /// The question `running` waits to answer dated [`READ_AFTER`] back,
+    /// as though the console agent had had the while it takes to read the
+    /// line: set, rather than waited out.
+    fn asked_a_while_ago(running: &mut Running) {
+        let typing = running.typing.as_mut().expect("a passphrase to type");
+        let since = typing.asked.expect("a question waiting");
+        typing.asked = Some(
+            since
+                .checked_sub(READ_AFTER)
+                .expect("a moment after the boot"),
+        );
     }
 
     #[test]
@@ -2327,6 +2354,12 @@ mod tests {
                 log.write_all(b"[ 41.2] TESTD broke a:b\tit could not be broken: ")
                     .expect("written");
                 log.flush().expect("flushed");
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): the reader's look at the log while its last \
+                              line is cut; the event would be that look, which `until` reports to \
+                              no one"
+                )]
                 std::thread::sleep(std::time::Duration::from_millis(300));
                 log.write_all(b"no\n").expect("written");
                 heard

@@ -233,6 +233,10 @@ pub fn alone(place: &Path, wait: Duration) -> Result<Locked, Error> {
                 });
             }
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the refresh's lock, every POLL until the wait is spent; the event would be the holder's end, a blocking lock taken on a thread of its own and waited for within the wait"
+        )]
         std::thread::sleep(POLL);
     }
 }

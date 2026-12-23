@@ -407,6 +407,12 @@ fn kea() -> (Child, Child) {
         == Some(&ours)
     {
         assert!(Instant::now() < until, "unshare made no namespace");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the network namespace unshare makes, looked for \
+                      in /proc every 10 ms; the event it should wait on instead: a line the \
+                      namespace's holder prints once inside it, read from its pipe"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
     run("ip", &["link", "set", "lo", "up"]);
@@ -449,6 +455,13 @@ fn kea() -> (Child, Child) {
             break;
         }
         assert!(Instant::now() < until, "Kea's card never ran");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): Kea's card running, asked of ip every 10 ms; the \
+                      event it should wait on instead: the kernel's announcement of the link \
+                      running (rtnetlink RTM_NEWLINK with IFF_RUNNING), watched by one `ip monitor \
+                      link` in the namespace"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
     std::fs::write("/run/kea-dhcp4.conf", KEA).expect("Kea's configuration written");
@@ -468,6 +481,12 @@ fn kea() -> (Child, Child) {
     let until = Instant::now() + Timeout::Start.duration();
     while !kea_said().contains("DHCP4_STARTED ") {
         assert!(Instant::now() < until, "Kea never started:\n{}", kea_said());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): Kea's DHCP4_STARTED line, its log file read again \
+                      every 10 ms; the event it should wait on instead: the line read from Kea's \
+                      output pipe as it writes it"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     }
     (server, holder)
@@ -558,6 +577,12 @@ fn kea_leases() {
             "Kea took no release:\n{}",
             kea_said()
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): Kea's DHCP4_RELEASE line, its log file read again \
+                      every 50 ms; the event it should wait on instead: the line read from Kea's \
+                      output pipe as it writes it"
+        )]
         std::thread::sleep(Duration::from_millis(50));
     }
 

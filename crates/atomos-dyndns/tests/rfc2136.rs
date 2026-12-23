@@ -16,7 +16,6 @@ use std::io::{Read, Write as _};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::process::Stdio;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{self, Client, Uninterrupted};
 use atomos_dns::message::{self, CLASS_ANY, CLASS_IN, Data, HEADER, Record, TYPE_SOA, TYPE_TSIG};
@@ -84,19 +83,16 @@ fn serve_dns(
 fn accepting() -> (u16, JoinHandle<TcpStream>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let port = listener.local_addr().expect("its address").port();
-    listener.set_nonblocking(true).expect("not blocking");
     let handle = std::thread::spawn(move || {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        let stream = loop {
-            match listener.accept() {
-                Ok((stream, _)) => break stream,
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    assert!(Instant::now() < deadline, "nobody connected");
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                Err(error) => panic!("accepting: {}", atomos_error::said(&error)),
-            }
-        };
+        // Accepted once a connection waits on the listener: its readiness,
+        // within the bound, an event of the kernel's.
+        assert!(
+            atomos_testkit::peers::readable(&listener, Timeout::Answer),
+            "nobody connected"
+        );
+        let (stream, _) = listener
+            .accept()
+            .unwrap_or_else(|error| panic!("accepting: {}", atomos_error::said(&error)));
         stream.set_nonblocking(false).expect("blocking");
         stream
     });

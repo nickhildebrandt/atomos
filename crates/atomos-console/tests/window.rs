@@ -17,7 +17,7 @@ mod host;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_activation::Request;
@@ -28,6 +28,7 @@ use atomos_console::window::Window;
 use atomos_console_model::status::Status;
 use atomos_console_model::unit::Unit;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::main_loop::{ran_for, settled, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
@@ -179,32 +180,9 @@ fn fresh_settings() -> gio::Settings {
     settings
 }
 
-/// Runs the main context until nothing is pending.
-fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main context until `done`, an answer's timeout at most.
-fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    settled();
-}
-
 /// Runs the main context for `time`.
 fn waited(time: Duration) {
-    let deadline = Instant::now() + time;
-    let context = glib::MainContext::default();
-    while Instant::now() < deadline {
-        context.iteration(false);
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    ran_for(time);
     settled();
 }
 

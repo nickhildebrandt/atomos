@@ -7,6 +7,7 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_microphones::Microphones;
 use atomos_microphones::choice::Unavailable;
 use atomos_sound_recorder::devices::Devices;
@@ -260,10 +261,8 @@ fn metered() {
         };
         let refused = Preferences::new(&window.settings(), &microphones, broken);
         refused.present(Some(&window));
-        for _ in 0..50 {
-            settled();
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        // A window in which a meter that could start would.
+        ran_for(std::time::Duration::from_millis(250));
         assert!(!refused.measuring());
         refused.close();
         settled();

@@ -38,8 +38,9 @@ use atomos_network_manager::scope::{
 };
 use atomos_network_manager::server::{Asked, Asking, CALLS, Server, wire};
 use atomos_network_plan::Plan;
-use atomos_syscall::event::PollFlags;
+use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall::time::Timespec;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
@@ -121,6 +122,24 @@ fn started() -> Model {
     model
 }
 
+/// Returns once the service's loop would make its next round
+/// (`program.rs`), `deadline` at the latest: at once where a call waits in
+/// a connection's buffer already, else once a descriptor `server` watches
+/// is ready for what it is watched for -- a connection, a call, a hang-up,
+/// room to send (`poll(2)`). An event, never a pause.
+fn awaited(server: &Server, deadline: Instant) {
+    if server.ready() {
+        return;
+    }
+    let watched = server.watched();
+    let mut polled: Vec<PollFd<'_>> = watched
+        .iter()
+        .map(|(descriptor, events)| PollFd::new(descriptor, *events))
+        .collect();
+    let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+    atomos_syscall::event::poll(&mut polled, Some(&left)).expect("waited");
+}
+
 /// The test's socket: its server, a directory that holds it, and its path.
 struct Socket {
     server: Server,
@@ -200,14 +219,15 @@ impl Socket {
         delta.generation
     }
 
-    /// Rounds made until `callers` connections are left, a few seconds at
-    /// most: a peer's end closed is seen at once unless a process another
-    /// test forks holds a copy of it until its `exec`.
+    /// Rounds made until `callers` connections are left, each after what
+    /// the service's loop waits for ([`awaited`]), a few seconds at most: a
+    /// peer's end closed is seen at once unless a process another test
+    /// forks holds a copy of it until its `exec`.
     fn settled(&mut self, callers: usize) {
         let deadline = Instant::now() + ANSWER;
         while self.server.watched().len() != callers + 1 && Instant::now() < deadline {
+            awaited(&self.server, deadline);
             self.turn();
-            std::thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(self.server.watched().len(), callers + 1);
     }
@@ -1128,10 +1148,10 @@ fn a_connection_whose_socket_fails_is_ended_and_said() {
     let deadline = Instant::now() + ANSWER;
     let mut configured = true;
     while socket.watched().len() > 1 && Instant::now() < deadline {
+        awaited(&socket.server, deadline);
         socket.commit(&[(lan_key(), lan(configured))], "configured");
         configured = !configured;
         socket.server.flush();
-        std::thread::sleep(Duration::from_millis(1));
     }
     assert_eq!(
         socket.server.notes(),
@@ -1580,8 +1600,8 @@ fn a_caller_that_asks_and_never_reads_is_ended_before_it_is_held_without_bound()
     assert_eq!(socket.watched().len(), 2, "the connection is taken");
     let deadline = Instant::now() + ANSWER;
     while socket.watched().len() > 1 && Instant::now() < deadline {
+        awaited(&socket.server, deadline);
         socket.turn();
-        std::thread::sleep(Duration::from_millis(1));
     }
     assert_eq!(
         socket.server.notes(),
@@ -1656,7 +1676,7 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
             while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
                 server.serve(&model, &plan);
                 server.flush();
-                std::thread::sleep(Duration::from_millis(5));
+                awaited(&server, deadline);
             }
         })
     };
@@ -1669,6 +1689,8 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
         r#"{"networks":["lan"]}"#,
     ]);
     stop.store(true, Ordering::Relaxed);
+    // A connection, which wakes the server's wait to see the stop.
+    drop(UnixStream::connect(&path).expect("a connection that wakes the server"));
     serving.join().expect("served");
     assert!(info.contains("atomos-network-manager"), "{info}");
     assert!(info.contains("org.atomos.NetworkManager"), "{info}");
