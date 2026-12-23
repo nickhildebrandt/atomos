@@ -218,6 +218,34 @@ pub(crate) fn listed(text: &str) -> Vec<Listed> {
     })
 }
 
+/// The value of the named column `name` in every row of the list `text`,
+/// each with its line, read as C-LISTS-1 reads the list: `None` where its
+/// declaration does not read or names no such column. What a rule that
+/// takes a list's column for its grant reads (§7a rule 17's ledgers).
+pub(crate) fn column(text: &str, name: &str) -> Option<Vec<(usize, String)>> {
+    let declared_as = declared(text, false).ok()?;
+    let index = declared_as
+        .columns
+        .iter()
+        .filter_map(|column| match column {
+            Column::Named(named) if named != declaration::WHY => Some(named),
+            _ => None,
+        })
+        .position(|named| named == name)?;
+    Some(
+        rows(text, &declared_as)
+            .0
+            .into_iter()
+            .filter_map(|row| {
+                row.subject
+                    .split('\t')
+                    .nth(index)
+                    .map(|value| (row.line, value.to_owned()))
+            })
+            .collect(),
+    )
+}
+
 /// A finding of the rule `rule` at `line` of `path`.
 fn finding(rule: &'static str, path: &str, line: usize, message: String) -> Finding {
     Finding {

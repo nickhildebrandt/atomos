@@ -94,14 +94,29 @@ const START: &str = "std::process::Command::new";
 /// A path as its words, each read as the compiler reads it.
 type Words = Vec<String>;
 
-/// Every place in the file at `path`, `bytes`, where a lift of
-/// `clippy::disallowed_methods` names a function of `table` whose row does
-/// not grant the file, or covers a module of another file -- or, in the
-/// tester's machine, starts a program that is none of its three.
-pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Vec<Finding> {
+/// What the lifts of `clippy::disallowed_methods` in one file cover.
+#[derive(Debug, Default)]
+pub(super) struct Covered {
+    /// Every place where a lift names a function of the table whose row
+    /// does not grant the file, or covers a module of another file -- or,
+    /// in the tester's machine, starts a program that is none of its three.
+    pub(super) findings: Vec<Finding>,
+    /// The lines of the table's rows whose function a lift of the file
+    /// names, granted or not.
+    pub(super) named: BTreeSet<usize>,
+}
+
+/// What the lifts of `clippy::disallowed_methods` cover in the file at
+/// `path`, `bytes`, read against `table`.
+pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
     let file = match syntax::read(path, bytes, PARAGRAPH) {
         Ok(file) => file,
-        Err(unread) => return vec![unread],
+        Err(unread) => {
+            return Covered {
+                findings: vec![unread],
+                named: BTreeSet::new(),
+            };
+        }
     };
     let mut imports = Imports::default();
     imports.visit_file(&file);
@@ -117,6 +132,7 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Vec<Finding> {
     let own = crate_of(path);
     let started = paths.started(&imports);
     let mut findings = Vec::new();
+    let mut lines = BTreeSet::new();
     let mut found = |span: Span, message: String| {
         let (line, column) = place(span);
         findings.push(Finding {
@@ -153,6 +169,7 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Vec<Finding> {
                 .collect()
         });
         for (_, row) in named.iter().filter_map(|index| rows.get(*index)) {
+            lines.insert(row.line);
             if !row.owners.iter().any(|owner| owner == path) {
                 found(
                     *span,
@@ -176,7 +193,10 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Vec<Finding> {
             }
         }
     }
-    findings
+    Covered {
+        findings,
+        named: lines,
+    }
 }
 
 /// Whether `reading`, a path as its imports read it in a file of the crate
@@ -738,7 +758,7 @@ mod tests {
         }
         file.push_str("}\n");
         let started = Instant::now();
-        let found = covered("crates/atomos-alpha/src/lib.rs", file.as_bytes(), &table);
+        let found = covered("crates/atomos-alpha/src/lib.rs", file.as_bytes(), &table).findings;
         let took = started.elapsed();
         assert!(took < Timeout::Answer.duration(), "{took:?}");
         assert_eq!(found.len(), 10_000);
