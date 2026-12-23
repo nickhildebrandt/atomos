@@ -134,6 +134,7 @@ pub fn live_item(item: &glib::Object, position: u32) -> gtk::Widget {
         .menu_model(&menu)
         .build();
     button.update_property(&[gtk::accessible::Property::Label(&item.title())]);
+    atomos_desktop_kit::accessible::name_toggle(&button);
     gtk::FlowBoxChild::builder()
         .child(&button)
         .focusable(false)
