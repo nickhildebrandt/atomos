@@ -13,9 +13,9 @@
 mod imp;
 
 use adw::prelude::*;
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::record::NAME_LIMIT;
 use atomos_clocks_model::timer::Timer;
+use atomos_label_colour::Colour;
 use glib::subclass::prelude::*;
 
 use crate::colour;
