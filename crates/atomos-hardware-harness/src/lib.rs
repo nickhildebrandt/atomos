@@ -23,11 +23,13 @@
 //! ## What it asks
 //!
 //! [`claims`], one module a claim: sleep and resume, power at idle, heat
-//! under load, the compositor drawing on the GPU, a pointer's and a
-//! touchpad's input to latch (the fluidity harness's measure, decision
+//! under load, the compositor drawing on the GPU, its renderer and Mesa's
+//! shader cache as its journal says them, a pointer's and a touchpad's
+//! input to latch (the fluidity harness's measure, decision
 //! 0225), the lid, the camera, the sound card and Wi-Fi by SAE. Each reads
-//! the kernel's files through [`machine`], under a root a test lays out,
-//! and acts on the machine through a seam its tests replace.
+//! the kernel's files -- and the journal's -- through [`machine`], under a
+//! root a test lays out, and acts on the machine through a seam its tests
+//! replace.
 //!
 //! ## What it records
 //!
