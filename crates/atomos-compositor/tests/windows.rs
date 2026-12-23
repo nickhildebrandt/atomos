@@ -552,12 +552,16 @@ fn the_shell_is_told_the_windows_the_focus_and_the_workspaces_and_is_obeyed() {
     let second = world.shown(100, 80, GREEN);
     let changes = world.session.desktop_mut().take_shell_changes();
     assert!(
-        changes.contains(&ShellChange::Window {
-            window: WindowNumber(1),
-            app_id: Some("org.example.First".to_owned()),
-            title: Some("First".to_owned()),
-            workspace: 0,
-        }),
+        changes.iter().any(|change| matches!(
+            change,
+            ShellChange::Window {
+                window: WindowNumber(1),
+                app_id: Some(app_id),
+                title: Some(title),
+                workspace: 0,
+                ..
+            } if app_id == "org.example.First" && title == "First"
+        )),
         "{changes:?}"
     );
     assert_eq!(
