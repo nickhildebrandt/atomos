@@ -51,8 +51,7 @@
 //!   ([`gtk`](self)).
 //! - **§5d.32**, the YAML differential reads every YAML file: each one
 //!   outside `fuzz/`, which its script freezes, lies beneath a place of
-//!   atomos-yaml's corpus test, the one list of them
-//!   ([`yaml_corpus`](self));
+//!   atomos-yaml's corpus test, the one list of them ([`yaml_corpus`](self));
 //! - **§5d.48**, no secret printed: outside the tests, no type that derives
 //!   `Debug` has a field named as a secret that holds it as plain text or
 //!   bytes ([`secrets`](self));
@@ -71,8 +70,7 @@
 //!   and a record that is not there or is no UTF-8 is a finding
 //!   ([`records`](self));
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
-//!   one Git or a fold leaves where it could not resolve
-//!   ([`markers`](self));
+//!   one Git or a fold leaves where it could not resolve ([`markers`](self));
 //! - **§13**, the program behaviour catalogue is of the lock's archive
 //!   state and of its generator's measurement: `program-behaviour.tab`
 //!   names the archive state of `ci/oracles/packages.lock` in the lock's
@@ -85,6 +83,8 @@
 //!   and no lint level but §3's ([`form`](self));
 //! - **C-ERROR-1** (§5d rule 22), every `Result` in a signature names its
 //!   error ([`errors`](self));
+//! - **C-CRYPTO-1** and **C-CRYPTO-2** (§4), the two fences around the
+//!   cryptography crate ([`cryptography`](self));
 //! - **C-UNSAFE-2** (§3), every precondition of an exception crate held by
 //!   a running test ([`preconditions`](self));
 //! - **§10**, the slowdowns the bench accepts: every line of
@@ -545,6 +545,8 @@ pub const RULES: &[Rule] = &[
     pauses::POLLS_RULE,
     pages::RULE,
     generated::RULE,
+    cryptography::fences::OPENSSL,
+    cryptography::fences::AUDIT,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -733,7 +735,9 @@ mod tests {
                 "\u{a7}5 direction",
                 "\u{a7}5d.1",
                 "\u{a7}5d.2",
-                "\u{a7}11"
+                "\u{a7}11",
+                "C-CRYPTO-1",
+                "C-CRYPTO-2"
             ]
         );
         // Every rule the registry holds is run by one stage: the sets

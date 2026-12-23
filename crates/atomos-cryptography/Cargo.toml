@@ -13,8 +13,8 @@ description = "The one place atomos's own code chooses cryptography (decision 00
 atomos-error = { workspace = true }
 # Every algorithm the policy names, OpenSSL 3.5's libcrypto and libssl (Q-204,
 # decision 0040), through their binding, rust-openssl adopted: the only
-# crate that may depend on it (decision 0261), which the contract stage's
-# cryptography audit holds.
+# crate that may depend on it (decision 0261), which the `deps` stage's
+# rule C-CRYPTO-1 holds.
 atomos-openssl = { workspace = true }
 # The box every secret this crate makes, takes or hands back is held in,
 # wiped and never printed (decision 0156): its API names these types, and
@@ -30,9 +30,9 @@ thiserror = { workspace = true }
 # How long a test waits, and the TLS fixtures several crates' tests share:
 # a root, a server certificate, `openssl s_server` (§5d rule 30).
 atomos-testkit = { workspace = true }
-# Property tests over the server's hello and an HTTP head (§7: every parser
-# boundary); the afl targets are fuzz/targets/read_server_hello.rs and
-# read_https_head.rs.
+# Property tests (§7): over an HTTP head, a parser boundary whose afl
+# target is fuzz/targets/read_https_head.rs, and over the digests and
+# signatures.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
@@ -41,8 +41,8 @@ tempfile = { workspace = true }
 [features]
 # The TLS checker's handshake (`tls::audit`), which offers what the
 # policy refuses, to ask a server whether it still takes it (Q-249,
-# decision 0074): the test daemon's alone, which the `contract` stage holds
-# (no other member enables it or names the module).
+# decision 0074): the test daemon's alone, which the `deps` stage's rule
+# C-CRYPTO-2 holds (no other package enables it or names the module).
 audit = []
 
 [lints]
