@@ -619,10 +619,14 @@ pub(crate) fn walked(kind: Kind) -> Walk {
         Kind::Machine => schema::<MachineFile>(),
         Kind::Project => schema::<Project>(),
     };
-    // The one map whose keys the operator names is the variables'. Another
-    // would be a block that takes any key -- every block refuses a key it
-    // does not know -- or one this walk does not know to look under.
-    assert_eq!(walk.named, BTreeSet::from([vec!["variables".to_owned()]]));
+    // The one value of any shape is a variable's `value`, which is data
+    // (decision 0282, rule S1): no map is keyed by what the operator names.
+    // Another would be a block that takes any key -- every block refuses a
+    // key it does not know -- or one this walk does not know to look under.
+    assert_eq!(
+        walk.named,
+        BTreeSet::from([vec!["variables".to_owned(), "value".to_owned()]])
+    );
     walk
 }
 

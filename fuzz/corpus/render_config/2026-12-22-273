@@ -1,6 +1,0 @@
-variables:	  # c{ :
- <<:
-  $ vcumc:   #]{:
- <<:
-  $ vcumc: 3
-#]{	{~~

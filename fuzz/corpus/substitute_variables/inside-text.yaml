@@ -1,0 +1,8 @@
+variables:
+  - name: k
+    value: 8
+  - name: d
+    value: 2.5
+  - name: t
+    value: "a: b\n- c # d {{ e }} {% if %}"
+description: "gw-${k}-${d}-${t} $${k} $$k $6$x"

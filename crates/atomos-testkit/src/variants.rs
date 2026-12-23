@@ -712,7 +712,6 @@ const FACTORS: &[Factor] = &[
 pub const NOT_VARIED: &[(&str, &str)] = &[
     ("name", "every variant has one, its row's"),
     ("description", "a text nothing reads but people"),
-    ("variables", "replaced in the text before anything reads it"),
     (
         "files",
         "a file copied in, which an in-process build has none of",

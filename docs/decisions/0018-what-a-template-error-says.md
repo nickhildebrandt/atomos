@@ -5,6 +5,12 @@ supersedes the errors bullet of [0017](0017-the-whole-template-language.md)
 · **Supersedes in part:** [0017](0017-the-whole-template-language.md) (its
 bullet on errors)
 
+**Scope since 2026-12-23** (Q-270; [decision 0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
+section 4; roadmap M3.1): a configuration is no template any more, so what
+this decides holds for file templates alone. A configuration's refusal of a
+`${name}` is substitution's, at the `${`'s line and column with the names
+near it (0282, T5).
+
 ## Context
 
 0017 said a template error carries MiniJinja's debug information: the line

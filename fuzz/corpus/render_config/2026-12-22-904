@@ -1,9 +1,0 @@
-name: gw
-variables:
-  cores:
-    value: 4
-  res:
-    value: 4
-  factofactor:
-    value: 222
-description: "wos {ores * factor + 1 }}"

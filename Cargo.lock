@@ -995,7 +995,6 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-template",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-toolchain-file",
@@ -2826,10 +2825,7 @@ dependencies = [
  "atomos-error",
  "atomos-jinja",
  "atomos-testkit",
- "atomos-yaml",
  "proptest",
- "serde",
- "serde_json",
  "thiserror",
 ]
 

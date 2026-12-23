@@ -1,7 +1,0 @@
-kfta: yi
-variables:
-  cores:
-    value: 6
-  factor:
-    value: 7
-bdggytg: !vimocxx {{ cores - factor / 1 }}cdcfe!

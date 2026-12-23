@@ -9,6 +9,16 @@ placed by superseded by atomos's own, [0126](0126-atomos-yaml.md)
 [0017](0017-the-whole-template-language.md) (how a value is printed) ·
 **Superseded in part by:** [0126](0126-atomos-yaml.md)
 
+**Amended 2026-12-23** (Q-270; [decision 0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
+section 4, T2; built by roadmap M3.1): the configuration is no longer
+rendered, and the mechanism below went with the rendering -- the marks,
+the placing of a printed value by the parser, the reading of the text
+again event for event, and the two bounds on printed values. "A value is
+one value" now holds by construction: the file is read as YAML first, and
+a variable's value is inserted into the parsed tree as one node of its
+type, never as text, so nothing a value holds can make a key, a line or a
+second entry. The body below is the record of what was.
+
 ## Context
 
 The configuration is rendered and the text that comes out is parsed. A value

@@ -132,11 +132,14 @@ impl fmt::Display for Path {
 pub enum Scalar {
     /// Text: read as this string, whatever it looks like. The editor writes
     /// it plain where that reads as the same text, and quoted, or as a
-    /// literal block where it has several lines, where it would not.
+    /// literal block where it has several lines, where it would not; each
+    /// `${` in it is written `$${`, so that the configuration reads these
+    /// characters and no reference (decision 0282, T2).
     Text(String),
     /// A plain scalar written as it is: what the schema reads as other than
-    /// text -- a number, `true`, a day -- or text the caller wants unquoted.
-    /// Refused where it would not read back as this plain scalar.
+    /// text -- a number, `true`, a day -- or text the caller wants unquoted,
+    /// a reference `${name}` among it. Refused where it would not read back
+    /// as this plain scalar.
     Plain(String),
 }
 
@@ -189,7 +192,7 @@ pub enum Placement {
     Ordered(Vec<String>),
 }
 
-/// Whether a value that is a template expression may be set to another.
+/// Whether a value that holds a reference, `${name}`, may be set to another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Substitution {
     /// Refused: a value a variable fills is not replaced silently (the
@@ -210,7 +213,7 @@ pub enum Operation {
         path: Path,
         /// What it is to be.
         value: Scalar,
-        /// Whether a template expression there may be replaced.
+        /// Whether a value there that holds a reference may be replaced.
         substitution: Substitution,
     },
     /// The entry `key: value` inserted into the mapping at `path` -- a
@@ -325,8 +328,7 @@ pub struct Document {
 ///
 /// # Errors
 ///
-/// [`Error::Template`] for a template statement or an expression outside
-/// a value; [`Error::Syntax`] for text that is no YAML atomos reads, as
+/// [`Error::Syntax`] for text that is no YAML atomos reads, as
 /// `atomos-yaml` refuses it -- several documents, anchors, aliases and tags
 /// among it; and [`Error::Unsupported`] for a layout the editor cannot
 /// place an edit in: a null key, a tab or a comma that begins a line of a
@@ -410,7 +412,7 @@ impl Document {
     /// # Errors
     ///
     /// Nothing at the operation's path, or something of another kind; a key
-    /// there already; a template expression set without
+    /// there already; a value that holds a reference set without
     /// [`Substitution::Replaced`]; a comment where a person's is; a value
     /// that cannot be written there; or a result whose reading is not the
     /// intended change -- each with the document as it was.
@@ -535,16 +537,6 @@ pub enum Error {
         /// What the reader said.
         why: String,
     },
-    /// A template statement, or an expression outside a value: the text is
-    /// no YAML as written until Jinja leaves the YAML (Q-270, roadmap M3.1).
-    #[error(
-        "line {line}: a template's syntax outside a value, and the file is no YAML as \
-         written -- it is edited by hand until the configuration uses `${{name}}` alone"
-    )]
-    Template {
-        /// The first line with it, one-based.
-        line: usize,
-    },
     /// YAML the editor does not edit.
     #[error("line {line}: {what}, which the editor does not edit")]
     Unsupported {
@@ -576,7 +568,7 @@ pub enum Error {
         /// The key.
         key: String,
     },
-    /// The value there is a template expression, and was not to be replaced.
+    /// The value there holds a reference, and was not to be replaced.
     #[error(
         "{path}: its value is filled by `{expression}`, and is replaced only where a person \
          agrees"
@@ -584,7 +576,7 @@ pub enum Error {
     Substituted {
         /// The value's path.
         path: String,
-        /// The expression.
+        /// The reference, `${name}`.
         expression: String,
     },
     /// A comment is above the entry already: a person's, never written over.

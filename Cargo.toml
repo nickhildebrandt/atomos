@@ -610,8 +610,8 @@ debug = "line-tables-only"
 
 # The bound on a template's work is fifty million of the engine's instructions,
 # and the tests that reach it are the bound's tests, not the engine's: with the
-# engine unoptimised, atomos-template's render and YAML tests took 4.6 and 3.3
-# seconds and the engine's own API tests 4.2; optimised, 1.8, 2.5 and 0.6. Its
+# engine unoptimised, atomos-template's render tests took 4.6 seconds and the
+# engine's own API tests 4.2; optimised, 1.8 and 0.6. Its
 # overflow checks stay on, as a debug build has them.
 [profile.dev.package.atomos-jinja]
 opt-level = 3

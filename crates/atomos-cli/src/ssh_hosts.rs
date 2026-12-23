@@ -335,8 +335,7 @@ fn given_key(key: &str) -> Result<PublicKey, Error> {
 /// A changed file that does not read, or that cannot be written.
 fn written(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
     let display = project.display().to_string();
-    let (_, rendered) = crate::reading::resolved(project, &display, changed)?;
-    atomos_config::project::read(&display, &rendered)?;
+    crate::reading::project_read(project, &display, changed)?;
     atomos_config::edit::replaced(&[Replacement {
         path: project.to_owned(),
         before: Some(source.to_owned()),

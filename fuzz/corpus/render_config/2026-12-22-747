@@ -1,7 +1,0 @@
-name: ow
-variables:
-  cores:
-    value: 4
-  factor:
-    value: N
-destion: Bwor\ers {{ cores * factor + 1 }}"

@@ -1678,12 +1678,11 @@ keys:
     departure: A variable's `value` is the one field of any shape (S-SHAPE-1); a test's `value` is text, a second type under the word; roadmap M3.247 decides it.
 
   - word: variables
-    sense: Named values a file looks up before it is read, each written in it, read from a file or printed by a command on the build machine, for that file alone.
+    sense: Named values a file's `${name}` takes, each written in it, read from a file or printed by a command on the build machine, a project's known in every file of it and a machine file's in that file alone.
     form: plural
     shape: entries
     source: english
     not: [vars, params, parameters]
-    departure: Today a map keyed by each variable's name, the one map keyed by data, which S1 refuses; M3.1 makes it a list of entries with `name` first (S2, T4).
 
   - word: vault
     sense: The machine's vault, the encrypted store of its secrets, and how it opens at boot.

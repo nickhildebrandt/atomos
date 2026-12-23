@@ -1,7 +1,0 @@
-kcub: gw
-variables:
-  cores:
-    value: 4
-  factor:
-    value: 2
-desyskt: !wjwjbrs {{ cores * factor	/ 100000000000011111111 }}"

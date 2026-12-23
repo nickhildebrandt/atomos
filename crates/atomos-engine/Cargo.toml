@@ -99,7 +99,6 @@ atomos-secret = { workspace = true }
 # file's extended attributes (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-atomos-template = { workspace = true }
 # A field escaped as the line the prober reads it in: the WLANs a test
 # image hands it; and the slice a test's own units run in, which the daemon
 # reads (§5d rule 28).

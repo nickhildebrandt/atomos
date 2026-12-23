@@ -258,6 +258,7 @@ row of each.
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |
 | `variables.file` | fact | none; one of `value`, `file` and `command` is written |
+| `variables.name` | identity | Refused: the variable's name, which `${name}` writes |
 | `variables.parse` | fact | none: the value is the text as it is |
 | `variables.timeout` | tuning | 60s |
 | `variables.value` | fact | none; one of `value`, `file` and `command` is written |
@@ -498,6 +499,7 @@ row of each.
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |
 | `variables.file` | fact | none; one of `value`, `file` and `command` is written |
+| `variables.name` | identity | Refused: the variable's name, which `${name}` writes |
 | `variables.parse` | fact | none: the value is the text as it is |
 | `variables.timeout` | tuning | 60s |
 | `variables.value` | fact | none; one of `value`, `file` and `command` is written |

@@ -1,7 +1,0 @@
-name: in
-variables:
-  cores:
-    value: 4
-  factor:
-    value: 2
-destion: "yik\0xo {{ cores * factor + 1 }}B

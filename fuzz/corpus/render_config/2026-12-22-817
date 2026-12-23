@@ -1,9 +1,0 @@
-variables:
-  # {{ a }} ie
-  a:
-    value:
-      - na: o.e#ue:9#
-riptvalue:  [yres:
-   # kd	|~-{{ a }}\O ie
-  a:
-		[{ }}}

@@ -1,0 +1,3 @@
+# The countries the intranet is open to, read as YAML by the project's
+# variable `countries` and put into a service of reference.atomos.yaml.
+[DE, AT, CH]

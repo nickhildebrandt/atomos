@@ -1,14 +1,12 @@
 # gw -- a gateway whose description names its release and the commit its
-# configuration was taken from: one variable a value written here, the
-# other a command's output, run where this file is.
+# configuration was taken from: the release the project's variable, a value,
+# the revision this file's own, a command's output, run where this file is.
 
 variables:
-  release:
-    value: 2.4.1
-  revision:
+  - name: revision
     command: [/usr/bin/git, rev-parse, --short=12, HEAD]
 
-description: "gateway {{ release }} ({{ revision }})"
+description: "gateway ${release} (${revision})"
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

@@ -192,7 +192,13 @@ with:
   fills -- Jinja's `{{ name }}`, or the `${name}` M3.1 keeps -- is set only
   where the caller says a person agreed (`Substitution::Replaced`); `atomos
   admin` never says so, and names the variable instead. A byte order mark
-  is passed over and kept.
+  is passed over and kept. *Amended 2026-12-23* (roadmap M3.1, decision
+  0282 T2): no template statements exist; `${name}` is the one reference
+  form. `{{ }}`, `{% %}` and `{# #}` are text and written as text, and a
+  `${` in a key or a comment, which is never substituted, is no refusal;
+  a value set unasked is refused where it holds a `${` that is no part of
+  a `$${`, and a value given as text writes each `${` as `$${`, so that it
+  reads back as that text.
 
 **`atomos admin` is its first user**: the administrators' list and the
 recovery key's block are changed through it -- an entry's `mail`, and the

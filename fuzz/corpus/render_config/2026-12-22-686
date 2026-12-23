@@ -1,6 +1,0 @@
-services:
-  # for:
-      - name: ada
-        shell: /bin/bash
-      - name: grace
-    shell: /bi0 * (

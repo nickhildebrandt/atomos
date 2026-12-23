@@ -5,32 +5,33 @@
 # A router that is also a file, database and web server and shows a page on
 # its screen is no design to copy: it is where every field is looked up.
 
-# Values looked up once, before the file is read, each used anywhere in it as
-# its name in double braces -- here in the description and a test, as a value
-# is text and a field read as anything else is written as itself. Default:
-# none.
+# Values looked up once, before the file is read: each `${name}` in this file
+# alone -- here in the description, a test's text and what a service speaks, a
+# list put in whole -- beside the project's, which every machine's file knows
+# (`${countries}` below). Default: none.
 variables:
-  release:
+  # Its name, as every name is written. Required.
+  - name: release
     # The value itself: any YAML value, but null. One of value, file or command.
     value: 2.4.1
-  revision:
+  - name: revision
     # A program by its absolute path and its arguments, run on the build machine.
     command: [/usr/bin/printf, "%s", "85b6c9c"]
     # Where the program runs. Default: this file's own directory.
     working_directory: .
     # How long the program has, a duration, or `unlimited`. Default: 60s.
     timeout: 10s
-  welcome:
+  - name: welcome
     # A file on the build machine, relative to this file, read as text.
     file: motd
-  listen:
-    command: [/usr/bin/printf, '{"port": 8080}']
+  - name: speaks
+    command: [/usr/bin/printf, '["http/8080"]']
     # `yaml`: the output read as YAML, a table or a list. Default: text.
     parse: yaml
 
 # For a human reader, on one line: the machine's name for a person,
 # PRETTY_HOSTNAME in /etc/machine-info. Default: none.
-description: "Reference gateway {{ release }} ({{ revision }}), its intranet on port {{ listen.port }}"
+description: "Reference gateway ${release} (${revision})"
 
 # The machine's own -- its host name is its entry's, its clock and country its
 # site's. How it reaches the machine: an installation, laid onto the machine's
@@ -305,14 +306,14 @@ services:
     # Default: none. Plain HTTP: a service of the operator's has no
     # certificate of the internal CA to serve HTTPS with until host service
     # certificates are built (roadmap M18.12).
-    speaks: [http/8080]
+    speaks: ${speaks}
     # The networks that reach what it speaks. Default: none.
     reachable_from: [lan, fibre]
     # The countries a network the internet reaches into is narrowed to, as
     # ISO 3166 codes, by DB-IP's database (decision 0092): IPv4 alone, an
     # additional factor and no proof of where anyone is. Default: none, and
     # the whole internet.
-    countries: [DE, AT, CH]
+    countries: ${countries}
     # The paths it reads beyond the system's own. Default: none.
     reads: [/opt/reference/site]
 
@@ -396,7 +397,7 @@ tests:
     file: /etc/motd
     # And holds this text -- here the whole of the file it was copied from.
     # Default: anything.
-    contains: "{{ welcome }}"
+    contains: "${welcome}"
   - name: site-there
     # A directory is there.
     directory: /opt/reference/site
