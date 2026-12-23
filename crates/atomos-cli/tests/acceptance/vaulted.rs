@@ -10,7 +10,9 @@ use atomos_provider_simulator::{Concentrator, Proof, Terms};
 use atomos_qemu::machine::Card;
 use atomos_testkit::qemu::{card, user_network};
 
-use super::atomos_test::{FIREWALL_ANSWERS, atomos_test_told};
+use super::atomos_test::{
+    FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_told,
+};
 use super::building::built_answering;
 use super::kept::vault_secret;
 use super::vm::in_its_project;
@@ -214,7 +216,9 @@ pub(crate) fn vaulted_built(at: &Path, configuration: &Path) -> String {
 pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     "vault:held_open/hypervisor",
     "vault:opened_by/hypervisor",
-    "vault:not_opened_halts/hypervisor",
+    "vault:not_opened_stops_itself/hypervisor",
+    "vault:not_opened_falls_back/hypervisor",
+    "vault:network_never_waits/hypervisor",
     // Ordered after the system bus, as the machine's systemd loaded the
     // keyring's unit: it stops before the bus.
     "vault:ordered_after_the_bus",
@@ -306,6 +310,10 @@ pub(crate) fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configurati
             "disk",
             "--unbroken",
             FIREWALL_ANSWERS,
+            "--unbroken",
+            THE_FLAGSHIP_BREAKS,
+            "--leave-out",
+            THE_FLAGSHIP_ATTACKS,
             "--leave-out",
             "delay",
             "--leave-out",

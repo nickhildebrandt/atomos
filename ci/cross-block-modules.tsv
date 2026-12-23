@@ -12,8 +12,10 @@
 crates/atomos-config/src/expectations/asks.rs	the tests a machine asks of the project's others: the project's derivation, Config::asks, which no block of a machine's file writes
 crates/atomos-config/src/expectations/base.rs	what every image carries for the hardware, whether or not anybody asked
 crates/atomos-config/src/expectations/bus.rs	the system bus every image has (Q-165)
+crates/atomos-config/src/expectations/exhaustion.rs	the exhaustion attacks every image withstands from above its base (decision 0152)
 crates/atomos-config/src/expectations/hardening.rs	the kernel hardening every image has
 crates/atomos-config/src/expectations/health.rs	the hardware's health every image watches (V5)
+crates/atomos-config/src/expectations/layers.rs	the layers every image stands its services in: the base's floor, the workload's bounds, the upper layer killed (decision 0152)
 crates/atomos-config/src/expectations/links.rs	a link between sites, claimed on each of its ends: the project's derivation, Config::links
 crates/atomos-config/src/expectations/manuals.rs	the documentation every image carries
 crates/atomos-config/src/expectations/memory.rs	what every image does with its memory: compressed swap

@@ -59,10 +59,27 @@ pub(crate) fn said(
     matches: impl Fn(&str) -> bool,
     patience: Duration,
 ) -> String {
+    said_after(machine, 0, matches, patience)
+}
+
+/// [`said`], of what the console said past its first `before` bytes (as
+/// [`plain`] gives them): a line a program says again once it is started
+/// anew, read of the run that said it last.
+pub(crate) fn said_after(
+    machine: &Machine,
+    before: usize,
+    matches: impl Fn(&str) -> bool,
+    patience: Duration,
+) -> String {
     let until = Instant::now() + patience;
     loop {
         let said = plain(&machine.said());
-        if let Some(line) = said.lines().find(|line| matches(line)) {
+        if let Some(line) = said
+            .get(before..)
+            .unwrap_or_default()
+            .lines()
+            .find(|line| matches(line))
+        {
             return line.to_owned();
         }
         assert!(

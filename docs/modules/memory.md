@@ -105,6 +105,17 @@ to spare, rounded up to a power of two — what it runs in does not grow with
 the machine — kept beside the services' 8 %, which the kernel would
 otherwise share out among every unit in `system.slice` by what each holds, a
 large service's cache among them.
+NetworkManager and chrony stand in the network's layer
+([layers](layers.md), decision 0152), in `base-network.slice` under the
+base's floor rather than in `system.slice`: their own size is kept inside the
+floor, which the kernel shares out among the base's units by what each holds
+(`memory_recursiveprot`), and the services' 8 % is left to what stays in
+`system.slice` -- the journal, logind and the consoles. These shares and the
+layers' are **one rule** (decision 0152 §5, Q-229 amended 2026-12-23): each
+slice is given a share of the memory the machine has, worked out on it at
+each start -- these by systemd from their percentages, the base's floor and
+the workload's bounds by `atomos-init` -- all written by the unit module's
+one drop-in writer.
 
 What fills one of its directories is told the disk is full, and nobody else
 is. What fills all three meets its fifth, and the kernel kills that login's

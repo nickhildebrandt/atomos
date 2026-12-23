@@ -79,6 +79,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::HARDENING_DROP_IN;
+use atomos_config::layers::Layer;
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
     ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST,
@@ -1025,6 +1026,7 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
         create_unit(pool).trim_end_matches(".service"),
         format!("Create the pool {pool} at the machine's first start"),
     )
+    .in_layer(Layer::Storage)
     .running(&["/bin/sh", "-c", &script])
     .wanted_by("local-fs.target");
     service.kind = Kind::Standing;
@@ -1131,6 +1133,7 @@ fn imported(
         import_unit(pool).trim_end_matches(".service"),
         format!("Import the pool {pool}"),
     )
+    .in_layer(Layer::Storage)
     .running(&["/bin/sh", "-c", &script])
     .wanted_by("local-fs.target");
     service.kind = Kind::Standing;
@@ -1247,6 +1250,7 @@ fn reserving(
         reserve_unit(pool).trim_end_matches(".service"),
         format!("Keep room on the pool {pool} for what atomos keeps on it"),
     )
+    .in_layer(Layer::Storage)
     .running(&["/bin/sh", "-c", &script])
     .wanted_by("local-fs.target");
     service.kind = Kind::Oneshot;
@@ -1347,6 +1351,7 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
         loading.unit.trim_end_matches(".service"),
         loading.what.clone(),
     )
+    .in_layer(Layer::Storage)
     .running(&["/bin/sh", "-c", &script]);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;
@@ -1502,7 +1507,9 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
     ] {
         let name = format!("atomos-{what}-{pool}");
         let argv: Vec<&str> = start.iter().map(String::as_str).collect();
-        let mut service = Service::new(&name, description.clone()).running(&argv);
+        let mut service = Service::new(&name, description.clone())
+            .in_layer(Layer::Storage)
+            .running(&argv);
         service.kind = Kind::Oneshot;
         service.restart = Restart::Never;
         if administers {
@@ -1539,6 +1546,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
         image,
         &Changed {
             unit: ZED,
+            slice: None,
             name: "20-atomos",
             because: &[
                 "zed reads the pools' events from the module this image loads: it starts",
@@ -1563,6 +1571,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
         image,
         &Daemon {
             unit: ZED,
+            layer: Layer::Storage,
             because: &[
                 "zed reads the events of the pools from ZFS and runs a script for each, which",
                 "says it in the journal. It keeps CAP_SYS_ADMIN, which reading the events takes;",

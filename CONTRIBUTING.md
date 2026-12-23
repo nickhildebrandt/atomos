@@ -4695,6 +4695,14 @@ where their writer marks them.
   tool in `atomos-testkit`, not handwork per module.
 - **Exhaustive validation tests.** Bad input is mandatory, not optional:
   missing fields, wrong types, contradictory settings, boundary values.
+- **Exhaustion attacks are a kind of test of their own** ([decision
+  0152](docs/decisions/0152-layer-isolation.md)): every image is set upon from
+  above its base -- processes forked without end, memory taken, files opened,
+  the journal flooded, `/tmp` and `/dev/shm` filled, the pool filled -- and
+  claims that its base keeps serving and that the attacker's slice is the one
+  throttled or killed ([the catalogue](docs/boot/exhaustion-attacks.md)). A
+  resource the machine's layers share that the catalogue does not set upon
+  yet is a row it is missing.
 - **Multi-boot tests** are in the harness from the beginning, not retrofitted.
   First boot running exactly once, data surviving a restart, an update swapping
   the UKI without losing the settings YAML, rollback triggering.
@@ -7883,6 +7891,39 @@ kind of opening (`openings::kinds`, held exhaustive over `Of` by the
 compiler) falls in one of the partitions, and every `firewall:limit` claim
 holds on nft's own listing of the loaded ruleset and fails once its breaker
 has run.
+
+### The base never starves for what runs above it
+
+Every machine's services stand in layers -- the clock, storage, the
+network, the keys, the agent that looks after it, and the workload above
+them -- and **what a lower layer provides never depends on, nor starves for,
+what runs above it**, on every machine alike: no rule for a router, a server
+or a desktop ([decision 0152](docs/decisions/0152-layer-isolation.md),
+[layers](docs/modules/layers.md)). Each unit atomos writes is placed in its
+layer's slice by the typed layer the unit builder takes where the unit is
+written (`Service::layer`, `Daemon::layer`, `systemd::place`), the one way a
+slice is named; a unit nobody declared is in the workload, because
+protection is a privilege and a privilege is declared.
+The base keeps a floor of memory and is ahead on a busy processor, and the
+workload is bounded, throttled, its swap bounded and its processes counted
+below what the machine has, each worked out of the machine's memory at
+every start -- what a measurement showed to help, and nothing it did not.
+A lower layer ordered after, or requiring, a higher one is a defect: the
+network waits for nothing a person has to type.
+
+**Enforcement:** the type: the unit builder writes `Slice=` from a
+`Layer` and from nothing else; and
+`every_service_says_the_slice_of_the_layer_decision_0152_assigns_it` holds
+every service of every golden case to the slice of the layer the decision
+assigns it, by an oracle written from the decision; the claims `layers:floor`,
+`layers:workload_bounded` and `layers:lower_layers_serve` hold every running
+image to it, and the catalogue of exhaustion attacks sets upon it. Upward
+edges are not checked yet: the units' graph checked at build time, and a
+claim `layers:no_upward_edge` with it, are still to come (DM-e, decision
+0152). Until then, the two left -- a router pair member's Kea ordered after
+the keyring, chrony's NTS requiring it -- are named in decision 0152 with
+the rows that take them away (M7.34, R-110), and the keyring's own claim
+`vault:network_never_waits` holds it before none of the network's units.
 
 ### Not every service needs the same hardening
 
