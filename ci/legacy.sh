@@ -1494,7 +1494,9 @@ check_dependency_direction() {
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image"
+        # And the name of an app's unit, written by the one function every
+        # service reads it back to the app with (decisions 0227 and 0239).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-peer"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -2070,18 +2072,21 @@ check_dependency_direction() {
         "atomos-files-model: atomos-confinement atomos-gettext atomos-matching atomos-mounts atomos-syscall atomos-syscall-process"
         "atomos-files-thumbnailer: atomos-confinement atomos-files-model"
         "atomos-files: atomos-activation atomos-error atomos-files-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
-        # The Console (roadmap M22.24): the model on nothing of this
-        # project; the host's service, which starts the person's shell
+        # The Console (roadmap M22.24): the model on atomos-peer alone; the
+        # host's service, which starts the person's shell
         # outside the app's sandbox, on the model, the D-Bus client of the
         # programs without GLib (decision 0150), the journal and the
         # kernel's interface, which opens the pseudo-terminal, and the name
         # of a shell's unit, defined in atomos-peer beside the reader the
         # portal tells a terminal's shell by (decision 0227); and the
         # program on the model and the kit -- never on the service, which
-        # it reaches over the session bus.
-        "atomos-console-model:"
+        # it reaches over the session bus. The model and the program on
+        # atomos-peer's description of a unit and its one judgement of
+        # whether the image installed it (R22.35), which the permission
+        # model remembers an app's grants by (decision 0274).
+        "atomos-console-model: atomos-peer"
         "atomos-console-host: atomos-console-model atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process"
-        "atomos-console: atomos-console-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-syscall atomos-version"
+        "atomos-console: atomos-console-model atomos-desktop-kit atomos-error atomos-gettext atomos-journal atomos-peer atomos-syscall atomos-version"
         # The Camera: the model on the desktop's message type alone, the
         # program GPL as it ports GNOME Camera, on the desktop kit; its
         # gallery opens a capture by the one launcher (decision 0239).

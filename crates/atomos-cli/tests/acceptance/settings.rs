@@ -14,11 +14,13 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{BACKGROUND, SLACK, as_ada, settled};
+use super::desktop::{BACKGROUND, SLACK, as_ada, settled, words};
 use super::login::logged_in;
 
 /// The Settings' unit in the person's session.
-const UNIT: &str = "app-de.ts13.atomos.SystemSettings.service";
+fn unit() -> String {
+    atomos_peer::unit::app_unit("de.ts13.atomos.SystemSettings")
+}
 
 /// What WirePlumber names the machine's sound card, a PC's chipset audio:
 /// the word its every node of it begins with.
@@ -39,12 +41,12 @@ const REFERENCE: &str = "tests/golden/desktop/atomos-system-settings-sound.ppm.g
 pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key: &Path) {
     let units: Vec<String> = atomos_config::schema::desktop::APPS
         .iter()
-        .map(|app| format!("app-{}.service", app.identifier))
+        .map(|app| atomos_peer::unit::app_unit(app.identifier))
         .collect();
     as_ada(
         port,
         key,
-        &format!("systemctl --user stop {}", units.join(" ")),
+        &format!("systemctl --user stop {}", words(&units)),
         "the apps could not be stopped",
     );
     let deadline = Instant::now() + Timeout::Start.duration();
@@ -65,7 +67,7 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
     as_ada(
         port,
         key,
-        &format!("systemctl --user start {UNIT}"),
+        &format!("systemctl --user start '{}'", unit()),
         "the Settings could not be started",
     );
     let deadline = Instant::now() + Timeout::Boot.duration();
@@ -119,7 +121,7 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
     as_ada(
         port,
         key,
-        &format!("systemctl --user stop {UNIT}"),
+        &format!("systemctl --user stop '{}'", unit()),
         "the Settings could not be stopped",
     );
 }

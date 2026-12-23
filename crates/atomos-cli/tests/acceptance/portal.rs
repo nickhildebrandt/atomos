@@ -15,7 +15,7 @@ use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{BACKGROUND, SLACK, as_ada, settled};
+use super::desktop::{BACKGROUND, SLACK, as_ada, settled, words};
 use super::login::{logged_in, logged_in_as};
 
 /// The portal's unit, as the image will have it from atomos's portal (roadmap
@@ -236,12 +236,12 @@ pub(crate) fn only_the_portal_takes_a_picture(
     // after it.
     let units: Vec<String> = atomos_config::schema::desktop::APPS
         .iter()
-        .map(|app| format!("app-{}.service", app.identifier))
+        .map(|app| atomos_peer::unit::app_unit(app.identifier))
         .collect();
     as_ada(
         port,
         key,
-        &format!("systemctl --user stop {}", units.join(" ")),
+        &format!("systemctl --user stop {}", words(&units)),
         "the apps could not be stopped",
     );
     let before = settled(machine, "no app on the screen");

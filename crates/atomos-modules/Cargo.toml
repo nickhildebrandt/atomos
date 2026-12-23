@@ -99,6 +99,9 @@ atomos-modulekit = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# An app's unit's name, written by the one function every service that
+# tells an app by its unit reads it back with (decisions 0227 and 0239).
+atomos-peer = { workspace = true }
 atomos-template = { workspace = true }
 # The journal's sealing (Q-439): the keys its verification key is escrowed
 # to, written as the keyring's `escrow` reads them, the escrow's name and
