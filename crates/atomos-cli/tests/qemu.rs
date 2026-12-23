@@ -1529,12 +1529,20 @@ fn a_machine_with_a_pool_seals_its_journal_and_a_changed_file_fails_its_verifica
 /// the network the gateway only joins, while it serves the others -- and
 /// the two layers of a helper's confinement only the kernel lays, each
 /// broken by a drop-in that takes the call from the claim's process
-/// (decision 0139).
+/// (decision 0139) -- and the reflector's, which the prober asks while
+/// they are broken.
 const BITTEN: &[&str] = &[
     "dns:refuses_forgeries",
     "networks:serves_nothing/uplink",
     "hardening:confinement/landlock",
     "hardening:confinement/seccomp",
+    // The reflector's (roadmap M5.68), each broken by its table laid over
+    // without what it announces -- or with the pair the other way -- while
+    // the prober asks it.
+    "reflect:mdns/dmz/private",
+    "reflect:one_way/dmz/private",
+    "reflect:ssdp/dmz/private",
+    "reflect:rate/dmz",
 ];
 
 #[test]

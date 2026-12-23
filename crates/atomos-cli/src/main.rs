@@ -467,6 +467,7 @@ fn tested(
         update,
         threats,
         ingress,
+        reflect,
         manual,
         desktop,
         keys,
@@ -497,6 +498,7 @@ fn tested(
             update: update.as_ref(),
             threats: threats.as_ref(),
             ingress: ingress.as_ref(),
+            reflect: reflect.as_ref(),
             manual: manual.as_ref(),
             desktop: desktop.as_ref(),
             cache: cache.as_ref(),
@@ -728,6 +730,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         update,
         threats,
         ingress,
+        reflect,
         manual,
         desktop,
         from_record,
@@ -768,6 +771,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
                 update: update.as_ref(),
                 threats: threats.as_ref(),
                 ingress: ingress.as_ref(),
+                reflect: reflect.as_ref(),
                 manual: manual.as_ref(),
                 desktop: desktop.as_ref(),
                 cache: cache.as_ref(),
@@ -817,6 +821,8 @@ struct Where<'a> {
     threats: Option<&'a PathBuf>,
     /// The program that loads the XDP program.
     ingress: Option<&'a PathBuf>,
+    /// The program that reflects mDNS and SSDP.
+    reflect: Option<&'a PathBuf>,
     /// The atomos Manual's HTML.
     manual: Option<&'a PathBuf>,
 
@@ -1034,6 +1040,10 @@ const THREATS: &str = "atomos-feeds";
 /// And the one that loads, pins and attaches the XDP ingress program
 /// (decision 0086).
 const INGRESS: &str = "atomos-ingress";
+
+/// And the one that reflects multicast DNS and SSDP between the networks a
+/// router provides, one way along its routes (roadmap M5.68).
+const REFLECT: &str = "atomos-reflect";
 
 /// Where a release puts the atomos Manual's HTML beside this program: a
 /// link, in the Debian package, to the directory it is installed in.

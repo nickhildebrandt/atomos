@@ -15,8 +15,8 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use atomos_dns::message::{
     self, CLASS_ANY, CLASS_IN, CLASS_NONE, Data, Flag, Flags, MULTICAST_BIT, Message, Question,
-    Record, TYPE_A, TYPE_AAAA, TYPE_CNAME, TYPE_MX, TYPE_NS, TYPE_PTR, TYPE_SOA, TYPE_SRV,
-    TYPE_TSIG, TYPE_TXT,
+    Record, TYPE_A, TYPE_AAAA, TYPE_CNAME, TYPE_MX, TYPE_NS, TYPE_NSEC, TYPE_PTR, TYPE_SOA,
+    TYPE_SRV, TYPE_TSIG, TYPE_TXT,
 };
 use atomos_dns::name::Name;
 use atomos_dns::tsig::{Signature, hmac_sha256};
@@ -235,6 +235,44 @@ fn the_compressed_names_of_rfc_1035_s_other_types_are_kept_whole() {
         ],
         "a type not of RFC 1035's kept as its bytes, whatever they look like"
     );
+}
+
+#[test]
+fn an_nsec_s_next_name_compressed_by_multicast_dns_is_kept_whole() {
+    // Technique: partition of an NSEC's next name (compressed against the
+    // owner, as multicast DNS writes it; written whole, as unicast DNSSEC
+    // does) and a round trip. Oracle: RFC 6762 section 18.14 -- multicast
+    // DNS compresses the next name, the record's own -- and RFC 3597
+    // section 4: what is written again holds no pointer, and the type
+    // bitmap after the name is kept as it came.
+    let bitmap = b"\x00\x04\x40\x00\x00\x08";
+    let compressed = answering(&[record(
+        b"\xC0\x0C",
+        TYPE_NSEC,
+        CLASS_IN,
+        120,
+        &[&b"\xC0\x0C"[..], bitmap].concat(),
+    )]);
+    let whole = answering(&[record(
+        b"\xC0\x0C",
+        TYPE_NSEC,
+        CLASS_IN,
+        120,
+        &[name("example.com").wire(), bitmap].concat(),
+    )]);
+    let expected = [name("example.com").wire(), bitmap].concat();
+    for bytes in [compressed, whole] {
+        let read = message::read(&bytes).expect("a message");
+        assert_eq!(
+            read.answers[0].data,
+            Data::Other {
+                kind: TYPE_NSEC,
+                data: expected.clone(),
+            }
+        );
+        let again = message::read(&read.bytes().expect("written")).expect("read again");
+        assert_eq!(again, read);
+    }
 }
 
 #[test]

@@ -1,0 +1,6 @@
+NOTIFY * HTTP/1.1
+HOST: 239.255.255.250:1900
+NT: urn:schemas-upnp-org:device:Printer:1
+NTS: ssdp:byebye
+USN: uuid:2fac1234-31f8-11b4-a222-08002b34c003::urn:schemas-upnp-org:device:Printer:1
+

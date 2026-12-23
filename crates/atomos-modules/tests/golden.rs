@@ -348,6 +348,15 @@ fn dyndns_writes_its_goldens() {
 }
 
 #[test]
+fn reflect_writes_its_goldens() {
+    // A route between two networks the router provides, and a network
+    // whose clients are kept apart beside a server of the project's.
+    built_on(common::reflected::ROUTED_PROJECT, common::reflected::ROUTER)
+        .golden("reflect", "reflect/routed");
+    built_assembled(common::reflected::isolated_router()).golden("reflect", "reflect/isolated");
+}
+
+#[test]
 fn telemetry_writes_its_goldens() {
     // A machine of a project that names a receiver, whose vault opens at
     // boot: its journal in memory, and on a pool -- the shipper's cursor

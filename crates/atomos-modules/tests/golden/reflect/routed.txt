@@ -1,0 +1,140 @@
+== /etc/systemd/system/atomos-reflect@mdns.service  file, 0644, 0:0
+# Written by atomos: the atomos-reflect@mdns service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Reflect multicast DNS one way between the networks the firewall lets reach each other
+StartLimitIntervalSec=0
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/lib/atomos/atomos-reflect mdns /usr/lib/atomos/reflect/table.json
+Restart=on-failure
+RestartSec=2s
+RestartSteps=5
+RestartMaxDelaySec=1min
+WatchdogSec=1min
+DynamicUser=yes
+ReadOnlyPaths=/usr/lib/atomos/reflect/table.json
+MemoryMax=64M
+TasksMax=4
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-reflect@ssdp.service  file, 0644, 0:0
+# Written by atomos: the atomos-reflect@ssdp service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Reflect SSDP one way between the networks the firewall lets reach each other
+StartLimitIntervalSec=0
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/lib/atomos/atomos-reflect ssdp /usr/lib/atomos/reflect/table.json
+Restart=on-failure
+RestartSec=2s
+RestartSteps=5
+RestartMaxDelaySec=1min
+WatchdogSec=1min
+DynamicUser=yes
+ReadOnlyPaths=/usr/lib/atomos/reflect/table.json
+MemoryMax=64M
+TasksMax=4
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/atomos-reflect@mdns.service  link to ../atomos-reflect@mdns.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-reflect@ssdp.service  link to ../atomos-reflect@ssdp.service, 0777, 0:0
+== /usr/lib/atomos/reflect/table.json  file, 0644, 0:0
+{
+  "search_port": 61900,
+  "networks": [
+    {
+      "name": "lan",
+      "address": "192.168.10.1",
+      "prefix": 24
+    },
+    {
+      "name": "printers",
+      "address": "192.168.20.1",
+      "prefix": 24
+    }
+  ],
+  "pairs": [
+    {
+      "announcer": "printers",
+      "listener": "lan",
+      "reach": [
+        {
+          "ports": [
+            "tcp/631",
+            "tcp/9100"
+          ]
+        }
+      ]
+    }
+  ]
+}

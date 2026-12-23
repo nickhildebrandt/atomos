@@ -1,0 +1,506 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The multicast DNS reflector driven by what anyone on two networks sends
+//! it (§7; decision 0284): a router providing `iot` (192.168.2.0/24) and
+//! `lan` (192.168.1.0/24), a route from `lan` to `iot` narrowed to
+//! `tcp/80` and `tcp/631` -- the pair iot -> lan -- and the server
+//! 192.168.1.10 opening `tcp/22` and `tcp/445` to its own isolated network
+//! -- the pair lan -> lan. The input is a run of datagrams, each heard on a
+//! network's group or at the router's own address on it, from a source and
+//! a port, a while after the one before, as its frame's first byte and the
+//! top bit of its length say.
+//!
+//! The judge is the allowed set, written out here from the table's meaning
+//! rather than asked of the crate (network-isolation research section 5.1,
+//! RFC 6762, RFC 6763), whatever the datagrams:
+//! - every SRV the reflector sends into a listener names a target with an
+//!   address its sender told the reflector -- an A record of a response it
+//!   heard on the announcer -- at which the pair allows the SRV's port of
+//!   its transport;
+//! - every A record it sends is an address the pair reaches, and a reach of
+//!   one host passes only what the host itself says: nothing heard on `lan`
+//!   from another client goes back into `lan`;
+//! - no record with a TTL from `iot` goes into `lan` under a name a
+//!   responder on `lan` claimed -- by a unique record of a response from
+//!   port 5353, or a probe's authority -- while its TTL lasts;
+//! - a response goes only into a listener of the network it was heard on,
+//!   and a legacy answer only to an asker of that listener; a query only
+//!   into a network the network it was heard on reaches, as a plain query
+//!   of questions alone: by multicast into `iot`, and within `lan` to the
+//!   server alone by unicast, every question asking for a unicast answer;
+//! - what comes to the router's own address is only a host's answer, sent
+//!   only to an asker whose question was asked within its network;
+//! - nothing heard from the router's own address, or from no client of the
+//!   link, is sent anywhere;
+//! - and the goodbyes said at the end follow the same rules, TTL 0.
+
+use std::collections::{HashMap, HashSet};
+use std::net::{Ipv4Addr, SocketAddrV4};
+use std::time::{Duration, Instant};
+
+use atomos_dns::message::{Data, Flag, Message, Record};
+use atomos_dns::name::Name;
+use atomos_reflect::mdns::{Ignored, LEGACY_TTL, PORT, Reflector, Sent};
+use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
+
+/// The network of devices: the announcer of the route's pair.
+const IOT: &str = "iot";
+/// The network of clients: the route's listener, and its own server's.
+const LAN: &str = "lan";
+
+/// The router's own addresses.
+const IOT_ROUTER: Ipv4Addr = Ipv4Addr::new(192, 168, 2, 1);
+const LAN_ROUTER: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 1);
+/// The one server `lan`'s own clients may reach.
+const SERVER: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 10);
+
+/// Where a datagram comes from, by three bits of its frame: two devices,
+/// the server, a client, the router on each network, `iot`'s broadcast
+/// and an address beyond both.
+const SOURCES: [Ipv4Addr; 8] = [
+    Ipv4Addr::new(192, 168, 2, 20),
+    Ipv4Addr::new(192, 168, 2, 30),
+    SERVER,
+    Ipv4Addr::new(192, 168, 1, 50),
+    LAN_ROUTER,
+    IOT_ROUTER,
+    Ipv4Addr::new(192, 168, 2, 255),
+    Ipv4Addr::new(10, 0, 0, 5),
+];
+
+/// How long after the datagram before one comes, by three bits of its
+/// frame: from at once to past an hour, across the legacy window and the
+/// TTLs a responder gives.
+const PAUSES: [Duration; 8] = [
+    Duration::ZERO,
+    Duration::from_millis(1),
+    Duration::from_millis(100),
+    Duration::from_secs(1),
+    Duration::from_secs(3),
+    Duration::from_secs(10),
+    Duration::from_secs(120),
+    Duration::from_secs(4_500),
+];
+
+/// The port a legacy asker sends from (RFC 6762 section 6.7): any but
+/// 5353.
+const LEGACY_PORT: u16 = 49_152;
+
+/// `number` of TCP.
+fn tcp(number: u16) -> Port {
+    Port {
+        transport: Transport::Tcp,
+        number,
+    }
+}
+
+/// The fixed table.
+fn table() -> Table {
+    let network = |name: &str, address: Ipv4Addr| Network {
+        name: name.to_owned(),
+        address,
+        prefix: 24,
+        routers: Vec::new(),
+    };
+    Table {
+        search_port: 61_900,
+        networks: vec![network(IOT, IOT_ROUTER), network(LAN, LAN_ROUTER)],
+        pairs: vec![
+            Pair {
+                announcer: IOT.to_owned(),
+                listener: LAN.to_owned(),
+                reach: vec![Reach {
+                    host: None,
+                    ports: Ports::Listed([tcp(80), tcp(631)].into()),
+                }],
+            },
+            Pair {
+                announcer: LAN.to_owned(),
+                listener: LAN.to_owned(),
+                reach: vec![Reach {
+                    host: Some(SERVER),
+                    ports: Ports::Listed([tcp(22), tcp(445)].into()),
+                }],
+            },
+        ],
+    }
+}
+
+/// Whether `address` is a client's on `network`: on its /24, neither the
+/// network's address, nor its broadcast, nor the router's.
+fn is_client(network: &str, address: Ipv4Addr) -> bool {
+    let third = if network == IOT { 2 } else { 1 };
+    let [a, b, c, d] = address.octets();
+    [a, b, c] == [192, 168, third] && !matches!(d, 0 | 1 | 255)
+}
+
+/// Whether the pair from `announcer` into `listener` reaches `address` as
+/// `sender` says it -- any sender where `sender` is `None`, not known: any
+/// client of `iot` for the route, the server alone, of itself, within
+/// `lan`.
+fn reaches(announcer: &str, listener: &str, sender: Option<Ipv4Addr>, address: Ipv4Addr) -> bool {
+    match (announcer, listener) {
+        (IOT, LAN) => is_client(IOT, address),
+        (LAN, LAN) => address == SERVER && sender.is_none_or(|sender| sender == SERVER),
+        _ => false,
+    }
+}
+
+/// Whether the pair from `announcer` into `listener` allows `port` at
+/// `address` as `sender` says it.
+fn allows(
+    announcer: &str,
+    listener: &str,
+    sender: Option<Ipv4Addr>,
+    address: Ipv4Addr,
+    port: Port,
+) -> bool {
+    let ports: &[Port] = match (announcer, listener) {
+        (IOT, LAN) => &[tcp(80), tcp(631)],
+        (LAN, LAN) => &[tcp(22), tcp(445)],
+        _ => &[],
+    };
+    reaches(announcer, listener, sender, address) && ports.contains(&port)
+}
+
+/// The transport an instance's name gives its service: its third label,
+/// `_tcp` or `_udp` (RFC 6763 section 7).
+fn transport(instance: &Name) -> Option<Transport> {
+    let label = instance.labels().nth(2)?;
+    if label.eq_ignore_ascii_case(b"_tcp") {
+        Some(Transport::Tcp)
+    } else if label.eq_ignore_ascii_case(b"_udp") {
+        Some(Transport::Udp)
+    } else {
+        None
+    }
+}
+
+/// The addresses each network's responses named, by name: each with the
+/// sender that named it.
+type Told = HashMap<&'static str, HashMap<Name, HashSet<(Ipv4Addr, Ipv4Addr)>>>;
+
+/// The names each network's responders claimed, until when.
+type Claimed = HashMap<&'static str, HashMap<Name, Instant>>;
+
+/// What the judge remembers of the run, from the datagrams alone.
+#[derive(Default)]
+struct Model {
+    told: Told,
+    claimed: Claimed,
+    /// Who asked a question within each network, by unicast to its hosts.
+    asked_within: HashSet<(&'static str, SocketAddrV4)>,
+}
+
+impl Model {
+    /// `records`' names claimed on `network` at `now`, each for its TTL.
+    fn claim<'r>(
+        &mut self,
+        network: &'static str,
+        records: impl Iterator<Item = &'r Record>,
+        now: Instant,
+    ) {
+        let names = self.claimed.entry(network).or_default();
+        for record in records.filter(|record| record.ttl > 0) {
+            let until = now + Duration::from_secs(u64::from(record.ttl));
+            let claimed = names.entry(record.name.clone()).or_insert(until);
+            *claimed = (*claimed).max(until);
+        }
+    }
+}
+
+/// Every record of `message`, sent at `now`, holds the allowed set of the
+/// pair from `announcer` into `listener` as `sender` said it, given what
+/// was told and claimed.
+fn records_allowed(
+    message: &Message,
+    (announcer, listener): (&'static str, &str),
+    sender: Ipv4Addr,
+    model: &Model,
+    now: Instant,
+) {
+    assert!(
+        matches!((announcer, listener), (IOT, LAN) | (LAN, LAN)),
+        "a response from {announcer} goes only into a listener of a pair: not {listener}"
+    );
+    assert!(
+        message.authorities.is_empty(),
+        "a response re-sent has no authority"
+    );
+    if announcer == listener {
+        assert_eq!(sender, SERVER, "within {listener}, the server's own alone");
+    }
+    let claimed = model.claimed.get(listener);
+    for record in message.answers.iter().chain(&message.additionals) {
+        if announcer != listener && record.ttl > 0 {
+            let until = claimed.and_then(|names| names.get(&record.name));
+            assert!(
+                until.is_none_or(|until| *until <= now),
+                "{} from {announcer} into {listener}, where it is claimed",
+                record.name
+            );
+        }
+        assert!(
+            holds(record, (announcer, listener), Some(sender), &model.told),
+            "{record:?} from {sender} on {announcer} into {listener}"
+        );
+    }
+}
+
+/// One datagram heard, judged: on `network`'s group, or `directly` at the
+/// router's own address on it.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one judge, one case of what is sent after another"
+)]
+fn judge(
+    reflector: &mut Reflector,
+    model: &mut Model,
+    (network, directly): (&'static str, bool),
+    from: SocketAddrV4,
+    datagram: &[u8],
+    now: Instant,
+) {
+    let outcome = if directly {
+        reflector.heard_directly(network, from, datagram, now)
+    } else {
+        reflector.heard(network, from, datagram, now)
+    };
+    if [LAN_ROUTER, IOT_ROUTER].contains(from.ip()) {
+        assert_eq!(outcome, Err(Ignored::Own), "the router's own");
+        return;
+    }
+    if !is_client(network, *from.ip()) {
+        assert_eq!(outcome, Err(Ignored::OffLink), "no client of the link");
+        return;
+    }
+    let Ok(heard) = atomos_mdns::message::read(datagram) else {
+        assert!(outcome.is_err(), "what does not read is not reflected");
+        return;
+    };
+    let response = heard.flags.has(Flag::Response);
+    if response && from.port() == PORT {
+        // What a responder claims: its unique records' names.
+        model.claim(
+            network,
+            heard
+                .answers
+                .iter()
+                .chain(&heard.additionals)
+                .filter(|record| record.cache_flush()),
+            now,
+        );
+    } else if !response && !directly {
+        // A probe claims what its authority names.
+        model.claim(network, heard.authorities.iter(), now);
+    }
+    let Ok(outcome) = outcome else {
+        return;
+    };
+    assert!(response || !directly, "only an answer comes directly");
+    if response {
+        // What the reflector may learn: the addresses this response names.
+        let names = model.told.entry(network).or_default();
+        for record in heard
+            .answers
+            .iter()
+            .chain(&heard.authorities)
+            .chain(&heard.additionals)
+        {
+            if let Data::Address4(address) = record.data {
+                names
+                    .entry(record.name.clone())
+                    .or_default()
+                    .insert((*from.ip(), address));
+            }
+        }
+    }
+    for sent in &outcome.sent {
+        match sent {
+            Sent::Multicast {
+                network: into,
+                bytes,
+            } => {
+                assert!(!directly, "an answer to the router goes to its asker alone");
+                let message = atomos_dns::message::read(bytes).expect("what is sent reads");
+                if message.flags.has(Flag::Response) {
+                    assert!(response, "a response comes only of a response");
+                    records_allowed(&message, (network, into), *from.ip(), model, now);
+                } else {
+                    assert!(!response, "a query comes only of a query");
+                    assert_eq!(network, LAN, "only lan reaches an announcer");
+                    assert_eq!(into, IOT, "into iot, never back into lan by multicast");
+                    assert!(
+                        message.answers.is_empty()
+                            && message.authorities.is_empty()
+                            && message.additionals.is_empty(),
+                        "a plain query: no known answer"
+                    );
+                    assert!(
+                        message
+                            .questions
+                            .iter()
+                            .all(|question| !question.unicast_response()),
+                        "answers come back multicast"
+                    );
+                }
+            }
+            Sent::Unicast {
+                network: into,
+                to,
+                bytes,
+            } => {
+                assert!(response, "an answer comes only of a response");
+                assert!(is_client(into, *to.ip()), "to an asker on the listener");
+                if directly {
+                    assert!(
+                        model.asked_within.contains(&(network, *to)),
+                        "a host's answer only to an asker within {network}"
+                    );
+                } else {
+                    assert_ne!(to.port(), PORT, "a legacy asker's port");
+                }
+                let message = atomos_dns::message::read(bytes).expect("what is sent reads");
+                if to.port() != PORT {
+                    for record in message.answers.iter().chain(&message.additionals) {
+                        assert!(record.ttl <= LEGACY_TTL, "RFC 6762 section 6.7's TTL");
+                        assert!(
+                            !record.cache_flush(),
+                            "no cache-flush bit in a legacy answer"
+                        );
+                    }
+                }
+                records_allowed(&message, (network, into), *from.ip(), model, now);
+            }
+            Sent::Asked {
+                network: within,
+                to,
+                bytes,
+            } => {
+                assert!(!response && !directly, "a question comes only of a query");
+                assert_eq!(
+                    (network, within.as_str(), *to),
+                    (LAN, LAN, SocketAddrV4::new(SERVER, PORT)),
+                    "within lan, to the server alone"
+                );
+                model.asked_within.insert((network, from));
+                let message = atomos_dns::message::read(bytes).expect("what is sent reads");
+                assert!(
+                    !message.flags.has(Flag::Response)
+                        && message.answers.is_empty()
+                        && message.authorities.is_empty()
+                        && message.additionals.is_empty(),
+                    "a plain query: no known answer"
+                );
+                assert!(
+                    message
+                        .questions
+                        .iter()
+                        .all(|question| question.unicast_response()),
+                    "its answer comes back to the router alone"
+                );
+            }
+        }
+    }
+}
+
+/// One run: the bytes as frames, each a byte that says where and when, two
+/// that say how long, and the datagram.
+fn exercise(data: &[u8]) {
+    let mut reflector = Reflector::new(table(), PORT);
+    let mut model = Model::default();
+    let mut now = Instant::now();
+    let mut rest = data;
+    while let [how, high, low, after @ ..] = rest {
+        let network = if how & 1 == 0 { IOT } else { LAN };
+        let source = SOURCES[usize::from((how >> 1) & 7)];
+        let port = if how & 0x10 == 0 { PORT } else { LEGACY_PORT };
+        let pause = PAUSES[usize::from(how >> 5)];
+        let directly = high & 0x80 != 0;
+        let length = usize::from(u16::from_be_bytes([high & 0x7f, *low])).min(after.len());
+        let (datagram, next) = after.split_at(length);
+        rest = next;
+        now += pause;
+        if pause >= Duration::from_secs(1) {
+            reflector.expire(now);
+        }
+        judge(
+            &mut reflector,
+            &mut model,
+            (network, directly),
+            SocketAddrV4::new(source, port),
+            datagram,
+            now,
+        );
+    }
+    for sent in reflector.goodbyes() {
+        let Sent::Multicast { network, bytes } = sent else {
+            panic!("a goodbye is multicast");
+        };
+        assert_eq!(network, LAN, "goodbyes go into a listener");
+        let message = atomos_dns::message::read(&bytes).expect("a goodbye reads");
+        for record in message.answers.iter().chain(&message.additionals) {
+            assert_eq!(record.ttl, 0, "a goodbye's TTL is 0");
+            assert!(
+                holds(record, (IOT, LAN), None, &model.told)
+                    || holds(record, (LAN, LAN), None, &model.told),
+                "a goodbye of {record:?}, allowed of neither pair"
+            );
+        }
+    }
+}
+
+/// Whether `record`, sent into `listener`, is allowed of the pair from
+/// `announcer` as `sender` said it -- any sender where it is `None` --
+/// given what was told: an SRV's target at an address its sender told,
+/// at which the pair allows its port.
+fn holds(
+    record: &Record,
+    (announcer, listener): (&'static str, &str),
+    sender: Option<Ipv4Addr>,
+    told: &Told,
+) -> bool {
+    match &record.data {
+        Data::Service { port, target, .. } => transport(&record.name).is_some_and(|transport| {
+            told.get(announcer)
+                .and_then(|names| names.get(target))
+                .is_some_and(|addresses| {
+                    addresses.iter().any(|(by, address)| {
+                        sender.is_none_or(|sender| sender == *by)
+                            && allows(
+                                announcer,
+                                listener,
+                                Some(*by),
+                                *address,
+                                Port {
+                                    transport,
+                                    number: *port,
+                                },
+                            )
+                    })
+                })
+        }),
+        Data::Address4(address) => reaches(announcer, listener, sender, *address),
+        _ => true,
+    }
+}
+
+/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
+#[cfg(fuzzing)]
+fn main() {
+    afl::fuzz!(|data: &[u8]| {
+        exercise(data);
+    });
+}
+
+/// Without it, one input from stdin: how a crash gets reproduced.
+#[cfg(not(fuzzing))]
+fn main() {
+    use std::io::Read as _;
+    let mut data = Vec::new();
+    if std::io::stdin().read_to_end(&mut data).is_err() {
+        eprintln!("reflect_mdns: could not read the input from stdin");
+        std::process::exit(3);
+    }
+    exercise(&data);
+}

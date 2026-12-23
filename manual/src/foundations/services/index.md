@@ -19,3 +19,4 @@ promised to keep.
 | [SSH and its keys](ssh.md) | how an encrypted shell proves the server and the user, and why certificates scale |
 | [HTTPS, reverse proxies and ACME](https-and-acme.md) | how a web service ends TLS in one place and renews its certificates without a person |
 | [PostgreSQL and the write-ahead log](postgresql.md) | how a database keeps a commit through a crash, and how the same log feeds its standbys |
+| [Discovery across networks: mDNS and SSDP](discovery.md) | how devices are found on a link, why that stops at a router, and how atomos passes announcements on only as far as they can be reached |

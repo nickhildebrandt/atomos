@@ -181,6 +181,7 @@ What is opened, and from where. Nothing else is:
 | The keys of the clock | `tcp/4460` | each `provider` network, where the machine serves NTS | 30 a minute, by address | new connections |
 | A WireGuard access | `udp/<port>`, 51820 unless written | the exposed network | 30 a minute, by address | new flows |
 | A router pair's DHCP failover | `tcp/8001` | each network the pair hands addresses out on -- provided, with `dhcp` -- **from the partner's own address there alone** | 120 a minute, a burst of 30, by address | new connections |
+| The reflector of multicast DNS and SSDP | `udp/5353`, `udp/1900`; `udp/61900`, the answers to its searches | each network that takes part in a reflected pair ([reflect](reflect.md)); the search port on each one whose announcements are reflected | 100 a second, a burst of 100, by address | every packet |
 
 Why each number is what it is, as the module records it:
 
@@ -235,6 +236,19 @@ Why each number is what it is, as the module records it:
   subsystem's VRRP engine holds its virtual addresses (roadmap M21.11),
   whose own rule for VRRP comes with it, and the failover is gated on it
   (roadmap M5.5).
+- **The reflector** ([reflect](reflect.md)): it holds each sender to its own
+  budget, 20 packets a second and 50 at once, and drops and counts what is
+  over it, where its journal names the sender. The kernel's ceiling,
+  `REFLECTOR_RATE`, `100/second burst 100 packets`, is deliberately above
+  it -- five times the rate, twice the burst -- so that the program's budget
+  is what a chatty device meets, and this one a flood that should never
+  reach the program. The search port, `REFLECTOR_SEARCH_PORT`, 61900, is
+  above Linux's ephemeral range (32768 to 60999), so nothing else on the
+  router is handed it. None of the three answers the scanner of
+  `firewall:answers`: the sockets are bound to the groups' addresses,
+  `224.0.0.251:5353` and `239.255.255.250:1900`, and hear nothing sent to
+  the machine's own, and the search port answers nothing it did not ask
+  first.
 
 Each ceiling counts into a set keyed by the client — up to 65535 clients, an
 entry forgotten after ten idle minutes — so a client that shouts takes the

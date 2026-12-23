@@ -35,6 +35,7 @@ pub(crate) mod lookup;
 mod pages;
 mod ports;
 mod provider;
+pub(crate) mod reflect;
 mod ssh;
 mod standing;
 pub(crate) mod starvation;
@@ -750,6 +751,20 @@ impl Prober {
                 self.waited((network, on), port, within, should)
             }
             ("audited", [network, on, target]) => self.audited_by((network, on), target, should),
+            // What the machine's reflector passes between two networks, its
+            // devices labelled anew each time it is asked.
+            ("reflected", [protocol, announcer, listener, seen, unseen]) => self.reflected(
+                (protocol, announcer, listener),
+                (seen, unseen),
+                (&run, &std::thread::sleep),
+                &reflect::asking(SystemTime::now()),
+            ),
+            ("reflected-under-flood", [announcer, listener, port]) => self.reflected_under_flood(
+                (announcer, listener),
+                port,
+                (&run, &std::thread::sleep),
+                &reflect::asking(SystemTime::now()),
+            ),
             _ => return None,
         })
     }
@@ -1468,6 +1483,32 @@ mod tests {
                 "not asked: \"triple-tagged\" is no manner of flood".to_owned()
             ))
         );
+    }
+
+    #[test]
+    fn a_reflection_is_asked_from_the_network_its_claim_names_as_the_announcer() {
+        // Technique: equivalence partitioning of the reflector's two kinds
+        // of claim, each asked between two networks where no wire is.
+        // Oracle: the claim catalogue of decision 0284 -- the prober stands
+        // as a device on the announcer first, and says it cannot there.
+        let prober = standing(Vec::new());
+        for (kind, fields) in [
+            ("reflected", &["mdns", "dmz", "private", "tcp/80", "-"][..]),
+            ("reflected-under-flood", &["dmz", "private", "tcp/80"][..]),
+        ] {
+            let claim = crate::claim::Claim {
+                id: kind.to_owned(),
+                live: true,
+                origin: "-".to_owned(),
+                kind: kind.to_owned(),
+                fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+            };
+            assert_eq!(
+                prober.answered(&claim, false),
+                Some(Answer::Failed("not asked: no wire is on dmz".to_owned())),
+                "{kind}"
+            );
+        }
     }
 
     #[test]

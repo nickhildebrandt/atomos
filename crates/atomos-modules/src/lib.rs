@@ -49,6 +49,7 @@ pub mod networks;
 pub mod nss;
 pub mod package_units;
 pub mod packages;
+pub mod reflect;
 pub mod services;
 pub mod setup;
 pub mod sleep;
@@ -133,6 +134,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
         Box::new(threats::Threats),
         Box::new(ingress::Ingress),
         Box::new(setup::Setup),
+        Box::new(reflect::Reflect),
     ])
 }
 
