@@ -144,24 +144,24 @@ msgstr "Peta _Memori"
 msgid "_Open Files"
 msgstr "Berk_as Terbuka"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr "_Jeda"
 
 msgid "_Resume"
 msgstr "Lanjut_kan"
 
-msgid "_End…"
+msgid "_End"
 msgstr "_Akhiri"
 
-msgid "_Force Stop…"
-msgstr "_Paksa Berhenti…"
+msgid "_Force Stop"
+msgstr "_Paksa Berhenti"
 
 msgid "Search processes and users"
 msgstr "Cari proses dan pengguna"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Akhiri Pros_es…"
+msgid "_End Process"
+msgstr "Akhiri Pros_es"
 
 msgid "More Actions"
 msgstr "Tindakan Lainnya"
@@ -280,23 +280,14 @@ msgstr[0] "Hentikan Sementara Proses %d yang Dipilih?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Memaksa menghentikan proses dapat mengakibatkan kehilangan data, crash, dan kegagalan sistem"
 
-msgid "_Force Stop"
-msgstr "_Paksa Berhenti"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Mengakhiri proses dapat menyebabkan kehilangan data, crash, dan kegagalan sistem"
-
-msgid "_End"
-msgstr "_Akhiri"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Menghentikan proses dapat mengakibatkan kehilangan data, crash, dan kegagalan sistem"
-
-msgid "_Pause"
-msgstr "_Jeda"
 
 msgid "Name"
 msgstr "Nama"

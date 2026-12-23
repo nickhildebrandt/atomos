@@ -12,17 +12,17 @@
   <menu id="main_menu">
     <section>
       <item>
-        <attribute name="label" translatable="yes">_New Archive…</attribute>
+        <attribute name="label" translatable="yes">_New Archive</attribute>
         <attribute name="action">app.new</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Open…</attribute>
+        <attribute name="label" translatable="yes">_Open</attribute>
         <attribute name="action">app.open</attribute>
       </item>
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Save As…</attribute>
+        <attribute name="label" translatable="yes">_Save As</attribute>
         <attribute name="action">win.save-as</attribute>
       </item>
       <item>
@@ -90,11 +90,11 @@
   <menu id="add_menu">
     <section>
       <item>
-        <attribute name="label" translatable="yes">Add _Files…</attribute>
+        <attribute name="label" translatable="yes">Add _Files</attribute>
         <attribute name="action">win.add-files</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">Add F_olders…</attribute>
+        <attribute name="label" translatable="yes">Add F_olders</attribute>
         <attribute name="action">win.add-folders</attribute>
       </item>
     </section>
@@ -106,7 +106,7 @@
         <attribute name="action">win.view-selection</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Open With…</attribute>
+        <attribute name="label" translatable="yes">_Open With</attribute>
         <attribute name="action">win.open-with</attribute>
       </item>
       <item>
@@ -117,13 +117,13 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Extract…</attribute>
+        <attribute name="label" translatable="yes">_Extract</attribute>
         <attribute name="action">win.extract-files</attribute>
       </item>
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Rename…</attribute>
+        <attribute name="label" translatable="yes">_Rename</attribute>
         <attribute name="action">win.rename</attribute>
       </item>
       <item>
@@ -141,13 +141,13 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Extract…</attribute>
+        <attribute name="label" translatable="yes">_Extract</attribute>
         <attribute name="action">win.extract-files</attribute>
       </item>
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Rename…</attribute>
+        <attribute name="label" translatable="yes">_Rename</attribute>
         <attribute name="action">win.rename</attribute>
       </item>
       <item>
@@ -354,7 +354,7 @@
                                 <property name="child">
                                   <object class="AdwButtonContent">
                                     <property name="icon-name">folder-download-symbolic</property>
-                                    <property name="label" translatable="yes" context="Action">_Extract…</property>
+                                    <property name="label" translatable="yes" context="Action">_Extract</property>
                                     <property name="use-underline">true</property>
                                   </object>
                                 </property>

@@ -10,8 +10,8 @@ Group AtomosTextEditorPage
             Generic GtkBox
               Label GtkLabel "Document Restored" [named]
               Label GtkLabel "Unsaved document has been restored." [named]
-            Button GtkButton "Save _As\u{2026}" [named]
-              Label GtkLabel "Save _As\u{2026}" [named]
+            Button GtkButton "Save _As" [named]
+              Label GtkLabel "Save _As" [named]
             Button GtkButton [named]
               Presentation GtkImage
         TabPanel AdwViewStackPage

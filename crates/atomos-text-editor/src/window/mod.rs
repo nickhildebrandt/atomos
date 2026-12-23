@@ -390,7 +390,7 @@ impl Window {
         let out = gtk::Button::builder()
             .icon_name("zoom-out-symbolic")
             .action_name("page.zoom-out")
-            .tooltip_text(crate::messages::translated(messages::ZOOM_OUT))
+            .tooltip_text(crate::messages::translated(messages::ZOOM_OUT.message()))
             .build();
         out.add_css_class("flat");
         out.add_css_class("circular");
@@ -399,14 +399,14 @@ impl Window {
         )]);
         let level = gtk::Button::builder()
             .action_name("page.zoom-one")
-            .tooltip_text(crate::messages::translated(messages::RESET_ZOOM))
+            .tooltip_text(crate::messages::translated(messages::RESET_ZOOM.message()))
             .build();
         level.add_css_class("flat");
         level.set_child(Some(self.imp().zoom_label()));
         let into = gtk::Button::builder()
             .icon_name("zoom-in-symbolic")
             .action_name("page.zoom-in")
-            .tooltip_text(crate::messages::translated(messages::ZOOM_IN))
+            .tooltip_text(crate::messages::translated(messages::ZOOM_IN.message()))
             .build();
         into.add_css_class("flat");
         into.add_css_class("circular");

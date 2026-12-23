@@ -687,7 +687,10 @@ fn refused() {
             panic!("{} entries are offered", offered.len());
         };
         assert_eq!(orphan.draft_id().as_deref(), Some(ORPHAN_DRAFT));
-        assert_eq!(orphan.title(), messages::translated(messages::NEW_DOCUMENT));
+        assert_eq!(
+            orphan.title(),
+            messages::translated(messages::NEW_DOCUMENT.message())
+        );
         let window = newest(&windows);
         windows.open_recent(&window, orphan);
         until("the orphan opened", || {

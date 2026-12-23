@@ -79,8 +79,8 @@ msgstr "Virheellisiä merkkejä havaittu"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Tapahtui merkistökoodauksen muunnosvirhe, joten varamerkkiä käytettiin."
 
-msgid "Change _Encoding…"
-msgstr "Muuta m_erkistökoodausta…"
+msgid "Change _Encoding"
+msgstr "Muuta m_erkistökoodausta"
 
 msgid "File Has Changed on Disk"
 msgstr "Tiedosto on muuttunut levyllä"
@@ -97,8 +97,8 @@ msgstr "Asiakirja palautettu"
 msgid "Unsaved document has been restored."
 msgstr "Tallentamaton asiakirja on palautettu."
 
-msgid "Save _As…"
-msgstr "Tallenna _nimellä…"
+msgid "Save _As"
+msgstr "Tallenna _nimellä"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Luonnoksen muutokset palautettu"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Tallentamattomat muutokset asiakirjaan on palautettu."
 
-msgid "_Discard…"
-msgstr "_Hylkää…"
+msgid "_Discard"
+msgstr "_Hylkää"
 
-msgid "_Save…"
-msgstr "_Tallenna…"
+msgid "_Save"
+msgstr "_Tallenna"
 
 msgid "Loading"
 msgstr ""
@@ -318,17 +318,14 @@ msgstr "_Uusi ikkuna"
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Tallenna"
+msgid "_Discard Changes"
+msgstr "_Hylkää muutokset"
 
-msgid "_Discard Changes…"
-msgstr "_Hylkää muutokset…"
+msgid "_Find/Replace"
+msgstr "_Etsi/korvaa"
 
-msgid "_Find/Replace…"
-msgstr "_Etsi/korvaa…"
-
-msgid "_Print…"
-msgstr "_Tulosta…"
+msgid "_Print"
+msgstr "_Tulosta"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -699,9 +696,6 @@ msgstr "_Peru"
 
 msgid "_Clear All"
 msgstr "Tyhjenn_ä kaikki"
-
-msgid "_Discard"
-msgstr "_Hylkää"
 
 msgid "_Discard All"
 msgstr "Hylkää _kaikki"

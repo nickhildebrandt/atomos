@@ -144,24 +144,24 @@ msgstr "_Tikarḍiwin n tkatut"
 msgid "_Open Files"
 msgstr "Ldi ifuyla"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr "_Kemmel"
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "Ta_ggara"
 
-msgid "_Force Stop…"
-msgstr "_Ḥettem ahbas…"
+msgid "_Force Stop"
+msgstr "_Ḥettem ahbas"
 
 msgid "Search processes and users"
 msgstr "Akala n unadi d yiseqdacen"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Taggara n ukala…"
+msgid "_End Process"
+msgstr "_Taggara n ukala"
 
 msgid "More Actions"
 msgstr "Ugar n tigawin"
@@ -284,22 +284,13 @@ msgstr[1] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr ""
 
-msgid "_Force Stop"
-msgstr "_Ḥettem ahbas…"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr ""
 
-msgid "_End"
-msgstr "Ta_ggara"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"

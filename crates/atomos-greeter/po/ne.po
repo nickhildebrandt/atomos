@@ -42,11 +42,11 @@ msgstr "ठूलो पाठ शैली"
 msgid "High Contrast"
 msgstr "उच्च व्यतिरेक"
 
-msgid "Power Off…"
-msgstr "पावर बन्द…"
+msgid "Power Off"
+msgstr "पावर बन्द"
 
-msgid "Restart…"
-msgstr "पु:न सुरु गर्ने…"
+msgid "Restart"
+msgstr "पु:न सुरु गर्ने"
 
 msgctxt "title"
 msgid "Power Off"

@@ -64,8 +64,8 @@ msgstr "切り取り(_T)"
 msgid "_Copy"
 msgstr "コピー(_C)"
 
-msgid "Rena_me…"
-msgstr "名前を変更(_M)…"
+msgid "Rena_me"
+msgstr "名前を変更(_M)"
 
 msgid "Mo_ve to Trash"
 msgstr "ゴミ箱へ移動する(_V)"
@@ -73,8 +73,8 @@ msgstr "ゴミ箱へ移動する(_V)"
 msgid "_Restore From Trash"
 msgstr "ゴミ箱から元に戻す(_R)"
 
-msgid "_Delete Permanently…"
-msgstr "完全に削除(_D)…"
+msgid "_Delete Permanently"
+msgstr "完全に削除(_D)"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "新しいフォルダー(_F)…"
+msgid "New _Folder"
+msgstr "新しいフォルダー(_F)"
 
 msgid "_Paste"
 msgstr "貼り付け(_P)"
@@ -97,8 +97,8 @@ msgstr "貼り付け(_P)"
 msgid "Select _All"
 msgstr "すべて選択(_A)"
 
-msgid "Empty _Trash…"
-msgstr "ゴミ箱を空にする(_T)…"
+msgid "Empty _Trash"
+msgstr "ゴミ箱を空にする(_T)"
 
 msgid "Files"
 msgstr "ファイル"
@@ -124,8 +124,8 @@ msgstr "一覧表示"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "ゴミ箱を空にする(_E)…"
+msgid "_Empty Trash"
+msgstr "ゴミ箱を空にする(_E)"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -485,9 +485,6 @@ msgstr "ゴミ箱を空にしますか?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "ゴミ箱内のすべてのアイテムが完全に削除されます"
-
-msgid "Empty _Trash"
-msgstr "ゴミ箱を空にする(_T)"
 
 msgid "Emptying Trash"
 msgstr "ゴミ箱を空にしています"

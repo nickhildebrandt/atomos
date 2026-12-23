@@ -64,8 +64,8 @@ msgstr "ಕತ್ತರಿಸು (_t)"
 msgid "_Copy"
 msgstr "ಪ್ರತಿ ಮಾಡು (_C)"
 
-msgid "Rena_me…"
-msgstr "ಮರಳಿ ಹೆಸರಿಸು (_m)…"
+msgid "Rena_me"
+msgstr "ಮರಳಿ ಹೆಸರಿಸು (_m)"
 
 msgid "Mo_ve to Trash"
 msgstr "ಕಸದ ಬುಟ್ಟಿಗೆ ಜರುಗಿಸು (_v)"
@@ -73,7 +73,7 @@ msgstr "ಕಸದ ಬುಟ್ಟಿಗೆ ಜರುಗಿಸು (_v)"
 msgid "_Restore From Trash"
 msgstr ""
 
-msgid "_Delete Permanently…"
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "_Star"
@@ -82,13 +82,13 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
+msgid "New _Folder"
 msgstr ""
 
 msgid "_Paste"
@@ -97,8 +97,8 @@ msgstr "ಅಂಟಿಸು (_P)"
 msgid "Select _All"
 msgstr "ಎಲ್ಲವನ್ನೂ ಆರಿಸು (_A)"
 
-msgid "Empty _Trash…"
-msgstr ""
+msgid "Empty _Trash"
+msgstr "ಕಸದಬುಟ್ಟಿಯನ್ನು ಖಾಲಿಮಾಡು (_T)"
 
 msgid "Files"
 msgstr "ಕಡತಗಳು"
@@ -124,7 +124,7 @@ msgstr "ಪಟ್ಟಿ ನೋಟ"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr ""
 
 msgid "_Show Current Folder"
@@ -472,9 +472,6 @@ msgstr ""
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr ""
-
-msgid "Empty _Trash"
-msgstr "ಕಸದಬುಟ್ಟಿಯನ್ನು ಖಾಲಿಮಾಡು (_T)"
 
 msgid "Emptying Trash"
 msgstr "ಕಸಬುಟ್ಟಿಯನ್ನು ಖಾಲಿಮಾಡು"

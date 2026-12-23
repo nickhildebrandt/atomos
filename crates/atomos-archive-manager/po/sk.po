@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Počet súborov"
 
-msgid "_New Archive…"
-msgstr "_Nový archív…"
+msgid "_New Archive"
+msgstr "_Nový archív"
 
-msgid "_Open…"
-msgstr "_Otvoriť…"
+msgid "_Open"
+msgstr "_Otvoriť"
 
-msgid "_Save As…"
-msgstr "_Uložiť ako…"
+msgid "_Save As"
+msgstr "_Uložiť ako"
 
 msgid "_Test Integrity"
 msgstr "_Skontrolovať integritu"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Otvoriť"
 
-msgid "_Open With…"
-msgstr "Otvoriť _pomocou…"
+msgid "_Open With"
+msgstr "Otvoriť _pomocou"
 
 msgid "Open _Item Location"
 msgstr "Otvoriť um_iestnenie položky"
 
-msgid "_Extract…"
-msgstr "_Rozbaliť…"
-
-msgid "_Rename…"
-msgstr "Pre_menovať…"
+msgid "_Rename"
+msgstr "Pre_menovať"
 
 msgid "Main Menu"
 msgstr "Hlavná ponuka"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Rozbalí súbory"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Rozbaliť…"
+msgid "_Extract"
+msgstr "_Rozbaliť"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -586,9 +583,6 @@ msgstr "_Nový názov súboru:"
 
 msgid "_New folder name:"
 msgstr "_Nový názov priečinka:"
-
-msgid "_Rename"
-msgstr "Pre_menovať"
 
 msgid "Save"
 msgstr "Uložiť"

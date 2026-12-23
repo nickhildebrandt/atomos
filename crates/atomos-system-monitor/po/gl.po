@@ -144,24 +144,24 @@ msgstr "Mapas de _memoria"
 msgid "_Open Files"
 msgstr "_Ficheiros abertos"
 
-msgid "_Pause…"
-msgstr "_Pausar…"
+msgid "_Pause"
+msgstr "_Pausar"
 
 msgid "_Resume"
 msgstr "_Retomar"
 
-msgid "_End…"
-msgstr "_Rematar…"
+msgid "_End"
+msgstr "_Rematar"
 
-msgid "_Force Stop…"
-msgstr "Forzar _parada…"
+msgid "_Force Stop"
+msgstr "Forzar _parada"
 
 msgid "Search processes and users"
 msgstr "Buscar procesos e usuarios"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Rematar proceso…"
+msgid "_End Process"
+msgstr "_Rematar proceso"
 
 msgid "More Actions"
 msgstr "Máis accións"
@@ -283,23 +283,14 @@ msgstr[1] "Desexa parar temporalmente o %d procesos seleccionados?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "A parada forzada dos procesos poden producir perdas de datos, roturas e fallos do sistema"
 
-msgid "_Force Stop"
-msgstr "Forzar _parada"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "A finalización de procesos poden producir perdas de datos, roturas e fallos do sistema"
-
-msgid "_End"
-msgstr "_Rematar"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Deter (pausar) procesos poden producir perdas de datos, roturas e fallos do sistema"
-
-msgid "_Pause"
-msgstr "_Pausar"
 
 msgid "Name"
 msgstr "Nome"

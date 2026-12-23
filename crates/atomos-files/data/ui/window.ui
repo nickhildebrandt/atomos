@@ -103,7 +103,7 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">Rena_me…</attribute>
+        <attribute name="label" translatable="yes">Rena_me</attribute>
         <attribute name="action">win.rename</attribute>
       </item>
       <item>
@@ -117,7 +117,7 @@
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Delete Permanently…</attribute>
+        <attribute name="label" translatable="yes">_Delete Permanently</attribute>
         <attribute name="action">win.delete</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
@@ -138,7 +138,7 @@
     <!-- dataset it lies on keeps them; and in a version, a copy back where it is now. -->
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Earlier Versions…</attribute>
+        <attribute name="label" translatable="yes">_Earlier Versions</attribute>
         <attribute name="action">win.versions</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
@@ -152,7 +152,7 @@
   <menu id="background_menu">
     <section>
       <item>
-        <attribute name="label" translatable="yes">New _Folder…</attribute>
+        <attribute name="label" translatable="yes">New _Folder</attribute>
         <attribute name="action">win.new-folder</attribute>
       </item>
     </section>
@@ -168,7 +168,7 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">Empty _Trash…</attribute>
+        <attribute name="label" translatable="yes">Empty _Trash</attribute>
         <attribute name="action">win.empty-trash</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
@@ -176,7 +176,7 @@
     <!-- The folder's own earlier versions, where a deleted file is found. -->
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Earlier Versions…</attribute>
+        <attribute name="label" translatable="yes">_Earlier Versions</attribute>
         <attribute name="action">win.folder-versions</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
@@ -361,7 +361,7 @@
                 <child type="top">
                   <!-- Upstream's trash banner: its button empties the trash. -->
                   <object class="AdwBanner" id="trash_banner">
-                    <property name="button-label" translatable="yes">_Empty Trash…</property>
+                    <property name="button-label" translatable="yes">_Empty Trash</property>
                     <property name="action-name">win.empty-trash</property>
                   </object>
                 </child>

@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Файлдар саны"
 
-msgid "_New Archive…"
-msgstr "Жаң_а архив…"
+msgid "_New Archive"
+msgstr "Жаң_а архив"
 
-msgid "_Open…"
-msgstr "_Ашу…"
+msgid "_Open"
+msgstr "_Ашу"
 
-msgid "_Save As…"
-msgstr "Қ_алайша сақтау…"
+msgid "_Save As"
+msgstr "Қ_алайша сақтау"
 
 msgid "_Test Integrity"
 msgstr "Бү_тіндігін тексеру"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Ашу"
 
-msgid "_Open With…"
-msgstr "_Көмегімен ашу…"
+msgid "_Open With"
+msgstr "_Көмегімен ашу"
 
 msgid "Open _Item Location"
 msgstr "Нә_рсе орналасуын ашу"
 
-msgid "_Extract…"
-msgstr "_Тарқату…"
-
-msgid "_Rename…"
-msgstr "Атын ауысты_ру…"
+msgid "_Rename"
+msgstr "Атын ауысты_ру"
 
 msgid "Main Menu"
 msgstr "Басты мәзір"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Файлдарды тарқату"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Тарқату…"
+msgid "_Extract"
+msgstr "_Тарқату"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -573,9 +570,6 @@ msgstr "Жаңа фа_йл аты:"
 
 msgid "_New folder name:"
 msgstr "Жаңа бу_ма аты:"
-
-msgid "_Rename"
-msgstr "Атын ауысты_ру"
 
 msgid "Save"
 msgstr "Сақтау"

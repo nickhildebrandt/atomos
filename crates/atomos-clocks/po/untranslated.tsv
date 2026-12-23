@@ -6,9 +6,9 @@
 	Colour	new in the port: the row of the alarm, stopwatch and timer dialogs that chooses a label colour (decision 0267)
 	No Stopwatches	new in the port: the title of the list of stopwatches without any (the owner, 2026-12-20)
 	_Add Stopwatch	new in the port: the button of the list of stopwatches without any
-	_Edit…	new in the port: the stopwatch's menu item that opens its dialog of name and colour; a menu item that opens a dialog keeps its ellipsis, a button has none (R23.6)
+	_Edit	new in the port: the stopwatch's menu item that opens its dialog of name and colour
 	_Copy Laps	new in the port: the stopwatch's menu item that copies its laps
-	_Export Laps…	new in the port: the stopwatch's menu item that exports its laps as CSV
+	_Export Laps	new in the port: the stopwatch's menu item that exports its laps as CSV
 	_Delete	new in the port: the stopwatch's menu item that deletes it, and the selection's action bar button that deletes the items selected (decision 0267)
 	Stopwatch Menu	new in the port: the tooltip and name of a stopwatch's menu button
 	Lap	new in the port: the tooltip and name of the round Lap button

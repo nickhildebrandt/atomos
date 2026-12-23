@@ -64,8 +64,8 @@ msgstr "_גזירה"
 msgid "_Copy"
 msgstr "ה_עתקה"
 
-msgid "Rena_me…"
-msgstr "_שינוי שם…"
+msgid "Rena_me"
+msgstr "_שינוי שם"
 
 msgid "Mo_ve to Trash"
 msgstr "ה_עברה לאשפה"
@@ -73,8 +73,8 @@ msgstr "ה_עברה לאשפה"
 msgid "_Restore From Trash"
 msgstr "_שחזור מהאשפה"
 
-msgid "_Delete Permanently…"
-msgstr "מחיקה _לצמיתות…"
+msgid "_Delete Permanently"
+msgstr "מחיקה _לצמיתות"
 
 msgid "_Star"
 msgstr ""
@@ -82,14 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "_Earlier Versions…"
+msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_תיקייה חדשה…"
+msgid "New _Folder"
+msgstr "_תיקייה חדשה"
 
 msgid "_Paste"
 msgstr "ה_דבקה"
@@ -97,8 +97,8 @@ msgstr "ה_דבקה"
 msgid "Select _All"
 msgstr "בחירת _הכול"
 
-msgid "Empty _Trash…"
-msgstr "פינוי ה_אשפה…"
+msgid "Empty _Trash"
+msgstr "פינוי ה_אשפה"
 
 msgid "Files"
 msgstr "קבצים"
@@ -124,8 +124,8 @@ msgstr "תצוגת רשימה"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_פינוי האשפה…"
+msgid "_Empty Trash"
+msgstr "_פינוי האשפה"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -500,9 +500,6 @@ msgstr "לרוקן את האשפה?"
 
 msgid "All items in the Trash will be permanently deleted"
 msgstr "כל פריטי האשפה ימחקו לצמיתות"
-
-msgid "Empty _Trash"
-msgstr "פינוי ה_אשפה"
 
 msgid "Emptying Trash"
 msgstr "האשפה מתרוקנת"

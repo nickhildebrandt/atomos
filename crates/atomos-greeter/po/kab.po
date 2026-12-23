@@ -42,11 +42,11 @@ msgstr "Aḍris ahrawan"
 msgid "High Contrast"
 msgstr "Amyeẓli afellay"
 
-msgid "Power Off…"
-msgstr "Sexsi…"
+msgid "Power Off"
+msgstr "Sexsi"
 
-msgid "Restart…"
-msgstr "Ales asekker…"
+msgid "Restart"
+msgstr "Ales asekker"
 
 msgctxt "title"
 msgid "Power Off"

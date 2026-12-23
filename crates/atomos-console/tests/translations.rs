@@ -101,6 +101,11 @@ fn a_listed_language_leaves_nothing_unlisted_untranslated() {
 }
 
 #[test]
+fn a_command_s_label_ends_in_no_ellipsis_in_any_language() {
+    assert_eq!(catalogues().ellipsized_commands(), Vec::<String>::new());
+}
+
+#[test]
 fn every_translation_of_a_filled_message_leaves_no_placeholder() {
     let filled: Vec<Message> = atomos_desktop_kit::translation::MESSAGES
         .into_iter()
@@ -131,6 +136,11 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         .interface_definitions(&data.join("ui"))?
         .kit_messages()?
         .messages("the program's messages", messages::all(), messages::note)?
+        .labels("the program's labels", messages::LABELS)?
+        .labels(
+            "the shortcuts' names",
+            PROGRAM.keys.iter().map(|row| row.title),
+        )?
         .descriptions(&data, PROGRAM.identifier)?;
     Catalogues::load(&directory.join("po"), &template, Mode::asked())
 }

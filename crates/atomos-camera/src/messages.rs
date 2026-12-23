@@ -12,6 +12,7 @@
 //! in its own listing ([`atomos_camera_model::text::messages`]).
 
 use atomos_camera_model::text;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
 
@@ -26,7 +27,7 @@ pub const CAMERA: Message = Message::new("Camera");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message = Message::new("Take pictures and videos");
 /// The primary menu's item that shows the about dialog.
-pub const ABOUT: Message = Message::new("_About Camera");
+pub const ABOUT: Label = Label::new("_About Camera");
 
 /// The shutter in the picture mode: its tooltip and accessible name.
 pub const TAKE_PICTURE: Message = Message::new("Take Picture");
@@ -91,20 +92,26 @@ pub const NO_SESSION_BUS: Message =
 /// The shortcuts dialog's section of the camera.
 pub const SECTION_CAMERA: Message = Message::in_context(SHORTCUTS, "Camera");
 /// `win.mode::picture`.
-pub const SHORTCUT_PICTURE_MODE: Message = Message::in_context(SHORTCUTS, "Picture Mode");
+pub const SHORTCUT_PICTURE_MODE: Label = Label::in_context(SHORTCUTS, "Picture Mode");
 /// `win.mode::video`.
-pub const SHORTCUT_RECORDING_MODE: Message = Message::in_context(SHORTCUTS, "Recording Mode");
+pub const SHORTCUT_RECORDING_MODE: Label = Label::in_context(SHORTCUTS, "Recording Mode");
 /// `win.shutter`.
-pub const SHORTCUT_SHUTTER: Message =
-    Message::in_context(SHORTCUTS, "Take Picture or Start Recording");
+pub const SHORTCUT_SHUTTER: Label = Label::in_context(SHORTCUTS, "Take Picture or Start Recording");
 /// `win.guidelines`.
-pub const SHORTCUT_GUIDELINES: Message =
-    Message::in_context(SHORTCUTS, "Show/Hide Composition Guidelines");
+pub const SHORTCUT_GUIDELINES: Label =
+    Label::in_context(SHORTCUTS, "Show/Hide Composition Guidelines");
 /// The shortcuts dialog's section of the gallery.
 pub const SECTION_GALLERY: Message = Message::in_context(SHORTCUTS, "Gallery");
 /// `win.gallery` (new in the port: upstream's key opened and closed a
 /// gallery of its own).
-pub const SHORTCUT_GALLERY: Message = Message::in_context(SHORTCUTS, "Open Last Capture");
+pub const SHORTCUT_GALLERY: Label = Label::in_context(SHORTCUTS, "Open Last Capture");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 1] = [ABOUT];
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -113,7 +120,7 @@ pub fn all() -> Vec<Message> {
     vec![
         CAMERA,
         SUMMARY,
-        ABOUT,
+        ABOUT.message(),
         TAKE_PICTURE,
         START_RECORDING,
         STOP_RECORDING,
@@ -134,12 +141,12 @@ pub fn all() -> Vec<Message> {
         PORTAL_FAILED,
         NO_SESSION_BUS,
         SECTION_CAMERA,
-        SHORTCUT_PICTURE_MODE,
-        SHORTCUT_RECORDING_MODE,
-        SHORTCUT_SHUTTER,
-        SHORTCUT_GUIDELINES,
+        SHORTCUT_PICTURE_MODE.message(),
+        SHORTCUT_RECORDING_MODE.message(),
+        SHORTCUT_SHUTTER.message(),
+        SHORTCUT_GUIDELINES.message(),
         SECTION_GALLERY,
-        SHORTCUT_GALLERY,
+        SHORTCUT_GALLERY.message(),
     ]
 }
 

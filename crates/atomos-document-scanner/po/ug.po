@@ -116,8 +116,8 @@ msgid "_New Document"
 msgstr ""
 
 msgctxt "menu"
-msgid "_Reorder Pages…"
-msgstr "بەتنى قايتا رەتلە(_R)…"
+msgid "_Reorder Pages"
+msgstr "بەتنى قايتا رەتلە(_R)"
 
 #. Title of scan window
 msgid "Document Scanner"
@@ -446,8 +446,8 @@ msgstr "يەككە بەت تارايدۇ"
 msgid "Scan Multiple Pages"
 msgstr "كۆپ بەت تارايدۇ"
 
-msgid "Save As…"
-msgstr "باشقا ئاتتا ساقلا…"
+msgid "Save As"
+msgstr "باشقا ئاتتا ساقلا"
 
 msgid "_Save"
 msgstr "ساقلا(_S)"

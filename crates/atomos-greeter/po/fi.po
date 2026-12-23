@@ -42,11 +42,11 @@ msgstr "Suuri tekstin koko"
 msgid "High Contrast"
 msgstr "Korkea kontrasti"
 
-msgid "Power Off…"
-msgstr "Sammuta…"
+msgid "Power Off"
+msgstr "Sammuta"
 
-msgid "Restart…"
-msgstr "Käynnistä uudelleen…"
+msgid "Restart"
+msgstr "Käynnistä uudelleen"
 
 msgctxt "title"
 msgid "Power Off"

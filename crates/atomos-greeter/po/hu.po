@@ -42,11 +42,11 @@ msgstr "Nagy szöveg"
 msgid "High Contrast"
 msgstr "Nagy kontraszt"
 
-msgid "Power Off…"
-msgstr "Kikapcsolás…"
+msgid "Power Off"
+msgstr "Kikapcsolás"
 
-msgid "Restart…"
-msgstr "Újraindítás…"
+msgid "Restart"
+msgstr "Újraindítás"
 
 msgctxt "title"
 msgid "Power Off"
