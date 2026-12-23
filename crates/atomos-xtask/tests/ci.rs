@@ -974,6 +974,32 @@ fn the_commit_hook_s_message_is_the_commit_stage_s_and_no_revision_is_stated() {
     );
 }
 
+/// Verifies: REQ-CI-26. Technique: partition. Oracle: specification.
+/// The invalid class, a base that names no commit, given to the run reaches
+/// each of the driver's jobs that judge a block -- the commit messages, the
+/// secrets scan -- which compares with it and fails, rather than with a
+/// base of its own.
+#[test]
+fn the_base_a_run_is_given_reaches_the_jobs_that_judge_a_block() {
+    let fixture = Fixture::new(TOOLS);
+    // Two commits, the history both jobs read.
+    fixture.conformant();
+    let nowhere = [(atomos_ci::repository::BASE, "nowhere")];
+    let said = fixture.xtask(&["ci", "commit"], &nowhere);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("the commits of nowhere..HEAD could not be listed"),
+        "{said:?}"
+    );
+    let said = fixture.xtask(&["ci", "secrets"], &nowhere);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains("secrets: nowhere names no commit"),
+        "{said:?}"
+    );
+}
+
 #[test]
 fn a_misused_command_line_ends_in_three() {
     let fixture = Fixture::new(TOOLS);
