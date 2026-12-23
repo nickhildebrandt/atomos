@@ -6,7 +6,8 @@
 # it in -- a detached signature over the file, one over the file
 # decompressed (kernel.org's), a clear-signed list of checksums, a signed
 # git tag -- by a key made here and thrown away, and the same signed by a
-# second key, which the breakers present as the wrong one. Run once, on a
+# second key, which the breakers present as the wrong one, alone and in one
+# key file beside the first (signer-and-other.pgp). Run once, on a
 # build VM (gpg, git, xz and gzip there); its output is committed.
 #
 #   crates/atomos-engine/tests/fixtures/release/make-fixtures.sh <directory>
@@ -20,6 +21,8 @@ for who in signer other; do
     gpg --batch --quiet --passphrase '' --quick-generate-key "$who <$who@example.invalid>" ed25519 sign never
     gpg --batch --armor --export "$who@example.invalid" > "$out/$who.asc"
 done
+# Both keys' certificates, one after the other in one binary key file.
+{ gpg --batch --dearmor < "$out/signer.asc"; gpg --batch --dearmor < "$out/other.asc"; } > "$out/signer-and-other.pgp"
 # The release: one file in a tar, as a project packs one.
 mkdir -p "$work/release-1.0"
 printf 'a release\n' > "$work/release-1.0/README"
