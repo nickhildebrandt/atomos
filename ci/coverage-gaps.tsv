@@ -11,14 +11,14 @@ crates/atomos-cli/src/machine.rs	15
 crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
-crates/atomos-cli/src/program.rs	55
+crates/atomos-cli/src/program.rs	51
 crates/atomos-cli/src/reading.rs	9
-crates/atomos-cli/src/testing/booting.rs	400
+crates/atomos-cli/src/testing/booting.rs	401
 crates/atomos-cli/src/testing/breaking.rs	177
 crates/atomos-cli/src/testing/building.rs	45
-crates/atomos-cli/src/testing/disturbing.rs	189
+crates/atomos-cli/src/testing/disturbing.rs	187
 crates/atomos-cli/src/testing/handing.rs	127
-crates/atomos-cli/src/testing/mod.rs	149
+crates/atomos-cli/src/testing/mod.rs	148
 crates/atomos-cli/src/testing/plan.rs	3
 crates/atomos-cli/src/testing/qemu.rs	49
 crates/atomos-cli/src/testing/report.rs	2
@@ -95,7 +95,8 @@ crates/atomos-output/src/summary.rs	2
 crates/atomos-provider-simulator/src/lib.rs	3
 crates/atomos-qemu/src/monitor.rs	5
 crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, which needs the mark of a whole file system that only the first user namespace's root may make, claimed on the image
-crates/atomos-testd/src/answer/mod.rs	61
+crates/atomos-testd/src/answer/mod.rs	60
+crates/atomos-testd/src/answer/running.rs	1
 crates/atomos-testd/src/asked.rs	27
 crates/atomos-testd/src/breaking.rs	31
 crates/atomos-testd/src/dhcp.rs	5

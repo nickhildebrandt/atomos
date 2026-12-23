@@ -4,7 +4,10 @@
 //! roadmap M0.83): a workspace every rule and job of the stage passes --
 //! and stage 1's, which read the same crates -- a cargo of the test's own
 //! whose tools pass, and a current advisory snapshot. The stage's findings
-//! are tested in `atomos-ci`'s own tests.
+//! are tested in `atomos-ci`'s own tests. Its `atomos-epoch` member is what
+//! the resolved features' job holds the workspace to: the file the cache
+//! epochs read, written by the driver's own program (decision 0159's
+//! amendment of 2026-12-22).
 
 use std::path::{Path, PathBuf};
 
@@ -13,6 +16,9 @@ use atomos_testkit::timeout::Timeout;
 
 /// The cargo that built the tests: the one that says the graph.
 const CARGO: &str = env!("CARGO");
+
+/// The driver's program, as cargo built it for these tests.
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 
 /// The test's cargo: the graph asked of the real one, every tool passing.
 const PASSING: &str =
@@ -26,7 +32,8 @@ fn member(name: &str, sentence: &str, more: &str) -> String {
 }
 
 /// The workspace every rule and job of the deps stage passes, written
-/// into the repository at `root`, both locks written by the real cargo.
+/// into the repository at `root`, both locks written by the real cargo and
+/// the resolved features by the driver.
 pub(crate) fn workspace(root: &Path) {
     let cli = member(
         "atomos-cli",
@@ -41,15 +48,11 @@ pub(crate) fn workspace(root: &Path) {
         ("deny.toml", "[licenses]\nallow = [\"Apache-2.0\"]\n"),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n",
-        ),
-        (
-            "docs/decisions/0001-nothing.md",
-            "# 0001 -- nothing external\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n",
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -60,6 +63,14 @@ pub(crate) fn workspace(root: &Path) {
             "#![forbid(unsafe_code)]\n",
         ),
         ("crates/atomos-cli/Cargo.toml", &cli),
+        (
+            "crates/atomos-epoch/Cargo.toml",
+            &member("atomos-epoch", "The epochs.", ""),
+        ),
+        (
+            "crates/atomos-epoch/src/lib.rs",
+            "#![forbid(unsafe_code)]\n",
+        ),
         (
             "crates/atomos-cli/src/main.rs",
             "#![forbid(unsafe_code)]\n\nfn main() {}\n",
@@ -91,6 +102,33 @@ pub(crate) fn workspace(root: &Path) {
             project.display()
         );
     }
+    std::fs::create_dir_all(root.join("crates/atomos-epoch/data")).expect("made");
+    let said = Run::new(PROGRAM)
+        .args(["features", "regenerate"])
+        .current_dir(root)
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the driver ran");
+    assert!(said.status.success(), "the resolved features: {said:?}");
+    // The record the file's header cites, and its row in the repository's
+    // index: the records' rule resolves every citation (\u{a7}8 records).
+    let decisions = root.join("docs/decisions");
+    std::fs::write(
+        decisions.join("0159-the-dependency-model-s-engine.md"),
+        "# 0159 -- One engine for every graph atomos reads\n\n**Date:** 2026-12-21 \u{b7} \
+         **Status:** accepted\n\n## Context\n",
+    )
+    .expect("written");
+    let index = decisions.join("README.md");
+    let mut text = std::fs::read_to_string(&index).expect("the index read");
+    assert!(
+        text.ends_with(" |\n"),
+        "an index ending in its table: {text}"
+    );
+    text.push_str(
+        "| [0159](0159-the-dependency-model-s-engine.md) | One engine for every graph atomos reads |\n",
+    );
+    std::fs::write(index, text).expect("written");
 }
 
 /// The test's cargo written into `directory`, and a current advisory
