@@ -14,9 +14,14 @@
 //! identity: the service ends when idle, and whatever takes its name then
 //! would be handed every password typed into a terminal.
 //!
+//! A unit is as the person's service manager describes it, read by the one
+//! client of systemd's manager ([`Unit`]).
+//!
 //! Only root writes under `/usr`; the person writes their own unit files
 //! and drop-ins (`~/.config/systemd/user`, `$XDG_RUNTIME_DIR/systemd`),
 //! and a drop-in there could set another `ExecStart=` on the image's unit.
+
+use atomos_systemd_client::unit::Unit;
 
 /// The host service's unit, which the image installs.
 pub const HOST: &str = "atomos-console-host.service";
@@ -29,21 +34,6 @@ pub const CONSOLE: &str = "app-de.ts13.atomos.Console.service";
 /// Where a unit's file and its drop-ins must be: the image's, which only
 /// root writes.
 pub const UNIT_FILES: &str = "/usr/";
-
-/// A unit as the person's service manager describes it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Unit {
-    /// Its name (`Id`).
-    pub id: String,
-    /// Whether it was made at run time rather than read from a file
-    /// (`Transient`).
-    pub transient: bool,
-    /// The file it was read from (`FragmentPath`): its template's, for an
-    /// instance.
-    pub fragment: String,
-    /// The drop-ins that change it (`DropInPaths`).
-    pub drop_ins: Vec<String>,
-}
 
 /// Why a unit is not the one asked for.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
