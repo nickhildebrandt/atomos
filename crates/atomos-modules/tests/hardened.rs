@@ -219,8 +219,8 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     use atomos_config::expectations::{
-        BACKEND_EXPOSURE, CLOCK_EXPOSURE, DHCP_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE,
-        SUPPLICANT_EXPOSURE, ZED_EXPOSURE,
+        BACKEND_EXPOSURE, DHCP_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
+        ZED_EXPOSURE,
     };
     // And a pool, for ZFS's event daemon.
     let image = common::build_on(
@@ -245,7 +245,6 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     for (unit, ceiling) in [
         ("unbound.service", RESOLVER_EXPOSURE),
         ("NetworkManager.service", BACKEND_EXPOSURE),
-        ("chrony.service", CLOCK_EXPOSURE),
         ("wpa_supplicant.service", SUPPLICANT_EXPOSURE),
         ("smartmontools.service", SMART_EXPOSURE),
         ("zfs-zed.service", ZED_EXPOSURE),

@@ -190,8 +190,10 @@ atomos-ingress = { path = "../crates/atomos-ingress" }
 atomos-node = { path = "../crates/atomos-node" }
 # The PPPoE client a dialled line runs, driven by `dial_pppoe`.
 atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
-# An NTP packet with NTS's fields (`read_ntp_packet`) and an NTS key
-# exchange's answer (`read_nts_key_exchange`), decision 0153.
+# An NTP packet with NTS's fields (`read_ntp_packet`), an NTS key
+# exchange's answer (`read_nts_key_exchange`), decision 0153, and the
+# requests `atomos-time serve` reads (`read_ntp_request`,
+# `read_nts_key_exchange_request`).
 atomos-ntp = { path = "../crates/atomos-ntp" }
 # A registry's answers, a `Content-Range` as the fetch scheduler reads it
 # (`read_content_range`), and an answer to a part of a file as it judges it
@@ -225,11 +227,13 @@ atomos-pooler = { path = "../crates/atomos-pooler" }
 atomos-portal = { path = "../crates/atomos-portal" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
-# The time service's steering messages (`read_steer_message`), its status
-# record (`read_time_status`), a resolver's answer to its query with
-# checking disabled (`read_server_addresses`) and the file the build writes for it
+# The time service's steering messages (`read_steer_message`), a
+# resolver's answer to its query with checking disabled
+# (`read_server_addresses`) and the file the build writes for it
 # (`read_time_configuration`), decision 0207.
 atomos-time = { path = "../crates/atomos-time" }
+# The time service's status record (`read_time_status`), decision 0207.
+atomos-time-record = { path = "../crates/atomos-time-record" }
 # A replicated volume's generation, its fencing token
 # (`read_replication_generation`).
 atomos-replication = { path = "../crates/atomos-replication" }
@@ -1750,3 +1754,11 @@ path = "targets/read_ntp_packet.rs"
 [[bin]]
 name = "read_nts_key_exchange"
 path = "targets/read_nts_key_exchange.rs"
+
+[[bin]]
+name = "read_nts_key_exchange_request"
+path = "targets/read_nts_key_exchange_request.rs"
+
+[[bin]]
+name = "read_ntp_request"
+path = "targets/read_ntp_request.rs"

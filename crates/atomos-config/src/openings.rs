@@ -403,7 +403,8 @@ pub const DHCP: Limit = Limit {
 ///
 /// A client polls every sixty-four seconds at its most eager. Sixty a minute is
 /// sixty times that -- and a client starting up asks several times at once
-/// (chrony's `iburst`), which the burst lets through.
+/// (a burst at its start, as `atomos-time` and every NTP client send), which
+/// the burst lets through.
 pub const CLOCK: Limit = Limit {
     by: Source::Address,
     counting: Counting::EveryPacket,
@@ -420,8 +421,9 @@ pub const CLOCK: Limit = Limit {
 ///
 /// A client agrees them when it starts, and again when it has used up the
 /// cookies they gave it -- eight, one an exchange, most of a day at its most
-/// eager. Thirty a minute is a machine restarting chrony in a loop and still
-/// being served, and a handshake of TLS each is a cost a flood would pay.
+/// eager. Thirty a minute is a machine restarting its NTP client in a loop
+/// and still being served, and a handshake of TLS each is a cost a flood
+/// would pay.
 pub const CLOCK_KEYS: Limit = Limit {
     by: Source::Address,
     counting: Counting::NewConnection,

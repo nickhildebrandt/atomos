@@ -53,10 +53,13 @@ enum Spoke {
 /// end of file where it waited for a record, or reset, which it says as the
 /// error its write met; or else the clear.
 ///
-/// A handshake is what OpenSSL says it established, whatever came after:
-/// chrony's key exchange completes TLS 1.3 with a client that offers no
-/// `ntske/1` and closes at once, and whether the client sees that end of file
-/// before it quits on its own is a race it reports by its exit code.
+/// A handshake is what OpenSSL says it established, whatever came after: a
+/// server may close a connection as soon as its handshake is through --
+/// `atomos-time serve`'s key exchange does, with `close_notify`, to a client
+/// that offers no `ntske/1`, which OpenSSL's client met on 2026-12-22 as
+/// `CONNECTION ESTABLISHED` and exit 0 -- and one that closes without
+/// `close_notify` leaves its client an end of file that it sees before it
+/// quits on its own or not, a race it reports by its exit code.
 fn spoke(worked: bool, said: &str) -> Spoke {
     let established = said.contains("CONNECTION ESTABLISHED");
     let alerted = said.contains("SSL alert number");
@@ -302,13 +305,13 @@ pub(super) fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a st
 ///
 /// Trusted is a handshake OpenSSL says it established, whatever came after:
 /// held to the roots and the name, its client completes no handshake with a
-/// certificate they refuse. chrony's key exchange completes TLS 1.3 with a
-/// client that offers no `ntske/1` and closes at once, without `close_notify`,
-/// and whether the client sees that end of file before it quits on its own
-/// is a race it reports by its exit code, as [`spoke`] meets it too -- so
-/// the exit code says nothing either way: `-brief` prints the line on every
-/// handshake it completes, and a client that exits well without it
-/// completed none.
+/// certificate they refuse. A server that closes at once after the
+/// handshake -- as `atomos-time serve`'s key exchange closes on a client
+/// that offers no `ntske/1` -- and without `close_notify` leaves its client
+/// an end of file it sees before it quits on its own or not, a race it
+/// reports by its exit code, as [`spoke`] meets it too -- so the exit code
+/// says nothing either way: `-brief` prints the line on every handshake it
+/// completes, and a client that exits well without it completed none.
 fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
     // Read by whole lines, a refusal first: a server's certificate is
     // printed into the same output where it fails to verify (its subject on
@@ -733,8 +736,9 @@ mod tests {
 
     #[test]
     fn a_handshake_established_is_tls_however_the_connection_ends() {
-        // What OpenSSL's client printed when chrony's key exchange completed
-        // TLS 1.3 and closed at once, before the client quit on its own.
+        // What OpenSSL's client printed when a server completed TLS 1.3 and
+        // closed at once without close_notify, before the client quit on its
+        // own (a key exchange's, QA 2026-12-10).
         let established_then_closed = "CONNECTION ESTABLISHED\n\
              Protocol version: TLSv1.3\n\
              Ciphersuite: TLS_AES_256_GCM_SHA384\n\
@@ -837,11 +841,11 @@ mod tests {
 
     #[test]
     fn a_certificate_verified_in_a_handshake_holds_however_the_server_ends_the_connection() {
-        // What OpenSSL's client said when chrony's key exchange completed
+        // What OpenSSL's client said when a key exchange's server completed
         // TLS 1.3 with it, the certificate verified for the name, and closed
-        // at once without close_notify -- as it closes on a client that
-        // offers no `ntske/1` -- before the client quit on its own: an end
-        // of file, and exit status 1 (QA, 2026-12-10: `time:nts/lab` after a
+        // at once without close_notify, as it closed on a client that
+        // offered no `ntske/1`, before the client quit on its own: an end of
+        // file, and exit status 1 (QA, 2026-12-10: `time:nts/lab` after a
         // reboot).
         let asked = "clock.example on 10.88.0.1:4460 from lab";
         let established_then_closed = "Connecting to 10.88.0.1\n\
@@ -923,10 +927,10 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs openssl's command, and the mechanism stage runs it"]
     fn the_certificate_is_asked_and_trusted_however_soon_the_server_closes_after_the_handshake() {
-        // The prober's own arguments and verdict, against a server that does
-        // what chrony's key exchange does to a client that offers no
-        // `ntske/1`: TLS 1.3 completed and the connection closed at once,
-        // without close_notify. Whether OpenSSL's client sees that end of
+        // The prober's own arguments and verdict, against a server that
+        // completes TLS 1.3 and closes the connection at once, without
+        // close_notify -- the harshest end a client offering no `ntske/1`
+        // may be given. Whether OpenSSL's client sees that end of
         // file before it quits on its own is a race; asked this often, it
         // is lost at least once, and the certificate holds every time.
         const ASKED: usize = 20;
@@ -963,8 +967,9 @@ mod tests {
 
     /// A TLS server that completes the handshake with each of `clients` as
     /// `server`, the policy's, and drops the connection at once: no ticket
-    /// after it and no `close_notify`, as chrony's key exchange ends a
-    /// connection with a client that offers no `ntske/1`. Its port, and the thread it ends in.
+    /// after it and no `close_notify`: the harshest end a key exchange's
+    /// server may give a client that offers no `ntske/1`. Its port, and the
+    /// thread it ends in.
     fn closing_after_the_handshake(
         server: atomos_cryptography::tls::Server,
         clients: usize,

@@ -29,6 +29,15 @@
 //!   rule of 2026-12-22, which keeps every time read after the clock was
 //!   trusted -- a sealed journal's, a certificate's, a log's order -- on
 //!   one line that never jumps;
+//! - **one raise a boot at most, forward, before the clock is set**
+//!   ([`Request::Raise`]): the clock moved forward to the time it was last
+//!   saved at (`/var/lib/systemd/timesync/clock`, [`crate::saved`]), as
+//!   systemd-timesyncd moves it as it starts, where it is behind that time
+//!   by a second at least, and only to a time within the dates above. It is
+//!   not the boot's one step -- the clock is not set by it, and stays marked
+//!   unsynchronised -- so the first authenticated step corrects a saved time
+//!   that was wrong; it grants no more than the one step already does
+//!   ([`Refusal::NotBehind`], [`Refusal::AlreadyRaised`]);
 //! - **the frequency within the kernel's own bound**, 500 parts per million
 //!   ([`MOST_FREQUENCY`]), which slews at most half a millisecond a second;
 //! - **error estimates that are no negative time**;
@@ -95,6 +104,13 @@ pub enum Request {
     /// The kernel's own discipline of the clock switched off, the
     /// controller's taking its place.
     Release,
+    /// The clock moved forward to `to`, the time it was last saved at, where
+    /// it is behind it: once a boot, before the clock is set, and not
+    /// counted as the boot's one step.
+    Raise {
+        /// The time saved.
+        to: Moment,
+    },
 }
 
 /// The state of the clock a [`Request::Leap`] sets.
@@ -130,6 +146,7 @@ impl std::fmt::Display for Request {
             Self::Leap(Leap::Delete) => formatter.write_str("synchronised, a second deleted ahead"),
             Self::Leap(Leap::Unsynchronised) => formatter.write_str("unsynchronised"),
             Self::Release => formatter.write_str("the kernel's own discipline off"),
+            Self::Raise { to } => write!(formatter, "a raise to {to}"),
         }
     }
 }
@@ -199,6 +216,18 @@ impl Moment {
     }
 }
 
+/// A moment as RFC 3339 writes it, in UTC (`2026-12-22T10:00:00Z`) -- or,
+/// outside the years RFC 3339 writes, its seconds since 1970.
+impl std::fmt::Display for Moment {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let nanoseconds = i32::try_from(self.nanoseconds).unwrap_or(0);
+        match jiff::Timestamp::new(self.seconds, nanoseconds) {
+            Ok(timestamp) => write!(formatter, "{timestamp}"),
+            Err(_) => write!(formatter, "{} s since 1970", self.seconds),
+        }
+    }
+}
+
 /// Why the steerer did not do what it was asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
@@ -232,6 +261,13 @@ pub enum Refusal {
     /// stepped (decision 0207).
     #[error("a step of a clock set since the machine booted, which is slewed and never stepped")]
     AlreadySet,
+    /// A raise of a clock that is not behind the time it is raised to: a
+    /// raise moves the clock forward alone.
+    #[error("a raise of a clock not behind the time it is raised to, which moves it forward alone")]
+    NotBehind,
+    /// A second raise since the machine booted.
+    #[error("a second raise since the machine booted, which raises the clock once")]
+    AlreadyRaised,
 }
 
 impl Refusal {
@@ -247,6 +283,8 @@ impl Refusal {
             Self::NotTheLastDay => (7, 0),
             Self::PastTheHorizon => (8, 0),
             Self::AlreadySet => (9, 0),
+            Self::NotBehind => (10, 0),
+            Self::AlreadyRaised => (11, 0),
         }
     }
 
@@ -262,6 +300,8 @@ impl Refusal {
             7 => Self::NotTheLastDay,
             8 => Self::PastTheHorizon,
             9 => Self::AlreadySet,
+            10 => Self::NotBehind,
+            11 => Self::AlreadyRaised,
             _ => return None,
         })
     }
@@ -292,6 +332,7 @@ impl Request {
             Self::Errors { estimated, maximum } => (3, estimated, maximum),
             Self::Leap(leap) => (4, i64::from(leap.byte()), 0),
             Self::Release => (5, 0, 0),
+            Self::Raise { to } => (6, to.seconds, i64::from(to.nanoseconds)),
         };
         let mut out = [0; REQUEST_LENGTH];
         out[0] = kind;
@@ -305,7 +346,8 @@ impl Request {
     /// # Errors
     ///
     /// [`Malformed`]: the wrong length, a kind no request has, padding
-    /// that is not nought, or a leap state that is none.
+    /// that is not nought, a leap state that is none, or a raise's
+    /// nanoseconds that are none below a second.
     pub fn read(input: &[u8]) -> Result<Self, Malformed> {
         let (kind, first, second) = fields(input)?;
         let unused = |value: i64| {
@@ -341,6 +383,9 @@ impl Request {
                 unused(second)?;
                 Self::Release
             }
+            6 => Self::Raise {
+                to: moment(first, second)?,
+            },
             other => return Err(Malformed::Kind(other)),
         })
     }
@@ -373,14 +418,7 @@ impl Reply {
     pub fn read(input: &[u8]) -> Result<Self, Malformed> {
         let (kind, first, second) = fields(input)?;
         if kind == 0 {
-            let nanoseconds = u32::try_from(second)
-                .ok()
-                .filter(|nanoseconds| i64::from(*nanoseconds) < NANOSECONDS)
-                .ok_or(Malformed::Padding)?;
-            return Ok(Self::Applied(Moment {
-                seconds: first,
-                nanoseconds,
-            }));
+            return Ok(Self::Applied(moment(first, second)?));
         }
         if second != 0 {
             return Err(Malformed::Padding);
@@ -392,6 +430,19 @@ impl Reply {
         }
         Ok(Self::Refused(refusal))
     }
+}
+
+/// The moment a message's two numbers say: its seconds, and nanoseconds
+/// below a second.
+fn moment(seconds: i64, nanoseconds: i64) -> Result<Moment, Malformed> {
+    let nanoseconds = u32::try_from(nanoseconds)
+        .ok()
+        .filter(|nanoseconds| i64::from(*nanoseconds) < NANOSECONDS)
+        .ok_or(Malformed::Padding)?;
+    Ok(Moment {
+        seconds,
+        nanoseconds,
+    })
 }
 
 /// A message's kind and its two numbers, its length and padding checked.
@@ -481,6 +532,24 @@ impl Bounds {
             horizon: epoch.saturating_add(IMAGE_LIFETIME),
         }
     }
+
+    /// Whether `moment` lies within the image's dates, its date and its
+    /// horizon among them: the one bound of every time the clock is set to,
+    /// stepped or raised, and of every time saved ([`crate::saved`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::BeforeTheEpoch`] or [`Refusal::PastTheHorizon`].
+    pub const fn hold(self, moment: Moment) -> Result<(), Refusal> {
+        let at = moment.nanoseconds_since_1970();
+        if at < self.epoch.saturating_mul(NANOSECONDS) {
+            return Err(Refusal::BeforeTheEpoch);
+        }
+        if at > self.horizon.saturating_mul(NANOSECONDS) {
+            return Err(Refusal::PastTheHorizon);
+        }
+        Ok(())
+    }
 }
 
 /// The steerer: requests checked against [`Bounds`], then made of the
@@ -495,6 +564,9 @@ pub struct Steerer<K> {
     /// Whether the kernel's mark was read, at the first request: a clock
     /// it marks synchronised then was set by a steerer before this one.
     looked: bool,
+    /// How far the boot's one raise moved the clock forward, in
+    /// nanoseconds, once it was made.
+    raised: Option<i64>,
 }
 
 impl<K: Kernel> Steerer<K> {
@@ -506,12 +578,20 @@ impl<K: Kernel> Steerer<K> {
             bounds,
             set: false,
             looked: false,
+            raised: None,
         }
     }
 
     /// The kernel it steers, for a test to read.
     pub const fn kernel(&self) -> &K {
         &self.kernel
+    }
+
+    /// How far the boot's raise moved the clock forward, in nanoseconds:
+    /// none before it is made.
+    #[must_use]
+    pub const fn raised(&self) -> Option<i64> {
+        self.raised
     }
 
     /// `request` checked and made, and what to answer.
@@ -529,8 +609,10 @@ impl<K: Kernel> Steerer<K> {
         let before = self.kernel.now().map_err(Refusal::Kernel)?;
         self.look()?;
         let mut moved = 0;
-        // Whether the clock is set once the change is made.
+        // Whether the clock is set, and how far it was raised, once the
+        // change is made.
         let mut set_after = self.set;
+        let mut raised_after = self.raised;
         let change = match request {
             Request::Frequency(fraction) => {
                 if !fraction.is_finite() || fraction.abs() > MOST_FREQUENCY {
@@ -562,9 +644,19 @@ impl<K: Kernel> Steerer<K> {
                 Change::Status(leap)
             }
             Request::Release => Change::Release,
+            // A raise is a step of the kernel's -- which marks the clock
+            // unsynchronised as it makes it (`ntp_clear`) -- that sets
+            // nothing.
+            Request::Raise { to } => {
+                let by = self.raise_allowed(to, before)?;
+                raised_after = Some(by);
+                moved = by;
+                Change::Step(by)
+            }
         };
         self.kernel.change(change).map_err(Refusal::Kernel)?;
         self.set = set_after;
+        self.raised = raised_after;
         Ok(Moment::of_nanoseconds_since_1970(
             before.nanoseconds_since_1970().saturating_add(moved),
         ))
@@ -596,13 +688,33 @@ impl<K: Kernel> Steerer<K> {
             return Err(Refusal::TooSmall);
         }
         let landing = now.nanoseconds_since_1970().saturating_add(nanoseconds);
-        if landing < self.bounds.epoch.saturating_mul(NANOSECONDS) {
-            return Err(Refusal::BeforeTheEpoch);
+        self.bounds.hold(Moment::of_nanoseconds_since_1970(landing))
+    }
+
+    /// How far a raise to `to` from the moment `now` moves the clock, where
+    /// it keeps to the bounds: the clock not set yet since the boot nor
+    /// raised, `to` within the image's dates, and the clock behind it by a
+    /// second at least.
+    const fn raise_allowed(&self, to: Moment, now: Moment) -> Result<i64, Refusal> {
+        if self.set {
+            return Err(Refusal::AlreadySet);
         }
-        if landing > self.bounds.horizon.saturating_mul(NANOSECONDS) {
-            return Err(Refusal::PastTheHorizon);
+        if self.raised.is_some() {
+            return Err(Refusal::AlreadyRaised);
         }
-        Ok(())
+        if let Err(refusal) = self.bounds.hold(to) {
+            return Err(refusal);
+        }
+        let by = to
+            .nanoseconds_since_1970()
+            .saturating_sub(now.nanoseconds_since_1970());
+        if by <= 0 {
+            return Err(Refusal::NotBehind);
+        }
+        if by < SMALLEST_STEP {
+            return Err(Refusal::TooSmall);
+        }
+        Ok(by)
     }
 }
 
@@ -726,6 +838,12 @@ mod tests {
             Request::Leap(Leap::Delete),
             Request::Leap(Leap::Unsynchronised),
             Request::Release,
+            Request::Raise {
+                to: Moment {
+                    seconds: TODAY,
+                    nanoseconds: 999_999_999,
+                },
+            },
         ] {
             assert_eq!(Request::read(&request.written()), Ok(request));
         }
@@ -743,6 +861,8 @@ mod tests {
             Reply::Refused(Refusal::NotTheLastDay),
             Reply::Refused(Refusal::PastTheHorizon),
             Reply::Refused(Refusal::AlreadySet),
+            Reply::Refused(Refusal::NotBehind),
+            Reply::Refused(Refusal::AlreadyRaised),
         ] {
             assert_eq!(Reply::read(&reply.written()), Ok(reply));
         }
@@ -793,8 +913,20 @@ mod tests {
         late[16..24].copy_from_slice(&NANOSECONDS.to_be_bytes());
         assert_eq!(Reply::read(&late), Err(Malformed::Padding));
         let mut unknown = Reply::Refused(Refusal::TooFast).written();
-        unknown[0] = 10;
-        assert_eq!(Reply::read(&unknown), Err(Malformed::Kind(10)));
+        unknown[0] = 12;
+        assert_eq!(Reply::read(&unknown), Err(Malformed::Kind(12)));
+        // A raise's nanoseconds a second or more, or below nought.
+        let mut raise = Request::Raise {
+            to: Moment {
+                seconds: TODAY,
+                nanoseconds: 0,
+            },
+        }
+        .written();
+        raise[16..24].copy_from_slice(&NANOSECONDS.to_be_bytes());
+        assert_eq!(Request::read(&raise), Err(Malformed::Padding));
+        raise[16..24].copy_from_slice(&(-1_i64).to_be_bytes());
+        assert_eq!(Request::read(&raise), Err(Malformed::Padding));
         let mut errno = Reply::Refused(Refusal::TooFast).written();
         errno[15] = 1;
         assert_eq!(Reply::read(&errno), Err(Malformed::Padding));
@@ -983,6 +1115,23 @@ mod tests {
             Just(Request::Leap(Leap::Unsynchronised)),
             Just(Request::Leap(Leap::None)),
             Just(Request::Release),
+            // Raises up to an hour either way of the clock, and up to a
+            // dozen years: behind it, ahead, before the epoch and past the
+            // horizon.
+            (-3_000_i64..3_000, 0_u32..1_000_000_000).prop_map(|(seconds, nanoseconds)| {
+                Request::Raise {
+                    to: Moment {
+                        seconds: TODAY + seconds,
+                        nanoseconds,
+                    },
+                }
+            }),
+            (-400_000_000_i64..400_000_000).prop_map(|seconds| Request::Raise {
+                to: Moment {
+                    seconds: TODAY + seconds,
+                    nanoseconds: 0,
+                },
+            }),
         ]
     }
 
@@ -998,6 +1147,7 @@ mod tests {
             steerer.kernel.leap = marked.then_some(Leap::None);
             let mut set = marked;
             let mut steps = 0;
+            let mut raises = 0;
             for request in requests {
                 let before = steerer.kernel().wall;
                 let reply = steerer.answer(request);
@@ -1011,16 +1161,33 @@ mod tests {
                     prop_assert!(after >= EPOCH * NANOSECONDS);
                     prop_assert!(after <= HORIZON * NANOSECONDS);
                     prop_assert!((after - before).unsigned_abs() >= 1_000_000_000);
-                    // And only while the clock is not set: once a boot.
+                    // And only while the clock is not set: a raise once a
+                    // boot, forward, to the time asked, leaving the clock
+                    // unset; a step once a boot, setting it.
                     prop_assert!(!set);
-                    steps += 1;
-                    set = true;
+                    if let Request::Raise { to } = request {
+                        prop_assert!(after > before);
+                        prop_assert_eq!(after, to.nanoseconds_since_1970());
+                        raises += 1;
+                    } else {
+                        steps += 1;
+                        set = true;
+                    }
                 } else if matches!(request, Request::Leap(Leap::None))
                     && matches!(reply, Reply::Applied(_))
                 {
                     set = true;
                 }
                 prop_assert!(steps <= 1);
+                prop_assert!(raises <= 1);
+            }
+        }
+
+        #[test]
+        fn any_request_reads_back_from_the_bytes_it_is_written_as(request in request()) {
+            // A frequency's NaN reads back as some NaN, not the same bits.
+            if !matches!(request, Request::Frequency(fraction) if fraction.is_nan()) {
+                prop_assert_eq!(Request::read(&request.written()), Ok(request));
             }
         }
 
@@ -1070,6 +1237,161 @@ mod tests {
         );
         assert_eq!(said(Request::Leap(Leap::Unsynchronised)), "unsynchronised");
         assert_eq!(said(Request::Release), "the kernel's own discipline off");
+        assert_eq!(
+            said(Request::Raise {
+                to: Moment {
+                    seconds: TODAY,
+                    nanoseconds: 500_000_000,
+                },
+            }),
+            "a raise to 2026-12-20T00:00:00.5Z"
+        );
+        // RFC 3339 writes the years 1 to 9999 (section 5.6); jiff the years
+        // -9999 to 9999. Past them, seconds since 1970.
+        assert_eq!(
+            Moment {
+                seconds: i64::MAX,
+                nanoseconds: 0,
+            }
+            .to_string(),
+            format!("{} s since 1970", i64::MAX)
+        );
+    }
+
+    #[test]
+    fn a_raise_moves_the_clock_forward_to_the_time_saved_once_and_sets_nothing() {
+        // The clock behind the time saved by an hour: raised to it, by the
+        // hour, the kernel's clock left unsynchronised -- and the boot's one
+        // step still to come.
+        let mut steerer = steerer();
+        let saved = Moment {
+            seconds: TODAY + 3_600,
+            nanoseconds: 250,
+        };
+        assert_eq!(
+            steerer.answer(Request::Raise { to: saved }),
+            Reply::Applied(saved)
+        );
+        assert_eq!(steerer.kernel().wall, saved.nanoseconds_since_1970());
+        assert_eq!(steerer.raised(), Some(3_600 * NANOSECONDS + 250));
+        assert_eq!(steerer.kernel().leap, Some(Leap::Unsynchronised));
+        // Once a boot: a second raise is refused, however far behind.
+        assert_eq!(
+            steerer.answer(Request::Raise {
+                to: Moment {
+                    seconds: TODAY + 7_200,
+                    nanoseconds: 0,
+                },
+            }),
+            Reply::Refused(Refusal::AlreadyRaised)
+        );
+        assert_eq!(steerer.kernel().wall, saved.nanoseconds_since_1970());
+        assert!(Refusal::AlreadyRaised.to_string().contains("once"));
+        // Not the boot's step: one after it is made, back as well as
+        // forward, and sets the clock.
+        assert_eq!(
+            steerer.answer(Request::Step(-1_800 * NANOSECONDS)),
+            Reply::Applied(Moment {
+                seconds: TODAY + 1_800,
+                nanoseconds: 250,
+            })
+        );
+        assert_eq!(
+            steerer.answer(Request::Step(2 * NANOSECONDS)),
+            Reply::Refused(Refusal::AlreadySet)
+        );
+        assert_eq!(steerer.raised(), Some(3_600 * NANOSECONDS + 250));
+    }
+
+    #[test]
+    fn a_raise_is_refused_backward_too_small_outside_the_dates_or_once_set() {
+        let raise = |seconds| Request::Raise {
+            to: Moment {
+                seconds,
+                nanoseconds: 0,
+            },
+        };
+        // The clock ahead of the time saved, or at it: never moved back.
+        let mut ahead = steerer();
+        for seconds in [TODAY - 3_600, TODAY] {
+            assert_eq!(
+                ahead.answer(raise(seconds)),
+                Reply::Refused(Refusal::NotBehind)
+            );
+        }
+        assert!(Refusal::NotBehind.to_string().contains("forward alone"));
+        // Behind by less than a second: left to the slew.
+        assert_eq!(
+            ahead.answer(Request::Raise {
+                to: Moment {
+                    seconds: TODAY,
+                    nanoseconds: 999_999_999,
+                },
+            }),
+            Reply::Refused(Refusal::TooSmall)
+        );
+        // Past the horizon, or before the image's date with the clock
+        // further back still.
+        assert_eq!(
+            ahead.answer(raise(HORIZON + 1)),
+            Reply::Refused(Refusal::PastTheHorizon)
+        );
+        let mut early = Steerer::new(Model::default(), bounds());
+        assert_eq!(
+            early.answer(raise(EPOCH - 1)),
+            Reply::Refused(Refusal::BeforeTheEpoch)
+        );
+        // None of them counts as the boot's raise, nor moved the clock.
+        assert_eq!(ahead.raised(), None);
+        assert_eq!(ahead.kernel().wall, TODAY * NANOSECONDS);
+        assert!(matches!(ahead.answer(raise(HORIZON)), Reply::Applied(_)));
+        // To the image's date itself, from 1970: made.
+        assert!(matches!(early.answer(raise(EPOCH)), Reply::Applied(_)));
+        // A clock set -- stepped, marked synchronised, or found marked so
+        // by a steerer started again -- is never raised.
+        let mut stepped = steerer();
+        assert!(matches!(
+            stepped.answer(Request::Step(2 * NANOSECONDS)),
+            Reply::Applied(_)
+        ));
+        let mut marked = steerer();
+        assert!(matches!(
+            marked.answer(Request::Leap(Leap::None)),
+            Reply::Applied(_)
+        ));
+        let mut found = steerer();
+        found.kernel.leap = Some(Leap::None);
+        for steerer in [&mut stepped, &mut marked, &mut found] {
+            assert_eq!(
+                steerer.answer(raise(TODAY + 3_600)),
+                Reply::Refused(Refusal::AlreadySet)
+            );
+            assert_eq!(steerer.raised(), None);
+        }
+        // A raise the kernel refuses is none.
+        let mut refused = steerer();
+        refused.kernel.refuse = Some(1);
+        assert_eq!(
+            refused.answer(raise(TODAY + 3_600)),
+            Reply::Refused(Refusal::Kernel(1))
+        );
+        assert_eq!(refused.raised(), None);
+    }
+
+    #[test]
+    fn the_image_s_dates_hold_a_moment_at_either_end_and_nothing_beyond() {
+        let bounds = bounds();
+        let at = |seconds, nanoseconds| Moment {
+            seconds,
+            nanoseconds,
+        };
+        assert_eq!(bounds.hold(at(EPOCH, 0)), Ok(()));
+        assert_eq!(bounds.hold(at(HORIZON, 0)), Ok(()));
+        assert_eq!(
+            bounds.hold(at(EPOCH - 1, 999_999_999)),
+            Err(Refusal::BeforeTheEpoch)
+        );
+        assert_eq!(bounds.hold(at(HORIZON, 1)), Err(Refusal::PastTheHorizon));
     }
 
     #[test]
