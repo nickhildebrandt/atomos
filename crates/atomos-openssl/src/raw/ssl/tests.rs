@@ -29,7 +29,7 @@ use crate::raw::sys as ffi;
 use crate::ssl::{
     Error, MidHandshakeSslStream, ShutdownResult, Ssl, SslAcceptor, SslAcceptorBuilder,
     SslConnector, SslContext, SslContextBuilder, SslMethod, SslOptions, SslSessionCacheMode,
-    SslStream, SslVerifyMode, SslVersion, Unfinished, callbacks, new_ex_index,
+    SslStream, SslVerifyMode, SslVersion, Unagreed, Unfinished, callbacks, new_ex_index, new_index,
 };
 use crate::x509::X509;
 use crate::x509::store::X509StoreBuilder;
@@ -1094,5 +1094,384 @@ mod stream {
             self.flushed += 1;
             self.socket.flush()
         }
+    }
+}
+
+mod alpn {
+    use super::{
+        Arc, AssertUnwindSafe, AtomicUsize, ErrorStack, ForeignType, Index, Ordering, Ssl,
+        SslContext, Unagreed, Unfinished, callbacks, catch_unwind, ffi, new_index, presenting,
+        serving, thread, trusting,
+    };
+
+    /// What a client offers: HTTP/1.1, then NTS's key exchange (RFC 8915
+    /// section 4), in ALPN's wire form.
+    const OFFERED: &[u8] = b"\x08http/1.1\x07ntske/1";
+
+    /// A server whose choice answers `chosen` of the list it is handed.
+    fn choosing(
+        chosen: impl for<'a> Fn(&'a [u8]) -> Result<&'a [u8], Unagreed> + Send + Sync + 'static,
+    ) -> SslContext {
+        let mut context = presenting();
+        context.set_alpn_select_callback(move |_, offered| chosen(offered));
+        context.build()
+    }
+
+    /// The protocol the client agreed, then the server's.
+    type Agreed = (Option<Vec<u8>>, Option<Vec<u8>>);
+
+    /// The protocol each side agreed, after a handshake of a client
+    /// offering `offered`, where one is, with a server of `context`; or
+    /// the client's error, said whole.
+    fn agreed(context: SslContext, offered: Option<&[u8]>) -> Result<Agreed, String> {
+        let (socket, served) = serving(context, |stream| {
+            stream.ssl().selected_alpn_protocol().map(<[u8]>::to_vec)
+        });
+        let mut client = trusting();
+        if let Some(offered) = offered {
+            client
+                .set_alpn_protos(offered)
+                .expect("a list of the wire's form");
+        }
+        let connected = Ssl::new(&client.build())
+            .expect("a session")
+            .connect(socket);
+        let stream = connected.map_err(|unfinished| match unfinished {
+            Unfinished::SetupFailure(stack) => stack.to_string(),
+            Unfinished::Failure(midway) | Unfinished::WouldBlock(midway) => {
+                atomos_error::said(midway.error())
+            }
+        });
+        let answered = served.join().expect("the server");
+        let stream = stream?;
+        let answered = answered.map_err(|_| "the server's handshake".to_owned())?;
+        Ok((
+            stream.ssl().selected_alpn_protocol().map(<[u8]>::to_vec),
+            answered,
+        ))
+    }
+
+    #[test]
+    fn a_protocol_the_client_offered_is_agreed_and_said_on_both_sides() {
+        let server = choosing(|offered| Ok(&offered[10..]));
+        assert_eq!(
+            agreed(server, Some(OFFERED)),
+            Ok((Some(b"ntske/1".to_vec()), Some(b"ntske/1".to_vec())))
+        );
+    }
+
+    #[test]
+    fn a_client_that_offers_none_is_never_asked_of_and_agrees_none() {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&asked);
+        let server = choosing(move |offered| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Ok(offered)
+        });
+        assert_eq!(agreed(server, None), Ok((None, None)));
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn no_choice_or_one_the_client_did_not_offer_ends_the_handshake_with_the_fatal_alert() {
+        // RFC 7301 section 3.2: `no_application_protocol`, never a
+        // handshake that goes on with none agreed.
+        let refused = |server| {
+            let why = agreed(server, Some(OFFERED)).expect_err("refused");
+            assert!(why.contains("no application protocol"), "{why}");
+        };
+        refused(choosing(|_| Err(Unagreed::ALERT_FATAL)));
+        refused(choosing(|_| Ok(b"h2")));
+        refused(choosing(|offered| Ok(&offered[1..5])));
+        refused(choosing(|offered| Ok(&offered[..0])));
+    }
+
+    #[test]
+    fn a_choice_s_panic_ends_the_handshake_and_resumes_in_the_server() {
+        let mut context = presenting();
+        context.set_alpn_select_callback(|_, _| panic!("the choice panics"));
+        let context = context.build();
+        let (socket, server) = super::pair();
+        let serving = thread::spawn(move || {
+            catch_unwind(AssertUnwindSafe(|| {
+                Ssl::new(&context)
+                    .expect("a session")
+                    .accept(server)
+                    .is_ok()
+            }))
+        });
+        let mut client = trusting();
+        client.set_alpn_protos(OFFERED).expect("the list");
+        assert!(
+            Ssl::new(&client.build())
+                .expect("a session")
+                .connect(socket)
+                .is_err()
+        );
+        let panic = serving
+            .join()
+            .expect("the thread")
+            .expect_err("the panic resumed");
+        assert_eq!(panic.downcast_ref::<&str>(), Some(&"the choice panics"));
+    }
+
+    #[test]
+    fn a_context_whose_choice_was_not_kept_refuses_every_list() {
+        let context = presenting().build();
+        // SAFETY: OS-3, OS-8: the context is live and ours, the callback the
+        // crate's; no selector is its argument, which is what is tested.
+        unsafe {
+            ffi::SSL_CTX_set_alpn_select_cb(
+                context.as_ptr(),
+                Some(callbacks::select_alpn),
+                std::ptr::null_mut(),
+            );
+        }
+        let why = agreed(context, Some(OFFERED)).expect_err("refused");
+        assert!(why.contains("no application protocol"), "{why}");
+    }
+
+    #[test]
+    fn a_choice_set_again_replaces_the_one_before_which_is_freed() {
+        let first = Arc::new(AtomicUsize::new(0));
+        let kept = Arc::clone(&first);
+        let mut context = presenting();
+        context.set_alpn_select_callback(move |_, _| {
+            kept.fetch_add(1, Ordering::SeqCst);
+            Err(Unagreed::ALERT_FATAL)
+        });
+        assert_eq!(Arc::strong_count(&first), 2);
+        context.set_alpn_select_callback(|_, offered| Ok(&offered[10..]));
+        assert_eq!(Arc::strong_count(&first), 1, "the first freed");
+        assert_eq!(
+            agreed(context.build(), Some(OFFERED)),
+            Ok((Some(b"ntske/1".to_vec()), Some(b"ntske/1".to_vec())))
+        );
+        assert_eq!(first.load(Ordering::SeqCst), 0, "the first never asked");
+    }
+
+    #[test]
+    fn a_value_for_a_slot_no_context_has_is_refused_and_dropped() {
+        let held = Arc::new(());
+        // SAFETY: OS-1: no slot has the index; it is given only to be refused.
+        let nowhere = unsafe { Index::<SslContext, Arc<()>>::from_raw(-1) };
+        let mut context = presenting();
+        assert!(context.set_ex_data(nowhere, Arc::clone(&held)).is_err());
+        assert_eq!(Arc::strong_count(&held), 1, "dropped by the refusal");
+        let index =
+            new_index::<SslContext, Arc<()>>(ffi::CRYPTO_EX_INDEX_SSL_CTX).expect("an index");
+        assert!(context.set_ex_data(index, Arc::clone(&held)).is_ok());
+        drop(context);
+        assert_eq!(Arc::strong_count(&held), 1, "freed with the context");
+    }
+
+    #[test]
+    fn a_list_not_of_the_wire_s_form_is_refused() {
+        let mut client = trusting();
+        for list in [&b"\x09short"[..], b"\x00", b"\x07ntske/1\x00"] {
+            let refused: Result<(), ErrorStack> = client.set_alpn_protos(list);
+            assert!(refused.is_err(), "{list:?}");
+        }
+        assert!(client.set_alpn_protos(OFFERED).is_ok());
+    }
+
+    #[test]
+    fn a_list_is_read_entry_by_entry_up_to_the_first_empty_or_cut_short() {
+        let read = |list: &[u8]| -> Vec<(u8, Vec<u8>)> {
+            callbacks::protocols(list)
+                .map(|(length, name)| (length, name.to_vec()))
+                .collect()
+        };
+        assert_eq!(
+            read(OFFERED),
+            [(8, b"http/1.1".to_vec()), (7, b"ntske/1".to_vec())]
+        );
+        assert_eq!(read(b""), []);
+        assert_eq!(read(b"\x02h2\x00\x02h3"), [(2, b"h2".to_vec())]);
+        assert_eq!(read(b"\x02h2\x05cut"), [(2, b"h2".to_vec())]);
+    }
+}
+
+mod exporter {
+    use std::io::Read as _;
+    use std::net::{Ipv4Addr, TcpListener};
+
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{Ssl, SslVersion, presenting, serving, thread, trusting};
+    use crate::hash::{MessageDigest, hash};
+    use crate::pkey::PKey;
+    use crate::sign::Signer;
+    use crate::ssl::SslCipherRef;
+
+    /// RFC 8915 section 5.1: the label of NTS's keys, and the context of
+    /// the client-to-server key of `AEAD_AES_SIV_CMAC_256` (protocol 0,
+    /// algorithm 15, 0) and of the server-to-client key (... 1).
+    const LABEL: &str = "EXPORTER-network-time-security";
+    const C2S: [u8; 5] = [0, 0, 0, 15, 0];
+    const S2C: [u8; 5] = [0, 0, 0, 15, 1];
+
+    #[test]
+    fn both_ends_export_the_same_keys_and_another_context_or_label_another() {
+        let (socket, served) = serving(presenting().build(), |stream| {
+            let mut keys = [[0_u8; 32]; 2];
+            for (key, context) in keys.iter_mut().zip([C2S, S2C]) {
+                stream
+                    .ssl()
+                    .export_keying_material(key, LABEL, Some(&context))
+                    .expect("exported");
+            }
+            keys
+        });
+        let stream = Ssl::new(&trusting().build())
+            .expect("a session")
+            .connect(socket)
+            .expect("connected");
+        assert_eq!(stream.ssl().version2(), Some(SslVersion::TLS1_3));
+        let exported = |label: &str, context: Option<&[u8]>| {
+            let mut key = [0_u8; 32];
+            stream
+                .ssl()
+                .export_keying_material(&mut key, label, context)
+                .expect("exported");
+            key
+        };
+        let served = served.join().expect("the server").expect("the handshake");
+        assert_eq!(
+            served,
+            [exported(LABEL, Some(&C2S)), exported(LABEL, Some(&S2C))]
+        );
+        assert_ne!(served[0], served[1]);
+        assert_ne!(exported("EXPORTER-another", Some(&C2S)), served[0]);
+        assert_ne!(exported(LABEL, None), [0; 32]);
+    }
+
+    #[test]
+    fn a_session_before_its_handshake_exports_nothing() {
+        let session = Ssl::new(&trusting().build()).expect("a session");
+        let mut key = [0_u8; 32];
+        assert!(
+            session
+                .export_keying_material(&mut key, LABEL, None)
+                .is_err()
+        );
+    }
+
+    /// HMAC of `data` under `key` over `digest` (RFC 2104).
+    fn hmac(digest: MessageDigest, key: &[u8], data: &[u8]) -> Vec<u8> {
+        let key = PKey::hmac(key).expect("an HMAC key");
+        let mut signer = Signer::new(digest, &key).expect("a signer");
+        signer.update(data).expect("fed");
+        signer.sign_to_vec().expect("signed")
+    }
+
+    /// RFC 8446 section 7.1's `HKDF-Expand-Label` of `secret`, at most one
+    /// block of `digest` long: RFC 5869's first block, `T(1)`.
+    fn expand_label(
+        digest: MessageDigest,
+        secret: &[u8],
+        label: &str,
+        context: &[u8],
+        length: usize,
+    ) -> Vec<u8> {
+        let label = format!("tls13 {label}");
+        let mut info = u16::try_from(length).expect("short").to_be_bytes().to_vec();
+        info.push(u8::try_from(label.len()).expect("short"));
+        info.extend_from_slice(label.as_bytes());
+        info.push(u8::try_from(context.len()).expect("short"));
+        info.extend_from_slice(context);
+        info.push(1);
+        let mut block = hmac(digest, secret, &info);
+        block.truncate(length);
+        block
+    }
+
+    /// RFC 8446 section 7.5's `TLS-Exporter(label, context, length)` of the
+    /// exporter's secret `secret`.
+    fn exporter(
+        digest: MessageDigest,
+        secret: &[u8],
+        label: &str,
+        context: &[u8],
+        length: usize,
+    ) -> Vec<u8> {
+        let empty = hash(digest, b"").expect("a digest");
+        let derived = expand_label(digest, secret, label, &empty, empty.len());
+        let hashed = hash(digest, context).expect("a digest");
+        expand_label(digest, &derived, "exporter", &hashed, length)
+    }
+
+    #[test]
+    fn the_keys_are_rfc_8446_s_exporter_of_the_secret_openssl_s_own_client_logged() {
+        // An oracle of another implementation: OpenSSL's command-line
+        // client logs the session's exporter secret (NSS's key log), from
+        // which RFC 8446's derivation makes what the server is to export.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let connect = format!(
+            "127.0.0.1:{}",
+            listener.local_addr().expect("its address").port()
+        );
+        let context = presenting().build();
+        let server = thread::spawn(move || {
+            let (socket, _) = listener.accept().expect("the client");
+            let mut stream = Ssl::new(&context)
+                .expect("a session")
+                .accept(socket)
+                .expect("the handshake");
+            let suite = stream
+                .ssl()
+                .current_cipher()
+                .map(SslCipherRef::name)
+                .expect("a suite");
+            let keys = [C2S, S2C].map(|context| {
+                let mut key = [0_u8; 32];
+                stream
+                    .ssl()
+                    .export_keying_material(&mut key, LABEL, Some(&context))
+                    .expect("exported");
+                key
+            });
+            let _rest = stream.read_to_end(&mut Vec::new());
+            (suite, keys)
+        });
+        let ran = atomos_testkit::run::Run::new("openssl")
+            .args([
+                "s_client",
+                "-connect",
+                &connect,
+                "-keylogfile",
+                "/dev/stdout",
+            ])
+            .timeout(Timeout::Answer)
+            .output()
+            .expect("openssl's client ran");
+        let (suite, keys) = server.join().expect("the server");
+        let said = String::from_utf8_lossy(&ran.stdout);
+        let secret = said
+            .lines()
+            .find_map(|line| line.strip_prefix("EXPORTER_SECRET "))
+            .and_then(|line| line.split(' ').nth(1))
+            .and_then(hex)
+            .unwrap_or_else(|| panic!("no exporter secret logged: {said}"));
+        let digest = if suite.ends_with("SHA384") {
+            MessageDigest::sha384()
+        } else {
+            MessageDigest::sha256()
+        };
+        for (key, context) in keys.iter().zip([C2S, S2C]) {
+            assert_eq!(
+                key.to_vec(),
+                exporter(digest, &secret, LABEL, &context, 32),
+                "{suite}"
+            );
+        }
+    }
+
+    /// The bytes of `text`, hexadecimal digits in pairs.
+    fn hex(text: &str) -> Option<Vec<u8>> {
+        (0..text.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
+            .collect()
     }
 }
