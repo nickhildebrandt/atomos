@@ -855,6 +855,11 @@ fn verified_root(
 ) -> Result<(PathBuf, PathBuf, Option<Vec<u8>>), Failure> {
     let drivers = machine_id::Modules::of(Path::new(boot::DISK_DRIVERS))
         .map_err(|error| Failure::new("reading the drivers for the disks", error))?;
+    // First the processor's own instructions for the hash, where the image
+    // carries a driver for them: dm-verity keeps the driver it finds when
+    // its table is loaded, and the slot is told by the same hash.
+    let (priority, said) = drivers.load_implementations(atomos_init::verity::HASH);
+    say(priority, &format!("{said}\n"));
     for module in atomos_init::verity::MODULES {
         drivers
             .load(module)

@@ -460,6 +460,7 @@ impl Machine<'_> {
         machine::Machine {
             accelerator: self.clock.accelerator(),
             processor: Processor::Newest,
+            withheld: Vec::new(),
             processors: NonZeroU32::MIN,
             memory: self.memory,
             identity: Identity::Virtual,
@@ -1207,6 +1208,7 @@ mod tests {
                 accelerator: Accelerator::Kvm,
                 // The newest processor KVM gives, the host's.
                 processor: Processor::Newest,
+                withheld: Vec::new(),
                 processors: NonZeroU32::MIN,
                 memory: mebibytes(1536),
                 identity: Identity::Virtual,

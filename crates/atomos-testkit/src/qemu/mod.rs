@@ -158,6 +158,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
     machine::Machine {
         accelerator: Accelerator::Kvm,
         processor: Processor::Newest,
+        withheld: Vec::new(),
         processors: NonZeroU32::MIN,
         memory: MEMORY,
         identity: Identity::Virtual,

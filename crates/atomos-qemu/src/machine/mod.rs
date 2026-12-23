@@ -311,6 +311,11 @@ pub struct Machine {
     /// The processor it has: the newest the accelerator gives, or the
     /// oldest atomos supports.
     pub processor: Processor,
+    /// The extensions of the processor's instruction set it is given
+    /// without, which the processor it is given would have: how a test
+    /// starts the machine of a processor that lacks them on a host that has
+    /// them. None for every machine `atomos test` starts.
+    pub withheld: Vec<Extension>,
     /// Its logical processors.
     pub processors: NonZeroU32,
     /// Its memory, in mebibytes.
@@ -410,6 +415,25 @@ pub enum Processor {
     /// cannot take an instruction away. LZCNT and TZCNT fault nowhere: a
     /// processor without them runs BSR and BSF in their place.
     Model(&'static str),
+}
+
+/// An extension of x86-64's instruction set a machine can be given without
+/// ([`Machine::withheld`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Extension {
+    /// Intel's SHA extensions, SHA-1 and SHA-256 in instructions of their
+    /// own (SHA-NI), which AMD's processors have since Zen.
+    Sha,
+}
+
+impl Extension {
+    /// Its name among QEMU's processor features.
+    #[must_use]
+    pub fn feature(self) -> &'static str {
+        match self {
+            Self::Sha => "sha-ni",
+        }
+    }
 }
 
 /// Whether a machine is taken for a virtual machine or for hardware.
@@ -851,9 +875,9 @@ mod tests {
     use super::arguments::quoted;
     use super::{
         Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display,
-        Error, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, LAST_SLOT, Machine,
-        Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS, SERIAL_NUMBER_LENGTH, Serial,
-        SerialNumber, Sound, Start, TESTD_PORT, Written, bench_table,
+        Error, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity,
+        LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
+        SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, TESTD_PORT, Written, bench_table,
     };
     use crate::tpm::Tpm;
 
@@ -863,6 +887,7 @@ mod tests {
         Machine {
             accelerator: Accelerator::Kvm,
             processor: Processor::Newest,
+            withheld: Vec::new(),
             processors: NonZeroU32::MIN,
             memory: NonZeroU64::new(1024).expect("not zero"),
             identity: Identity::Virtual,
@@ -1113,6 +1138,33 @@ mod tests {
             assert!(oldest.starts_with(told_as), "{oldest}");
             assert_eq!(oldest.matches("-cpu ").count(), 1, "{oldest}");
         }
+    }
+
+    #[test]
+    fn a_processor_given_without_its_sha_extensions_is_told_so_after_its_model() {
+        // QEMU's own name for the feature: a model given with it off is
+        // the processor without SHA-NI, whatever the host has.
+        let without = Machine {
+            withheld: vec![Extension::Sha],
+            ..bare()
+        };
+        assert!(
+            told(&without).starts_with("-accel kvm -cpu host,sha-ni=off -smp 1 "),
+            "{}",
+            told(&without)
+        );
+        let emulated_bench = Machine {
+            accelerator: Accelerator::Emulated,
+            identity: Identity::Bench {
+                table: PathBuf::from("/run/m/bios.smbios"),
+            },
+            ..without
+        };
+        assert!(
+            told(&emulated_bench).contains(" -cpu max,hypervisor=off,sha-ni=off -smp 1 "),
+            "{}",
+            told(&emulated_bench)
+        );
     }
 
     #[test]

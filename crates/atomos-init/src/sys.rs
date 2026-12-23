@@ -155,7 +155,9 @@ pub(crate) fn move_mount(from: &Path, to: &Path) -> io::Result<()> {
 ///
 /// # Errors
 ///
-/// Whatever the kernel said, with the file named.
+/// Whatever the kernel said, its number kept, for the caller to name the
+/// module with: `ENODEV` from a module written for hardware the machine
+/// does not have reads apart from a refusal.
 pub(crate) fn load_module(path: &Path) -> io::Result<()> {
     let file = std::fs::File::open(path)?;
     let compressed = matches!(
@@ -167,13 +169,7 @@ pub(crate) fn load_module(path: &Path) -> io::Result<()> {
     } else {
         ModuleFlags::empty()
     };
-    atomos_syscall::system::finit_module(&file, c"", flags).map_err(|error| {
-        let error = io::Error::from(error);
-        io::Error::new(
-            error.kind(),
-            format!("{}: {}", path.display(), atomos_error::said(&error)),
-        )
-    })
+    Ok(atomos_syscall::system::finit_module(&file, c"", flags)?)
 }
 
 /// The SHA-256 of `bytes`, as the kernel takes it: its crypto API's hash
@@ -407,12 +403,14 @@ mod tests {
     }
 
     #[test]
-    fn a_module_the_kernel_will_not_take_comes_back_as_an_error_naming_it() {
+    fn a_module_the_kernel_will_not_take_comes_back_as_the_kernel_s_error_number() {
         // /dev/null is open but no module, and the call is the kernel's to
-        // refuse -- without CAP_SYS_MODULE first of all.
+        // refuse -- without CAP_SYS_MODULE, which no test has: its own
+        // number, which tells hardware the machine lacks from a refusal.
         let error = super::load_module(Path::new("/dev/null")).expect_err("no module");
-        assert!(
-            error.to_string().starts_with("/dev/null: "),
+        assert_eq!(
+            error.raw_os_error(),
+            Some(atomos_syscall_process::Errno::PERM.raw_os_error()),
             "{}",
             atomos_error::said(&error)
         );

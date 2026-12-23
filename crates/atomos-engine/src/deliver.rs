@@ -2125,25 +2125,59 @@ fn early_microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Erro
     Ok(out)
 }
 
-/// The drivers for the disks and for dm-verity ([`FOR_THE_DISKS`]) and what
-/// they need, by their paths below the kernel's module directory, and the
-/// lines of `modules.dep` and `modules.alias` that name them -- what
-/// `atomos-init` finds the system's slot and reads it with (decision 0061).
-/// None of a kernel `depmod` never ran for, which says nothing of what its
-/// modules need.
+/// The drivers for the disks and for dm-verity ([`FOR_THE_DISKS`]), the
+/// implementations of its hash, and what they need, by their paths below
+/// the kernel's module directory, and the lines of `modules.dep` and
+/// `modules.alias` that name them -- what `atomos-init` finds the system's
+/// slot and reads it with (decision 0061). None of a kernel `depmod` never
+/// ran for, which says nothing of what its modules need.
 fn disk_drivers(rootfs: &Rootfs, version: &str) -> Result<Vec<(String, Vec<u8>)>, Error> {
     let under = format!("/{MODULES}{version}/");
     let Some(dependencies) = rootfs.read(&format!("{under}modules.dep")) else {
         return Ok(Vec::new());
     };
     let dependencies = String::from_utf8_lossy(dependencies);
+    let known = rootfs
+        .read(&format!("{under}modules.alias"))
+        .map_or_else(Default::default, String::from_utf8_lossy);
+    // A module's name, as `modules.alias` writes it: its file's, without
+    // the ending, a hyphen an underscore.
+    let module_of = |path: &str| {
+        let file = path.rsplit('/').next().unwrap_or(path);
+        file.split('.').next().unwrap_or(file).replace('-', "_")
+    };
+    // The implementations of dm-verity's hash, by the names the kernel's
+    // crypto API asks a module by (`atomos_init::verity::implementations`):
+    // on x86-64 `sha256_ssse3`, SHA-NI, AVX2, AVX and SSSE3, and VIA's
+    // `padlock_sha` -- chosen by the kernel's own declarations rather than
+    // by a list of their names. The kernel's generic SHA-256 is built in, so
+    // dm-verity, which keeps the driver it finds when its table is loaded,
+    // would otherwise hash every block the machine reads with it (roadmap
+    // M15.87). Each name is matched whole: a crypto module declares them as
+    // written (`MODULE_ALIAS_CRYPTO`), never as a pattern, so whole is what
+    // `atomos-init`'s pattern match finds among them too.
+    let asked = atomos_init::verity::implementations(atomos_init::verity::HASH);
+    let hashing: std::collections::BTreeSet<String> = known
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            (words.next()? == "alias").then_some(())?;
+            let (name, module) = (words.next()?, words.next()?);
+            asked
+                .iter()
+                .any(|asked| asked == name)
+                .then(|| module.replace('-', "_"))
+        })
+        .collect();
     let mut chosen = std::collections::BTreeSet::new();
     let mut lines = String::new();
     for line in dependencies.lines() {
         let Some((path, needs)) = line.split_once(':') else {
             continue;
         };
-        if FOR_THE_DISKS.iter().any(|prefix| path.starts_with(prefix)) {
+        if FOR_THE_DISKS.iter().any(|prefix| path.starts_with(prefix))
+            || hashing.contains(&module_of(path))
+        {
             chosen.insert(path.trim().to_owned());
             chosen.extend(needs.split_whitespace().map(str::to_owned));
         }
@@ -2157,18 +2191,9 @@ fn disk_drivers(rootfs: &Rootfs, version: &str) -> Result<Vec<(String, Vec<u8>)>
             lines.push('\n');
         }
     }
-    // A module's name, as `modules.alias` writes it: its file's, without
-    // the ending, a hyphen an underscore.
-    let module_of = |path: &str| {
-        let file = path.rsplit('/').next().unwrap_or(path);
-        file.split('.').next().unwrap_or(file).replace('-', "_")
-    };
     let modules: std::collections::BTreeSet<String> =
         chosen.iter().map(|path| module_of(path)).collect();
     let mut aliases = String::new();
-    let known = rootfs
-        .read(&format!("{under}modules.alias"))
-        .map_or_else(Default::default, String::from_utf8_lossy);
     for line in known.lines().filter(|line| {
         line.split_whitespace()
             .nth(2)

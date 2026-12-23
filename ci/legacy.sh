@@ -1437,13 +1437,15 @@ check_dependency_direction() {
         # And where a value of the configuration was written, which a
         # refusal names (decision 0126).
         # And the test world's names in DNSSEC's canonical order and form,
-        # by DNS's one codec (decision 0271).
+        # by DNS's one codec (decision 0271). And dm-verity's hash and the
+        # names its implementations are asked by, atomos-init's alone, which
+        # the initramfs carries for it (roadmap M15.87).
         # And an image's /etc/passwd and /etc/group, read by the one reader
         # of the account databases (decision 0290).
         # And Debian's own formats -- the archive's index and release file,
         # relationships, versions, dpkg's status, a package's members --
         # read by the one reader of each (decision 0273).
-        "atomos-engine: atomos-accounts atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian"
+        "atomos-engine: atomos-accounts atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-debian atomos-init"
         # The module kit names a line of an image's account databases that
         # is no entry in a module's error (decision 0290).
         "atomos-modulekit: atomos-accounts atomos-config atomos-graph"
@@ -1500,7 +1502,10 @@ check_dependency_direction() {
         # of a test's own: atomos's own broker, which it hosts, and its
         # client (the owner, 2026-12-22; CONTRIBUTING §7).
         "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus"
-        "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
+        # And the kernel's error numbers by name, as atomos-syscall answers
+        # them, which it links already: ENODEV, a module written for
+        # hardware the machine does not have (roadmap M15.87).
+        "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error atomos-syscall-process"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
         # installer and the inventory read (atomos-hardware's leaf, decision
@@ -9685,6 +9690,7 @@ oracle_groups() {
         "atomos-config:bash:the_writer_sees_no_clock_set_where_the_clock_s_unit_answered_none"
         "atomos-modules:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
+        "atomos-config:bash sed awk head cat:the_hash_driver_claim_holds_where_dm_verity_took"
         "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"
         "atomos-testd:unshare nsenter ip /usr/sbin/nft busybox:a_forged_handshake_is_answered"
         "atomos-vault:git ssh-keygen:ssh_keygen"
