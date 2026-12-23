@@ -1783,6 +1783,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-monotonic"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-motion"
 version = "0.1.0"
 
@@ -2870,6 +2874,7 @@ dependencies = [
  "atomos-json",
  "atomos-jsonpath",
  "atomos-mdns",
+ "atomos-monotonic",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-netlink",
