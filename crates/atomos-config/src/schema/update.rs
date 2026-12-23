@@ -105,13 +105,25 @@ pub const REPORTED_AT: &str = "/run/atomos-update/report";
 /// and no trial: `atomos_update::program::REFUSED`.
 pub const TAKE_REFUSED: u8 = 3;
 
-/// The template that starts the machine again once a writer wrote a
-/// version: each writer's `OnSuccess=`, an instance a writer's
-/// (`@%p-%i`), so that systemd tells it how that writer ended
-/// (`$MONITOR_EXIT_STATUS`), and it starts the machine again where the
-/// writer exited 0 alone -- not where it took nothing. The writer itself
-/// cannot ask systemd, nor can a `+` command of its unit.
-pub const REBOOT: &str = "atomos-update-reboot@.service";
+/// The unit that starts the machine again where the updater left a reason
+/// to in [`RESTART`] (decisions 0067 and 0098): the `OnSuccess=` of each
+/// writer and of [`FALLBACK`], with no command of its own -- systemd starts
+/// the machine again as it succeeds (`SuccessAction=reboot`) -- and started
+/// on a condition of systemd's alone, that a reason is there. A command of
+/// its own that decided, or an `ExecCondition=`, would end it in success
+/// whatever it said, and start the machine again for a push refused
+/// (measurement 0234, systemd 257: a unit skipped by its
+/// `ExecCondition=` triggers its `OnSuccess=` too, one skipped by a
+/// condition of systemd's does not).
+pub const REBOOT: &str = "atomos-update-reboot.service";
+
+/// Where a reason to start the machine again is left
+/// (`atomos_update::machine::RESTART`): the runtime directory of the units
+/// that decide it -- each writer, where it wrote a version, and
+/// [`FALLBACK`], where the version on trial falls back -- each reason a
+/// file of its own, read by [`REBOOT`]'s condition. Of `/run`, so that a
+/// reason lasts the boot it was left in and no longer.
+pub const RESTART: &str = "/run/atomos-update-restart";
 
 /// The socket an administrator's `atomos publish` reaches the machine on
 /// (decision 0098): systemd accepts each connection on [`RECEIVE_PORT`],
@@ -165,7 +177,8 @@ pub const SLOT_RULES: &str = "/etc/udev/rules.d/70-atomos-slots.rules";
 /// until systemd-boot starts the version before -- no person needed.
 /// Started by its timer for a boot that hangs, and at once by a check of
 /// the boot's assessment that failed (the unit module's checks'
-/// `OnFailure=`).
+/// `OnFailure=`). It decides, confined (`atomos-update trial`), and leaves
+/// its reason in [`RESTART`] for [`REBOOT`], which its success starts.
 pub const FALLBACK: &str = "atomos-update-fallback.service";
 
 /// The timer that starts [`FALLBACK`], once, a while after the vault is
