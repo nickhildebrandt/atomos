@@ -4,10 +4,11 @@
 //! hypervisor hands it (Q-120, Q-123), and by a passphrase asked on its
 //! console, again until it is the one.
 
+use std::path::Path;
 use std::time::Duration;
 
-use atomos_provider_simulator::Proof;
-use atomos_qemu::machine::{self, Card};
+use atomos_provider_simulator::{Concentrator, Proof};
+use atomos_qemu::machine::{self, Card, Credential};
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -15,7 +16,7 @@ use crate::acceptance::atomos_test::{declined_for, provider_saw};
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
-use crate::acceptance::building::{enrolled_firmware, its_raw_disk, started_from};
+use crate::acceptance::building::{enrolled_firmware, its_raw_disk, on_its_floor, started_from};
 use crate::acceptance::kept::said_times;
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, VAULTED_CLAIMS, its_provider, named,
@@ -48,21 +49,13 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![
-                Card {
-                    network: provider.card().clone(),
-                    ..vaulted_card()
-                },
-                vaulted_office(),
-            ],
-            credentials: std::iter::once(credential("atomos.vault", &own))
+        &behind(
+            &at,
+            &provider,
+            std::iter::once(credential("atomos.vault", &own))
                 .chain(qemu::failing(&behind_the_provider))
                 .collect(),
-            ..described(&at)
-        },
+        ),
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -177,19 +170,11 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![
-                Card {
-                    network: provider.card().clone(),
-                    ..vaulted_card()
-                },
-                vaulted_office(),
-            ],
-            credentials: qemu::failing(&behind_the_provider).into_iter().collect(),
-            ..described(&at)
-        },
+        &behind(
+            &at,
+            &provider,
+            qemu::failing(&behind_the_provider).into_iter().collect(),
+        ),
     );
     let question = "the passphrase of this machine's vault";
     // Typed once the console's password agent reads: it lets go of what was
@@ -334,3 +319,24 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
 const FAILED_SAID: &str = "\ntests:\n  - name: the-session-failed-on-the-line\n    journal: \
      NetworkManager.service\n    contains: \"device (external): state change: config -> failed \
      (reason 'ppp-failed'\"\n";
+
+/// The vaulted machine on its floor, on its provider's wire and the
+/// office's, handed `credentials`: the one machine both tests start first.
+fn behind(at: &Path, provider: &Concentrator, credentials: Vec<Credential>) -> machine::Machine {
+    on_its_floor(
+        at,
+        machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(at))],
+            cards: vec![
+                Card {
+                    network: provider.card().clone(),
+                    ..vaulted_card()
+                },
+                vaulted_office(),
+            ],
+            credentials,
+            ..described(at)
+        },
+    )
+}

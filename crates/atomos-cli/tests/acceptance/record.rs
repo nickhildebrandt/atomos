@@ -588,9 +588,18 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
         "the command line names its slot: {cmdline}"
     );
     // The memory it needs (Q-289): the image three times and a gibibyte, in
-    // quarters of a gibibyte -- what this very test boots it in.
+    // quarters of a gibibyte -- what this very test boots it in -- raised to
+    // the floor its world carries, where it is held to one (Q-513).
     let needed = image.len() as u64 * 3 + (1 << 30);
-    let mebibytes = needed.div_ceil(256 << 20) * 256;
+    let world =
+        atomos_image::uki::carried(image, atomos_image::uki::Section::World).expect("a world");
+    let floor = atomos_config::expectations::wire::world_read(
+        std::str::from_utf8(world).expect("its world is text"),
+    )
+    .expect("its world reads")
+    .floor
+    .map_or(0, |floor| floor.memory);
+    let mebibytes = needed.div_ceil(256 << 20).max(floor.div_ceil(256 << 20)) * 256;
     assert!(
         report_line(said, "Memory").starts_with(&format!("{mebibytes} MiB to boot and run")),
         "{}",

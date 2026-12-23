@@ -158,6 +158,9 @@ mod host_key;
 // test stands for, booted by itself and by `atomos test` (Q-157).
 #[path = "qemu/atomos_test.rs"]
 mod atomos_test;
+// The Management Plane's machine below its floor and on it (Q-513).
+#[path = "qemu/plane_floor.rs"]
+mod plane_floor;
 
 use std::path::Path;
 use std::time::Duration;
@@ -183,7 +186,8 @@ use acceptance::booted::{
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, after_staging, around, build_for_with_its_compositor,
     build_from, build_the_image, built, built_answering, enrolled_firmware, flagship_bound,
-    flagship_staged, listed_on, output, shipped, signed_as_built, signing_keys, started_from, wire,
+    flagship_staged, listed_on, on_its_floor, output, shipped, signed_as_built, signing_keys,
+    started_from, wire,
 };
 use acceptance::kept::{
     host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
@@ -948,16 +952,19 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     let gateway = Machine::start(
         &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
         &gateway_at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&gateway_at))],
-            cards: gateway_cards,
-            credentials: vec![credential("atomos.vault", &own)],
-            // On the prober's wires: started in the test's workspace, which
-            // holds both machines' directories.
-            directory: enclosing(&[&prober_at, &gateway_at]),
-            ..described(&gateway_at)
-        },
+        &on_its_floor(
+            &gateway_at,
+            machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&gateway_at))],
+                cards: gateway_cards,
+                credentials: vec![credential("atomos.vault", &own)],
+                // On the prober's wires: started in the test's workspace, which
+                // holds both machines' directories.
+                directory: enclosing(&[&prober_at, &gateway_at]),
+                ..described(&gateway_at)
+            },
+        ),
     );
     let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
     let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
