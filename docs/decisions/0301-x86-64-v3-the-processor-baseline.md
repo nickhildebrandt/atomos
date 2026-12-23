@@ -57,8 +57,15 @@ for v3, globally, with older hardware not supported.
      capabilities include `x86-64-v3` (decision 0099), and the updater
      holds an update to it.
    - `atomos-init` cannot say why it stops on such a processor: its first
-     AVX2 instruction faults (docs/boot/atomos-init.md). The installer has
-     refused the machine before.
+     AVX2 instruction faults (docs/boot/atomos-init.md). Nothing refuses
+     the machine before it: atomos Setup is the second profile of the same
+     UKI and starts through the same `atomos-init`, so on a processor
+     below the level the installer stops at the same place. On an image
+     with a screen session nothing is put on the screen (`fbcon=map:9`),
+     and the reboot after a panic, which `atomos-init` sets, is never set:
+     the firmware's logo stays and the machine hangs (corrected
+     2026-12-23, architecture review r37, R37-6). Whether a message is
+     added there is the owner's question, open.
 4. **A program built for another processor fails the build, not the
    machine.** The build of the image programs passes `.cargo/config.toml`'s
    processor on only where it is the baseline, named for both compilers: a
