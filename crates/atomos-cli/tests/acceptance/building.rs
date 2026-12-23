@@ -341,6 +341,30 @@ pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8>
     )
 }
 
+/// [`atomos_build`] of `configuration` into `at`, typed what [`built`]
+/// types: the build a person runs again, as they ran it the first time.
+pub(crate) fn atomos_build_again(at: &Path, configuration: &str) -> Run {
+    answering(
+        atomos_build(at, configuration, None),
+        passphrase_typed(configuration, &[]),
+    )
+}
+
+/// `build` with `typed` on its standard input, a line each, under `--yes`;
+/// as it is where nothing is typed.
+fn answering(build: Run, typed: &[&str]) -> Run {
+    if typed.is_empty() {
+        build
+    } else {
+        build.args(["--yes"]).stdin(
+            typed
+                .iter()
+                .flat_map(|line| [*line, "\n"])
+                .collect::<String>(),
+        )
+    }
+}
+
 /// What a build of `configuration` is typed: `typed`, or -- where nothing
 /// is and its project admits an administrator -- the administrator key's
 /// passphrase, as a machine that takes updates has its version proven by a
@@ -368,17 +392,7 @@ fn takes_updates(source: &Path) -> bool {
 /// installer, as its operator writes it ([`installer_written`], decision
 /// 0141): what is answered for one is its disk, `image.qcow2`.
 fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &[&str]) -> Vec<u8> {
-    let build = if typed.is_empty() {
-        build
-    } else {
-        build.args(["--yes"]).stdin(
-            typed
-                .iter()
-                .flat_map(|line| [*line, "\n"])
-                .collect::<String>(),
-        )
-    };
-    let out = build
+    let out = answering(build, typed)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = format!(
@@ -857,23 +871,18 @@ pub(crate) fn signing_keys(keys: &Path) {
 pub(crate) const SIGNING_KEYS: [&str; 3] =
     ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"];
 
-/// The keys the build in `first` signed with, for the build in `second`, as
-/// one project keeps one machine's: a directory of the builder's alone, each
-/// file its own. Two builds of one machine sign with one db key and one PCR
-/// policy key -- what a build signs is part of its bytes (the UKI, the
-/// loader, the modules it builds), so two keys are two images.
+/// The keys directory the build in `first` kept, for the build in `second`,
+/// as one project keeps one machine's: a directory of the builder's alone,
+/// every file of it, each its own. Everything a build keeps there is an
+/// input of the image's bytes. Two builds of one machine sign with one db
+/// key and one PCR policy key -- what a build signs is part of its bytes
+/// (the UKI, the loader, the modules it builds) -- and carry one vault of
+/// the machine's own, `vault`, whose master key the machine's state on its
+/// pool is wrapped with, and which a build seals again only where what it
+/// holds changed: two keys, or two vaults, are two images.
 pub(crate) fn the_keys_of(first: &Path, second: &Path) {
-    use std::os::unix::fs::DirBuilderExt as _;
-    let keys = second.join("keys");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&keys)
-        .expect("a keys directory");
-    for name in SIGNING_KEYS {
-        // A copy keeps the file's mode: the key stays the builder's alone.
-        std::fs::copy(first.join("keys").join(name), keys.join(name)).expect("the project's key");
-    }
+    // A copy keeps each file's mode: a key stays the builder's alone.
+    crate::common::copied(&first.join("keys"), &second.join("keys"));
 }
 
 /// A db key of the test's own for every machine of the project in

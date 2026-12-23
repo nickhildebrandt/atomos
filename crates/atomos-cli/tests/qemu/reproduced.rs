@@ -22,9 +22,12 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // step runs again, is one file byte for byte -- and two records that say
     // the same thing but when. Here rather than in a test of its own because it
     // needs what the acceptance tests need: the archive, and a merge run's time.
-    // One configuration is one machine of one project, signed with its keys:
-    // the second build takes the first's, since what a build signs -- the UKI,
-    // the loader and the OpenZFS modules it builds -- is part of its bytes.
+    // One configuration is one machine of one project, signed with its keys
+    // and carrying its own vault: the second build takes the first's keys
+    // directory, since what a build signs -- the UKI, the loader and the
+    // OpenZFS modules it builds -- and the vault it carries are part of its
+    // bytes. A vault the second build sealed again for nothing would be
+    // another image.
     // Each its own version (Q-325): no version is in the image's bytes.
     // Both from one copy of the project, outside the source tree: the lock
     // list the first build writes beside it is the one the second takes.

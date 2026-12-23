@@ -1175,8 +1175,13 @@ to and no other, under the machine's own passphrase, which the project's vault
 keeps as `passphrase_<machine>`, made by the first build. A note after the
 summary says what it holds. It is kept rather than made anew, as the
 machine's runtime vault opens by a key derived from it
-([projects](planning/projects.md#vaults)); `atomos vault show <project>
-passphrase_<machine> --reveal` is what to type at a machine that asks for it.
+([projects](planning/projects.md#vaults)), and sealed again only where what
+it holds changed: sealing draws fresh randomness. So the keys directory is an
+input of the image like its configuration and its sources: the keys a build
+signs with and this vault are in its bytes, and the same configuration,
+sources and keys directory give the same image, bit for bit (§13).
+`atomos vault show <project> passphrase_<machine> --reveal` is what to type
+at a machine that asks for it.
 
 Beside the files, named like them, is **the record of the build**: which base
 image and which release, the state of the archive with every release file and

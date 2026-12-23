@@ -50,6 +50,14 @@ those, into a vault of the machine's own, which the image carries. A stolen
 image gives away what one machine uses, sealed; never the project's other
 secrets.
 
+The machine's vault is kept in the machine's keys directory,
+`atomos.project.keys/<machine>/vault`, beside the keys its images are signed
+with. The first build makes it, and every later build keeps it, sealing it
+again only where what it holds changed. It has to be kept: the machine's
+state on its pool is opened by a key derived from it. So the keys directory is
+an input of the image like the configuration and the packages, and the same
+project and the same keys directory build the same image, bit for bit.
+
 Where a person types the key that opens a vault, atomos stretches it with
 Argon2id (RFC 9106) at 128 MiB of memory and three passes, so that every guess
 costs an attacker the same.
