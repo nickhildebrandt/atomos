@@ -10,13 +10,16 @@ tls-disabled-group = GROUP-FFDHE2048
 == /etc/chrony/chrony.conf  file, 0644, 0:0
 # Written by atomos: the clock, from servers that prove who they are (time, Q-150), and served where networks.role says this machine runs a network.
 # Changes here are replaced on the next build; change the configuration instead.
-# PTB keeps Germany's legal time and Netnod Sweden's: two servers of each, so that
-# one that lies is outvoted, and an operator whose servers both lie finds no
-# majority. Each proves who it is with NTS.
+# PTB keeps Germany's legal time, Netnod Sweden's and TimeNL carries the
+# Netherlands': two servers of each, so that one that lies is outvoted, and an
+# operator whose servers both lie is outvoted by the other two. Each proves who
+# it is with NTS.
 server ptbtime1.ptb.de iburst nts
 server ptbtime4.ptb.de iburst nts
 server sth1.nts.netnod.se iburst nts
 server sth2.nts.netnod.se iburst nts
+server ntppool3.time.nl iburst nts
+server ntppool4.time.nl iburst nts
 
 # Nothing that has not proven who it is sets the clock, whoever adds it.
 authselectmode require

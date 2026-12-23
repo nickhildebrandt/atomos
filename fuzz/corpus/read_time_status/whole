@@ -1,0 +1,7 @@
+# atomos-time status (decision 0207)
+synchronised yes
+offset -12
+uncertainty 40
+quorum 2
+source a.ptb.de ptb.de agreeing 1 2
+source b.time.nl time.nl unreached - - no answer

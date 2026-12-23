@@ -1621,9 +1621,9 @@ const TEST_DEVICES: &str = "/usr/lib/atomos/test-devices";
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
-/// Where chrony reads a file of a test's, last, and where the authority it
-/// names is: in chrony's own directory, which its packaged confinement lets
-/// it read.
+/// Where chrony, on a machine that serves time, reads a file of a test's,
+/// last, and where the authority it names is: in chrony's own directory,
+/// which its packaged confinement lets it read.
 const CLOCK: &str = "/etc/chrony/conf.d/90-atomos-test-world.conf";
 const CLOCK_AUTHORITY: &str = "/etc/chrony/atomos-test-world.pem";
 
@@ -1631,6 +1631,17 @@ const CLOCK_AUTHORITY: &str = "/etc/chrony/atomos-test-world.pem";
 /// keeps it for a program that asks one of them over HTTPS: in a directory
 /// of its own, which `SSL_CERT_DIR` names beside the machine's.
 const CERTIFICATES_AUTHORITY: &str = "/usr/lib/atomos/test-world/authority.pem";
+
+/// Where the time service's synchronising process is told the authority
+/// the world's clock is certified by (decision 0207): a drop-in of the
+/// test's over its unit, as for every other program of atomos's that asks
+/// the world over TLS -- not the `trust` of its file, so that what the
+/// image ships is the same file whether it is tested or not (Q-184).
+/// Written wherever the world serves a clock, as chrony's file beside it
+/// is: the layer knows the world, not the machine, and a drop-in over a
+/// unit the machine does not carry -- one that serves time -- is read by
+/// nothing.
+const TIME_TRUSTS: &str = "/etc/systemd/system/atomos-time.service.d/95-atomos-test-world.conf";
 
 /// Where `atomos-dyndns`, asking the world's provider of its domain over
 /// HTTPS -- dyndns2's update, or `address_from` -- is told the authority
@@ -1680,8 +1691,10 @@ const RESOLVER_TRUSTS: &str = "/etc/systemd/system/unbound.service.d/95-atomos-t
 /// What a test image is told of the world, by each program that asks the
 /// world for something it signs or certifies: the resolver the machine runs
 /// where it serves a network, the key the world's names are signed with
-/// (Q-151, Q-169); chrony, for the world's clock (Q-150), beside every
-/// authority the machine trusts; `atomos-dyndns`, where it asks its domain's
+/// (Q-151, Q-169); the clock's keeper, for the world's clock (Q-150),
+/// beside every authority the machine trusts -- chrony on a machine that
+/// serves time, `atomos-time` where the world serves a clock to a machine
+/// that serves none; `atomos-dyndns`, where it asks its domain's
 /// provider over HTTPS, for the provider the world stands for (Q-135);
 /// `atomos-feeds`, for the DNS threat feeds the world serves (decision
 /// 0089); `atomos-node`, as its store would hold another authority than the
@@ -1771,6 +1784,10 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
             trusting("the world that serves the DNS threat feeds"),
         ));
     }
+    let clocked = !read.clocks.is_empty();
+    if clocked {
+        out.push((TIME_TRUSTS.to_owned(), trusting("the world's clock")));
+    }
     if over_tls {
         out.push((
             RESOLVER_TRUSTS.to_owned(),
@@ -1795,7 +1812,7 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
             ),
         ));
     }
-    if keeps || ships || !asked.is_empty() || !read.feeds.is_empty() {
+    if keeps || ships || clocked || !asked.is_empty() || !read.feeds.is_empty() {
         out.push((
             format!("{directory}/{}", crate::world::authority_looked_up_as()?),
             authority.clone(),

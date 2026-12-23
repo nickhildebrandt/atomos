@@ -17,6 +17,7 @@
 //! [`Status::Held`] only with the profile the code reads, and its words are
 //! held to that profile's by this crate's tests.
 
+use crate::nts::Algorithm;
 use crate::password::Cost;
 
 /// What cryptography is used for: one row of the standard each.
@@ -456,6 +457,29 @@ pub const TLS_CLIENT: TlsClientProfile = TlsClientProfile {
 pub const TLS_SERVER: TlsServerProfile = TlsServerProfile {
     groups: "SecP384r1MLKEM1024/X25519MLKEM768",
     tls13_suites: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256",
+};
+
+/// How atomos speaks Network Time Security (RFC 8915), whose peer dictates
+/// its cipher (EX-5): the authenticated ciphers its key exchange offers,
+/// and the TLS that exchange is made over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NtsProfile {
+    /// The authenticated ciphers offered, most wanted first.
+    pub algorithms: &'static [Algorithm],
+    /// The oldest version of TLS the key exchange speaks; its groups are
+    /// [`TLS_CLIENT`]'s, as every client's are.
+    pub oldest: TlsVersion,
+}
+
+/// How atomos speaks NTS (EX-5): `AEAD_AES_SIV_CMAC_512` first, the
+/// stronger, then `AEAD_AES_SIV_CMAC_256`, which every server has (RFC
+/// 8915 section 5.1) -- no other cipher, since the RFC names no other and
+/// the time servers of the world offer none; the key exchange over TLS 1.3
+/// alone, as RFC 8915 section 3 requires, its key agreed in the client
+/// profile's groups, the hybrid X25519MLKEM768 first (decision 0066).
+pub const NTS: NtsProfile = NtsProfile {
+    algorithms: &[Algorithm::SivCmac512, Algorithm::SivCmac256],
+    oldest: TlsVersion::Tls13,
 };
 
 /// A standing exception: a constraint outside atomos dictates the algorithm
@@ -973,7 +997,8 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
                 DNSSEC, Debian's OpenPGP, OCI digests, WebPKI chains of external servers, a \
                 backup target's SSH host key, the Secret Service API's transfer of a secret \
                 (dh-ietf1024-sha256-aes128-cbc-pkcs7: DH in RFC 2409's 1024-bit group, \
-                HKDF-SHA-256, AES-128-CBC)",
+                HKDF-SHA-256, AES-128-CBC), NTS's time packets (AES-SIV-CMAC-512 and -256, keyed by TLS \
+                1.3's exporter)",
         algorithm: "as the peer, never below the policy's floor per format",
         constraint: "the RFCs and the peers' deployments",
         ends: "per protocol",
