@@ -128,11 +128,21 @@ area:facet	2	hostname:17:11	file-contains	/etc/hostname	gw01
 - **kind** and its fields — the table below.
 
 Every field is escaped: a backslash becomes `\\`, a tab `\t`, a newline `\n`, a
-carriage return `\r` (`atomos_test_world::escape`). Nothing else is escaped and
+carriage return `\r` (`atomos_test_answer::escape`). Nothing else is escaped and
 nothing is quoted, so a parser needs no state beyond "the last character was a
 backslash", and no reader that ends a line at a carriage return too takes a field
 apart. A line ends at a newline and only there: a carriage return a file holds
-unescaped is part of the field it is in.
+unescaped is part of the field it is in. A field a kind may leave out is
+`-` where more of the kind's fields follow it -- the address a name resolves
+to, the entry a page opens in -- and absent where it is the kind's last: the
+text a page holds, the days a certificate is to be valid for. A list -- an argument vector,
+the paths excused -- is the last fields, as many as it has; the ports
+`exposed` names are one field, joined by commas, `-` where there are none.
+
+Each kind, its fields and what each field has to be are defined once, in
+[`atomos-test-world`](../../crates/atomos-test-world/src/claim/mod.rs): the
+build writes the claims with that definition and the daemon and `atomos test`
+read them with it.
 
 | Kind | Fields |
 | --- | --- |
@@ -146,7 +156,7 @@ unescaped is part of the field it is in.
 | `fully-named` | `host` and a name, or `device` and a class, then a domain; the claim is that the kernel's host name, `/proc/sys/kernel/hostname`, resolves through `getent ahosts` -- getaddrinfo(3) with `AI_CANONNAME`, as `hostname -f` asks -- to the canonical name `<name>.<domain>`, a device's name its class, `-` and the first eight digits of `/etc/machine-id` |
 | `capabilities` | a unit, then sixteen hexadecimal digits, a bit for each capability (capabilities(7)); the claim is that the unit runs a main process, as `systemctl show -P MainPID` says, and that each of its capability sets -- `CapInh`, `CapPrm`, `CapEff`, `CapBnd`, `CapAmb` in `/proc/<pid>/status` -- is those |
 | `memory-available` | bytes, then `at-least` or `less-than`; the claim is that the memory the kernel estimates it can give without swapping, `MemAvailable` in `/proc/meminfo`, is that many bytes or more, or fewer |
-| `memory-share` | a file's path or `upper`, then the least and the most share, in whole percent; the claim is that what the file holds as a number of bytes -- or, for `upper`, the size of the writable layer the root lies under, `/` an overlay by the magic number statfs(2) says and its size statvfs(3)'s fragments times their size -- is, as a share of `MemTotal` in `/proc/meminfo` rounded down to a whole percent, within the two |
+| `memory-share` | a file's path or `upper`, then the least and the most share, in whole percent; the claim is that what the file holds as a number of bytes -- or, for `upper`, the size of the writable layer the root lies under, `/` an overlay by the magic number statfs(2) says and its size statvfs(3)'s fragments times their size -- is, as a share of `MemTotal`, the memory the kernel manages as sysinfo(2) counts it, rounded down to a whole percent, within the two |
 | `space-available` | path, bytes, then `at-least` or `less-than`; the claim is that the space free to an unprivileged writer on the file system the path is on, `statvfs(3)`'s available fragments, is that many bytes or more, or fewer |
 | `arc-limits` | the file cache's share in per cent; the claim is that OpenZFS's cache took the most `atomos-pools arc` derived -- `c_max` in `/proc/spl/kstat/zfs/arcstats` is the share of `MemTotal` in whole bytes -- and holds the least OpenZFS 2.4.5 derives beside it as `c_min`: a thirty-second of the memory, or half the most where that is not below the most, never below 32 MiB. Read from the cache's statistics, never from the parameter `zfs_arc_max`, whose file still shows a most OpenZFS ignored |
 | `symlink-ends-with` | path, suffix |
@@ -161,7 +171,7 @@ unescaped is part of the field it is in.
 | `provoking` | the refusal its probe provokes -- its enforcer, wall and object, as a breakers line's `refusing` says them --, then a claim of any other kind and its fields: a claim whose probe an enforcer refuses on purpose (a shell in a unit's sandbox asking for a socket the unit may not open). The daemon marks the journal, asks the claim inside it, and where that holds excuses from `nothing-refused` the refusals it declares that came since; where none came it is `failed`, as its probe was not refused as it says, and where the claim inside does not hold, its answer is the claim's and its refusals stand (the coordinator's ruling of 2026-12-29 on denialsall's review). The kernel's records it excused are said on a line of their own, `TESTD excused` (["What it says"](#what-it-says)) |
 | `timezone` | the zone, as `tzdata` names it |
 | `keymap` | the layout, as the configuration writes it |
-| `writes-declared` | each path declared beside `/var`; the claim is that this start wrote nowhere but where the state model says a start writes (STD-STRUCT-27): below `/var`, at or below a declared path -- the state model's (`atomos_config::state::BESIDE_VAR`): `atomos-init`'s own, such as `/etc/machine-id`, the account databases' lock PID 1 takes for a dynamic user, and the link k3s makes at its default place to the kubeconfig it writes under `/run`, each with its writer and why; and each person's home -- or among a test image's own parts, which the image lists at `/usr/lib/atomos/test-parts`. What the start wrote is what the root's writable layer holds, which `atomos-init` shows read-only at `/run/systemd/overlay-sysroot`: every entry of its `upper` directory but a directory, and a directory that holds nothing, each recorded on a line of its own -- an empty directory of the image's too, as no start leaves one where it took its write away again, and no directory's owner, mode or extended attributes judged against the image's (roadmap M15.143) -- escaped as the test world's fields are (`atomos_test_world::escape`: a backslash, a tab, a line feed, a carriage return). Judged of the layer as it was when the daemon started in this boot, before it asked anything -- what a claim does after, a login it opens, a breaker's copy, is the test's -- which the daemon records at `/run/atomos-start-written` and never reads again (a record not made fails the claim, with why where the daemon that tried says it); the answer names each path written elsewhere, with how far into the start its entry came into the layer (by the clock as the daemon reads it, off by any step of the clock between: a help to find the writer, which nothing judges by) |
+| `writes-declared` | each path declared beside `/var`; the claim is that this start wrote nowhere but where the state model says a start writes (STD-STRUCT-27): below `/var`, at or below a declared path -- the state model's (`atomos_config::state::BESIDE_VAR`): `atomos-init`'s own, such as `/etc/machine-id`, the account databases' lock PID 1 takes for a dynamic user, and the link k3s makes at its default place to the kubeconfig it writes under `/run`, each with its writer and why; and each person's home -- or among a test image's own parts, which the image lists at `/usr/lib/atomos/test-parts`. What the start wrote is what the root's writable layer holds, which `atomos-init` shows read-only at `/run/systemd/overlay-sysroot`: every entry of its `upper` directory but a directory, and a directory that holds nothing, each recorded on a line of its own -- an empty directory of the image's too, as no start leaves one where it took its write away again, and no directory's owner, mode or extended attributes judged against the image's (roadmap M15.143) -- escaped as the test world's fields are (`atomos_test_answer::escape`: a backslash, a tab, a line feed, a carriage return). Judged of the layer as it was when the daemon started in this boot, before it asked anything -- what a claim does after, a login it opens, a breaker's copy, is the test's -- which the daemon records at `/run/atomos-start-written` and never reads again (a record not made fails the claim, with why where the daemon that tried says it); the answer names each path written elsewhere, with how far into the start its entry came into the layer (by the clock as the daemon reads it, off by any step of the clock between: a help to find the writer, which nothing judges by) |
 | `machine-id-kept` | none; the claim is that the kernel's log of this boot holds `atomos-init`'s line that it kept the machine ID on the ESP — read or made now — and that it is the ID in `/etc/machine-id` |
 | `devices-translated` | none; the claim is that the IOMMU translates what every PCI device reads and writes, strictly (REQ-PERIPHERAL-101): the kernel registered an IOMMU (`/sys/class/iommu` holds one), every device in `/sys/bus/pci/devices` is in a group (`iommu_group`) -- but a host bridge (class `0x0600`) and an IOMMU's own function (`0x0806`), which master no DMA through one and are named apart where they are in none --, and each group's domain (`/sys/kernel/iommu_groups/<n>/type`) is `DMA`: translated, a mapping taken back gone at once; never `identity`, which lets the device reach all memory, nor `DMA-FQ`, which keeps a mapping taken back until a batch, nor another. A machine with no IOMMU holds it only where a sign says it is a virtual one (`atomos_hardware::hypervisor`), whose devices are its host's to contain, and is named so; one of its own fails, and so does one with an IOMMU and no device in a group. What the firmware did before the kernel (a Thunderbolt domain's `iommu_dma_protection`) is no part of it: the machine's posture says it (REQ-PERIPHERAL-103). The answer names every device it judged by, with its group and domain, and each that fails with why |
 | `sockets-attributed` | each tunnel the configuration declares -- `wireguard/<network>` or `links/<name>` -- then its UDP port, pair after pair, or nothing; the claim is that every socket of the machine and every name owned on its system bus has an owner by the rules of [what its sockets are](#what-its-sockets-are) -- none of unknown owner (roadmap M3.170) |
@@ -190,13 +200,14 @@ unescaped is part of the field it is in.
 | `default-application` | media type, desktop entry ID or `-`; the claim is that a file of the type -- a page handed to `GtkUriLauncher` -- opens in that entry, or with `-` in any application installed there (a project's own `mimeapps.list` chose it, Q-528), as GIO resolves it for the system (MIME applications associations 1.0.1): the `mimeapps.list` of `$XDG_CONFIG_DIRS` (`/etc/xdg`) before those of `$XDG_DATA_DIRS/applications` (`/usr/local/share`, `/usr/share`), the first list's default whose entry is installed and can run, else the first entry an `Added Associations` group names, then the entries that declare the type, each where no list of the same or a higher precedence removes it. An entry is installed where a data directory's `applications` holds it, and can run where it is an application not hidden, its `TryExec` is there and the program its `Exec` starts with is an executable file. The answer names the entry, its file, its program and the list whose default it is |
 | `manual-page` | path; the claim is that a page of the atomos Manual's HTML is there whole: the page, every file of the machine's it loads or links to -- each `href` and `src` with no scheme, its query and fragment left off, resolved against the page -- and the search index its `path_to_searchindex_js` names. The answer counts what it loads and names the search index |
 | `translated` | gettext domain, the upstream release, the locale, then for each message its context or `-`, the message and the SHA-256 of its translation in hexadecimal; the claim is that a desktop session's toolkit says each message as its release translates it for the locale (roadmap M12.36). Each is looked up as the C library looks it up: in `/usr/share/locale/<language>/LC_MESSAGES/<domain>.mo` for each language of the locale's lookup order (`atomos_gettext::lookup_order`: `de_AT.UTF-8`, `de_AT.utf8`, `de_AT`, `de.UTF-8`, `de.utf8`, `de`), the first catalogue there that holds it answering, and its translation -- the first form -- held to the digest. A catalogue that does not read as an MO file (`atomos_gettext::mo::read`) fails the claim, naming the file and why, and so does no catalogue there at all or a message none holds. The answer names each message, its translation and the file it was found in |
+| `font-scripts` | directory; the claim is that the fonts beneath it, read as the PDF engine reads them for a font a document does not embed (`atomos-pdf-font`'s `SystemFonts`, decision 0254 section 5), give a face for every script the engine draws -- asked of the script alone, upright, regular and sans -- and each Han script a face of its own region, a family whose name ends in the region's mark (`JP`, `KR`, `SC`, `TC` or `HK`). The answer names the family each script is drawn by |
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
 | `attack` | what it takes besides, `workload` or `voter`, then the argument vector, answered as `command-succeeds` is: an attack, which freezes, kills or starves the workload to prove the base keeps serving (decision 0152), asked in the attack round alone -- see below. On a member of a site's cluster every attack takes its `voter` -- k3s runs in the workload -- and is made only once the other voters keep the cluster's quorum without it (below, *A voter is taken only while the others keep the quorum*); anything else takes the `workload` alone |
 | `journal`, `journal-not` | unit, a severity by `journalctl`'s name or `-`, a message identifier or `-`, and a text where a line is to hold one (M3.150); the claim is that the unit logged a line since the machine started -- a step's after an act, since the act's `mark` -- every line `journalctl --boot --unit` shows, the unit's own and systemd's about it -- that is of that severity or more severe, is an instance of that message and holds the text -- the message found by `atomos_journal::identity`, the journal's one function for it: by its `MESSAGE_ID`, or, for a message of atomos's catalogue, by the name a program of atomos's wrote at the head of its text on its stream, which a foreign program's text never counts as, the text then looked for beside that name; an identifier of another catalogue, systemd's, by its `MESSAGE_ID` alone ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) as amended 2026-12-27) -- or, `journal-not`, that none did. The journal is read whole, as every read of it is: one that left a file out fails, because a line not shown is no line absent -- and after `journalctl --sync`, which returns once journald has written every line sent before it, so that a line still in its queue is read. Where the unit's lines hold none, the lines that came with no unit are read too (`_TRANSPORT` journal, syslog or stdout without `_SYSTEMD_UNIT`): a sender that ended before journald read its line leaves it under none ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) §1), and one such that would be the line fails the claim either way, naming it, its identifier, its process and its user, and that its unit is not known. For a `journal-not` with a text or a message identifier every such line weighs -- the claim may fail once too often, never hold over the very line. Otherwise those that may be the unit's weigh: said under a `SYSLOG_IDENTIFIER` the unit's own lines this boot carry -- under its `_SYSTEMD_UNIT`, not systemd's lines about it --, under the unit's name without its type and instance, or under the name of a program known to end in it (`atomos_journal::ending`), by a process that said one of the unit's lines, or by the unit's own user other than root -- its `User=`, as `systemctl show` gives it and the accounts number it, and the users its own lines came from; a line of root's said under another program's name by a process the unit's lines never named weighs nothing there. journalctl itself leaves out what weighs nothing (its matches and `--priority=`; a `MESSAGE_ID=` match only for an identifier of another catalogue, since an entry of atomos's said on a stream carries none), so that a claim does not read the whole boot; a step's after an act reads the lines of no unit since the act's `mark` alone, and every read of it is given the daemon's minute, so that what came without a unit is said, or said unread, within what `atomos test` waits for a step's answer. Said once logged: never broken |
 | `steps` | each step's role, in order: `check`, `checked-act` -- a command, or a request of a method that changes what it reaches -- or `act`; the claim is a test of steps (decision 0277 §3), whose steps are the claims `<id>/1`, `<id>/2` and on. `atomos test` answers it in the test's own world, as its first step that did not hold, or held where every step did; the daemon says it is asked elsewhere |
-| `restart`, `disturb` | the unit, or the disturbance by its `--leave-out` word; an act among a test's steps, which `atomos test` does in the test's world and settles the machine after. The daemon says it is asked elsewhere; an `upgrade` is an `unbuilt` line around one (roadmap M3.158) |
+| `restart`, `disturb`, `upgrade` | the unit, the disturbance by its `--leave-out` word, or the machine; an act among a test's steps, which `atomos test` does in the test's world and settles the machine after. The daemon says it is asked elsewhere; an `upgrade` is written inside an `unbuilt` line until it is built (roadmap M3.158) |
 | `command-refused` | needle, then the argument vector; the claim is that it fails and what it complained of -- its standard error, never its output -- holds the needle: a refusal, as the system bus's `Access denied` is said by `busctl`. A command that worked was refused nothing, and one that failed with other words, a program missing among them, is no answer about the refusal |
 | `nothing-refused` | none; the claim is that no enforcer refused anything in this boot -- AppArmor, a unit's system-call filter, a Landlock domain, the service manager starting a unit's program, a mediator of atomos's -- and the kernel lost none of its records of it (D-20261227-1526-6; roadmap M4.97, M4.283) -- read by the daemon itself, never by a script: this boot's journal whole as JSON, once `journalctl --sync` has had journald store every line it was given -- the kernel's among them --, of which only the kernel's own records count, an entry of the `kernel` transport with `SYSLOG_FACILITY=0` (a line a process writes to `/dev/kmsg` is given another facility) or of the `audit` transport, each read by atomos-test-world's one reader of the audit record and counted once by its stamp `audit(<seconds>.<millis>:<serial>)`; and beside them two kinds of entry programs say: systemd's message that it could not start a unit's program (`SD_MESSAGE_SPAWN_FAILED`, `641257651c1b4ec9a8624d7a40a9e1e7`, read by its id) where the start met `EPERM` or `EACCES`, the kernel's two answers of a refusal, written by systemd's executor or its manager as journald's `_EXE` says (another program's entry of it named as forged; one whose writer journald could not read, ended before it looked, counted as the refusal it says) -- one start the executor says twice, from its one process, counted once by its process, invocation, program and error, and each of the manager's own that names no invocation counted alone --, and a mediator's access record (atomos-access, decision 0297 point 6) whose verdict is `refuse`, counted where one of the mediators wrote it, by its system unit and user as journald's own fields say -- none of atomos's runs yet, so every writer's is named as forged, as a person's own unit's is; a mediator's that does not read as a record fails as unreadable; every record and refusal the daemon has read in this boot is judged again with what the journal holds when the claim is asked again, so that journald deleting its oldest archive -- a full pool, a rotation -- takes nothing from what was read, a refusal least of all, and only a record never read can be lost unseen. A refusal is AppArmor's record whose `apparmor=` is `DENIED` or `KILLED` -- of type 1400, or a `USER_AVC` (1107) in which a program that mediates by AppArmor's profiles itself, as a D-Bus bus may, says its own --; a system-call filter's record (`AUDIT_SECCOMP`, 1326) whose answer ends the process or the thread, signals or errs -- the record carries the filter's action and never the error number, so the one error systemd gives by design, as a kernel without what was asked would, is counted apart and no refusal: `ENOSYS` to `clone3`, which `RestrictNamespaces=` answers so that glibc starts a thread by `clone`; an error to `socket`, which `RestrictAddressFamilies=` answers for a family the unit may not open, is a refusal as every other is (the coordinator's ruling of 2026-12-29) --; any record of Landlock's refusals (`AUDIT_LANDLOCK_ACCESS`, 1423, from Linux 6.15; the image's 6.12 records none), named by the program its domain's record (1424) names; a refused start; a mediator's refusal. The failure names each by its enforcer and wall (the profile, the filter's answer, the domain and the rights it lacked, the start's error, the mediator's unit), what it was refused (an operation and its object, the system call by the x86-64 table's name, the access, the program to start, the verb and object), the program and its process, and its unit -- the record's own, or the unit its process is in while it lives, by its control group through its pidfd, or once it ended the one unit journald's own fields (`_PID`, `_COMM`, `_EXE`, `_SYSTEMD_UNIT`) place the entries of its process number running its program in --, grouped by enforcer and wall. It fails, too, where a record could have been lost unseen: no record of the boot at all (the kernel makes its first as its audit subsystem starts), a serial of the boot missing between one and the highest, a record of a type that says refusals that does not read or a line of the kernel's that says a refusal and is no record, the kernel's notice of records lost or journald's of kernel lines it missed, the audit status's `lost` above nought (`AUDIT_GET` over `NETLINK_AUDIT`, which the daemon as root may ask) or not readable, the printk rate limit on (`/proc/sys/kernel/printk_ratelimit` not `0`: `kauditd` prints each record under it and drops the rest uncounted; a test image's command line turns it off), AppArmor told to record no refusal (`/sys/module/apparmor/parameters/audit` `quiet` or `quiet_denied`, or not readable; a refusal a profile quiets itself, a `deny` rule's, is recorded only under `noquiet` or `all`), the kernel told to record no refusing answer of a filter's (`/proc/sys/kernel/seccomp/actions_logged` without `kill_process`, `kill_thread`, `trap` or `errno`, or not readable), and a service manager laying its filters unrecorded -- PID 1 (`SYSTEMD_LOG_SECCOMP=1` not in `/proc/1/environ`; a test image's command line hands it to systemd) or a person's, each running in its `user@<uid>.service`'s `init.scope` (the variable not in its environment; the command line's `systemd.setenv=SYSTEMD_LOG_SECCOMP=1` hands it on), or a manager's environment that cannot be read. A line of a process's that only looks like a refusal is named as forged and counts for nothing -- but the daemon's own, which says what it read; a refusal a breaker declared, provoked while it was broken, is excused ([breaking](#breaking-what-it-asked)), and so is one a `provoking` claim declared, provoked while it was asked. Held, the answer says how many records the boot had, how many of them were a filter's error by design to `clone3`, the kernel's audit status, AppArmor's audit mode, the filters' answers the kernel records, how many persons' service managers run, and whether the kernel records Landlock's refusals -- a kernel whose Landlock ABI is below 7 (Linux 6.15) records none, which the answer says, so that a Landlock refusal there goes unseen until the images run atomos's own kernel (roadmap M24.13) |
 | `profile-enforced` | a profile's name; the claim is that the kernel's AppArmor policy holds the profile of that name in enforce mode (roadmap M4.9): its line of the policy's own list, `/sys/kernel/security/apparmor/profiles`, `<name> (enforce)`, the name whole -- a profile whose name only begins or ends with it never makes it hold. It fails naming the mode the profile is held in, or how many profiles the policy holds where none has the name, or why the list was not read |
@@ -308,7 +319,7 @@ the last one's leftovers judges neither (the coordinator's ruling of
 2026-12-26).
 On a start that does not ask the round, and in a round asked on the
 daemon's line, each attack is said `elsewhere`, the attack round's
-(`atomos_test_world::answer::THE_ATTACK_ROUND`), and none is made: a round
+(`atomos_test_answer::THE_ATTACK_ROUND`), and none is made: a round
 of attacks held a test machine's memory and processor for 17 to 50 seconds
 of every start, killed a desktop's apps and its session, and a cluster's
 k3s, which the claims and tests beside them met (the effect run of
@@ -452,9 +463,13 @@ one the machine was meant to wait for. Ninety, set for Caddy's certificates,
 went with Caddy. A boot whose live claims all hold is answered as soon as they
 do; only one with a claim that keeps failing waits the whole time.
 
-An unknown kind is **not** ignored: it is reported as a claim this daemon does
-not understand, which is what a version mismatch between the two halves looks
-like and is worth seeing.
+A line the daemon cannot read is **not** passed over: a kind there is none of,
+a field fewer or more than its kind has, a field that is not what the kind has
+there -- a level that is not 1 to 4, a port that is not `tcp/<port>` or
+`udp/<port>`, a number that is none -- is said as `TESTD failed <line 7>` with
+the field it stopped at and what was wanted there. That is what a version
+mismatch between the two halves looks like, and it is worth seeing; every
+other line of the file is answered all the same.
 
 ### The networks beside it
 
@@ -914,14 +929,27 @@ a moment is the firewall module's to say, not the daemon's. The kinds nobody ask
 a running machine are not broken at all: `file-matches-source`,
 `mode-from-source`, `tree-matches-source`, `artefact`.
 
-### Two implementations, one specification
+### One definition, and this specification
 
-The build writes this format and `atomos-testd` reads it, and **neither depends
-on the other**: §5 says the programs that run on the target depend on nothing
-from the build side, so they cannot share a type. Both are therefore tested
-against the literal lines in this document rather than against each other — a
-round trip between two halves of one program proves only that it agrees with
-itself.
+The build writes this format and `atomos-testd` reads it with **one
+definition** of it: the kinds of claim as one type, each with its fields, and
+the words of what is said of a claim, in
+[`atomos-test-world`](../../crates/atomos-test-world/src/claim/mod.rs) (archreview
+R20-13). §5 says the programs that run on the target depend on nothing from the
+build side, and the daemon still does not: `atomos-test-world` is no part of
+it -- it depends on `thiserror`, `atomos-port`, the leaf a port with its
+protocol is, and the crates that hold the journal's severities, DNS's
+names and the handed file's decoder, alone, and both sides may reach it (§5d rule 28) -- so the
+reader stays as small and as auditable as it was. A claim's type holds no
+line the reader refuses: a command is a program and its arguments, a window
+scale 0 to 14, a port never 0, and a claim not built yet a claim of another
+kind, never one said not built twice. What it gains
+is that the daemon answers every kind by name, one arm each, and a kind the
+build can write that the daemon does not answer is a compile error, not a line
+found at a machine's boot. The definition is still tested against the literal
+lines in this document, not only against itself: a round trip of one
+definition proves that it agrees with itself, these lines that it agrees with
+the specification.
 
 ## What it says
 
@@ -941,7 +969,7 @@ TESTD ok networks:dns/lan [networks.dns:9:10]		took=12	kind=command-contains	ask
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt, 0 unjudged
 ```
 
-The answer's line, word by word (`atomos_test_world::answer`, the one
+The answer's line, word by word (`atomos_test_answer`, the one
 definition the daemon writes it by and `atomos test` reads it by):
 
 - `TESTD `, then `probed ` where [the prober](#as-the-prober) says it, then
@@ -1003,7 +1031,7 @@ rests on. A round of 400 claims says about 100 kB more on the serial line, about
 UKI the machine started from, and what crossed the wires -- as lines of its
 own, `TESTD run <verdict> <id> [<origin>]`, with the same values and
 evidence: `kind=`, `asked=` (the claim's fields, said as the daemons say
-them by the one function of both, `atomos_test_world::answer::Said::asked`:
+them by the one function of both, `atomos_test_world::claim::asked`:
 a page claim's request content by its digest alone), `raw=` (for the image,
 that the machine started from it; for the wires, the record of the
 verdicts, `traffic.txt`, by its length and digest alone) and `at=`. It
@@ -1072,7 +1100,8 @@ printing what the file holds; where it held, its raw answer is the file's
 length and digest, never its text.
 
 A line of the claims file it cannot read is a failure of its own,
-`TESTD failed <line 7>` and why; a claims file it cannot open is
+`TESTD failed <line 7>` and why, its line and field; a claims file it cannot
+open is
 `TESTD nothing <path> could not be read`, and nothing else is said.
 
 Before the round, and so before any claim of its own reloads systemd, the
@@ -1136,7 +1165,7 @@ Each line is a record:
 ```
 
 -- its number, a space, the length of its line in bytes, a space, the line,
-and a line feed (`atomos_test_world::transcript`, the one writer and the
+and a line feed (`atomos_test_answer::transcript`, the one writer and the
 one reader). The daemon numbers its records from 1 at each of its starts,
 so a reboot's daemon begins at 1 again in the same file. A line is text,
 UTF-8, with no line feed; a carriage return is a character of it like any
@@ -1196,7 +1225,7 @@ stops within the very round of a word, holding the very lines it says, is
 the test's end. One the daemon said more in after the word, or that no
 word is beside, stopped by itself and stays red. The record keeps every
 word in its `ended` file, a line each after the transcript's number and a
-tab (`atomos_test_world::lost`, the one writer, reader and judge).
+tab (`atomos_test_answer::lost`, the one writer, reader and judge).
 
 **What stays on the console.** What is not the daemon's: the kernel's and
 `atomos-init`'s lines (that the initramfs handed over, the verity driver,
@@ -1224,7 +1253,7 @@ not pass -- `failed`, and `unjudged`, which counts with what failed --
 the daemon's, the prober's, the one asked on its line, and a breaking
 run's line that came out `held` or `unmended` -- says first what
 the machine's host took from it while it was asked, before the reason
-and outside any cut, in one form (`atomos_test_world::answer::Taken`):
+and outside any cut, in one form (`atomos_test_answer::Taken`):
 
 ```text
 TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12:14]	the machine's host took 1200 ms of its processors as steal meanwhile, and every processor stood still 25100 ms beside, accounted to nothing; nothing in the output matched "198.41.0.4": it printed nothing; the command: dig +short @127.0.0.53 root-servers.net	took=27104	steal=1200	unaccounted=25100	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127

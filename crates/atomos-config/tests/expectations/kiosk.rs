@@ -2,7 +2,8 @@
 
 //! A kiosk and an application: what each shows, on what, and as whom.
 
-use atomos_config::expectations::{Breaker, Check, Level};
+use atomos_config::expectations::Breaker;
+use atomos_test_world::claim::{Check, Level};
 
 use super::common::claims::claims;
 use super::held_apart;
@@ -79,8 +80,8 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
         panic!("a command's output without a needle: {:?}", shown[6].check);
     };
     assert_eq!(
-        argv,
-        &[
+        argv[..],
+        [
             "systemctl",
             "show",
             "--property=ExecStart",

@@ -167,7 +167,7 @@ fn transcribed(serial: &Path, text: &str) -> Result<(), std::io::Error> {
     use std::io::Write as _;
     let file = transcript_beside(serial);
     let there = std::fs::read(&file).unwrap_or_default();
-    let next = atomos_test_world::transcript::read(&there)
+    let next = atomos_test_answer::transcript::read(&there)
         .map_or(0, |read| read.said().lines().count())
         + 1;
     let records: String = text
@@ -175,7 +175,7 @@ fn transcribed(serial: &Path, text: &str) -> Result<(), std::io::Error> {
         .filter_map(|line| line.get(line.find("TESTD ")?..)?.strip_suffix('\n'))
         .zip(next..)
         .map(|(line, number)| {
-            atomos_test_world::transcript::record(u64::try_from(number).unwrap_or(u64::MAX), line)
+            atomos_test_answer::transcript::record(u64::try_from(number).unwrap_or(u64::MAX), line)
         })
         .collect();
     std::fs::OpenOptions::new()
@@ -1105,7 +1105,7 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
         "TESTD ok hardening:nothing_refused [hardening:-]\n",
     )
     .expect("what it said first");
-    let claims = "hardening:nothing_refused\tthree\thardening:-\n";
+    let claims = "hardening:nothing_refused\t3\thardening:-\tnothing-refused\n";
     let carried = super::super::tests::wired("", claims, Vec::new());
     let kept = "";
     let told = super::super::booting::refusals(&mut running, (&carried, kept))
@@ -1296,7 +1296,7 @@ fn a_watch_is_woken_by_what_its_machine_says_and_by_qemu_s_end_never_by_its_pati
 #[test]
 fn a_torn_transcript_is_red_and_a_record_qemu_s_end_cut_is_said_in_its_own_words() {
     // Verifies: REQ-TEST-893
-    use atomos_test_world::transcript::record;
+    use atomos_test_answer::transcript::record;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-torn-")
         .tempdir()
@@ -1323,7 +1323,7 @@ fn a_torn_transcript_is_red_and_a_record_qemu_s_end_cut_is_said_in_its_own_words
         format!(
             "gw: {}, its test daemon's transcript from byte 0: {}",
             transcript.display(),
-            atomos_error::said(&atomos_test_world::transcript::Torn::Lost {
+            atomos_error::said(&atomos_test_answer::transcript::Torn::Lost {
                 after: 1,
                 number: 3,
                 at: first.len(),
@@ -1343,7 +1343,7 @@ fn a_torn_transcript_is_red_and_a_record_qemu_s_end_cut_is_said_in_its_own_words
         .expect_err("it stopped")
         .to_string();
     assert!(stopped.starts_with("gw stopped ("), "{stopped}");
-    let cut = atomos_test_world::transcript::Torn::Cut {
+    let cut = atomos_test_answer::transcript::Torn::Cut {
         at: first.len(),
         there: "2 13 TESTD summ".len(),
     };

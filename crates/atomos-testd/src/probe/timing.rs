@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use atomos_port::{Port, Protocol};
 use atomos_statistics::Sample;
 
 use super::{PATIENCE, Prober, again, itself};
@@ -48,7 +49,7 @@ impl Prober {
     /// it printed or why it failed.
     pub(super) fn served_over_nts(
         &self,
-        (network, name, port): (&str, &str, &str),
+        (network, name, port): (&str, &str, u16),
         roots: &dyn Fn() -> Result<String, String>,
         run: &dyn Fn(&[&str]) -> Result<String, String>,
     ) -> Answer {
@@ -61,10 +62,11 @@ impl Prober {
             Ok(both) => both,
             Err(why) => return unasked(why),
         };
+        let port = port.to_string();
         let argv = again(
             &from.namespace,
             &program,
-            ("ask-nts", &[&address.to_string(), name, port, &roots]),
+            ("ask-nts", &[&address.to_string(), name, &port, &roots]),
         );
         let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         let asked = format!("the clock of {name} at {address} from {network}");
@@ -88,8 +90,8 @@ impl Prober {
     pub(super) fn waited(
         &self,
         (network, on): (&str, &str),
-        port: &str,
-        within: &str,
+        port: Port,
+        within: u64,
         should: bool,
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
@@ -97,9 +99,10 @@ impl Prober {
             Ok(approached) => approached,
             Err(why) => return unasked(why),
         };
-        let (Some(number), Ok(within)) = (port.strip_prefix("tcp/"), within.parse::<u64>()) else {
-            return unasked(format!("{port} within {within}ms is no TCP port and time"));
-        };
+        if port.protocol != Protocol::Tcp {
+            return unasked(format!("{} is no TCP port", port.written()));
+        }
+        let number = port.number.to_string();
         let program = match itself() {
             Ok(program) => program,
             Err(why) => return Answer::Failed(why),
@@ -107,7 +110,7 @@ impl Prober {
         let argv = again(
             &from.namespace,
             &program,
-            ("time-connections", &[&address.to_string(), number]),
+            ("time-connections", &[&address.to_string(), &number]),
         );
         let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         let ran = match output_within(&argv, PATIENCE) {
@@ -119,7 +122,7 @@ impl Prober {
             return Answer::Failed(format!("no time was said: {:?}", ran.said.trim()));
         };
         judged(
-            &format!("{port} at {address} from {network}"),
+            &format!("{} at {address} from {network}", port.written()),
             micros,
             (within, should),
         )
@@ -373,7 +376,7 @@ mod tests {
             }
         };
         let asked = |run: &dyn Fn(&[&str]) -> Result<String, String>| {
-            prober.served_over_nts(("lan", "gw.home.arpa", "4460"), &roots, run)
+            prober.served_over_nts(("lan", "gw.home.arpa", 4460), &roots, run)
         };
         // Within its bound: measured, and said with what it was held to.
         assert!(matches!(
@@ -425,14 +428,14 @@ mod tests {
         // No roots to trust, and no wire on the network: not asked.
         assert_eq!(
             prober.served_over_nts(
-                ("lan", "gw.home.arpa", "4460"),
+                ("lan", "gw.home.arpa", 4460),
                 &|| Err("no root".to_owned()),
                 &printing("")
             ),
             Answer::Failed("not asked: no root".to_owned())
         );
         assert_eq!(
-            prober.served_over_nts(("wan", "gw.home.arpa", "4460"), &roots, &printing("")),
+            prober.served_over_nts(("wan", "gw.home.arpa", 4460), &roots, &printing("")),
             Answer::Failed("not asked: no wire is on wan".to_owned())
         );
         assert_eq!(ran.borrow().len(), 3);

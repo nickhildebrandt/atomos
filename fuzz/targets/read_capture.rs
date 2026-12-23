@@ -21,10 +21,11 @@
 //!
 //! Checksums: none.
 
-use atomos_config::expectations::traffic::{Card, Declared, NamesAsked, Speaks, classified, read};
-use atomos_config::schema::firewall::Port;
+use atomos_config::expectations::traffic::{Card, classified, read};
 use atomos_packet::frame::{self, Network};
 use atomos_packet::{capture, ethernet, ipv6};
+use atomos_port::Port;
+use atomos_test_world::claim::wires::{Declared, NamesAsked, Speaks};
 
 /// One run: the bytes as a capture, each frame walked, and what its frames
 /// are classified as.

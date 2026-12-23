@@ -134,7 +134,7 @@ use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use atomos_config::openings::{self, Counting, ECHO, Limit, Of, Source};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
-    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, Way,
+    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Route, Way,
     network_concurrent_set, network_limit, network_new_set, nft_named_limit, peer_attempts_set,
     route_limit,
 };
@@ -144,6 +144,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
+use atomos_port::{Port, Protocol};
 use atomos_yaml::Spanned;
 
 use crate::apt::{self, Request};
@@ -1726,20 +1727,18 @@ fn openings(config: &Config) -> Vec<Opening> {
             let proxied = filtering::is_proxied(config, &opening);
             let peer = opening.of().peer().map(str::to_owned);
             let countries = match opening.of() {
-                Of::Service(_) => atomos_config::threats::narrowed_on(
-                    config,
-                    opening.network(),
-                    opening.protocol(),
-                    opening.port(),
-                )
-                .map(|service| {
-                    (
-                        atomos_config::threats::country_set(&atomos_config::threats::countries_of(
-                            service,
-                        )),
-                        service.name.value.clone(),
-                    )
-                }),
+                Of::Service(_) => Port::new(opening.protocol(), opening.port())
+                    .and_then(|port| {
+                        atomos_config::threats::narrowed_on(config, opening.network(), port)
+                    })
+                    .map(|service| {
+                        (
+                            atomos_config::threats::country_set(
+                                &atomos_config::threats::countries_of(service),
+                            ),
+                            service.name.value.clone(),
+                        )
+                    }),
                 _ => None,
             };
             Opening {

@@ -54,10 +54,10 @@ use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use atomos_ip_address::{Family, Prefix, Reach, Scope};
+use atomos_port::Protocol;
 
 use crate::openings::{Of, Opening};
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::networks::Network;
 
 /// The IPv4 networks no sender on the internet has: every block of IANA's

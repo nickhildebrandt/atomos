@@ -19,7 +19,8 @@ use std::time::Duration;
 
 use anyhow::{Error, bail};
 use atomos_config::filtering::FLOOD_SHARE;
-use atomos_test_world::answer::{Answer, Speaker, Verdict};
+use atomos_test_answer::{Answer, Speaker, Verdict};
+use atomos_test_world::claim::{Check, Claim};
 
 use super::qemu::Asked;
 
@@ -31,17 +32,13 @@ pub(crate) const COUNTING: Duration = Duration::from_secs(15);
 /// loaded host -- a port scan's patience, as any claim it asks once.
 pub(crate) const FLOODING: Duration = Duration::from_mins(1);
 
-/// The kind of claim a flood is asked by, as the claims file says it.
-const SYNPROXIED: &str = "synproxied";
-
-/// The ids of the claims in `claims` -- the claims file -- that a flood is
-/// asked by, in its order.
-pub(crate) fn flooded(claims: &str) -> Vec<String> {
+/// The ids of the claims of `claims` -- the image's -- that a flood is
+/// asked by: those of the SYN proxy, in their order.
+pub(crate) fn flooded(claims: &[Claim]) -> Vec<String> {
     claims
-        .lines()
-        .filter(|line| line.split('\t').any(|field| field == SYNPROXIED))
-        .filter_map(|line| line.split('\t').next())
-        .map(str::to_owned)
+        .iter()
+        .filter(|claim| matches!(claim.check, Check::Synproxied { .. }))
+        .map(|claim| claim.id.clone())
         .collect()
 }
 
@@ -213,7 +210,10 @@ mod tests {
     use std::fmt::Write as _;
 
     use anyhow::Error;
+    use atomos_port::Port;
+    use atomos_test_world::claim::{Argv, Check, Claim, WindowScale};
 
+    use super::super::tests::claimed;
     use super::{COUNTING, FLOODING, counted, counters, flooded, moved, overfilled, tracked};
     use crate::testing::tests::scripted::Scripted;
 
@@ -229,12 +229,48 @@ mod tests {
         })
     }
 
-    const CLAIMS: &str = "firewall:synproxy/fibre/22\t4\tnetworks.internet:9\tsynproxied\tfibre\t\
-                          tcp/22\t7\n\
-                          firewall:bogons/fibre\t4\tnetworks.address:12\tbogon-refused\tfibre\t\
-                          tcp/22\n\
-                          firewall:synproxy/lte/22\t4\tnetworks.internet:14\tsynproxied\tlte\t\
-                          tcp/22\t7\n";
+    /// The claims of a machine with two ways out the internet reaches
+    /// into: the SYN proxy's on each, and another of the firewall's
+    /// between them -- whose kind's word is a field of a claim of another
+    /// kind as well.
+    fn claims() -> Vec<Claim> {
+        let synproxied = |network: &str| Check::Synproxied {
+            network: network.to_owned(),
+            port: Port::tcp(22),
+            scale: WindowScale::of(7),
+        };
+        vec![
+            claimed(
+                "firewall:synproxy/fibre/22",
+                "networks.internet:9",
+                synproxied("fibre"),
+            ),
+            claimed(
+                "firewall:bogons/fibre",
+                "networks.address:12",
+                Check::BogonRefused {
+                    network: "fibre".to_owned(),
+                    port: Port::tcp(22),
+                },
+            ),
+            claimed(
+                "firewall:synproxied/said",
+                "networks.internet:10",
+                Check::CommandOutputContains {
+                    argv: Argv::new(
+                        "nft".to_owned(),
+                        vec!["list".to_owned(), "ruleset".to_owned()],
+                    ),
+                    needle: "synproxied".to_owned(),
+                },
+            ),
+            claimed(
+                "firewall:synproxy/lte/22",
+                "networks.internet:14",
+                synproxied("lte"),
+            ),
+        ]
+    }
 
     /// What the prober said of its round where it held each of `ids`.
     fn held(ids: &[&str]) -> String {
@@ -251,16 +287,20 @@ mod tests {
         prober: &mut Scripted,
         prober_said: &str,
     ) -> Result<String, Error> {
-        counted((image, prober), &flooded(CLAIMS), prober_said)
+        counted((image, prober), &flooded(&claims()), prober_said)
     }
 
     #[test]
     fn the_floods_are_the_claims_of_the_syn_proxy_in_their_order() {
+        // Partition of the kinds: the SYN proxy's, another of the firewall's,
+        // and a command's whose needle is the proxy's kind's word -- which a
+        // reader of fields rather than of kinds took for one. Oracle: the
+        // kind each claim was made with.
         assert_eq!(
-            flooded(CLAIMS),
+            flooded(&claims()),
             ["firewall:synproxy/fibre/22", "firewall:synproxy/lte/22"]
         );
-        assert_eq!(flooded(""), Vec::<String>::new());
+        assert_eq!(flooded(&[]), Vec::<String>::new());
     }
 
     #[test]

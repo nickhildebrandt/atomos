@@ -5,8 +5,9 @@
 //! slice (D-20261223-0822), each under its ceiling as the hardening holds
 //! every unit, and GStreamer's plugins where a desktop session is.
 
-use atomos_config::expectations::{Breaker, Check, Level, PathKind, under_its_ceiling};
+use atomos_config::expectations::{Breaker, under_its_ceiling};
 use atomos_config::media::{CLOCK_DROP_IN, PLUGINS, SESSION_PLUGINS, SILENCE_DROP_IN, sound_units};
+use atomos_test_world::claim::{Argv, Check, Level, PathKind};
 
 use super::common::claims::{claim, claims, claims_on};
 
@@ -209,16 +210,14 @@ fn realtime_is_claimed_asked_by_every_configuration_that_loads_module_rt() {
             assert_eq!(
                 asked.check,
                 Check::CommandOutputContains {
-                    argv: [
+                    argv: Argv::from([
                         "pw-config",
                         "--no-colors",
                         "--name",
                         &format!("{configuration}.conf"),
                         "merge",
                         "module.rt.args"
-                    ]
-                    .map(str::to_owned)
-                    .to_vec(),
+                    ]),
                     needle: needle.to_owned(),
                 }
             );
@@ -302,16 +301,14 @@ fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence
         assert_eq!(
             clock.check,
             Check::CommandOutputContains {
-                argv: [
+                argv: Argv::from([
                     "pw-config",
                     "--no-colors",
                     "--name",
                     "pipewire.conf",
                     "merge",
                     "context.properties"
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: merged.to_owned(),
             }
         );

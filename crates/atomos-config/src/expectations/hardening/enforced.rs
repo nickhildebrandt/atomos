@@ -9,6 +9,7 @@
 //! names what it takes away.
 
 use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY_REMOVE};
+use atomos_test_world::claim::Argv;
 
 use super::{enforced_on, parser_on, profiles_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
@@ -97,12 +98,14 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
-                argv: vec![
+                argv: Argv::new(
                     "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=After".to_owned(),
-                    unit.clone(),
-                ],
+                    vec![
+                        "show".to_owned(),
+                        "--property=After".to_owned(),
+                        unit.clone(),
+                    ],
+                ),
                 needle: loader.clone(),
             },
         });
@@ -181,7 +184,7 @@ fn parser_run_by_the_loader_alone() -> Expectation {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
         },
     }
 }

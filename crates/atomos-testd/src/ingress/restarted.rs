@@ -46,9 +46,6 @@ use super::held::throughout;
 use super::units::{Kea, PACE, Pace, Units, answered, undisturbed, within};
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "dhcp-restarted";
-
 /// How long the VLAN's Kea stays stopped: longer than the five seconds a
 /// Kea waits, unless told otherwise, between tries at a socket it could not
 /// open (`service-sockets-retry-wait-time`), so that one that tries again
@@ -66,44 +63,36 @@ const WAITED: Duration = Duration::from_secs(20);
 /// open -- once it has looked for its interfaces.
 const TRIED: &str = "DHCPSRV_OPEN_SOCKET_FAIL";
 
-/// `dhcp-restarted` asked with `fields`: none where they are not a VLAN's
-/// interface, the scripts that take it down, bring it up, stop its Kea and
-/// start it again, and the network beside, its address and the scripts
-/// that stop its Kea and start it again.
-pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
-    match fields {
-        [
-            interface,
+/// `dhcp-restarted`, asked of a VLAN's `interface`, the scripts that take
+/// it down, bring it up, stop its Kea and start it again, and the network
+/// `beside`, its address and the scripts that stop its Kea and start it
+/// again.
+pub(crate) fn about(
+    interface: &str,
+    [taking_down, bringing_up, stopping, starting]: [&str; 4],
+    beside: &atomos_test_world::claim::Beside,
+    units: &mut dyn Units,
+) -> Answer {
+    answered(restarted(
+        interface,
+        &Scripts {
             taking_down,
             bringing_up,
             stopping,
             starting,
-            network,
-            address,
-            beside_stopping,
-            beside_starting,
-        ] => Some(answered(restarted(
-            interface,
-            &Scripts {
-                taking_down,
-                bringing_up,
-                stopping,
-                starting,
-                beside: Beside {
-                    network,
-                    address,
-                    stopping: beside_stopping,
-                    starting: beside_starting,
-                },
+            beside: Beside {
+                network: &beside.network,
+                address: &beside.address,
+                stopping: &beside.stopping,
+                starting: &beside.starting,
             },
-            units,
-            &Pace {
-                held: STOPPED,
-                ..PACE
-            },
-        ))),
-        _ => None,
-    }
+        },
+        units,
+        &Pace {
+            held: STOPPED,
+            ..PACE
+        },
+    ))
 }
 
 /// What the claim hands: the VLAN's scripts, and the network beside.
@@ -889,28 +878,23 @@ mod tests {
     }
 
     #[test]
-    fn asked_with_other_fields_it_is_no_claim_of_this_kind() {
-        assert_eq!(about(&["guests"], &mut Machine::default()), None);
+    fn a_kea_beside_the_machine_refuses_to_stop_is_said_as_the_claim_s_failure() {
         let mut refused = machine(1, vec![Ok(before())]);
         refused.refusing = Some("stop lan");
+        let beside = atomos_test_world::claim::Beside {
+            network: "lan".to_owned(),
+            address: "192.168.10.1".to_owned(),
+            stopping: "stop lan".to_owned(),
+            starting: "start lan".to_owned(),
+        };
         assert_eq!(
             about(
-                &[
-                    "guests",
-                    "down guests",
-                    "up guests",
-                    "stop guests",
-                    "start guests",
-                    "lan",
-                    "192.168.10.1",
-                    "stop lan",
-                    "start lan"
-                ],
+                "guests",
+                ["down guests", "up guests", "stop guests", "start guests"],
+                &beside,
                 &mut refused
             ),
-            Some(Answer::Failed(
-                "the Kea of lan was not stopped: stop lan refused".to_owned()
-            ))
+            Answer::Failed("the Kea of lan was not stopped: stop lan refused".to_owned())
         );
     }
 }

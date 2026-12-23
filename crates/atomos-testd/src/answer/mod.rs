@@ -16,11 +16,11 @@ use std::path::Path;
 
 use atomos_accounts::Database;
 use atomos_error::said;
+use atomos_test_world::claim::{Check, Claim, PathKind};
 
-use crate::claim::Claim;
 use running::{dated, output_of};
 
-pub(crate) use atomos_test_world::answer::Said;
+pub(crate) use atomos_test_answer::Said;
 pub(crate) use atomos_test_world::patience::PATIENCE;
 pub(crate) use running::{
     Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
@@ -165,7 +165,7 @@ impl Answer {
     /// that could not be judged -- neither passed -- and of no other.
     pub(crate) fn line(
         &self,
-        speaker: atomos_test_world::answer::Speaker,
+        speaker: atomos_test_answer::Speaker,
         claim: &Claim,
         asked: (Option<&str>, std::time::Duration, u64),
         hosted: &crate::taken::Hosted,
@@ -179,19 +179,18 @@ impl Answer {
     /// reason, where there is any.
     pub(crate) fn line_after(
         &self,
-        speaker: atomos_test_world::answer::Speaker,
+        speaker: atomos_test_answer::Speaker,
         claim: &Claim,
         (from, took, at): (Option<&str>, std::time::Duration, u64),
         hosted: &crate::taken::Hosted,
         before: &str,
     ) -> String {
-        use atomos_test_world::answer;
         let verdict = match self.word() {
-            "ok" => answer::Verdict::Ok,
-            "failed" => answer::Verdict::Failed,
-            "elsewhere" => answer::Verdict::Elsewhere,
-            "unjudged" => answer::Verdict::Unjudged,
-            _ => answer::Verdict::Unbuilt,
+            "ok" => atomos_test_answer::Verdict::Ok,
+            "failed" => atomos_test_answer::Verdict::Failed,
+            "elsewhere" => atomos_test_answer::Verdict::Elsewhere,
+            "unjudged" => atomos_test_answer::Verdict::Unjudged,
+            _ => atomos_test_answer::Verdict::Unbuilt,
         };
         let (expected, found) = self.values().unzip();
         let (reason, taken) = if self.fails() || matches!(self, Self::Unjudged(_)) {
@@ -204,25 +203,23 @@ impl Answer {
             (true, false) => before.to_owned(),
             (false, false) => format!("{reason}; {before}"),
         };
-        answer::Answer {
+        let (kind, asked) =
+            atomos_test_world::claim::asked(&claim.check, atomos_cryptography::digest::content);
+        atomos_test_answer::Answer {
             reason,
             from: from.map(str::to_owned),
             took: Some(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
             taken,
             expected: expected.map(str::to_owned),
             found: found.map(str::to_owned),
-            kind: Some(claim.kind.clone()),
+            kind: Some(kind),
             // What was asked, a page claim's request content by its digest
             // alone, as `atomos test` says it of a claim it answers itself:
             // the one function of both.
-            asked: Some(Said::asked(
-                &claim.kind,
-                &claim.fields,
-                atomos_cryptography::digest::content,
-            )),
+            asked: Some(asked),
             raw: self.raw(),
             at: Some(at),
-            ..answer::Answer::new(speaker, verdict, &claim.id, &claim.origin)
+            ..atomos_test_answer::Answer::new(speaker, verdict, &claim.id, &claim.origin)
         }
         .written()
     }
@@ -261,12 +258,15 @@ pub(crate) fn now() -> u64 {
         })
 }
 
-/// Ask the machine about one claim.
+/// Ask the machine about one claim: as [`about_saying`] does, its lines
+/// said nowhere.
+#[cfg(test)]
 pub(crate) fn about(claim: &Claim) -> Answer {
     asked(claim, &Asking::default())
 }
 
-/// [`about`], each line its answer has the daemon say said by `say`.
+/// Ask the machine about one claim, each line its answer has the daemon
+/// say said by `say`.
 pub(crate) fn about_saying(claim: &Claim, say: &dyn Fn(&str)) -> Answer {
     let asking = Asking::default();
     let answer = asked(claim, &asking);
@@ -364,124 +364,334 @@ impl Asking {
     }
 }
 
-/// A claim about something not built yet, asked all the same within
-/// `asking`: where the claim inside it holds it holds, and where it does
-/// not it is not built, not failed.
-fn unbuilt(claim: &Claim, asking: &Asking) -> Answer {
-    let [why, inner, rest @ ..] = &claim.fields[..] else {
-        return Answer::Failed("an unbuilt claim with no claim inside it".to_owned());
-    };
-    let inside = Claim {
-        kind: inner.clone(),
-        fields: rest.to_vec(),
-        ..claim.clone()
-    };
-    let answer = asked(&inside, asking);
-    if answer.holds() {
-        answer
-    } else {
-        Answer::Unbuilt(why.clone())
-    }
-}
-
-/// The kinds a module of the daemon's own answers, each read by the daemon
-/// rather than by a script's program the image does not carry
-/// (archreview-r26 R26-6, archreview-r27 R27-4): a share of the memory, a
-/// unit's capabilities, the machine's name, sshd's reading, a source of
-/// the time service, a link and a route. None for a kind of none of them.
-fn by_its_own_module(kind: &str, fields: &[&str]) -> Option<Answer> {
-    crate::shares::about(kind, fields)
-        .or_else(|| crate::capabilities::about(kind, fields))
-        .or_else(|| crate::names::about(kind, fields))
-        .or_else(|| crate::sshd_reads::about(kind, fields))
-        .or_else(|| crate::time_record::about(kind, fields))
-        .or_else(|| crate::interfaces::about(kind, fields))
-}
-
 /// [`about`], within `asking`: a claim that runs a unit answered by its run
 /// in it, where it ran already.
 pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
-    let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-    let kind = claim.kind.as_str();
+    asked_check(&claim.id, &claim.check, asking)
+}
 
-    if kind == "unbuilt" {
-        return unbuilt(claim, asking);
-    }
-
-    // A claim whose probe an enforcer refuses on purpose: asked like the
-    // claim inside it, the refusal it says excused where it holds.
-    if kind == crate::refusals::PROVOKING {
-        return crate::refusals::provoking_claim(
-            claim,
+/// Ask the machine about `check`, the claim `id`'s, within `asking`: every
+/// kind matched, so that one this daemon does not answer cannot be
+/// forgotten -- it answers it, or says whose it is.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per kind, exhaustive, so that a kind added and not answered here is a \
+              compile error"
+)]
+pub(crate) fn asked_check(id: &str, check: &Check, asking: &Asking) -> Answer {
+    match check {
+        // A claim about something not built yet is asked all the same: where
+        // it holds it holds, and where it does not it is not built, not
+        // failed.
+        Check::Unbuilt { why, claim } => {
+            let answer = asked_check(id, claim, asking);
+            if answer.holds() {
+                answer
+            } else {
+                Answer::Unbuilt(why.clone())
+            }
+        }
+        // A claim whose probe an enforcer refuses on purpose: asked like the
+        // claim inside it, the refusal it says excused where it holds.
+        Check::Provoking { provoked, claim } => crate::refusals::provoking(
             crate::journal::JOURNALCTL,
-            about,
+            (id, provoked),
+            || asked_check(id, claim, asking),
             |line: &str| asking.tell(line),
-        );
+        ),
+        Check::Attack { takes, argv } => attack::attacked(*takes, argv, crate::quorum::kept),
+        Check::FileEquals { path, content } => equals(path, content),
+        Check::FileContains { path, needle } => contains(path, needle),
+        // A kernel setting is a file of the kernel's own, under /proc/sys.
+        Check::KernelSetting { name, value, held } => {
+            kernel_setting::of_the_machine(name, value, *held)
+        }
+        Check::PathIs { path, kind } => path_is(path, *kind),
+        Check::SymlinkTargetEndsWith { path, suffix } => symlink_ends_with(path, suffix),
+        Check::FileMode { path, bits } => match mode(path) {
+            None => missing(path),
+            Some(found) if found == *bits => Answer::Ok(value(format!("{found:o}"))),
+            Some(found) => Answer::Failed(format!("{path} is {found:o}, not {bits:o}")),
+        },
+        Check::FileOwner { path, owner } => match owner_of(path) {
+            None => missing(path),
+            Some((uid, _)) => named(uid, Database::Passwd, owner, path, "owned by"),
+        },
+        Check::FileAcl { path, entry } => acl_holds(path, entry),
+        Check::PasswordLocked { account } => password::locked(Path::new(password::SHADOW), account),
+        Check::FileGroup { path, group } => match owner_of(path) {
+            None => missing(path),
+            Some((_, gid)) => named(gid, Database::Group, group, path, "in group"),
+        },
+        Check::NoPrivateKeyMaterial { root, own } => no_private_keys(root, &words(own)),
+        Check::NoLogFiles { root, excused } => no_log_files(root, &words(excused)),
+        Check::TimeZoneIs { zone } => in_this_zone(zone),
+        Check::ConsoleKeymapIs { layout } => console_holds(layout),
+        Check::MachineIdKept => id_kept(),
+        Check::CommandSucceeds { argv } => command::succeeded(argv),
+        Check::CommandRefused { argv, needle } => refused(needle, &words(argv)),
+        Check::CommandOutputContains { argv, needle } => command_says(&words(argv), needle, true),
+        Check::CommandOutputExcludes { argv, needle } => command_says(&words(argv), needle, false),
+        Check::MemoryAvailable { bytes, at_least } => room(
+            "the memory available",
+            (*bytes, *at_least),
+            available_memory(Path::new("/proc/meminfo")),
+        ),
+        Check::SpaceAvailable {
+            path,
+            bytes,
+            at_least,
+        } => room(
+            &format!("the space free at {path}"),
+            (*bytes, *at_least),
+            atomos_syscall::fs::statvfs(path.as_str())
+                .map(|room| room.f_bavail.saturating_mul(room.f_frsize))
+                .map_err(|error| format!("{path}: {}", said(&error))),
+        ),
+        Check::ArcLimits { share } => crate::arc::about(*share),
+        Check::MemoryShare { of, least, most } => crate::shares::about(of, *least, *most),
+        Check::UnitCapabilities { unit, held } => crate::capabilities::about(unit, *held),
+        Check::FullyNamed { name, domain } => crate::names::about(name, domain),
+        Check::SshdReads { read } => crate::sshd_reads::about(read),
+        Check::TimeSourceAnswers { name } => crate::time_record::about(name),
+        Check::KeaServesNot { interface } => crate::ingress::kea_serves_not(interface),
+        Check::LinkHeld {
+            interface,
+            layer,
+            address,
+        } => crate::interfaces::link_held(interface, *layer, address),
+        Check::Routed { asked } => crate::routes::routed(asked),
+        Check::SentRefused { link, destination } => crate::routes::sent_refused(link, *destination),
+        Check::ClockAnswers { address } => clock_answers(address),
+        Check::AnswersAnew { name, answer } => anew::about(name, answer),
+        Check::Logged(asked) => crate::journal::about(asked),
+        Check::PoolServiceRuns { pool, service } => {
+            crate::pool_services::about(pool, service, asking)
+        }
+        Check::IsolationLeakSaid { network, provider } => {
+            crate::isolation::about(network, provider)
+        }
+        Check::IngressVerdicts => crate::ingress::xdp_verdicts(),
+        Check::IngressAttached { interface } => crate::ingress::xdp_attached(interface),
+        Check::IngressJudged {
+            interface,
+            number,
+            vlan,
+        } => crate::ingress::xdp_judged(interface, *number, *vlan),
+        Check::IngressUncarried { interface, vlan } => {
+            crate::ingress::xdp_uncarried(interface, *vlan)
+        }
+        Check::IngressServed { interface } => crate::ingress::xdp_served(interface),
+        Check::DhcpRestarted {
+            interface,
+            taking_down,
+            bringing_up,
+            stopping,
+            starting,
+            beside,
+        } => crate::ingress::dhcp_restarted(
+            interface,
+            [taking_down, bringing_up, stopping, starting],
+            beside,
+        ),
+        Check::IngressLatePort {
+            interface,
+            networks,
+        } => crate::ingress::late_port(interface, networks),
+        Check::IngressVlanRemade {
+            interface,
+            remaking,
+        } => crate::ingress::vlan_remade(interface, remaking),
+        Check::IngressPrivilegeUnheld => crate::ingress::bpf_unheld(),
+        Check::HardwareSeen { unit, record } => crate::hardware::about(unit, record),
+        Check::MemoryPeak {
+            unit,
+            most,
+            subgroup,
+        } => crate::memory::about(unit, *most, subgroup.as_deref()),
+        Check::RunWatched { unit, micros } => crate::watched::about(unit, *micros),
+        Check::MountOption {
+            point,
+            kind,
+            option,
+        } => crate::mounted::about(point, kind, option),
+        Check::DefaultApplication { media_type, entry } => {
+            crate::desktop::default_application(media_type, entry.as_deref())
+        }
+        Check::ManualPage { path } => crate::desktop::manual_page(path),
+        Check::FontScripts { directory } => crate::desktop::font_scripts(directory),
+        Check::Translated {
+            domain,
+            release,
+            locale,
+            messages,
+        } => crate::desktop::translated(domain, release, locale, messages),
+        Check::UdfMountedReadOnly { directory } => crate::disc::about(directory),
+        Check::NeighbourTold {
+            link,
+            network,
+            told,
+        } => crate::neighbours::about(link, network, *told),
+        Check::WritesDeclared { declared } => crate::written::about(declared),
+        Check::NothingRefused => crate::refusals::about(),
+        Check::DevicesTranslated => crate::iommu::about(),
+        Check::ProfileEnforced { profile } => crate::enforced::about(profile),
+        Check::SocketsAttributed { tunnels } => crate::sockets::about_attributed(tunnels),
+        Check::ListenersDeclared { networks } => crate::sockets::about_declared(networks),
+        Check::UnitActive { unit } => crate::units::about_active(unit),
+        Check::UnitInactive { unit } => crate::units::about_inactive(unit),
+        Check::UnitSteady { unit } => crate::units::about_steady(unit),
+        Check::UnitListens {
+            unit,
+            port,
+            declared,
+        } => crate::units::about_listens(unit, *port, declared),
+        Check::WireguardListens {
+            device,
+            port,
+            another: _,
+        } => crate::wireguard::listens(device, *port),
+        Check::WireguardKeyed { device } => crate::wireguard::keyed(device),
+        Check::WireguardPeer {
+            device,
+            key,
+            exactly,
+            allowed,
+        } => crate::wireguard::peer(device, key.as_deref(), *exactly, allowed),
+        // What a machine cannot ask about itself: each a real claim, and
+        // each checked by something that is not here, so that saying so is
+        // the answer rather than an apology for one.
+        Check::PortReachableFrom { .. } | Check::PortNotReachableFrom { .. } => Answer::Elsewhere(
+            "a port is approached from a network, and asking this machine whether it is \
+             listening is a different question",
+        ),
+        Check::EchoAnswered { .. } => Answer::Elsewhere(
+            "an echo is sent from a network, and what the kernel would answer is not what \
+             the ruleset lets reach it",
+        ),
+        Check::RoutesFrom { .. }
+        | Check::DoesNotRouteFrom { .. }
+        | Check::ForwardsPort { .. }
+        | Check::Echoed { .. } => Answer::Elsewhere(
+            "whether traffic crosses is asked from the two networks, not from the machine \
+             between them",
+        ),
+        Check::Resolves(_) => Answer::Elsewhere(
+            "a name is asked of the resolver as a client on a network asks it, of the world \
+             the prober serves",
+        ),
+        Check::Latency { .. } => Answer::Elsewhere(
+            "how long a connection takes is timed as a client waits for it, from a network",
+        ),
+        Check::Synproxied { .. }
+        | Check::WindowScaled { .. }
+        | Check::Unspoofed { .. }
+        | Check::BogonRefused { .. }
+        | Check::AnsweredAfar { .. } => Answer::Elsewhere(
+            "a handshake from a forged source, and a flood of them, is sent from a network as \
+             an attacker sends it, and an honest one as a client does, and what answers is seen \
+             there, not in the machine's ruleset",
+        ),
+        Check::Exposed { .. } | Check::Encrypted { .. } => Answer::Elsewhere(
+            "what answers is asked as a stranger on a network asks, by scanning and speaking to \
+             it, and not of the machine's own tables",
+        ),
+        Check::Audited { .. } => Answer::Elsewhere(
+            "a server is audited as a client meets it, from a network, and not by reading its \
+             configuration",
+        ),
+        Check::Certified(_) => Answer::Elsewhere(
+            "a certificate is trusted as a client meets it, from a network, by roots the world \
+             and the operator's devices hold and this machine does not",
+        ),
+        Check::Clocked { .. } => {
+            Answer::Elsewhere("a clock is asked for the time as a client on a network asks it")
+        }
+        Check::NtsServed { .. } => Answer::Elsewhere(
+            "a clock served over NTS is asked as a client on a network asks it, its certificate \
+             trusted by roots the operator's devices hold and this machine does not",
+        ),
+        Check::Leased { .. } | Check::DhcpFloodWithstood { .. } | Check::DhcpAlone { .. } => {
+            Answer::Elsewhere(
+                "an address is handed to a client on a network as it asks for one, a flood of \
+                 made-up clients is sent there as an attacker sends it and what it is answered \
+                 counted, and a host on a VLAN asks as it asks its own server, what answers heard \
+                 on the wire",
+            )
+        }
+        Check::Reflected { .. } | Check::ReflectedUnderFlood { .. } => Answer::Elsewhere(
+            "what the reflector passes is announced by a device on one network and heard by a \
+             client on another, as they meet, and not read from the reflector's table",
+        ),
+        Check::Apart { .. } => Answer::Elsewhere(
+            "two devices of a class are told apart by the router of their network, asked from it",
+        ),
+        Check::NameRefused { .. } | Check::NamesReloaded { .. } => Answer::Elsewhere(
+            "a name is asked for as a client on a network asks for one, with an address of its \
+             own, and the router's resolver asked what it answers",
+        ),
+        Check::Page(_) => Answer::Elsewhere(
+            "a page is asked as a browser on a network asks it, at the machine's address there",
+        ),
+        Check::SshAudited { .. } | Check::SshIdentified { .. } => Answer::Elsewhere(
+            "an SSH server is audited as a client meets it, from a network, and not by \
+             reading its configuration",
+        ),
+        Check::TlsAudited(_) => Answer::Elsewhere(
+            "a site is audited as a client meets it, from a network, and not by reading its \
+             configuration",
+        ),
+        Check::JoinedAs { .. } => Answer::Elsewhere(
+            "a device joins as it does, from the internet, with the file it was handed",
+        ),
+        Check::WiresEncrypted(_) => Answer::Elsewhere(
+            "what crossed the wires is read by the run that captured it, once every round is \
+             over",
+        ),
+        Check::LogsIn { .. } | Check::Greets { .. } => Answer::Elsewhere(
+            "an account logs in from a network as the operator does -- running a command, or on \
+             a terminal as a person does -- with the key the build made it, which the machine \
+             holds no private half of",
+        ),
+        Check::Kept { .. } => Answer::Elsewhere(
+            "a record is asked of the provider that keeps it, as the world finds it, and not of \
+             the machine that told it",
+        ),
+        Check::AnswersFor { .. } => Answer::Elsewhere(
+            "who answers for an address is asked on the wire, as a host there asks for a \
+             neighbour, and not of the machine's own tables",
+        ),
+        Check::ReachedApart { .. } => Answer::Elsewhere(
+            "what a client meets reaching the machine is the path its packets take, asked from \
+             the network as the client asks, and not of the machine",
+        ),
+        // What a test's steps are, which the run does and asks one after the
+        // other (decision 0277 section 3), never the machine.
+        Check::Steps(_) => Answer::Elsewhere(
+            "a test's steps are done and asked one after the other by the run, in a world of the \
+             test's own, which only the run can start again",
+        ),
+        Check::Act(_) => Answer::Elsewhere(
+            "an act among a test's steps is done by the run, as a person does it to the machine, \
+             and the machine then settles before the next step is asked",
+        ),
+        // What only the machine that built the image can say: where a file
+        // came from, and what the build produced.
+        Check::FileMatchesSource { .. }
+        | Check::FileModeFromSource { .. }
+        | Check::TreeMatchesSource { .. } => Answer::Elsewhere(
+            "what the file was copied from is on the machine that built the image, which this \
+             is not",
+        ),
+        Check::ArtefactExists { .. } => Answer::Elsewhere(
+            "what the build produced is beside the build, and a running machine cannot see it",
+        ),
     }
+}
 
-    if kind == crate::claim::ATTACK {
-        return attack::attacked(&fields, crate::quorum::kept);
-    }
-    if let Some(answer) = about_a_file(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = about_a_command(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::pool_services::about(kind, &fields, asking) {
-        return answer;
-    }
-    // The daemon's own modules, each answering the kinds it knows, asked
-    // in this order.
-    if let Some(answer) = about_the_room(kind, &fields)
-        .or_else(|| crate::arc::about(kind, &fields))
-        .or_else(|| about_the_clock(kind, &fields))
-        .or_else(|| anew::about(kind, &fields))
-        .or_else(|| crate::journal::about(kind, &fields))
-        .or_else(|| crate::isolation::about(kind, &fields))
-        .or_else(|| crate::ingress::about(kind, &fields))
-        .or_else(|| by_its_own_module(kind, &fields))
-        .or_else(|| crate::hardware::about(kind, &fields))
-        .or_else(|| crate::iommu::about(kind, &fields))
-        .or_else(|| crate::memory::about(kind, &fields))
-        .or_else(|| crate::watched::about(kind, &fields))
-        .or_else(|| crate::mounted::about(kind, &fields))
-        .or_else(|| crate::enforced::about(kind, &fields))
-        .or_else(|| crate::desktop::about(kind, &fields))
-        .or_else(|| crate::disc::about(kind, &fields))
-        .or_else(|| crate::neighbours::about(kind, &fields))
-        .or_else(|| crate::written::about(kind, &fields))
-    {
-        return answer;
-    }
-    if kind == crate::refusals::KIND
-        && let Some(answer) = crate::refusals::about(&fields)
-    {
-        return answer;
-    }
-    if let Some(answer) = crate::sockets::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::units::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::wireguard::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::routes::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = not_from_here(kind) {
-        return answer;
-    }
-
-    // A kind this daemon has never heard of, or one with the wrong number of
-    // fields: both are the two halves disagreeing about the format, and both
-    // are worth seeing rather than skipping.
-    Answer::Failed(format!(
-        "this daemon does not understand a {kind:?} claim with {} field(s)",
-        fields.len()
-    ))
+/// The words of a claim's list: an argument vector, a list of paths.
+fn words(list: &[String]) -> Vec<&str> {
+    list.iter().map(String::as_str).collect()
 }
 
 /// What a path is, as `path-is` names it, and what else it may be: the
@@ -534,246 +744,145 @@ fn contains(path: &str, needle: &str) -> Answer {
     }
 }
 
-/// The claims that are about something in the filesystem.
-fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
-    Some(match (kind, fields) {
-        ("file-equals", [path, content]) => equals(path, content),
-
-        ("file-contains", [path, needle]) => contains(path, needle),
-
-        // Asked of the filesystem itself: a link is what it is, not what it
-        // points at.
-        ("path-is", [path, kind]) => match std::fs::symlink_metadata(path) {
-            Err(_) => missing(path),
-            Ok(found) => {
-                let is = match *kind {
-                    "anything" => true,
-                    "file" => found.is_file(),
-                    "directory" => found.is_dir(),
-                    "character-device" => found.file_type().is_char_device(),
-                    _ => return None,
-                };
-                if is {
-                    Answer::Ok(value(type_of(&found)))
-                } else {
-                    Answer::Failed(format!("{path} is there and is not a {kind}"))
-                }
+/// What is at `path`, asked of the filesystem itself: a link is what it is,
+/// not what it points at.
+fn path_is(path: &str, kind: PathKind) -> Answer {
+    match std::fs::symlink_metadata(path) {
+        Err(_) => missing(path),
+        Ok(found) => {
+            let is = match kind {
+                PathKind::Anything => true,
+                PathKind::File => found.is_file(),
+                PathKind::Directory => found.is_dir(),
+                PathKind::CharacterDevice => found.file_type().is_char_device(),
+            };
+            if is {
+                Answer::Ok(value(type_of(&found)))
+            } else {
+                Answer::Failed(format!("{path} is there and is not a {}", kind.word()))
             }
-        },
-
-        ("symlink-ends-with", [path, suffix]) => match std::fs::read_link(path) {
-            Ok(target) => {
-                let target = target.to_string_lossy().into_owned();
-                if target.ends_with(suffix) {
-                    Answer::Ok(value(&target))
-                } else {
-                    Answer::Failed(format!("{path} points at {target:?}"))
-                }
-            }
-            Err(error) => {
-                Answer::Failed(format!("{path} is not a symbolic link: {}", said(&error)))
-            }
-        },
-
-        ("file-mode", [path, bits]) => match mode(path) {
-            None => missing(path),
-            Some(found) if format!("{found:o}") == *bits => Answer::Ok(value(format!("{found:o}"))),
-            Some(found) => Answer::Failed(format!("{path} is {found:o}, not {bits}")),
-        },
-
-        ("file-owner", [path, owner]) => match owner_of(path) {
-            None => missing(path),
-            Some((uid, _)) => named(uid, Database::Passwd, owner, path, "owned by"),
-        },
-
-        ("file-acl", [path, entry]) => acl_holds(path, entry),
-
-        ("password-locked", [account]) => password::locked(Path::new(password::SHADOW), account),
-
-        ("file-group", [path, group]) => match owner_of(path) {
-            None => missing(path),
-            Some((_, gid)) => named(gid, Database::Group, group, path, "in group"),
-        },
-
-        ("no-private-keys", [root, own @ ..]) => match private_key_under(Path::new(root), own) {
-            Ok(Looked {
-                key: Some(found), ..
-            }) => Answer::Failed(format!("{found} looks like a private key")),
-            Ok(Looked { key: None, files }) => Answer::Ok(value(format!(
-                "{} under {root} looked at, none like a private key",
-                counted(files, "file", "files")
-            ))),
-            // What could not be looked at is not something that was seen to
-            // hold no key.
-            Err(why) => Answer::Failed(why),
-        },
-
-        ("no-log-files", [root, excused @ ..]) => match logs_under(Path::new(root), excused) {
-            Ok((found, walked)) if found.is_empty() => Answer::Ok(value(format!(
-                "{} under {root} walked, no file in them beside the journal but those excused",
-                counted(walked, "directory", "directories")
-            ))),
-            Ok((found, _)) => {
-                let named: Vec<&str> = found.iter().take(3).map(String::as_str).collect();
-                let more = match found.len() {
-                    0..=3 => String::new(),
-                    many => format!(", and {} more", many - 3),
-                };
-                Answer::Failed(format!(
-                    "{}{more}: a file of its own beside the journal",
-                    named.join(", ")
-                ))
-            }
-            // What could not be looked at was not seen to hold no log.
-            Err(why) => Answer::Failed(why),
-        },
-
-        ("timezone", [zone]) => in_this_zone(zone),
-
-        ("keymap", [layout]) => console_holds(layout),
-
-        ("machine-id-kept", []) => id_kept(),
-
-        // A kernel setting is a file of the kernel's own, under /proc/sys.
-        _ => return kernel_setting::of_the_machine(kind, fields),
-    })
+        }
+    }
 }
 
-/// The claims that are about what the machine says when it is asked.
-fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
-    if let ("command-succeeds", argv @ [_, ..]) = (kind, fields) {
-        return Some(command::succeeded(argv));
-    }
-    if let ("command-refused", [needle, argv @ ..]) = (kind, fields)
-        && !argv.is_empty()
-    {
-        return Some(refused(needle, argv));
-    }
-    let (needle, argv) = match (kind, fields) {
-        ("command-contains" | "command-excludes", [needle, argv @ ..]) if !argv.is_empty() => {
-            (needle, argv)
+/// Whether the link at `path` points at something that ends in `suffix`.
+fn symlink_ends_with(path: &str, suffix: &str) -> Answer {
+    match std::fs::read_link(path) {
+        Ok(target) => {
+            let target = target.to_string_lossy().into_owned();
+            if target.ends_with(suffix) {
+                Answer::Ok(value(&target))
+            } else {
+                Answer::Failed(format!("{path} points at {target:?}"))
+            }
         }
-        _ => return None,
-    };
+        Err(error) => Answer::Failed(format!("{path} is not a symbolic link: {}", said(&error))),
+    }
+}
 
+/// Whether no file under `root` looks like a private key, but in the trees
+/// `own` the machine keeps its own keys in.
+fn no_private_keys(root: &str, own: &[&str]) -> Answer {
+    match private_key_under(Path::new(root), own) {
+        Ok(Looked {
+            key: Some(found), ..
+        }) => Answer::Failed(format!("{found} looks like a private key")),
+        Ok(Looked { key: None, files }) => Answer::Ok(value(format!(
+            "{} under {root} looked at, none like a private key",
+            counted(files, "file", "files")
+        ))),
+        // What could not be looked at is not something that was seen to
+        // hold no key.
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// Whether no file under `root` is a log of its own beside the journal, but
+/// those `excused`.
+fn no_log_files(root: &str, excused: &[&str]) -> Answer {
+    match logs_under(Path::new(root), excused) {
+        Ok((found, walked)) if found.is_empty() => Answer::Ok(value(format!(
+            "{} under {root} walked, no file in them beside the journal but those excused",
+            counted(walked, "directory", "directories")
+        ))),
+        Ok((found, _)) => {
+            let named: Vec<&str> = found.iter().take(3).map(String::as_str).collect();
+            let more = match found.len() {
+                0..=3 => String::new(),
+                many => format!(", and {} more", many - 3),
+            };
+            Answer::Failed(format!(
+                "{}{more}: a file of its own beside the journal",
+                named.join(", ")
+            ))
+        }
+        // What could not be looked at was not seen to hold no log.
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// Whether what `argv` prints holds `needle` -- `contains` -- or does not.
+fn command_says(argv: &[&str], needle: &str, contains: bool) -> Answer {
     let ran = match output_of(argv) {
         Ok(ran) => ran,
-        Err(why) => return Some(Answer::Failed(why)),
+        Err(why) => return Answer::Failed(why),
     };
     // Nor is what a journal read that left a file out did not print, read
     // every time: the line may be in the file it skipped.
-    if kind == "command-excludes" && !ran.whole {
-        return Some(Answer::Failed(format!(
+    if !contains && !ran.whole {
+        return Answer::Failed(format!(
             "it left a journal file out in each of its {} reads, so what it did not print says \
              nothing: {}; the command: {}",
             crate::journal::READS,
             shorten(ran.said.trim()),
             command(argv)
-        )));
+        ));
     }
     // What a command that failed did not print is not something it said: its
     // error has no needle in it either.
-    if kind == "command-excludes" && !ran.worked {
-        return Some(Answer::Failed(format!(
+    if !contains && !ran.worked {
+        return Answer::Failed(format!(
             "it exited with {}, so what it did not print says nothing: {}; the command: {}",
             ran.status,
             shorten(ran.said.trim()),
             command(argv)
-        )));
+        ));
     }
     // What it printed, and not what it complained of: an error that names
     // the thing asked about -- `no such connection profile office` -- is no
     // answer about it.
-    Some(match (kind, ran.printed.contains(needle)) {
-        ("command-contains", true) | ("command-excludes", false) => {
-            Answer::Ok(content(&ran.printed))
-        }
-        ("command-contains", _) => Answer::Failed(format!(
+    match (contains, ran.printed.contains(needle)) {
+        (true, true) | (false, false) => Answer::Ok(content(&ran.printed)),
+        (true, false) => Answer::Failed(format!(
             "nothing in the output matched {needle:?}: {}; the command: {}",
             heard(&ran.said),
             command(argv)
         )),
-        _ => Answer::Failed(format!(
+        (false, true) => Answer::Failed(format!(
             "the output contains {needle:?}; the command: {}",
             command(argv)
         )),
-    })
+    }
 }
 
-/// The claims about the room the machine has: memory available, as the
+/// A claim about the room the machine has: memory available, as the
 /// kernel estimates it can be given without swapping (`MemAvailable` in
 /// `/proc/meminfo`), and space on a file system free to an unprivileged
-/// writer (`statvfs(3)`'s `f_bavail` fragments) -- `at-least` the bytes the
-/// claim says, or `less-than` them, each compared and said with both values.
-fn about_the_room(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let (what, bytes, bound, found) = match (kind, fields) {
-        ("memory-available", [bytes, bound]) => (
-            "the memory available".to_owned(),
-            bytes,
-            bound,
-            available_memory(Path::new("/proc/meminfo")),
-        ),
-        ("space-available", [path, bytes, bound]) => (
-            format!("the space free at {path}"),
-            bytes,
-            bound,
-            atomos_syscall::fs::statvfs(*path)
-                .map(|room| room.f_bavail.saturating_mul(room.f_frsize))
-                .map_err(|error| format!("{path}: {}", said(&error))),
-        ),
-        _ => return None,
-    };
-    let (Ok(bytes), Some(at_least)) = (bytes.parse::<u64>(), Bound::named(bound)) else {
-        return Some(Answer::Failed(format!(
-            "{bytes:?} {bound:?} are no bytes and bound"
-        )));
-    };
-    Some(match found {
+/// writer (`statvfs(3)`'s `f_bavail` fragments) -- at least the bytes the
+/// claim says, or less than them, compared and said with both values.
+fn room(what: &str, (bytes, at_least): (u64, bool), found: Result<u64, String>) -> Answer {
+    match found {
         Err(why) => Answer::Failed(why),
-        Ok(found) if (found >= bytes) == at_least.at_least() => {
-            Answer::Ok(value(found.to_string()))
-        }
+        Ok(found) if (found >= bytes) == at_least => Answer::Ok(value(found.to_string())),
         Ok(found) => {
-            let expected = format!("{} {bytes}", at_least.said());
+            let bound = if at_least { "at least" } else { "less than" };
+            let expected = format!("{bound} {bytes}");
             Answer::compared(
                 false,
                 format!("{what} is {found} bytes, not {expected}"),
                 expected,
                 found.to_string(),
             )
-        }
-    })
-}
-
-/// Which side of its bytes a claim about room holds on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Bound {
-    /// `at-least`: as many bytes or more.
-    AtLeast,
-    /// `less-than`: fewer bytes.
-    LessThan,
-}
-
-impl Bound {
-    /// The bound a claim's word names.
-    fn named(word: &str) -> Option<Self> {
-        match word {
-            "at-least" => Some(Self::AtLeast),
-            "less-than" => Some(Self::LessThan),
-            _ => None,
-        }
-    }
-
-    /// Whether it holds at the bytes or more.
-    fn at_least(self) -> bool {
-        self == Self::AtLeast
-    }
-
-    /// How a value says it.
-    fn said(self) -> &'static str {
-        match self {
-            Self::AtLeast => "at least",
-            Self::LessThan => "less than",
         }
     }
 }
@@ -815,19 +924,12 @@ fn refused(needle: &str, argv: &[&str]) -> Answer {
 
 /// The claim about the clock as a server: asked for the time the way a client
 /// asks, it answers (Q-091).
-fn about_the_clock(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let ("ntp-answers", [address]) = (kind, fields) else {
-        return None;
-    };
+fn clock_answers(address: &str) -> Answer {
     let Ok(address) = address.parse::<std::net::Ipv4Addr>() else {
-        return Some(Answer::Failed(format!(
-            "{address:?} is not an address to ask for the time"
-        )));
+        return Answer::Failed(format!("{address:?} is not an address to ask for the time"));
     };
-    Some(
-        asked_for_the_time(std::net::SocketAddrV4::new(address, NTP))
-            .map_or_else(Answer::Failed, Answer::Ok),
-    )
+    asked_for_the_time(std::net::SocketAddrV4::new(address, NTP))
+        .map_or_else(Answer::Failed, Answer::Ok)
 }
 
 /// The port a clock answers on.
@@ -902,145 +1004,6 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<Said,
         answer[0] >> 6,
         answer[1]
     )))
-}
-
-/// What a machine cannot ask about itself.
-///
-/// Each of these is a real claim and each is checked by something that is not
-/// here, so saying so is the answer rather than an apology for one.
-pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
-    Some(match kind {
-        "port-open" | "port-closed" => Answer::Elsewhere(
-            "a port is approached from a network, and asking this machine whether it is \
-             listening is a different question",
-        ),
-        "echo-answered" | "echo-unanswered" => Answer::Elsewhere(
-            "an echo is sent from a network, and what the kernel would answer is not what \
-             the ruleset lets reach it",
-        ),
-        "routes" | "no-route" | "forwards-port" | "echoed" | "not-echoed" => Answer::Elsewhere(
-            "whether traffic crosses is asked from the two networks, not from the machine \
-             between them",
-        ),
-        "resolves" | "resolves-not" => Answer::Elsewhere(
-            "a name is asked of the resolver as a client on a network asks it, of the world \
-             the prober serves",
-        ),
-        "latency" | "latency-not" => Answer::Elsewhere(
-            "how long a connection takes is timed as a client waits for it, from a network",
-        ),
-        "synproxied" | "window-scaled" | "unspoofed" | "bogon-refused" | "answered-afar" => {
-            Answer::Elsewhere(
-                "a handshake from a forged source, and a flood of them, is sent from a network as \
-             an attacker sends it, and an honest one as a client does, and what answers is seen \
-             there, not in the machine's ruleset",
-            )
-        }
-        "exposed" | "exposed-not" | "encrypted" | "encrypted-not" => Answer::Elsewhere(
-            "what answers is asked as a stranger on a network asks, by scanning and speaking to \
-             it, and not of the machine's own tables",
-        ),
-        "audited" | "audited-not" => Answer::Elsewhere(
-            "a server is audited as a client meets it, from a network, and not by reading its \
-             configuration",
-        ),
-        "tls" | "tls-not" => Answer::Elsewhere(
-            "a certificate is trusted as a client meets it, from a network, by roots the world \
-             and the operator's devices hold and this machine does not",
-        ),
-        "clocked" | "not-clocked" => {
-            Answer::Elsewhere("a clock is asked for the time as a client on a network asks it")
-        }
-        "nts-time" => Answer::Elsewhere(
-            "a clock served over NTS is asked as a client on a network asks it, its certificate \
-             trusted by roots the operator's devices hold and this machine does not",
-        ),
-        "leased" | "not-leased" | "dhcp-flood-withstood" | "dhcp-alone" => Answer::Elsewhere(
-            "an address is handed to a client on a network as it asks for one, a flood of made-up \
-             clients is sent there as an attacker sends it and what it is answered counted, and a \
-             host on a VLAN asks as it asks its own server, what answers heard on the wire",
-        ),
-        "reflected" | "reflected-under-flood" => Answer::Elsewhere(
-            "what the reflector passes is announced by a device on one network and heard by a \
-             client on another, as they meet, and not read from the reflector's table",
-        ),
-        "apart" => Answer::Elsewhere(
-            "two devices of a class are told apart by the router of their network, asked from it",
-        ),
-        "name-refused" | "name-held" | "names-reloaded" => Answer::Elsewhere(
-            "a name is asked for as a client on a network asks for one, with an address of its \
-             own, and the router's resolver asked what it answers",
-        ),
-        "http" | "http-not" | "http-node" | "http-node-not" => Answer::Elsewhere(
-            "a page is asked as a browser on a network asks it, at the machine's address there",
-        ),
-        "ssh-audited" | "ssh-identified" => Answer::Elsewhere(
-            "an SSH server is audited as a client meets it, from a network, and not by \
-             reading its configuration",
-        ),
-        "tls-audited" => Answer::Elsewhere(
-            "a site is audited as a client meets it, from a network, and not by reading its \
-             configuration",
-        ),
-        "joined" | "joined-out" => Answer::Elsewhere(
-            "a device joins as it does, from the internet, with the file it was handed",
-        ),
-        "wires-encrypted" => Answer::Elsewhere(
-            "what crossed the wires is read by the run that captured it, once every round is \
-             over",
-        ),
-        "logs-in" | "greets" => Answer::Elsewhere(
-            "an account logs in from a network as the operator does -- running a command, or on \
-             a terminal as a person does -- with the key the build made it, which the machine \
-             holds no private half of",
-        ),
-        "kept" => Answer::Elsewhere(
-            "a record is asked of the provider that keeps it, as the world finds it, and not of \
-             the machine that told it",
-        ),
-        "answers-for" | "answers-not-for" => Answer::Elsewhere(
-            "who answers for an address is asked on the wire, as a host there asks for a \
-             neighbour, and not of the machine's own tables",
-        ),
-        "reached-apart" => Answer::Elsewhere(
-            "what a client meets reaching the machine is the path its packets take, asked from \
-             the network as the client asks, and not of the machine",
-        ),
-        _ => return of_the_run(kind).or_else(|| beside_the_build(kind)),
-    })
-}
-
-/// What a test's steps are, which the run does and asks one after the other
-/// (decision 0277 §3), never the machine.
-fn of_the_run(kind: &str) -> Option<Answer> {
-    use atomos_test_world::steps::{DISTURB, RESTART, STEPS, UPGRADE};
-
-    Some(match kind {
-        STEPS => Answer::Elsewhere(
-            "a test's steps are done and asked one after the other by the run, in a world of the \
-             test's own, which only the run can start again",
-        ),
-        RESTART | DISTURB | UPGRADE => Answer::Elsewhere(
-            "an act among a test's steps is done by the run, as a person does it to the machine, \
-             and the machine then settles before the next step is asked",
-        ),
-        _ => return None,
-    })
-}
-
-/// What only the machine that built the image can say: where a file came
-/// from, and what the build produced.
-fn beside_the_build(kind: &str) -> Option<Answer> {
-    Some(match kind {
-        "file-matches-source" | "mode-from-source" | "tree-matches-source" => Answer::Elsewhere(
-            "what the file was copied from is on the machine that built the image, which this \
-             is not",
-        ),
-        "artefact" => Answer::Elsewhere(
-            "what the build produced is beside the build, and a running machine cannot see it",
-        ),
-        _ => return None,
-    })
 }
 
 /// A file that is not there, which is a failure and not an error: the claim

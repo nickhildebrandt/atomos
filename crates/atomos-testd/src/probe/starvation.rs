@@ -43,7 +43,7 @@ use crate::ingress::frames::{
     Answered, answered, discovery, request, sent_from, tagged, to_a_server,
 };
 
-pub(crate) use atomos_testd::values::Flood;
+pub(crate) use atomos_test_world::claim::Flood;
 
 /// How a flood is sent: how many made-up addresses a second, how many in
 /// all and for how long at most, how long its answers are waited for after
@@ -234,7 +234,7 @@ fn withstood(seen: Seen, flood: Flood) -> Answer {
         _ if flooded.leases > most => Answer::Failed(format!(
             "{sent} discoveries for made-up addresses, {}, took {} leases, where the {} \
              budget lets {most} be taken in {} ms of the world's clock",
-            flood.word(),
+            flood.written(),
             flooded.leases,
             budget,
             lived.as_millis()
@@ -242,7 +242,7 @@ fn withstood(seen: Seen, flood: Flood) -> Answer {
         _ if flooded.offers > offered(flood, lived) => Answer::Failed(format!(
             "{sent} discoveries for made-up addresses, {}, were answered with {} offers, \
              where the {} budget lets {} be answered in {} ms of the world's clock",
-            flood.word(),
+            flood.written(),
             flooded.offers,
             budget,
             offered(flood, lived),
@@ -330,7 +330,7 @@ impl Prober {
                     namespace,
                     &program,
                     "flood-discoveries",
-                    flood.word(),
+                    flood.written(),
                 ]);
             });
             // The card's own discovery, which the flood learns the card
@@ -1087,7 +1087,7 @@ mod tests {
     #[test]
     fn a_flood_s_manner_is_read_as_written_and_shapes_each_frame() {
         let frame = discovery(flooder([1, 2], 3), MARK | 3);
-        for (word, flood, sent) in [
+        for (word, flood, shaped) in [
             ("made-up", Flood::MadeUp, frame.clone()),
             (
                 "spoofed-source",
@@ -1097,8 +1097,8 @@ mod tests {
             ("double-tagged", Flood::DoubleTagged, tagged(&frame, 0)),
         ] {
             assert_eq!(Flood::read(word), Some(flood));
-            assert_eq!(flood.word(), word);
-            assert_eq!(flood.sent(&frame), sent, "{word}");
+            assert_eq!(flood.written(), word);
+            assert_eq!(flood.sent(&frame), shaped, "{word}");
         }
         assert_eq!(Flood::read("made up"), None);
     }

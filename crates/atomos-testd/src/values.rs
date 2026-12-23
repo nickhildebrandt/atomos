@@ -18,6 +18,7 @@ use atomos_arguments::{Choice, FromArgument, Unreadable};
 use atomos_json::{Map, Value};
 use atomos_syscall_process::process::Pid;
 use atomos_systemd_client::unit::ActiveState;
+use atomos_test_world::claim::Flood as Manner;
 
 /// A layer a helper confines itself with: `confinement`'s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,17 +167,18 @@ pub struct Port {
 impl FromStr for Port {
     type Err = ();
 
+    /// As a claim's port is read ([`atomos_port::Port::read`]): a number
+    /// from 1 to 65535 in decimal digits alone, no sign before it.
     fn from_str(text: &str) -> Result<Self, ()> {
-        let (transport, number) = text.split_once('/').ok_or(())?;
-        let transport = match transport {
-            "tcp" => Transport::Tcp,
-            "udp" => Transport::Udp,
-            _ => return Err(()),
+        let port = atomos_port::Port::read(text).ok_or(())?;
+        let transport = match port.protocol {
+            atomos_port::Protocol::Tcp => Transport::Tcp,
+            atomos_port::Protocol::Udp => Transport::Udp,
         };
-        let number = number.parse().map_err(|_| ())?;
-        (number != 0)
-            .then_some(Self { transport, number })
-            .ok_or(())
+        Ok(Self {
+            transport,
+            number: port.number.get(),
+        })
     }
 }
 
@@ -191,17 +193,10 @@ impl std::fmt::Display for Port {
 }
 
 /// How a flood's frames are sent, each asking for a made-up hardware
-/// address: as the claim's last field writes it.
+/// address: the manner a claim names ([`atomos_test_world::claim::Flood`]),
+/// as the command line reads its word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Flood {
-    /// From the made-up address itself: `made-up`.
-    MadeUp,
-    /// From the address of the client that holds a lease before it:
-    /// `spoofed-source`.
-    SpoofedSource,
-    /// With a priority tag within the tag the card adds: `double-tagged`.
-    DoubleTagged,
-}
+pub struct Flood(pub Manner);
 
 impl Flood {
     /// The manner `word` writes, where it writes one: a claim's word as the
@@ -214,19 +209,23 @@ impl Flood {
     /// How it is written.
     #[must_use]
     pub fn word(self) -> &'static str {
-        match self {
-            Self::MadeUp => "made-up",
-            Self::SpoofedSource => "spoofed-source",
-            Self::DoubleTagged => "double-tagged",
-        }
+        self.0.written()
     }
 }
 
-/// The manners of a flood of discoveries, as a claim writes them too.
+/// The manners of a flood of discoveries, by the words a claim writes them
+/// in.
 impl Choice for Flood {
-    const NAMES: &'static [&'static [&'static str]] =
-        &[&["made-up"], &["spoofed-source"], &["double-tagged"]];
-    const VALUES: &'static [Self] = &[Self::MadeUp, Self::SpoofedSource, Self::DoubleTagged];
+    const NAMES: &'static [&'static [&'static str]] = &[
+        &[Manner::MadeUp.written()],
+        &[Manner::SpoofedSource.written()],
+        &[Manner::DoubleTagged.written()],
+    ];
+    const VALUES: &'static [Self] = &[
+        Self(Manner::MadeUp),
+        Self(Manner::SpoofedSource),
+        Self(Manner::DoubleTagged),
+    ];
 }
 
 /// A program `read-cost` starts cold, and what its start is timed to, as

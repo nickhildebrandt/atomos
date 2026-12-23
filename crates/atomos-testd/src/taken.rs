@@ -27,7 +27,7 @@ use std::time::Duration;
 use atomos_hardware::taken::{Reading, reading, taken};
 use atomos_syscall::time::{ClockId, clock_gettime};
 
-pub(crate) use atomos_test_world::answer::{HOSTED, Taken};
+pub(crate) use atomos_test_answer::{HOSTED, Taken};
 
 /// Where the machine's kernel files are read, and whether it is a virtual
 /// one.

@@ -7,6 +7,7 @@
 
 #![cfg(test)]
 
+use atomos_test_world::claim::Argv;
 use proptest::prelude::*;
 
 use super::{
@@ -365,14 +366,12 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     assert_eq!(
         at.check,
         Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "systemctl",
                 "show",
                 "--property=Listen",
                 "atomos-scand.socket"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)".to_owned(),
         }
     );

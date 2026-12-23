@@ -845,12 +845,12 @@ fn atomos_s_own_programs_do_not_clash(
     config: &Config,
     judged: &claims::Judged<'_>,
 ) -> Result<(), Error> {
+    use atomos_port::Port;
+
     use crate::openings::{Of, Opening};
-    use crate::schema::firewall::Port;
-    let port = |opening: &Opening| Port {
-        protocol: opening.protocol(),
-        number: opening.port(),
-    };
+    use crate::schema::firewall::overlaps;
+    // An opening's port: none for port 0, which names no socket.
+    let port = |opening: &Opening| Port::new(opening.protocol(), opening.port());
     let its = |program: &Of| {
         let program = program.clone();
         move |opening: &&Opening| claims::program(opening.of()) == program
@@ -873,7 +873,11 @@ fn atomos_s_own_programs_do_not_clash(
                     .openings
                     .iter()
                     .filter(its(other))
-                    .find(|second| port(first).overlaps(port(second)))
+                    .find(|second| {
+                        port(first)
+                            .zip(port(second))
+                            .is_some_and(|(one, other)| overlaps(one, other))
+                    })
                     .map(|second| (first, second))
             })
         });
@@ -883,11 +887,12 @@ fn atomos_s_own_programs_do_not_clash(
     Err(Contradiction {
         path: path.to_owned(),
         problem: format!(
-            "{} and {} both answer on {}: two of atomos's own programs on one port, a defect of \
-             atomos",
+            "{} and {} both answer on {}/{}: two of atomos's own programs on one port, a defect \
+             of atomos",
             first.because(),
             second.because(),
-            port(first).written()
+            first.protocol().word(),
+            first.port()
         ),
         primary: Anchor {
             file: None,

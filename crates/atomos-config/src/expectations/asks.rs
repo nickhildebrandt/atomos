@@ -15,11 +15,12 @@
 //! not answered, a certificate served and not trusted, a page answered
 //! otherwise, a name not answered so.
 
+use atomos_port::Port;
+use atomos_test_world::claim::Argv;
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::error::Location;
-use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
 use crate::schema::{Config, at};
 
@@ -115,11 +116,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// A claim as a kind asked from a machine makes it: the field it is written
 /// under and its place, how much it proves, the command that asks it, and
 /// how it is broken.
-type Made = (&'static str, Location, Level, Vec<String>, Breaker);
+type Made = (&'static str, Location, Level, Argv, Breaker);
 
 /// The command that runs `script` with `arguments`, `$0` the first.
-fn scripted(script: &str, arguments: Vec<String>) -> Vec<String> {
-    let mut argv = vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()];
+fn scripted(script: &str, arguments: Vec<String>) -> Argv {
+    let mut argv = Argv::from(["sh", "-c", script]);
     argv.extend(arguments);
     argv
 }
@@ -177,7 +178,7 @@ fn given(test: &Test) -> (String, String) {
 
 /// A port of the machine `on` names, at its whole name.
 fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made> {
-    let number = parse_port(&written.value)?.number;
+    let number = Port::read(&written.value)?.number;
     let host = whole_name(config, &test.on.as_ref()?.value);
     let (seconds, flag) = given(test);
     Some((
@@ -243,17 +244,19 @@ fn browsed(
         "tests.http",
         at(url),
         Level::Four,
-        vec![
+        Argv::new(
             super::reading::TESTD.to_owned(),
-            "ask-https".to_owned(),
-            host.clone(),
-            port.to_string(),
-            path,
-            seconds,
-            test.status_or_default().to_string(),
-            contains.map_or_else(String::new, |text| text.value.clone()),
-            flag,
-        ],
+            vec![
+                "ask-https".to_owned(),
+                host.clone(),
+                port.to_string(),
+                path,
+                seconds,
+                test.status_or_default().to_string(),
+                contains.map_or_else(String::new, |text| text.value.clone()),
+                flag,
+            ],
+        ),
         pointed_unless_turned(
             &host,
             test.negated(),
@@ -504,7 +507,7 @@ mod tests {
         assert_eq!(
             asked(&config, &test).map(|expectation| expectation.check),
             Some(crate::expectations::Check::CommandSucceeds {
-                argv: [
+                argv: atomos_test_world::claim::Argv::from([
                     crate::expectations::reading::TESTD,
                     "ask-https",
                     "2001:db8::1",
@@ -514,9 +517,7 @@ mod tests {
                     "204",
                     "all well",
                     "1",
-                ]
-                .map(str::to_owned)
-                .to_vec()
+                ])
             })
         );
     }

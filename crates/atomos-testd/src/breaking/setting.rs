@@ -49,8 +49,8 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::PathBuf;
 
-    use super::super::tests::scratch;
-    use super::super::{ByItsKind, applied, by_its_kind};
+    use super::super::tests::{by_its_kind, scratch};
+    use super::super::{ByItsKind, applied};
     use super::set_otherwise;
     use crate::held;
 

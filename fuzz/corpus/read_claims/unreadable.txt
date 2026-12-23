@@ -1,0 +1,2 @@
+a:b	5	a:1	no-such-kind
+c:d	2	c:1	file-mode	/etc/x	9

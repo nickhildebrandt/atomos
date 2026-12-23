@@ -41,9 +41,6 @@ use std::path::Path;
 
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "devices-translated";
-
 /// Where the kernel lists the IOMMUs it registered, under the root.
 const IOMMUS: &str = "sys/class/iommu";
 
@@ -62,15 +59,12 @@ const TRANSLATED: &str = "DMA";
 /// (`0x0806`).
 const MASTERING_NONE: [&str; 2] = ["0x0600", "0x0806"];
 
-/// `devices-translated` asked with `fields`: none where there are any.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (KIND, []) => Some(answer(
-            Path::new("/"),
-            atomos_hardware::cpuid::Processor::detected().hypervisor,
-        )),
-        _ => None,
-    }
+/// `devices-translated`, asked of this machine.
+pub(crate) fn about() -> Answer {
+    answer(
+        Path::new("/"),
+        atomos_hardware::cpuid::Processor::detected().hypervisor,
+    )
 }
 
 /// What the kernel of the machine under `root` made of its devices,
@@ -259,7 +253,7 @@ mod tests {
 
     use atomos_hardware::hypervisor::Sign;
 
-    use super::{Answer, KIND, about, answer};
+    use super::{Answer, about, answer};
 
     /// A device as [`grouped_tree`] lays it out: its address, its class, and its
     /// group with the group's domain where it is in one.
@@ -533,12 +527,10 @@ mod tests {
     }
 
     #[test]
-    fn it_is_asked_with_no_field_and_of_this_machine() {
-        assert_eq!(about(KIND, &["x"]), None);
-        assert_eq!(about("devices", &[]), None);
+    fn it_is_asked_of_this_machine() {
         // This machine's tree, read and judged: an answer in one of the
         // forms the judgement says.
-        let said = match about(KIND, &[]).expect("its kind") {
+        let said = match about() {
             Answer::Measured(said) | Answer::Failed(said) => said,
             other => panic!("{other:?}"),
         };

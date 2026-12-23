@@ -13,7 +13,7 @@
 
 use std::time::Duration;
 
-use atomos_test_world::escape;
+use atomos_test_answer::escape;
 
 use crate::answer::output_within;
 
@@ -114,11 +114,7 @@ mod tests {
         // after `TESTD probed ` is no verdict is no answer, so that `atomos
         // test` counts none of these as a claim.
         for line in said(["probe2"], |_| Ok("x\n".to_owned())) {
-            assert_eq!(
-                atomos_test_world::answer::Answer::read(&line),
-                None,
-                "{line}"
-            );
+            assert_eq!(atomos_test_answer::Answer::read(&line), None, "{line}");
         }
     }
 }

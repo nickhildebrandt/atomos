@@ -24,22 +24,22 @@ use super::units::{PACE, Pace, Units, answered, kea_of, undisturbed, within};
 use super::{Kernel, program_on};
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "xdp-late-port";
-
-/// `xdp-late-port` asked with `fields`: none where they are not an
-/// interface and the networks on its card, itself among them.
+/// `xdp-late-port`, asked of `interface` and the networks on its card,
+/// itself among them: not asked where it is none of them.
 pub(crate) fn about(
-    fields: &[&str],
+    interface: &str,
+    networks: &[String],
     kernel: &mut dyn Kernel,
     units: &mut dyn Units,
-) -> Option<Answer> {
-    match fields {
-        [interface, networks @ ..] if networks.contains(interface) => {
-            Some(answered(late(interface, networks, (kernel, units), &PACE)))
-        }
-        _ => None,
+) -> Answer {
+    if !networks.iter().any(|network| network == interface) {
+        return Answer::Failed(format!(
+            "not asked: {interface} is none of the networks the claim names on its card, \
+             {networks:?}"
+        ));
     }
+    let networks: Vec<&str> = networks.iter().map(String::as_str).collect();
+    answered(late(interface, &networks, (kernel, units), &PACE))
 }
 
 /// The card of `interface` taken off and found again, and the program and
@@ -367,20 +367,20 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn asked_of_an_interface_among_its_networks_it_answers_and_else_it_is_no_claim() {
+    fn asked_of_an_interface_among_its_networks_it_answers_and_else_it_is_not_asked() {
+        let networks = |names: &[&str]| -> Vec<String> {
+            names.iter().map(|name| (*name).to_owned()).collect()
+        };
         assert_eq!(
             super::about(
-                &["lan", "lan"],
+                "lan",
+                &networks(&["lan"]),
                 &mut Attached(true),
                 &mut Machine::default()
             ),
-            Some(crate::answer::Answer::Failed(
+            crate::answer::Answer::Failed(
                 "lan is not there: no card of it is taken off its bus".to_owned()
-            ))
-        );
-        assert_eq!(
-            super::about(&[], &mut Attached(true), &mut Machine::default()),
-            None
+            )
         );
         // Nothing else of the kernel's is asked of a card plugged in.
         assert!(Attached(true).tried(&[], 9).is_err());
@@ -392,11 +392,16 @@ pub(crate) mod tests {
         // The interface not among the networks the claim names.
         assert_eq!(
             super::about(
-                &["lan", "voice"],
+                "lan",
+                &networks(&["voice"]),
                 &mut Attached(true),
                 &mut Machine::default()
             ),
-            None
+            crate::answer::Answer::Failed(
+                "not asked: lan is none of the networks the claim names on its card, \
+                 [\"voice\"]"
+                    .to_owned()
+            )
         );
     }
 }

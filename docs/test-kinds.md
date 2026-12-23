@@ -234,12 +234,14 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | yes | yes |
 | atomos-template | yes | yes | yes | yes |
+| atomos-test-answer | yes | no -- one line and its escaping, held by its unit tests and by the tests of the daemon that writes an answer and of every reader of one | yes | yes |
 | atomos-test-handed | yes | no -- one bounded unpacking, held by its unit tests and by its readers' tests of what the host packs | no -- a round trip and each refusal, by its unit tests | no -- the bytes are the decoder's to read, fuzzed in atomos-archive-decoder |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-image-names | yes | no -- seven constants, held by its unit tests and by the tests of each side that writes or reads them: the test fitting's, the identity module's, atomos-init's and the daemon's | no -- reads nothing | no -- reads nothing |
 | atomos-lexical-path | yes | no -- one pure function on a path's text, held by its unit and property tests and by its callers' | yes | no -- it parses no format: a path's words split at `/` |
 | atomos-layer-memory | yes | no -- one pure function of two numbers and its constants, held by its unit and property tests and by its callers': atomos-init's, the requirements', and the modules' test that holds the claims' shell and systemd to it | yes | no -- it parses no format: a size and a share in, numbers out |
 | atomos-test-image | yes | yes | yes | no -- it parses nothing of its own: the UKI it is handed is read by atomos-image's reader (`read_image`), and the world's lines by atomos-test-world's (`read_world`) |
+| atomos-port | yes | no -- one type and its reader, held by its unit tests and by the tests of every reader of a configuration's ports and a claim's | yes | yes |
 | atomos-testd | yes | yes | yes | yes |
 | atomos-hotplug | yes | yes | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, and logind's messages through atomos-dbus's reader, which is fuzzed |
 | atomos-terminal-input | yes | yes | yes | yes |

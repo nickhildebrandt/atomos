@@ -879,7 +879,7 @@ impl Machine {
 
     /// Press its reset button: started again at once, nothing shut down.
     /// The test ended its daemon's start so, and says it beside its
-    /// transcript ([`atomos_test_world::lost::ended_by_the_test`]).
+    /// transcript ([`said_ended`]).
     ///
     /// # Errors
     ///
@@ -897,7 +897,7 @@ impl Machine {
 
     /// The test ended the machine itself -- its reset or power button
     /// pressed, its QEMU told to quit, its power cut --, said beside its
-    /// daemon's transcript (`atomos_test_world::lost`): where its daemon
+    /// daemon's transcript (`atomos_test_answer::lost`): where its daemon
     /// stopped within a round, a judge counts it the test's end rather
     /// than red, the transcript holding nothing said after.
     ///
@@ -911,12 +911,12 @@ impl Machine {
         let Some(transcript) = &self.transcript.file else {
             return;
         };
-        if let Err(error) = atomos_test_world::lost::ended_by_the_test(transcript)
+        if let Err(error) = said_ended(transcript)
             && !std::thread::panicking()
         {
             panic!(
                 "{}: the word that the test ended its machine is not written: {}",
-                atomos_test_world::lost::ended_beside(transcript).display(),
+                atomos_test_answer::lost::ended_beside(transcript).display(),
                 atomos_error::said(&error)
             );
         }
@@ -980,7 +980,7 @@ impl Machine {
     /// # Panics
     ///
     /// Where the word that the test ended it cannot be written
-    /// ([`atomos_test_world::lost::ended_by_the_test`]).
+    /// ([`said_ended`]).
     pub fn power_off(&mut self, patience: Duration) -> Result<Said, Unstopped> {
         let _shutting_down = crate::evidence::shutting_down(self.launched.serial());
         monitor::power_button(self.launched.monitor())?;
@@ -997,7 +997,7 @@ impl Machine {
     /// Cut its power: QEMU killed where it stands, nothing shut down,
     /// nothing exported -- what a machine whose power goes leaves on its
     /// disks -- and said beside its daemon's transcript as the test's own
-    /// end ([`atomos_test_world::lost::ended_by_the_test`]), once QEMU is
+    /// end ([`said_ended`]), once QEMU is
     /// gone and the transcript holds all it will: a round its daemon was
     /// within is the test's end, never a daemon that stopped by itself. A
     /// machine merely dropped gets no such word.
@@ -1028,7 +1028,7 @@ impl Machine {
     /// # Panics
     ///
     /// Where the word that the test ended it cannot be written
-    /// ([`atomos_test_world::lost::ended_by_the_test`]).
+    /// ([`said_ended`]).
     pub fn quit(&mut self, patience: Duration) -> Result<Said, Unstopped> {
         monitor::Qmp::connect(self.launched.monitor())?.quit()?;
         let said = self.finished(patience);
@@ -1086,7 +1086,7 @@ impl Machine {
     /// Where its kernel said it found Secure Boot otherwise, or a boot went
     /// on without its kernel saying it: naming the line, the store, and the
     /// decisions it breaks. Where its daemon's transcript is torn, or cut
-    /// by QEMU's end ([`atomos_test_world::transcript::Torn`]).
+    /// by QEMU's end ([`atomos_test_answer::transcript::Torn`]).
     #[must_use]
     pub fn said(&self) -> Said {
         // Asked before either is read: what QEMU wrote before it ended is
@@ -1581,7 +1581,7 @@ impl Drop for Machine {
     fn drop(&mut self) {
         // Including through a panic in an assertion: a guest left running
         // holds a gigabyte of somebody's memory until they notice. No word
-        // that the test ended it (`atomos_test_world::lost`): a drop is no
+        // that the test ended it (`atomos_test_answer::lost`): a drop is no
         // end anybody meant, and a word written here would hide a daemon
         // that died within its round. A test that ends a machine on purpose
         // says how -- `cut_power`, `power_off`, `quit`, `reset`.
@@ -1681,6 +1681,27 @@ pub fn manufacturing_took(log: &str) -> Vec<Duration> {
             Duration::try_from_secs_f64(seconds).ok()
         })
         .collect()
+}
+
+/// Say beside the daemon's transcript at `transcript` that the test ended
+/// its machine on purpose: the word of `atomos_test_answer::lost`
+/// ([`atomos_test_answer::lost::word_of`]), a line added to the file of the
+/// machine's words, which its harness alone writes. A torn transcript gets
+/// no word.
+///
+/// # Errors
+///
+/// The transcript that could not be read, or the file beside it that could
+/// not be written ([`atomos_qemu::launch::ended_said`], the file's one
+/// writer).
+pub(crate) fn said_ended(transcript: &Path) -> Result<(), std::io::Error> {
+    let Some(word) = atomos_test_answer::lost::word_of(transcript)? else {
+        return Ok(());
+    };
+    atomos_qemu::launch::ended_said(
+        &atomos_test_answer::lost::ended_beside(transcript),
+        &word.written(),
+    )
 }
 
 /// The log of `tpm`, open to be added to.

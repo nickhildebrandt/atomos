@@ -13,7 +13,8 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Why, derive, wire};
+use atomos_config::expectations::{Breaker, Why, derive, wire};
+use atomos_test_world::claim::Check;
 
 use common::configurations;
 use common::projects::on;

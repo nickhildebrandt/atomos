@@ -665,8 +665,8 @@ fn a_test_that_passed_keeps_every_answer_its_machines_said_and_one_that_failed_t
         .expect("written");
         std::fs::write(
             workspace.join("transcript"),
-            atomos_test_world::transcript::record(1, held)
-                + &atomos_test_world::transcript::record(2, SUMMED),
+            atomos_test_answer::transcript::record(1, held)
+                + &atomos_test_answer::transcript::record(2, SUMMED),
         )
         .expect("written");
         end(passed).expect("kept");
@@ -697,7 +697,7 @@ fn a_record_whose_console_said_a_summary_and_no_answer_is_kept_whole_and_refused
     let transcript = workspace.join("transcript");
     std::fs::write(
         &transcript,
-        atomos_test_world::transcript::record(1, summary),
+        atomos_test_answer::transcript::record(1, summary),
     )
     .expect("written");
     let refused = end(true).expect_err("a summary and no answer");
@@ -728,13 +728,13 @@ fn a_record_whose_transcript_does_not_end_whole_is_kept_whole_and_refused() {
     // Technique: decision table -- a transcript whose last record is cut
     // where its machine ended; one whose daemon stopped within its round,
     // without the test's word that it ended the machine and with it.
-    // Oracle: atomos_test_world::lost's rule and the transcript's one
+    // Oracle: atomos_test_answer::lost's rule and the transcript's one
     // reader: a record cut and a round left open are red, the latter
     // unless the test ended the machine there; the record keeps its
     // claims, its transcripts and its words as the evidence of why.
     let held = "TESTD ok system:hostname/live [hostname:4]\t\ttook=1\t\
                     kind=file-equals\tasked=/etc/hostname\\tgw\traw=gw\tat=1798134594123";
-    let whole = atomos_test_world::transcript::record(1, held);
+    let whole = atomos_test_answer::transcript::record(1, held);
     for (name, bytes, word, red) in [
         (
             "cut",
@@ -757,7 +757,7 @@ fn a_record_whose_transcript_does_not_end_whole_is_kept_whole_and_refused() {
         let transcript = workspace.join("transcript");
         std::fs::write(&transcript, &bytes).expect("written");
         if word {
-            atomos_test_world::lost::ended_by_the_test(&transcript).expect("the word written");
+            crate::qemu::said_ended(&transcript).expect("the word written");
         }
         let ended = end(true);
         match red {
@@ -811,7 +811,7 @@ fn a_transcript_or_its_console_that_cannot_be_read_is_said_with_its_path() {
     std::fs::remove_dir(&transcript).expect("taken away");
     std::fs::write(
         &transcript,
-        atomos_test_world::transcript::record(1, SUMMED),
+        atomos_test_answer::transcript::record(1, SUMMED),
     )
     .expect("written");
     std::fs::remove_file(&console).expect("taken away");

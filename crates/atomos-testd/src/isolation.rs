@@ -47,16 +47,10 @@ pub(crate) const PEER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 74);
 /// was made with.
 pub(crate) const PEER_HARDWARE: &str = "02:00:5e:00:53:4a";
 
-/// The answer to a claim of the isolation leak, or none for a claim of
-/// another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    Some(match (kind, fields) {
-        ("isolation-leak-said", [network, provider]) => said(network, provider),
-        ("isolation-leak-said", _) => Answer::Failed(format!(
-            "isolation-leak-said takes a network and its provider's address, not {fields:?}"
-        )),
-        _ => return None,
-    })
+/// The answer to a claim of the isolation leak on `network`, whose
+/// provider's address is `provider`.
+pub(crate) fn about(network: &str, provider: &str) -> Answer {
+    said(network, provider)
 }
 
 /// Whether the observer, running, said the leak of `network` in its run,
@@ -271,8 +265,7 @@ fn run(argv: &[&str]) -> Result<String, String> {
 mod tests {
     use atomos_journal::message::node::ISOLATION_LEAK;
 
-    use super::{PEER, PEER_HARDWARE, UNIT, about, explains, leak, process_of};
-    use crate::answer::Answer;
+    use super::{PEER, PEER_HARDWARE, UNIT, explains, leak, process_of};
 
     /// Verifies: the observer's run is the main process of an active unit,
     /// and none where it is not active or names none. Technique: partition
@@ -295,16 +288,10 @@ mod tests {
         }
     }
 
-    /// Verifies: the claim's kind is this module's, its fields a network
-    /// and an address, and no other kind is. Technique: partition over
-    /// kinds and field counts. Oracle: docs/boot/testd.md's table.
+    /// Verifies: the observer's unit is the one the configuration names.
+    /// Oracle: atomos-config's own name of it.
     #[test]
-    fn the_claim_takes_a_network_and_its_provider_s_address() {
-        assert!(about("journal", &["u.service"]).is_none());
-        assert!(matches!(
-            about("isolation-leak-said", &["lan"]),
-            Some(Answer::Failed(why)) if why.contains("a network and its provider's address")
-        ));
+    fn the_observer_s_unit_is_the_configuration_s() {
         assert_eq!(UNIT, atomos_config::schema::networks::OBSERVER_UNIT);
     }
 

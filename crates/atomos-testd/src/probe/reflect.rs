@@ -37,6 +37,7 @@ use atomos_dns::message::{
     CLASS_IN, Data, Flag, Flags, MULTICAST_BIT, Message, Record, TYPE_A, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_test_world::claim::{Announced, Discovery};
 use atomos_testd::values::{Announcement, Port, Protocol, Transport};
 
 use super::dhcp;
@@ -651,18 +652,33 @@ pub(crate) fn asking(at: SystemTime) -> String {
     format!("{:08x}", nanoseconds & 0xffff_ffff)
 }
 
-/// What a claim's field announces: `-` nothing, else a port and, after
-/// `@`, an address.
-fn announced(written: &str) -> Result<Option<(Port, Option<Ipv4Addr>)>, String> {
-    if written == "-" {
-        return Ok(None);
-    }
-    let unread = || format!("{written:?} is no announcement: <port>, or <port>@<address>");
-    let (port, host) = match written.split_once('@') {
-        Some((port, host)) => (port, Some(host.parse().map_err(|_| unread())?)),
-        None => (written, None),
+/// What a claim's announcement is, as a device announces it: its port,
+/// and the address it names where it names one -- or why that is no
+/// address.
+fn announced(announced: &Announced) -> Result<(Port, Option<Ipv4Addr>), String> {
+    let host = match &announced.host {
+        Some(host) => Some(host.parse().map_err(|_| {
+            format!(
+                "{:?} is no announcement: <port>, or <port>@<address>",
+                announced.written()
+            )
+        })?),
+        None => None,
     };
-    Ok(Some((Port::from_str(port).map_err(|()| unread())?, host)))
+    let transport = match announced.port.protocol {
+        atomos_port::Protocol::Tcp => Transport::Tcp,
+        atomos_port::Protocol::Udp => Transport::Udp,
+    };
+    let number = announced.port.number.get();
+    Ok((Port { transport, number }, host))
+}
+
+/// The protocol a claim's discovery is passed by.
+fn passed_by(discovery: Discovery) -> Protocol {
+    match discovery {
+        Discovery::Mdns => Protocol::Mdns,
+        Discovery::Ssdp => Protocol::Ssdp,
+    }
 }
 
 /// Another address for a device beside the prober's own at `own` on a
@@ -696,20 +712,18 @@ impl Prober {
     }
 
     /// `reflected`: what is announced by `protocol` on `announcer` --
-    /// `seen` and `unseen` as the claim writes them -- heard on
+    /// `seen` and `unseen`, each where the claim names one -- heard on
     /// `listener`, asked by `runner`, waited by `wait`, the devices
     /// labelled by `asked`.
     pub(super) fn reflected(
         &self,
-        (protocol, announcer, listener): (&str, &str, &str),
-        (seen, unseen): (&str, &str),
+        (protocol, announcer, listener): (Discovery, &str, &str),
+        (seen, unseen): (Option<&Announced>, Option<&Announced>),
         (runner, wait): (SharedRunner<'_>, Waiter<'_>),
         asked: &str,
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
-        let Some(protocol) = Protocol::read(protocol) else {
-            return unasked(format!("{protocol:?} is no protocol the reflector passes"));
-        };
+        let protocol = passed_by(protocol);
         let ((from, own, _), (to, hearing, machine), program) = match (
             self.as_a_device(announcer),
             self.as_a_device(listener),
@@ -718,13 +732,15 @@ impl Prober {
             (Ok(from), Ok(to), Ok(program)) => (from, to, program),
             (Err(why), _, _) | (_, Err(why), _) | (_, _, Err(why)) => return unasked(why),
         };
-        let device = |label: &str, written: &str| -> Result<Option<Announcement>, String> {
-            Ok(announced(written)?.map(|(port, host)| Announcement {
-                label: format!("{label}-{asked}"),
-                port,
-                address: host.unwrap_or(own),
-                gateway: false,
-            }))
+        let device = |label: &str, written: Option<&Announced>| {
+            written.map(announced).transpose().map(|device| {
+                device.map(|(port, host)| Announcement {
+                    label: format!("{label}-{asked}"),
+                    port,
+                    address: host.unwrap_or(own),
+                    gateway: false,
+                })
+            })
         };
         let (seen, unseen) = match (device("seen", seen), device("unseen", unseen)) {
             (Ok(seen), Ok(unseen)) => (seen, unseen),
@@ -794,15 +810,15 @@ impl Prober {
         }
     }
 
-    /// `reflected-under-flood`: a flood of `announced` -- as the claim
-    /// writes it -- from the prober's own address on `announcer`, and
+    /// `reflected-under-flood`: a flood of `announced_at` from the
+    /// prober's own address on `announcer`, and
     /// another device's announcement of it during the flood, heard on
     /// `listener`, asked by `runner`, waited by `wait`, the devices
     /// labelled by `asked`.
     pub(super) fn reflected_under_flood(
         &self,
         (announcer, listener): (&str, &str),
-        announced_at: &str,
+        announced_at: &Announced,
         (runner, wait): (SharedRunner<'_>, Waiter<'_>),
         asked: &str,
     ) -> Answer {
@@ -816,8 +832,7 @@ impl Prober {
             (Err(why), _, _) | (_, Err(why), _) | (_, _, Err(why)) => return unasked(why),
         };
         let (port, host) = match announced(announced_at) {
-            Ok(Some(written)) => written,
-            Ok(None) => return unasked("a flood announces something".to_owned()),
+            Ok(written) => written,
             Err(why) => return unasked(why),
         };
         let (client, other) = match another_device(from, (own, machine_there), runner) {
@@ -1274,6 +1289,7 @@ mod tests {
     use atomos_dns::name::Name;
     use atomos_reflect::ssdp::{self, Subtype};
     use atomos_reflect::table;
+    use atomos_test_world::claim::{Announced, Discovery};
     use atomos_testkit::listening::refusing_datagrams;
     use atomos_testkit::network_namespace::isolated;
     use atomos_testkit::timeout::Timeout;
@@ -1288,6 +1304,11 @@ mod tests {
         ssdp_notify, ssdp_search, ssdp_verdict,
     };
     use crate::answer::{Answer, value};
+
+    /// An announcement as a claim writes it.
+    fn announcement(written: &str) -> Announced {
+        Announced::read(written).expect("an announcement")
+    }
 
     /// The machine's address on the announcing network, `dmz`, and on the
     /// listening one, `private`, as the gateway the prober asks has them.
@@ -1881,8 +1902,8 @@ mod tests {
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
         let answer = prober.reflected(
-            ("mdns", "dmz", "private"),
-            ("tcp/22", "tcp/23"),
+            (Discovery::Mdns, "dmz", "private"),
+            (Some(&announcement("tcp/22")), Some(&announcement("tcp/23"))),
             (&runner, &wait),
             "0007",
         );
@@ -1919,8 +1940,8 @@ mod tests {
         // Where nothing comes back, the claim fails and says what.
         let silent = |_: &[&str]| -> Result<String, String> { Ok(String::new()) };
         let Answer::Failed(why) = prober.reflected(
-            ("mdns", "dmz", "private"),
-            ("tcp/22", "-"),
+            (Discovery::Mdns, "dmz", "private"),
+            (Some(&announcement("tcp/22")), None),
             (&silent, &|_| {}),
             "0007",
         ) else {
@@ -1945,8 +1966,8 @@ mod tests {
             Ok(String::new())
         };
         let _ = prober.reflected(
-            ("ssdp", "dmz", "private"),
-            ("tcp/443", "-"),
+            (Discovery::Ssdp, "dmz", "private"),
+            (Some(&announcement("tcp/443")), None),
             (&runner, &|_| {}),
             "0008",
         );
@@ -1965,8 +1986,8 @@ mod tests {
         );
         assert_eq!(
             prober.reflected(
-                ("ssdp", "dmz", "private"),
-                ("udp/5060", "-"),
+                (Discovery::Ssdp, "dmz", "private"),
+                (Some(&announcement("udp/5060")), None),
                 (&runner, &|_| {}),
                 "0008",
             ),
@@ -1985,36 +2006,26 @@ mod tests {
         let never = |_: &[&str]| -> Result<String, String> { panic!("nothing is run") };
         assert_eq!(
             nowhere.reflected(
-                ("mdns", "dmz", "private"),
-                ("tcp/22", "-"),
+                (Discovery::Mdns, "dmz", "private"),
+                (Some(&announcement("tcp/22")), None),
                 (&never, &|_| {}),
                 "1"
             ),
             Answer::Failed("not asked: no wire is on dmz".to_owned())
         );
         let prober = on_the_gateway();
-        for (protocol, seen, said) in [
-            (
-                "dns",
-                "tcp/22",
-                "\"dns\" is no protocol the reflector passes",
-            ),
-            (
-                "mdns",
-                "tcp/22@nowhere",
-                "\"tcp/22@nowhere\" is no announcement",
-            ),
-        ] {
-            let Answer::Failed(why) = prober.reflected(
-                (protocol, "dmz", "private"),
-                (seen, "-"),
-                (&never, &|_| {}),
-                "1",
-            ) else {
-                panic!("{protocol} {seen} was asked");
-            };
-            assert!(why.contains(said), "{why}");
-        }
+        let Answer::Failed(why) = prober.reflected(
+            (Discovery::Mdns, "dmz", "private"),
+            (Some(&announcement("tcp/22@nowhere")), None),
+            (&never, &|_| {}),
+            "1",
+        ) else {
+            panic!("an announcement at no address was asked");
+        };
+        assert!(
+            why.contains("\"tcp/22@nowhere\" is no announcement"),
+            "{why}"
+        );
     }
 
     #[test]
@@ -2049,7 +2060,12 @@ mod tests {
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
         assert_eq!(
-            prober.reflected_under_flood(("dmz", "private"), "tcp/22", (&runner, &wait), "0009"),
+            prober.reflected_under_flood(
+                ("dmz", "private"),
+                &announcement("tcp/22"),
+                (&runner, &wait),
+                "0009"
+            ),
             Answer::Measured(
                 "60 of 200 announcements from one device in 2500 ms passed, at most 130; another \
                  device's passed during it"
@@ -2106,13 +2122,7 @@ mod tests {
             ),
             ("reflected-under-flood", &["dmz", "private", "tcp/22"][..]),
         ] {
-            let claim = crate::claim::Claim {
-                id: kind.to_owned(),
-                live: true,
-                origin: "-".to_owned(),
-                kind: kind.to_owned(),
-                fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-            };
+            let claim = crate::program::tests::claimed(kind, kind, fields);
             assert_eq!(super::super::asker(&claim), None, "{kind}");
         }
     }
@@ -2544,8 +2554,8 @@ mod tests {
             let runner = failing(failed);
             assert_eq!(
                 prober.reflected(
-                    ("mdns", "dmz", "private"),
-                    ("tcp/22", "-"),
+                    (Discovery::Mdns, "dmz", "private"),
+                    (Some(&announcement("tcp/22")), None),
                     (&runner, &wait),
                     "1"
                 ),
@@ -2556,8 +2566,8 @@ mod tests {
         let never = |_: &[&str]| -> Result<String, String> { panic!("nothing is run") };
         assert_eq!(
             prober.reflected(
-                ("mdns", "dmz", "private"),
-                ("tcp/22", "-"),
+                (Discovery::Mdns, "dmz", "private"),
+                (Some(&announcement("tcp/22")), None),
                 (&never, &wait),
                 "1"
             ),
@@ -2582,15 +2592,16 @@ mod tests {
         };
         let flood = |runner: &(dyn Fn(&[&str]) -> Result<String, String> + Sync),
                      (announcer, port): (&str, &str)| {
-            prober.reflected_under_flood((announcer, "private"), port, (runner, &wait), "1")
+            prober.reflected_under_flood(
+                (announcer, "private"),
+                &announcement(port),
+                (runner, &wait),
+                "1",
+            )
         };
         assert_eq!(
             flood(&fine, ("nowhere", "tcp/22")),
             Answer::Failed("not asked: no wire is on nowhere".to_owned())
-        );
-        assert_eq!(
-            flood(&fine, ("dmz", "-")),
-            Answer::Failed("not asked: a flood announces something".to_owned())
         );
         let Answer::Failed(why) = flood(&fine, ("dmz", "tcp/22@nowhere")) else {
             panic!("asked");
@@ -2656,9 +2667,12 @@ mod tests {
                 String::new()
             })
         };
-        let Answer::Failed(why) =
-            prober.reflected_under_flood(("private", "dmz"), "tcp/22", (&leasing, &wait), "1")
-        else {
+        let Answer::Failed(why) = prober.reflected_under_flood(
+            ("private", "dmz"),
+            &announcement("tcp/22"),
+            (&leasing, &wait),
+            "1",
+        ) else {
             panic!("a flood nobody heard held");
         };
         assert!(!why.starts_with("not asked"), "{why}");
@@ -2684,7 +2698,12 @@ mod tests {
             Ok(String::new())
         };
         assert_eq!(
-            cornered.reflected_under_flood(("dmz", "private"), "tcp/22", (&making, &wait), "1"),
+            cornered.reflected_under_flood(
+                ("dmz", "private"),
+                &announcement("tcp/22"),
+                (&making, &wait),
+                "1"
+            ),
             Answer::Failed(
                 "not asked: no other device stood beside the flood: no address below 172.16.20.2 \
                  is free on dmz"
@@ -2700,7 +2719,12 @@ mod tests {
         let mut beside = on_the_gateway();
         beside.sides[0].network.address = Address::Dhcp;
         assert_eq!(
-            beside.reflected_under_flood(("dmz", "private"), "tcp/22", (&making, &wait), "1"),
+            beside.reflected_under_flood(
+                ("dmz", "private"),
+                &announcement("tcp/22"),
+                (&making, &wait),
+                "1"
+            ),
             Answer::Failed(
                 "not asked: no other device stood beside the flood: the prober stands for no \
                  client on dmz"

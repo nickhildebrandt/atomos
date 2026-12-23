@@ -5,7 +5,8 @@
 //! service may ask one): the claims name the URL as atomos-uri shows one a
 //! person wrote, and the keeper says it so (REQ-CONFIG-727).
 
-use atomos_config::expectations::{Check, derive};
+use atomos_config::expectations::derive;
+use atomos_test_world::claim::Check;
 
 use crate::common::projects::on;
 

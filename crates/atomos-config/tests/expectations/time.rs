@@ -6,8 +6,9 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Level, Stopped};
+use atomos_config::expectations::{Breaker, Stopped};
 use atomos_config::schema::time::PROGRAM;
+use atomos_test_world::claim::{Check, Level};
 
 use super::common::claims::{claims, claims_on};
 use super::common::places::written;

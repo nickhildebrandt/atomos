@@ -3,7 +3,8 @@
 //! The packages a file declares, claimed on the image's list, and the
 //! package tooling no image carries (Q-402).
 
-use atomos_config::expectations::{Breaker, Check, PACKAGE_LIST};
+use atomos_config::expectations::{Breaker, PACKAGE_LIST};
+use atomos_test_world::claim::Check;
 use indoc::indoc;
 
 use super::common::claims::claims;

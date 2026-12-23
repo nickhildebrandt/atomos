@@ -351,7 +351,7 @@ impl std::fmt::Debug for Typing {
 /// stopped when this is dropped: a machine left running holds its memory
 /// until somebody notices -- and its TPM with it, its state taken away, as
 /// its disk's writes are. No word that the run ended it
-/// (`atomos_test_world::lost`): a drop is no end anybody meant, and a word
+/// (`atomos_test_answer::lost`): a drop is no end anybody meant, and a word
 /// written then would hide a daemon that died within its round.
 #[derive(Debug)]
 pub(crate) struct Running {
@@ -664,19 +664,14 @@ impl Running {
 
     /// Press its reset button: started again at once, nothing shut down --
     /// and said beside its daemon's transcript, the test's end of its start
-    /// (`atomos_test_world::lost`).
+    /// (`atomos_test_answer::lost`).
     ///
     /// # Errors
     ///
     /// When its hypervisor cannot be asked, or the word cannot be written.
     pub(crate) fn reset(&self) -> Result<(), Error> {
         self.hypervisor(monitor::reset)?;
-        atomos_test_world::lost::ended_by_the_test(&self.transcript.0).with_context(|| {
-            format!(
-                "writing {}",
-                atomos_test_world::lost::ended_beside(&self.transcript.0).display()
-            )
-        })
+        ended_by_the_test(&self.transcript.0)
     }
 
     /// Stop it where it is, or let it run on from there: to the machines
@@ -782,7 +777,7 @@ impl Running {
     ///
     /// A boot of it said another verdict, or went on without saying one:
     /// naming the line, the store, and the decisions it breaks. Its
-    /// transcript is torn ([`atomos_test_world::transcript::Torn`]).
+    /// transcript is torn ([`atomos_test_answer::transcript::Torn`]).
     pub(crate) fn said(&self) -> Result<String, Error> {
         self.console()?;
         self.transcribed(false)
@@ -1040,7 +1035,7 @@ fn transcribed(name: &str, transcript: &(PathBuf, u64), ended: bool) -> Result<S
 
 /// Each start's lines of the daemon of the machine called `name` on its
 /// transcript since a start of QEMU, in order: a start a boot the daemon
-/// ran in ([`atomos_test_world::transcript::Transcript::starts`]).
+/// ran in ([`atomos_test_answer::transcript::Transcript::starts`]).
 ///
 /// # Errors
 ///
@@ -1055,13 +1050,13 @@ fn daemon_starts(name: &str, transcript: &(PathBuf, u64)) -> Result<Vec<String>,
 /// into it that start began -- read.
 fn transcript_read(
     transcript: &(PathBuf, u64),
-) -> Result<atomos_test_world::transcript::Transcript, atomos_test_world::transcript::Torn> {
+) -> Result<atomos_test_answer::transcript::Transcript, atomos_test_answer::transcript::Torn> {
     let (file, from) = transcript;
     let bytes = std::fs::read(file).unwrap_or_default();
     let since = bytes
         .get(usize::try_from(*from).unwrap_or(usize::MAX)..)
         .unwrap_or_default();
-    atomos_test_world::transcript::read(since)
+    atomos_test_answer::transcript::read(since)
 }
 
 /// The transcript of the machine called `name` torn as `torn` says, in
@@ -1069,7 +1064,7 @@ fn transcript_read(
 fn torn_said(
     name: &str,
     transcript: &(PathBuf, u64),
-    torn: &atomos_test_world::transcript::Torn,
+    torn: &atomos_test_answer::transcript::Torn,
 ) -> Error {
     let (file, from) = transcript;
     anyhow!(
@@ -1279,7 +1274,7 @@ impl Watched {
 impl Running {
     /// The run ended the machine on purpose, at its normal end: QEMU
     /// stopped, and then the run's word that it ended the machine written
-    /// beside its daemon's transcript (`atomos_test_world::lost`), the
+    /// beside its daemon's transcript (`atomos_test_answer::lost`), the
     /// transcript whole. A machine a failed run drops gets no word.
     ///
     /// # Errors
@@ -1287,13 +1282,24 @@ impl Running {
     /// Where the word cannot be written.
     pub(crate) fn ended_by_the_run(&mut self) -> Result<(), Error> {
         self.launched.stopped();
-        atomos_test_world::lost::ended_by_the_test(&self.transcript.0).with_context(|| {
-            format!(
-                "writing {}",
-                atomos_test_world::lost::ended_beside(&self.transcript.0).display()
-            )
-        })
+        ended_by_the_test(&self.transcript.0)
     }
+}
+
+/// Say beside the daemon's transcript at `transcript` that the test ended
+/// its machine on purpose: the word of `atomos_test_answer::lost`, a line
+/// added to the file of the machine's words, which its harness alone
+/// writes ([`atomos_qemu::launch::ended_said`], the file's one writer). A
+/// torn transcript gets no word.
+fn ended_by_the_test(transcript: &Path) -> Result<(), Error> {
+    let Some(word) = atomos_test_answer::lost::word_of(transcript)
+        .with_context(|| format!("reading {}", transcript.display()))?
+    else {
+        return Ok(());
+    };
+    let beside = atomos_test_answer::lost::ended_beside(transcript);
+    atomos_qemu::launch::ended_said(&beside, &word.written())
+        .with_context(|| format!("writing {}", beside.display()))
 }
 
 #[cfg(test)]

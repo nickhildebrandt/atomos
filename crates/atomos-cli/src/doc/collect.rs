@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Error, bail};
 use atomos_catalogue::Kind;
-use atomos_config::expectations::{Breaker, Guarded, Level};
+use atomos_config::expectations::{Breaker, Guarded};
 use atomos_config::project::{EmergencyContact, Entry, Instances, Project};
 use atomos_config::protection::Layer;
 use atomos_config::protection::matrix::{Cell, Class, Row};
@@ -40,6 +40,7 @@ use atomos_doc_model::{
     SoftwareInventory, SystemContext, TestEvidence, Text, Tier,
 };
 use atomos_json::canonical::Integer;
+use atomos_test_world::claim::Level;
 
 use crate::claiming::{Bindable, Claimed};
 
@@ -914,10 +915,10 @@ machines:
         );
         assert_eq!(
             [
-                atomos_config::expectations::Level::One,
-                atomos_config::expectations::Level::Two,
-                atomos_config::expectations::Level::Three,
-                atomos_config::expectations::Level::Four
+                atomos_test_world::claim::Level::One,
+                atomos_test_world::claim::Level::Two,
+                atomos_test_world::claim::Level::Three,
+                atomos_test_world::claim::Level::Four
             ]
             .map(level),
             atomos_doc_model::Level::ALL

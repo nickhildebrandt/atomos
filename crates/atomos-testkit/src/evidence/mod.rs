@@ -55,7 +55,7 @@
 //!   the middle of a record, is said in `left-out`, its whole records kept,
 //!   and the record refused; so is one whose daemon's last start stopped
 //!   before the summary of its round, unless the test ended its machine
-//!   there (`atomos_test_world::lost`).
+//!   there (`atomos_test_answer::lost`).
 //! - `ended`, where the test ended a machine itself: each word the harness
 //!   wrote beside a transcript as it did ([`ENDED_BY_THE_TEST`]), a line
 //!   each, numbered as the transcript is.
@@ -386,7 +386,7 @@ pub enum Unkept {
         /// The transcript.
         transcript: PathBuf,
     },
-    /// A transcript does not read ([`atomos_test_world::transcript::Torn`]):
+    /// A transcript does not read ([`atomos_test_answer::transcript::Torn`]):
     /// what its daemon said past the tear cannot be told from bytes no
     /// daemon wrote, and the record's claims keep none of it. The record is
     /// kept whole, the transcript's bytes among it, and refused.
@@ -398,12 +398,12 @@ pub enum Unkept {
         /// The transcript.
         transcript: PathBuf,
         /// Where and how it is torn.
-        torn: atomos_test_world::transcript::Torn,
+        torn: atomos_test_answer::transcript::Torn,
     },
     /// A transcript that does not end whole: a record cut where its machine
     /// ended, or its daemon's last start stopped before the summary of its
     /// round where no word of the test's says it ended the machine there
-    /// (`atomos_test_world::lost`) -- fewer answers than the round's, and
+    /// (`atomos_test_answer::lost`) -- fewer answers than the round's, and
     /// none saying which are missing. The record is kept whole, and
     /// refused.
     #[error(
@@ -439,7 +439,7 @@ static BEGUN: Mutex<Vec<(PathBuf, bool)>> = Mutex::new(Vec::new());
 
 /// The words of a test's that it ended a machine itself, every transcript's
 /// the record keeps, a line each: the transcript's number in the record, a
-/// tab, and the word (`atomos_test_world::lost::numbered`). Not there where
+/// tab, and the word (`atomos_test_answer::lost::numbered`). Not there where
 /// the test ended none.
 pub const ENDED_BY_THE_TEST: &str = "ended";
 
@@ -713,9 +713,9 @@ impl Recording {
             let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
             room.kept(&transcript, said, &transcripts.join(name), self.bounds)?;
             let words =
-                atomos_test_world::lost::words_beside(&transcript).map_err(at(&transcript))?;
+                atomos_test_answer::lost::words_beside(&transcript).map_err(at(&transcript))?;
             for word in &words {
-                ended.push_str(&atomos_test_world::lost::numbered(number + 1, word));
+                ended.push_str(&atomos_test_answer::lost::numbered(number + 1, word));
                 ended.push('\n');
             }
         }
@@ -846,7 +846,7 @@ impl Recording {
 /// is ([`claims::Kept`]).
 fn refused(
     test: &str,
-    torn: Option<(PathBuf, atomos_test_world::transcript::Torn)>,
+    torn: Option<(PathBuf, atomos_test_answer::transcript::Torn)>,
     unended: Option<(PathBuf, String)>,
     unanswered: Option<PathBuf>,
 ) -> Result<(), Unkept> {
@@ -1183,7 +1183,7 @@ pub(crate) fn transcript_beside(console: &Path) -> PathBuf {
 /// read and refused ([`Transcribed::Unended`]); so is one whose daemon's
 /// last start stops before the summary of its round where no word of the
 /// test's beside it says it ended the machine there
-/// (`atomos_test_world::lost`). One torn ([`Transcribed::Torn`]) is said
+/// (`atomos_test_answer::lost`). One torn ([`Transcribed::Torn`]) is said
 /// in `left_out` too, and kept as its bytes were written, withheld from
 /// alike: none of it is read.
 ///
@@ -1201,7 +1201,7 @@ pub(crate) fn transcribed(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(at(&path)(error)),
     };
-    let read = atomos_test_world::transcript::read(&bytes);
+    let read = atomos_test_answer::transcript::read(&bytes);
     let named = match std::fs::read(console) {
         Ok(bytes) => atomos_secret_patterns::scan("serial.log", &bytes),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -1223,10 +1223,10 @@ pub(crate) fn transcribed(
                     atomos_error::said(&cut),
                 )));
             }
-            let words = atomos_test_world::lost::words_beside(&path).map_err(at(&path))?;
-            match atomos_test_world::lost::stopped(
-                atomos_test_world::transcript::lines(read.said()).count(),
-                atomos_test_world::transcript::lines(read.last_start()),
+            let words = atomos_test_answer::lost::words_beside(&path).map_err(at(&path))?;
+            match atomos_test_answer::lost::stopped(
+                atomos_test_answer::transcript::lines(read.said()).count(),
+                atomos_test_answer::transcript::lines(read.last_start()),
                 words.iter(),
             ) {
                 Ok(()) => Transcribed::Read(said),
@@ -1254,7 +1254,7 @@ pub(crate) enum Transcribed {
     /// within that no word of the test's accounts for.
     Unended(String, PathBuf, String),
     /// Torn: its bytes as they were written, where it is, and how.
-    Torn(String, PathBuf, atomos_test_world::transcript::Torn),
+    Torn(String, PathBuf, atomos_test_answer::transcript::Torn),
 }
 
 impl Transcribed {

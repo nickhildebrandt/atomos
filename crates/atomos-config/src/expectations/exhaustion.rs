@@ -1351,7 +1351,7 @@ mod tests {
             else {
                 continue;
             };
-            for word in argv {
+            for word in argv.iter() {
                 read.extend(daemon_words_in(word, &[("\"$each\"", "4096"), ("$$", "1")]));
             }
         }

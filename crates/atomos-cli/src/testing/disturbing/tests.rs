@@ -17,6 +17,22 @@ use crate::testing::failing_over::Wire;
 use crate::testing::tests::scripted::Scripted;
 use crate::testing::tests::tabled::{TABLED_END, tabled_end_answers};
 
+/// What came of `what` where each claim of `lost`, by its id and where it
+/// was written, did not hold again: nothing measured, nothing said.
+pub(in crate::testing) fn disturbed(what: Disturbance, lost: &[(&str, &str)]) -> Disturbed {
+    Disturbed {
+        what,
+        lost: lost
+            .iter()
+            .map(|(id, origin)| ((*id).to_owned(), (*origin).to_owned()))
+            .collect(),
+        meanwhile: None,
+        took: None,
+        said: String::new(),
+        endured: None,
+    }
+}
+
 /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
 #[test]
 fn every_disturbance_a_step_names_is_the_one_the_run_does_by_that_word() {
@@ -56,7 +72,7 @@ fn a_step_holds_the_machine_to_the_derived_claims_that_held_and_never_to_a_test(
         "TESTD probed ok ssh:reachable/private [ssh:5]\n\
              TESTD probed ok tests:page/1 [tests.steps.http:12]\n\
              TESTD ok packages:installed/nmap [packages:18]\n",
-        "",
+        &[],
     );
     assert_eq!(
         held.every.keys().map(String::as_str).collect::<Vec<_>>(),
@@ -375,8 +391,8 @@ fn an_attack_the_round_after_leaves_to_the_attack_round_is_not_lost_and_nothing_
     // not lost by it. Technique: partition over the kind (an attack, a
     // claim of another kind) and the reason it is said elsewhere (the
     // attack round's, another), and an attack that never held. Oracle:
-    // the daemon's own reason, atomos_test_world::answer::THE_ATTACK_ROUND.
-    use atomos_test_world::answer::THE_ATTACK_ROUND;
+    // the daemon's own reason, atomos_test_answer::THE_ATTACK_ROUND.
+    use atomos_test_answer::THE_ATTACK_ROUND;
     let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\tbash\n\
                       layers:lower_layers_serve\t3\tlayers:-\tattack\tworkload\tbash\n\
                       exhaustion:log_flood\t3\texhaustion:-\tattack\tworkload\tbash\n\
@@ -387,7 +403,7 @@ fn an_attack_the_round_after_leaves_to_the_attack_round_is_not_lost_and_nothing_
              TESTD ok layers:floor [layers:-]\n\
              TESTD failed exhaustion:log_flood [exhaustion:-]\tno\n",
         "",
-        claims,
+        &crate::testing::tests::claims_of(claims),
     );
     let said = format!(
         "TESTD elsewhere exhaustion:fork_bomb [exhaustion:-]\t{THE_ATTACK_ROUND}\n\
@@ -421,7 +437,7 @@ fn each_round_after_a_disturbance_is_its_entries_by_its_word() {
                       a:two\t4\ta.two:2\tfile-equals\t/b\t2\n";
     let image = "TESTD ok a:one [a.one:1]\nTESTD ok a:two [a.two:2]\n";
     let answered = crate::testing::report::answers(
-        claims,
+        &crate::testing::tests::claims_of(claims),
         (image, ""),
         (
             &std::collections::BTreeMap::new(),
@@ -958,7 +974,7 @@ fn a_member_back_is_waited_for_until_the_quorum_is_whole_again() {
             .to_string(),
         "nothing answered \"quorum\""
     );
-    assert!(super::WHOLE_AGAIN > atomos_test_world::answer::VOTER_WAITED);
+    assert!(super::WHOLE_AGAIN > atomos_test_answer::VOTER_WAITED);
 }
 
 #[test]
@@ -997,7 +1013,7 @@ fn a_member_started_alone_is_said_so_in_the_order_of_what_is_done_to_it() {
             ("k3s.service", "activating"),
         ]
     );
-    assert!(super::JOINED > atomos_test_world::answer::VOTER_WAITED);
+    assert!(super::JOINED > atomos_test_answer::VOTER_WAITED);
     // Each state read from its own line of what the daemon said, the
     // first, never from a line after it.
     let said = "[ 6.8] TESTD alone\tits cluster's\r\n\
@@ -1058,7 +1074,7 @@ fn a_start_alone_loses_no_claim_of_its_cluster_s_and_every_other_one_it_does_not
     // attack left so, the prober's of the cluster's declaration, the
     // daemon's of it, which needs no other member. Oracle: the daemon's
     // reason, THE_CLUSTER_AWAY, and the decision.
-    use atomos_test_world::answer::THE_CLUSTER_AWAY;
+    use atomos_test_answer::THE_CLUSTER_AWAY;
     let held = Held {
         every: BTreeMap::from([
             ("system:hostname".to_owned(), "hostname:2".to_owned()),
@@ -1297,7 +1313,7 @@ fn what_held_first_is_every_claim_of_both_and_the_tests_left_to_the_prober() {
         "TESTD probed ok ssh:closed/lan [ssh:-]\n\
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n",
-        "",
+        &[],
     );
     assert_eq!(
         held.every.keys().collect::<Vec<_>>(),
@@ -1319,7 +1335,7 @@ fn held_by_both() -> Held {
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n\
              TESTD probed ok tests:page [tests.http:7]\n",
-        "",
+        &[],
     )
 }
 
@@ -1336,7 +1352,9 @@ fn every_claim_of_both_machines_is_asked_beside_each_other_while_the_link_is_deg
     use super::super::impairment::{Conditions, Line};
 
     let held = held_by_both();
-    let claims = "tests:quick\tL4\ttests.latency:3\tlatency\tlan\tlan\ttcp/53\t100\n";
+    let claims = crate::testing::tests::claims_of(
+        "tests:quick\t4\ttests.latency:3\tlatency\tlan\tlan\ttcp/53\t100\n",
+    );
     let mut image = Scripted::saying(&[
         // Meanwhile its own claim fails; again it holds.
         "TESTD failed dns:asks/lan [networks.role:4]\tno answer\nTESTD summary 0\n",
@@ -1365,7 +1383,7 @@ fn every_claim_of_both_machines_is_asked_beside_each_other_while_the_link_is_deg
         Impairment::DELAY,
         (&mut image, Some(&mut prober)),
         &[],
-        (&links, claims),
+        (&links, &claims),
         &held,
     )
     .expect("asked meanwhile and again")
@@ -1435,7 +1453,7 @@ fn a_degraded_link_s_round_that_does_not_end_fails_and_the_link_is_cleared_all_t
         Impairment::LOSS,
         (&mut silent, Some(&mut quiet)),
         &[],
-        (&links, ""),
+        (&links, &[]),
         &held,
     )
     .expect_err("no round");
@@ -1446,7 +1464,7 @@ fn a_degraded_link_s_round_that_does_not_end_fails_and_the_link_is_cleared_all_t
         Impairment::LOSS,
         (&mut silent, None),
         &[],
-        (&links, ""),
+        (&links, &[]),
         &held,
     )
     .expect_err("no round");
@@ -1460,7 +1478,7 @@ fn held_by_a_router() -> Held {
         "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary 1\n",
         "TESTD probed ok links:carries/ber-ham [links:3]\n\
              TESTD probed summary 1 answered, 0 failed\n",
-        "",
+        &[],
     )
 }
 
@@ -1590,7 +1608,7 @@ fn each_tunnel_is_taken_down_under_a_hostile_lease_and_what_it_carries_refused_m
     // shows, or whose breaker would not run, fails the disturbance.
     // Technique: scenario with scripted daemons; error guessing. Oracle:
     // the manual's table of disturbances, row `routes`.
-    let held = Held::of(LINK_END, LINK_HELD, "");
+    let held = Held::of(LINK_END, LINK_HELD, &[]);
     let mut said: Vec<String> = std::iter::repeat_n(LINK_END.to_owned(), 3).collect();
     said.extend([
         "TESTD broke links:routed/ber-ham\n".to_owned(),
@@ -1641,7 +1659,7 @@ fn each_tunnel_is_taken_down_under_a_hostile_lease_and_what_it_carries_refused_m
     let held = Held::of(
         "TESTD ok links:routed/ber-ham [links:2]\nTESTD summary 1\n",
         LINK_HELD,
-        "",
+        &[],
     );
     let routed_only = "TESTD ok links:routed/ber-ham [links:2]\nTESTD summary 1\n";
     let mut image = Scripted::saying_each(std::iter::repeat_n(routed_only.to_owned(), 5));
@@ -1658,7 +1676,7 @@ fn each_tunnel_is_taken_down_under_a_hostile_lease_and_what_it_carries_refused_m
         [("links:sealed/ber-ham".to_owned(), super::UNSHOWN.to_owned())]
     );
     // A breaker that would not run: nothing taken down, nothing mended.
-    let held = Held::of(LINK_END, LINK_HELD, "");
+    let held = Held::of(LINK_END, LINK_HELD, &[]);
     let mut said: Vec<String> = std::iter::repeat_n(LINK_END.to_owned(), 3).collect();
     said.push("TESTD broke links:routed/ber-ham\tno such connection\n".to_owned());
     let mut image = Scripted::saying_each(said);
@@ -1708,7 +1726,7 @@ fn develop_s_form_loses_a_link_s_route_to_each_classless_lease_and_to_no_other()
     // of that more is routed into it. Technique: scenario with scripted
     // daemons, the order of what each was told. Oracle: the brief's
     // breakers and the manual's table of disturbances, row `routes`.
-    let held = Held::of(TABLED_END, LINK_HELD, "");
+    let held = Held::of(TABLED_END, LINK_HELD, &[]);
     let mut image = Scripted::saying_each(tabled_end_answers(
         [
             Some("192.168.39.0/25"),
@@ -1774,7 +1792,7 @@ fn a_lease_whose_routes_are_not_there_or_a_peer_s_more_routed_in_is_lost_saying_
     // which develop's form would fail by it, is said and the form not
     // laid. Technique: error
     // guessing with scripted daemons. Oracle: the brief's breakers.
-    let held = Held::of(TABLED_END, LINK_HELD, "");
+    let held = Held::of(TABLED_END, LINK_HELD, &[]);
     let mut image = Scripted::saying_each(tabled_end_answers(
         [None, Some("192.168.39.1/32"), Some("192.168.39.0/24")],
         [true, false, true],
@@ -1895,7 +1913,7 @@ fn a_settling() -> (Held, &'static str, &'static str, &'static str) {
     let held = Held::derived(
         "TESTD ok dns:asks/lan [networks.role:4]\n",
         "TESTD probed ok ssh:closed/lan [ssh:2]\n",
-        "",
+        &[],
     );
     let lost = "TESTD failed dns:asks/lan [networks.role:4]\tno answer\n\
                     TESTD summary 0 answered, 1 failed\n";
@@ -2022,7 +2040,7 @@ fn a_claim_failing_five_minutes_after_the_first_round_of_the_boot_is_named() {
 /// machine settled. Oracle: the daemon said nothing.
 #[test]
 fn a_machine_that_does_not_answer_a_round_after_an_act_is_an_error() {
-    let held = Held::derived("TESTD ok dns:asks/lan [networks.role:4]\n", "", "");
+    let held = Held::derived("TESTD ok dns:asks/lan [networks.role:4]\n", "", &[]);
     let mut silent = Scripted::saying(&[]);
     let timing = (super::FirstRound::Again, super::SETTLING);
     let refused =
@@ -2058,7 +2076,7 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
         members: &[],
         failover: None,
         links: &links,
-        claims: "",
+        claims: &[],
     };
     let asked = machines.lines();
     assert_eq!(
@@ -2070,7 +2088,7 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
     assert!(asked.dialled.is_empty());
     for what in [Disturbance::Dhcp, Disturbance::Routes] {
         let refused = machines
-            .disturbed(what, &Held::derived("", "", ""))
+            .disturbed(what, &Held::derived("", "", &[]))
             .expect_err("no prober serves the world");
         assert_eq!(
             atomos_error::said(refused.as_ref()),
@@ -2082,7 +2100,7 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
     // to stop: refused before anything is done to the image.
     for what in [Disturbance::Alone, Disturbance::Member] {
         let refused = machines
-            .disturbed(what, &Held::derived("", "", ""))
+            .disturbed(what, &Held::derived("", "", &[]))
             .expect_err("no member beside it");
         assert_eq!(
             atomos_error::said(refused.as_ref()),
@@ -2102,7 +2120,7 @@ fn a_round_asked_again_without_a_prober_is_the_image_s_alone() {
         "TESTD ok dns:asks/lan [networks.role:4]\n\
              TESTD failed ntp:synchronised [time.servers:2]\tno answer\n",
         (&mut image, None),
-        (&[], RELOADED),
+        (&[], &reloaded()),
     )
     .expect("asked again");
     assert_eq!(
@@ -2117,6 +2135,11 @@ fn a_round_asked_again_without_a_prober_is_the_image_s_alone() {
 const RELOADED: &str = "networks:lease_names_reloaded/lan\t3\tnetworks.dhcp:14\t\
                             names-reloaded\tlan\tatomos-reloaded.lan.example.org\t\
                             02:00:00:00:4e:06\n";
+
+/// The claims of [`RELOADED`].
+fn reloaded() -> Vec<atomos_test_world::claim::Claim> {
+    crate::testing::tests::claims_of(RELOADED)
+}
 
 #[test]
 fn the_round_after_a_disturbance_asks_the_prober_and_then_the_name_kept_of_the_image() {
@@ -2135,7 +2158,7 @@ fn the_round_after_a_disturbance_asks_the_prober_and_then_the_name_kept_of_the_i
         "TESTD probed ok networks:lease_names_reloaded/lan [networks.dhcp:14]\n\
              TESTD probed summary 1 answered, 0 failed\n",
     ]);
-    let again = super::asked_again(round, (&mut image, Some(&mut prober)), (&[], RELOADED))
+    let again = super::asked_again(round, (&mut image, Some(&mut prober)), (&[], &reloaded()))
         .expect("asked again");
     assert_eq!(
         again,
@@ -2153,7 +2176,7 @@ fn the_round_after_a_disturbance_asks_the_prober_and_then_the_name_kept_of_the_i
     let held = Held::of(
         round,
         "TESTD probed ok networks:lease_names_reloaded/lan [networks.dhcp:14]\n",
-        "",
+        &[],
     );
     assert_eq!(
         super::lost(&held, &again),
@@ -2183,6 +2206,7 @@ fn disturbed_once(
     let links = super::super::impairment::Conditions::default();
     // Without a prober the image's claims alone held first.
     let held_first = if prober.is_some() { PROBED } else { "" };
+    let claims = reloaded();
     let mut machines = super::Machines {
         image,
         cards: 1,
@@ -2191,9 +2215,9 @@ fn disturbed_once(
         members: &[],
         failover: None,
         links: &links,
-        claims: RELOADED,
+        claims: &claims,
     };
-    super::once(what, &mut machines, &Held::of(ROUND, held_first, RELOADED))
+    super::once(what, &mut machines, &Held::of(ROUND, held_first, &claims))
 }
 
 #[test]
@@ -2318,6 +2342,7 @@ fn each_disturbance_chosen_is_done_in_turn_a_step_of_the_run_each() {
     // machine. Oracle: the order of what was done to it.
     let links = super::super::impairment::Conditions::default();
     let mut image = Scripted::saying(&[ROUND, ROUND, ROUND]);
+    let claims = reloaded();
     let mut machines = super::Machines {
         image: &mut image,
         cards: 1,
@@ -2326,13 +2351,13 @@ fn each_disturbance_chosen_is_done_in_turn_a_step_of_the_run_each() {
         members: &[],
         failover: None,
         links: &links,
-        claims: RELOADED,
+        claims: &claims,
     };
     let came = super::disturbed(
         &atomos_output::Output::new(false),
         "gw",
         &mut machines,
-        &Held::of(ROUND, "", RELOADED),
+        &Held::of(ROUND, "", &claims),
         &[
             Disturbance::Degraded(Impairment::DELAY),
             Disturbance::Cables,
@@ -2574,7 +2599,7 @@ fn held_by_a_member() -> Held {
              TESTD summary 4 answered, 0 failed, 0 elsewhere, 0 unbuilt\n",
         "TESTD probed ok ports:api [atomos.project.yaml: sites.cluster.advertised_on:9]\n\
              TESTD probed summary 1 answered, 0 failed\n",
-        "",
+        &[],
     )
 }
 
@@ -2596,7 +2621,7 @@ fn alone_and_back(done: &Done) -> (Restarted<'_>, Scripted) {
 /// [`alone_and_back`], its image's round once every member is back
 /// `again`.
 fn alone_and_back_answering<'a>(done: &'a Done, again: &str) -> (Restarted<'a>, Scripted) {
-    use atomos_test_world::answer::THE_CLUSTER_AWAY;
+    use atomos_test_answer::THE_CLUSTER_AWAY;
     let alone = start(
         THE_CLUSTER_AWAY,
         WAITING,
@@ -2644,7 +2669,7 @@ fn a_start_alone_waits_for_k3s_until_one_member_is_back_and_for_the_quorum_until
     let (mut image, mut prober) = alone_and_back(&done);
     let came = super::alone_by(
         (&mut image, Some(&mut prober)),
-        (&[], ""),
+        (&[], &[]),
         &members(&done, false),
         &held_by_a_member(),
         &mut reading(&[10, 64]),
@@ -2730,7 +2755,7 @@ fn a_claim_left_while_alone_and_never_answered_once_back_is_lost() {
     // the round once every member is back leaves `k3s:ready` elsewhere as
     // at the start alone. Oracle: the decision; the claim is named lost
     // with where it was written, beside what was lost before.
-    use atomos_test_world::answer::THE_CLUSTER_AWAY;
+    use atomos_test_answer::THE_CLUSTER_AWAY;
     let done = Done::default();
     let (mut image, mut prober) = alone_and_back_answering(
         &done,
@@ -2745,7 +2770,7 @@ fn a_claim_left_while_alone_and_never_answered_once_back_is_lost() {
     );
     let came = super::alone_by(
         (&mut image, Some(&mut prober)),
-        (&[], ""),
+        (&[], &[]),
         &members(&done, false),
         &held_by_a_member(),
         &mut reading(&[10, 64]),
@@ -2768,7 +2793,7 @@ fn a_claim_left_while_alone_and_never_answered_once_back_is_lost() {
 /// the image's daemon says in turn, and why the start alone fails --
 /// here before any member is back.
 fn starts_that_go_wrong(round: &str) -> [(&'static str, bool, Vec<String>, &'static str); 8] {
-    use atomos_test_world::answer::THE_CLUSTER_AWAY;
+    use atomos_test_answer::THE_CLUSTER_AWAY;
     [
         (
             "a member that cannot be stopped",
@@ -2841,7 +2866,7 @@ fn starts_that_go_wrong(round: &str) -> [(&'static str, bool, Vec<String>, &'sta
 /// [`starts_that_go_wrong`] says them: k3s's start, its state, and the
 /// quorum.
 fn joins_that_go_wrong(round: &str) -> [(&'static str, bool, Vec<String>, &'static str); 5] {
-    use atomos_test_world::answer::THE_CLUSTER_AWAY;
+    use atomos_test_answer::THE_CLUSTER_AWAY;
     let alone = || start(THE_CLUSTER_AWAY, WAITING, round);
     let ready = || "TESTD ready k3s.service\n".to_owned();
     let active = || "TESTD state k3s.service\tactive\n".to_owned();
@@ -2917,7 +2942,7 @@ fn a_start_alone_that_goes_wrong_says_where_and_leaves_no_member_stopped() {
         };
         let refused = super::alone_by(
             (&mut image, None),
-            (&[], ""),
+            (&[], &[]),
             &members(&done, stuck),
             &held_by_a_member(),
             &mut reading(&[0, 0]),
@@ -2934,13 +2959,8 @@ fn a_start_alone_that_goes_wrong_says_where_and_leaves_no_member_stopped() {
     // A prober that does not answer the start's round, and the start's
     // rounds with no member to bring back: refused, though the start
     // was made.
-    let made = || {
-        Scripted::saying_each([start(
-            atomos_test_world::answer::THE_CLUSTER_AWAY,
-            WAITING,
-            round,
-        )])
-    };
+    let made =
+        || Scripted::saying_each([start(atomos_test_answer::THE_CLUSTER_AWAY, WAITING, round)]);
     let done = Done::default();
     let mut image = Restarted {
         line: made(),
@@ -2949,7 +2969,7 @@ fn a_start_alone_that_goes_wrong_says_where_and_leaves_no_member_stopped() {
     };
     let refused = super::alone_by(
         (&mut image, Some(&mut Scripted::saying(&[]))),
-        (&[], ""),
+        (&[], &[]),
         &members(&done, false),
         &held_by_a_member(),
         &mut reading(&[0]),
@@ -2963,7 +2983,7 @@ fn a_start_alone_that_goes_wrong_says_where_and_leaves_no_member_stopped() {
     };
     let refused = super::alone_and_joined::<Member<'_>>(
         (&mut image, None),
-        (&[], ""),
+        (&[], &[]),
         &[],
         &held_by_a_member(),
         &mut reading(&[]),

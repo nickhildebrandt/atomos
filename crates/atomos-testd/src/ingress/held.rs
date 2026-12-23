@@ -32,7 +32,7 @@ pub(crate) const COMMAND: &str = "held-back";
 /// `held-back` called with `arguments`: the program held back from the
 /// interface they name by the script that holds it back, and released by
 /// the script that releases it -- each script escaped as a claim's field
-/// is ([`atomos_test_world::escape`]), since a program's argument in a
+/// is ([`atomos_test_answer::escape`]), since a program's argument in a
 /// machine's file holds no line's end.
 ///
 /// # Errors
@@ -46,8 +46,8 @@ pub(crate) fn verb(arguments: &[String], units: &mut dyn Units) -> Result<(), St
         ));
     };
     let (holding, releasing) = (
-        atomos_test_world::unescape(holding),
-        atomos_test_world::unescape(releasing),
+        atomos_test_answer::unescape(holding),
+        atomos_test_answer::unescape(releasing),
     );
     held_back(
         interface,

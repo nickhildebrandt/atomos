@@ -30,14 +30,15 @@
 //! told from the rules themselves: a route's crossing and its ports, an
 //! echo, a narrowing.
 
-use atomos_config::expectations::{Check, Expectation};
+use atomos_config::expectations::Expectation;
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_config::schema::networks::Network;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Answered;
+use atomos_port::{Port, Protocol};
 use atomos_ruleset::reach::{Answer, Carrying, Question, Toward, Verdict};
 use atomos_ruleset::rules::Interval;
+use atomos_test_world::claim::Check;
 
 use super::ID;
 use super::proof::{prefix, sources};
@@ -190,8 +191,8 @@ fn question(config: &Config, check: &Check) -> Option<(bool, Question)> {
 /// What a port carries.
 fn carrying(port: Port) -> Carrying {
     match port.protocol {
-        Protocol::Tcp => Carrying::Tcp(port.number),
-        Protocol::Udp => Carrying::Udp(port.number),
+        Protocol::Tcp => Carrying::Tcp(port.number.get()),
+        Protocol::Udp => Carrying::Udp(port.number.get()),
     }
 }
 

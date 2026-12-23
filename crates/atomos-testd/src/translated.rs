@@ -20,32 +20,25 @@
 use std::path::Path;
 
 use atomos_gettext::{Catalogue, lookup_order, mo};
+use atomos_test_world::claim::Translated;
 
 use crate::answer::Answer;
-
-/// What a context of none is written as on the claims' wire.
-const NO_CONTEXT: &str = "-";
 
 /// Where the catalogues are, under the machine's root.
 const LOCALE_DIRECTORY: &str = "usr/share/locale";
 
 /// Whether the messages of `domain` are, for `locale`, the translations
-/// `release` gives them, on the machine under `root`: `messages` are the
-/// wire's fields after the locale, a context or `-`, a message and the
-/// SHA-256 of its translation, for each message.
+/// `release` gives them, on the machine under `root`: `messages` each a
+/// context or none, a message and the SHA-256 of its translation.
 pub(crate) fn answer(
     root: &Path,
     domain: &str,
     release: &str,
     locale: &str,
-    messages: &[&str],
+    messages: &[Translated],
 ) -> Answer {
-    if messages.is_empty() || messages.len() % 3 != 0 {
-        return Answer::Failed(format!(
-            "{domain}: the claim's messages are {} fields, not a context, a message and a \
-             digest each",
-            messages.len()
-        ));
+    if messages.is_empty() {
+        return Answer::Failed(format!("{domain}: the claim names no message"));
     }
     let mut catalogues: Vec<(String, Catalogue)> = Vec::new();
     for language in lookup_order(locale) {
@@ -75,8 +68,13 @@ pub(crate) fn answer(
         ));
     }
     let mut said = Vec::new();
-    for &[context, identifier, sha256] in messages.as_chunks::<3>().0 {
-        let context = (context != NO_CONTEXT).then_some(context);
+    for Translated {
+        context,
+        identifier,
+        sha256,
+    } in messages
+    {
+        let context = context.as_deref();
         let shown = context.map_or_else(
             || format!("\"{identifier}\""),
             |context| format!("\"{identifier}\" ({context})"),
@@ -102,7 +100,7 @@ pub(crate) fn answer(
         let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(
             translation.as_bytes(),
         ));
-        if digest != sha256 {
+        if digest != *sha256 {
             return Answer::Failed(format!(
                 "{file} translates {shown} as \"{translation}\", which is not {release}'s \
                  translation (SHA-256 {sha256}, found {digest})"
@@ -118,6 +116,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_gettext::{Catalogue, Entry};
+    use atomos_test_world::claim::Translated;
 
     use super::answer;
     use crate::answer::Answer;
@@ -160,22 +159,25 @@ mod tests {
         tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
-    /// The wire's fields of the messages Pick a File and Ctrl, each with
-    /// its expected translation's digest.
-    fn gtk(title: &str, ctrl: &str) -> Vec<String> {
+    /// The messages Pick a File and Ctrl, each with its expected
+    /// translation's digest.
+    fn gtk(title: &str, ctrl: &str) -> Vec<Translated> {
         vec![
-            "-".to_owned(),
-            "Pick a File".to_owned(),
-            digest(title),
-            "keyboard label".to_owned(),
-            "Ctrl".to_owned(),
-            digest(ctrl),
+            Translated {
+                context: None,
+                identifier: "Pick a File".to_owned(),
+                sha256: digest(title),
+            },
+            Translated {
+                context: Some("keyboard label".to_owned()),
+                identifier: "Ctrl".to_owned(),
+                sha256: digest(ctrl),
+            },
         ]
     }
 
-    fn asked(root: &Path, locale: &str, fields: &[String]) -> Answer {
-        let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
-        answer(root, "gtk40", "GTK 4.18.6", locale, &fields)
+    fn asked(root: &Path, locale: &str, messages: &[Translated]) -> Answer {
+        answer(root, "gtk40", "GTK 4.18.6", locale, messages)
     }
 
     /// Verifies: R9.5. Technique: decision-table. Oracle: specification.
@@ -274,12 +276,7 @@ mod tests {
             why.starts_with("/usr/share/locale/de/LC_MESSAGES/gtk40.mo does not read: "),
             "{why}"
         );
-        // A claim whose fields are not three a message.
-        let Answer::Failed(why) = answer(at.path(), "gtk40", "GTK 4.18.6", "de", &["-", "x"])
-        else {
-            panic!("two fields");
-        };
-        assert!(why.contains("2 fields"), "{why}");
+        // A claim that names no message.
         assert!(matches!(
             answer(at.path(), "gtk40", "GTK 4.18.6", "de", &[]),
             Answer::Failed(_)

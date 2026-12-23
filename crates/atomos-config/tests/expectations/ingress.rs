@@ -3,8 +3,10 @@
 //! Where the XDP ingress program is attached and what it does there,
 //! derived from the networks (decision 0086), and what it claims.
 
-use atomos_config::expectations::{Beside, Breaker, Check, Expectation, Flood, Level};
+use atomos_config::expectations::{Breaker, Expectation};
 use atomos_ingress_definition::attachment::Protection;
+use atomos_test_world::claim::Beside;
+use atomos_test_world::claim::{Argv, Check, Flood, Level};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -1029,12 +1031,14 @@ fn kea_held_back_is_read_off_its_binding_and_broken_by_the_binding_taken_out() {
     assert_eq!(
         held.check,
         Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=BindsTo".to_owned(),
-                "atomos-kea@lan.service".to_owned(),
-            ],
+                vec![
+                    "show".to_owned(),
+                    "--property=BindsTo".to_owned(),
+                    "atomos-kea@lan.service".to_owned()
+                ]
+            ),
             needle: "atomos-ingress@lan.service".to_owned(),
         }
     );

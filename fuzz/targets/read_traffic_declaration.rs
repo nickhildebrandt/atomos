@@ -9,18 +9,18 @@
 //!
 //! Checksums: none.
 
-use atomos_config::expectations::traffic::Declared;
+use atomos_test_world::claim::wires::Declared;
 
 /// One run: the bytes as a declaration, and what it reads as again.
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
-    if let Ok(declared) = Declared::read(text) {
+    if let Some(declared) = Declared::read(text) {
         let written = declared.written();
         assert_eq!(
             Declared::read(&written).as_ref(),
-            Ok(&declared),
+            Some(&declared),
             "{written:?} is not read back as it was written"
         );
     }

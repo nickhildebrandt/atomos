@@ -12,7 +12,7 @@
 //! service's confinement (decision 0327).
 
 use atomos_config::expectations::reading;
-use atomos_test_world::answer::{Answer, Verdict};
+use atomos_test_answer::{Answer, Verdict};
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 

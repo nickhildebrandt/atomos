@@ -12,6 +12,8 @@
 //! claim is checked by looking, because a build that got it wrong would put the
 //! same key on every machine made from this file.
 
+use atomos_port::Port;
+use atomos_test_world::claim::Argv;
 // The SSH lists are the cryptography register's (its rows
 // `SshKeyAgreement`, `SshCiphersAndMacs` and `SshSignatures`), each read
 // from its profile as OpenSSH's configuration writes it: what the
@@ -22,7 +24,6 @@ use atomos_cryptography::policy::SSH;
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections};
 use crate::error::Location;
 use crate::openings::SSH_PORT;
-use crate::schema::firewall::Port;
 use crate::schema::{Config, SECURITY_KEY, SSH_UNIT};
 
 /// SFTP as every account is given it but those `ssh.users` names: `sshd`'s
@@ -465,16 +466,18 @@ fn taken(name: &str, recorded_at: Option<Location>) -> Expectation {
         level: Level::Three,
         origin: Origin::in_the_project("host_keys.key", recorded_at),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{}; case $said in *'{TAKEN}'*) exit 0 ;; esac; \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "{}; case $said in *'{TAKEN}'*) exit 0 ;; esac; \
                      echo \"the machine's own client did not take it by its certificate \
                      for {name}: $said\" >&2; exit 1",
-                    asked_as(name)
-                ),
-            ],
+                        asked_as(name)
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -498,17 +501,19 @@ fn refused_uncertified(name: &str) -> Expectation {
         level: Level::Three,
         origin: Origin::in_the_project("host_keys.machine", None),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{}; case $said in *'{TAKEN}'*|*'matches the ED25519 host key'*) ;; \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "{}; case $said in *'{TAKEN}'*|*'matches the ED25519 host key'*) ;; \
                      *'Host key verification failed'*) exit 0 ;; esac; \
                      echo \"the machine's own client did not refuse its uncertified key \
                      for {name}: $said\" >&2; exit 1",
-                    asked_as(name)
-                ),
-            ],
+                        asked_as(name)
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -534,17 +539,19 @@ fn revoked(config: &Config) -> Expectation {
         level: Level::Two,
         origin: Origin::in_the_project("revoked_host_keys", config.ssh_hosts.revoked_at),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "for key in {keys}; do \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "for key in {keys}; do \
                      said=$(printf '%s\\n' \"$key\" | ssh-keygen -Q -f {SSH_REVOKED_HOSTS} \
                      /dev/stdin 2>&1); case $said in *': REVOKED') ;; \
                      *) echo \"not refused as revoked: $key: $said\" >&2; exit 1 ;; esac; \
                      done"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -572,11 +579,13 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!("sshd -T -C user=root | grep -qx 'permitrootlogin {read}'"),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    format!("sshd -T -C user=root | grep -qx 'permitrootlogin {read}'"),
+                ],
+            ),
         },
     }
 }
@@ -613,16 +622,18 @@ fn policy() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("ssh"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "read=$(sshd -T) && for line in {}; do printf '%s\\n' \"$read\" | \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "read=$(sshd -T) && for line in {}; do printf '%s\\n' \"$read\" | \
                      grep -qxF -- \"$line\" || {{ echo \"sshd -T does not say: $line\"; exit 1; }}; \
                      done",
-                    lines.join(" ")
-                ),
-            ],
+                        lines.join(" ")
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -670,7 +681,10 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), signed_by_the_agent()],
+                argv: Argv::new(
+                    "sh".to_owned(),
+                    vec!["-c".to_owned(), signed_by_the_agent()],
+                ),
             },
         },
         Expectation {
@@ -685,7 +699,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), withheld_from_sshd()],
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), withheld_from_sshd()]),
             },
         },
     ];
@@ -708,14 +722,16 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::placed("vault.unlock", &vault.value.unlock),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "test -s /run/credentials/{agent}/ssh_host_ed25519_key && \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "test -s /run/credentials/{agent}/ssh_host_ed25519_key && \
                          set -- {SSH_HOST_KEY_PLACE}/ssh_host_*_key && test ! -e \"$1\""
-                    ),
-                ],
+                        ),
+                    ],
+                ),
             },
         });
     } else {
@@ -741,7 +757,7 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), sealed_to_the_tpm()],
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), sealed_to_the_tpm()]),
             },
         },
         Expectation {
@@ -790,9 +806,8 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
 /// `more` lays there, and to which the ESP is read-only, so that the claim
 /// changes nothing even where the program would act. Asked without a shell:
 /// `systemd-run` passes on what the program says.
-fn kept_as_asked(more: &[&str]) -> Vec<String> {
-    let mut argv: Vec<String> = [
-        "systemd-run",
+fn kept_as_asked(more: &[&str]) -> Argv {
+    let mut arguments: Vec<String> = [
         "--quiet",
         "--wait",
         "--pipe",
@@ -803,12 +818,12 @@ fn kept_as_asked(more: &[&str]) -> Vec<String> {
     .into_iter()
     .map(str::to_owned)
     .collect();
-    argv.extend(more.iter().map(|property| (*property).to_owned()));
-    argv.extend([
+    arguments.extend(more.iter().map(|property| (*property).to_owned()));
+    arguments.extend([
         atomos_programs::INIT.path.to_owned(),
         SSH_HOST_KEY_KEEP.to_owned(),
     ]);
-    argv
+    Argv::new("systemd-run".to_owned(), arguments)
 }
 
 /// The claim `id` that the moment the image's signed PCR policy opens what
@@ -840,7 +855,10 @@ pub(super) fn barrier_held(id: &str, origin: Origin, barrier: &Barrier<'_>) -> E
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), moment_closed(barrier)],
+            argv: Argv::new(
+                "sh".to_owned(),
+                vec!["-c".to_owned(), moment_closed(barrier)],
+            ),
         },
     }
 }
@@ -1132,15 +1150,17 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                 level: Level::Two,
                 origin: Origin::placed("ssh.users.keys", key),
                 check: Check::CommandSucceeds {
-                    argv: vec![
+                    argv: Argv::new(
                         "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "read=$(sshd -T -C user={name}) && printf '%s\\n' \"$read\" | \
+                        vec![
+                            "-c".to_owned(),
+                            format!(
+                                "read=$(sshd -T -C user={name}) && printf '%s\\n' \"$read\" | \
                              grep -qx 'pubkeyacceptedalgorithms .*{SECURITY_KEY}.*' && printf \
                              '%s\\n' \"$read\" | grep -qx 'pubkeyauthoptions touch-required'"
-                        ),
-                    ],
+                            ),
+                        ],
+                    ),
                 },
             });
         }
@@ -1280,15 +1300,17 @@ fn set_aside() -> Breaker {
 /// Whether sshd, reading its configuration for a connection by this account,
 /// has a line allowing exactly it -- or, with `allowed` false, has none. sshd
 /// has to have read it: a configuration it refuses is not one that denies.
-fn allows(name: &str, allowed: bool) -> Vec<String> {
+fn allows(name: &str, allowed: bool) -> Argv {
     let not = if allowed { "" } else { "! " };
-    vec![
+    Argv::new(
         "sh".to_owned(),
-        "-c".to_owned(),
-        format!(
-            "read=$(sshd -T -C user={name}) && {not}printf '%s\\n' \"$read\" | grep -qx 'allowusers {name}'"
-        ),
-    ]
+        vec![
+            "-c".to_owned(),
+            format!(
+                "read=$(sshd -T -C user={name}) && {not}printf '%s\\n' \"$read\" | grep -qx 'allowusers {name}'"
+            ),
+        ],
+    )
 }
 
 /// The base64 body of a public key, which is the part that authenticates.

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f15d78322ab26c5a
+inputs	1bb41454a152a93e
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -251,6 +251,7 @@ workspace	atomos-polkit-agent-model 0.1.0	-
 workspace	atomos-pooler 0.1.0	-
 workspace	atomos-pools 0.1.0	-
 workspace	atomos-pools-model 0.1.0	-
+workspace	atomos-port 0.1.0	-
 workspace	atomos-port-access 0.1.0	-
 workspace	atomos-portal 0.1.0	-
 workspace	atomos-portal-interface 0.1.0	-
@@ -337,6 +338,7 @@ workspace	atomos-systemd-client 0.1.0	-
 workspace	atomos-template 0.1.0	-
 workspace	atomos-terminal-input 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
+workspace	atomos-test-answer 0.1.0	-
 workspace	atomos-test-handed 0.1.0	-
 workspace	atomos-test-harness 0.1.0	-
 workspace	atomos-test-image 0.1.0	-
@@ -954,6 +956,7 @@ workspace-tests	atomos-polkit-agent-model 0.1.0	-
 workspace-tests	atomos-pooler 0.1.0	-
 workspace-tests	atomos-pools 0.1.0	-
 workspace-tests	atomos-pools-model 0.1.0	-
+workspace-tests	atomos-port 0.1.0	-
 workspace-tests	atomos-port-access 0.1.0	-
 workspace-tests	atomos-portal 0.1.0	-
 workspace-tests	atomos-portal-interface 0.1.0	-
@@ -1040,6 +1043,7 @@ workspace-tests	atomos-systemd-client 0.1.0	-
 workspace-tests	atomos-template 0.1.0	-
 workspace-tests	atomos-terminal-input 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
+workspace-tests	atomos-test-answer 0.1.0	-
 workspace-tests	atomos-test-handed 0.1.0	-
 workspace-tests	atomos-test-harness 0.1.0	-
 workspace-tests	atomos-test-image 0.1.0	-
@@ -1596,6 +1600,7 @@ release	atomos-plugin-registries 0.1.0	-
 release	atomos-png 0.1.0	-
 release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
+release	atomos-port 0.1.0	-
 release	atomos-power 0.1.0	-
 release	atomos-pppoe 0.1.0	-
 release	atomos-preferences-model 0.1.0	-
@@ -1659,6 +1664,7 @@ release	atomos-system-settings-model 0.1.0	-
 release	atomos-systemd-client 0.1.0	-
 release	atomos-template 0.1.0	-
 release	atomos-terminal-text 0.1.0	-
+release	atomos-test-answer 0.1.0	-
 release	atomos-test-handed 0.1.0	-
 release	atomos-test-image 0.1.0	-
 release	atomos-test-setup 0.1.0	-
@@ -2069,6 +2075,7 @@ atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-plugin-registries 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
+atomos-cli	atomos-port 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-preferences-model 0.1.0	-
@@ -2107,6 +2114,7 @@ atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-systemd-client 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-terminal-text 0.1.0	-
+atomos-cli	atomos-test-answer 0.1.0	-
 atomos-cli	atomos-test-handed 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
@@ -2348,6 +2356,7 @@ atomos-manual-build	atomos-pki 0.1.0	-
 atomos-manual-build	atomos-plugin-registries 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
+atomos-manual-build	atomos-port 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-preferences-model 0.1.0	-
@@ -2390,6 +2399,7 @@ atomos-manual-build	atomos-sysroot 0.1.0	-
 atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
+atomos-manual-build	atomos-test-answer 0.1.0	-
 atomos-manual-build	atomos-test-handed 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-

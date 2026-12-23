@@ -22,7 +22,8 @@ use std::time::Duration;
 use anyhow::Error;
 use atomos_output::{Concluded, Output, Summary};
 use atomos_provider_simulator::Concentrator;
-use atomos_test_world::answer::{ALONE_STATES, CARRIERS, LEASE, PLAIN, Speaker};
+use atomos_test_answer::{ALONE_STATES, CARRIERS, LEASE, PLAIN, Speaker};
+use atomos_test_world::claim::Claim;
 use atomos_test_world::endurance;
 
 use super::failing_over;
@@ -459,7 +460,7 @@ impl Held {
     /// What held of `image`'s first round -- what its daemon said -- and of
     /// the prober's, `probed`, with the attacks among the image's claims,
     /// `claims`.
-    pub(crate) fn of(image: &str, probed: &str, claims: &str) -> Self {
+    pub(crate) fn of(image: &str, probed: &str, claims: &[Claim]) -> Self {
         let mut every = report::held(image, Speaker::Machine);
         let by_the_prober = report::held(probed, Speaker::Prober);
         let probed = by_the_prober.keys().cloned().collect();
@@ -498,7 +499,7 @@ impl Held {
     /// daemon said of the prober itself, which no round of the image's
     /// asks again. The attacks among the image's `claims` held as
     /// [`Held::of`] holds them: a round on the daemon's line leaves none lost.
-    pub(crate) fn derived(image: &str, probed: &str, claims: &str) -> Self {
+    pub(crate) fn derived(image: &str, probed: &str, claims: &[Claim]) -> Self {
         let Self {
             mut every,
             attacks,
@@ -658,9 +659,9 @@ pub(crate) struct Machines<'a> {
     /// The links of every wired segment the image is on, which a delay or a loss
     /// degrades.
     pub(crate) links: &'a Conditions,
-    /// The image's claims, as the claims file says them: what a degraded
-    /// link lets hold is read from their kinds.
-    pub(crate) claims: &'a str,
+    /// The image's claims: what a degraded link lets hold is read from
+    /// their kinds.
+    pub(crate) claims: &'a [Claim],
 }
 
 /// The machines of a test's world, as its steps ask and disturb them
@@ -763,7 +764,7 @@ fn member_back(
 /// again: as long as it waits for it at most, and half a minute for its
 /// line.
 const WHOLE_AGAIN: Duration =
-    atomos_test_world::answer::VOTER_WAITED.saturating_add(Duration::from_secs(30));
+    atomos_test_answer::VOTER_WAITED.saturating_add(Duration::from_secs(30));
 
 /// `image`'s daemon asked whether the other voters of its cluster keep the
 /// quorum without it (`quorum`, decision 0148, amended 2026-12-26): once a
@@ -903,7 +904,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
 
 /// How long the image's daemon is given to say k3s started once a member
 /// of its cluster is back and the start's round is answered ([`alone`]):
-/// as long as it waits for it ([`atomos_test_world::answer::VOTER_WAITED`],
+/// as long as it waits for it ([`atomos_test_answer::VOTER_WAITED`],
 /// as a claim that takes the voter waits for the quorum), and half a
 /// minute for its line -- k3s's start from etcd's data took 8 to 54 s in
 /// the cluster's QEMU runs of block k3sordered. The round, up to
@@ -960,7 +961,7 @@ impl Pausing for Running {
 /// an origin of its own.
 fn alone_by<M: Pausing>(
     machines: (&mut dyn Hypervised, Option<&mut dyn Asked>),
-    dialled: (&[(&str, &Concentrator)], &str),
+    dialled: (&[(&str, &Concentrator)], &[Claim]),
     members: &[M],
     held: &Held,
     now: &mut dyn FnMut() -> Duration,
@@ -985,7 +986,7 @@ fn members_stopped<M: Pausing>(members: &[M]) -> Result<(), Error> {
 /// member back, and every one.
 fn alone_and_joined<M: Pausing>(
     (image, mut prober): (&mut dyn Hypervised, Option<&mut dyn Asked>),
-    (dialled, claims): (&[(&str, &Concentrator)], &str),
+    (dialled, claims): (&[(&str, &Concentrator)], &[Claim]),
     members: &[M],
     held: &Held,
     now: &mut dyn FnMut() -> Duration,
@@ -996,7 +997,7 @@ fn alone_and_joined<M: Pausing>(
         .map(|(_, provider)| provider.machine_at())
         .collect();
     image.reboots_in_place(true)?;
-    let told = image.told(atomos_test_world::answer::ALONE, A_TEST, &|line| {
+    let told = image.told(atomos_test_answer::ALONE, A_TEST, &|line| {
         line.contains("TESTD rebooting") || line.contains("TESTD alone failed")
     })?;
     if let Some((_, why)) = told.split_once("TESTD alone failed") {
@@ -1046,11 +1047,11 @@ fn alone_and_joined<M: Pausing>(
     let (lost_alone, left) = alone_judged(held, &round);
     let k3s = atomos_config::project::K3S_UNIT;
     let answer = image.told(
-        &format!("{} {k3s}", atomos_test_world::answer::READY),
+        &format!("{} {k3s}", atomos_test_answer::READY),
         JOINED,
-        &|line| report::done(line, atomos_test_world::answer::READY, k3s).is_some(),
+        &|line| report::done(line, atomos_test_answer::READY, k3s).is_some(),
     )?;
-    if let Some(Err(why)) = report::done(&answer, atomos_test_world::answer::READY, k3s) {
+    if let Some(Err(why)) = report::done(&answer, atomos_test_answer::READY, k3s) {
         anyhow::bail!("{k3s} did not start once a member of its cluster was back: {why}");
     }
     let joined = now().saturating_sub(back);
@@ -1186,7 +1187,7 @@ fn stated_in<'s>(said: &'s str, unit: &str) -> Option<Result<&'s str, &'s str>> 
 /// Where the daemon said nothing in time, or could not read it.
 fn state(image: &mut dyn Asked, unit: &str) -> Result<String, Error> {
     let answer = image.told(
-        &format!("{} {unit}", atomos_test_world::answer::STATE),
+        &format!("{} {unit}", atomos_test_answer::STATE),
         A_TEST,
         &|line| report::state_of(line, unit).is_some(),
     )?;
@@ -1213,7 +1214,7 @@ fn probing<'m>(prober: &'m mut Option<&mut dyn Asked>) -> Option<&'m mut dyn Ask
 fn asked_again(
     round: &str,
     (image, prober): (&mut dyn Asked, Option<&mut dyn Asked>),
-    (dialled, claims): (&[(&str, &Concentrator)], &str),
+    (dialled, claims): (&[(&str, &Concentrator)], &[Claim]),
 ) -> Result<String, Error> {
     let mut said = round.to_owned();
     said.push_str(&asked_across(
@@ -1302,7 +1303,7 @@ fn degraded(
     impairment: Impairment,
     machines: (&mut dyn Asked, Option<&mut dyn Asked>),
     dialled: &[(&str, &Concentrator)],
-    (links, claims): (&Conditions, &str),
+    (links, claims): (&Conditions, &[Claim]),
     held: &Held,
 ) -> Result<Degraded, Error> {
     let (image, mut prober) = machines;

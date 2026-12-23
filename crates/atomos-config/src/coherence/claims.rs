@@ -40,13 +40,14 @@ use std::cmp::Ordering;
 
 use atomos_composition::{Claim, Claimed, Finding, Liveness, Outcome, Party, judge};
 use atomos_objects::{Aggregate, Core, NormalPath, Object};
+use atomos_port::{Port, Protocol};
 
 use super::known;
 use crate::conflicts::{Conflict, RecordedClaim, Side};
 use crate::error::{Anchor, Contradiction, Error, Invalid, Location};
 use crate::expectations::Origin;
 use crate::openings::{Of, Opening};
-use crate::schema::firewall::Port;
+use crate::schema::firewall::socket;
 use crate::schema::mounts::Mount;
 use crate::schema::services::Service;
 use crate::schema::storage::{Dataset, Pool};
@@ -585,12 +586,8 @@ fn paths<'a>(path: &str, config: &'a Config) -> Result<Vec<Claimed<Holder<'a>>>,
 /// on every address of both families, as its program's claim names it
 /// ([`ports`]).
 fn answers_on(opening: &Opening, object: &Object) -> bool {
-    Port {
-        protocol: opening.protocol(),
-        number: opening.port(),
-    }
-    .socket()
-    .is_some_and(|socket| *object == Object::Listen(socket))
+    Port::new(opening.protocol(), opening.port())
+        .is_some_and(|port| *object == Object::Listen(crate::schema::firewall::socket(port)))
 }
 
 /// The claims on ports: each service's, each access's, and each of
@@ -598,43 +595,44 @@ fn answers_on(opening: &Opening, object: &Object) -> bool {
 /// openings are their own blocks' claims.
 fn ports<'a>(config: &'a Config, openings: &[Opening]) -> Vec<Claimed<Holder<'a>>> {
     let listen = |holder: Holder<'a>, party, port: Port| {
-        port.socket().map(|socket| {
-            Claimed::new(
-                holder,
-                party,
-                Claim::Exclusive(Object::Listen(socket)),
-                Liveness::Running,
-            )
-        })
+        Claimed::new(
+            holder,
+            party,
+            Claim::Exclusive(Object::Listen(socket(port))),
+            Liveness::Running,
+        )
     };
     let mut claims = Vec::new();
     for (index, service) in config.services.iter().enumerate() {
         claims.extend(
-            service.ports().filter_map(|(port, _)| {
-                listen(Holder::Service(index, service), Party::Person, port)
-            }),
+            service
+                .ports()
+                .map(|(port, _)| listen(Holder::Service(index, service), Party::Person, port)),
         );
     }
     for (index, access) in config.wireguard.iter().enumerate() {
-        claims.extend(listen(
+        claims.push(listen(
             Holder::Access(index, access),
             Party::Person,
-            Port::udp(access.port_or_default()),
+            Port {
+                protocol: Protocol::Udp,
+                number: access.port_or_default(),
+            },
         ));
     }
     claims.extend(
         openings
             .iter()
             .filter(|opening| !matches!(opening.of(), Of::Service(_) | Of::WireGuard(_)))
+            // Port 0, which asks the kernel for any port, names no socket.
             .filter_map(|opening| {
-                listen(
-                    Holder::Opening(program(opening.of())),
-                    whose_port(config, opening.of()),
-                    Port {
-                        protocol: opening.protocol(),
-                        number: opening.port(),
-                    },
-                )
+                Port::new(opening.protocol(), opening.port()).map(|port| {
+                    listen(
+                        Holder::Opening(program(opening.of())),
+                        whose_port(config, opening.of()),
+                        port,
+                    )
+                })
             }),
     );
     claims
@@ -803,7 +801,7 @@ mod tests {
                 entered: at(31 + 3 * index),
                 entry: format!("wireguard_{name}_gw"),
                 address: "10.0.0.1/32".to_owned(),
-                port: 64_505,
+                port: atomos_port::Port::udp(64_505).number,
                 port_at: (written && index == 1).then(|| at(33 + 3 * index)),
                 sends: vec!["lan".to_owned()],
                 keepalive: false,

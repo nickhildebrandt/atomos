@@ -345,7 +345,8 @@ pub(crate) const STEPS: [&str; 8] = [
 /// -- by their ids, in their order: each held to be [`STEPS`], so that no
 /// test of steps is asked by neither of the gateway's two tests.
 fn tests_of_steps(gateway: &Path) -> Vec<String> {
-    use atomos_config::expectations::{Check, derive};
+    use atomos_config::expectations::derive;
+    use atomos_test_world::claim::Check;
     let mut steps: Vec<String> = derive(&assembled(gateway))
         .into_iter()
         .filter(|claim| matches!(claim.check, Check::Steps(_)))

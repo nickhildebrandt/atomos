@@ -4,6 +4,7 @@
 //! tunnel.
 
 use atomos_config::error::Error;
+use atomos_test_world::claim::Argv;
 
 use super::{
     BERLIN_DESK, LINKED, assembled, origin, project_file, router, two_sites_and, two_sites_project,
@@ -47,7 +48,7 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
             address: "192.168.10.1/32".to_owned(),
             // The port `ber-ham` leads to: the first eight bytes of its
             // SHA-256 modulo 3536, past 62000 (Q-125's numbering).
-            port: 64_505,
+            port: atomos_port::Port::udp(64_505).number,
             port_at: None,
             sends: vec!["lan-ber".to_owned()],
             keepalive: true,
@@ -179,7 +180,7 @@ fn an_end_with_no_fixed_address_is_dialled_at_the_domain_its_dyndns_keeps() {
 /// kind, `sent-refused`).
 #[test]
 fn what_a_link_carries_is_claimed_refused_on_the_end_s_way_out() {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     let machines = two_sites(
         LINKED,
@@ -212,7 +213,7 @@ fn what_a_link_carries_is_claimed_refused_on_the_end_s_way_out() {
 /// coordinator's ruling on row 2f6a17b6f7 of the open reds.
 #[test]
 fn what_a_link_carries_is_claimed_refused_on_the_port_an_end_s_dial_runs_over() {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     let machines = two_sites(
         LINKED,
@@ -252,7 +253,8 @@ fn what_a_link_carries_is_claimed_refused_on_the_port_an_end_s_dial_runs_over() 
 /// the claims' kinds).
 #[test]
 fn a_link_s_table_and_its_other_end_s_prefixes_are_claimed_and_broken_as_develop_wrote_them() {
-    use atomos_config::expectations::{Breaker, Check};
+    use atomos_config::expectations::Breaker;
+    use atomos_test_world::claim::Check;
 
     let machines = two_sites(
         LINKED,
@@ -324,7 +326,7 @@ fn a_link_s_table_and_its_other_end_s_prefixes_are_claimed_and_broken_as_develop
 
 #[test]
 fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     let machines = two_sites(
         LINKED,
@@ -370,7 +372,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     assert_eq!(
         carries.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "ping",
                 "-c",
                 "1",
@@ -379,9 +381,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
                 "-I",
                 "192.168.10.1",
                 "192.168.20.1"
-            ]
-            .map(str::to_owned)
-            .to_vec()
+            ])
         }
     );
     assert_eq!(
@@ -422,7 +422,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
         .expect("the claim");
     assert_eq!(
         listens.check,
-        atomos_config::expectations::Check::WireguardListens {
+        atomos_test_world::claim::Check::WireguardListens {
             device: "ber-ham".to_owned(),
             port: 64_505,
             another: 64_507,
@@ -770,7 +770,7 @@ fn hub_ports(machines: &[atomos_config::schema::Config]) -> Vec<(String, u16)> {
     machines[0]
         .links
         .iter()
-        .map(|link| (link.name.clone(), link.port))
+        .map(|link| (link.name.clone(), link.port.get()))
         .collect()
 }
 
@@ -798,7 +798,7 @@ fn a_hub_answers_each_of_its_links_on_the_port_its_name_leads_to() {
         for (index, (link, port)) in HUB_LINKS[..count].iter().enumerate() {
             let spoke = &machines[index + 1];
             assert_eq!(
-                (spoke.links[0].name.as_str(), spoke.links[0].port),
+                (spoke.links[0].name.as_str(), spoke.links[0].port.get()),
                 (*link, *port),
                 "the spoke's end of {link}"
             );
@@ -846,7 +846,7 @@ fn a_link_added_or_removed_moves_no_other_link_s_port() {
         let ends: Vec<(String, u16)> = machines
             .iter()
             .flat_map(|machine| machine.links.iter())
-            .map(|link| (link.name.clone(), link.port))
+            .map(|link| (link.name.clone(), link.port.get()))
             .collect();
         assert_eq!(ends.len(), 2 * changed.len(), "{said}: {ends:?}");
         for (link, port) in &ends {

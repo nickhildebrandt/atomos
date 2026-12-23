@@ -45,6 +45,7 @@
 //! session to ask.
 
 use atomos_peer::unit::PIPEWIRE;
+use atomos_test_world::claim::Argv;
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
 use crate::media::{
@@ -76,16 +77,14 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: [
+                argv: Argv::from([
                     "pw-config",
                     "--no-colors",
                     "--name",
                     "pipewire.conf",
                     "merge",
                     "context.properties",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: merged,
             },
         })
@@ -131,16 +130,14 @@ fn realtime_asked(origin: &Origin) -> Vec<Expectation> {
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::CommandOutputContains {
-                    argv: [
+                    argv: Argv::from([
                         "pw-config",
                         "--no-colors",
                         "--name",
                         name,
                         "merge",
                         "module.rt.args",
-                    ]
-                    .map(str::to_owned)
-                    .to_vec(),
+                    ]),
                     needle: merged.to_owned(),
                 },
             }
@@ -173,16 +170,18 @@ fn realtime_limited(unit: &str, origin: &Origin) -> Expectation {
         level: Level::Three,
         origin: origin.clone(),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "limits=$(systemctl show -p LimitRTPRIO -p LimitRTPRIOSoft {unit}) && for \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "limits=$(systemctl show -p LimitRTPRIO -p LimitRTPRIOSoft {unit}) && for \
                      limit in LimitRTPRIO=0 LimitRTPRIOSoft=0; do printf '%s\\n' \"$limits\" | \
                      grep -qx \"$limit\" || {{ echo \"{unit}'s realtime limit is not 0:\" \
                      $limits; exit 1; }}; done"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }

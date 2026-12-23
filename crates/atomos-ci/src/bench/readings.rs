@@ -15,7 +15,7 @@
 //!
 //! A reading is a line that begins with [`MARK`], whole as the daemon said
 //! it: its transcript has one writer, the daemon, and carries each line in
-//! a record of its own ([`atomos_test_world::transcript`]), so no other
+//! a record of its own ([`atomos_test_answer::transcript`]), so no other
 //! writer's words stand in one (roadmap M0.648). Any text after a value, a
 //! value that is no whole number, a reading twice, fewer or more `memory`
 //! lines than `units` says, a moment whose processor time is none, or
@@ -271,7 +271,7 @@ impl Gathered {
 }
 
 /// The readings the daemon `said` on its line -- its records' lines
-/// ([`atomos_test_world::transcript::Transcript::said`]).
+/// ([`atomos_test_answer::transcript::Transcript::said`]).
 ///
 /// # Errors
 ///

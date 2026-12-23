@@ -13,7 +13,7 @@ use std::time::Duration;
 use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal};
-use atomos_test_world::answer::{Answer, Taken, Verdict};
+use atomos_test_answer::{Answer, Taken, Verdict};
 use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
 

@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::Check;
+use atomos_test_world::claim::{Argv, Check};
 use indoc::indoc;
 
 use super::common::claims::claims_on;
@@ -186,9 +186,7 @@ fn a_refused_forgery_is_explained_to_the_client_in_its_answer() {
     assert_eq!(
         explained.check,
         Check::CommandOutputContains {
-            argv: ["dig", "+time=3", "+tries=1", "bogus.example"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["dig", "+time=3", "+tries=1", "bogus.example"]),
             needle: "\n; EDE: 6 (DNSSEC Bogus)\n".to_owned(),
         }
     );
@@ -428,7 +426,8 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
 /// holds, and the command itself the QEMU test of a router's threat feeds.
 #[test]
 fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_are_out_of_reach() {
-    use atomos_config::expectations::{Breaker, Level};
+    use atomos_config::expectations::Breaker;
+    use atomos_test_world::claim::Level;
     let claims = claims_on(HOME, COHERENT);
     let claim = claims
         .iter()

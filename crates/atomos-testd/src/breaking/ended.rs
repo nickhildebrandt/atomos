@@ -105,7 +105,8 @@ impl Ended {
 mod tests {
     use std::path::Path;
 
-    use super::super::{ByItsKind, applied, by_its_kind};
+    use super::super::tests::by_its_kind;
+    use super::super::{ByItsKind, applied};
     use super::{ENDED_AFTER, ended};
     use crate::held;
 
