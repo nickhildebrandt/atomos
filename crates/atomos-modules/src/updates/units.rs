@@ -5,24 +5,24 @@
 //! atomos's carries (§12): the receiver's socket an administrator's
 //! `atomos publish` reaches and the receiver it starts, each slot's socket
 //! the receiver hands a pushed version to and the writer it starts, the
-//! report's socket and its reporter, the clock's, the reboot and the
-//! velocity brake's clock -- where versions are pushed -- and on every
+//! report's socket and its reporter, the reboot and the velocity brake's
+//! clock -- where versions are pushed -- and on every
 //! machine an administrator signs versions for, the fallback and its
 //! deadline, the minimum's two and the hardware's. Those of root's run as
 //! the unit module's case [`Root::Update`]: each to its end, alone in a PID
 //! namespace of its own, with no capability and local sockets alone.
 
 use atomos_config::schema::update::{
-    BRAKE_CLOCK, CLOCK, CLOCK_NEVER_SET, CLOCK_TIMEOUT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE,
-    PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY,
-    REPORTED_AT, REPORTER, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
+    BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT,
+    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, REPORTED_AT, REPORTER, SLOTS, SOCKETS,
+    TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
 
 use crate::systemd::{
-    Accepting, Address, Answers, Command, Deadline, DevSeen, Device, Kind, Network, Outside, Pids,
-    Restart, Root, Service, Shown, Starts, Stopped, User,
+    Accepting, Address, Answers, ClockAccess, Command, Deadline, DevSeen, Device, Kind, Network,
+    Outside, Pids, Restart, Root, Service, Shown, Starts, Stopped, User,
 };
 
 /// Where `atomos-init` records the root hash the system was verified
@@ -57,7 +57,7 @@ const RECEIVER_TASKS: u32 = 4;
 const A_PUSH: &str = "1d";
 
 /// The updater's services where the machine `pushed` -- versions pushed,
-/// not taken by stick alone -- and each unit that asks whether the clock is
+/// not taken by stick alone -- and each unit that waits for the clock to be
 /// set waits for it where something can set it, `settable`
 /// ([`atomos_config::schema::time::settable`]), and asks once where nothing
 /// the machine reaches can: a wait would delay that verdict and never
@@ -69,7 +69,6 @@ pub(super) fn services(pushed: bool, settable: bool) -> Vec<Service> {
         services.extend(SLOTS.into_iter().map(slot_writer));
         services.push(reboot());
         services.push(brake_clock());
-        services.push(clock(settable));
         services.push(reporter());
     }
     services.push(fallback());
@@ -98,12 +97,11 @@ fn name_of<'a>(unit: &'a str, suffix: &str) -> &'a str {
 
 /// A service of root's for the updater ([`Root::Update`]): a oneshot run to
 /// its end, never started again by itself, in a network namespace of its
-/// own and with no socket of any family to open. What it asks systemd, the
-/// kernel of the clock or the boot loader it asks by a command run outside
-/// the sandbox
-/// (`+`), and a connection systemd accepted for it is handed in, never
-/// opened: a socket it could open would reach `/run/systemd/private`,
-/// where systemd takes root for an administrator.
+/// own and with no socket of any family to open. What it asks systemd or
+/// the boot loader it asks by a command run outside the sandbox (`+`), and
+/// a connection systemd accepted for it is handed in, never opened: a
+/// socket it could open would reach `/run/systemd/private`, where systemd
+/// takes root for an administrator.
 fn of_root(name: &str, description: &str) -> Service {
     let mut service = Service::new(name_of(name, ".service"), description);
     service.kind = Kind::Oneshot;
@@ -187,10 +185,13 @@ fn receiver() -> Service {
 /// After the version that runs, where it was on trial, is marked good: the
 /// slot it would write is the one the machine falls back to -- the program
 /// holds it to that itself, by the UKI's name on the ESP. After the minimum
-/// version is read and raised, and the kernel asked again whether the clock
-/// is set: what the writer judges a manifest and an administrator's key by.
-/// After the hardware the machine has is read again, which it holds a
-/// version to, and the boot and the TPM's clock for the velocity brake
+/// version is read and raised, whose units wait for the clock at a boot.
+/// The writer asks the kernel itself, as the push arrives, whether the
+/// clock is set -- what it judges a manifest and an administrator's key by
+/// -- inside its sandbox, granted the reading of the clock's discipline
+/// ([`ClockAccess::Read`]) and no capability to change it. After the
+/// hardware the machine has is read again, which it holds a version to,
+/// and the boot and the TPM's clock for the velocity brake
 /// (decision 0097) -- wanted, not required: a push without them counts no
 /// time as gone, and says so. The machine started again into what it
 /// wrote by a unit that can ask systemd -- a refusal ends
@@ -216,17 +217,12 @@ fn slot_writer(slot: &'static str) -> Service {
         connections: 1,
         answers: Answers::OverTheConnection,
     });
-    service.wants = vec![
-        CLOCK.to_owned(),
-        HARDWARE.to_owned(),
-        BRAKE_CLOCK.to_owned(),
-    ];
+    service.wants = vec![HARDWARE.to_owned(), BRAKE_CLOCK.to_owned()];
     service.after = [
         "boot-complete.target",
         "systemd-bless-boot.service",
         FLOOR,
         RAISE,
-        CLOCK,
         HARDWARE,
         BRAKE_CLOCK,
     ]
@@ -240,7 +236,6 @@ fn slot_writer(slot: &'static str) -> Service {
     service.own_run = Some(
         [
             atomos_image::floor::DIRECTORY,
-            atomos_image::floor::PUSH_CLOCK,
             BOOTED,
             HARDWARE_RECORDED,
             atomos_brake::clock::DIRECTORY,
@@ -253,6 +248,7 @@ fn slot_writer(slot: &'static str) -> Service {
         .collect(),
     );
     service.writable = vec!["/efi".to_owned()];
+    service.clock = ClockAccess::Read;
     service.limits.time = Some(A_PUSH.to_owned());
     service
 }
@@ -332,33 +328,10 @@ fn brake_clock() -> Service {
     service.after = vec!["tpm2.target".to_owned()];
     service.boot_in = Some(BOOT.to_owned());
     service.commands = vec![shell(&sense), shell(&anchored).may_fail()];
+    // `atomos-update brake anchor` reads the clocks as every pass does, the
+    // kernel's word on the wall clock among them.
+    service.clock = ClockAccess::Read;
     service.limits.time = Some("3min".to_owned());
-    service
-}
-
-/// The unit each push's writer wants and starts after ([`CLOCK`]): the
-/// kernel asked outside the sandbox -- whose `ProtectClock=` refuses even
-/// reading the kernel's state of the clock -- for five minutes at most
-/// whether the clock is set, which its keeper marks only from a source that
-/// proved who it is ([`atomos_config::schema::time::waited`]) -- once, where
-/// nothing can set it (`settable`) -- the answer left where the writer reads it,
-/// and nothing else. Asked again for every push: it keeps nothing once it
-/// ended, but the directory it answers in.
-fn clock(settable: bool) -> Service {
-    use atomos_image::floor::{PUSH_CLOCK, PUSH_CLOCK_PATIENCE};
-    let script = atomos_image::floor::clock_commands(
-        PUSH_CLOCK,
-        &atomos_config::schema::time::waited(if settable { PUSH_CLOCK_PATIENCE } else { 0 }),
-    );
-    let mut service = of_root(
-        CLOCK,
-        "Ask whether the clock a pushed version is judged by is set",
-    );
-    service.directories.runtime = vec![PUSH_CLOCK.trim_start_matches("/run/").to_owned()];
-    service.directories.runtime_preserved = true;
-    service.commands = vec![shell(&script).outside(Outside::AsksTheClock)];
-    // Five minutes for the clock, and what is left of a minute.
-    service.limits.time = Some(format!("{CLOCK_TIMEOUT}s"));
     service
 }
 
@@ -427,12 +400,16 @@ fn of_the_minimum(name: &str, description: &str) -> Service {
 /// the record of the last version proven made where the counter was never
 /// counted, the counter defined where the TPM has none, counted where it
 /// never was, and read, the record beside it -- what the TPM refused
-/// recorded; whether the clock is set, asked outside the sandbox, two
-/// minutes at most ([`atomos_image::floor::CLOCK_PATIENCE`]), once where
-/// nothing can set it (`settable`); the version that runs held to it, a
-/// version on trial falling back where it is not -- a check of
-/// `boot-complete.target`, after the TPM's device, a minute of tries
+/// recorded; the clock waited for to be set, two minutes at most
+/// ([`atomos_image::floor::CLOCK_PATIENCE`]), asked once where nothing can
+/// set it (`settable`) -- a wait that ends either way, as the program
+/// judges whether the version needs the clock; the version that runs held
+/// to it, by the clock where the kernel says it is set, a version on trial
+/// falling back where it is not -- a check of `boot-complete.target`,
+/// after the TPM's device, a minute of tries
 /// ([`atomos_image::floor::READ_PATIENCE`]), staying active once it ran.
+/// The wait and the program each read the kernel's discipline of the clock
+/// inside the sandbox ([`ClockAccess::Read`]), with no capability.
 fn floor(settable: bool) -> Service {
     use atomos_image::floor::{CLOCK_PATIENCE, DIRECTORY, READ_PATIENCE};
     let mut service = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM")
@@ -446,20 +423,20 @@ fn floor(settable: bool) -> Service {
             DIRECTORY,
             READ_PATIENCE,
         )),
-        shell(&atomos_image::floor::clock_commands(
-            DIRECTORY,
-            &atomos_config::schema::time::waited(if settable { CLOCK_PATIENCE } else { 0 }),
-        ))
-        .outside(Outside::AsksTheClock),
+        clock_waited(settable, CLOCK_PATIENCE).may_fail(),
         Command::of(&[PROGRAM, "floor", "held"]),
     ];
+    service.clock = ClockAccess::Read;
     // A minute of tries, two minutes for the clock, and what reads them.
     service.limits.time = Some("5min".to_owned());
     service
 }
 
 /// The unit that raises the minimum version to the version marked good
-/// (decision 0078), the clock set -- five minutes for the clock, five of
+/// (decision 0078), the clock set -- five minutes for the clock
+/// ([`atomos_image::floor::RAISE_CLOCK_PATIENCE`], asked once where nothing
+/// can set it, `settable`), waited for inside the sandbox as the minimum's
+/// read waits, a pass skipped where it is not set -- five of
 /// tries for the record and five for the counting, and five to spare: the
 /// record of the last version proven and marked good beside it first, in the
 /// TPM as well ([`atomos_image::floor::proven`], decision 0094), where
@@ -471,7 +448,7 @@ fn floor(settable: bool) -> Service {
 /// `systemd-boot-check-no-failures`, after the default target, on every
 /// counted start. After `basic.target` through the minimum's read.
 fn raise(settable: bool) -> Service {
-    use atomos_image::floor::{DIRECTORY, RAISE_PATIENCE};
+    use atomos_image::floor::{DIRECTORY, RAISE_CLOCK_PATIENCE, RAISE_PATIENCE};
     let mut service = of_the_minimum(
         RAISE,
         "Raise this machine's minimum version to the version marked good",
@@ -486,7 +463,7 @@ fn raise(settable: bool) -> Service {
     ];
     service.run_if = vec![
         shell(MARKED_GOOD).outside(Outside::ReadsTheBootLoader),
-        shell(&clock_wait(settable)).outside(Outside::AsksTheClock),
+        clock_waited(settable, RAISE_CLOCK_PATIENCE),
     ];
     service.commands = vec![
         Command::of(&[PROGRAM, "floor", "record"]),
@@ -501,6 +478,7 @@ fn raise(settable: bool) -> Service {
         )),
         Command::of(&[PROGRAM, "floor", "held"]),
     ];
+    service.clock = ClockAccess::Read;
     service.limits.time = Some(format!("{RAISE_TIMEOUT}s"));
     service
 }
@@ -550,39 +528,17 @@ pub(super) const MARKED_GOOD: &str = "status=$(SYSTEMD_RELAX_ESP_CHECKS=1 \
                            is marked good, so the minimum is not raised\" >&2; exit 255; }; \
                            case \"$status\" in good|clean) ;; *) exit 1;; esac";
 
-/// The condition [`RAISE`] waits on beside [`MARKED_GOOD`]: the kernel
-/// asked whether the clock is set, a second of error at most -- which its
-/// keeper marks only from a source that proved who it is (the `time`
-/// module) -- as the minimum's unit asks it
-/// ([`atomos_config::schema::time::waited`]), for five minutes at most,
-/// where something can set it (`settable`). Where it is not set within
-/// them, that is said and the pass skipped, tried again at the next start:
-/// a manifest's day, an administrator's key's and the day of the version
-/// the minimum is raised to are judged against the clock. Where nothing the
-/// machine reaches can set it, the kernel is asked once, and where the
-/// clock is not set, [`CLOCK_NEVER_SET`] is said and the pass skipped: five
-/// minutes would delay that verdict and never change it.
-pub(super) fn clock_wait(settable: bool) -> String {
-    let (patience, why) = if settable {
-        (
-            300,
-            "the clock is not set by a source that proved who it is after five minutes, so no \
-             version is judged by its day before the next pass"
-                .to_owned(),
-        )
-    } else {
-        (
-            0,
-            format!(
-                "{CLOCK_NEVER_SET}, so no version is judged by its day and its minimum is not \
-                 raised"
-            ),
-        )
-    };
-    format!(
-        "{} || {{ echo \"<5>atomos-update: {why}\" >&2; exit 1; }}",
-        atomos_config::schema::time::waited(patience)
-    )
+/// The wait for the clock to be set that the minimum's units run, inside
+/// their sandboxes: `atomos-time wait` -- the kernel asked whether the
+/// clock is set, a second of error at most, which its keeper marks only
+/// from a source that proved who it is -- for `patience` seconds where
+/// something can set the clock (`settable`), once where nothing the machine
+/// reaches can: a wait would delay that verdict and never change it. It
+/// ends well once the clock is set, with status 3 once the time is up, and
+/// says which; no shell, and no capability.
+fn clock_waited(settable: bool, patience: u32) -> Command {
+    let seconds = if settable { patience } else { 0 }.to_string();
+    Command::of(&[atomos_config::schema::time::PROGRAM, "wait", &seconds])
 }
 
 #[cfg(test)]
@@ -599,9 +555,9 @@ mod tests {
 
     use atomos_config::schema::Config;
     use atomos_config::schema::update::{
-        BRAKE_CLOCK, CLOCK, CLOCK_NEVER_SET, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL,
-        ON_TRIAL_NAMED, PROGRAM, Published, RAISE, REBOOT, RECEIVER, RECEIVER_SOCKET,
-        REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket, writer,
+        BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM,
+        Published, RAISE, REBOOT, RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTER,
+        RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket, writer,
     };
     use atomos_modulekit::build::Build;
     use atomos_modulekit::material::Generated;
@@ -612,7 +568,7 @@ mod tests {
     use atomos_modulekit::written::Written;
 
     use crate::systemd::{BOOT_CHECK, DIRECTORY};
-    use crate::updates::units::{self, BOOTED, MARKED_GOOD, clock_wait};
+    use crate::updates::units::{self, BOOTED, MARKED_GOOD};
     use crate::updates::{PUSHED, Updates, units_step};
 
     /// The baseline of CONTRIBUTING section 12, line by line, as every unit of
@@ -860,12 +816,28 @@ mod tests {
         ("+".to_owned(), argv)
     }
 
+    /// The units that read whether the kernel says the clock is set, inside
+    /// their sandboxes (decision 0207, `ClockAccess::Read`): the minimum's
+    /// read and raise, which wait for it, and what runs `atomos-update` with
+    /// the clocks read -- each push's writer and the velocity brake's clock.
+    fn reads_the_clock(name: &str) -> bool {
+        [FLOOR, RAISE, BRAKE_CLOCK].contains(&name) || SLOTS.iter().any(|slot| name == writer(slot))
+    }
+
     /// That the unit `name`, `text`, is written by atomos and carries the
-    /// whole baseline, with no capability.
+    /// whole baseline, with no capability -- but `ProtectClock=`, which
+    /// refuses even reading the clock's discipline, in the place of the
+    /// calls that read it where the unit reads it ([`reads_the_clock`]).
     fn assert_confined(name: &str, text: &str) {
         assert!(text.starts_with("# Written by atomos: "), "{name}:\n{text}");
+        let reads = reads_the_clock(name);
         for line in BASELINE.iter().chain(&["CapabilityBoundingSet="]) {
-            assert!(has(text, line), "{name} lacks {line}:\n{text}");
+            if reads && *line == "ProtectClock=yes" {
+                assert!(!has(text, line), "{name}:\n{text}");
+                assert!(has(text, "SystemCallFilter=@clock"), "{name}:\n{text}");
+            } else {
+                assert!(has(text, line), "{name} lacks {line}:\n{text}");
+            }
         }
         assert!(!text.contains("AmbientCapabilities"), "{name}:\n{text}");
     }
@@ -873,10 +845,10 @@ mod tests {
     /// Requirement: §12b -- a process of root's that reaches systemd's
     /// private socket or D-Bus is taken for an administrator, so a unit of
     /// root's may open a socket only where it answers or asks over one; none
-    /// of the updater's does inside its sandbox (it asks systemd, the kernel
-    /// of the clock and the boot loader by commands outside it, and is handed its
-    /// connections). Technique: exhaustive over every service the updates
-    /// module writes, on each kind of machine (the clock settable or not,
+    /// of the updater's does inside its sandbox (it asks systemd and the boot
+    /// loader by commands outside it, and is handed its connections).
+    /// Technique: exhaustive over every service the updates module writes,
+    /// on each kind of machine (the clock settable or not,
     /// pushed to or not). Oracle: §12b's rule -- every unit of root's opens
     /// no socket of any family (`RestrictAddressFamilies=none`), and every
     /// one but the hardware's, which lists the machine's interfaces, runs in
@@ -906,10 +878,10 @@ mod tests {
                 );
             }
             // The writers of the two slots, the reboot, the report, the
-            // brake's clock, the clock, the fallback, the minimum's read and
-            // raise, and the hardware's, where the machine is pushed to.
+            // brake's clock, the fallback, the minimum's read and raise,
+            // and the hardware's, where the machine is pushed to.
             assert!(
-                of_root >= if pushed { 10 } else { 1 },
+                of_root >= if pushed { 9 } else { 1 },
                 "{of_root} units of root's, settable {settable}, pushed {pushed}"
             );
         }
@@ -1182,40 +1154,59 @@ mod tests {
         assert!(rules.starts_with("# Written by atomos: updates"), "{rules}");
     }
 
-    /// The clock's unit a push asks.
+    /// Every wait for the clock.
     ///
-    /// Requirement: decision 0098 -- the kernel is asked outside the sandbox,
-    /// by the time service's own command on every machine, whichever keeps
-    /// its clock, again for every push, the mark left or taken away, and the
-    /// unit never fails: a clock not set is the writer's refusal, which the
-    /// administrator reads; the writer pulls in no time-sync target and asks
-    /// no keeper's own client. Technique: specification-based check of the
-    /// one command and the directives around it. Oracle: decision 0098 (five
-    /// minutes), decision 0207 (`atomos-time wait`) and systemd.service(5)
-    /// (`RemainAfterExit=` would keep a oneshot active and unstarted).
+    /// Requirement: decisions 0078, 0098 and 0207, and the finding of
+    /// 2026-12-23 (`ingress:privilege_unheld`: the raise's wait held every
+    /// capability, run with `+`) -- whether the clock is set is asked by
+    /// the time service's own command, `atomos-time wait`, typed, inside the
+    /// sandbox of the unit that waits: no shell around it, no `+`, no mark
+    /// left for another unit to read, and no unit of its own; the units that
+    /// read the clock are granted the reading of its discipline and nothing
+    /// to change it. Technique: exhaustive over every unit the updates module
+    /// writes, on each kind of machine (the clock settable or not, pushed to
+    /// or not). Oracle: the decisions, and systemd.exec(5) (`+` lifts the
+    /// bounding set; `ProtectClock=` refuses `@clock`).
     #[test]
-    fn the_clock_s_unit_asks_the_kernel_again_for_every_push_and_never_fails() {
-        let rootfs = written(true, true);
-        let clock = unit(&rootfs, CLOCK);
-        assert_confined(CLOCK, &clock);
-        for line in [
-            "Type=oneshot",
-            "TimeoutStartSec=360s",
-            "RuntimeDirectory=atomos-update-clock",
-            "RuntimeDirectoryPreserve=yes",
-            "PrivateNetwork=yes",
-        ] {
-            assert!(has(&clock, line), "{line}:\n{clock}");
+    fn every_wait_for_the_clock_is_typed_and_inside_its_unit_s_sandbox() {
+        for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
+            let rootfs = written(settable, pushed);
+            let mut waits = 0;
+            for (path, entry) in rootfs.entries() {
+                let Content::File(bytes) = &entry.content else {
+                    continue;
+                };
+                let text = String::from_utf8_lossy(bytes);
+                assert!(!path.contains("atomos-update-clock"), "/{path}");
+                assert!(!text.contains("atomos-update-clock"), "/{path}:\n{text}");
+                if !path.ends_with(".service") {
+                    continue;
+                }
+                for directive in ["ExecCondition", "ExecStartPre", "ExecStart"] {
+                    for (prefix, argv) in commands(&text, directive) {
+                        let asks = argv.iter().any(|word| word.contains("atomos-time"));
+                        if !asks {
+                            continue;
+                        }
+                        waits += 1;
+                        assert!(!prefix.contains('+'), "/{path}: {prefix}{argv:?}");
+                        assert_eq!(
+                            argv[..2],
+                            ["/usr/lib/atomos/atomos-time", "wait"],
+                            "/{path}"
+                        );
+                        assert!(
+                            has(&text, "SystemCallFilter=@clock")
+                                && !has(&text, "ProtectClock=yes"),
+                            "/{path}:\n{text}"
+                        );
+                    }
+                }
+            }
+            // The minimum's read and its raise, on every machine.
+            assert_eq!(waits, 2, "settable {settable}, pushed {pushed}");
         }
-        assert_eq!(
-            commands(&clock, "ExecStart"),
-            [outside(shell(
-                "rm -f /run/atomos-update-clock/synchronised; /usr/lib/atomos/atomos-time wait 300 \
-                 && : >/run/atomos-update-clock/synchronised; exit 0"
-            ))]
-        );
-        assert!(listed(&clock, "After").is_empty(), "{clock}");
-        assert!(!clock.contains("RemainAfterExit"), "{clock}");
+        let rootfs = written(true, true);
         let pushed = unit(&rootfs, &writer("a"));
         assert!(
             !pushed.contains("time-sync") && !pushed.contains("time-wait"),
@@ -1226,21 +1217,22 @@ mod tests {
     /// What the writer waits for, and how it is held.
     ///
     /// Requirement: decisions 0078 and 0098 -- the writer starts after the
-    /// minimum is read and raised and the clock's unit asked the kernel, wanting
-    /// the clock, the hardware and the velocity brake's clock without requiring
+    /// minimum is read and raised, whose units wait for the clock at a boot,
+    /// wanting the hardware and the velocity brake's clock without requiring
     /// them, never held back by a unit failed since the version was marked
     /// good; alone in a PID namespace, `/dev` read-only by a bind of its own,
-    /// stopped at once, a day at most, `/efi` the one path it writes.
+    /// stopped at once, a day at most, `/efi` the one path it writes, and the
+    /// clock's discipline its to read, as it asks the kernel itself.
     /// Technique: specification-based checks of the lists and directives.
     /// Oracle: decisions 0078 and 0098, systemd.unit(5) (`Wants=` against
     /// `Requires=`), and stage 3 at 0ee0371e (a PID namespace mounts `/dev`
     /// writable over `ReadOnlyPaths=/dev`).
     #[test]
-    fn the_writer_waits_for_the_minimum_and_the_clock_and_stops_at_once() {
+    fn the_writer_waits_for_the_minimum_and_stops_at_once() {
         let rootfs = written(true, true);
         let pushed = unit(&rootfs, &writer("a"));
         assert!(listed(&pushed, "Requires").is_empty(), "{pushed}");
-        assert_eq!(listed(&pushed, "Wants"), [CLOCK, HARDWARE, BRAKE_CLOCK]);
+        assert_eq!(listed(&pushed, "Wants"), [HARDWARE, BRAKE_CLOCK]);
         assert_eq!(
             listed(&pushed, "After"),
             [
@@ -1248,14 +1240,13 @@ mod tests {
                 "systemd-bless-boot.service",
                 FLOOR,
                 RAISE,
-                CLOCK,
                 HARDWARE,
                 BRAKE_CLOCK
             ]
         );
         for line in [
-            "BindReadOnlyPaths=-/run/atomos-update-clock",
             "User=root",
+            "SystemCallFilter=@clock",
             "PrivatePIDs=yes",
             "BindReadOnlyPaths=/dev",
             "KillSignal=SIGKILL",
@@ -1265,13 +1256,7 @@ mod tests {
             assert!(has(&pushed, line), "{line}:\n{pushed}");
         }
         assert!(!pushed.contains("\nReadOnlyPaths=/dev"), "{pushed}");
-        let waited = clock_wait(true);
-        assert!(
-            waited.starts_with("/usr/lib/atomos/atomos-time wait 300 || ")
-                && waited.contains("<5>atomos-update: the clock is not set")
-                && waited.ends_with("exit 1; }"),
-            "{waited}"
-        );
+        assert!(!has(&pushed, "ProtectClock=yes"), "{pushed}");
     }
 
     /// The fallback and its deadline.
@@ -1429,7 +1414,7 @@ mod tests {
     /// The units that ask the clock, read by systemd.
     ///
     /// Requirement: decisions 0078 and 0098 -- the minimum's read, its raise and
-    /// the push's clock unit are loaded whole, whether something can set the
+    /// the velocity brake's clock are loaded whole, whether something can set the
     /// clock or not: a line systemd cannot read once left the raise a unit it
     /// would not load, and so no raise at all. Technique: equivalence
     /// partitioning over the clock settable and not, and a mutant -- a
@@ -1440,7 +1425,7 @@ mod tests {
     fn systemd_verifies_every_line_of_the_units_that_ask_the_clock() {
         for settable in [true, false] {
             let rootfs = written(settable, true);
-            let units: Vec<(String, String)> = [FLOOR, RAISE, CLOCK]
+            let units: Vec<(String, String)> = [FLOOR, RAISE, BRAKE_CLOCK]
                 .into_iter()
                 .map(|name| (name.to_owned(), unit(&rootfs, name)))
                 .collect();
@@ -1704,8 +1689,10 @@ mod tests {
     ///
     /// Requirement: decision 0078 -- the counter read through tpm2-tools before
     /// `boot-complete.target`, after the TPM's device, a minute of tries under
-    /// a deadline, the clock asked outside the sandbox between the read and the
-    /// program; raised once the version is marked good and the clock set, with
+    /// a deadline, the clock waited for two minutes inside the sandbox between
+    /// the read and the program, a wait that may end unset without failing the
+    /// unit; raised once the version is marked good and the clock set -- five
+    /// minutes waited for it, inside the sandbox too -- with
     /// no default dependencies -- with them `multi-user.target`, which wants
     /// it, would be ordered after it, a cycle with
     /// `systemd-boot-check-no-failures` on a counted start. Technique:
@@ -1722,10 +1709,10 @@ mod tests {
             commands(&floor, "ExecStart"),
             [
                 inside(shell(&atomos_image::floor::read_commands(directory, 60))),
-                outside(shell(&atomos_image::floor::clock_commands(
-                    directory,
-                    "/usr/lib/atomos/atomos-time wait 120"
-                ))),
+                (
+                    "-".to_owned(),
+                    words(&["/usr/lib/atomos/atomos-time", "wait", "120"])
+                ),
                 inside(words(&[PROGRAM, "floor", "held"])),
             ]
         );
@@ -1782,7 +1769,7 @@ mod tests {
             commands(&raise, "ExecCondition"),
             [
                 outside(shell(MARKED_GOOD)),
-                outside(shell(&clock_wait(true)))
+                inside(words(&["/usr/lib/atomos/atomos-time", "wait", "300"]))
             ]
         );
         assert!(!raise.contains("wait 120"), "{raise}");
@@ -1846,7 +1833,6 @@ mod tests {
             "report",
             "receive",
             "reboot",
-            CLOCK,
             BRAKE_CLOCK,
             "sockets.target",
         ] {
@@ -1881,6 +1867,19 @@ mod tests {
         ] {
             assert_eq!(claim, format!("{}/{file}", kept::DIRECTORY));
         }
+    }
+
+    /// Requirement: decisions 0098 and 0207 -- the claims of the configuration,
+    /// which cannot reach `atomos-time`, tell a clock not set from a reading
+    /// refused by the status its wait ends with. Technique: equality of the
+    /// claimed status to the program's. Oracle: `atomos_time::waiting`, the
+    /// wait's own definition.
+    #[test]
+    fn the_claim_reads_the_status_the_wait_ends_with() {
+        assert_eq!(
+            atomos_config::schema::time::NOT_YET,
+            atomos_time::waiting::NOT_YET
+        );
     }
 
     /// The hardware's record.
@@ -1939,12 +1938,11 @@ mod tests {
     /// A machine whose clock nothing can set.
     ///
     /// Requirement: decisions 0078 and 0098 -- nothing the machine reaches can
-    /// set its clock: the minimum's read, the raise and each push's clock unit
-    /// ask the kernel once, where a machine whose clock something can set waits;
-    /// every other file is the same, its patience the one difference.
-    /// Technique: differential comparison of the two images file by file.
-    /// Oracle: decision 0078 (two minutes; five minutes) and
-    /// [`CLOCK_NEVER_SET`], the claim's own words.
+    /// set its clock: the minimum's read and the raise ask the kernel once,
+    /// where a machine whose clock something can set waits; every other file
+    /// is the same, its patience the one difference. Technique: differential
+    /// comparison of the two images file by file. Oracle: decision 0078 (two
+    /// minutes; five minutes).
     #[test]
     fn a_machine_nothing_can_set_the_clock_of_asks_once_and_waits_for_nothing() {
         let (waiting, asking) = (written(true, true), written(false, true));
@@ -1961,40 +1959,19 @@ mod tests {
             asks.keys().collect::<Vec<_>>()
         );
         for (path, waited) in &waits {
-            let asks_the_clock = [FLOOR, RAISE, CLOCK]
+            let asks_the_clock = [FLOOR, RAISE]
                 .iter()
                 .any(|unit| *path == format!("{}/{unit}", &DIRECTORY[1..]));
             assert_eq!(waited != &asks[path], asks_the_clock, "{path}");
         }
-        let floor = atomos_image::floor::DIRECTORY;
-        let push = atomos_image::floor::PUSH_CLOCK;
+        let once = words(&["/usr/lib/atomos/atomos-time", "wait", "0"]);
         assert_eq!(
             commands(&unit(&asking, FLOOR), "ExecStart")[1],
-            outside(shell(&atomos_image::floor::clock_commands(
-                floor,
-                "/usr/lib/atomos/atomos-time wait 0"
-            )))
+            ("-".to_owned(), once.clone())
         );
-        assert_eq!(
-            commands(&unit(&asking, CLOCK), "ExecStart"),
-            [outside(shell(&atomos_image::floor::clock_commands(
-                push,
-                "/usr/lib/atomos/atomos-time wait 0"
-            )))]
-        );
-        let once = clock_wait(false);
         assert_eq!(
             commands(&unit(&asking, RAISE), "ExecCondition")[1],
-            outside(shell(&once))
-        );
-        assert!(
-            once.starts_with("/usr/lib/atomos/atomos-time wait 0 || ")
-                && once.contains(&format!(
-                    "<5>atomos-update: {CLOCK_NEVER_SET}, so no version is judged by its day and its \
-                     minimum is not raised"
-                ))
-                && once.ends_with("exit 1; }"),
-            "{once}"
+            inside(once)
         );
     }
 
