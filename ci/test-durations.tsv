@@ -37,6 +37,11 @@ crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(8)	the fault injecte
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(60)	the time the slew is watched over, which the offset seen before and after it is compared across
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(60 * 24)	the fault injected: the real-time clock two months ahead at the start, past the end of the world's clock's certificate
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(1)	the claim: the error at most the kernel's mark of a set clock allows, which the clock read is held to
+crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(1)	the fault injected: the time saved an hour before the true time, the real-time clock dead, which the raise and one step correct
+crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(91 * 24)	the fault injected: the time saved 91 days before the true time, the real-time clock dead, past the journal's 90 days of keeping
+crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(7 * 24)	the fault injected: the time saved rolled back a week, the real-time clock dead, which the raise goes no further than
+crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(24)	the fault injected: the time saved a day ahead of the true time, the real-time clock dead, which one step back corrects
+crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(48)	the least the time saved lies after the image's date, which the world is dated by so that a raise is told from PID 1's start
 crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	the claim: silence runs out within it
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	until: 2027-01-31	row: M0.162	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	the bound under test, which a scripted answer outlasts
@@ -583,3 +588,15 @@ crates/atomos-ntp/src/time.rs	Duration::from_millis(2500)	a length converted to 
 crates/atomos-ntp/src/time.rs	Duration::from_secs(3)	the distance between two monotonic moments, measured either way
 crates/atomos-ntp/src/time.rs	Duration::from_secs(1)	the shortest poll interval a timer waits, a second
 crates/atomos-ntp/src/time.rs	Duration::from_secs(64)	a poll interval of 2^6 seconds as a timer's length
+crates/atomos-ntp/src/server/cookie.rs	Duration::from_secs(1)	a second past the moment a key falls due, at which the eighth turn is made
+crates/atomos-time/src/saved.rs	Duration::from_nanos(1)	a moment a nanosecond before 1970, converted to the file's time
+crates/atomos-time/src/saved.rs	Duration::from_secs(59)	the time since the last save, a second short of the minute the time is saved every
+crates/atomos-time/src/saved.rs	Duration::from_secs(50)	the time since the last save, ten seconds short of the minute the time is saved every
+crates/atomos-time/src/saved.rs	Duration::from_secs(10)	the rest of that minute, which the round may wait at most
+crates/atomos-time/src/saved.rs	Duration::from_secs(4)	a round bound shorter than the time left until the save, which it is held to
+crates/atomos-time/src/serve.rs	Duration::from_secs(1)	RFC 5905's MAXDIST, the constant's value the test holds it to
+crates/atomos-time/src/serve.rs	Duration::from_secs(5)	the moment the cookies' keys fall due, which a turn that made a key hands back
+crates/atomos-time/src/serve.rs	Duration::from_millis(500)	a moment within the second in which the record is not looked at again
+crates/atomos-time/tests/serve.rs	Duration::from_millis(250)	how often the server turns its cookies' keys over, so that the test sees eight turns
+crates/atomos-time/tests/stopped.rs	Duration::from_millis(500)	the claim: the round ended no sooner than the word to stop, sent after half a second
+crates/atomos-ntp/src/system.rs	Duration::from_micros(15)	RFC 5905's PHI, the constant's value the test holds it to

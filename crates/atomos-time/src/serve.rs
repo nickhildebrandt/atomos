@@ -1,0 +1,1654 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos-time serve [RECORD]`: the time service's fourth process, the
+//! network's NTS and NTP server (decision 0207, roadmap M5.155). It keeps
+//! no clock: it answers with the clock `synchronise` keeps, as the status
+//! record says it ([`atomos_time_record`], `/run/atomos-time/status`, or
+//! `RECORD`).
+//!
+//! - Its sockets are systemd's (`LISTEN_FDS`), never bound here: a datagram
+//!   socket of port 123 and a stream socket of port 4460 for each address
+//!   the machine serves on, each told apart by its own type (`SO_TYPE`).
+//!   Each is bound to one address, so an answer leaves from the address
+//!   asked.
+//! - One thread per datagram socket answers NTP ([`atomos_ntp::server::request`]):
+//!   over NTS, with new cookies, or plain for a device that speaks no NTS
+//!   (Q-263); NTS's negative acknowledgement for a cookie or a seal that
+//!   does not open; nothing for what is no request.
+//! - One thread per stream socket accepts the key exchange (RFC 8915
+//!   section 4) into a thread of its own, [`CONNECTIONS`] at once at most and
+//!   [`PER_PEER`] of one address -- one more is closed at once -- each within
+//!   [`EXCHANGED_WITHIN`], its TLS [`NtsServer`]'s under the certificate and
+//!   key systemd's credentials hold ([`CERTIFICATE`], [`KEY`]), read by
+//!   [`atomos_secret::credential`]. A connection that could not be accepted
+//!   is waited for again, as accept(2) bids; only a socket that is none
+//!   ends the thread. A machine without a certificate is handed no stream
+//!   socket and no credentials, and reads none ([`run`]).
+//! - The cookies' master keys are one set ([`KeySet`]), in memory alone,
+//!   shared by every thread and turned over by the main thread every
+//!   [`ROTATED_EVERY`].
+//! - The record is read again at most every [`READ_EVERY`], where its file
+//!   changed. A record missing, unreadable, unsynchronised, older than
+//!   [`STALE_AFTER`], dated more than [`AHEAD_AT_MOST`] ahead of the clock,
+//!   or of a root distance beyond [`MAXDIST`] is answered
+//!   with the leap indicator's alarm and stratum nought, so that no client
+//!   takes the time.
+//!
+//! The firewall's limits per source are the one rate limit (decision 0207):
+//! the server bounds the key exchanges at once, and drops what is no
+//! request. Every refusal is said to the journal, each kind at most once
+//! every [`SAID_EVERY`], with the count of those passed over.
+
+use std::collections::HashMap;
+use std::fmt::Display;
+use std::io::{Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::os::fd::OwnedFd;
+use std::os::unix::fs::MetadataExt as _;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::{Duration, Instant, SystemTime};
+
+use atomos_cryptography::tls::{self, NtsServer, Stream, Uninterrupted};
+use atomos_error::said;
+use atomos_journal::Priority;
+use atomos_ntp::identifiers::ReferenceId;
+use atomos_ntp::key_exchange;
+use atomos_ntp::packet::{Answer, NtpLeapIndicator};
+use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, SessionKeys};
+use atomos_ntp::server::key_exchange::{self as served, COOKIES, Request};
+use atomos_ntp::server::request::{self, Reply};
+use atomos_ntp::time::{NtpDuration, NtpTimestamp};
+use atomos_secret::credential;
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, recvmsg, sockopt};
+use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
+use atomos_syscall_process::Errno;
+use atomos_time_record::{LeapSecond, Status};
+
+use crate::program::{self, say};
+use crate::synchronise::{LAST_RETRY, timestamp};
+
+/// The certificate's file among systemd's credentials: the server's own,
+/// then the chain above it, PEM.
+pub const CERTIFICATE: &str = "nts.pem";
+
+/// Its key's file among them, PEM.
+pub const KEY: &str = "nts.key";
+
+/// How many key exchanges run at once at most: one more is closed at once.
+/// A key exchange is one handshake and some hundred bytes; 32 at once each
+/// within [`EXCHANGED_WITHIN`] is 3 a second from slow clients, where the
+/// firewall lets one source make 30 a minute -- and a thread's stack apiece,
+/// which no flood multiplies.
+pub const CONNECTIONS: usize = 32;
+
+/// How many key exchanges one address runs at once at most: a host of a
+/// few addresses, or a network behind one, holds no more than its share of
+/// the [`CONNECTIONS`].
+pub const PER_PEER: usize = 4;
+
+/// How long a key exchange may take, its handshake and request together:
+/// RFC 8915 sets no bound, and a client's TLS over a slow link takes some
+/// round trips.
+pub const EXCHANGED_WITHIN: Duration = Duration::from_secs(10);
+
+/// How often the status record is looked at again at most.
+pub const READ_EVERY: Duration = Duration::from_secs(1);
+
+/// How old a record may be and still be served: twice the longest
+/// `synchronise` waits between two records ([`LAST_RETRY`]), so that a live
+/// synchroniser is never taken for a dead one, while one that died is
+/// found within 35 minutes -- the root dispersion said meanwhile grew by
+/// [`PHI`] for every second of it, 31 ms at the most.
+pub const STALE_AFTER: Duration = Duration::from_secs(2 * LAST_RETRY.as_secs());
+
+/// How far ahead of now a record's moment may lie and still be served. A
+/// record is dated by the clock it is read against, so it lies ahead only
+/// where that clock was set back after it was written: by a correction of
+/// some hundred milliseconds, which the next record dates anew, or by more
+/// -- a clock set back an hour -- where the record says nothing of now and,
+/// were it served, would never grow older than [`STALE_AFTER`].
+pub const AHEAD_AT_MOST: Duration = Duration::from_secs(1);
+
+/// RFC 5905's frequency tolerance, PHI: 15 parts per million, by which the
+/// root dispersion grows each second after the record's moment -- as the
+/// synchroniser grows it from its estimate to the record
+/// ([`atomos_ntp::system::PHI`]).
+pub const PHI: Duration = atomos_ntp::system::PHI;
+
+/// The root distance -- half the root delay and the root dispersion -- past
+/// which a clock is no clock to follow: RFC 5905's MAXDIST, 1 s (section
+/// 7.2), the bound its clients select under, and the maximum error under
+/// which `atomos-time wait` calls the clock set. A record of a clock
+/// further off is answered with the alarm.
+pub const MAXDIST: Duration = Duration::from_secs(1);
+
+/// How long the cookies' keys are left before a turn that made no key is
+/// tried again: not at once, which would be a loop.
+pub const ROTATION_RETRY: Duration = Duration::from_secs(60);
+
+/// How long accepting waits where the process or the system ran out of
+/// descriptors or memory: some to be freed (accept(2)).
+pub const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+
+/// How often one kind of refusal is said at most.
+pub const SAID_EVERY: Duration = Duration::from_secs(60);
+
+/// The largest datagram read: an NTS request of seven placeholders beside
+/// its cookie is some 1500 bytes. One longer is read cut short, and so
+/// refused.
+const LONGEST_DATAGRAM: usize = 4096;
+
+/// Nanoseconds in a second.
+const NANOSECONDS: i64 = 1_000_000_000;
+
+/// Why the server does not start.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// systemd handed it no socket.
+    #[error("it is started by its sockets alone, and systemd handed it none")]
+    Unhanded,
+    /// The sockets systemd handed could not be taken.
+    #[error("the sockets systemd handed could not be taken")]
+    Untaken(#[source] Errno),
+    /// A socket that is neither a datagram nor a stream socket of IP.
+    #[error("a socket systemd handed is no datagram or stream socket of IPv4 or IPv6")]
+    Kind,
+    /// What the kernel said of a socket handed.
+    #[error("a socket systemd handed")]
+    Socket(#[source] Errno),
+    /// Its certificate or key, systemd's credentials, could not be read.
+    #[error("its certificate and key are systemd's credentials")]
+    Credential(#[from] credential::Error),
+    /// No TLS server could be made of them.
+    #[error("no NTS key exchange's server could be made of its certificate and key")]
+    Tls(#[source] tls::Error),
+    /// No master key of the cookies could be made.
+    #[error(transparent)]
+    Keys(#[from] cookie::Error),
+}
+
+/// Why a socket's thread ended, and with it the server, for systemd to
+/// start again (`Restart=on-failure`).
+#[derive(Debug, thiserror::Error)]
+pub enum Ended {
+    /// A datagram could not be received.
+    #[error("a datagram could not be received")]
+    Received(#[source] Errno),
+    /// The datagram socket was shut down: it says no sender any more.
+    #[error("the socket was shut down")]
+    Shut,
+    /// A connection could not be accepted.
+    #[error("a connection could not be accepted")]
+    Accepted(#[source] std::io::Error),
+}
+
+/// Why a key exchange came to no keys.
+#[derive(Debug, thiserror::Error)]
+pub enum Refused {
+    /// TLS came to nothing: the handshake, or no `ntske/1` asked.
+    #[error(transparent)]
+    Tls(#[from] tls::Error),
+    /// The request could not be read, or the answer sent.
+    #[error("the connection failed")]
+    Carried(#[from] std::io::Error),
+    /// The client closed before its request ended.
+    #[error("the client closed before its request ended")]
+    Closed,
+    /// The request is none this server answers with keys: told the Error
+    /// record of `code`.
+    #[error("refused with error {code}")]
+    Request {
+        /// The Error record's code the client was told.
+        code: u16,
+        /// Why.
+        source: served::Error,
+    },
+    /// The session's keys or cookies could not be made.
+    #[error("no keys or cookies could be made")]
+    Keys(#[source] cookie::Error),
+}
+
+impl Refused {
+    /// The refusal of a request that is none, as `source` says, told the
+    /// Error record of its code.
+    fn request(source: served::Error) -> Self {
+        Self::Request {
+            code: source.code(),
+            source,
+        }
+    }
+}
+
+/// The sockets systemd handed, told apart.
+#[derive(Debug, Default)]
+pub struct Sockets {
+    /// The datagram sockets NTP is asked on.
+    pub datagrams: Vec<UdpSocket>,
+    /// The stream sockets the key exchange is made on.
+    pub streams: Vec<TcpListener>,
+}
+
+/// The kinds of line said at most once every [`SAID_EVERY`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// A datagram that is no request, dropped.
+    Dropped,
+    /// A request over NTS answered with the negative acknowledgement.
+    Refused,
+    /// A key exchange refused, or failed.
+    Unexchanged,
+    /// A connection closed because [`CONNECTIONS`], or [`PER_PEER`] of its
+    /// address, ran already.
+    Busy,
+    /// A connection closed because no thread could be made for it.
+    Threadless,
+    /// A connection that could not be accepted.
+    Unaccepted,
+    /// An answer that could not be sent.
+    Unsent,
+    /// The status record could not be read.
+    Unrecorded,
+    /// The cookies' keys could not be turned over.
+    Unrotated,
+}
+
+impl Kind {
+    /// The priority its lines are said at: what the network sends,
+    /// informational; what fails of the server's own, a warning.
+    #[must_use]
+    pub const fn priority(self) -> Priority {
+        match self {
+            Self::Dropped | Self::Refused | Self::Unexchanged => Priority::Info,
+            Self::Busy
+            | Self::Threadless
+            | Self::Unaccepted
+            | Self::Unsent
+            | Self::Unrecorded
+            | Self::Unrotated => Priority::Warning,
+        }
+    }
+}
+
+/// How often a kind was said, and passed over since.
+#[derive(Debug, Default)]
+struct Flood {
+    /// When it was last said.
+    said: Option<Instant>,
+    /// How many were passed over since.
+    passed_over: u64,
+}
+
+/// The server's journal, which every thread writes to: each line through
+/// [`say`], those of a flood at most once every [`SAID_EVERY`] a kind.
+pub struct Journal {
+    /// Where the lines go: the standard error, which journald reads.
+    out: Mutex<Box<dyn Write + Send>>,
+    /// Each kind's flood.
+    floods: Mutex<HashMap<Kind, Flood>>,
+}
+
+impl std::fmt::Debug for Journal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Journal").finish_non_exhaustive()
+    }
+}
+
+impl Journal {
+    /// A journal writing to `out`.
+    #[must_use]
+    pub fn new(out: Box<dyn Write + Send>) -> Self {
+        Self {
+            out: Mutex::new(out),
+            floods: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// `text` said at `priority`.
+    pub fn say(&self, priority: Priority, text: impl Display) {
+        let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
+        say(&mut **out, priority, text);
+    }
+
+    /// `text` said at its `kind`'s priority where no line of the kind was
+    /// said in the last [`SAID_EVERY`], with the count of those passed over
+    /// since; else counted.
+    pub fn flood(&self, kind: Kind, text: impl Display) {
+        let now = Instant::now();
+        let passed_over = {
+            let mut floods = self.floods.lock().unwrap_or_else(PoisonError::into_inner);
+            let flood = floods.entry(kind).or_default();
+            if flood
+                .said
+                .is_some_and(|said| now.duration_since(said) < SAID_EVERY)
+            {
+                flood.passed_over += 1;
+                return;
+            }
+            flood.said = Some(now);
+            std::mem::take(&mut flood.passed_over)
+        };
+        match passed_over {
+            0 => self.say(kind.priority(), text),
+            more => self.say(
+                kind.priority(),
+                format_args!("{text} (and {more} more like it not said since the last)"),
+            ),
+        }
+    }
+
+    /// `outcome`'s value, or its error said as a flood of `kind` about
+    /// `about`.
+    pub fn told<T, E: std::error::Error>(
+        &self,
+        kind: Kind,
+        about: impl Display,
+        outcome: Result<T, E>,
+    ) -> Option<T> {
+        outcome
+            .map_err(|error| self.flood(kind, format_args!("{about}: {}", said(&error))))
+            .ok()
+    }
+}
+
+/// The descriptors systemd handed the process, where `pid` (`LISTEN_PID`)
+/// is the process's own, `ours`, and `count` (`LISTEN_FDS`) names some --
+/// taken before the process opens any of its own.
+///
+/// # Errors
+///
+/// [`Error::Unhanded`] where nothing was handed to this process, and
+/// [`Error::Untaken`] where what was could not be taken.
+pub fn handed(pid: Option<&str>, count: Option<&str>, ours: u32) -> Result<Vec<OwnedFd>, Error> {
+    let count: usize = pid
+        .filter(|pid| *pid == ours.to_string())
+        .and(count)
+        .and_then(|count| count.parse().ok())
+        .filter(|count| *count > 0)
+        .ok_or(Error::Unhanded)?;
+    atomos_syscall::io::take_inherited(count).map_err(Error::Untaken)
+}
+
+/// The sockets `handed` holds, each told by its own type and family --
+/// every datagram socket's arrivals timed by the kernel.
+///
+/// # Errors
+///
+/// [`Error::Kind`] for a descriptor that is no datagram or stream socket of
+/// IP, [`Error::Socket`] for what the kernel said of one.
+pub fn sorted(handed: Vec<OwnedFd>) -> Result<Sockets, Error> {
+    let mut sockets = Sockets::default();
+    for socket in handed {
+        let kind = sockopt::socket_type(&socket).map_err(Error::Socket)?;
+        let family = sockopt::socket_domain(&socket).map_err(Error::Socket)?;
+        let internet = family == AddressFamily::INET || family == AddressFamily::INET6;
+        if internet && kind == SocketType::DGRAM {
+            sockopt::set_socket_timestampns(&socket, true).map_err(Error::Socket)?;
+            sockets.datagrams.push(UdpSocket::from(socket));
+        } else if internet && kind == SocketType::STREAM {
+            sockets.streams.push(TcpListener::from(socket));
+        } else {
+            return Err(Error::Kind);
+        }
+    }
+    Ok(sockets)
+}
+
+/// The key exchange's server of the certificate and key among the
+/// credentials in `directory` (`CREDENTIALS_DIRECTORY`), each read by the
+/// one reader of a credential, the key into a box that wipes it.
+///
+/// # Errors
+///
+/// [`Error::Credential`] or [`Error::Tls`].
+pub fn credentialed(directory: Option<&Path>) -> Result<NtsServer, Error> {
+    let certificate = credential::bytes(directory, CERTIFICATE)?;
+    let key = credential::bytes(directory, KEY)?;
+    NtsServer::presenting(certificate.expose_secret(), key.expose_secret()).map_err(Error::Tls)
+}
+
+/// `atomos-time serve`: the sockets `handed` sorted and served with the
+/// time the record at `record` says, the key exchange's TLS under the
+/// credentials in `credentials` where a stream socket was handed -- until a
+/// socket fails, which ends it with a failure for systemd to start it again.
+///
+/// A machine that holds no certificate -- its instance has no domain --
+/// is handed NTP's datagram sockets alone and no credentials, and reads
+/// none: it answers NTP plain (Q-263's fallback), and a request over NTS with the negative acknowledgement, as RFC 8915
+/// section 5.7 bids for a cookie the server cannot open. No cookie opens
+/// under a key set no key exchange ever handed out, so the answer is true;
+/// it is never longer than the request, so it amplifies nothing; and it
+/// tells a client holding cookies of a server that had a certificate before
+/// to agree keys anew at once, rather than to wait for answers that never
+/// come.
+pub fn run(
+    handed: Result<Vec<OwnedFd>, Error>,
+    credentials: Option<&Path>,
+    record: &Path,
+    journal: &Arc<Journal>,
+) -> ExitCode {
+    let ready = handed.and_then(sorted).and_then(|sockets| {
+        let server = if sockets.streams.is_empty() {
+            None
+        } else {
+            Some(credentialed(credentials)?)
+        };
+        Ok((sockets, server, KeySet::new(Instant::now(), ROTATED_EVERY)?))
+    });
+    match ready {
+        Ok((sockets, server, keys)) => serve(sockets, server, keys, record, journal),
+        Err(error) => {
+            journal.say(Priority::Error, said(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `sockets` served with the time the record at `record` says, the key
+/// exchange's under `server` -- the stream sockets are its, and closed
+/// where there is none --, the cookies sealed under `keys`, which are
+/// turned over as they fall due ([`ROTATED_EVERY`] on a machine): until a
+/// socket's thread ends, which ends it, said, with a failure for systemd
+/// to start it again.
+pub fn serve(
+    sockets: Sockets,
+    server: Option<NtsServer>,
+    keys: KeySet,
+    record: &Path,
+    journal: &Arc<Journal>,
+) -> ExitCode {
+    let keys = Arc::new(RwLock::new(keys));
+    let precision = precision();
+    let exchanges = server.map(|server| Exchanges {
+        server: Arc::new(server),
+        keys: Arc::clone(&keys),
+        journal: Arc::clone(journal),
+        active: Arc::default(),
+    });
+    let (ended, ends) = channel();
+    let how = if exchanges.is_some() {
+        "over NTS and plain"
+    } else {
+        "plain, and over NTS with the negative acknowledgement alone: no certificate"
+    };
+    for socket in sockets.datagrams {
+        let address = local(socket.local_addr());
+        journal.say(
+            Priority::Info,
+            format_args!("answering NTP at {address}, {how}"),
+        );
+        let (keys, journal, ended) = (Arc::clone(&keys), Arc::clone(journal), ended.clone());
+        let mut record = Recorded::new(record);
+        std::thread::spawn(move || {
+            let why = loop {
+                if let Err(why) = answered(&socket, &keys, &mut record, precision, &journal) {
+                    break why;
+                }
+            };
+            let _ = ended.send(format!("NTP at {address}: {}", said(&why)));
+        });
+    }
+    if let Some(exchanges) = &exchanges {
+        for listener in sockets.streams {
+            let address = local(listener.local_addr());
+            journal.say(
+                Priority::Info,
+                format_args!("agreeing NTS keys at {address}"),
+            );
+            let exchanges = exchanges.clone();
+            let ended: Sender<String> = ended.clone();
+            std::thread::spawn(move || {
+                let why = listening(&mut || listener.accept(), &on_a_thread, &exchanges);
+                let _ = ended.send(format!("NTS key exchange at {address}: {}", said(&why)));
+            });
+        }
+    }
+    drop(ended);
+    let newest = keys.read().unwrap_or_else(PoisonError::into_inner).newest();
+    journal.say(
+        Priority::Info,
+        format_args!(
+            "serving the time {} records, its precision 2^{precision} s; cookies sealed under \
+             key {newest}",
+            record.display()
+        ),
+    );
+    let mut due = keys.read().unwrap_or_else(PoisonError::into_inner).due();
+    loop {
+        match ends.recv_timeout(due.saturating_duration_since(Instant::now())) {
+            Ok(why) => {
+                journal.say(Priority::Error, format_args!("{why}; serving ends"));
+                return ExitCode::FAILURE;
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                journal.say(Priority::Error, "systemd handed it no socket to serve");
+                return ExitCode::FAILURE;
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                let mut keys = keys.write().unwrap_or_else(PoisonError::into_inner);
+                let now = Instant::now();
+                let rotated = keys.rotated(now);
+                due = turned(journal, rotated, keys.due(), now);
+            }
+        }
+    }
+}
+
+/// What a turn of the cookies' keys at `now` came to, said; and when the
+/// next is due -- `due`, the set's, or where no key could be made, which
+/// leaves the set's in the past, [`ROTATION_RETRY`] from `now`.
+fn turned(
+    journal: &Journal,
+    rotated: Result<Option<cookie::Rotated>, cookie::Error>,
+    due: Instant,
+    now: Instant,
+) -> Instant {
+    let Some(rotated) = journal.told(Kind::Unrotated, "the cookies' keys", rotated) else {
+        return now + ROTATION_RETRY;
+    };
+    if let Some(cookie::Rotated { made, forgotten }) = rotated {
+        journal.say(
+            Priority::Info,
+            format_args!(
+                "cookies sealed under key {made} from now on{}",
+                forgotten.map_or_else(String::new, |forgotten| format!(
+                    "; key {forgotten} forgotten, its cookies refused"
+                ))
+            ),
+        );
+    }
+    due
+}
+
+/// A socket's address, or what is said where it has none.
+fn local(address: Result<SocketAddr, std::io::Error>) -> String {
+    address.map_or_else(|error| said(&error), |address| address.to_string())
+}
+
+/// The clock's precision, 2^precision seconds (RFC 5905 section 7.3): the
+/// shortest step between readings of it in a row of 64, as ntpd measures
+/// its own -- the least power of two at least as long, between 2^-30 and
+/// 2^-10 s.
+fn precision() -> i8 {
+    precision_of(unix_now)
+}
+
+/// [`precision`] of the clock `read` reads, in nanoseconds.
+fn precision_of(mut read: impl FnMut() -> i64) -> i8 {
+    let mut shortest = i64::MAX;
+    let mut last = read();
+    for _ in 0..64 {
+        let now = read();
+        if now > last {
+            shortest = shortest.min(now - last);
+        }
+        last = now;
+    }
+    (-30_i8..=-10)
+        .find(|exponent| NANOSECONDS >> exponent.unsigned_abs() >= shortest)
+        .unwrap_or(-10)
+}
+
+/// The wall clock now, in nanoseconds since 1970: nought where it cannot
+/// be read, which a clock of a running machine always can.
+fn unix_now() -> i64 {
+    clock_gettime(ClockId::Realtime).map_or(0, unix)
+}
+
+/// `time` in nanoseconds since 1970.
+const fn unix(time: Timespec) -> i64 {
+    time.tv_sec
+        .saturating_mul(NANOSECONDS)
+        .saturating_add(time.tv_nsec)
+}
+
+/// `nanoseconds` since 1970, as NTP counts them.
+fn ntp(nanoseconds: i64) -> NtpTimestamp {
+    timestamp(Timespec {
+        tv_sec: nanoseconds.div_euclid(NANOSECONDS),
+        tv_nsec: nanoseconds.rem_euclid(NANOSECONDS),
+    })
+}
+
+/// `nanoseconds` as NTP's duration: nought for less.
+fn duration(nanoseconds: i64) -> NtpDuration {
+    NtpDuration::from_system_duration(Duration::from_nanos(
+        u64::try_from(nanoseconds).unwrap_or(0),
+    ))
+}
+
+/// What a server of the clock `status` records says at `now`, nanoseconds
+/// since 1970, its clock's `precision` (RFC 5905 section 7.3), the receive
+/// and transmit timestamps left for the caller. A clock that keeps time --
+/// synchronised, below stratum 16, its root delay and dispersion known,
+/// recorded no longer than [`STALE_AFTER`] ago and no further than
+/// [`AHEAD_AT_MOST`] ahead, and its root distance at `now` within
+/// [`MAXDIST`] -- is said as the record says it, its root dispersion grown
+/// by [`PHI`] for each second since (a record a little ahead of `now`, as a
+/// clock set back by a correction finds one, by none).
+/// Any other is the alarm: leap indicator 3, stratum nought -- sixteen,
+/// unsynchronised, as the wire writes it -- and the reference `INIT`.
+#[must_use]
+pub fn answer_of(status: Option<&Status>, now: i64, precision: i8) -> Answer {
+    let stale = i64::try_from(STALE_AFTER.as_nanos()).unwrap_or(i64::MAX);
+    let ahead = i64::try_from(AHEAD_AT_MOST.as_nanos()).unwrap_or(0);
+    let farthest = i64::try_from(MAXDIST.as_nanos()).unwrap_or(i64::MAX);
+    let phi = i64::try_from(PHI.as_nanos()).unwrap_or(0);
+    let keeping = status.and_then(|status| {
+        let (root_delay, root_dispersion, updated) =
+            (status.root_delay?, status.root_dispersion?, status.updated?);
+        let since = now.saturating_sub(updated);
+        let dispersion =
+            root_dispersion.saturating_add(since.max(0).saturating_mul(phi) / NANOSECONDS);
+        let distance = (root_delay / 2).saturating_add(dispersion);
+        (status.synchronised
+            && status.stratum < 16
+            && (-ahead..=stale).contains(&since)
+            && distance <= farthest)
+            .then_some((status, root_delay, dispersion, updated))
+    });
+    let Some((status, root_delay, root_dispersion, updated)) = keeping else {
+        return Answer {
+            leap: NtpLeapIndicator::Unsynchronised,
+            stratum: 0,
+            precision,
+            root_delay: NtpDuration::ZERO,
+            root_dispersion: NtpDuration::ZERO,
+            reference_id: ReferenceId::KISS_INIT,
+            reference_timestamp: NtpTimestamp::default(),
+            receive: NtpTimestamp::default(),
+            transmit: NtpTimestamp::default(),
+        };
+    };
+    Answer {
+        leap: match status.leap {
+            LeapSecond::None => NtpLeapIndicator::NoWarning,
+            LeapSecond::Insert => NtpLeapIndicator::Leap61,
+            LeapSecond::Delete => NtpLeapIndicator::Leap59,
+        },
+        stratum: status.stratum,
+        precision,
+        root_delay: duration(root_delay),
+        root_dispersion: duration(root_dispersion),
+        reference_id: ReferenceId::from_bytes(status.reference.to_be_bytes()),
+        reference_timestamp: ntp(updated),
+        receive: NtpTimestamp::default(),
+        transmit: NtpTimestamp::default(),
+    }
+}
+
+/// The status record, as a socket's thread last read it.
+#[derive(Debug)]
+struct Recorded {
+    /// Its file.
+    path: PathBuf,
+    /// When it was last looked at.
+    looked: Option<Instant>,
+    /// Its file's modification, inode and length then, where there was
+    /// one: the modification is the kernel's tick of the clock, which a
+    /// file written twice within one may share.
+    seen: Option<(SystemTime, u64, u64)>,
+    /// What it said then, where it said anything.
+    status: Option<Status>,
+}
+
+impl Recorded {
+    /// The record at `path`, not read yet.
+    fn new(path: &Path) -> Self {
+        Self {
+            path: path.to_owned(),
+            looked: None,
+            seen: None,
+            status: None,
+        }
+    }
+
+    /// What it says at `now`: looked at again where [`READ_EVERY`] has
+    /// passed, and read again where its file changed -- written anew and
+    /// renamed over it -- or is gone.
+    fn at(&mut self, now: Instant, journal: &Journal) -> Option<&Status> {
+        if self
+            .looked
+            .is_none_or(|looked| now.duration_since(looked) >= READ_EVERY)
+        {
+            self.looked = Some(now);
+            let seen = std::fs::metadata(&self.path).ok().and_then(|metadata| {
+                Some((metadata.modified().ok()?, metadata.ino(), metadata.len()))
+            });
+            if seen != self.seen || seen.is_none() {
+                self.seen = seen;
+                let path = || self.path.clone();
+                let read = std::fs::read_to_string(&self.path)
+                    .map_err(|source| program::Error::Unread {
+                        path: path(),
+                        source,
+                    })
+                    .and_then(|text| {
+                        Status::read(&text).map_err(|source| program::Error::Status {
+                            path: path(),
+                            source,
+                        })
+                    });
+                self.status = journal.told(Kind::Unrecorded, "answering with the alarm", read);
+            }
+        }
+        self.status.as_ref()
+    }
+}
+
+/// One datagram received on `socket` and answered: with the time the record
+/// says, `precision` the clock's, over NTS under `keys` -- or nothing, where
+/// it is no request. Refusals and failures are said.
+///
+/// # Errors
+///
+/// [`Ended`], where the socket can serve no more.
+fn answered(
+    socket: &UdpSocket,
+    keys: &RwLock<KeySet>,
+    record: &mut Recorded,
+    precision: i8,
+    journal: &Journal,
+) -> Result<(), Ended> {
+    let mut buffer = [0_u8; LONGEST_DATAGRAM];
+    let received = retry_on_intr(|| recvmsg(socket, &mut buffer, RecvFlags::empty()))
+        .map_err(Ended::Received)?;
+    let from = received
+        .from
+        .and_then(|from| SocketAddr::try_from(from).ok())
+        .ok_or(Ended::Shut)?;
+    // The kernel's moment of arrival, which the socket is asked for.
+    let receive = ntp(received.time.map_or_else(unix_now, unix));
+    let status = record.at(Instant::now(), journal).cloned();
+    let keys = keys.read().unwrap_or_else(PoisonError::into_inner);
+    let reply = request::read(&buffer[..received.length]).and_then(|asked| {
+        // The transmit timestamp as late as it can be: before the seal.
+        let mut told = answer_of(status.as_ref(), unix_now(), precision);
+        told.receive = receive;
+        told.transmit = ntp(unix_now());
+        asked.answer(&keys, &told)
+    });
+    drop(keys);
+    let bytes = match journal.told(
+        Kind::Dropped,
+        format_args!("a datagram from {from} dropped"),
+        reply,
+    ) {
+        Some(Reply::Time(bytes)) => bytes,
+        Some(Reply::Refused { bytes, why }) => {
+            journal.flood(
+                Kind::Refused,
+                format_args!(
+                    "a request over NTS from {from} refused (NTSN): {}",
+                    said(&why)
+                ),
+            );
+            bytes
+        }
+        None => return Ok(()),
+    };
+    journal.told(
+        Kind::Unsent,
+        format_args!("an answer to {from}"),
+        socket.send_to(&bytes, from),
+    );
+    Ok(())
+}
+
+/// What the key exchanges share: the TLS server, the cookies' keys, the
+/// journal, and those running.
+#[derive(Clone)]
+struct Exchanges {
+    /// The TLS server.
+    server: Arc<NtsServer>,
+    /// The cookies' master keys.
+    keys: Arc<RwLock<KeySet>>,
+    /// Where refusals are said.
+    journal: Arc<Journal>,
+    /// The key exchanges running.
+    active: Arc<Mutex<Active>>,
+}
+
+/// A connection taken by accept(2), or why none was.
+type Accepted = std::io::Result<(TcpStream, SocketAddr)>;
+
+/// A key exchange's work, handed to a thread.
+type Work = Box<dyn FnOnce() + Send>;
+
+/// `work` on a thread of its own, where one can be made.
+fn on_a_thread(work: Work) -> Result<(), std::io::Error> {
+    std::thread::Builder::new()
+        .name("key exchange".to_owned())
+        .spawn(work)
+        .map(drop)
+}
+
+/// What an accept(2) that failed with `error` bids (accept(2), "Error
+/// handling"): to accept again at once, after a pause, or to end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Accepting {
+    /// A connection's own failure, or the network's: the next is accepted.
+    Again,
+    /// The process or the system ran out of descriptors or memory: the next
+    /// after [`ACCEPT_PAUSE`].
+    Paused,
+    /// The socket is none, or none that listens: nothing more comes.
+    Ended,
+}
+
+impl Accepting {
+    /// What `error` bids.
+    fn after(error: &std::io::Error) -> Self {
+        match Errno::from_io_error(error) {
+            Some(Errno::BADF | Errno::INVAL | Errno::NOTSOCK) => Self::Ended,
+            Some(Errno::MFILE | Errno::NFILE | Errno::NOBUFS | Errno::NOMEM) => Self::Paused,
+            _ => Self::Again,
+        }
+    }
+
+    /// How long to wait before the next accept: [`ACCEPT_PAUSE`] where the
+    /// process or the system ran out, else none.
+    const fn pause(self) -> Duration {
+        match self {
+            Self::Paused => ACCEPT_PAUSE,
+            Self::Again | Self::Ended => Duration::ZERO,
+        }
+    }
+}
+
+/// The key exchanges `accept` takes, each on a thread `spawn` makes, at
+/// most [`CONNECTIONS`] at once and [`PER_PEER`] of one address, under
+/// `exchanges`' TLS and keys: until the socket is none that accepts. A
+/// connection that finds no slot, or no thread, is closed at once.
+fn listening(
+    accept: &mut dyn FnMut() -> Accepted,
+    spawn: &dyn Fn(Work) -> Result<(), std::io::Error>,
+    exchanges: &Exchanges,
+) -> Ended {
+    let journal = &exchanges.journal;
+    loop {
+        let (stream, peer) = match accept() {
+            Ok(accepted) => accepted,
+            Err(error) => {
+                let bid = Accepting::after(&error);
+                if bid == Accepting::Ended {
+                    return Ended::Accepted(error);
+                }
+                journal.flood(
+                    Kind::Unaccepted,
+                    format_args!("a connection could not be accepted: {}", said(&error)),
+                );
+                std::thread::sleep(bid.pause());
+                continue;
+            }
+        };
+        let slot = match Slot::taken(&exchanges.active, peer.ip()) {
+            Ok(slot) => slot,
+            Err(crowded) => {
+                journal.flood(
+                    Kind::Busy,
+                    format_args!("a key exchange from {peer} closed at once: {crowded}"),
+                );
+                continue;
+            }
+        };
+        let (server, keys, told) = (
+            Arc::clone(&exchanges.server),
+            Arc::clone(&exchanges.keys),
+            Arc::clone(journal),
+        );
+        let work: Work = Box::new(move || {
+            let outcome = exchanged(stream, &server, &keys);
+            told.told(
+                Kind::Unexchanged,
+                format_args!("a key exchange from {peer} refused"),
+                outcome,
+            );
+            drop(slot);
+        });
+        if let Err(error) = spawn(work) {
+            journal.flood(
+                Kind::Threadless,
+                format_args!(
+                    "a key exchange from {peer} closed at once: no thread could be made: {}",
+                    said(&error)
+                ),
+            );
+        }
+    }
+}
+
+/// The key exchanges running: in all, and of each address.
+#[derive(Debug, Default)]
+struct Active {
+    /// In all.
+    all: usize,
+    /// Of each address that runs any.
+    of: HashMap<IpAddr, usize>,
+}
+
+/// Why a key exchange found no slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+enum Crowded {
+    /// [`CONNECTIONS`] run already.
+    #[error("{CONNECTIONS} run already")]
+    All,
+    /// [`PER_PEER`] of its address run already.
+    #[error("{PER_PEER} from {0} run already")]
+    Peer(IpAddr),
+}
+
+/// One of the key exchanges at once, given back as it ends.
+struct Slot {
+    /// Those running.
+    active: Arc<Mutex<Active>>,
+    /// The address it is of.
+    peer: IpAddr,
+}
+
+impl Slot {
+    /// A slot of `active`'s for a key exchange of `peer`, where one is
+    /// free: fewer than [`CONNECTIONS`] run, and fewer than [`PER_PEER`] of
+    /// `peer`.
+    fn taken(active: &Arc<Mutex<Active>>, peer: IpAddr) -> Result<Self, Crowded> {
+        let mut running = active.lock().unwrap_or_else(PoisonError::into_inner);
+        if running.all >= CONNECTIONS {
+            return Err(Crowded::All);
+        }
+        let of_peer = running.of.entry(peer).or_insert(0);
+        if *of_peer >= PER_PEER {
+            return Err(Crowded::Peer(peer));
+        }
+        *of_peer += 1;
+        running.all += 1;
+        Ok(Self {
+            active: Arc::clone(active),
+            peer,
+        })
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut running = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        running.all -= 1;
+        // A slot taken counted its address once: at least one is there.
+        let left = running.of.get(&self.peer).map_or(0, |of_peer| of_peer - 1);
+        if left == 0 {
+            running.of.remove(&self.peer);
+        } else {
+            running.of.insert(self.peer, left);
+        }
+    }
+}
+
+/// The key exchange over `stream` (RFC 8915 section 4), within
+/// [`EXCHANGED_WITHIN`]: TLS with `ntske/1`, the request read whole, and
+/// the answer -- the algorithm agreed and [`COOKIES`] cookies of the
+/// session's keys, sealed under `keys` -- or the error, written.
+///
+/// # Errors
+///
+/// [`Refused`]: why no keys were agreed.
+pub fn exchanged(
+    stream: TcpStream,
+    server: &NtsServer,
+    keys: &RwLock<KeySet>,
+) -> Result<(), Refused> {
+    let mut bounded = Uninterrupted::new(stream, EXCHANGED_WITHIN);
+    bounded.set_deadline(Some(Instant::now() + EXCHANGED_WITHIN));
+    let mut tls = server.accept(bounded)?;
+    let answer = asked(&mut tls).and_then(|asked| keyed(&tls, asked, keys));
+    if let Some(written) = told(&answer) {
+        tls.write_all(&written)?;
+        tls.flush()?;
+    }
+    tls.close();
+    answer.map(drop)
+}
+
+/// What a client is told of `answer`: the keys; the Error record of a
+/// request refused; Internal Server Error (RFC 8915 section 4.1.3) for a
+/// good request whose keys could not be drawn or whose cookies could not be
+/// sealed; and nothing where the connection failed or the client left.
+fn told(answer: &Result<Vec<u8>, Refused>) -> Option<Vec<u8>> {
+    match answer {
+        Ok(bytes) => Some(bytes.clone()),
+        Err(Refused::Request { source, .. }) => Some(source.written()),
+        Err(Refused::Tls(_) | Refused::Keys(_)) => {
+            Some(served::refusal(served::INTERNAL_SERVER_ERROR))
+        }
+        Err(Refused::Carried(_) | Refused::Closed) => None,
+    }
+}
+
+/// The request read from `tls`, whole.
+fn asked(tls: &mut impl Read) -> Result<Request, Refused> {
+    let mut request = Vec::new();
+    let mut chunk = [0_u8; 512];
+    loop {
+        // Whole: read with whatever came after its end, which makes it
+        // none (RFC 8915 section 4: End of Message is the last record).
+        if served::complete(&request)
+            .map_err(Refused::request)?
+            .is_some()
+        {
+            return served::read(&request).map_err(Refused::request);
+        }
+        let read = tls.read(&mut chunk)?;
+        if read == 0 {
+            return Err(Refused::Closed);
+        }
+        request.extend_from_slice(&chunk[..read]);
+    }
+}
+
+/// The answer to `asked` over `tls`: the session's keys drawn from its
+/// exporter (RFC 8915 section 5.1) and sealed into the cookies.
+fn keyed<S>(tls: &Stream<S>, asked: Request, keys: &RwLock<KeySet>) -> Result<Vec<u8>, Refused> {
+    let Request::Ntpv4(algorithm) = asked else {
+        return Ok(asked.answer(&[]));
+    };
+    let session = SessionKeys::drawn(algorithm, |direction, key| {
+        tls.exported_into(
+            key_exchange::EXPORTER_LABEL,
+            &key_exchange::context(algorithm, direction),
+            key,
+        )
+    })?;
+    let keys = keys.read().unwrap_or_else(PoisonError::into_inner);
+    let cookies = (0..COOKIES)
+        .map(|_| keys.seal(&session))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(Refused::Keys)?;
+    Ok(asked.answer(&cookies))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::io::Write;
+    use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixDatagram;
+    use std::sync::{Arc, Mutex, PoisonError, RwLock};
+    use std::time::{Duration, Instant};
+
+    use atomos_cryptography::tls::NtsServer;
+    use atomos_journal::Priority;
+    use atomos_ntp::identifiers::ReferenceId;
+    use atomos_ntp::packet::NtpLeapIndicator;
+    use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, Rotated};
+    use atomos_ntp::server::key_exchange as served;
+    use atomos_ntp::time::NtpDuration;
+    use atomos_syscall_process::Errno;
+    use atomos_time_record::{LeapSecond, Status};
+
+    use super::{
+        Accepted, Accepting, CERTIFICATE, CONNECTIONS, Crowded, Ended, Error, Exchanges, Journal,
+        KEY, Kind, MAXDIST, NANOSECONDS, PER_PEER, ROTATION_RETRY, Recorded, Refused, SAID_EVERY,
+        Slot, answer_of, asked, credentialed, duration, handed, listening, local, ntp, precision,
+        precision_of, sorted, told, turned,
+    };
+
+    /// A writer whose bytes a test reads back.
+    #[derive(Clone, Default)]
+    struct Shared(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Shared {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Shared {
+        /// What was written.
+        fn said(&self) -> String {
+            String::from_utf8(
+                self.0
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone(),
+            )
+            .expect("text")
+        }
+    }
+
+    /// A journal, and what it said.
+    fn journal() -> (Journal, Shared) {
+        let shared = Shared::default();
+        (Journal::new(Box::new(shared.clone())), shared)
+    }
+
+    /// The moment of the tests' records: 2025-12-22, in nanoseconds since
+    /// 1970.
+    const UPDATED: i64 = 1_766_400_000 * NANOSECONDS;
+
+    /// A record of a clock of stratum 2 that keeps time, updated at
+    /// [`UPDATED`].
+    fn keeping() -> Status {
+        Status {
+            synchronised: true,
+            quorum: 2,
+            stratum: 2,
+            reference: 0xc000_0201,
+            root_delay: Some(12_000_000),
+            root_dispersion: Some(3_000_000),
+            updated: Some(UPDATED),
+            ..Status::default()
+        }
+    }
+
+    #[test]
+    fn a_clock_that_keeps_time_is_said_as_its_record_says_with_its_dispersion_grown() {
+        let answer = answer_of(Some(&keeping()), UPDATED, -24);
+        assert_eq!(answer.leap, NtpLeapIndicator::NoWarning);
+        assert_eq!(answer.stratum, 2);
+        assert_eq!(answer.precision, -24);
+        assert_eq!(answer.reference_id, ReferenceId::from_bytes([192, 0, 2, 1]));
+        assert_eq!(answer.root_delay, duration(12_000_000));
+        assert_eq!(answer.root_dispersion, duration(3_000_000));
+        assert_eq!(answer.reference_timestamp, ntp(UPDATED));
+        // RFC 5905: 15 ppm for every second since: 1000 s later, 15 ms more.
+        let later = answer_of(Some(&keeping()), UPDATED + 1000 * NANOSECONDS, -24);
+        assert_eq!(later.root_dispersion, duration(18_000_000));
+        // A record from a little ahead of the clock, as one set back by a
+        // correction finds it: none elapsed.
+        let ahead = answer_of(Some(&keeping()), UPDATED - NANOSECONDS / 2, -24);
+        assert_eq!(ahead.root_dispersion, duration(3_000_000));
+        for (leap, indicator) in [
+            (LeapSecond::Insert, NtpLeapIndicator::Leap61),
+            (LeapSecond::Delete, NtpLeapIndicator::Leap59),
+        ] {
+            let record = Status { leap, ..keeping() };
+            assert_eq!(answer_of(Some(&record), UPDATED, -24).leap, indicator);
+        }
+    }
+
+    #[test]
+    fn a_clock_that_keeps_no_time_or_a_stale_record_is_the_alarm() {
+        let stale = i64::try_from(super::STALE_AFTER.as_nanos()).expect("a while");
+        assert_eq!(stale, 2048 * NANOSECONDS);
+        // Exactly as old as a record may be is served still.
+        assert_eq!(answer_of(Some(&keeping()), UPDATED + stale, -24).stratum, 2);
+        for record in [
+            None,
+            Some(Status {
+                synchronised: false,
+                ..keeping()
+            }),
+            Some(Status {
+                stratum: 16,
+                ..keeping()
+            }),
+            Some(Status {
+                root_delay: None,
+                ..keeping()
+            }),
+            Some(Status {
+                root_dispersion: None,
+                ..keeping()
+            }),
+            Some(Status {
+                updated: None,
+                ..keeping()
+            }),
+        ] {
+            let answer = answer_of(record.as_ref(), UPDATED, -24);
+            assert_eq!(answer.leap, NtpLeapIndicator::Unsynchronised, "{record:?}");
+            assert_eq!(answer.stratum, 0);
+            assert_eq!(answer.reference_id, ReferenceId::KISS_INIT);
+            assert_eq!(answer.root_dispersion, NtpDuration::ZERO);
+        }
+        let old = answer_of(Some(&keeping()), UPDATED + stale + 1, -24);
+        assert_eq!(old.leap, NtpLeapIndicator::Unsynchronised);
+        // A clock whose root distance -- half its root delay and its root
+        // dispersion grown to now -- is past 1 s: one slewing back an
+        // hour after a pause, its offset in its dispersion.
+        assert_eq!(MAXDIST, Duration::from_secs(1));
+        let slewing = Status {
+            root_dispersion: Some(3600 * NANOSECONDS),
+            ..keeping()
+        };
+        let alarm = answer_of(Some(&slewing), UPDATED, -24);
+        assert_eq!(alarm.leap, NtpLeapIndicator::Unsynchronised);
+        assert_eq!(alarm.stratum, 0);
+        let within = Status {
+            root_delay: Some(NANOSECONDS),
+            root_dispersion: Some(NANOSECONDS / 2 - 1000),
+            ..keeping()
+        };
+        assert_eq!(answer_of(Some(&within), UPDATED, -24).stratum, 2);
+        // The same a second of PHI later: grown past it.
+        let later = answer_of(Some(&within), UPDATED + 100 * NANOSECONDS, -24);
+        assert_eq!(later.leap, NtpLeapIndicator::Unsynchronised);
+        assert_eq!(duration(-1), NtpDuration::ZERO);
+    }
+
+    #[test]
+    fn a_record_dated_more_than_a_second_ahead_of_the_clock_is_the_alarm() {
+        // Boundary values about the margin: exactly a second ahead is
+        // served still; a nanosecond more, or a clock set back an hour
+        // after the record was written, is the alarm -- such a record would
+        // otherwise never grow stale.
+        let ahead = i64::try_from(super::AHEAD_AT_MOST.as_nanos()).expect("a while");
+        assert_eq!(ahead, NANOSECONDS);
+        assert_eq!(answer_of(Some(&keeping()), UPDATED - ahead, -24).stratum, 2);
+        for now in [UPDATED - ahead - 1, UPDATED - 3600 * NANOSECONDS] {
+            let answer = answer_of(Some(&keeping()), now, -24);
+            assert_eq!(answer.leap, NtpLeapIndicator::Unsynchronised, "{now}");
+            assert_eq!(answer.stratum, 0);
+            assert_eq!(answer.reference_id, ReferenceId::KISS_INIT);
+        }
+    }
+
+    #[test]
+    fn a_flood_is_said_once_a_minute_with_how_many_were_passed_over() {
+        let (journal, said) = journal();
+        journal.flood(Kind::Dropped, "a datagram dropped");
+        journal.flood(Kind::Dropped, "a datagram dropped");
+        journal.flood(Kind::Busy, "busy");
+        assert_eq!(
+            said.said(),
+            "<6>atomos-time: a datagram dropped\n<4>atomos-time: busy\n"
+        );
+        // A minute on, the next is said with the one passed over.
+        journal
+            .floods
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&Kind::Dropped)
+            .expect("said")
+            .said = Instant::now().checked_sub(SAID_EVERY);
+        journal.flood(Kind::Dropped, "a datagram dropped");
+        assert!(said.said().ends_with(
+            "<6>atomos-time: a datagram dropped (and 1 more like it not said since the last)\n"
+        ));
+        for (kind, priority) in [
+            (Kind::Dropped, Priority::Info),
+            (Kind::Refused, Priority::Info),
+            (Kind::Unexchanged, Priority::Info),
+            (Kind::Busy, Priority::Warning),
+            (Kind::Threadless, Priority::Warning),
+            (Kind::Unaccepted, Priority::Warning),
+            (Kind::Unsent, Priority::Warning),
+            (Kind::Unrecorded, Priority::Warning),
+            (Kind::Unrotated, Priority::Warning),
+        ] {
+            assert_eq!(kind.priority(), priority, "{kind:?}");
+        }
+        assert_eq!(journal.told(Kind::Unsent, "x", Ok::<u8, Errno>(3)), Some(3));
+        assert_eq!(format!("{journal:?}"), "Journal { .. }");
+    }
+
+    #[test]
+    fn a_turn_of_the_keys_is_said_with_the_key_forgotten_and_one_failed_is_tried_later() {
+        let (journal, said) = journal();
+        let now = Instant::now();
+        let due = now + Duration::from_secs(5);
+        assert_eq!(turned(&journal, Ok(None), due, now), due);
+        let made = |made, forgotten| Ok(Some(Rotated { made, forgotten }));
+        assert_eq!(turned(&journal, made(8, None), due, now), due);
+        assert_eq!(turned(&journal, made(9, Some(1)), due, now), due);
+        // No key made: the set's due time is past, and the next turn is a
+        // minute on, not at once.
+        let failed = Err(cookie::Error::Sealed(
+            atomos_cryptography::nts::Error::Unopened,
+        ));
+        assert_eq!(turned(&journal, failed, now, now), now + ROTATION_RETRY);
+        let said = said.said();
+        assert!(said.starts_with(
+            "<6>atomos-time: cookies sealed under key 8 from now on\n\
+             <6>atomos-time: cookies sealed under key 9 from now on; key 1 forgotten, its \
+             cookies refused\n<4>atomos-time: the cookies' keys: no master key"
+        ));
+    }
+
+    #[test]
+    fn only_what_systemd_handed_this_process_is_taken() {
+        for (pid, count) in [
+            (None, Some("1")),
+            (Some("8"), Some("1")),
+            (Some("7"), None),
+            (Some("7"), Some("one")),
+            (Some("7"), Some("0")),
+        ] {
+            assert!(matches!(handed(pid, count, 7), Err(Error::Unhanded)));
+        }
+    }
+
+    #[test]
+    fn sockets_are_told_apart_by_their_type_and_others_refused() {
+        let datagram = UdpSocket::bind(("127.0.0.1", 0)).expect("a socket");
+        let stream = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
+        let sockets = sorted(vec![OwnedFd::from(datagram), OwnedFd::from(stream)]).expect("sorted");
+        assert_eq!((sockets.datagrams.len(), sockets.streams.len()), (1, 1));
+        let (unix, _) = UnixDatagram::pair().expect("a pair");
+        assert!(matches!(
+            sorted(vec![OwnedFd::from(unix)]),
+            Err(Error::Kind)
+        ));
+        let pipe = std::io::pipe().expect("a pipe").0;
+        let refused = sorted(vec![OwnedFd::from(pipe)])
+            .map(drop)
+            .expect_err("no socket");
+        assert!(matches!(refused, Error::Socket(_)));
+        let said = atomos_error::said(&refused);
+        assert!(said.starts_with("a socket systemd handed"), "{said}");
+    }
+
+    #[test]
+    fn the_certificate_and_key_are_read_from_the_credentials() {
+        assert!(matches!(
+            credentialed(None),
+            Err(Error::Credential(atomos_secret::credential::Error::Ungiven))
+        ));
+        let directory = tempfile::tempdir().expect("a directory");
+        let refused = credentialed(Some(directory.path()))
+            .map(drop)
+            .expect_err("none");
+        assert!(
+            atomos_error::said(&refused).contains("the credential `nts.pem` was not handed over"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        std::fs::write(directory.path().join(CERTIFICATE), "none").expect("written");
+        std::fs::write(directory.path().join(KEY), "none").expect("written");
+        let refused = credentialed(Some(directory.path()))
+            .map(drop)
+            .expect_err("none");
+        assert!(matches!(refused, Error::Tls(_)));
+        let (certificate, key) = NtsServer::self_certified("time.test").expect("credentials");
+        std::fs::write(directory.path().join(CERTIFICATE), certificate).expect("written");
+        std::fs::write(directory.path().join(KEY), key.expose_secret()).expect("written");
+        assert!(credentialed(Some(directory.path())).is_ok());
+    }
+
+    #[test]
+    fn the_record_is_read_again_only_after_a_second_and_where_it_changed() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("status");
+        let (journal, said) = journal();
+        let mut recorded = Recorded::new(&path);
+        let start = Instant::now();
+        // Missing: none, and said.
+        assert_eq!(recorded.at(start, &journal), None);
+        assert!(
+            said.said().contains("answering with the alarm: "),
+            "{}",
+            said.said()
+        );
+        atomos_time_record::write(&path, &keeping()).expect("written");
+        // Not looked at again within the second.
+        assert_eq!(
+            recorded.at(start + Duration::from_millis(500), &journal),
+            None
+        );
+        let at = start + super::READ_EVERY;
+        assert_eq!(recorded.at(at, &journal), Some(&keeping()));
+        // A record no longer what it was is read anew; one no record, none
+        // -- said to a journal of its own, the first's having said its kind
+        // within the minute.
+        std::fs::write(&path, "no record\n").expect("written");
+        let later = at + super::READ_EVERY;
+        let (fresh, heard) = self::journal();
+        assert_eq!(recorded.at(later, &fresh), None);
+        assert!(
+            heard.said().contains("is no status record"),
+            "{}",
+            heard.said()
+        );
+    }
+
+    /// The `last`th address of 10.0.0.0/24.
+    fn address(last: u8) -> IpAddr {
+        IpAddr::V4(Ipv4Addr::new(10, 0, 0, last))
+    }
+
+    #[test]
+    fn at_most_the_connections_allowed_run_at_once_and_the_share_of_one_address() {
+        let active = Arc::default();
+        // One address holds its share and no more; others still find slots.
+        let one: Vec<Slot> = (0..PER_PEER)
+            .map(|_| Slot::taken(&active, address(1)).expect("free"))
+            .collect();
+        assert!(matches!(
+            Slot::taken(&active, address(1)),
+            Err(Crowded::Peer(peer)) if peer == address(1)
+        ));
+        let others: Vec<Slot> = (2..)
+            .take(CONNECTIONS - PER_PEER)
+            .map(|last| Slot::taken(&active, address(last)).expect("free"))
+            .collect();
+        assert_eq!(
+            Slot::taken(&active, address(200)).map(drop),
+            Err(Crowded::All)
+        );
+        assert_eq!(Crowded::All.to_string(), "32 run already");
+        assert_eq!(
+            Crowded::Peer(address(1)).to_string(),
+            "4 from 10.0.0.1 run already"
+        );
+        drop(one);
+        assert!(Slot::taken(&active, address(1)).is_ok());
+        drop(others);
+        let running = active.lock().expect("the count");
+        assert_eq!((running.all, running.of.len()), (0, 0));
+    }
+
+    /// What the key exchanges share, with a self-certified server.
+    fn exchanges(journal: Journal) -> Exchanges {
+        let (certificate, key) = NtsServer::self_certified("time.test").expect("credentials");
+        Exchanges {
+            server: Arc::new(
+                NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
+                    .expect("a server"),
+            ),
+            keys: Arc::new(RwLock::new(
+                KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys"),
+            )),
+            journal: Arc::new(journal),
+            active: Arc::default(),
+        }
+    }
+
+    /// `errors` as accept(2) fails with them, one by one.
+    fn failing(errors: &[Errno]) -> VecDeque<Accepted> {
+        errors
+            .iter()
+            .map(|errno| Err(std::io::Error::from_raw_os_error(errno.raw_os_error())))
+            .collect()
+    }
+
+    #[test]
+    fn a_failed_accept_is_tried_again_after_a_pause_where_it_ran_out_and_ends_only_for_no_socket() {
+        assert_eq!(
+            Accepting::after(&std::io::Error::other("no number")),
+            Accepting::Again
+        );
+        for (errno, bid) in [
+            (Errno::CONNABORTED, Accepting::Again),
+            (Errno::PROTO, Accepting::Again),
+            (Errno::NETDOWN, Accepting::Again),
+            (Errno::OPNOTSUPP, Accepting::Again),
+            (Errno::INTR, Accepting::Again),
+            (Errno::MFILE, Accepting::Paused),
+            (Errno::NFILE, Accepting::Paused),
+            (Errno::NOBUFS, Accepting::Paused),
+            (Errno::NOMEM, Accepting::Paused),
+            (Errno::BADF, Accepting::Ended),
+            (Errno::INVAL, Accepting::Ended),
+            (Errno::NOTSOCK, Accepting::Ended),
+        ] {
+            let error = std::io::Error::from_raw_os_error(errno.raw_os_error());
+            assert_eq!(Accepting::after(&error), bid, "{errno:?}");
+            // A pause where it ran out, and none where it did not.
+            assert_eq!(
+                bid.pause() == super::ACCEPT_PAUSE,
+                bid == Accepting::Paused,
+                "{errno:?}"
+            );
+        }
+        // A stand-in for accept(2): an aborted connection, a process out of
+        // descriptors, then a socket that is none.
+        let (journal, said) = journal();
+        let exchanges = exchanges(journal);
+        let mut failures = failing(&[Errno::CONNABORTED, Errno::MFILE, Errno::BADF]);
+        let started = Instant::now();
+        let ended = listening(
+            &mut || failures.pop_front().expect("an outcome"),
+            &|_| panic!("no connection was accepted"),
+            &exchanges,
+        );
+        assert!(failures.is_empty());
+        assert!(started.elapsed() >= super::ACCEPT_PAUSE);
+        assert!(
+            matches!(&ended, Ended::Accepted(error) if error.raw_os_error() == Some(Errno::BADF.raw_os_error()))
+        );
+        assert!(
+            said.said()
+                .starts_with("<4>atomos-time: a connection could not be accepted: "),
+            "{}",
+            said.said()
+        );
+    }
+
+    #[test]
+    fn a_connection_that_finds_no_thread_or_no_slot_is_closed_and_said() {
+        let (journal, said) = journal();
+        let exchanges = exchanges(journal);
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+        let address = listener.local_addr().expect("its address");
+        // One that finds no thread, the address's share, and one more.
+        let clients: Vec<TcpStream> = (0..PER_PEER + 2)
+            .map(|_| TcpStream::connect(address).expect("connected"))
+            .collect();
+        let mut accepted: VecDeque<Accepted> = clients
+            .iter()
+            .map(|_| listener.accept())
+            .chain(failing(&[Errno::NOTSOCK]))
+            .collect();
+        // The first finds no thread; the rest are held, unspawned, until the
+        // address has its share.
+        let held = Mutex::new(Vec::new());
+        let calls = Mutex::new(0);
+        listening(
+            &mut || accepted.pop_front().expect("an outcome"),
+            &|work| {
+                let mut calls = calls.lock().expect("the count");
+                *calls += 1;
+                if *calls == 1 {
+                    return Err(std::io::Error::from_raw_os_error(
+                        Errno::AGAIN.raw_os_error(),
+                    ));
+                }
+                held.lock().expect("the work").push(work);
+                Ok(())
+            },
+            &exchanges,
+        );
+        // The one with no thread gave its slot back: four held, one closed
+        // for its address's share.
+        assert_eq!(held.lock().expect("the work").len(), PER_PEER);
+        let lines = said.said();
+        assert!(
+            lines.contains("closed at once: no thread could be made: "),
+            "{lines}"
+        );
+        assert!(
+            lines.contains("closed at once: 4 from 127.0.0.1 run already"),
+            "{lines}"
+        );
+    }
+
+    #[test]
+    fn a_good_request_whose_keys_cannot_be_made_is_told_internal_server_error() {
+        let internal = served::refusal(served::INTERNAL_SERVER_ERROR);
+        let unsealed = Err(Refused::Keys(cookie::Error::Sealed(
+            atomos_cryptography::nts::Error::Unopened,
+        )));
+        assert_eq!(told(&unsealed), Some(internal.clone()));
+        let unexported = Err(Refused::Tls(atomos_cryptography::tls::Error::Unasked));
+        assert_eq!(told(&unexported), Some(internal));
+        assert_eq!(
+            told(&Err(Refused::request(served::Error::Trailing))),
+            Some(served::Error::Trailing.written())
+        );
+        assert_eq!(told(&Ok(vec![1, 2])), Some(vec![1, 2]));
+        assert_eq!(told(&Err(Refused::Closed)), None);
+    }
+
+    #[test]
+    fn a_request_is_read_to_its_end_and_refused_where_it_is_none() {
+        let request = atomos_ntp::key_exchange::request();
+        assert!(asked(&mut request.as_slice()).is_ok());
+        let mut cut = &request[..request.len() - 1];
+        assert!(matches!(asked(&mut cut), Err(Refused::Closed)));
+        let trailing = [request.as_slice(), &[0]].concat();
+        let refused = asked(&mut trailing.as_slice()).expect_err("refused");
+        assert!(matches!(
+            refused,
+            Refused::Request {
+                code: 1,
+                source: served::Error::Trailing
+            }
+        ));
+        assert_eq!(refused.to_string(), "refused with error 1");
+        let long = vec![0_u8; 2048];
+        assert!(matches!(
+            asked(&mut long.as_slice()),
+            Err(Refused::Request { .. })
+        ));
+    }
+
+    #[test]
+    fn the_clock_s_precision_and_each_reason_are_said() {
+        assert!((-30..=-10).contains(&precision()));
+        // A clock that reads the same twice at times, then steps 1 us: 2^-19
+        // s, 1.9 us, the least power of two at least as long.
+        let mut readings = (0_i64..).map(|reading| reading / 2 * 1_000);
+        assert_eq!(precision_of(|| readings.next().unwrap_or(0)), -19);
+        // One that never steps, or steps by more than 2^-10 s: 2^-10 s.
+        assert_eq!(precision_of(|| 7), -10);
+        let mut coarse = (0_i64..).map(|reading| reading * 10_000_000);
+        assert_eq!(precision_of(|| coarse.next().unwrap_or(0)), -10);
+        assert_eq!(
+            local(Err(std::io::Error::from(std::io::ErrorKind::NotFound))),
+            "entity not found"
+        );
+        for (why, text) in [
+            (Error::Unhanded.to_string(), "systemd handed it none"),
+            (Error::Kind.to_string(), "no datagram or stream socket"),
+            (Ended::Shut.to_string(), "shut down"),
+            (
+                Ended::Received(Errno::BADF).to_string(),
+                "could not be received",
+            ),
+            (Refused::Closed.to_string(), "closed before"),
+            (
+                Refused::Keys(cookie::Error::Sealed(
+                    atomos_cryptography::nts::Error::Unopened,
+                ))
+                .to_string(),
+                "no keys",
+            ),
+            (
+                Error::Untaken(Errno::BUSY).to_string(),
+                "could not be taken",
+            ),
+        ] {
+            assert!(why.contains(text), "{why}");
+        }
+    }
+}

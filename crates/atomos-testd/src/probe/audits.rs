@@ -15,8 +15,8 @@ use crate::answer::{Answer, output_within};
 /// A TLS server an audit names, as `tls` writes one: its name, its port --
 /// 443 where none is written -- and how it is met, by the server of the
 /// machine's that port is: as a page on 443, with its headers asked; as the
-/// clock's key exchange on 4460, its key held to X25519 (decision 0066);
-/// bare on any other.
+/// clock's key exchange on 4460, `ntske/1` offered by ALPN as its clients
+/// offer it (RFC 8915 section 4); bare on any other.
 fn tls_target(target: &str) -> Option<(&str, u16, &'static str)> {
     let (name, port) = match target.rsplit_once(':') {
         Some((name, port)) => (name, port.parse::<u16>().ok().filter(|port| *port > 0)?),

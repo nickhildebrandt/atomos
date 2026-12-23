@@ -13,6 +13,8 @@ written where it applies, and the derivation below its recommendation ·
 [0067](0067-atomos-writes-its-own-updates.md) (`update.from` and `atomos
 release`) · **Amended by:** [0100](0100-no-implicit-choices.md)
 
+**Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. `atomos-update-clock.service` asks the kernel whether the clock is set (`atomos-time wait`), which the time service's steerer marks only from sources that met the quorum, in place of asking chrony; the rule -- no judgement without a clock set by a source that proved who it is -- stands as written.
+
 ## Context
 
 [Decision 0067](0067-atomos-writes-its-own-updates.md) gave a machine a

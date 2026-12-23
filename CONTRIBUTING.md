@@ -409,9 +409,8 @@ check that holds it. Starting a unit the image installed is the manager's
 ordinary work, and no clause of this section's.
 
 Two things are unaffected. This governs our own code, not the software in the
-image: Unbound, systemd and the kernel are C and that is fine, and so is
-chrony while images carry it, until roadmap M5.133 replaces it by
-adopted ntpd-rs (Q-632). And it governs build paths, not the test environment — a test may invoke
+image: Unbound, Kea, systemd and the kernel are C and that is
+fine. And it governs build paths, not the test environment — a test may invoke
 a reference implementation as an oracle, because a test runs on our machines and
 a build runs on the operator's.
 
@@ -611,16 +610,15 @@ OCI client, the keyring's and the command's tests -- asks
 `atomos-cryptography`, so `ci/cryptography-dependents.tsv` holds no row of
 OpenSSL's.
 Every client offers the hybrid key exchange, and the claims of every TLS
-server hold the group it agrees; chrony's GnuTLS has no
-hybrid in Debian 13, and the internal CA is P-384 (Q-202) until roadmap
-M4.13 moves it under the signature rule. Two programs in an image speak TLS
-through another library than OpenSSL, against the first rule above: chrony,
-on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
-0066) -- open for the owner's ruling. chrony's goes with chrony (the owner's
-R-110 of 2026-12-20; Q-632, roadmap M5.133): NTS's cipher, AES-SIV-CMAC (EX-5), and its key
-exchange's TLS 1.3, the hybrid offered first and `ntske/1` agreed, are
-OpenSSL's, through `atomos_cryptography::nts` and `tls::NtsClient`, for
-atomos's own time service.
+server hold the group it agrees; the internal CA is P-384 (Q-202) until
+roadmap M4.13 moves it under the signature rule. One program in an image
+speaks TLS through another library than OpenSSL, against the first rule
+above: the kiosk's Chromium, on its bundled BoringSSL (decision 0066) --
+open for the owner's ruling. NTS is OpenSSL's on both sides (decision
+0207): its cipher, AES-SIV-CMAC (EX-5), and its key exchange's TLS 1.3,
+the hybrid first and `ntske/1` agreed, through `atomos_cryptography::nts`,
+`tls::NtsClient` and `tls::NtsServer`, for atomos's own time service,
+which serves time where chrony did.
 
 ### Own Rust for control logic, established implementations for cryptographic protocols
 
@@ -936,7 +934,8 @@ can test.
 | `atomos-password-policy` | The one password policy (decision 0270): NIST SP 800-63B-4's rules for a password a person chooses, its normal form, the shipped list of compromised passwords looked up by fingerprint, and the per-account wait after failed attempts, kept on disk |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
-| `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds |
+| `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks |
+| `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers |
 | `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
@@ -1285,21 +1284,31 @@ inherited from the workspace, each by the crate it is:
   the units that hold them by the same reader.
 - `atomos-ntp` depends on nothing of this project but
   `atomos-cryptography`, whose AEAD proves NTS's packets and whose
-  randomness draws their nonces (decision 0153). It is ntp-proto's
-  protocol core adopted -- packets, the key exchange's records, cookies,
-  the sources' filter, selection and the clock's control -- and pure: no
-  process, no socket, no clock read, so that what it decides is tested and
-  fuzzed alone. `atomos-time` is the one crate that depends on it.
+  randomness draws their nonces and the server's cookie keys (decision
+  0153), and `atomos-secret`, the box a cookie's session keys are held in.
+  It is ntp-proto's protocol core adopted -- packets, the key exchange's
+  records, cookies, the sources' filter, selection and the clock's control
+  -- with the server's half of atomos's own (decision 0207: a client's
+  request and key exchange read, answered, the cookie key set), and pure:
+  no process, no socket, no clock read, so that what it decides is tested
+  and fuzzed alone. `atomos-time` depends on it, and `atomos-testd`, whose
+  own NTS client asks a machine's server from a network as a device does
+  (`time:nts_served`), apart from the synchroniser it judges.
 - `atomos-time` depends on `atomos-ntp`, the protocol it keeps time by, on
   `atomos-cryptography`, whose TLS its key exchange is made over, on
   `atomos-publicsuffix`, whose reader of the Public Suffix List tells a
-  server's operator, on `atomos-journal` and `atomos-error`, which say
-  what it did and why it failed, on `atomos-syscall` and
-  `atomos-syscall-process`, whose calls set and read the kernel's clock,
-  read the hypervisor's, time a packet's arrival and take the socket
-  systemd hands, on `atomos-peer`, which names the steerer's caller
-  (decision 0216), on `atomos-version` and on `atomos-yaml`, which reads
-  the file the build writes for it (decision 0207). It runs on the target,
+  server's operator, on `atomos-dns`, whose one codec asks a server's
+  addresses with checking disabled (decision 0271), on `atomos-journal`
+  and `atomos-error`, which say what it did and why it failed, on
+  `atomos-syscall` and `atomos-syscall-process`, whose calls set and read
+  the kernel's clock, read the hypervisor's, time a packet's arrival and
+  take the socket systemd hands, on `atomos-peer`, which names the
+  steerer's caller (decision 0216), on `atomos-secret`, the one reader of
+  the credentials its server's certificate and key are handed in (decision
+  0156), on `atomos-time-record`, its status record's one definition, on
+  `jiff`, which writes a saved time as RFC 3339 says it, on
+  `atomos-version` and on `atomos-yaml`, which reads the file the build
+  writes for it (decision 0207). It runs on the target,
   as the units of the `time` module ask it, and depends on nothing above it -- not the
   keyring, not the vault, nothing from the build side: a clock is what
   every certificate and signature beneath them is judged by.
@@ -1307,6 +1316,18 @@ inherited from the workspace, each by the crate it is:
   machine its units name -- the socket, the status record, the lists it
   reads (`program::Context::of_the_machine`) -- pure functions and data,
   so that what the build writes and what the program reads are one format.
+  `atomos-testd` links none of it, as a program's library is no other
+  program's dependency (§5d rule 4): it reads the hypervisor's clock and
+  sets and marks the prober's through `atomos-syscall`, and writes the
+  record the world's time servers -- `atomos-time serve` itself -- answer
+  from through `atomos-time-record` (decision 0132); the oracle of its own
+  NTS client runs the server's function, a development dependency alone.
+- `atomos-time-record` depends on nothing of this project. It is the time
+  service's status record's one definition -- its types, its place, its
+  reader and its writer -- which the synchroniser writes, `atomos-time
+  status` and `atomos-time serve` read, and `atomos-testd` writes for the
+  world's time servers (decision 0132): two programs write it, so it is a
+  leaf, and whoever reads or writes the record inherits nothing through it.
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
@@ -3584,7 +3605,6 @@ asking is mandatory:
 | A router pair's Kea failover ([decision 0128](docs/decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) | Two Kea as the build configures them, in network namespaces on one wire, with certificates as the keyring issues them, and busybox's `udhcpc` as the clients: hot standby reached, a lease in the standby's file as the primary hands it out, and the standby serving once the primary is killed, its last state no longer hot standby (`two_keas_of_a_pair_share_their_leases_and_the_standby_serves_once_the_primary_is_gone`); the channel cut, the primary serving alone and the standby never taking over (`a_pair_whose_channel_is_cut_is_served_by_its_primary_alone`); both members started while the channel is cut and the network split between them, one address handed to two clients, and one server again once they meet (`a_pair_started_apart_serves_twice_and_comes_back_to_one_server_once_it_meets`); a partner with a server certificate of the project's own CA refused at the handshake, a client without a certificate refused, and a third holder of a pair certificate answered the failover's own commands alone (`a_pair_s_kea_refuses_a_stranger_s_certificate_a_client_without_one_and_all_but_the_failover`); a member given its credentials empty serving alone as the primary and not at all as the standby (`a_member_given_no_certificate_serves_alone_as_the_primary_and_not_at_all_as_the_standby`); each member's own ruleset loaded, the failover through restarts and a storm of clients with no connection refused, and a third address never reaching the handshake (`the_failover_lives_within_the_firewall_s_ceiling_on_its_port`) |
 | A router pair member's certificate ([decision 0128](docs/decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) | `openssl verify` takes it as a client's and a server's against its pair's root, and refuses a server certificate of the project's own CA against it (`openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone`) |
 | The names of the leases ([decision 0076](docs/decisions/0076-lease-names-read-from-kea-s-leases.md)) | Kea, the service that reads its leases and Unbound running, a DHCP client on a wire to them, and `dig` -- and the service fed a lease file written by an adversary |
-| chrony's fragment, until ntpd-rs replaces chrony (roadmap M5.133, Q-632) | `chronyd -p`, from a copy of the program, which Debian's `AppArmor` profile would otherwise keep from reading it |
 | sshd's fragment | `sshd -t`, and `sshd -T` for what it would do for a declared account |
 | The file a generated `WireGuard` peer is handed | `wg-quick strip`, and `wg setconf` on a `WireGuard` interface in a namespace of its own, whose `wg show` says back the keys, the endpoint and the network |
 | NetworkManager's settings | `NetworkManager --print-config` against empty directories; Debian's, pinned (decision 0077), its run directory a tmpfs of the test's namespace |
@@ -4253,8 +4273,8 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    implementation of an established format or protocol, adopted or
    atomos's own, has a `differential` test against a reference
    implementation** -- YAML, JSON and Jinja against their upstreams, the
-   PDF engine against MuPDF or pdf.js, time and DNS against chrony and
-   Unbound -- as §7's table asks of what atomos writes.
+   PDF engine against MuPDF or pdf.js, time against ntpd-rs, its
+   upstream, and DNS against Unbound -- as §7's table asks of what atomos writes.
 7. **The oracles**, of which a test names the one that decides it:
 
    | Oracle | What decides |
@@ -7034,8 +7054,7 @@ and cert-manager are the ACME client once they are built
 
 - Until then, every certificate a machine serves is the internal CA's:
   `atomos-keyring` issues it from the vault's root at every start and again
-  before it ends -- chrony's for NTS, until ntpd-rs replaces it (roadmap
-  M5.133, Q-632) -- and
+  before it ends -- the time server's for NTS -- and
   every machine of the project trusts the root
   ([trust](docs/modules/trust.md)).
 - One server is taken by its key, for now, not by a name a CA vouches

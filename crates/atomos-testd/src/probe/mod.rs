@@ -756,6 +756,9 @@ impl Prober {
                     horizon.first().map(|seconds| (*seconds, tls::When::Now)),
                     should,
                 ),
+            ("nts-time", [network, name, port]) if should => {
+                self.served_over_nts((network, name, port), &|| self.roots(), &run)
+            }
             (kind @ ("clocked" | "not-clocked"), [network, on]) => {
                 self.timed(network, on, kind == "clocked")
             }
@@ -1614,6 +1617,23 @@ mod tests {
                 "{kind}"
             );
         }
+    }
+
+    #[test]
+    fn a_clock_served_over_nts_is_asked_on_the_network_its_claim_names() {
+        // time:nts_served/lan, as atomos-config writes it, asked on the
+        // network named, where no wire is: not asked.
+        let claim = crate::claim::Claim {
+            id: "time:nts_served/lan".to_owned(),
+            live: true,
+            origin: "-".to_owned(),
+            kind: "nts-time".to_owned(),
+            fields: ["lan", "gw.home.arpa", "4460"].map(str::to_owned).to_vec(),
+        };
+        assert_eq!(
+            standing(Vec::new()).answered(&claim, false),
+            Some(Answer::Failed("not asked: no wire is on lan".to_owned()))
+        );
     }
 
     #[test]

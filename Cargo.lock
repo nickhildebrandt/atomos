@@ -1697,6 +1697,7 @@ name = "atomos-ntp"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-secret",
  "proptest",
  "thiserror",
@@ -2539,6 +2540,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-modules",
  "atomos-mounts",
+ "atomos-ntp",
  "atomos-peer",
  "atomos-reflect",
  "atomos-secret",
@@ -2546,6 +2548,8 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-time",
+ "atomos-time-record",
  "atomos-version",
  "hex",
  "proptest",
@@ -2648,6 +2652,7 @@ name = "atomos-time"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-journal",
  "atomos-ntp",
@@ -2657,10 +2662,22 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-time-record",
  "atomos-version",
  "atomos-yaml",
+ "jiff",
+ "libtest-mimic",
  "proptest",
  "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-time-record"
+version = "0.1.0"
+dependencies = [
+ "proptest",
  "tempfile",
  "thiserror",
 ]

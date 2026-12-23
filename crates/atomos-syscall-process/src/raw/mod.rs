@@ -300,19 +300,17 @@ mod tests {
             // Network Manager's `send` above (a socket shut is the broker's
             // `shutdown` above); the ioctls
             // that read a structure the kernel writes, their trait, and the
-            // test's own structure under it; the four structures zeroed for
-            // the clock's discipline and the PTP clock's offsets, the three
-            // of those the ioctls write, and the discipline itself,
+            // test's own structure under it; the three structures zeroed for
+            // the clock's discipline and the PTP clock's offsets, the two of
+            // those the ioctls write, and the discipline itself,
             // `clock_adjtime`.
             "Written",
             "ioctl_written",
             "Written for the test's Waiting",
             "Zeroable for timex",
             "Zeroable for ptp_sys_offset_precise",
-            "Zeroable for ptp_sys_offset_extended",
             "Zeroable for ptp_sys_offset",
             "Written for ptp_sys_offset_precise",
-            "Written for ptp_sys_offset_extended",
             "Written for ptp_sys_offset",
             "clock_adjtime",
         ];

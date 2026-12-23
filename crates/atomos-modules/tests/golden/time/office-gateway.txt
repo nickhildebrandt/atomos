@@ -1,105 +1,96 @@
-== /etc/atomos/credentials.d/chrony  file, 0600, 0:0
-# Written by atomos: chrony is issued a certificate for this machine's names, and
-# its key, from the instance's CA at every start, to serve NTS with (Q-263).
-issue	chrony.service	nts.pem	nts.key	gw01.lan.office.example.com
-== /etc/chrony/atomos-gnutls.conf  file, 0644, 0:0
-# Written by atomos: the groups chrony's NTS port agrees keys in, held to 128
-# bits as every TLS server of this machine's is (Q-249).
-[overrides]
-tls-disabled-group = GROUP-FFDHE2048
-== /etc/chrony/chrony.conf  file, 0644, 0:0
-# Written by atomos: the clock, from servers that prove who they are (time, Q-150), and served where networks.role says this machine runs a network.
-# Changes here are replaced on the next build; change the configuration instead.
-# PTB keeps Germany's legal time, Netnod Sweden's and TimeNL carries the
-# Netherlands': two servers of each, so that one that lies is outvoted, and an
-# operator whose servers both lie is outvoted by the other two. Each proves who
-# it is with NTS.
-server ptbtime1.ptb.de iburst nts
-server ptbtime4.ptb.de iburst nts
-server sth1.nts.netnod.se iburst nts
-server sth2.nts.netnod.se iburst nts
-server ntppool3.time.nl iburst nts
-server ntppool4.time.nl iburst nts
-
-# Nothing that has not proven who it is sets the clock, whoever adds it.
-authselectmode require
-# The first update checks each server's certificate in full but its dates: a
-# clock far behind at boot finds every certificate not valid yet, and would
-# never be set. Every update after it is checked whole (Q-244).
-nocerttimecheck 1
-
-# Kept from one start to the next: the cookies NTS agreed on, so that a restart
-# asks for none again, and how fast this machine's clock runs.
-ntsdumpdir /var/lib/chrony
-driftfile /var/lib/chrony/chrony.drift
-# A measurement of the drift this uncertain, in parts per million, is not used.
-maxupdateskew 100.0
-# A clock more than a second off is set at once in the first three updates, and
-# slewed after that.
-makestep 1 3
-# The real-time clock follows every eleven minutes, so that the next boot starts
-# close to the time.
-rtcsync
-leapseclist /usr/share/zoneinfo/leap-seconds.list
-
-# The networks this machine runs are told the clock is here.
-allow 192.168.10.0/24
-
-# Each client is answered at chrony's own rate limit.
-ratelimit
-
-# Clients that speak NTS agree its keys with this machine over TLS (Q-263), with
-# a certificate for gw01.lan.office.example.com the keyring issued at this start
-# from the instance's CA; the devices that speak none are answered plain NTP.
-ntsserverkey /run/credentials/chrony.service/nts.key
-ntsservercert /run/credentials/chrony.service/nts.pem
-
-# chronyc reaches chronyd over its Unix socket, as root; no UDP command port.
-cmdport 0
-
-# Read last, and empty on a machine that ships: where a test image adds the
-# authority its world's clock is signed by.
-confdir /etc/chrony/conf.d
-== /etc/systemd/system/boot-complete.target.requires/chrony.service  link to /usr/lib/systemd/system/chrony.service, 0777, 0:0
-== /etc/systemd/system/chrony.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
-# Written by atomos: chrony.service, a check boot-complete.target is ordered after.
+== /etc/atomos/credentials.d/atomos-time-serve  file, 0600, 0:0
+# Written by atomos: the time service's server is issued a certificate for this
+# machine's names, and its key, from the instance's CA at every start, to serve NTS
+# with (Q-263).
+issue	atomos-time-serve.service	nts.pem	nts.key	gw01.lan.office.example.com
+== /etc/atomos/time.yaml  file, 0644, 0:0
+# Written by atomos: the clock's sources and bounds, read by atomos-time
+# (decision 0207). Rebuilt with every image; changes here are lost.
+servers:
+  - name: ptbtime1.ptb.de
+  - name: ptbtime4.ptb.de
+  - name: sth1.nts.netnod.se
+  - name: sth2.nts.netnod.se
+  - name: ntppool3.time.nl
+  - name: ntppool4.time.nl
+epoch: 1754697600
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:nick
+audio:x:29:
+shadow:x:42:
+video:x:44:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-time-serve:x:382:
+atomos-feeds:x:149:
+atomos-feeds-sets:x:215:
+atomos-ingress:x:487:
+nick:x:40907:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::nick
+audio:*::
+shadow:*::
+video:*::
+nogroup:*::
+atomos-time:!::
+atomos-time-serve:!::
+atomos-feeds:!::
+atomos-feeds-sets:!::
+atomos-ingress:!::
+nick:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-time-serve:x:382:382:atomos-time-serve:/nonexistent:/usr/sbin/nologin
+atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
+atomos-feeds-sets:x:215:215:atomos-feeds-sets:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+nick:x:40907:40907:nick:/home/nick:/bin/bash
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-time-serve:!:::::::
+atomos-feeds:!:::::::
+atomos-feeds-sets:!:::::::
+atomos-ingress:!:::::::
+nick:!:::::::
+== /etc/systemd/system/atomos-time-serve.service  file, 0644, 0:0
+# Written by atomos: the atomos-time-serve service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
-== /etc/systemd/system/chrony.service.d/20-atomos-nts.conf  file, 0644, 0:0
-# Written by atomos: what this image changes of chrony.service.
-# Changes here are replaced on the next build; change the configuration instead.
-# The clock served over NTS (Q-263): systemd asks the keyring for the certificate
-# it issued at this start for this machine's names, from the instance's CA, and
-# its key, into chrony's own credential directory, when chrony starts. Its
-# GnuTLS reads what it refuses from a file of chrony's own (Q-249).
-[Unit]
+Description=Serve the clock over NTS and NTP to the networks this machine runs
 Requires=atomos-keyring.service
 After=atomos-keyring.service
+Requires=atomos-time-serve.socket
+After=atomos-time-serve.socket
+
 [Service]
+Type=exec
+ExecStart=/usr/lib/atomos/atomos-time serve
+Restart=on-failure
+User=atomos-time-serve
+Group=atomos-time-serve
 LoadCredential=nts.pem:/run/atomos-keyring/give
 LoadCredential=nts.key:/run/atomos-keyring/give
-Environment=GNUTLS_SYSTEM_PRIORITY_FILE=/etc/chrony/atomos-gnutls.conf
-== /etc/systemd/system/chrony.service.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the hardening of chrony.service (Q-091).
-# Changes here are replaced on the next build; change the configuration instead.
-[Service]
-# chrony keeps the clock, and answers for it on the networks this machine serves.
-# It starts as root, binds port 123, then becomes _chrony and keeps CAP_SYS_TIME,
-# which setting the clock is; the real-time clock is the one device it opens. As
-# root it writes its pid file into /run/chrony, which belongs to _chrony: a boot
-# test found that takes CAP_DAC_OVERRIDE. Debian's unit lets it open netlink
-# sockets for sendmail, which this unit does not let it start.
-#
-# The unit is not atomos's -- a package's, or a generator's; this is the baseline
-# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+IPAddressAllow=192.168.10.0/24
+IPAddressDeny=any
+CapabilityBoundingSet=
+PrivateDevices=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -111,27 +102,226 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
+ProtectClock=yes
 ProtectHostname=yes
 RestrictSUIDSGID=yes
 RemoveIPC=yes
 RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
-SystemCallArchitectures=
 SystemCallArchitectures=native
-SystemCallFilter=
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-time-serve.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-time-serve service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The sockets of: Serve the clock over NTS and NTP to the networks this machine runs
+
+[Socket]
+ListenDatagram=192.168.10.1:123
+ListenStream=192.168.10.1:4460
+FreeBind=yes
+IPAddressAllow=192.168.10.0/24
+IPAddressDeny=any
+Accept=no
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-time-steer.service  file, 0644, 0:0
+# Written by atomos: the atomos-time-steer service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Set the clock as the time service asks, within the image's bounds
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+Requires=atomos-time-steer.socket
+After=atomos-time-steer.socket
+
+[Service]
+Type=exec
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-time steer
+Restart=no
+DynamicUser=yes
+ReadOnlyPaths=/etc/atomos/time.yaml
+MemoryMax=32M
+TasksMax=2
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_SYS_TIME
+AmbientCapabilities=CAP_SYS_TIME
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: setting the clock is what this unit is for; the real-time clock's device stays closed to it.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
 SystemCallFilter=@clock
-RestrictAddressFamilies=
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-time-steer.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-time-steer service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Set the clock as the time service asks, within the image's bounds
+
+[Socket]
+ListenSequentialPacket=/run/atomos-time/steer
+SocketMode=0600
+SocketUser=atomos-time
+SocketGroup=atomos-time
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-time-wait.service  file, 0644, 0:0
+# Written by atomos: the atomos-time-wait service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Wait until the kernel says the clock is set
+DefaultDependencies=no
+Conflicts=shutdown.target
+Wants=time-sync.target
+After=atomos-time.service
+Before=time-sync.target shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-time wait 180
+Restart=no
+SuccessExitStatus=3
+DynamicUser=yes
+TimeoutStartSec=200s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-time.service  file, 0644, 0:0
+# Written by atomos: the atomos-time service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep the clock over NTS from servers that prove who they are
+Wants=network-online.target
+After=network-online.target nss-lookup.target
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/atomos/atomos-time synchronise
+Restart=on-failure
+User=atomos-time
+Group=atomos-time
+RuntimeDirectory=atomos-time
+RuntimeDirectoryPreserve=yes
+ReadWritePaths=-/var/lib/systemd/timesync
+ReadOnlyPaths=/etc/atomos/time.yaml /usr/share/publicsuffix/public_suffix_list.dat
+
+# Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 CapabilityBoundingSet=
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_CHOWN CAP_SETUID CAP_SETGID CAP_SYS_TIME CAP_DAC_OVERRIDE
-ReadWritePaths=
-DeviceAllow=
-DeviceAllow=char-rtc rw
-# Lifted from the baseline: ProtectClock, because setting the clock is what chrony is for.
-== /etc/systemd/system/multi-user.target.wants/chrony.service  link to /usr/lib/systemd/system/chrony.service, 0777, 0:0
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it reads the kernel's discipline of the clock, which ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@clock
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-time.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: atomos-time.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+
+[Service]
+RestartMode=direct
+== /etc/systemd/system/boot-complete.target.requires/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-time-serve.service  link to ../atomos-time-serve.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-time-wait.service  link to ../atomos-time-wait.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-time-serve.socket  link to ../atomos-time-serve.socket, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-time-steer.socket  link to ../atomos-time-steer.socket, 0777, 0:0
+== /usr/lib/clock-epoch  file, 0644, 0:0
+== /var/lib/systemd/timesync  directory, 0755, 823:823

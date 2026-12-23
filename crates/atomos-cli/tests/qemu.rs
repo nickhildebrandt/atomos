@@ -1835,6 +1835,16 @@ const BITTEN: &[&str] = &[
     "reflect:rate/dmz",
 ];
 
+/// The gateway's clock served over NTS on each network it runs (R18-25 c),
+/// asked by the prober's own client: broken by the time service stopped and
+/// its status record taken away, which `atomos-time serve` answers with the
+/// alarm, LI 3 at stratum 0, and the client refuses.
+const SERVED_TIME: &[&str] = &[
+    "time:nts_served/private",
+    "time:nts_served/dmz",
+    "time:nts_served/voice",
+];
+
 #[test]
 fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one() {
     // Q-144 from the command line: the gateway's image as it ships, handed to
@@ -1877,8 +1887,9 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     the_prober_held_its_own_claims(&said);
     // And booted again to break each, with the prober as its world (Q-239):
     // every claim that held fails while broken and holds once mended --
-    // among them those [`BITTEN`] names.
-    broken_and_mended(&said, BITTEN);
+    // among them those [`BITTEN`] names, and the clock it serves over NTS
+    // ([`SERVED_TIME`]).
+    broken_and_mended(&said, &[BITTEN, SERVED_TIME].concat());
     assert!(
         said.contains("from inside, by its daemon, and from its 4 networks"),
         "{said}"
@@ -2628,10 +2639,11 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         ("tests:no-telnet-on-lan", "atomos.project.yaml"),
     );
     // Where the release tier breaks, a daemon restarted for claim after
-    // claim -- Kea for each network, chrony for each of its claims -- is
-    // never refused by systemd's start limit, which `systemctl` says as a
-    // start "attempted too often" (stage 3 at 758cedc9): testd has systemd
-    // forget every unit's starts before each break and each mend.
+    // claim -- Kea for each network, the time service for each of its
+    // claims -- is never refused by systemd's start limit, which
+    // `systemctl` says as a start "attempted too often" (stage 3 at
+    // 758cedc9): testd has systemd forget every unit's starts before each
+    // break and each mend.
     assert!(!said.contains("attempted too often"), "{said}");
     // The root both trust, made by the first of the two builds into the
     // project's vault and said in its summary; found by the second (M3.5).
@@ -2762,10 +2774,11 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         "both clocks, the desk's through the router:\n{said}"
     );
     // And the desk asks the router's own clock first, over NTS, by its name
-    // on the network -- a source chrony can use (Q-243) -- trusting the root
-    // its build was given; the router answers the desk's name with its
-    // lease; the project's tests the desk asks of the router; and the page
-    // out in the world it asks through the router, which the world serves.
+    // on the network -- a source the time service can use (Q-243) --
+    // trusting the root its build was given; the router answers the desk's
+    // name with its lease; the project's tests the desk asks of the router;
+    // and the page out in the world it asks through the router, which the
+    // world serves.
     for claim in [
         "time:router/lan",
         "time:router_reached/lan",
@@ -2799,9 +2812,8 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
     // virtual clock with its periods short -- its intermediate an hour long
     // -- left to itself for three quarters of an hour of the host's, some
     // eight hours of its own (measurement 0108), and asked every claim
-    // again: each
-    // intermediate renewed and handed to chrony, which serves it, and
-    // nothing else moved.
+    // again: each intermediate renewed and handed to `atomos-time serve`,
+    // which serves it, and nothing else moved.
     if !release_tier() {
         println!(
             "\nskipped: the long run is the release tier's: over an hour, the machine's \

@@ -8,8 +8,9 @@
 //! The kernel is asked for the device's time and the wall clock's at one
 //! moment where it can say that (`PTP_SYS_OFFSET_PRECISE`, the host's
 //! cross-timestamp), and otherwise for a few readings each between two of
-//! the wall clock (`PTP_SYS_OFFSET`), of which the narrowest is taken --
-//! the order chrony's PHC driver tries them in. KVM's driver answers no
+//! the wall clock (`PTP_SYS_OFFSET`), of which the narrowest is taken
+//! ([`atomos_syscall::ptp::narrowest`]) -- the order chrony's PHC driver
+//! tries them in. KVM's driver answers no
 //! `PTP_SYS_OFFSET_EXTENDED`, so that request is not made.
 //!
 //! The device is opened by the synchronising process once udev has named
@@ -18,8 +19,9 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-use atomos_syscall::ptp::{OffsetSample, PreciseOffset, ptp_sys_offset, ptp_sys_offset_precise};
-use atomos_syscall::time::Timespec;
+use atomos_syscall::ptp::{
+    OffsetSample, PreciseOffset, Reading, narrowest, ptp_sys_offset, ptp_sys_offset_precise,
+};
 use atomos_syscall_process::Errno;
 
 /// Where udev names KVM's clock.
@@ -28,22 +30,6 @@ pub const DEVICE: &str = "/dev/ptp_kvm";
 /// How many readings `PTP_SYS_OFFSET` is asked for, of which the narrowest
 /// is taken.
 pub const SAMPLES: usize = 5;
-
-/// Nanoseconds in a second.
-const NANOSECONDS: i128 = 1_000_000_000;
-
-/// One reading of the hypervisor's clock against the wall clock.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Reading {
-    /// How far the hypervisor's clock is ahead of the wall clock, in
-    /// nanoseconds.
-    pub offset: i64,
-    /// How uncertain that is, in nanoseconds: half the window the device
-    /// was read in, nought for a cross-timestamp.
-    pub uncertainty: i64,
-    /// The wall clock's time of the reading.
-    pub at: Timespec,
-}
 
 /// The hypervisor's clock, open.
 #[derive(Debug)]
@@ -141,47 +127,9 @@ pub fn reading(
     samples: impl FnOnce() -> Result<Vec<OffsetSample>, Errno>,
 ) -> Result<Reading, Errno> {
     if let Ok(precise) = precise() {
-        return Ok(Reading {
-            offset: difference(precise.device, precise.realtime),
-            uncertainty: 0,
-            at: precise.realtime,
-        });
+        return Ok(precise.reading());
     }
     narrowest(&samples()?).ok_or(Errno::NODATA)
-}
-
-/// The reading of the sample read in the narrowest window, the wall
-/// clock's time taken as the window's middle -- of the windows that close
-/// after they open: one the wall clock was stepped back across says
-/// nothing.
-#[must_use]
-pub fn narrowest(samples: &[OffsetSample]) -> Option<Reading> {
-    let sample = samples
-        .iter()
-        .filter(|sample| difference(sample.after, sample.before) >= 0)
-        .min_by_key(|sample| difference(sample.after, sample.before))?;
-    let window = i128::from(difference(sample.after, sample.before));
-    let middle = nanoseconds(sample.before) + window / 2;
-    let at = Timespec {
-        tv_sec: i64::try_from(middle.div_euclid(NANOSECONDS)).unwrap_or(i64::MAX),
-        tv_nsec: i64::try_from(middle.rem_euclid(NANOSECONDS)).unwrap_or(0),
-    };
-    Some(Reading {
-        offset: difference(sample.device, at),
-        uncertainty: i64::try_from(window / 2).unwrap_or(i64::MAX),
-        at,
-    })
-}
-
-/// `time` in nanoseconds.
-fn nanoseconds(time: Timespec) -> i128 {
-    i128::from(time.tv_sec) * NANOSECONDS + i128::from(time.tv_nsec)
-}
-
-/// `later` less `earlier`, in nanoseconds, saturating.
-fn difference(later: Timespec, earlier: Timespec) -> i64 {
-    let difference = nanoseconds(later) - nanoseconds(earlier);
-    i64::try_from(difference).unwrap_or(if difference < 0 { i64::MIN } else { i64::MAX })
 }
 
 #[cfg(test)]
@@ -192,7 +140,7 @@ mod tests {
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
 
-    use super::{Device, Hypervisor, Reading, Reads, Unread, difference, narrowest, reading};
+    use super::{Device, Hypervisor, Reading, Reads, Unread, reading};
 
     const fn at(seconds: i64, nanoseconds: i64) -> Timespec {
         Timespec {
@@ -262,26 +210,16 @@ mod tests {
             reading(|| Err(Errno::OPNOTSUPP), || Ok(Vec::new())),
             Err(Errno::NODATA)
         );
-        assert_eq!(narrowest(&[]), None);
-        // A window the wall clock was stepped back across is passed over.
+        // Samples only of windows the wall clock was stepped back across:
+        // none to read by.
         let backwards = OffsetSample {
             before: at(10, 5_000),
             device: at(10, 4_000),
             after: at(10, 0),
         };
-        assert_eq!(narrowest(&[backwards]), None);
-        let forwards = OffsetSample {
-            before: at(10, 0),
-            device: at(10, 600),
-            after: at(10, 1_000),
-        };
         assert_eq!(
-            narrowest(&[backwards, forwards]),
-            Some(Reading {
-                offset: 100,
-                uncertainty: 500,
-                at: at(10, 500)
-            })
+            reading(|| Err(Errno::OPNOTSUPP), || Ok(vec![backwards])),
+            Err(Errno::NODATA)
         );
     }
 
@@ -302,11 +240,5 @@ mod tests {
         assert!(null.open.is_some());
         // Read again, the device opened before is asked.
         assert!(matches!(null.read(), Err(Unread::Refused(_))));
-    }
-
-    #[test]
-    fn a_difference_beyond_its_range_saturates() {
-        assert_eq!(difference(at(i64::MAX, 0), at(i64::MIN, 0)), i64::MAX);
-        assert_eq!(difference(at(i64::MIN, 0), at(i64::MAX, 0)), i64::MIN);
     }
 }

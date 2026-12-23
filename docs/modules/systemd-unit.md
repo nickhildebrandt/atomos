@@ -89,7 +89,7 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- why the [SSH host key](ssh.md) is not kept sealed to the TPM. A unit that halts the machine says its reason there in any case |
 | `exception` | The one named case that cannot run under the baseline — see below |
 | `accepting` | The connections systemd accepts for it (`Accepting`): it is written as the template `<name>@.service`, an instance for each connection, beside a `.socket` unit of its name with `Accept=yes`, `MaxConnections=` its `connections`, enabled for `sockets.target`. Where it listens (`Address`): `Port { port, per_source }`, a TCP port on every address of the machine's -- the [firewall](firewall.md) says from where -- `MaxConnectionsPerSource=`, `NoDelay=yes`, `KeepAlive=yes`; or `Path { path, account }`, a socket under `/run`, `SocketUser=` and `SocketGroup=` the account, `SocketMode=0600`, `DirectoryMode=0755`. Where what it says goes (`Answers`): `OverTheConnection`, its standard output back to whoever connected and its errors to the journal, or `InTheJournal`, both to the journal, for one that speaks over the connection itself; its input is the connection (`StandardInput=socket`). Refused beside `listening` -- one socket, one way -- and for no connection at all, port 0, a limit per source of none or above the whole, a path outside `/run` or one a unit would read otherwise, and an account that is no account's name |
-| `commands` | The steps of a oneshot that runs several, in order, a `Command` each: `ExecStart=` a line each, each run to its end before the next; with them `start` is empty. A `Command` is its words, `may_fail` (`-`: its failing fails nothing, and the next step runs) and `outside` -- run outside the unit's confinement (`+`), for one of the closed list of reasons `Outside` names, said in the unit on the line above it: `AsksTheManager` (`systemctl` reaching systemd's private socket), `AsksTheClock` (`chronyc`, which `ProtectClock=` and a confined `/run` keep from chrony), `ReadsTheBootLoader` (the firmware's variables and the ESP). `+` runs a command as root whatever the unit's user, so `outside` is refused but for a unit of root's; never a way to lift one directive. A program not named by its path refused |
+| `commands` | The steps of a oneshot that runs several, in order, a `Command` each: `ExecStart=` a line each, each run to its end before the next; with them `start` is empty. A `Command` is its words, `may_fail` (`-`: its failing fails nothing, and the next step runs) and `outside` -- run outside the unit's confinement (`+`), for one of the closed list of reasons `Outside` names, said in the unit on the line above it: `AsksTheManager` (`systemctl` reaching systemd's private socket), `AsksTheClock` (`atomos-time wait`, asking the kernel whether the clock is set, which `ProtectClock=` refuses even to read), `ReadsTheBootLoader` (the firmware's variables and the ESP). `+` runs a command as root whatever the unit's user, so `outside` is refused but for a unit of root's; never a way to lift one directive. A program not named by its path refused |
 | `run_if` | `ExecCondition=` lines, `Command`s as above, in order: one that ends 1 to 254 skips the start, no failure; 255 fails it |
 | `imported_credentials` | `ImportCredential=` each: a credential systemd imports from what the machine was handed at boot -- a hypervisor's SMBIOS among it -- in memory, the service's alone. A name that is empty or holds a slash or a control character refused |
 | `boot_in` | The environment variable its processes find the boot's identifier in, `Environment=<name>=%b`, as systemd says it: `/proc/sys`, where the kernel says it, is hidden from a unit by `ProcSubset=pid`. A name systemd does not set refused |
@@ -278,7 +278,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   network, netlink or a session, and with local sockets (`AF_UNIX`) for every
   case but the three that answer or ask over one (`Root::local_sockets`): the
   keyring, its early half and the serial line's password agent. The
-  updater's units open none: what they ask systemd, chrony or the boot
+  updater's units open none: what they ask systemd, the kernel's clock or the boot
   loader they ask outside the sandbox, and a connection is handed in. systemd takes any process of root's that reaches
   `/run/systemd/private` or D-Bus for an administrator, whatever its
   capabilities, and starts what it asks for outside every confinement; and
@@ -531,7 +531,7 @@ expectations of the module that installed it, answered on the booted machine:
 
 For units that `enable` linked, the acceptance boot of the office gateway
 example (`crates/atomos-cli/tests/qemu.rs`) waits for `Started ssh.service`,
-`Started chrony.service` and `Finished nftables.service` — L4. For units
+`Started atomos-time.service` and `Finished nftables.service` — L4. For units
 `disable` unlinked, `hardening:not_periodic/<timer>` for apt's and dpkg's
 timers and `manuals:not_periodic/man-db.timer` ask `systemctl is-enabled` on
 the machine (L3) -- apt's and dpkg's where the image keeps its package
