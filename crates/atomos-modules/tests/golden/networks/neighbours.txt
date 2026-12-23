@@ -149,6 +149,20 @@ options bonding max_bonds=0
 # of the networks this machine serves, where it serves any, are known there
 # and nowhere upstream.
 nameserver 127.0.0.1
+== /etc/systemd/system/NetworkManager-dispatcher.service.d/40-atomos-layer.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of NetworkManager-dispatcher.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The layer this service stands in (decision 0152): a package's unit,
+# run as the package wrote it, placed as every unit of atomos's is.
+[Service]
+Slice=base-network.slice
+== /etc/systemd/system/NetworkManager-wait-online.service.d/40-atomos-layer.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of NetworkManager-wait-online.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The layer this service stands in (decision 0152): a package's unit,
+# run as the package wrote it, placed as every unit of atomos's is.
+[Service]
+Slice=base-network.slice
 == /etc/systemd/system/NetworkManager.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: NetworkManager.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -161,12 +175,6 @@ StartLimitBurst=3
 Restart=on-failure
 RestartSec=5s
 RestartMode=direct
-== /etc/systemd/system/NetworkManager.service.d/20-atomos-keyring.conf  file, 0644, 0:0
-# Written by atomos: what this image changes of NetworkManager.service.
-# Changes here are replaced on the next build; change the configuration instead.
-# NetworkManager asks the keyring for a network's secrets (Q-120).
-[Unit]
-After=atomos-keyring.service
 == /etc/systemd/system/NetworkManager.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of NetworkManager.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -180,6 +188,7 @@ After=atomos-keyring.service
 #
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-network.slice
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -228,6 +237,7 @@ After=atomos-ingress@lan.service
 
 [Service]
 Type=simple
+Slice=base-network.slice
 ExecStart=/usr/sbin/kea-dhcp4 -c /etc/kea/kea-dhcp4-lan.conf
 Restart=on-failure
 RestartSec=1s
@@ -285,6 +295,7 @@ After=unbound.service
 
 [Service]
 Type=simple
+Slice=base-network.slice
 ExecStart=/usr/lib/atomos/lease-names
 ExecReload=/usr/lib/atomos/lease-names again
 Restart=on-failure
@@ -359,6 +370,7 @@ RestartMode=direct
 #
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-network.slice
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

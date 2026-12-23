@@ -22,6 +22,15 @@ image runs on without secrets, with an alarm)
 > alarm; this replaces the `FailureAction=halt` below, and the degraded
 > mode is held stable by claims and breakers in QEMU. The unit and its
 > confinement stand.
+>
+> **Superseded in part 2026-12-20** ([decision 0152](0152-layer-isolation.md),
+> roadmap M7.34, Q-499): the halt goes, on every machine. A vault that does
+> not open fails its unit, what needs a secret does not start, and the rest
+> of the machine runs on; where an administrator signs its versions, a
+> version on trial falls back. Nothing the network is up by waits for the
+> keyring: it is ordered before the console's logins and the agent that
+> would stop the console's, where it asks a person there, and before
+> nothing else.
 
 ## Context
 

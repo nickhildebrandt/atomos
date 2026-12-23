@@ -66,6 +66,7 @@ mod radios;
 mod read_cost;
 mod settling;
 mod systemd;
+mod threads;
 mod tls;
 mod tracked;
 mod tunnels;
@@ -321,6 +322,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
+        // Threads held above a machine's base, up to a most, for a while:
+        // the attack of `exhaustion:thread_bomb` (decision 0152).
+        Some("hold-threads") => threads::hold_threads(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
