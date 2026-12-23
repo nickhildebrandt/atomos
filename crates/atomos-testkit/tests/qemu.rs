@@ -76,6 +76,11 @@ mod setup_try;
 #[path = "qemu/admission.rs"]
 mod admission;
 
+// The machine's ID kept on the ESP it started from, or refused there and
+// the ESP let go (Q-130): a seam of its own.
+#[path = "qemu/machine_id.rs"]
+mod machine_id;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -788,6 +793,7 @@ fn slot_disk(
     at: &Path,
     uki: &[u8],
     (system, written): (&[u8], &atomos_image::verity::Written),
+    beside: &[atomos_image::fat::File<'_>],
 ) -> PathBuf {
     let disk = at.join("installed.qcow2");
     let mut file = std::fs::File::create(&disk).expect("a writable disk file");
@@ -797,7 +803,7 @@ fn slot_disk(
             guid: guid(0),
             esp: guid(1),
             uki,
-            beside: &[],
+            beside,
             system: Some(atomos_image::disk::System {
                 image: system,
                 verity: &written.partition,
@@ -849,7 +855,7 @@ fn build_image(parts: &Parts, at: &Path, squashfs: &[u8], reference: &[u8]) -> P
         b"console=ttyS0 panic=1",
     );
     let (system, written) = held(squashfs);
-    slot_disk(parts, at, &image, (&system, &written))
+    slot_disk(parts, at, &image, (&system, &written), &[])
 }
 
 /// Boot the disk and return everything the guest said on the serial line.
@@ -947,6 +953,7 @@ $B unshare -U $B true && echo "PROBE namespaces allowed"
 $B grep ' /proc proc ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "PROBE proc_flags inert"
 $B grep ' /sys sysfs ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "PROBE sys_flags inert"
 $B grep ' /dev devtmpfs ' /proc/mounts | $B grep -q 'nosuid' && echo "PROBE dev_flags nosuid"
+$B grep -q ' /efi vfat ' /proc/mounts && echo "PROBE efi mounted" || echo "PROBE efi unmounted"
 echo "PROBE upper $($B df -k / | $B tail -n 1 | $B awk '{print $2}') $($B awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 echo "PROBE cmdline $($B cat /proc/cmdline)"
 echo PROBE done
@@ -1041,31 +1048,32 @@ const PROBE: &[u8] = b"atomos-init-probe\n";
 /// A root filesystem with a shell and something to run, calling itself
 /// `hostname`: the laptop's [`PROBE`], or another machine's, told from the
 /// laptop's by what it reports.
-fn root_named(shell: &[u8], hostname: &'static [u8]) -> Vec<u8> {
-    let mut tree = Tree::new();
-    let node = |mode, data: &'static [u8]| Node {
-        mode,
-        uid: 0,
-        gid: 0,
-        mtime: 0,
-        xattrs: Vec::new(),
-        content: Content::File(data),
-    };
-    tree.add("etc/hostname", node(0o644, hostname)).unwrap();
-    tree.add("sbin/init", node(0o755, REAL_INIT.as_bytes()))
-        .unwrap();
-    tree.add(
-        "bin/busybox",
+fn root_named(shell: &[u8], hostname: &[u8]) -> Vec<u8> {
+    root_of(shell, hostname, &[])
+}
+
+/// [`root_named`], carrying `modules` too, each at its path: the kernel's
+/// modules an image's root carries for `atomos-init`, which loads the disks'
+/// and the ESP's drivers from there to keep the machine's ID.
+fn root_of(shell: &[u8], hostname: &[u8], modules: &[(String, Vec<u8>)]) -> Vec<u8> {
+    fn node(mode: u16, data: &[u8]) -> Node<'_> {
         Node {
-            mode: 0o755,
+            mode,
             uid: 0,
             gid: 0,
             mtime: 0,
             xattrs: Vec::new(),
-            content: Content::File(shell),
-        },
-    )
-    .unwrap();
+            content: Content::File(data),
+        }
+    }
+    let mut tree = Tree::new();
+    tree.add("etc/hostname", node(0o644, hostname)).unwrap();
+    tree.add("sbin/init", node(0o755, REAL_INIT.as_bytes()))
+        .unwrap();
+    tree.add("bin/busybox", node(0o755, shell)).unwrap();
+    for (path, bytes) in modules {
+        tree.add(path, node(0o644, bytes)).unwrap();
+    }
     for directory in ["proc", "sys", "dev", "run", "tmp"] {
         tree.add(directory, Node::directory(0o755)).unwrap();
     }
@@ -1079,7 +1087,7 @@ fn root_named(shell: &[u8], hostname: &'static [u8]) -> Vec<u8> {
 /// and the UKI that starts it ([`the_shipped_init_s_system`]).
 fn image_with_the_shipped_init(parts: &Parts, at: &Path) -> PathBuf {
     let (image, system, written) = the_shipped_init_s_system(parts);
-    slot_disk(parts, at, &image, (&system, &written))
+    slot_disk(parts, at, &image, (&system, &written), &[])
 }
 
 /// A root filesystem with a shell for an init, padded and held by its
@@ -1387,7 +1395,7 @@ fn the_uki_s_path() -> String {
 fn the_shipped_init_s_disk(parts: &Parts, at: &Path) -> (PathBuf, String) {
     let (image, system, written) = the_shipped_init_s_system(parts);
     (
-        slot_disk(parts, at, &image, (&system, &written)),
+        slot_disk(parts, at, &image, (&system, &written), &[]),
         measured_line(&the_image_s_line(&written)),
     )
 }

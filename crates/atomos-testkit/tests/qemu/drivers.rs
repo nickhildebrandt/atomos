@@ -51,6 +51,16 @@ pub(super) const FOR_THE_DISKS: [&str; 8] = [
     "fs/efivarfs/efivarfs.ko.xz",
 ];
 
+/// The modules the image's root carries for `atomos-init` to mount the ESP
+/// with, beside the disks' own: FAT, its long names and the two character
+/// sets Debian's kernel mounts it with by default (`esp::FAT_MODULES`).
+pub(super) const FOR_THE_ESP: [&str; 4] = [
+    "fs/fat/fat.ko.xz",
+    "fs/fat/vfat.ko.xz",
+    "fs/nls/nls_cp437.ko.xz",
+    "fs/nls/nls_ascii.ko.xz",
+];
+
 /// What an image's initramfs carries for its disks ([`FOR_THE_DISKS`]),
 /// each at its place below the kernel's module directory, with the
 /// `modules.dep` and `modules.alias` of just them -- as the build's

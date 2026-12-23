@@ -116,6 +116,66 @@ fn started_over(image: &Path, started: Started<'_>) -> PathBuf {
 }
 
 #[test]
+fn an_esp_says_how_it_was_last_let_go_where_the_fat_specification_puts_it() {
+    // A volume as the build writes it was never held: fatgen103's FAT32
+    // boot sector has nought in BS_Reserved1 (0x41), and FAT[1] both its
+    // high bits set. Then each mark, written where the specification puts
+    // it on the raw disk -- Linux's held-for-writing bit in the state byte,
+    // ClnShutBitMask (bit 27) and HrdErrBitMask (bit 26) cleared in FAT[1],
+    // the table found by the boot sector's own BPB_RsvdSecCnt -- read back.
+    use std::os::unix::fs::FileExt as _;
+
+    use atomos_image::fat::State;
+
+    let place = of_its_own("state");
+    let image = a_machine_s_disk(place.path(), Format::Raw);
+    let esp = read::esp(&image).expect("read");
+    assert_eq!(esp.state, State::CLEAN);
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&image)
+        .expect("the disk");
+    let field = |at: u64| {
+        let mut bytes = [0u8; 2];
+        file.read_exact_at(&mut bytes, esp.at + at)
+            .expect("the boot sector");
+        u64::from(u16::from_le_bytes(bytes))
+    };
+    // BPB_RsvdSecCnt sectors of BPB_BytsPerSec bytes, then FAT[0] and FAT[1].
+    let second_entry = esp.at + field(14) * field(11) + 4;
+    let marked = |state: u8, entry: u32| {
+        file.write_all_at(&[state], esp.at + 0x41)
+            .expect("the state byte");
+        file.write_all_at(&entry.to_le_bytes(), second_entry)
+            .expect("FAT[1]");
+        read::esp(&image).expect("read").state
+    };
+    assert_eq!(
+        marked(0x01, 0x0FFF_FFFF),
+        State {
+            held_for_writing: true,
+            ..State::CLEAN
+        }
+    );
+    assert_eq!(
+        marked(0x00, 0x07FF_FFFF),
+        State {
+            shut_down_uncleanly: true,
+            ..State::CLEAN
+        }
+    );
+    assert_eq!(
+        marked(0x00, 0x0BFF_FFFF),
+        State {
+            disk_error: true,
+            ..State::CLEAN
+        }
+    );
+    assert_eq!(marked(0x00, 0x0FFF_FFFF), State::CLEAN);
+}
+
+#[test]
 fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
     let place = of_its_own("esp");
     let image = a_machine_s_disk(place.path(), Format::Raw);

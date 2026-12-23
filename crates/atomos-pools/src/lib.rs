@@ -113,9 +113,7 @@ use tables::{Shown, shown};
 pub use labels::{Content, LABEL, content, label_places};
 pub use tables::{Entry, entry};
 
-/// Where an image that creates pools carries this program, under its root:
-/// what `atomos-init` looks for before it mounts the ESP for the running
-/// machine at `/efi`, where the GUIDs are kept ([`record`]).
+/// Where an image that creates pools carries this program, under its root.
 pub const PROGRAM: &str = "usr/lib/atomos/atomos-pools";
 
 /// The GPT type of a partition that is a member of an atomos pool, created
@@ -1193,11 +1191,6 @@ mod tests {
             proptest::prop_assert!(name.encode_utf16().count() <= 36);
             proptest::prop_assert_eq!(member_of(&name), Some((pool.as_str(), number)));
         }
-    }
-
-    #[test]
-    fn atomos_init_mounts_the_esp_where_the_image_carries_this_program() {
-        assert_eq!(super::PROGRAM, atomos_init::esp::POOLS_PROGRAM);
     }
 
     #[test]

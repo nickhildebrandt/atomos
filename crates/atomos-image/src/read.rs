@@ -355,6 +355,8 @@ pub struct Esp {
     /// The path of the UKI the disk starts, as [`Image::uki`] is found: a
     /// version's under `EFI/Linux/`, or the file at the fallback path.
     pub started: String,
+    /// What the volume records of how it was last let go.
+    pub state: crate::fat::State,
 }
 
 impl Format {
@@ -531,6 +533,7 @@ fn esp_on(format: Format, disk: &mut dyn Disk) -> Result<Esp, Unreadable> {
             || crate::disk::BOOT_FILE.to_owned(),
             |started| format!("{}/{}", crate::disk::BOOT_IMAGES, started.name),
         ),
+        state: fat.state,
     })
 }
 
@@ -1255,6 +1258,8 @@ struct Fat<'a> {
     /// How many clusters the volume has, which no chain is longer than.
     clusters: u64,
     root: u32,
+    /// What the volume records of how it was last let go.
+    state: crate::fat::State,
 }
 
 impl<'a> Fat<'a> {
@@ -1281,7 +1286,10 @@ impl<'a> Fat<'a> {
         let table_at = le16(14) * sector;
         let data_at = table_at + u64::from(boot[16]) * le32(36) * sector;
         let cluster = per_cluster * sector;
+        let mut second_entry = [0u8; 4];
+        esp.read_at(table_at + 4, &mut second_entry)?;
         Ok(Self {
+            state: crate::fat::State::of(&boot, u32::from_le_bytes(second_entry)),
             clusters: esp.size.saturating_sub(data_at) / cluster,
             esp,
             table_at,
