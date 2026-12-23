@@ -751,7 +751,9 @@ and why:
   `ci/pauses.tsv` (C-TEST-44); a program's own poll kept as a debt has
   its row in `ci/polls.tsv` with its owner, whose roadmap row and last
   day it carries (C-CODE-44). Each conformance rule holds its list to the
-  marked pauses both ways.
+  marked pauses both ways. A window test makes no deadline on the clock:
+  it waits through `atomos_desktop_testkit::main_loop`, or bounds a wait
+  off the main loop on its own time (§5d rule 44 deadlines).
 - **A tool never changes what it judges.** Every run of Cargo in a stage
   is locked -- `cargo metadata --locked`, `cargo deny --frozen` -- so that
   a lock that no longer fits its manifests is a finding, not rewritten

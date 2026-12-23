@@ -1243,6 +1243,11 @@ impl compose::Target for GbmTarget {
 }
 
 impl Screen for Kms {
+    /// `CLOCK_MONOTONIC`, which the kernel stamps a page flip with.
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        now_us()
+    }
+
     fn heads(&self) -> Vec<Head> {
         self.heads
             .iter()

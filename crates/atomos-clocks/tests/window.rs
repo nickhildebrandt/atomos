@@ -75,6 +75,7 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     tests.extend(faces::last_tests());
     Harness::new(tests)
+        .language(atomos_clocks::application::translate_from)
         .schemas(fixture("settings"))
         // The app's icons, which the about dialog shows.
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))

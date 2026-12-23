@@ -60,6 +60,7 @@ fn main() -> ExitCode {
     tests.extend(preferences::preferences_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
+        .language(atomos_system_monitor::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()

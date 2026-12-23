@@ -5,6 +5,7 @@
 //! special values part by part.
 
 use atomos_multiprecision::{Complex, Float};
+use atomos_testkit::floats;
 use proptest::prelude::{prop_assert, proptest};
 
 /// The precision of a double's significand.
@@ -143,7 +144,7 @@ fn the_logarithm_and_the_exponential_meet_on_the_branch_cut() {
 proptest! {
 
     #[test]
-    fn each_inverse_undoes_its_function_on_its_principal_range(real in -0.7..0.7f64, imaginary in -0.7..0.7f64) {
+    fn each_inverse_undoes_its_function_on_its_principal_range(real in floats::within(-0.7..0.7f64), imaginary in floats::within(-0.7..0.7f64)) {
         let z = Complex::with_rounded_parts(WIDE, &Float::from(real), &Float::from(imaginary));
         prop_assert!(near(&z.exponential(WIDE).natural_logarithm(WIDE), &z));
         prop_assert!(near(&z.sine(WIDE).inverse_sine(WIDE), &z));
@@ -157,7 +158,7 @@ proptest! {
     }
 
     #[test]
-    fn the_operations_agree_with_each_other(a in -1.0e3..1.0e3f64, b in -1.0e3..1.0e3f64, c in -1.0e3..1.0e3f64, d in 1.0e-3..1.0e3f64, n in -6i64..6) {
+    fn the_operations_agree_with_each_other(a in floats::within(-1.0e3..1.0e3f64), b in floats::within(-1.0e3..1.0e3f64), c in floats::within(-1.0e3..1.0e3f64), d in floats::within(1.0e-3..1.0e3f64), n in -6i64..6) {
         let z = Complex::with_rounded_parts(WIDE, &Float::from(a), &Float::from(b));
         let w = Complex::with_rounded_parts(WIDE, &Float::from(c), &Float::from(d));
         prop_assert!(near(&z.quotient(&w, WIDE).product(&w, WIDE), &z));

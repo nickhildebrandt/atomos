@@ -661,6 +661,19 @@ fn warnings_taken() {
         ]
     );
     assert_eq!(warnings::taken(), Vec::<String>::new());
+    // A critical of GObject's is kept as every other, its stack said
+    // besides.
+    gtk::glib::log_structured_array(
+        gtk::glib::LogLevel::Critical,
+        &[
+            gtk::glib::LogField::new(key(b"GLIB_DOMAIN\0"), b"GLib-GObject"),
+            gtk::glib::LogField::new(key(b"MESSAGE\0"), b"a reference to nothing"),
+        ],
+    );
+    assert_eq!(
+        warnings::taken(),
+        ["GLib-GObject-CRITICAL: a reference to nothing"]
+    );
     let fields = [
         gtk::glib::LogField::new(key(b"GLIB_DOMAIN\0"), b"Test"),
         gtk::glib::LogField::new(key(b"MESSAGE\0"), b"fatal"),

@@ -17,7 +17,10 @@
 //! could not answer while it waits. They are started once per process, on
 //! the first [`Services::get`], before the application whose asking they
 //! answer is registered: GTK looks for the session manager as the
-//! application starts up.
+//! application starts up. Each call they answer is told to the default
+//! main context, where the test waits, by an idle attached there: no wait
+//! for what they were asked is woken only by its bound
+//! ([`crate::main_loop`]).
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc};
 
@@ -503,6 +506,10 @@ fn served(
                     invocation.return_value(Some(&(1_u32,).to_variant()));
                 }
             }
+            drop(asked);
+            // The test waits on its own thread's main context for what the
+            // fakes were asked: an idle there tells it (`main_loop`'s rule).
+            glib::MainContext::default().invoke(|| ());
         });
     registration.build()?;
     Ok(())

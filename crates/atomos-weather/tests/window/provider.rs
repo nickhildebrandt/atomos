@@ -105,24 +105,16 @@ fn strings(answer: &glib::Variant) -> Vec<String> {
 /// off, done -- and then forgets what it was asked, so that what follows
 /// is the search's alone.
 fn quiet() {
-    let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-    let mut seen = fake().seen().len();
-    let mut still = std::time::Instant::now();
-    while still.elapsed() < std::time::Duration::from_millis(200) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the date menu kept asking"
-        );
+    let within =
+        atomos_testkit::own_time::Within::new(atomos_testkit::timeout::Timeout::Answer.duration());
+    loop {
+        let seen = fake().seen().len();
+        atomos_desktop_testkit::main_loop::ran_for(std::time::Duration::from_millis(200));
         settled();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the case's subject: the date menu asking nothing more for 200 ms, an absence no event tells; the context settled every 10 ms meanwhile"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
-        let now = fake().seen().len();
-        if now != seen {
-            (seen, still) = (now, std::time::Instant::now());
+        if fake().seen().len() == seen {
+            break;
         }
+        assert!(!within.passed(), "the date menu kept asking");
     }
     fake().answer(Answer::CURRENT, Answer::CURRENT);
 }

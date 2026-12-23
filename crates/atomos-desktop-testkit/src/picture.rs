@@ -83,8 +83,9 @@ pub enum Error {
     },
     /// The pictures differ.
     #[error(
-        "the widget differs from {path} in {pixels} pixel(s), by up to {largest} in a channel; \
-         if the change is meant, write it with ATOMOS_BLESS=1 and look at the difference"
+        "the widget differs from {path} in {pixels} pixel(s) within {region}, by up to {largest} \
+         in a channel; if the change is meant, write it with ATOMOS_BLESS=1 and look at the \
+         difference"
     )]
     Differs {
         /// The reference.
@@ -93,6 +94,8 @@ pub enum Error {
         pixels: usize,
         /// The largest difference of a channel.
         largest: u8,
+        /// Where they differ, and how the first pixel that differs does.
+        region: Region,
         /// Where the pictures are kept.
         #[source]
         kept: Kept,
@@ -399,13 +402,14 @@ fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> 
             kept: keep(None),
         });
     };
-    if difference.pixels == 0 {
+    let Some(region) = difference.region else {
         return Ok(());
-    }
+    };
     Err(Error::Differs {
         path: reference.to_owned(),
         pixels: difference.pixels,
         largest: difference.largest,
+        region,
         kept: keep(marked(drawn, &expected).as_ref()),
     })
 }
@@ -472,17 +476,81 @@ pub struct Difference {
     pub pixels: usize,
     /// The largest difference of a channel.
     pub largest: u8,
+    /// Where the pixels that differ by more than the tolerance are; none
+    /// where no pixel does.
+    pub region: Option<Region>,
+}
+
+/// Where two pictures differ: the smallest rectangle that holds every
+/// pixel that differs by more than the tolerance, and the first of them
+/// in reading order as each picture has it -- so that a failure says
+/// what was drawn instead, not only that something was: a page drawn
+/// blank where the reference holds its picture, a dialog not yet there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Region {
+    /// The leftmost column that differs.
+    pub left: u32,
+    /// The topmost row that differs.
+    pub top: u32,
+    /// The rightmost column that differs.
+    pub right: u32,
+    /// The lowest row that differs.
+    pub bottom: u32,
+    /// The first pixel that differs, its column and row.
+    pub first: (u32, u32),
+    /// That pixel as drawn, straight RGBA.
+    pub drawn: [u8; 4],
+    /// That pixel in the reference, straight RGBA.
+    pub reference: [u8; 4],
+}
+
+impl std::fmt::Display for Region {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let colour = |[red, green, blue, alpha]: [u8; 4]| {
+            format!("#{red:02x}{green:02x}{blue:02x}{alpha:02x}")
+        };
+        write!(
+            formatter,
+            "columns {} to {} and rows {} to {}, the first at ({}, {}) drawn {} where the \
+             reference has {}",
+            self.left,
+            self.right,
+            self.top,
+            self.bottom,
+            self.first.0,
+            self.first.1,
+            colour(self.drawn),
+            colour(self.reference)
+        )
+    }
 }
 
 /// How two pictures differ, or nothing when they differ in size.
 #[must_use]
 pub fn difference(one: &gdk::Texture, other: &gdk::Texture) -> Option<Difference> {
     let mut difference = Difference::default();
-    paired(one, other, |left, right| {
+    paired(one, other, |(x, y), left, right| {
         let largest = largest(left, right);
         difference.largest = difference.largest.max(largest);
         if largest > TOLERANCE {
             difference.pixels += 1;
+            difference.region = Some(difference.region.map_or(
+                Region {
+                    left: x,
+                    top: y,
+                    right: x,
+                    bottom: y,
+                    first: (x, y),
+                    drawn: left,
+                    reference: right,
+                },
+                |region| Region {
+                    left: region.left.min(x),
+                    right: region.right.max(x),
+                    bottom: y,
+                    ..region
+                },
+            ));
         }
     })?;
     Some(difference)
@@ -493,7 +561,7 @@ pub fn difference(one: &gdk::Texture, other: &gdk::Texture) -> Option<Difference
 /// [`TOLERANCE`] red, each other the reference's, pale grey.
 fn marked(drawn: &gdk::Texture, reference: &gdk::Texture) -> Option<gdk::Texture> {
     let mut marks = Vec::new();
-    paired(drawn, reference, |drawn, reference| {
+    paired(drawn, reference, |_, drawn, reference| {
         if largest(drawn, reference) > TOLERANCE {
             marks.extend_from_slice(&[u8::MAX, 0, 0, u8::MAX]);
         } else {
@@ -526,13 +594,13 @@ fn largest(one: [u8; 4], other: [u8; 4]) -> u8 {
         .unwrap_or(0)
 }
 
-/// Calls `each` with every pixel of `one` and the pixel of `other` at its
-/// place, row by row, as straight RGBA bytes; nothing when the pictures
-/// differ in size.
+/// Calls `each` with every place -- its column and row --, the pixel of
+/// `one` there and the pixel of `other` there, row by row, as straight RGBA
+/// bytes; nothing when the pictures differ in size.
 fn paired(
     one: &gdk::Texture,
     other: &gdk::Texture,
-    mut each: impl FnMut([u8; 4], [u8; 4]),
+    mut each: impl FnMut((u32, u32), [u8; 4], [u8; 4]),
 ) -> Option<()> {
     if (one.width(), one.height()) != (other.width(), other.height()) {
         return None;
@@ -540,13 +608,14 @@ fn paired(
     let row = usize::try_from(one.width()).ok()? * 4;
     let (one, one_stride) = pixels(one);
     let (other, other_stride) = pixels(other);
-    for (left, right) in one.chunks(one_stride).zip(other.chunks(other_stride)) {
+    for (y, (left, right)) in (0_u32..).zip(one.chunks(one_stride).zip(other.chunks(other_stride)))
+    {
         let (left, right) = (
             left[..row].as_chunks::<4>().0,
             right[..row].as_chunks::<4>().0,
         );
-        for (left, right) in left.iter().zip(right) {
-            each(*left, *right);
+        for (x, (left, right)) in (0_u32..).zip(left.iter().zip(right)) {
+            each((x, y), *left, *right);
         }
     }
     Some(())
@@ -563,7 +632,7 @@ fn pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::kept_name;
+    use super::{Region, kept_name};
 
     #[test]
     fn a_reference_is_kept_by_its_path_from_its_package_s_parent() {
@@ -588,6 +657,24 @@ mod tests {
         assert_eq!(
             kept_name(Path::new("tests/golden/label.png"), None),
             PathBuf::from("tests/golden/label.png")
+        );
+    }
+
+    #[test]
+    fn a_region_says_where_the_pictures_differ_and_how_its_first_pixel_does() {
+        let region = Region {
+            left: 3,
+            top: 7,
+            right: 410,
+            bottom: 599,
+            first: (12, 7),
+            drawn: [0xff, 0xff, 0xff, 0xff],
+            reference: [0x1c, 0x71, 0xd8, 0xff],
+        };
+        assert_eq!(
+            region.to_string(),
+            "columns 3 to 410 and rows 7 to 599, the first at (12, 7) drawn #ffffffff where the \
+             reference has #1c71d8ff"
         );
     }
 }

@@ -6,12 +6,13 @@
 //! each as a person and a screen reader meet them.
 
 mod common;
+#[path = "common/language.rs"]
+mod language;
 #[path = "common/pictures.rs"]
 mod pictures;
 
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, Source};
@@ -201,6 +202,7 @@ fn main() -> ExitCode {
         ),
     ];
     Harness::new(tests)
+        .language(|directory| language::bound(PROGRAM.domain, directory))
         .schemas(fixture("settings"))
         .data(fixture("help/broken"))
         .run()
@@ -716,12 +718,7 @@ fn compiled_schema() {
 /// Runs the main loop until `done` holds, within the time something running
 /// here answers in.
 fn until(done: impl Fn() -> bool) -> bool {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let context = glib::MainContext::default();
-    while !done() && Instant::now() < deadline {
-        context.iteration(false);
-    }
-    done()
+    atomos_desktop_testkit::main_loop::waited(Timeout::Answer, done).is_ok()
 }
 
 /// A window of the test app whose header holds a primary menu showing

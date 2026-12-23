@@ -23,6 +23,9 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A float drawn from a range the one way, an integer scaled onto it
+# (§5d rule 34).
+atomos-testkit = { workspace = true }
 hex = { workspace = true }
 proptest = { workspace = true }
 

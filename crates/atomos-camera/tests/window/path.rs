@@ -103,8 +103,10 @@ pub(crate) fn path_tests() -> Vec<Test> {
             "the_viewfinder_draws_each_turn_as_the_model_corrects_a_frame",
             every_turn,
         ),
-        Test::new(
+        Test::ignored(
             "the_viewfinder_shows_the_camera_s_frames_at_its_rate",
+            "a measurement: run it with --ignored when the viewfinder's frame rate is in \
+             question, alone, on a quiet machine",
             at_its_rate,
         ),
     ]
@@ -615,14 +617,15 @@ fn every_turn() {
     closed(&window);
 }
 
-/// The frame budget: the camera's 30 frames a second, I420 converted by
-/// the processor on the way, reach the viewfinder at that rate. Noise
-/// model: the leaky queue before the viewfinder drops a frame only where
-/// the main context ran none for two of the camera's periods, which a
-/// loaded build machine does now and then, and the drawing itself is the
-/// tests' software renderer's; three quarters of the frames in two seconds
-/// is the floor, and a way whose conversion took more than a period
-/// would fall below half.
+/// The frame rate, a measurement (rule 45): the camera's 30 frames a
+/// second, I420 converted by the processor on the way, reach the
+/// viewfinder at that rate. It is counted on the wall clock, which a gate
+/// cannot judge: the leaky queue before the viewfinder drops a frame
+/// wherever the main context ran none for two of the camera's periods, as
+/// a gate machine at two to four times its processors keeps it from
+/// running (2026-12-23: 38 and 43 of 60 frames in two lanes). On a quiet
+/// machine three quarters of the frames in two seconds is the floor, and a
+/// way whose conversion took more than a period would fall below half.
 fn at_its_rate() {
     let window = streamed(USB, TESTED.jpeg_decoders);
     let viewfinder: gtk::Picture = part(&window, "viewfinder");

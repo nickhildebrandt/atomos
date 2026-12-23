@@ -608,6 +608,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/direction.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the rule of the direction between the crates; a false pass lets the gate pass a dependency against it |
 | crates/atomos-conformance/src/documents/ | critical | CONTRIBUTING §8; REQ-CI-24 | the rules of the documents; a false pass lets the gate pass a broken link or page |
 | crates/atomos-conformance/src/errors/ | critical | CONTRIBUTING §5d; CONTRIBUTING §6; REQ-CI-42 | the rules of an error's form, its making and its cause; a false pass lets the gate pass an error that hides its cause |
+| crates/atomos-conformance/src/float_ranges.rs | critical | CONTRIBUTING §5d | the rule that no range of floats is a property test's strategy; a false pass lets proptest's failing sampler through |
 | crates/atomos-conformance/src/form.rs | critical | CONTRIBUTING §5d | the rule of one source form for manifests and crate roots; a false pass lets the gate pass another |
 | crates/atomos-conformance/src/generated.rs | critical | CONTRIBUTING §7 | the rule that every generated file is marked and registered; a false pass lets a hand edit of one through |
 | crates/atomos-conformance/src/generated_code.rs | critical | CONTRIBUTING §7; M22.74; REQ-CI-54 | the rule that generated code lies in its one directory; a false pass lets generated code through unread |
@@ -652,6 +653,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/test_code.rs | critical | CONTRIBUTING §7; REQ-CI-42 | which files are test code, the one predicate; a misjudged file escapes the product's rules |
 | crates/atomos-conformance/src/testing/ | critical | CONTRIBUTING §5d; REQ-CI-42 | the rules of how a test is written; a false pass lets the gate pass a test the rules refuse |
 | crates/atomos-conformance/src/unsafety.rs | critical | CONTRIBUTING §3; REQ-CI-523; REQ-CI-524 | the rule that unsafe stands only in the exceptions' raw modules; a false pass lets unsafe code anywhere |
+| crates/atomos-conformance/src/window_waits.rs | critical | CONTRIBUTING §5d | the rule that a window test makes no deadline on the clock; a false pass lets a wait the run queue spends through |
 | crates/atomos-conformance/src/workspace.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the workspace as the index holds it, for the rules that read it; a misread member escapes them |
 | crates/atomos-conformance/src/yaml_corpus.rs | critical | REQ-CI-31 | the rule that every YAML file lies beneath the differential's places; a file missed is YAML no reader is tested on |
 | crates/atomos-console-host/ | major | Q-575; Q-576 | the Console's host-spawn service in the person's session |
@@ -1661,6 +1663,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/escl.rs | minor | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | an eSCL scanner a test stands up |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
+| crates/atomos-testkit/src/floats.rs | minor | CONTRIBUTING §5d | a float drawn from a range in a property test, an integer scaled onto it |
 | crates/atomos-testkit/src/heard.rs | minor | CONTRIBUTING §7 | the log a test listens to |
 | crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
 | crates/atomos-testkit/src/http_device.rs | minor | CONTRIBUTING §7 | a device that answers HTTP in a test's process, the scanner's and the printer's |
