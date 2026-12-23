@@ -26,6 +26,10 @@
 //! `client`, its client side on `wayland-client`. The core protocol's client side is not generated:
 //! `wayland-client` holds it itself, for the display and the registry its
 //! connection hands out (`wayland_client::protocol`).
+//!
+//! Beside the generated code, one module is written by hand: [`role`], the
+//! roles a program plays towards the compositor, which the compositor and
+//! the programs that play them both read.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -34,5 +38,7 @@
 // written, so that the files are byte for byte what the generator writes.
 #[rustfmt::skip]
 mod generated;
+
+pub mod role;
 
 pub use generated::*;

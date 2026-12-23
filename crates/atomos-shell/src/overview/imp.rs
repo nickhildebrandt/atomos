@@ -43,6 +43,9 @@ pub struct Overview {
     /// The dock's list.
     #[template_child]
     pub(super) dock: gtk::TemplateChild<gtk::ListView>,
+    /// The last launch that failed, and why; hidden until one fails.
+    #[template_child]
+    pub(super) launch_failure: gtk::TemplateChild<gtk::Label>,
     /// The captions' layer.
     #[template_child]
     pub(super) captions: gtk::TemplateChild<gtk::Fixed>,
@@ -50,6 +53,9 @@ pub struct Overview {
     pub(super) region: RefCell<Vec<Area>>,
     /// The areas last told the compositor.
     pub(super) areas: Cell<Option<(Area, Area)>>,
+    /// How many times it was opened: a launch says its failure only to the
+    /// opening it was asked in.
+    pub(super) opened: Cell<u64>,
 }
 
 #[glib::object_subclass]

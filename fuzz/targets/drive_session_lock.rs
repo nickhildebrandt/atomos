@@ -17,8 +17,9 @@
 //! never by the client's end; and a second client of the display is still
 //! served.
 
-use atomos_wayland::access::{Access, ShellRole};
+use atomos_wayland::access::Access;
 use atomos_wayland::harness::wire::{Driver, Ending};
+use atomos_wayland_protocols::role::ShellRole;
 
 /// The interfaces a client of the session lock holds or makes.
 const HELD: [&str; 10] = [

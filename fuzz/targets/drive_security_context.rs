@@ -15,9 +15,10 @@
 
 use atomos_syscall::net::SocketType;
 use atomos_syscall::net::sockopt::{socket_is_listening, socket_type};
-use atomos_wayland::access::{Access, ShellRole};
+use atomos_wayland::access::Access;
 use atomos_wayland::harness::wire::{Driver, Ending};
 use atomos_wayland::quota;
+use atomos_wayland_protocols::role::ShellRole;
 
 /// The interfaces a client of security contexts holds or makes.
 const HELD: [&str; 3] = [

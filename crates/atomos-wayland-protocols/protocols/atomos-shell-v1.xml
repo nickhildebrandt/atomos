@@ -80,7 +80,8 @@
     <request name="switch_workspace">
       <description summary="show another workspace">
         Makes the workspace numbered index, counted from 0, the active one.
-        An index past the last workspace is the error invalid_value.
+        An index past the last workspace is ignored: the workspace may have
+        gone since the component was told of it, as a window may.
       </description>
       <arg name="index" type="uint" summary="the workspace's index"/>
     </request>
@@ -88,8 +89,8 @@
     <request name="move_window_to_workspace">
       <description summary="move a window to another workspace">
         Moves the window numbered window to the workspace numbered index. A
-        number of no window shown is ignored; an index past the last
-        workspace is the error invalid_value.
+        number of no window shown, or an index past the last workspace, is
+        ignored: either may have gone since the component was told of it.
       </description>
       <arg name="window" type="uint" summary="the window's number"/>
       <arg name="index" type="uint" summary="the workspace's index"/>
