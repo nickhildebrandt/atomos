@@ -5,7 +5,7 @@
 
 /// One run: the bytes as the input.
 fn exercise(data: &[u8]) {
-    use atomos_time::status::Status;
+    use atomos_time_record::Status;
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };

@@ -1514,7 +1514,12 @@ check_dependency_direction() {
         # And DNS's messages, read and written by the one codec every
         # client of the machine's speaks (decision 0271): the provider's
         # zone server and the world's resolver.
-        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        # And NTP's packets and NTS's key exchange records (decision 0153),
+        # which its own client asks a machine's clock with as a device does,
+        # apart from the time service's synchroniser; and the time service's
+        # status record (decision 0207), a leaf, which it writes for the
+        # world's time servers (decision 0132).
+        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-ntp atomos-time-record"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -1566,17 +1571,27 @@ check_dependency_direction() {
         # NTPv4's packets, NTS's key exchange and cookies, and the clock's
         # filter, selection and control, pure -- no process, socket or clock
         # of its own -- with the policy's AEAD its packets are proven by and
-        # its randomness. Nothing from the build side.
-        "atomos-ntp: atomos-cryptography"
+        # its randomness, and the one box a cookie's session keys are held
+        # in (decision 0156). Nothing from the build side.
+        "atomos-ntp: atomos-cryptography atomos-secret"
         # The time service (decision 0207): the protocol it keeps time by,
         # the policy's TLS its key exchange is made over, a journal line,
         # the kernel's clock and sockets, the judgment of a caller by its
         # pidfd, what it says to --version, the YAML its configuration is
         # read as (decision 0126), and the Public Suffix List's one reader,
-        # whose registrable domain is a time server's operator. Time depends
-        # on nothing above it: not the keyring, not the vault, nothing from
-        # the build side.
-        "atomos-time: atomos-ntp atomos-cryptography atomos-publicsuffix atomos-journal atomos-peer atomos-syscall atomos-version atomos-yaml atomos-error atomos-syscall-process"
+        # whose registrable domain is a time server's operator; DNS's one
+        # codec, a server's addresses asked with checking disabled (decision
+        # 0271); its status record's one definition, a leaf; and the one
+        # reader of a credential systemd hands, into the box that wipes it
+        # (decision 0156): its server's certificate and key. Time depends on
+        # nothing above it: not the keyring, not the vault, nothing from the
+        # build side.
+        "atomos-time: atomos-ntp atomos-cryptography atomos-publicsuffix atomos-journal atomos-peer atomos-syscall atomos-version atomos-yaml atomos-error atomos-syscall-process atomos-dns atomos-time-record atomos-secret"
+        # The time service's status record (decision 0207): its types, its
+        # reader and its writer, which the time service and atomos-testd
+        # write and its server reads; a leaf, as a program's library is no
+        # other program's dependency (§5d rule 4).
+        "atomos-time-record:"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography atomos-secret"
@@ -9229,10 +9244,6 @@ oracle_groups() {
         # What a machine's vault holds, asked as its claims ask it of a vault
         # this build's own code wrote, broken and mended (round 15).
         "atomos-cli:grep sed cut tr:the_claims_of_what_a_machine_s_vault_holds"
-        "atomos-modules:/usr/sbin/chronyd:chronyd_reads"
-        # And chrony as the machine and as the world's clock, in a namespace
-        # of their own, the machine's claims about its clock asked of it.
-        "atomos-modules:/usr/sbin/chronyd chronyc ip unshare:chrony_keeps_time_only"
         # The C library reading the zone the timezone module links, compiling
         # and reading the locale the locale module names -- locale-gen stands
         # for the locale sources, which come with it -- and the console's
@@ -9457,10 +9468,10 @@ oracle_groups() {
         # held in a namespace of the test's own and failed outside it; /run
         # a directory of the test's own, bound over the machine's.
         "atomos-config:bash grep find sort tr unshare mount:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
-        # And a writer's start, as a claim makes it: chrony asked first, the
+        # And a writer's start, as a claim makes it: the clock asked first, the
         # start bounded, and the claim's drop-in taken away whatever came of
-        # it -- under a directory of the test's own, systemctl and chronyc
-        # stood in for.
+        # it -- under a directory of the test's own, systemctl and the time
+        # service stood in for.
         "atomos-config:bash timeout sleep mkdir printf rm:a_writer_s_start_is_waited_for"
         # And what the writer's sandbox is asked where nothing can set the
         # clock: the clock's unit's answer there, and no clock set in it.

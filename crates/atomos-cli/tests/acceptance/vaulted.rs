@@ -252,9 +252,9 @@ pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     "dyndns:learns/external",
     "hardening:confined/atomos-dyndns.service",
     "hardening:running/atomos-dyndns.service",
-    // And the clock served over NTS (Q-263): chrony given the certificate
-    // the keyring issues from the internal CA's servers' intermediate at
-    // every boot. What the office's clients are shown is the prober's to
+    // And the clock served over NTS (Q-263): `atomos-time serve` given the
+    // certificate the keyring issues from the internal CA's servers'
+    // intermediate at every boot. What the office's clients are shown is the prober's to
     // ask, from the network, in the vaulted machine's atomos-test.
     "time:nts_given",
 ];

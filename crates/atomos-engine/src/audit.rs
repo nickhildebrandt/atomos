@@ -515,7 +515,7 @@ pub fn the_kiosk_logs_in_alone(image: &Rootfs) -> Result<(), Carries> {
 /// [`Carries::Unclassified`] or [`Carries::Unkept`], naming the first such
 /// unit in the order of their names.
 pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
-    use atomos_config::state::{OPERATOR_SERVICE, PLACES, class_in};
+    use atomos_config::state::{OPERATOR_SERVICE, PLACES, Reach, class_in};
     for unit in &services(image) {
         let named = unit.service.listed("StateDirectory");
         let file = unit.path.rsplit('/').next().unwrap_or_default();
@@ -532,9 +532,23 @@ pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
         let Some(place) = PLACES.iter().find(|place| place.kept_by(file)) else {
             continue;
         };
-        let keeps = named
+        // Named as the model says the unit reaches it: by its state
+        // directory, or -- never waited for -- by a path it may write where
+        // it is there, and no state directory of it.
+        let directory = named
             .iter()
             .any(|directory| directory.split(':').next() == Some(place.directory()));
+        let keeps = match place.reach {
+            Reach::Required => directory,
+            Reach::Optional => {
+                !directory
+                    && unit
+                        .service
+                        .listed("ReadWritePaths")
+                        .iter()
+                        .any(|path| path.strip_prefix('-') == Some(place.path))
+            }
+        };
         let user = unit
             .service
             .last("User")
@@ -559,10 +573,12 @@ pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
                 place: place.path,
                 found: format!(
                     "{}User={user}, its group {group}, StateDirectoryMode={mode:04o}",
-                    if keeps {
-                        ""
-                    } else {
-                        "no StateDirectory= of it, "
+                    match (keeps, place.reach) {
+                        (true, _) => "",
+                        (false, Reach::Required) => "no StateDirectory= of it, ",
+                        (false, Reach::Optional) => {
+                            "no ReadWritePaths=- of it beside no StateDirectory= of it, "
+                        }
                     }
                 ),
                 written: format!("{}:{} {:04o}", place.user, place.group, place.mode),

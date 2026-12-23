@@ -54,7 +54,7 @@ derived from its configuration, never a label (Q-465), and tuned per image
 | Each login, an SSH login among them | `session-.scope.d/20-atomos-login.conf` | A fifth, none of it in swap | The same |
 | Each account, its logins and its service manager | `user-.slice.d/20-atomos-account.conf` | A quarter, none of it in swap | The same, but the person's |
 | The desktop session's person's account | `user-<uid>.slice.d/30-atomos-person.conf`, by the id the image gives it | — | What every login together may: three fifths, three twentieths in swap, three tenths protected |
-| Each service that must survive: logind, the journal, NetworkManager, chrony, the consoles | `<unit>.d/20-atomos-survives.conf`, `MemoryMin=` — over a template's slice too, as much for each instance at once | — | Its measured working set with a quarter to spare, to a power of two: 4, 16, 16, 8 and 4 MiB; the consoles' slice 24 MiB for logind's six |
+| Each service that must survive: logind, the journal, NetworkManager, the time service's synchronising process and its steerer, the consoles | `<unit>.d/20-atomos-survives.conf`, `MemoryMin=` — over a template's slice too, as much for each instance at once | — | Its measured working set with a quarter to spare, to a power of two: 4, 16, 16, 8 and 8, and 4 MiB -- the time service's two not measured yet, each kept the 8 MiB the clock's former keeper, one process for both, was given; the consoles' slice 24 MiB for logind's six |
 | Each login's `/tmp`, `/var/tmp` and `/dev/shm` | `pam_namespace` | A tenth each | The same |
 
 The logins' memory and swap together stay below the floor in the worst case
@@ -91,8 +91,10 @@ plan named
 ([measurement 0193](../measurements/0193-the-memory-of-a-desktop-session.md)).
 
 **The services that must survive are each guaranteed what they run in** on a
-machine with a desktop session: logind, the journal, NetworkManager, chrony,
-and every instance of the console's and the serial console's templates, with
+machine with a desktop session: logind, the journal, NetworkManager, the
+time service's synchronising process and its steerer -- the two that keep
+the clock, not its waiter, which ends once the clock is set, nor its
+server, which keeps other machines' clocks --, and every instance of the console's and the serial console's templates, with
 the templates' slices as much for each instance that runs at once -- six
 consoles, one serial console -- as a unit's protection is bounded by its
 slice's. Each a size, what it held at most in measurement 0193 with a quarter

@@ -317,8 +317,8 @@ fn openssl_holds_the_servers_to_the_domain() {
 
 #[test]
 fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
-    // Q-263: what the keyring gives chrony to serve NTS with -- the leaf and
-    // the intermediate after it, issued anew at every start.
+    // Q-263: what the keyring gives the time server to serve NTS with -- the
+    // leaf and the intermediate after it, issued anew at every start.
     let servers = made().servers(SystemTime::now()).expect("issued");
     let server = servers
         .server(

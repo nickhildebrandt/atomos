@@ -10,7 +10,9 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, credential, described, plain};
+use atomos_testkit::qemu::{
+    Machine, asked, booted_from, card, credential, described, enclosing, plain,
+};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, tail};
@@ -56,19 +58,35 @@ pub(crate) fn started_on_its_pool(
         (true, None),
         &[PASSPHRASE],
     );
+    started_again_on_its_pool(at, at, clock)
+}
+
+/// The pooled machine built in `at` started from its disk and its TPM as
+/// they were left, what it says and its sockets in `workspace` -- a log of
+/// its own for each start -- its real-time clock starting at `clock` where
+/// one is given: once it answered its claims and root logs in, as
+/// [`started_on_its_pool`].
+pub(crate) fn started_again_on_its_pool(
+    at: &Path,
+    workspace: &Path,
+    clock: Option<&machine::Moment>,
+) -> (Machine, u16, PathBuf, String) {
     let own = vault_secret(at, "passphrase_pooled");
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
-            at,
+            workspace,
             &machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(2048),
                 clock: clock.cloned(),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
                 credentials: vec![credential("atomos.vault", &own)],
-                ports: vec![asked(at)],
-                ..described(at)
+                ports: vec![asked(workspace)],
+                // The TPM as it was left, in `at`: started where both are.
+                tpm: described(at).tpm,
+                directory: enclosing(&[at, workspace]),
+                ..described(workspace)
             },
         )
     });

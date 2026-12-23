@@ -42,6 +42,8 @@ the fetcher stays in `atomos-update` for a Management Server's machines
 > machines have one (M9.2), needs the fetcher's socket, argued for that
 > unit.
 
+**Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. The starter asks the kernel whether the clock is set (`atomos-time wait`, a second of error at most), which the time service's steerer alone marks and only from sources that met the quorum, where it asked `chronyc waitsync`; no socket of a clock's keeper is reached, so none needs keeping out of the writer's sandbox, and `updates:units` asks no keeper's program. `systemd-time-wait-sync` stays unused: the time service's own waiter provides `time-sync.target`, and the updater still pulls the target in nowhere.
+
 ## Context
 
 A machine on a disk holds two slots ([decision 0061](0061-the-system-on-partitions-of-its-own.md)):

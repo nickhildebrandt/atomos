@@ -118,8 +118,9 @@ unescaped is part of the field it is in.
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from`, which a route narrowed to other ports does not let through there |
 | `echoed`, `not-echoed` | from, to; the claim is that an echo (ICMP) sent from a host on `from` to one on `to` is answered through this machine -- or, `not-echoed`, is not |
 | `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the instance's root where the prober has it -- is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either |
-| `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the instance's root trusts, where the prober has it -- or, `tls-not`, one it does not trust. Trusted is a handshake OpenSSL's client says it established, held to the root and the name, whatever the server does after it: chrony's key exchange closes at once, without close_notify, on a client that offers no `ntske/1`. A port that serves no certificate fails either |
+| `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the instance's root trusts, where the prober has it -- or, `tls-not`, one it does not trust. Trusted is a handshake OpenSSL's client says it established, held to the root and the name, whatever the server does after it: the clock's key exchange, `atomos-time serve`'s, completes its handshake with a client that offers no protocol by ALPN, as RFC 7301 allows, and closes the connection at once, as it serves `ntske/1` alone (RFC 8915 section 4). A port that serves no certificate fails either |
 | `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time` -- or, `not-clocked`, that nothing answers |
+| `nts-time` | network, the name, the port; the claim is that the machine's clock, at its address on that network, serves a client there over NTS (RFC 8915) as a client takes it: the daemon, run again in the network's namespace as `ask-nts <address> <name> <port> <roots>`, agrees keys on the port naming the name, the server's certificate verified for it against the instance's root alone, and sends one time request with the first cookie the exchange handed, sealed under the client-to-server key -- its own client, composed of atomos-ntp's records and packets and atomos-cryptography's `NtsClient`, never the time service's synchroniser. It holds where the answer is authenticated -- opened under the server-to-client key, the request's unique identifier and origin back, and no negative acknowledgement (`NTSN`) -- its leap indicator not the alarm (3), its stratum 1 to 15 (one a clock read straight from a reference -- the world's true clock, or a machine's hypervisor's --, sixteen unsynchronised), its root distance -- its root dispersion and half its root delay -- within RFC 5905's MAXDIST of one second (section 7.2), beyond which no client takes a clock, and its offset (RFC 5905 section 8) within its root dispersion, half its root delay, half the round trip and the 10 ms the prober's clock is kept to of the true one ([the world's clock](#the-worlds-clock)); it fails saying which, and what the answer said. The connection, the key exchange and the time request are given ten seconds each. Asked only as a claim that should hold |
 | `leased`, `not-leased` | network, where the address is to be: `any`, or a run of addresses `first-last`; the claim is that a DHCP client on that network, busybox's, is handed an address within it by this machine -- or, `not-leased`, is handed none within it |
 | `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, the first to ask for it while that lease lasts, and a second device of the same name is answered by none |
 | `name-refused`, `name-held` | network, a whole name -- as the network qualifies it, or, for `lease_name_in_its_subdomain`, the public one under the instance's domain -- and the hardware addresses to ask from -- one, or two for `name-held`, each claim's its own; the claim is that a client of the prober's own, a `macvlan` card of the last address in a network namespace of its own beside the wire, asking DHCP for the name's first label (busybox's `udhcpc -x hostname:`), is not given it: fifteen seconds later the router's resolver answers it with none of that client's addresses (`dig`). `name-held` first has a client of the first address ask for it, and waits until the router answers it with that client's address; then the second asks, and the name is still the first's alone. Each client gives its lease back after (`-R`), and its namespace is taken away ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
@@ -138,7 +139,7 @@ unescaped is part of the field it is in.
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
 | `joined`, `joined-out` | the network, the device's name; the claim is that the prober, as that device -- its tunnel's interface made on the side the internet is, where the machine is reached, with the key, the machine's key and what goes through as the device's file says, and moved into a namespace of the device's own -- makes its handshake with the machine, which the machine's firewall lets no echo answer but WireGuard records; or, for `joined-out`, reaches the world's listener through the tunnel, the machine its way out |
-| `tls-audited` | network, the name, the network whose address is audited, the port, and which server it is, `nts`; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, the key agreed in the hybrid X25519MLKEM768 with a client that offers it and X25519 with one that does not -- NTS held to X25519, which its software agrees instead ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) -- no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the instance's root where the prober was handed it -- else its chain is not asked |
+| `tls-audited` | network, the name, the network whose address is audited, the port, and which server it is, `nts`; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, the key agreed in the hybrid X25519MLKEM768 with a client that offers it and X25519 with one that does not ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)), `ntske/1` agreed by ALPN for `nts`, which every offer asks for as an NTS client does -- no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the instance's root where the prober was handed it -- else its chain is not asked |
 | `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
 | `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
 | `file-matches-source` | path, source |
@@ -253,6 +254,13 @@ each time server it keeps its clock from, by name or address, where it has a
 way to one — a network the internet is behind for atomos's own, any network for
 those `time.servers` names — which
 the prober stands for too (Q-150, [the world's clock](#the-worlds-clock));
+from a test alone -- `atomos test` never writes it -- `offset`, how many
+nanoseconds the world's time is ahead of the true clock the prober keeps it
+from (behind where it is negative), so that a machine off for longer than
+its image is old meets a world dated later than the host (decision 0207's
+saved time): the prober's clock, the record the world's time servers serve
+and every date it judges move with it, and the test dates the world's
+certificates by the same time;
 for each network of the
 machine's own that `WireGuard` makes, `tunnel`, its name, the machine's
 address on it, the port and the address set aside for the test's own device
@@ -575,7 +583,7 @@ summary:
 
 ```
 TESTD broken failed system:hostname/live [hostname:4]
-TESTD broken held hardening:running/chrony.service [hardening:-]	it held while it was broken
+TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken
 TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "
 TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
 TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
@@ -600,7 +608,7 @@ in the packet that ends its authentication, and systemd 257's server leaves
 such a call unread until more arrives — a third of the calls waited out
 their time. systemd refuses a unit's sixth start within ten
 seconds, and a run that stops and starts one daemon for claim after claim —
-chrony for each of its claims, Kea for each network it serves — met that
+the clock's keeper for each of its claims, Kea for each network it serves — met that
 guard and judged the next claim on a unit systemd would not start. A breaker
 the manager does not answer before is `unmended`, with why, and not run; a
 mend is run all the same, and `unmended` too. A breaker's script therefore restarts a unit
@@ -953,15 +961,16 @@ What it holds a server to is deliberately narrow:
 | Asked | Holds where |
 | --- | --- |
 | TLS 1.3, in OpenSSL's suites and the groups atomos's clients offer -- `*X25519MLKEM768:*X25519:secp384r1:secp256r1` | it is agreed, as OpenSSL alone says -- nothing more is asked of a server that does not speak it |
-| The group that key is agreed in, read from the server's hello as it came off the wire, past what OpenSSL passes over before it ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) | it is the hybrid X25519MLKEM768; but NTS's, whose GnuTLS has no ML-KEM, is `x25519` -- held to it, so that the day it has the hybrid is seen. A hello the checker cannot read is a finding of its own -- `TLS 1.3 is agreed, but the server's hello is not read` -- never a handshake refused |
-| The hybrid listed and a share of X25519 alone sent, where the hybrid is asked | the hybrid is agreed all the same, after the server asks again: a server whose hybrid shares one choice with X25519 takes the classical share instead |
-| X25519 offered alone, where the hybrid is asked | it is agreed: a client without the hybrid is still served |
+| The group that key is agreed in, read from the server's hello as it came off the wire, past what OpenSSL passes over before it ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) | it is the hybrid X25519MLKEM768, for every server -- the clock's key exchange among them, OpenSSL's as every other server of atomos's is. A hello the checker cannot read is a finding of its own -- `TLS 1.3 is agreed, but the server's hello is not read` -- never a handshake refused |
+| The hybrid listed and a share of X25519 alone sent | the hybrid is agreed all the same, after the server asks again: a server whose hybrid shares one choice with X25519 takes the classical share instead |
+| X25519 offered alone | it is agreed: a client without the hybrid is still served |
 | TLS 1.2, 1.1 and 1.0, each offered alone, with OpenSSL's own groups | each is refused: forward secrecy and an AEAD come with 1.3, and no client atomos serves needs less |
 | `TLS_AES_128_CCM_8_SHA256` offered alone, with OpenSSL's own groups | it is refused: its tag is eight bytes. The other suites of TLS 1.3 are AEADs with a full tag |
 | `ffdhe2048` offered alone | it is refused: it holds 112 bits, where everything else the machine chooses holds 128 |
 | The certificate shown | it is for the name, within its lifetime now, of a key of EC with 256 bits or more, RSA with 3072 or more, or Ed25519 or Ed448, and nothing shown with it is signed with SHA-1 or MD5 |
 | Its chain, where the prober holds the root | it verifies to that root, for the name |
 | A page's headers, for `/` | Strict-Transport-Security, with a `max-age` of a year at least |
+| `ntske/1`, offered by ALPN at every handshake of the audit where the server is `nts`, as an NTS client meets it | it is agreed (RFC 8915 section 4): a server that agreed no protocol serves no key exchange |
 
 Not asked, by design: whether a certificate was revoked -- no CA atomos uses
 for a machine's server says where to ask, and its certificates live hours or
@@ -1023,73 +1032,102 @@ where the zone puts it: atomos's six where they stand in the real world
 RFC 2544's range for testing networks, from `198.19.0.1` on -- not in a
 TEST-NET of the documentation's, whose addresses a machine's resolver
 refuses as a rebinding; one named by its address at that address. The prober adds
-each to the loopback of the namespace, and one chronyd there — Debian's, the
-program on the machine's end too — answers for all of them with `local
-stratum 1`: the prober's clock as the world's time. It sets none (`-x`). On
-the real clock it listens at the servers' addresses itself. On the virtual
-clock it listens at `127.0.0.123` alone, behind the daemon run again as
-`serve-time`, which answers at every address of the world's time servers in
-the namespace: it hands each time request on once the world's clock is set,
-below, and each key exchange on 4460 as it is, and hands the answers back. A
-request the world's clock could not be set for is left unanswered, as a lost
-one, and said why on the prober's console: answered, it would carry a time no
-world keeps.
+each to the loopback of the namespace.
 
-**The world keeps the machine's clock** (decision 0132). On the real clock the
-world's time is the prober's own, which is its host's, as the machine's is:
-the prober's QEMU has no port for it, and the daemon, finding none, keeps no
-clock, answers no socket and starts no relay, and a flood's span is read off
-the prober's monotonic clock. On
-the virtual clock no clock outside the machine keeps pace with its own, which
-leaps to its next timer whenever it idles and runs at its instructions' pace
-while it works ([measurement 0108](../measurements/0108-a-clock-no-world-keeps.md)):
-a claim judged against one is judged by the moment it is asked. There the
-world keeps the machine's time: the prober has a second port,
-`org.atomos.clock`, on which it asks `now` and a number, and `atomos test`
-answers the number and the nanoseconds since the Unix epoch -- a late answer
-to a question given up on is passed over by its number -- the host's wall
-clock less how far the
-machine's clock is behind it, as QEMU accounts for it (`x-query-jit`, its
-`Host - Guest clock`), which is the host's time when the machine started and
-the machine's own since -- or `!` and why it has none. The daemon keeps that
-clock and answers it at `/run/atomos-probe/time.sock`, to itself run again in
-a namespace. On the virtual clock it stops the prober's own chrony, which
-would follow the host's clock back, and sets the prober's clock to the
-world's at every time request `serve-time` hands on -- before chronyd reads
-its clock for it -- and every second besides: the world's time servers serve
-the machine's time to the millisecond the harness reads it at, and whatever
-else the prober judges by its clock -- a certificate's dates, a signature's
-time -- is behind the machine's by at most what the machine's clock runs in
-a second of the host's, under a second where it works and up to a minute
-where it idles
-([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)).
+**The world's time servers are atomos's own**: `atomos-time serve`, the
+program a router serves its networks' clock with ([`time`](../modules/time.md#the-server)),
+run as a router runs it -- its sockets bound by systemd, its certificate
+and key systemd's credentials. The daemon starts it in each namespace as a
+transient service of systemd's with a transient socket, `systemd-run
+--unit=atomos-world-clock-<namespace> --collect`, both in the namespace
+(`NetworkNamespacePath=/run/netns/<namespace>` on the socket and on the
+service, systemd.exec(5)): a datagram socket on 123 and a stream socket on
+4460 for each address it serves (`ListenDatagram=`, `ListenStream=`), the
+world's certificate and key as `nts.pem` and `nts.key`
+(`LoadCredential=`), a user of the moment (`DynamicUser=yes`), and what it
+says on the journal and the prober's console. It serves the record the
+daemon writes for it, `atomos-time serve /run/atomos-probe/clock/status`,
+in the time service's own form (`atomos_time_record`): synchronised, at
+stratum 1, the reference ID the kind of the true clock (`QEMU` on the
+virtual clock, `PHC` on the real one), a root delay of nought and a root
+dispersion of 10 ms -- the bound the daemon keeps the prober's clock to --
+updated at each setting, no leap second ahead. So the world's servers
+answer at stratum 1, and a router that follows them answers its own
+networks at stratum 2. No test asks another implementation of NTS: every
+test of a machine's clock tests this server too.
 
-On the real clock the prober's clock is its host's only once its own chrony
-has made it so. It
-starts from the emulated real-time clock, which counts whole seconds, up to a
-second behind the host; chrony selects the hypervisor's clock some twelve
-seconds after it starts and slews the rest at its fastest, a twelfth of a
-second each second. A machine that asks the world meanwhile hears every server
-run away from its own hypervisor's clock at 83,333 parts per million, and from
-each other: in one run the four served a clock that moved 0.49 s in the six
-seconds of the machine's first four requests, and the machine found the
-hypervisor's clock and one server falsetickers, the other three too far, and
-followed none. So before the prober lets the machine boot, where the world
-serves time, it waits for its chrony to follow the hypervisor's clock
-(`chronyc waitsync`), steps what is left to correct (`chronyc makestep`), and
-waits again until less than a millisecond is -- a minute at most for each,
-after which it stands on nothing and says why.
+On the real clock it listens at the servers' addresses itself. On the
+virtual clock it listens at `127.0.0.123` alone, behind the daemon run again
+as `serve-time`, which answers at every address of the world's time servers
+in the namespace: it hands each time request on once the world's clock is
+set, below, and each key exchange on 4460 as it is, and hands the answers
+back. A request the world's clock could not be set for is left unanswered,
+as a lost one, and said why on the prober's console: answered, it would
+carry a time no world keeps.
+
+**The world keeps the machine's clock** (decision 0132). The prober runs no
+keeper of its own clock: the daemon stops its time service
+(`atomos-time.service`, `atomos-time-steer.socket` and
+`atomos-time-steer.service`), which would steer the clock as well, and
+holds the prober's clock to a true clock itself, one way on either clock:
+it sets it to the true time at every time request `serve-time` hands on and
+every second besides (`clock_settime(2)`), marks the kernel's clock
+synchronised (`clock_adjtime(2)`: its status rewritten empty -- unsynchronised
+no more, no leap second, its own discipline off -- no frequency correction,
+its errors 10 ms), and writes the record anew. Which clock is true is the one thing that differs:
+
+- **On the real clock**, the hypervisor's, `/dev/ptp_kvm`, read by the
+  daemon's own reader (`PTP_SYS_OFFSET`, which every PTP clock answers, the
+  narrowest of five readings taken: a window of microseconds, far inside
+  the 10 ms the clock is kept to): the host's, which the machine's follows
+  too. Between two settings the prober's clock runs at
+  the hypervisor's pace, and a flood's span is read off the prober's
+  monotonic clock. The world serves the host's time from the daemon's first
+  setting on, with no keeper of the prober's to converge first.
+- **On the virtual clock** no clock outside the machine keeps pace with its
+  own, which leaps to its next timer whenever it idles and runs at its
+  instructions' pace while it works
+  ([measurement 0108](../measurements/0108-a-clock-no-world-keeps.md)): a
+  claim judged against one is judged by the moment it is asked. There the
+  world keeps the machine's time: the prober has a second port,
+  `org.atomos.clock`, on which it asks `now` and a number, and `atomos test`
+  answers the number and the nanoseconds since the Unix epoch -- a late
+  answer to a question given up on is passed over by its number -- the
+  host's wall clock less how far the machine's clock is behind it, as QEMU
+  accounts for it (`x-query-jit`, its `Host - Guest clock`), which is the
+  host's time when the machine started and the machine's own since -- or
+  `!` and why it has none. The world's time servers serve the machine's
+  time to the millisecond the harness reads it at, and whatever else the
+  prober judges by its clock -- a certificate's dates, a signature's time --
+  is behind the machine's by at most what the machine's clock runs in a
+  second of the host's, under a second where it works and up to a minute
+  where it idles
+  ([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)).
+
+On either, the time it sets, records and answers is the true time moved by
+the world file's `offset`, where a test hands one: one reading, so that the
+prober's clock and the world's time servers never disagree.
+
+The daemon keeps that clock and answers it at `/run/atomos-probe/time.sock`,
+to itself run again in a namespace. A world that serves time on a prober
+with no true clock -- neither the harness's port nor the hypervisor's clock
+-- is refused, as its servers would serve a clock up to a second off; a
+prober with neither, where the world serves no time, keeps its own clock as
+every machine does.
 
 It serves with a certificate `atomos test` makes for the run: every server's
 name, or its address as an IP address, signed by the test world's authority —
 Ed25519, from a seed in atomos's source as the zone's key is, and so the same
 certificate at every run, its digest held by a test. The prober is handed the
-certificate and its key as one more file, `clock`; a test image carries the
-authority in `/etc/chrony/atomos-test-world.pem`, and a file chrony reads last,
-`/etc/chrony/conf.d/90-atomos-test-world.conf`, which trusts it beside every
-authority the machine trusts. An image that ships trusts none of it. A time
-server on a network the machine runs is that network's, and the prober does
-not stand for it there.
+certificate and its key as one more file, `clock`. A test image's time
+service trusts the authority beside every authority the machine trusts, by
+a drop-in of the test's over its unit,
+`/etc/systemd/system/atomos-time.service.d/95-atomos-test-world.conf`, whose
+`SSL_CERT_DIR` names `/usr/lib/atomos/test-world`, where the image carries
+the authority, beside `/etc/ssl/certs` -- as for every other program of
+atomos's that asks the world over TLS. An image that ships trusts none of
+it. A time server on a network the machine runs is that network's, and the
+prober does not stand for it there.
 
 ### The world's provider of the domain
 

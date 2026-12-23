@@ -28,9 +28,9 @@ fn a_service_that_runs_once_and_ends_is_measured_and_not_claimed_running() {
 
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
-    // The clock's keeper and smartd on every machine -- chrony where the
-    // machine serves time, the time service's three units elsewhere
-    // (decision 0207) --, the keyring where the vault opens
+    // The clock's keeper and smartd on every machine -- the time service's
+    // three units (decision 0207), and its server where the machine serves
+    // time (roadmap M5.155) --, the keyring where the vault opens
     // at boot, NetworkManager where there are networks, Unbound where one is
     // served, and Kea and the service naming its leases where one is handed
     // addresses, and the fetcher of the DNS threat feeds and its loader where
@@ -51,7 +51,10 @@ fn every_daemon_is_measured_where_it_runs() {
     assert_eq!(
         confined(HOME, COHERENT),
         [
-            "chrony.service",
+            "atomos-time-steer.service",
+            "atomos-time.service",
+            "atomos-time-wait.service",
+            "atomos-time-serve.service",
             "smartmontools.service",
             "atomos-keyring.service",
             "atomos-feeds.service",
@@ -69,7 +72,10 @@ fn every_daemon_is_measured_where_it_runs() {
     assert_eq!(
         confined(&pooled, COHERENT),
         [
-            "chrony.service",
+            "atomos-time-steer.service",
+            "atomos-time.service",
+            "atomos-time-wait.service",
+            "atomos-time-serve.service",
             "smartmontools.service",
             "atomos-keyring.service",
             "atomos-feeds.service",
@@ -110,10 +116,23 @@ fn every_daemon_is_measured_where_it_runs() {
             "NetworkManager.service"
         ]
     );
+    assert!(
+        claims_on(HOME, COHERENT)
+            .iter()
+            .any(|expectation| expectation.id == "hardening:running/unbound.service"),
+        "and running"
+    );
+}
+
+#[test]
+fn the_time_server_is_measured_under_its_ceiling_and_running_where_it_serves() {
+    // Roadmap M5.155: where the machine serves time, `atomos-time serve`
+    // under the ceiling its unit was measured to, and running -- systemd
+    // starts it with its sockets.
     let gateway = claims_on(HOME, COHERENT);
     let measured = gateway
         .iter()
-        .find(|expectation| expectation.id == "hardening:confined/chrony.service")
+        .find(|expectation| expectation.id == "hardening:confined/atomos-time-serve.service")
         .expect("measured");
     assert_eq!(
         measured.check,
@@ -123,9 +142,9 @@ fn every_daemon_is_measured_where_it_runs() {
                 "security",
                 &format!(
                     "--threshold={}",
-                    atomos_config::expectations::CLOCK_EXPOSURE
+                    atomos_config::expectations::TIME_SERVER_EXPOSURE
                 ),
-                "chrony.service",
+                "atomos-time-serve.service",
             ]
             .map(str::to_owned)
             .to_vec()
@@ -134,7 +153,7 @@ fn every_daemon_is_measured_where_it_runs() {
     assert!(
         gateway
             .iter()
-            .any(|expectation| expectation.id == "hardening:running/unbound.service"),
+            .any(|expectation| expectation.id == "hardening:running/atomos-time-serve.service"),
         "and running"
     );
 }
@@ -278,20 +297,20 @@ fn every_daemon_against(
 #[test]
 fn every_running_service_is_confined_or_named_with_its_reason() {
     // What a router runs: sshd and dbus as shipped, for the reasons written
-    // down; chrony under its drop-in; a service of the configuration's own.
+    // down; Unbound under its drop-in; a service of the configuration's own.
     let fine = [
         "ssh.service",
         "dbus.service",
         "getty@tty1.service",
         "systemd-journald.service",
-        "chrony.service",
+        "unbound.service",
         "site.service",
     ];
     assert_eq!(
         every_daemon_against(
             &fine,
             &["site.service"],
-            &[("chrony.service", "90-atomos-hardening.conf")]
+            &[("unbound.service", "90-atomos-hardening.conf")]
         ),
         (true, String::new())
     );

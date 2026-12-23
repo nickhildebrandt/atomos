@@ -33,7 +33,7 @@ Debian's `unbound.conf` reads `/etc/unbound/unbound.conf.d/`, whose
 the helper copies at every start. Unbound refuses a static anchor beside an
 automatic one for the same zone ("anchor cannot be with and without
 autotrust"), and a fragment cannot take a line of another back -- so the file
-is configuration, and §12a makes it atomos's to rewrite, as chrony's is.
+is configuration, and §12a makes it atomos's to rewrite.
 Debian's two fragments stay on disk, and nothing reads them. The root's keys
 are `dns-root-data`'s, static: a new root key reaches a machine as every other
 update of Debian's does, with the next image -- as dnsmasq's anchors did.
@@ -317,12 +317,15 @@ What was decided:
 | Speed | Unbound's own caches, 4 MiB of messages and 4 MiB of records | They kept every one of 2,000 names, as dnsmasq's 10,000 did; Unbound takes 17.5 MB at rest and 18.7 MB after them, against dnsmasq's 4.4 ([measurement 0094](../measurements/0094-unbound-and-kea.md)) |
 
 **No clock gate yet.** A machine whose clock is far behind -- a dead clock
-battery, an image weeks old -- refuses signed answers until the clock is set,
-and with them a time server named under a signed zone. dnsmasq was no
+battery, an image weeks old -- refuses signed answers until the clock is set;
+the time service asks the names of its servers with checking disabled (RFC
+4035 section 3.2.2), which its key exchange's TLS makes harmless, so the
+clock is set all the same ([decision
+0207](../decisions/0207-the-time-service.md)). dnsmasq was no
 different: its `dnssec-timestamp` file began at 2015, behind every clock an
 image starts from (Q-244), so it checked times from the start too. Unbound can
-be told to ignore signatures' times (`val-override-date: -1`) until chrony is
-synchronised and then read its configuration again; that is not built.
+be told to ignore signatures' times (`val-override-date: -1`) until the clock
+is set and then read its configuration again; that is not built.
 
 ## Tests
 

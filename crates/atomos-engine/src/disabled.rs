@@ -271,12 +271,12 @@ mod tests {
             ("multi-user.target.wants/postgresql.service", ""),
             // Enabled by its script, and enabled still: by one link of two.
             (
-                "chrony.service.dsh-also",
-                "/etc/systemd/system/multi-user.target.wants/chrony.service\n\
-                 /etc/systemd/system/chronyd.service\n",
+                "ssh.service.dsh-also",
+                "/etc/systemd/system/multi-user.target.wants/ssh.service\n\
+                 /etc/systemd/system/sshd.service\n",
             ),
-            ("multi-user.target.wants/chrony.service", ""),
-            ("chronyd.service", ""),
+            ("multi-user.target.wants/ssh.service", ""),
+            ("sshd.service", ""),
             // Recorded and never enabled: its script only kept the record.
             (
                 "nftables.service.dsh-also",
@@ -291,15 +291,15 @@ mod tests {
         }
         image
             .link(
-                "/etc/systemd/system/multi-user.target.wants/chrony.service",
-                "/usr/lib/systemd/system/chrony.service",
+                "/etc/systemd/system/multi-user.target.wants/ssh.service",
+                "/usr/lib/systemd/system/ssh.service",
             )
             .expect("linked");
         // A record that is a link is none.
         image
             .link(
                 &format!("{record}/odd.service.dsh-also"),
-                "chrony.service.dsh-also",
+                "ssh.service.dsh-also",
             )
             .expect("linked");
         assert_eq!(left_disabled(&image), ["postgresql.service"]);

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A handshake offered on terms of the caller's (Q-249): the protocol
-//! versions, the TLS 1.3 suites, the groups, the roots and the name -- and
+//! versions, the TLS 1.3 suites, the groups, the roots, the name and the
+//! protocols asked for by ALPN -- and
 //! what was met: the version and the group agreed, the chain the
 //! server showed, and whether it verified. The basics a TLS checker is built
 //! on; what counts as safe is the checker's to say, not this module's.
@@ -74,11 +75,14 @@ pub(crate) struct Offer<'a> {
     /// trusts besides; none, where none are given, and the chain is then not
     /// verified.
     pub(crate) roots: Option<&'a Path>,
+    /// The protocols offered by ALPN (RFC 7301), as its list writes them --
+    /// each after the byte of its length; none offered where none are given.
+    pub(crate) protocols: Option<&'a [u8]>,
 }
 
 impl Offer<'_> {
     /// TLS 1.3 alone, in OpenSSL's suites and [`GROUPS`], as atomos's
-    /// clients offer them, trusting nothing.
+    /// clients offer them, trusting nothing and offering no protocol.
     #[must_use]
     pub(crate) fn tls13() -> Self {
         Self {
@@ -86,6 +90,7 @@ impl Offer<'_> {
             suites: None,
             groups: Some(GROUPS),
             roots: None,
+            protocols: None,
         }
     }
 }
@@ -190,6 +195,9 @@ pub(crate) fn handshake(
     }
     if let Some(groups) = offer.groups {
         builder.set_groups_list(groups).map_err(refused)?;
+    }
+    if let Some(protocols) = offer.protocols {
+        builder.set_alpn_protos(protocols).map_err(refused)?;
     }
     if let Some(roots) = offer.roots {
         // Those roots and no others: `SslConnector` begins from where OpenSSL
@@ -706,6 +714,43 @@ mod tests {
         assert_eq!(recorded.heard().len(), super::HEARD_AT_MOST);
         // Once taken, nothing more is kept.
         assert_eq!(recorded.heard(), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn a_protocol_offered_by_alpn_is_agreed_where_the_server_speaks_it() {
+        // OpenSSL's server told the one protocol NTS's key exchange agrees
+        // (RFC 8915 section 4): offered it, the client is agreed it; offered
+        // nothing, nothing is agreed.
+        let temporary = directory("alpn");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let server = Server::start(at, &["-alpn", "ntske/1"]);
+        let port = server.port();
+        let offered = |protocols| {
+            handshake(
+                connected(port),
+                "site.test",
+                &Offer {
+                    protocols,
+                    ..Offer::tls13()
+                },
+            )
+        };
+        let agreed = offered(Some(b"\x07ntske/1")).expect("a handshake");
+        assert_eq!(
+            agreed.stream.ssl().selected_alpn_protocol(),
+            Some(&b"ntske/1"[..])
+        );
+        drop(agreed);
+        let unasked = offered(None).expect("a handshake");
+        assert_eq!(unasked.stream.ssl().selected_alpn_protocol(), None);
+        drop(unasked);
+        // A list ALPN cannot carry -- a length past its end: offered by no
+        // client, and said why.
+        assert!(
+            offered(Some(b"\x09ntske/1"))
+                .is_err_and(|error| error.to_string().starts_with("OpenSSL's client: "))
+        );
     }
 
     #[test]

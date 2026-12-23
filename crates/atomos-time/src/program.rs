@@ -25,10 +25,11 @@ use atomos_journal::Priority;
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
 use atomos_syscall_process::Errno;
+use atomos_time_record::Status;
 
 use crate::configuration::{self, Configuration};
 use crate::lookup;
-use crate::status::{self, Status};
+use crate::saved;
 use crate::steering::{self, Bounds, Kernel, Leap, Refusal, Reply, Request, Steerer};
 use crate::waiting;
 
@@ -70,7 +71,7 @@ pub enum Error {
         /// The file.
         path: PathBuf,
         /// Why.
-        source: status::Malformed,
+        source: atomos_time_record::Malformed,
     },
 }
 
@@ -79,7 +80,7 @@ pub enum Error {
 pub struct Context {
     /// The configuration, [`configuration::FILE`] on the machine.
     pub configuration: PathBuf,
-    /// The status record, [`status::FILE`] on the machine.
+    /// The status record, [`atomos_time_record::FILE`] on the machine.
     pub status: PathBuf,
     /// The steerer's socket, [`steering::SOCKET`] on the machine.
     pub socket: PathBuf,
@@ -92,6 +93,9 @@ pub struct Context {
     /// The port servers' key exchanges are asked on, RFC 8915's
     /// [`atomos_ntp::key_exchange::PORT`] on the machine.
     pub key_exchange: u16,
+    /// The time the clock was last saved at, systemd's
+    /// [`saved::FILE`] on the machine.
+    pub saved: PathBuf,
 }
 
 impl Context {
@@ -100,11 +104,12 @@ impl Context {
     pub fn of_the_machine() -> Self {
         Self {
             configuration: PathBuf::from(configuration::FILE),
-            status: PathBuf::from(status::FILE),
+            status: PathBuf::from(atomos_time_record::FILE),
             socket: PathBuf::from(steering::SOCKET),
             resolvers: PathBuf::from(lookup::RESOLV_CONF),
             suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
             key_exchange: atomos_ntp::key_exchange::PORT,
+            saved: PathBuf::from(saved::FILE),
         }
     }
 }
@@ -401,7 +406,7 @@ fn answer<K: Kernel>(
         // waits, where a step made would be taken for one in doubt.
         let sent = send(&connection, &reply.written());
         match read {
-            Ok(request) => said_of(request, reply, told, journal),
+            Ok(request) => said_of(request, (reply, steerer.raised()), told, journal),
             Err(malformed) => say(
                 journal,
                 Priority::Warning,
@@ -422,23 +427,38 @@ fn answer<K: Kernel>(
     }
 }
 
-/// The journal's line for a request: a step and every refusal are said,
-/// the slew's frequent requests are not -- nor the state of the clock the
-/// controller tells again with each of its words, which is said where it
-/// is another than the one last said, `told`.
-fn said_of(request: Request, reply: Reply, told: &mut Option<Leap>, journal: &mut dyn Write) {
-    match (request, reply) {
-        (_, Reply::Refused(refusal)) => say(
+/// The journal's line for a request: a step, a raise -- by how far the
+/// steerer `raised` the clock -- and every refusal are said, the slew's
+/// frequent requests are not -- nor the state of the clock the controller
+/// tells again with each of its words, which is said where it is another
+/// than the one last said, `told`.
+fn said_of(
+    request: Request,
+    (reply, raised): (Reply, Option<i64>),
+    told: &mut Option<Leap>,
+    journal: &mut dyn Write,
+) {
+    match (request, reply, raised) {
+        (_, Reply::Refused(refusal), _) => say(
             journal,
             Priority::Warning,
             format_args!("refused {request}: {}", said(&refusal)),
         ),
-        (Request::Step(nanoseconds), Reply::Applied(_)) => say(
+        (Request::Step(nanoseconds), Reply::Applied(_), _) => say(
             journal,
             Priority::Notice,
             format_args!("the clock stepped by {nanoseconds} nanoseconds"),
         ),
-        (Request::Leap(leap), Reply::Applied(_)) if *told != Some(leap) => {
+        (Request::Raise { to }, Reply::Applied(_), Some(by)) => say(
+            journal,
+            Priority::Notice,
+            format_args!(
+                "the clock raised to the time saved at {to}, by {}.{:03} seconds",
+                by / 1_000_000_000,
+                by % 1_000_000_000 / 1_000_000
+            ),
+        ),
+        (Request::Leap(leap), Reply::Applied(_), _) if *told != Some(leap) => {
             *told = Some(leap);
             say(
                 journal,

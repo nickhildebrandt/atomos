@@ -162,7 +162,7 @@ made one by the module that runs it where it enables it
 | Role, as the configuration says it | Checked |
 | --- | --- |
 | Every machine on a disk | `systemd-boot-check-no-failures.service`: no unit failed |
-| Every machine | The clock's keeper, `atomos-time.service` -- or `chrony.service` on a machine that serves time --, the clock every certificate, signature and update is judged by; `nftables.service`, the firewall (§12) |
+| Every machine | The clock's keeper, `atomos-time.service`, the clock every certificate, signature and update is judged by; `nftables.service`, the firewall (§12) |
 | Every machine with a network | `NetworkManager.service` |
 | A machine that resolves names itself | `unbound.service` |
 | A machine the XDP ingress program protects (every machine with a network) | `atomos-ingress.service`, the program loaded; `atomos-ingress-assessment.service`, every network protected where it is there, made where its card is, and served by its Kea -- a card missing said at critical, never failed ([`ingress`](ingress.md)) |
@@ -550,9 +550,9 @@ machine's clock is known when it is built
 address on a network it has, or the clock of the machine that runs a
 network it is on -- or, on a virtual machine, its hypervisor's clock. Where
 nothing can -- an installation on networks the internet is not on, with no
-time server of its own -- the clock is never set (measured with chrony on the
-pairwise variant v18, 2026-12-18: no source at all, `Leap status: Not
-synchronised`, for as long as it ran), and every wait for it is a verdict
+time server of its own -- the clock is never set (measured on the pairwise
+variant v18, 2026-12-18, under the clock's former keeper: no source at all,
+the clock not synchronised for as long as it ran), and every wait for it is a verdict
 delayed and never changed. So there the minimum's units, the raise and the
 clock's unit ask once rather than for two minutes, five and five:
 the boot's assessment completes two minutes sooner, a push is refused at

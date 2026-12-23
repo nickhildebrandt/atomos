@@ -428,6 +428,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "clocked" | "not-clocked" => {
             Answer::Elsewhere("a clock is asked for the time as a client on a network asks it")
         }
+        "nts-time" => Answer::Elsewhere(
+            "a clock served over NTS is asked as a client on a network asks it, its certificate \
+             trusted by roots the operator's devices hold and this machine does not",
+        ),
         "leased" | "not-leased" | "dhcp-flood-withstood" => Answer::Elsewhere(
             "an address is handed to a client on a network as it asks for one, and a flood of \
              made-up clients is sent there as an attacker sends it and what it is answered counted",
@@ -2287,6 +2291,7 @@ mod tests {
             "tls-not",
             "clocked",
             "not-clocked",
+            "nts-time",
             "leased",
             "not-leased",
             "apart",

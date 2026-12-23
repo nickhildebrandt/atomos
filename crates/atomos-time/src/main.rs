@@ -9,14 +9,16 @@
 use std::os::fd::AsFd as _;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_time::hypervisor::{self, Device};
 use atomos_time::kernel::{self, Clock};
 use atomos_time::program::{self, Context};
+use atomos_time::serve::Journal;
 
 /// How it is called.
-const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | status | check [FILE]";
+const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | status | check [FILE] | serve [RECORD]";
 
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -50,15 +52,36 @@ fn main() -> ExitCode {
             Clock,
             journal,
         ),
-        ["synchronise"] => atomos_time::synchronise::synchronise(
-            &context,
-            atomos_cryptography::tls::NtsClient::machine(),
-            &mut Device::at(Path::new(hypervisor::DEVICE)),
-            journal,
-            &mut || true,
-        ),
+        // Until systemd's word to stop, SIGTERM, read from a signalfd -- its
+        // mask set first, before any thread is started -- so that the clock's
+        // time is saved as it stops.
+        ["synchronise"] => {
+            let stop = atomos_time::synchronise::stop_signal();
+            atomos_time::synchronise::synchronise(
+                &context,
+                (atomos_cryptography::tls::NtsClient::machine(), stop),
+                &mut Device::at(Path::new(hypervisor::DEVICE)),
+                journal,
+            )
+        }
+        ["serve"] => serve(Path::new(atomos_time_record::FILE)),
+        ["serve", record] => serve(Path::new(record)),
         _ => usage(),
     }
+}
+
+/// `atomos-time serve`, answering with the time the record at `record`
+/// says: systemd's sockets taken first, before the program opens any
+/// descriptor of its own, and its credentials' directory read.
+fn serve(record: &Path) -> ExitCode {
+    let handed = atomos_time::serve::handed(
+        std::env::var("LISTEN_PID").ok().as_deref(),
+        std::env::var("LISTEN_FDS").ok().as_deref(),
+        std::process::id(),
+    );
+    let credentials = atomos_secret::credential::directory();
+    let journal = Arc::new(Journal::new(Box::new(std::io::stderr())));
+    atomos_time::serve::run(handed, credentials.as_deref(), record, &journal)
 }
 
 /// The usage, said, and the exit code of a call that is not one.

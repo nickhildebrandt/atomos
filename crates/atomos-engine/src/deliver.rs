@@ -1575,12 +1575,6 @@ const TEST_DEVICES: &str = "/usr/lib/atomos/test-devices";
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
-/// Where chrony, on a machine that serves time, reads a file of a test's,
-/// last, and where the authority it names is: in chrony's own directory,
-/// which its packaged confinement lets it read.
-const CLOCK: &str = "/etc/chrony/conf.d/90-atomos-test-world.conf";
-const CLOCK_AUTHORITY: &str = "/etc/chrony/atomos-test-world.pem";
-
 /// The authority the world's servers are certified by, as a test image
 /// keeps it for a program that asks one of them over HTTPS: in a directory
 /// of its own, which `SSL_CERT_DIR` names beside the machine's.
@@ -1591,10 +1585,8 @@ const CERTIFICATES_AUTHORITY: &str = "/usr/lib/atomos/test-world/authority.pem";
 /// test's over its unit, as for every other program of atomos's that asks
 /// the world over TLS -- not the `trust` of its file, so that what the
 /// image ships is the same file whether it is tested or not (Q-184).
-/// Written wherever the world serves a clock, as chrony's file beside it
-/// is: the layer knows the world, not the machine, and a drop-in over a
-/// unit the machine does not carry -- one that serves time -- is read by
-/// nothing.
+/// Written wherever the world serves a clock: every machine keeps its clock
+/// with the time service, one that serves time to its networks too.
 const TIME_TRUSTS: &str = "/etc/systemd/system/atomos-time.service.d/95-atomos-test-world.conf";
 
 /// Where `atomos-dyndns`, asking the world's provider of its domain over
@@ -1632,11 +1624,10 @@ const RESOLVER_TRUSTS: &str = "/etc/systemd/system/unbound.service.d/95-atomos-t
 /// What a test image is told of the world, by each program that asks the
 /// world for something it signs or certifies: the resolver the machine runs
 /// where it serves a network, the key the world's names are signed with
-/// (Q-151, Q-169); the clock's keeper, for the world's clock (Q-150),
-/// beside every authority the machine trusts -- chrony on a machine that
-/// serves time, `atomos-time` where the world serves a clock to a machine
-/// that serves none; `atomos-dyndns`, where it asks its domain's
-/// provider over HTTPS, for the provider the world stands for (Q-135);
+/// (Q-151, Q-169); the time service, for the world's clock (Q-150),
+/// beside every authority the machine trusts; `atomos-dyndns`, where it
+/// asks its domain's provider over HTTPS, for the provider the world stands
+/// for (Q-135);
 /// `atomos-feeds`, for the DNS threat feeds the world serves (decision
 /// 0089); `atomos-node`, for the receiver it ships the journal to, which a
 /// test stands (roadmap M7.5); the daemon, where a claim asks a page the
@@ -1679,17 +1670,7 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
              \x20   tls-system-cert: yes\n",
         );
     }
-    let mut out = vec![
-        (RESOLVER.to_owned(), resolver),
-        (
-            CLOCK.to_owned(),
-            format!(
-                "# Written by atomos for a test: the authority the world's clock is certified \
-                 by.\nntstrustedcerts {CLOCK_AUTHORITY}\n"
-            ),
-        ),
-        (CLOCK_AUTHORITY.to_owned(), authority.clone()),
-    ];
+    let mut out = vec![(RESOLVER.to_owned(), resolver)];
     let keeps = read.keeper.is_some_and(|keeper| {
         keeper.protocol == atomos_config::schema::dyndns::Protocol::Dyndns2
             || keeper.address_from.is_some()
@@ -1796,8 +1777,9 @@ fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
 /// (Q-151, Q-169). Beside the root's own anchors, which the world the prober
 /// stands for does not sign with; a machine that runs no resolver reads no
 /// such file, and carries it unread. And the authority the world's clock is certified by, for
-/// chrony, beside every authority the machine trusts (Q-150); and the test's
-/// own devices, which the daemon keeps in the machine's tunnels (Q-251).
+/// the time service, beside every authority the machine trusts (Q-150); and
+/// the test's own devices, which the daemon keeps in the machine's tunnels
+/// (Q-251).
 ///
 /// # Errors
 ///

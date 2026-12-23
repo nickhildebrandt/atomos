@@ -267,12 +267,6 @@ pub const INGRESS_ATTACH_EXPOSURE: u32 = 19;
 /// ceiling.
 pub const INGRESS_CLIENTS_EXPOSURE: u32 = 13;
 
-/// The ceiling for the clock, chrony: Debian's unit scores 3.5 already, and the
-/// drop-in brings it to 2.9 -- what is left is setting the clock and answering
-/// for it (Q-091). 3.2 leaves the room a systemd update needs and is still
-/// under Debian's own score, so a drop-in that did not apply fails.
-pub const CLOCK_EXPOSURE: u32 = 32;
-
 /// The ceiling for the time service's steerer, `atomos-time-steer.service`
 /// (decision 0207): `CAP_SYS_TIME` alone, no network, its socket and the
 /// time service's file all it reaches, scoring 1.3 (`systemd-analyze
@@ -291,6 +285,14 @@ pub const TIME_SYNCHRONISER_EXPOSURE: u32 = 23;
 /// kernel's state of the clock alone, scoring 1.0 (measured as the
 /// steerer); 1.3 the ceiling.
 pub const TIME_WAITER_EXPOSURE: u32 = 13;
+
+/// The ceiling for its server, `atomos-time-serve.service` (roadmap
+/// M5.155): an account of its own with no capability at all and no network
+/// of its own -- its sockets systemd's, handed to it -- scoring 0.7 on a
+/// real machine and a virtual one alike (systemd 257, `systemd-analyze
+/// security --offline`, 2026-12-22). 1.0 leaves the room a systemd update
+/// moving a weight needs, as the other ceilings do.
+pub const TIME_SERVER_EXPOSURE: u32 = 10;
 
 /// The ceiling for the radio's supplicant, `wpa_supplicant`, in tenths: Debian's
 /// unit scores 9.6, root with everything root has; the drop-in brings it to
@@ -659,25 +661,22 @@ fn once(unit: &str) -> bool {
 
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine --
-/// chrony where the machine serves time, the time service's units
-/// everywhere else (decision 0207), its wait where anything can set the
-/// clock --, the network backend where there are
-/// networks, the resolver where one is served.
+/// the time service's units (decision 0207) -- its wait where anything can
+/// set the clock, its server where the machine serves time --, the network
+/// backend where there are networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<(String, u32)> {
-    use crate::schema::time::{STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT};
-    let mut daemons = if crate::schema::time::serves(config) {
-        vec![("chrony.service".to_owned(), CLOCK_EXPOSURE)]
-    } else {
-        let mut units = vec![
-            (STEERER_UNIT.to_owned(), TIME_STEERER_EXPOSURE),
-            (SYNCHRONISER_UNIT.to_owned(), TIME_SYNCHRONISER_EXPOSURE),
-        ];
-        // The wait, where anything can set the clock: no unit elsewhere.
-        if crate::schema::time::settable(config) {
-            units.push((WAITER_UNIT.to_owned(), TIME_WAITER_EXPOSURE));
-        }
-        units
-    };
+    use crate::schema::time::{SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT};
+    let mut daemons = vec![
+        (STEERER_UNIT.to_owned(), TIME_STEERER_EXPOSURE),
+        (SYNCHRONISER_UNIT.to_owned(), TIME_SYNCHRONISER_EXPOSURE),
+    ];
+    // The wait, where anything can set the clock: no unit elsewhere.
+    if crate::schema::time::settable(config) {
+        daemons.push((WAITER_UNIT.to_owned(), TIME_WAITER_EXPOSURE));
+    }
+    if crate::schema::time::serves(config) {
+        daemons.push((SERVER_UNIT.to_owned(), TIME_SERVER_EXPOSURE));
+    }
     daemons.push((super::health::UNIT.to_owned(), SMART_EXPOSURE));
     // The keyring runs where there is a vault, which it opens at boot.
     if config.vault.is_some() {

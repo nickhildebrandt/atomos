@@ -865,9 +865,9 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
 
 #[test]
 fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
-    // Q-263: chrony's, to serve NTS with -- issued at every start from the
-    // intermediate issued with it, for the names the table says, and its key
-    // the certificate's.
+    // Q-263: the time service's server's, to serve NTS with -- issued at
+    // every start from the intermediate issued with it, for the names the
+    // table says, and its key the certificate's.
     use atomos_vault::authority::{ENTRY, Root};
 
     let mut vault = a_vault();
@@ -879,8 +879,8 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     let mut table = Table::default();
     table
         .read(
-            "chrony",
-            "issue\tchrony.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com\n",
+            "atomos-time-serve",
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com\n",
         )
         .expect("a table");
     let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
@@ -904,13 +904,18 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: atomos_syscall::process::getuid().as_raw(),
-        processes: processes(temporary.path(), Some("chrony.service")),
+        processes: processes(temporary.path(), Some("atomos-time-serve.service")),
     };
     std::thread::spawn(move || give::serve(&listener, &giver));
-    let chrony_has = |credential: &str| {
-        String::from_utf8(asked_as_systemd(&socket, "chrony.service", credential)).expect("text")
+    let server_has = |credential: &str| {
+        String::from_utf8(asked_as_systemd(
+            &socket,
+            "atomos-time-serve.service",
+            credential,
+        ))
+        .expect("text")
     };
-    let (chain, key_pem) = (chrony_has("nts.pem"), chrony_has("nts.key"));
+    let (chain, key_pem) = (server_has("nts.pem"), server_has("nts.key"));
     let certificates = openssl::x509::X509::stack_from_pem(chain.as_bytes()).expect("a chain");
     assert_eq!(
         certificates.len(),
@@ -1061,7 +1066,7 @@ fn what_is_issued_from_two_authorities_is_valid_within_both() {
     table
         .read(
             "both",
-            "issue\tchrony.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
              peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
              pair_gw\tgw-a.lan.office.example.com\n",
         )
@@ -1411,7 +1416,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     table
         .read(
             "both",
-            "issue\tchrony.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
              peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
              pair_gw\tgw-a.lan.office.example.com\n",
         )
@@ -1420,7 +1425,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     let [certificate, key, anchor] = ["failover.pem", "failover.key", "failover-authority.pem"]
         .map(|credential| table.given(unit, credential).expect("given").to_owned());
     let nts = table
-        .given("chrony.service", "nts.pem")
+        .given("atomos-time-serve.service", "nts.pem")
         .expect("given")
         .to_owned();
     let temporary = directory("kept-peer");
@@ -1509,7 +1514,7 @@ fn what_is_issued_names_the_root_that_ends_first() {
     table
         .read(
             "both",
-            "issue\tchrony.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
              peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
              pair_gw\tgw-a.lan.office.example.com\n",
         )
@@ -1561,7 +1566,7 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
     table
         .read(
             "both",
-            "issue\tchrony.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
              peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
              pair_gw\tgw-a.lan.office.example.com\n",
         )
@@ -1571,7 +1576,7 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
         .expect("given")
         .to_owned();
     let nts = table
-        .given("chrony.service", "nts.pem")
+        .given("atomos-time-serve.service", "nts.pem")
         .expect("given")
         .to_owned();
     let mut vault = a_vault();
@@ -1664,7 +1669,7 @@ fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
     table
         .read(
             "both",
-            "issue\tchrony.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
              peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
              pair_gw\tgw-a.lan.office.example.com\n",
         )
@@ -1674,7 +1679,7 @@ fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
         .expect("given")
         .to_owned();
     let nts = table
-        .given("chrony.service", "nts.pem")
+        .given("atomos-time-serve.service", "nts.pem")
         .expect("given")
         .to_owned();
     let mut nothing = Kept::open(

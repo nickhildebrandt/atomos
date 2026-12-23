@@ -11,6 +11,14 @@
 //!
 //! Its connection is a [`Stream`], whose [`Stream::exported`] is the
 //! exporter NTS's keys come from (RFC 8915 section 5.1).
+//!
+//! And the server of the key exchange, [`NtsServer`], `atomos-time
+//! serve`'s: TLS 1.3 alone, [`policy::NTS`]'s server groups -- the hybrids
+//! first, the classical for a client that has none (EX-8) -- under the
+//! server profile's suites, and `ntske/1` required: a client that offers
+//! other protocols by ALPN gets the fatal `no_application_protocol` alert
+//! (RFC 7301 section 3.2), and one that offers none, which OpenSSL's server
+//! completes the handshake with as RFC 7301 says, is closed at once.
 
 use std::fmt;
 use std::io::{Read, Write};
@@ -18,11 +26,17 @@ use std::sync::Arc;
 use std::sync::atomic::{self, AtomicBool, AtomicI64};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use atomos_secret::SecretString;
 use openssl::asn1::{Asn1Time, Asn1TimeRef};
-use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion};
-use openssl::x509::X509StoreContextRef;
+use openssl::ec::{EcGroup, EcKey};
+use openssl::nid::Nid;
+use openssl::pkey::PKey;
+use openssl::ssl::{
+    AlpnError, SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion,
+};
+use openssl::x509::{X509, X509StoreContextRef};
 
-use super::{Error, GROUPS, Stream, trust, unmade, unmet};
+use super::{Error, GROUPS, Stream, server, trust, unmade, unmet};
 use crate::policy::{self, TlsVersion};
 
 /// `X509_V_ERR_CERT_NOT_YET_VALID`, OpenSSL's verdict on a certificate
@@ -363,6 +377,96 @@ impl NtsClient {
     }
 }
 
+/// A server of NTS's key exchange, showing one certificate and its chain.
+pub struct NtsServer {
+    acceptor: SslAcceptor,
+}
+
+impl fmt::Debug for NtsServer {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("NtsServer").finish_non_exhaustive()
+    }
+}
+
+impl NtsServer {
+    /// A server showing `certificate` -- PEM, its own first and the chain
+    /// above it after, as `nts.pem` holds it -- under `key`, PEM.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL reads no certificate or key, or the
+    /// key is not the certificate's.
+    pub fn presenting(certificate: &[u8], key: &[u8]) -> Result<Self, Error> {
+        let made = (|| {
+            let own = X509::from_pem(certificate)?;
+            let key = PKey::private_key_from_pem(key)?;
+            let mut acceptor = server::acceptor(&own, &key)?;
+            // The NTS server's groups in place of every server's: the
+            // classical after the hybrids, for a network's clients that
+            // have none (EX-8).
+            acceptor.set_groups_list(policy::NTS.server_groups)?;
+            for above in X509::stack_from_pem(certificate)?.into_iter().skip(1) {
+                acceptor.add_extra_chain_cert(above)?;
+            }
+            acceptor.set_alpn_select_callback(|_, offered| {
+                openssl::ssl::select_next_proto(OFFERED, offered).ok_or(AlpnError::ALERT_FATAL)
+            });
+            Ok(Self {
+                acceptor: acceptor.build(),
+            })
+        })();
+        made.map_err(unmade)
+    }
+
+    /// A certificate for `name` its own key signs, valid for a day, and the
+    /// key, both PEM: the credentials a test hands a server it stands up
+    /// itself, whose client is told to trust the certificate alone. The
+    /// key is P-384, as [`super::Server`]'s.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL would not make the key or the
+    /// certificate -- a `name` with a NUL in it, which no certificate can
+    /// name, among them.
+    pub fn self_certified(name: &str) -> Result<(String, SecretString), Error> {
+        let made = (|| {
+            let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
+            let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
+            let certificate = server::certified(name, &key)?.to_pem()?;
+            let key = key.private_key_to_pem_pkcs8()?;
+            // PEM is ASCII alone: read as text, nothing is lost.
+            Ok((
+                String::from_utf8_lossy(&certificate).into_owned(),
+                SecretString::from(String::from_utf8_lossy(&key).into_owned()),
+            ))
+        })();
+        made.map_err(unmade)
+    }
+
+    /// The handshake of a client over `stream`: the connection, once
+    /// `ntske/1` is agreed, or why there is none. How long each step may
+    /// take is the stream's to say.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unaccepted`] where the handshake failed -- a client that
+    /// offered other protocols than `ntske/1` among them -- and
+    /// [`Error::Unasked`] where it completed with a client that offered no
+    /// protocol, which is then closed.
+    pub fn accept<S: Read + Write>(&self, stream: S) -> Result<Stream<S>, Error> {
+        let stream = self
+            .acceptor
+            .accept(stream)
+            .map(Stream)
+            .map_err(|error| Error::Unaccepted { why: unmet(error) })?;
+        if stream.protocol() != Some(NTS_PROTOCOL) {
+            stream.close();
+            return Err(Error::Unasked);
+        }
+        Ok(stream)
+    }
+}
+
 /// The machine's clock, in seconds since 1970: nought for a clock before
 /// it, which no clock of a machine that runs is.
 fn now() -> i64 {
@@ -388,8 +492,8 @@ fn builder() -> Result<SslConnectorBuilder, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Read as _;
-    use std::net::TcpListener;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
     use std::sync::mpsc;
 
     use atomos_testkit::timeout::Timeout;
@@ -399,13 +503,16 @@ mod tests {
     use openssl::hash::MessageDigest;
     use openssl::nid::Nid;
     use openssl::pkey::{PKey, Private};
-    use openssl::ssl::{AlpnError, SslAcceptor, SslMethod, SslVersion};
+    use openssl::ssl::{
+        AlpnError, SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode,
+        SslVersion,
+    };
     use openssl::x509::extension::{BasicConstraints, SubjectAlternativeName};
     use openssl::x509::{X509, X509NameBuilder};
 
-    use super::{Dates, NTS_PROTOCOL, NtsClient, OFFERED, Validity, Window, now};
+    use super::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, OFFERED, Validity, Window, now};
     use crate::tls::tests::connected;
-    use crate::tls::{Error, Uninterrupted, trust};
+    use crate::tls::{Error, Uninterrupted, hello, trust};
 
     /// A day, in seconds.
     const DAY: i64 = 86_400;
@@ -1126,5 +1233,238 @@ mod tests {
         assert!(matches!(error, Error::Rootless));
         // The machine's clock, read as the moment a chain is judged at.
         assert!(now() > 1_700_000_000);
+    }
+
+    /// A stream whose every byte read is kept: what the server sent, from
+    /// its hello on, for [`hello::read`] to say the group it agreed.
+    struct Recorded {
+        stream: Uninterrupted<TcpStream>,
+        heard: Vec<u8>,
+    }
+
+    impl Read for Recorded {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let read = self.stream.read(buffer)?;
+            self.heard.extend_from_slice(&buffer[..read]);
+            Ok(read)
+        }
+    }
+
+    impl Write for Recorded {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.stream.write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.stream.flush()
+        }
+    }
+
+    /// A root, and a certificate for `time.test` an intermediate authority
+    /// under it issued: the root's PEM, the server's chain -- its own, then
+    /// the intermediate's -- and its key's.
+    fn chain() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+        let today = now();
+        let root = certified("Time Test Root", today - DAY, today + DAY);
+        let intermediate = issued(
+            "Time Test Issuing",
+            (today - DAY, today + DAY),
+            (&root.0, &root.1),
+            true,
+        );
+        let leaf = issued(
+            "time.test",
+            (today - DAY, today + DAY),
+            (&intermediate.0, &intermediate.1),
+            false,
+        );
+        let mut presented = leaf.0.to_pem().expect("its PEM");
+        presented.extend(intermediate.0.to_pem().expect("its PEM"));
+        (
+            root.0.to_pem().expect("its PEM"),
+            presented,
+            leaf.1.private_key_to_pem_pkcs8().expect("its PEM"),
+        )
+    }
+
+    /// `server` taking one connection on a port of the loopback's, bound to
+    /// port 0 and held (§5d rule 37): the keys it exported under RFC 8915's
+    /// label and the context of C2S of AES-SIV-CMAC-256, or why its
+    /// handshake failed.
+    fn serving_nts(server: NtsServer) -> (u16, mpsc::Receiver<Result<Vec<u8>, String>>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let (said, heard) = mpsc::channel();
+        std::thread::spawn(move || {
+            let (accepted, _) = listener.accept().expect("a connection");
+            let accepted = Uninterrupted::new(accepted, Timeout::Answer.duration());
+            let answered = server.accept(accepted).map_or_else(
+                |error| Err(atomos_error::said(&error)),
+                |stream| {
+                    let keys = stream
+                        .exported("EXPORTER-network-time-security", &[0, 0, 0, 15, 0], 32)
+                        .expect("exported");
+                    stream.close();
+                    Ok(keys.expose_secret().to_vec())
+                },
+            );
+            let _ = said.send(answered);
+        });
+        (port, heard)
+    }
+
+    /// OpenSSL's own client of TLS 1.3, `configure`d, asking the NTS server
+    /// of [`chain`]: the group the server's hello agreed, or why the client
+    /// was refused -- and the server's word on it.
+    fn asked_by_openssl(
+        configure: impl FnOnce(&mut SslConnectorBuilder),
+    ) -> (Result<String, String>, Result<Vec<u8>, String>) {
+        let (_, presented, key) = chain();
+        let (port, server) =
+            serving_nts(NtsServer::presenting(&presented, &key).expect("a server"));
+        let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a client");
+        builder.set_verify(SslVerifyMode::NONE);
+        configure(&mut builder);
+        let recorded = Recorded {
+            stream: connected(port),
+            heard: Vec::new(),
+        };
+        let client = builder
+            .build()
+            .connect("time.test", recorded)
+            .map_err(crate::tls::unmet)
+            .map(|mut tls| {
+                // The server's close, or its refusal after the handshake.
+                let _ = tls.read(&mut [0; 1]);
+                hello::read(&tls.get_ref().heard)
+                    .expect("a server's hello")
+                    .map_or_else(String::new, |group| group.to_string())
+            });
+        (client, heard(&server))
+    }
+
+    #[test]
+    fn the_nts_client_agrees_keys_with_the_nts_server_in_the_hybrid_group() {
+        let (root, presented, key) = chain();
+        let server = NtsServer::presenting(&presented, &key).expect("a server");
+        assert_eq!(format!("{server:?}"), "NtsServer { .. }");
+        let (port, listening) = serving_nts(server);
+        let recorded = Recorded {
+            stream: connected(port),
+            heard: Vec::new(),
+        };
+        let (stream, validity) = NtsClient::trusting_only(&root)
+            .expect("a client")
+            .connect("time.test", recorded, dates(0, false))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // The chain was shown whole: the client trusts the root alone.
+        assert_eq!(validity, Validity::Current);
+        assert_eq!(stream.protocol(), Some(NTS_PROTOCOL));
+        let ours = stream
+            .exported("EXPORTER-network-time-security", &[0, 0, 0, 15, 0], 32)
+            .expect("exported");
+        let group = hello::read(&stream.0.get_ref().heard).expect("a server's hello");
+        assert_eq!(
+            group.map(|group| group.to_string()).as_deref(),
+            Some("X25519MLKEM768")
+        );
+        stream.close();
+        assert_eq!(heard(&listening).expect("handshaken"), ours.expose_secret());
+    }
+
+    #[test]
+    fn a_client_of_classical_groups_alone_is_served_and_the_hybrids_are_preferred() {
+        // decision 0066's rule for every NTS port: a client of X25519
+        // alone -- a device whose TLS library has no hybrid -- is served.
+        let (client, server) = asked_by_openssl(|builder| {
+            builder.set_alpn_protos(OFFERED).expect("ALPN");
+            builder.set_groups_list("X25519").expect("groups");
+        });
+        assert_eq!(client.as_deref(), Ok("x25519"));
+        assert!(server.is_ok(), "{server:?}");
+        // One offering both hybrids is agreed the server's first.
+        let (client, _) = asked_by_openssl(|builder| {
+            builder.set_alpn_protos(OFFERED).expect("ALPN");
+            builder
+                .set_groups_list("X25519MLKEM768:SecP384r1MLKEM1024:X25519")
+                .expect("groups");
+        });
+        assert_eq!(client.as_deref(), Ok("SecP384r1MLKEM1024"));
+        // TLS 1.2 is no NTS (RFC 8915 section 3).
+        let (client, server) = asked_by_openssl(|builder| {
+            builder.set_alpn_protos(OFFERED).expect("ALPN");
+            builder
+                .set_max_proto_version(Some(SslVersion::TLS1_2))
+                .expect("TLS 1.2");
+        });
+        assert!(client.expect_err("refused").contains("protocol version"));
+        assert!(server.is_err());
+    }
+
+    #[test]
+    fn a_client_that_offers_no_ntske_is_refused_with_no_application_protocol() {
+        // Another protocol offered: the fatal alert, in the handshake (RFC
+        // 7301 section 3.2).
+        let (client, server) = asked_by_openssl(|builder| {
+            builder.set_alpn_protos(b"\x08http/1.1").expect("ALPN");
+        });
+        let why = client.expect_err("refused");
+        assert!(why.contains("no application protocol"), "{why}");
+        assert!(
+            server
+                .expect_err("refused")
+                .starts_with("TLS with a client: ")
+        );
+        // None offered: the handshake completes, as RFC 7301 has it, and the
+        // server closes at once.
+        let (client, server) = asked_by_openssl(|_| {});
+        assert!(client.is_ok(), "{client:?}");
+        assert_eq!(
+            server,
+            Err(
+                "TLS with a client: it asked for no NTS key exchange (ALPN ntske/1, RFC 8915 \
+                 section 4)"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn a_server_self_certified_is_trusted_by_a_client_told_its_certificate() {
+        let (certificate, key) = NtsServer::self_certified("time.test").expect("credentials");
+        let server = NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
+            .expect("a server");
+        let (port, listening) = serving_nts(server);
+        let (stream, _) = NtsClient::trusting_only(certificate.as_bytes())
+            .expect("a client")
+            .connect("time.test", connected(port), dates(0, false))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        stream.close();
+        assert!(heard(&listening).is_ok());
+        // A common name is 64 characters at most (RFC 5280, ub-common-name).
+        let error = NtsServer::self_certified(&"a".repeat(65))
+            .map(drop)
+            .expect_err("no such name");
+        assert!(matches!(error, Error::Unmade { .. }));
+    }
+
+    #[test]
+    fn a_certificate_or_key_that_does_not_read_or_match_makes_no_server() {
+        let (_, presented, key) = chain();
+        let (_, _, other) = chain();
+        for (certificate, key) in [
+            (&b"no certificate"[..], &key[..]),
+            (&presented[..], &b"no key"[..]),
+            (&presented[..], &other[..]),
+        ] {
+            let error = NtsServer::presenting(certificate, key)
+                .map(drop)
+                .expect_err("refused");
+            assert!(
+                matches!(error, Error::Unmade { .. }),
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
     }
 }

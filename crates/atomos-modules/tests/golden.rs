@@ -44,8 +44,8 @@ fn timezone_writes_its_goldens() {
 
 #[test]
 fn time_writes_its_goldens() {
-    // A virtual machine's clock (round 16, M5.7): the hypervisor's first,
-    // where that is KVM, and the unit that hands it to chrony.
+    // A virtual machine's clock (round 16, M5.7): the hypervisor's read by
+    // the time service, where that is KVM.
     built("target: vm\n").golden("time", "time/kvm-guest");
 }
 

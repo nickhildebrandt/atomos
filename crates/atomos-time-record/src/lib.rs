@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the time service knows, in a file of its own, [`FILE`]: whether the
-//! clock is synchronised, how far off it is thought and how surely, and
-//! each source's part in it. Written whole after every poll by
+//! The time service's status record (decision 0207): what the service
+//! knows, in a file of its own, [`FILE`] -- whether the clock is
+//! synchronised, how far off it is thought and how surely, and each
+//! source's part in it. Written whole after every poll by
 //! `atomos-time synchronise` -- into a file beside it, then renamed over it,
 //! so that a reader never sees half of one -- and read by `atomos-time
-//! status`, which the claims and `atomos-node` ask. No listener: nothing
-//! answers on a socket for it (the observation socket of ntpd-rs, mode
-//! 0666, was audit finding NTP-041).
+//! status`, which the claims and `atomos-node` ask, and by `atomos-time
+//! serve`, which answers the network's clients with what it says of the
+//! clock (RFC 5905 section 7.3: the stratum, the reference, the root delay
+//! and dispersion, when it was last updated, the leap second ahead). No
+//! listener: nothing answers on a socket for it (the observation socket of
+//! ntpd-rs, mode 0666, was audit finding NTP-041).
 //!
 //! ```text
 //! # atomos-time status (decision 0207)
@@ -15,6 +19,12 @@
 //! offset -123456
 //! uncertainty 456789
 //! quorum 2
+//! stratum 2
+//! reference c0000201
+//! root-delay 12000000
+//! root-dispersion 3000000
+//! updated 1766400000123456789
+//! leap none
 //! source ptbtime1.ptb.de ptb.de agreeing 12000 300000
 //! source sth1.nts.netnod.se netnod.se unreached - - no answer to the key exchange
 //! source 192.0.2.1 - agreeing 15000 310000
@@ -22,17 +32,36 @@
 //! ```
 //!
 //! Times are whole nanoseconds; `-` is none known -- of a source's
-//! operator, a server of no known operator (decision 0207). A line ends at
-//! its line feed alone and holds no control character; a reason, the rest
-//! of its line, is said last.
+//! operator, a server of no known operator (decision 0207). `stratum` is
+//! sixteen while the clock is not synchronised; `reference` RFC 5905's
+//! identifier of the source followed, eight hexadecimal digits; `updated`
+//! the moment the record of a synchronised clock was written, nanoseconds
+//! since 1970, at which `root-dispersion` held. A line ends at its line
+//! feed alone and holds no control character; a reason, the rest of its
+//! line, is said last.
+//!
+//! ## Why it is a crate of its own
+//!
+//! The record is a format two programs write -- the time service's
+//! synchroniser, and atomos-testd's keeper of the world's clock, whose
+//! record the world's time servers, `atomos-time serve` itself, answer from
+//! (decision 0132) -- and a program's library is no other program's
+//! dependency (CONTRIBUTING.md §5d rule 4). So its one definition is a leaf
+//! that depends on nothing of this project, as the network plan's is: who
+//! reads or writes the record inherits nothing through it.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 use std::fmt::Write as _;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
 
 /// Where the record is.
 pub const FILE: &str = "/run/atomos-time/status";
 
 /// What the time service knows.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     /// Whether the clock was set from sources that met the quorum, and has
     /// been kept since.
@@ -44,8 +73,81 @@ pub struct Status {
     pub uncertainty: Option<i64>,
     /// How many known operators must agree (decision 0207).
     pub quorum: usize,
+    /// The stratum a server of this clock answers with (RFC 5905 section
+    /// 7.3): one more than the source followed's, sixteen while the clock
+    /// is not synchronised.
+    pub stratum: u8,
+    /// RFC 5905's reference identifier of the source followed.
+    pub reference: u32,
+    /// The round trip to the primary reference, in nanoseconds, where
+    /// synchronised.
+    pub root_delay: Option<i64>,
+    /// The uncertainty against it at `updated`, in nanoseconds, where
+    /// synchronised.
+    pub root_dispersion: Option<i64>,
+    /// When the record was written, in nanoseconds since 1970, where
+    /// synchronised: the moment `root_dispersion` held at.
+    pub updated: Option<i64>,
+    /// The leap second the sources agree is ahead.
+    pub leap: LeapSecond,
     /// Each source, in the order the configuration names them.
     pub sources: Vec<Source>,
+}
+
+impl Default for Status {
+    /// A clock nothing is known of: unsynchronised, of stratum sixteen.
+    fn default() -> Self {
+        Self {
+            synchronised: false,
+            offset: None,
+            uncertainty: None,
+            quorum: 0,
+            stratum: 16,
+            reference: 0,
+            root_delay: None,
+            root_dispersion: None,
+            updated: None,
+            leap: LeapSecond::None,
+            sources: Vec::new(),
+        }
+    }
+}
+
+/// The leap second announced for the end of the day (RFC 5905 section
+/// 7.3's leap indicator, of a clock that keeps time).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeapSecond {
+    /// None.
+    None,
+    /// A second inserted: the last minute has 61.
+    Insert,
+    /// A second deleted: the last minute has 59.
+    Delete,
+}
+
+impl LeapSecond {
+    /// The word the record writes it with.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Insert => "insert",
+            Self::Delete => "delete",
+        }
+    }
+}
+
+impl std::str::FromStr for LeapSecond {
+    type Err = Malformed;
+
+    fn from_str(word: &str) -> Result<Self, Malformed> {
+        Ok(match word {
+            "none" => Self::None,
+            "insert" => Self::Insert,
+            "delete" => Self::Delete,
+            _ => return Err(Malformed::Word(word.to_owned())),
+        })
+    }
 }
 
 /// A source's part in the clock.
@@ -142,6 +244,12 @@ impl Status {
         let _ = writeln!(out, "offset {}", known(self.offset));
         let _ = writeln!(out, "uncertainty {}", known(self.uncertainty));
         let _ = writeln!(out, "quorum {}", self.quorum);
+        let _ = writeln!(out, "stratum {}", self.stratum);
+        let _ = writeln!(out, "reference {:08x}", self.reference);
+        let _ = writeln!(out, "root-delay {}", known(self.root_delay));
+        let _ = writeln!(out, "root-dispersion {}", known(self.root_dispersion));
+        let _ = writeln!(out, "updated {}", known(self.updated));
+        let _ = writeln!(out, "leap {}", self.leap.word());
         for source in &self.sources {
             let _ = write!(
                 out,
@@ -178,7 +286,7 @@ impl Status {
     /// or naming a line it must have and does not.
     pub fn read(text: &str) -> Result<Self, Malformed> {
         let mut status = Self::default();
-        let mut said = [false; 4];
+        let mut said = [false; KEYS.len()];
         for (index, line) in text.split_terminator('\n').enumerate() {
             let number = index + 1;
             if line.chars().any(char::is_control) {
@@ -188,7 +296,7 @@ impl Status {
                 continue;
             }
             let (key, value) = line.split_once(' ').ok_or(Malformed::Unknown(number))?;
-            let once = |said: &mut [bool; 4], place: usize| {
+            let once = |said: &mut [bool; KEYS.len()], place: usize| {
                 if said[place] {
                     Err(Malformed::Twice(number))
                 } else {
@@ -219,20 +327,80 @@ impl Status {
                         .parse()
                         .map_err(|_| Malformed::Word(value.to_owned()))?;
                 }
+                "stratum" => {
+                    once(&mut said, 4)?;
+                    status.stratum = value
+                        .parse()
+                        .map_err(|_| Malformed::Word(value.to_owned()))?;
+                }
+                "reference" => {
+                    once(&mut said, 5)?;
+                    status.reference = Some(value)
+                        .filter(|value| {
+                            value.len() == 8 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+                        })
+                        .and_then(|value| u32::from_str_radix(value, 16).ok())
+                        .ok_or_else(|| Malformed::Word(value.to_owned()))?;
+                }
+                "root-delay" => {
+                    once(&mut said, 6)?;
+                    status.root_delay = nanoseconds(value)?;
+                }
+                "root-dispersion" => {
+                    once(&mut said, 7)?;
+                    status.root_dispersion = nanoseconds(value)?;
+                }
+                "updated" => {
+                    once(&mut said, 8)?;
+                    status.updated = nanoseconds(value)?;
+                }
+                "leap" => {
+                    once(&mut said, 9)?;
+                    status.leap = value.parse()?;
+                }
                 "source" => status.sources.push(source(value, number)?),
                 _ => return Err(Malformed::Unknown(number)),
             }
         }
-        for (place, key) in ["synchronised", "offset", "uncertainty", "quorum"]
-            .into_iter()
-            .enumerate()
-        {
+        for (place, key) in KEYS.into_iter().enumerate() {
             if !said[place] {
                 return Err(Malformed::Missing(key));
             }
         }
         Ok(status)
     }
+}
+
+/// The lines the record says once each, in the order it writes them.
+const KEYS: [&str; 10] = [
+    "synchronised",
+    "offset",
+    "uncertainty",
+    "quorum",
+    "stratum",
+    "reference",
+    "root-delay",
+    "root-dispersion",
+    "updated",
+    "leap",
+];
+
+/// `status` written to `path` as a reader is never to see half of it --
+/// into a file beside it, `.new`, then renamed over it -- and everyone's to
+/// read (0644) whatever the writer's `UMask=`: `atomos-time status` is asked
+/// by the claims and by `atomos-node`, and `atomos-time serve` reads it,
+/// each under an account of its own, and it holds nothing secret. The time
+/// service's synchroniser writes it so, and so does the test world's keeper
+/// of the true clock for its servers.
+///
+/// # Errors
+///
+/// What the system said of the write, the mode or the rename.
+pub fn write(path: &Path, status: &Status) -> std::io::Result<()> {
+    let beside = path.with_extension("new");
+    std::fs::write(&beside, status.written())?;
+    std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o644))?;
+    std::fs::rename(&beside, path)
 }
 
 /// A time as the record writes it: its nanoseconds, or `-`.
@@ -275,9 +443,11 @@ fn source(value: &str, number: usize) -> Result<Source, Malformed> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
     use proptest::prelude::{prop_assert_eq, proptest};
 
-    use super::{Malformed, Source, State, Status};
+    use super::{LeapSecond, Malformed, Source, State, Status, write};
 
     fn status() -> Status {
         Status {
@@ -285,6 +455,12 @@ mod tests {
             offset: Some(-123_456),
             uncertainty: Some(456_789),
             quorum: 2,
+            stratum: 2,
+            reference: 0xc000_0201,
+            root_delay: Some(12_000_000),
+            root_dispersion: Some(3_000_000),
+            updated: Some(1_766_400_000_123_456_789),
+            leap: LeapSecond::Insert,
             sources: vec![
                 Source {
                     name: "ptbtime1.ptb.de".to_owned(),
@@ -337,6 +513,37 @@ mod tests {
         assert_eq!(Status::read(&written), Ok(status));
         let empty = Status::default();
         assert_eq!(Status::read(&empty.written()), Ok(empty));
+        // The server's lines, as the module's example writes them.
+        assert!(
+            written.contains(
+                "stratum 2\nreference c0000201\nroot-delay 12000000\nroot-dispersion 3000000\n\
+                 updated 1766400000123456789\nleap insert\n"
+            ),
+            "{written}"
+        );
+        for leap in [LeapSecond::None, LeapSecond::Insert, LeapSecond::Delete] {
+            assert_eq!(leap.word().parse(), Ok(leap));
+        }
+        assert_eq!(Status::default().stratum, 16);
+    }
+
+    #[test]
+    fn a_record_is_written_whole_beside_itself_and_renamed_for_everyone_to_read() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("status");
+        write(&path, &status()).expect("written");
+        let text = std::fs::read_to_string(&path).expect("read");
+        assert_eq!(Status::read(&text), Ok(status()));
+        let mode = std::fs::metadata(&path)
+            .expect("its mode")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o644);
+        assert!(!directory.path().join("status.new").exists());
+        // A place that cannot be written is said.
+        let error =
+            write(&directory.path().join("absent/status"), &status()).expect_err("no directory");
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
     }
 
     #[test]
@@ -349,7 +556,8 @@ mod tests {
 
     #[test]
     fn what_is_no_record_is_refused_where_it_is_wrong() {
-        let whole = "synchronised no\noffset -\nuncertainty -\nquorum 1\n";
+        let whole = "synchronised no\noffset -\nuncertainty -\nquorum 1\nstratum 16\n\
+                     reference 00000000\nroot-delay -\nroot-dispersion -\nupdated -\nleap none\n";
         for (text, refusal) in [
             ("synchronised no\r\n", Malformed::Control(1)),
             ("synchronised\n", Malformed::Unknown(1)),
@@ -361,6 +569,30 @@ mod tests {
             ("synchronised no\nsynchronised no\n", Malformed::Twice(2)),
             ("offset 1\noffset 1\n", Malformed::Twice(2)),
             ("uncertainty 1\nuncertainty 1\n", Malformed::Twice(2)),
+            ("stratum 1\nstratum 1\n", Malformed::Twice(2)),
+            (
+                "reference 00000000\nreference 00000000\n",
+                Malformed::Twice(2),
+            ),
+            ("root-delay 1\nroot-delay 1\n", Malformed::Twice(2)),
+            (
+                "root-dispersion 1\nroot-dispersion 1\n",
+                Malformed::Twice(2),
+            ),
+            ("updated 1\nupdated 1\n", Malformed::Twice(2)),
+            ("leap none\nleap none\n", Malformed::Twice(2)),
+            ("stratum 256\n", Malformed::Word("256".to_owned())),
+            ("reference c00002\n", Malformed::Word("c00002".to_owned())),
+            (
+                "reference +c000020\n",
+                Malformed::Word("+c000020".to_owned()),
+            ),
+            (
+                "reference c000020g\n",
+                Malformed::Word("c000020g".to_owned()),
+            ),
+            ("root-delay x\n", Malformed::Word("x".to_owned())),
+            ("leap maybe\n", Malformed::Word("maybe".to_owned())),
             ("source a b agreeing 1\n", Malformed::Unknown(1)),
             ("source a b lost 1 2\n", Malformed::Word("lost".to_owned())),
             ("source  b agreeing 1 2\n", Malformed::Unknown(1)),
@@ -384,6 +616,21 @@ mod tests {
             assert_eq!(Status::read(text), Err(refusal), "{text:?}");
         }
         assert!(Status::read(whole).is_ok());
+        // Each line the record says once, missing, is said by its name.
+        for (index, line) in whole.lines().enumerate() {
+            let without: String = whole
+                .lines()
+                .enumerate()
+                .filter(|(other, _)| *other != index)
+                .flat_map(|(_, kept)| [kept, "\n"])
+                .collect();
+            let key = line.split_once(' ').expect("a key").0;
+            assert_eq!(
+                Status::read(&without),
+                Err(Malformed::Missing(super::KEYS[index])),
+                "{key}"
+            );
+        }
         assert!(Malformed::Missing("quorum").to_string().contains("quorum"));
     }
 

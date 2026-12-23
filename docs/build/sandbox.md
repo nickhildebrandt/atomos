@@ -234,7 +234,7 @@ The owners are checked against what Debian says, not against what an
 earlier build happened to make. The networked apt test installs packages that
 each set an owner a different way and checks the result: `dbus`'s launch
 helper is `root:messagebus 4754` (a script's `dpkg-statoverride`, set-user-ID
-after the owner), `chrony`'s key file is `root:_chrony 0640` (an account a
+after the owner), `ssl-cert`'s key is `root:ssl-cert 0640` (a group a
 script made), every directory of `man-db`'s cache is `man:man` (written by
 a process that became `man`), and `fping` holds `cap_net_raw+ep` (a file
 capability, as a namespace's own root reads it). The sandbox's own tests make

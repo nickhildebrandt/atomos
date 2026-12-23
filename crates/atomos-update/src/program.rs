@@ -1335,8 +1335,7 @@ pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who 
                                waited for five minutes after the push arrived, or asked once where \
                                nothing this machine reaches can set its clock -- and a version's \
                                days and its signer's are judged by it: nothing is judged before \
-                               it is -- `atomos-time status` says why, or chrony's sources on a \
-                               machine that serves time";
+                               it is -- `atomos-time status` says why";
 
 /// Whether `error` is a refusal of what was pushed -- nothing written, and
 /// nothing wrong with the machine: what was pushed is not taken, or the

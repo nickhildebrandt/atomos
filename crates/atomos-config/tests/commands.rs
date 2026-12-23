@@ -27,7 +27,6 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("bash", "bash"),
     ("busctl", "systemd"),
     ("cat", "coreutils"),
-    ("chronyc", "chrony"),
     ("dig", "bind9-dnsutils"),
     ("env", "coreutils"),
     ("find", "findutils"),

@@ -60,11 +60,11 @@ use crate::schema::Config;
 use crate::schema::firewall::Port;
 
 pub use hardening::{
-    AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DHCP_EXPOSURE,
-    DYNDNS_EXPOSURE, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE,
-    INGRESS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, PERSON_UNITS,
+    AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, DHCP_EXPOSURE, DYNDNS_EXPOSURE,
+    HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
+    KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, PERSON_UNITS,
     RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE,
-    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_STEERER_EXPOSURE,
+    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE,
     TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS,
     ZED_EXPOSURE, udisks_mount_options,
 };
@@ -364,6 +364,29 @@ pub enum Check {
     ClockAnswers {
         /// The address, as this machine has it on the network it serves.
         address: String,
+    },
+    /// This machine's clock, asked from `network` over NTS (RFC 8915) as a
+    /// client there asks, is served authenticated and true.
+    ///
+    /// A key exchange on `port` of this machine's address on `network`,
+    /// naming `name`, under a certificate the instance's root vouches for, as
+    /// [`Check::Certified`] asks; then a time request with one of its
+    /// cookies. It holds where the answer is authenticated -- the request's
+    /// unique identifier back, its authenticator opened under the
+    /// server-to-client key -- its leap indicator not the alarm (3), its
+    /// stratum 1 to 15 (RFC 5905: 1 is a server synchronised to a reference
+    /// clock, as a virtual machine on its hypervisor's), its root distance
+    /// -- half its root delay and its root dispersion -- within `MAXDIST`,
+    /// 1 s (RFC 5905 section 7.2), and its time within that root distance,
+    /// and the measurement's own bound, of the prober's true clock. A server
+    /// whose clock keeps no time answers with the alarm and fails it.
+    NtsServed {
+        /// The network it is asked from, at this machine's address there.
+        network: String,
+        /// The name the key exchange is to be served a certificate for.
+        name: String,
+        /// The port its keys are agreed on.
+        port: u16,
     },
     /// Traffic sent from one network reaches the other, through this host.
     ///
@@ -726,10 +749,8 @@ pub enum Check {
     /// address on `on`, asked from `network` as a client meets it, holds to
     /// atomos's narrow idea of safe (Q-249): TLS 1.3 agreed and nothing
     /// older; the key agreed in the post-quantum hybrid with a client that
-    /// offers it, and X25519 with one that does not -- the keys of its clock
-    /// held to X25519, which their software in Debian 13 agrees instead
-    /// (decision 0066), as [`Speaks`] says; no suite with a short tag, no
-    /// group under 128 bits; a
+    /// offers it, and X25519 with one that does not (decision 0066); no
+    /// suite with a short tag, no group under 128 bits; a
     /// certificate for the name, within its lifetime, of a key strong
     /// enough, signed with neither SHA-1 nor MD5, and chained to the root
     /// its clients trust where the prober holds it -- for a server of the
@@ -958,9 +979,11 @@ pub struct TlsFrom {
 /// client meets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speaks {
-    /// The keys of a clock: chrony's NTS key exchange (RFC 8915), met by its
-    /// handshake alone, and its key held to X25519, which `GnuTLS` 3.8.9
-    /// agrees for want of the hybrid (decision 0066).
+    /// The keys of a clock: the NTS key exchange of `atomos-time serve`
+    /// (RFC 8915), met by its handshake alone -- ALPN `ntske/1`, without
+    /// which it answers no client -- its key agreed as every TLS server's of
+    /// the machine's, in the hybrid where the client offers it (decision
+    /// 0066).
     Nts,
 }
 

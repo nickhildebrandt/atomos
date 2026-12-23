@@ -191,7 +191,7 @@ Why each number is what it is, as the module records it:
   burst is said because nftables' own is five packets, which drops most of a
   page's questions and leaves the browser asking again five seconds later; a
   declared service's fifty and the clock's eight are the same reasoning — a
-  browser's parallel connections, chrony's `iburst` at start.
+  browser's parallel connections, an NTP client's burst at its start.
 - **DHCP** is counted by hardware address because a client asks before it has an
   address: a discover comes from `0.0.0.0`, and counting by address would put
   every client into one bucket. Sixty a minute is a machine rebooting in a loop
@@ -199,7 +199,7 @@ Why each number is what it is, as the module records it:
 - **The clock**: a client polls every sixty-four seconds at its most eager.
 - **The keys of the clock**: a client agrees them when it starts, and again
   when it has used up the eight cookies they gave it. Thirty a minute is a
-  machine restarting chrony in a loop and still being served.
+  machine restarting its NTP client in a loop and still being served.
 - **SSH**: a person opens one connection, or a few. Thirty a minute leaves that
   untouched and makes a password-guessing run pointless as well as slow — it
   cannot succeed anyway, since there are no passwords.

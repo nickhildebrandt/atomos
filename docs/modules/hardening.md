@@ -18,8 +18,8 @@ Every setting here is a promise the derived expectations already make. That is
 the order this project works in: the claim exists, and this module is what
 makes it true. The claims read each setting back with `sysctl -n`, so the
 module installs `procps`, `sysctl`'s package, itself: no other package of an
-image need bring it (chrony did, through `ucf`, until the
-[time service](time.md) took its place, decision 0207).
+image need bring it (the clock's former keeper did, through `ucf`, until
+the [time service](time.md) took its place, decision 0207).
 
 ## Parameters
 
@@ -246,7 +246,7 @@ that is where the thing they are about is decided:
 | [The kernel's command line](#the-kernels-command-line): only signed modules load, memory is wiped, and the rest | The delivery step, because the kernel command line is part of the [UKI](../output/uki.md) |
 | No daily `apt` run and no daily `dpkg` backup | The [package module](apt.md), after every install ([what a package arranges](../build/modules.md#what-a-package-arranges-that-this-machine-cannot-do)) |
 | No private key material in the image | The look through the finished tree before anything is packed ([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)) |
-| Debian's daemons run confined | The module that enables each, with a drop-in [`systemd-unit`](systemd-unit.md) writes: [Unbound](unbound.md#hardening), [Kea](kea.md#hardening), [NetworkManager](networkmanager.md#hardening), [chrony](time.md#hardening), and `wpa_supplicant`, which [`drivers`](drivers.md#hardening) brings with `wifi` |
+| Debian's daemons run confined | The module that enables each, with a drop-in [`systemd-unit`](systemd-unit.md) writes: [Unbound](unbound.md#hardening), [Kea](kea.md#hardening), [NetworkManager](networkmanager.md#hardening), and `wpa_supplicant`, which [`drivers`](drivers.md#hardening) brings with `wifi` |
 
 ## Declared ports
 
@@ -375,7 +375,7 @@ Not taken, each with its reason:
 | `hardening:filesystems/udisks_udf_read_only` | L2 | `/etc/udisks2/mount_options.conf` is the module's text, whole -- `[defaults]` without `rw`, UDF's `ro`, UDF's lists under every other signature, the writable lists -- so a line allowing `rw` again anywhere in it fails the claim | udisks is told to mount UDF read-only and to refuse `rw`, on every machine; what udisks does with it is measurement 0153's and the module's test's |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs`. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
-| `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for chrony on every machine, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
+| `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for the time service's units on every machine -- the steerer, the synchronising process and the waiter, and the server where the machine serves time ([time](time.md#hardening)) --, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
 | `hardening:running/<unit>` | L3 | `systemctl show --property=ActiveState <unit>` says `ActiveState=active` | It runs, confined: a measure of a unit nothing started says nothing |
 | `hardening:every_daemon_confined_or_named` | L3 | Every service `systemctl` lists as running has its unit under `/etc/systemd/system` — written by atomos, with the baseline — or atomos's hardening drop-in, or is named in `AS_SHIPPED`; the answer names every one that is none of them | A daemon a new package starts does not run unconfined unnoticed: it fails the boot until somebody confines it or writes down why not |
 | `hardening:no_private_keys` | L2 | No file under `/` begins like a private key — the host keys `sshd` made for itself on the first boot excepted | Whoever put one there, it is not on every machine built from this configuration |

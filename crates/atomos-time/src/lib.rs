@@ -8,13 +8,15 @@
 //! - [`key_exchange`]: NTS's key exchange, made over TLS.
 //! - [`steering`]: the clock set by one process that holds `CAP_SYS_TIME`
 //!   alone, and the bounds it holds every request to.
-//! - [`status`]: what the service knows, the record it writes after every
-//!   poll for `atomos-time status` to read.
+//! - [`saved`]: the time the clock was last saved at, systemd's clock file,
+//!   which the clock is raised to as the service starts.
 //! - [`lookup`]: a time server's addresses, asked with checking disabled.
 //! - [`waiting`]: whether the kernel says the clock is synchronised.
 //! - [`hypervisor`]: the hypervisor's clock, read on a virtual machine.
 //! - [`steered`]: the synchronising process's side of the steerer's socket.
 //! - [`synchronise`]: the clock kept, the process with the network.
+//! - [`serve`]: the network's NTS and NTP server, answering with the clock
+//!   the record says.
 //! - [`program`]: the roles the units run, their journal lines and exit
 //!   codes.
 
@@ -27,7 +29,8 @@ pub mod kernel;
 pub mod key_exchange;
 pub mod lookup;
 pub mod program;
-pub mod status;
+pub mod saved;
+pub mod serve;
 pub mod steered;
 pub mod steering;
 pub mod synchronise;

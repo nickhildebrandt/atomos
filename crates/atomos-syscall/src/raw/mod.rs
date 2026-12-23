@@ -269,8 +269,6 @@ unsafe impl Zeroable for libc::timex {}
 // integers.
 unsafe impl Zeroable for libc::ptp_sys_offset_precise {}
 // SAFETY: as above, integers and an array of `ptp_clock_time`s.
-unsafe impl Zeroable for libc::ptp_sys_offset_extended {}
-// SAFETY: as above, integers and an array of `ptp_clock_time`s.
 unsafe impl Zeroable for libc::ptp_sys_offset {}
 
 #[cfg(test)]

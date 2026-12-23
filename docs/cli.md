@@ -469,6 +469,14 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │                                              nothing written while it runs outlives a boot, no   │
 │                                              installer is needed, and the checks an installer    │
 │                                              makes of the hardware do not run                    │
+│ state        in memory, lost at every boot:  because no pool is declared to keep it on, so the   │
+│              the last time the clock was     machine loses the last time the clock was known     │
+│              known synchronised              synchronised, so that a machine whose real-time     │
+│                                              clock lost the time starts at its image's date      │
+│                                              until a time server answers, rather than at the     │
+│                                              time it last knew -- which leaves nobody            │
+│                                              unprotected: the time service sets the clock from   │
+│                                              servers that prove who they are either way          │
 │ journal      in memory, at most 64 MiB, 90   because no pool is declared, so it is lost at every │
 │              days                            boot; `journal.keep` says 90 days, line 15          │
 │ proprietary  both vendors' processor         because the project's `proprietary: true`, line 11  │
@@ -500,7 +508,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  329                                                                                │
+│ Expectations  337                                                                                │
 │ Build steps   36                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -547,8 +555,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ state         kept on the pool system: Kea's  because the machine has a pool, so each place its  │
 │               leases, the threat feeds'       services keep state in is a dataset of its own on  │
 │               zones and lists and what the    it, which outlives a boot: system/atomos-kea at    │
-│               fetcher knows of each           /var/lib/kea, system/atomos-feeds at               │
-│                                               /var/lib/atomos-feeds                              │
+│               fetcher knows of each, the      /var/lib/kea, system/atomos-feeds at               │
+│               last time the clock was known   /var/lib/atomos-feeds, system/atomos-timesync at   │
+│               synchronised                    /var/lib/systemd/timesync                          │
 │ filesystem    ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build   │
 │               image's kernel                  compiles the OpenZFS release this atomos pins,     │
 │                                               once per kernel, and signs its module with the     │
@@ -986,7 +995,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
  ✓ [18/54] Install manual page viewer (man-db)                                                cached
  ✓ [19/54] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
  ✓ [20/54] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [21/54] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
+ ✓ [21/54] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24     cached
  ✓ [22/54] Update into the other slot, and count a new version's boots                        cached
  ✓ [23/54] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
  ✓ [24/54] Set keyboard layout: de                                                            cached
@@ -2131,7 +2140,7 @@ note: 131 claims, each said as it is broken
      ...
  ✗ [6/6] Break each claim that held, ask it, mend it and ask it again                       1 min 52 s
      ✓ system:hostname/live [hostname:4] 31 of 131
-     ✗ hardening:running/chrony.service [hardening:-] 32 of 131: it held while it was broken
+     ✗ hardening:running/atomos-time-serve.service [hardening:-] 32 of 131: it held while it was broken
      - hardening:kexec [hardening:-] 33 of 131: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
      ...
 ```

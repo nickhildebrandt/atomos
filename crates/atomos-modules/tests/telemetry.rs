@@ -120,14 +120,11 @@ fn the_unit_reads_the_journal_ships_it_and_keeps_its_cursor_beside_it() {
 #[test]
 fn the_cursor_is_kept_on_the_pool_where_the_journal_is_and_in_memory_where_it_is() {
     let kept = common::assembled_case(KEPT);
-    assert_eq!(kept.state_places(), [&CURSOR]);
+    assert_eq!(kept.state_places(), [&CURSOR, &atomos_config::state::CLOCK]);
     assert!(kept.journal_pool().is_some());
     let in_memory = common::assembled_case(IN_MEMORY);
     assert!(in_memory.journal_pool().is_none());
-    assert_eq!(
-        in_memory.state_places(),
-        Vec::<&atomos_config::state::Place>::new()
-    );
+    assert_eq!(in_memory.state_places(), [&atomos_config::state::CLOCK]);
 }
 
 #[test]

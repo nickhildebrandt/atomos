@@ -396,9 +396,11 @@ const ROWS: &[Row] = &[
     Row {
         id: "time",
         claims: Claimed::Ids(&["time:", "services:ntp/"]),
+        // The program's own reader of the file this build writes, and
+        // systemd's own reading of the units.
         oracle: Tests(&[
-            "chronyd_reads_the_file_this_build_writes_for_it",
-            "chrony_keeps_time_only_from_a_server_that_proves_who_it_is",
+            "the_time_service_s_file_is_written_with_the_writer_its_program_reads",
+            "systemd_analyze_scores_the_time_service_s_units_under_their_ceilings",
         ]),
         scenario: Tests(&[
             "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",

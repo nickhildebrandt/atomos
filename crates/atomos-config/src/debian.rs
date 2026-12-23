@@ -34,6 +34,19 @@ pub const RELEASED: Day = Day {
     what: "Debian releases trixie, Debian 13",
 };
 
+/// The image's date (Q-244, Q-277): the moment a build stamps for now, its
+/// archive's state's -- `moment`, in seconds since 1970 -- or, where the
+/// build knows no state, [`RELEASED`], before which no image of this atomos
+/// was built. One answer for everything that writes it: the time service's
+/// file, which bounds the clock, and the date `/usr/lib/clock-epoch` carries,
+/// which PID 1 starts the clock no earlier than.
+#[must_use]
+pub fn image_date(moment: Option<u64>) -> i64 {
+    moment
+        .and_then(|moment| i64::try_from(moment).ok())
+        .unwrap_or(RELEASED.at)
+}
+
 /// Debian's security team hands trixie over to LTS, which covers fewer
 /// packages and architectures than the team did (wiki.debian.org/LTS).
 pub const HANDED_OVER: Day = Day {
@@ -101,6 +114,14 @@ mod tests {
         let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
         let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
         (era * 146_097 + of_era_days - 719_468) * 24 * 60 * 60
+    }
+
+    #[test]
+    fn an_image_is_dated_by_its_archive_s_state_or_by_trixie_s_release() {
+        assert_eq!(super::image_date(Some(1_796_774_400)), 1_796_774_400);
+        assert_eq!(super::image_date(None), super::RELEASED.at);
+        // A moment no clock of this kind can hold is no state at all.
+        assert_eq!(super::image_date(Some(u64::MAX)), super::RELEASED.at);
     }
 
     #[test]

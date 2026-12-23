@@ -566,6 +566,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-text-editor-model",
  "atomos-time",
+ "atomos-time-record",
  "atomos-update",
  "atomos-varlink",
  "atomos-vault",
@@ -923,6 +924,7 @@ name = "atomos-ntp"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-secret",
  "thiserror",
 ]
 
@@ -1390,11 +1392,13 @@ dependencies = [
  "atomos-ingress",
  "atomos-journal",
  "atomos-mounts",
+ "atomos-ntp",
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",
+ "atomos-time-record",
  "atomos-version",
  "hex",
  "openssl",
@@ -1438,16 +1442,27 @@ name = "atomos-time"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-journal",
  "atomos-ntp",
  "atomos-peer",
  "atomos-publicsuffix",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-time-record",
  "atomos-version",
  "atomos-yaml",
+ "jiff",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-time-record"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 

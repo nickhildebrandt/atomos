@@ -14,17 +14,26 @@
 //! authenticated answer is left for an hour. As it starts and after every
 //! round the status record is written anew, beside itself and then renamed
 //! over it.
+//!
+//! Its parts: `clock`, the controller's word handed to the steerer, the
+//! clock found set or raised at the start, the time saved and the word to
+//! stop; `guest`, the hypervisor's clock as a source; `recorded`, the
+//! status record filled and written.
+
+mod clock;
+mod guest;
+mod recorded;
 
 use std::collections::HashMap;
 use std::fmt;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use atomos_cryptography::tls::{Dates, NtsClient, Validity};
 use atomos_error::said;
@@ -33,23 +42,25 @@ use atomos_ntp::algorithm::ClockAction;
 use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
 use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::packet::NtpLeapIndicator;
-use atomos_ntp::source::{Measurement, NtpSource, NtpSourceAction, NtsSession, OneWaySource};
+use atomos_ntp::source::{NtpSource, NtpSourceAction, NtsSession, OneWaySource, Unselectable};
 use atomos_ntp::system::{System, SystemAction};
 use atomos_ntp::time::{NtpDuration, NtpInstant, NtpTimestamp};
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::{RecvFlags, recvmsg, sockopt};
+use atomos_syscall::signal::{Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd};
 use atomos_syscall::time::{ClockId, Timespec, Timex, clock_adjtime, clock_gettime};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Signal;
 
 use crate::configuration::{Configuration, operator};
-use crate::hypervisor::{Reading, Reads, Unread};
+use crate::hypervisor::Reads;
 use crate::key_exchange::{self, Agreed};
 use crate::lookup;
 use crate::program::{Context, say};
-use crate::status::{self, State, Status};
+use crate::saved::{self, Saver};
 use crate::steered::{self, Steered};
-use crate::steering::{Leap, Refusal, Request};
+use crate::steering::{Bounds, Leap, Refusal, Request};
 
 /// How long a key exchange's every step may take.
 pub const EXCHANGED_WITHIN: Duration = Duration::from_secs(10);
@@ -76,9 +87,6 @@ pub const HYPERVISOR_PATIENCE: Duration = Duration::from_secs(10);
 /// How long the thread waits at most while key exchanges are under way,
 /// whose results come over a channel no `poll(2)` sees.
 const EXCHANGES_LOOKED_AT_EVERY: Duration = Duration::from_millis(250);
-
-/// The seconds from NTP's era to 1970's.
-const SINCE_1900: i64 = 2_208_988_800;
 
 /// The largest datagram an NTS answer is read into: a header, the unique
 /// identifier, eight cookies and the authenticator, with room.
@@ -134,11 +142,7 @@ impl Outcome {
 /// 1900, modulo its era.
 #[must_use]
 pub fn timestamp(time: Timespec) -> NtpTimestamp {
-    let seconds = (time.tv_sec + SINCE_1900).rem_euclid(1 << 32);
-    NtpTimestamp::from_seconds_nanoseconds(
-        u32::try_from(seconds).unwrap_or(0),
-        u32::try_from(time.tv_nsec).unwrap_or(0),
-    )
+    NtpTimestamp::from_unix(time.tv_sec, u32::try_from(time.tv_nsec).unwrap_or(0))
 }
 
 /// The wall clock now, as NTP counts it.
@@ -260,6 +264,11 @@ pub struct Synchroniser {
     key_exchange: u16,
     done: Sender<Exchanged>,
     finished: Receiver<Exchanged>,
+    /// What becomes readable when the process is to stop -- on the machine
+    /// the signalfd of `SIGTERM` ([`stop_signal`]) -- waited on with the
+    /// servers' sockets, so that the word to stop ends a round's wait at
+    /// once ([`Synchroniser::stop_on`]).
+    stop: Option<OwnedFd>,
 }
 
 /// The resolvers a server's name is asked of, as they stand when it is
@@ -365,12 +374,8 @@ impl Synchroniser {
             key_exchange: context.key_exchange,
             done,
             finished,
+            stop: None,
         }
-    }
-
-    /// The source identity of the hypervisor's clock: after every server's.
-    fn guest_id(&self) -> SourceId {
-        SourceId(u32::try_from(self.servers.len()).unwrap_or(u32::MAX))
     }
 
     /// One round: the key exchanges due started and those done taken in,
@@ -466,8 +471,8 @@ impl Synchroniser {
             server.standing = Standing::Waiting(Instant::now());
             return;
         }
-        let socket = match connected(address) {
-            Ok(socket) => socket,
+        let (socket, local) = match connected(address) {
+            Ok(connected) => connected,
             Err(error) => {
                 let server = &mut self.servers[index];
                 server.failures = server.failures.saturating_add(1);
@@ -520,7 +525,7 @@ impl Synchroniser {
             id,
             (server.counted, agreed.validity),
             SourceConfiguration::default(),
-            address,
+            (local, address),
             session,
         );
         server.standing = Standing::Asking(Box::new(Asked {
@@ -557,6 +562,7 @@ impl Synchroniser {
                     if update.message.is_some() {
                         self.servers[index].failures = 0;
                     }
+                    self.followed(index, update.snapshot.looped, journal);
                     let actions = self.system.handle_source_update(id, update, wall_clock());
                     self.system_actions(actions, journal);
                 }
@@ -583,6 +589,28 @@ impl Synchroniser {
                     server.standing = Standing::Waiting(Instant::now() + REFUSED_FOR);
                 }
             }
+        }
+    }
+
+    /// Whether server `index` follows this machine, as its last answer
+    /// said (RFC 5905 section 7.3, a timing loop): said once as it begins,
+    /// and its reason while it lasts.
+    fn followed(&mut self, index: usize, looped: bool, journal: &mut dyn Write) {
+        let server = &mut self.servers[index];
+        let reason = Unselectable::Loop.to_string();
+        let told = server.reason.as_deref() == Some(reason.as_str());
+        if looped && !told {
+            say(
+                journal,
+                Priority::Warning,
+                format_args!(
+                    "{} follows this machine (a timing loop): its time is not taken",
+                    server.name
+                ),
+            );
+            server.reason = Some(reason);
+        } else if !looped && told {
+            server.reason = None;
         }
     }
 
@@ -633,177 +661,6 @@ impl Synchroniser {
         self.steer(Request::Leap(Leap::Unsynchronised), journal);
     }
 
-    /// The clock set since the machine booted: from now on the controller
-    /// slews alone, and every server whose keys were agreed while the clock
-    /// was not set is asked for keys again -- its certificate judged now by
-    /// a clock that is set, where an ended certificate is ended, however
-    /// it was taken before (decision 0207). An exchange still under way
-    /// is judged again as it ends ([`Self::asking`]).
-    fn clock_set(&mut self, journal: &mut dyn Write) {
-        self.set = true;
-        self.system.handle_clock_set();
-        let now = Instant::now();
-        for (index, server) in self.servers.iter_mut().enumerate() {
-            if !matches!(&server.standing, Standing::Asking(asked) if asked.validity != Validity::Current)
-            {
-                continue;
-            }
-            self.system
-                .handle_source_remove(SourceId(u32::try_from(index).unwrap_or(u32::MAX)));
-            say(
-                journal,
-                Priority::Info,
-                format_args!(
-                    "the clock is set: keys are agreed with {} again, its certificate judged by \
-                     the clock",
-                    server.name
-                ),
-            );
-            server.reason = Some(UNSET_AGAIN.to_owned());
-            server.standing = Standing::Waiting(now);
-        }
-    }
-
-    /// Whether the clock was set before this process started, as the
-    /// kernel's mark says it before the process marks the clock
-    /// unsynchronised itself -- `marked`, the kernel's state: a process
-    /// started again on a machine whose clock was set finds it set, as the
-    /// steerer does, and steps nothing and takes no lapsed certificate. A
-    /// kernel that will not say counts as set: the strict side.
-    pub fn found(&mut self, marked: Result<(bool, i64), Errno>, journal: &mut dyn Write) {
-        if marked.is_ok_and(|(unsynchronised, _)| unsynchronised) {
-            return;
-        }
-        say(
-            journal,
-            Priority::Info,
-            "the clock was set before this process started: it is slewed, never stepped",
-        );
-        self.clock_set(journal);
-    }
-
-    /// The controller's `message` passed to every source.
-    fn sources_told(&mut self, message: &KalmanControllerMessage) {
-        for server in &mut self.servers {
-            if let Standing::Asking(asked) = &mut server.standing {
-                asked.source.handle_system_update(message);
-            }
-        }
-        if let Some(source) = self.guest.as_mut().and_then(|guest| guest.source.as_mut()) {
-            source.handle_system_update(message);
-        }
-    }
-
-    /// `request` asked of the steerer, the connection made again where it
-    /// was lost; what came of it.
-    pub fn steer(&mut self, request: Request, journal: &mut dyn Write) -> Outcome {
-        let asked = |mut steered: Steered| {
-            let answer = steered.ask(request);
-            (steered, answer)
-        };
-        let answered = match self.steered.take().map(asked) {
-            // None kept, or one the steerer has closed since -- it was
-            // restarted, and the request was never sent: asked on a new
-            // connection.
-            None | Some((_, Err(steered::Error::Unsent(_)))) => {
-                Steered::connect(&self.socket).map(asked)
-            }
-            Some(kept) => Ok(kept),
-        };
-        match answered {
-            Ok((steered, Ok(_))) => {
-                self.steered = Some(steered);
-                Outcome::Made
-            }
-            // A refusal keeps the connection; any failure lets it go, and
-            // the next request makes it again.
-            Ok((steered, Err(error @ steered::Error::Refused { source, .. }))) => {
-                say(journal, Priority::Warning, said(&error));
-                self.steered = Some(steered);
-                Outcome::Refused(source)
-            }
-            Ok((_, Err(error))) if error.in_doubt() => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format_args!("{request} may have been made: {}", said(&error)),
-                );
-                Outcome::InDoubt
-            }
-            // No steerer to connect to, or a new connection it closed before
-            // the request was sent: not asked.
-            Ok((_, Err(error))) | Err(error) => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format_args!("{request} could not be asked: {}", said(&error)),
-                );
-                Outcome::NotMade
-            }
-        }
-    }
-
-    /// The hypervisor's clock read when due: its source made at its first
-    /// reading, its absence said once udev had time enough to name it.
-    fn hypervisor(&mut self, clock: &mut dyn Reads, journal: &mut dyn Write) {
-        let guest_id = self.guest_id();
-        let Some(guest) = self.guest.as_mut() else {
-            return;
-        };
-        let now = Instant::now();
-        if guest.next > now {
-            return;
-        }
-        guest.next = now + HYPERVISOR_EVERY;
-        let reading = match clock.read() {
-            Ok(reading) => reading,
-            Err(error @ Unread::Unnamed(_)) => {
-                guest.reason = Some(said(&error));
-                if !guest.missed && now.duration_since(guest.since) >= HYPERVISOR_PATIENCE {
-                    guest.missed = true;
-                    say(
-                        journal,
-                        Priority::Warning,
-                        format_args!(
-                            "the hypervisor's clock is not there, and the clock is kept from its \
-                             servers alone: {}",
-                            said(&error)
-                        ),
-                    );
-                }
-                return;
-            }
-            // Said once for each reason, not each second it lasts.
-            Err(error @ Unread::Refused(_)) => {
-                let reason = said(&error);
-                if guest.reason.as_deref() != Some(reason.as_str()) {
-                    say(
-                        journal,
-                        Priority::Warning,
-                        format_args!("the hypervisor's clock could not be read: {reason}"),
-                    );
-                }
-                guest.reason = Some(reason);
-                return;
-            }
-        };
-        guest.reason = None;
-        let system = &mut self.system;
-        let source = guest.source.get_or_insert_with(|| {
-            system.create_hypervisor_source(
-                guest_id,
-                SourceConfiguration::default(),
-                HYPERVISOR_NOISE,
-                HYPERVISOR_ACCURACY,
-            )
-        });
-        let update = source.handle_measurement(measurement(reading));
-        let actions =
-            self.system
-                .handle_one_way_source_update(guest_id, update, timestamp(reading.at));
-        self.system_actions(actions, journal);
-    }
-
     /// Every timer that ran out, run.
     fn timers(&mut self, journal: &mut dyn Write) {
         let now = Instant::now();
@@ -852,8 +709,8 @@ impl Synchroniser {
         }
     }
 
-    /// The sockets waited on until the next timer, or `longest`, and what
-    /// came on them read.
+    /// The sockets waited on until the next timer, or `longest`, or the word
+    /// to stop ([`Synchroniser::stop_on`]), and what came on them read.
     fn waited(&mut self, longest: Duration, journal: &mut dyn Write) {
         let now = Instant::now();
         let mut until = now + longest;
@@ -882,6 +739,10 @@ impl Synchroniser {
                     _ => None,
                 })
                 .unzip();
+            // The word to stop last: `read` takes the servers' alone.
+            if let Some(stop) = &self.stop {
+                descriptors.push(PollFd::new(stop, PollFlags::IN));
+            }
             let wait = until.saturating_duration_since(now);
             let timeout = Timespec {
                 tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
@@ -949,124 +810,6 @@ impl Synchroniser {
         );
         self.source_actions(index, actions, journal);
     }
-
-    /// The status record, as the system and every source stand.
-    #[must_use]
-    pub fn status(&self) -> Status {
-        let used = self.system.used_sources();
-        let snapshot = self.system.system_snapshot();
-        let mut sources: Vec<status::Source> = self
-            .servers
-            .iter()
-            .enumerate()
-            .map(|(index, server)| {
-                let id = SourceId(u32::try_from(index).unwrap_or(u32::MAX));
-                let (state, offset, uncertainty) = match &server.standing {
-                    Standing::Asking(asked) => {
-                        let observed = asked.source.observe();
-                        (
-                            standing(observed.unanswered_polls, used.contains(&id)),
-                            Some(nanoseconds(observed.timedata.offset)),
-                            Some(nanoseconds(observed.timedata.uncertainty)),
-                        )
-                    }
-                    _ => (State::Unreached, None, None),
-                };
-                status::Source {
-                    name: server.name.clone(),
-                    operator: server.operator.clone(),
-                    state,
-                    offset,
-                    uncertainty,
-                    reason: server.reason.clone(),
-                }
-            })
-            .collect();
-        if let Some(guest) = &self.guest {
-            let guest_id = self.guest_id();
-            let observed = guest.source.as_ref().map(OneWaySource::observe);
-            sources.push(status::Source {
-                name: "hypervisor".to_owned(),
-                operator: Some("kvm".to_owned()),
-                state: match observed {
-                    Some(_) if used.contains(&guest_id) => State::Agreeing,
-                    Some(_) => State::Outvoted,
-                    None => State::Unreached,
-                },
-                offset: observed.map(|observed| nanoseconds(observed.offset)),
-                uncertainty: observed.map(|observed| nanoseconds(observed.uncertainty)),
-                reason: guest.reason.clone(),
-            });
-        }
-        let first = used.first().and_then(|first| {
-            sources
-                .get(usize::try_from(first.0).unwrap_or(usize::MAX))
-                .and_then(|source| source.offset)
-        });
-        Status {
-            synchronised: snapshot.synchronised,
-            offset: first,
-            uncertainty: snapshot
-                .synchronised
-                .then(|| nanoseconds(snapshot.time_snapshot.root_dispersion(wall_clock()))),
-            quorum: self.quorum,
-            sources,
-        }
-    }
-
-    /// The status record written beside itself, then renamed over it --
-    /// everyone's to read (0644), whatever the unit's `UMask=`, as
-    /// `atomos-time status` is asked by the claims and by `atomos-node`
-    /// under accounts of their own, and it holds nothing secret.
-    fn recorded(&self, journal: &mut dyn Write) {
-        let beside = self.status.with_extension("new");
-        let written = std::fs::write(&beside, self.status().written())
-            .and_then(|()| {
-                std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o644))
-            })
-            .and_then(|()| std::fs::rename(&beside, &self.status));
-        if let Err(error) = written {
-            say(
-                journal,
-                Priority::Warning,
-                format_args!(
-                    "the status record {}: {}",
-                    self.status.display(),
-                    said(&error)
-                ),
-            );
-        }
-    }
-}
-
-/// Where a server asked stands, by how many requests in a row it left
-/// unanswered and whether the selection `used` it: eight unanswered is
-/// unreached, whatever its last answer still counts for.
-const fn standing(unanswered: u32, used: bool) -> State {
-    if unanswered >= 8 {
-        State::Unreached
-    } else if used {
-        State::Agreeing
-    } else {
-        State::Outvoted
-    }
-}
-
-/// A reading of the hypervisor's clock, as a measurement of a clock read
-/// directly: of stratum nought, a reference clock.
-fn measurement(reading: Reading) -> Measurement<()> {
-    Measurement {
-        delay: (),
-        offset: NtpDuration::from_seconds(seconds(reading.offset)),
-        localtime: timestamp(reading.at),
-        monotime: NtpInstant::now(),
-        stratum: 0,
-        root_delay: NtpDuration::ZERO,
-        root_dispersion: NtpDuration::from_seconds(seconds(reading.uncertainty)),
-        // It carries no word of leap seconds, and casts no vote on them.
-        leap: NtpLeapIndicator::Unknown,
-        precision: -20,
-    }
 }
 
 /// `nanoseconds` as seconds.
@@ -1090,8 +833,8 @@ fn nanoseconds(duration: NtpDuration) -> i64 {
 }
 
 /// A UDP socket connected to `address`, its datagrams' arrival timed by the
-/// kernel.
-fn connected(address: SocketAddr) -> std::io::Result<UdpSocket> {
+/// kernel, and the address it sends from.
+fn connected(address: SocketAddr) -> std::io::Result<(UdpSocket, IpAddr)> {
     let local: SocketAddr = if address.is_ipv4() {
         (Ipv4Addr::UNSPECIFIED, 0).into()
     } else {
@@ -1100,7 +843,8 @@ fn connected(address: SocketAddr) -> std::io::Result<UdpSocket> {
     let socket = UdpSocket::bind(local)?;
     socket.connect(address)?;
     sockopt::set_socket_timestampns(&socket, true).map_err(std::io::Error::from)?;
-    Ok(socket)
+    let local = socket.local_addr()?.ip();
+    Ok((socket, local))
 }
 
 /// The key exchange with `name` on `port`: its addresses asked of
@@ -1167,17 +911,20 @@ pub fn frequency() -> f64 {
     })
 }
 
-/// `atomos-time synchronise`: the clock kept, a round after another while
-/// `going_on` says so -- for ever, on the machine -- over `client`, the
-/// key exchange's TLS client as the machine's store made it
+/// `atomos-time synchronise`: the clock kept, a round after another until
+/// `stop` is readable -- on the machine the signalfd of `SIGTERM`
+/// ([`stop_signal`]), systemd's word to stop -- over `client`, the key
+/// exchange's TLS client as the machine's store made it
 /// ([`NtsClient::machine`]), the hypervisor's clock read through
 /// `hypervisor` where the configuration says there is one.
 pub fn synchronise(
     context: &Context,
-    client: Result<NtsClient, atomos_cryptography::tls::Error>,
+    (client, stop): (
+        Result<NtsClient, atomos_cryptography::tls::Error>,
+        Result<OwnedFd, Errno>,
+    ),
     hypervisor: &mut dyn Reads,
     journal: &mut dyn Write,
-    going_on: &mut dyn FnMut() -> bool,
 ) -> ExitCode {
     let configuration = match crate::program::configuration(&context.configuration) {
         Ok(configuration) => configuration,
@@ -1200,6 +947,17 @@ pub fn synchronise(
             return ExitCode::FAILURE;
         }
     };
+    let stop = match stop {
+        Ok(stop) => stop,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!("no word to stop can be waited for: {}", said(&error)),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
     let mut synchroniser = Synchroniser::new(
         &configuration,
         &suffixes,
@@ -1208,13 +966,14 @@ pub fn synchronise(
         context,
         frequency(),
     );
-    // Whether the clock was set before, read before this process marks it
-    // unsynchronised; then the kernel's own discipline gives way to the
-    // controller's, and the clock counts as unsynchronised until the
-    // quorum holds.
-    synchroniser.found(crate::kernel::synchronisation(), journal);
-    synchroniser.steer(Request::Release, journal);
-    synchroniser.steer(Request::Leap(Leap::Unsynchronised), journal);
+    synchroniser.started(
+        crate::kernel::synchronisation(),
+        (
+            saved::read(&context.saved),
+            saved::moment(SystemTime::now()),
+        ),
+        journal,
+    );
     say(
         journal,
         Priority::Info,
@@ -1236,16 +995,43 @@ pub fn synchronise(
     // -- waits a whole round's longest before it writes it again, and what
     // asks meanwhile (`atomos-time status`, the claims) finds the state.
     synchroniser.recorded(journal);
-    while going_on() {
-        synchroniser.round(hypervisor, LAST_RETRY, journal);
-    }
+    // The time saved while the clock is synchronised, every minute and as
+    // the process stops.
+    let mut saver = Saver::new(
+        context.saved.clone(),
+        Bounds::of_the_image(configuration.epoch),
+    );
+    synchroniser.stop_on(stop);
+    synchroniser.kept(
+        hypervisor,
+        &mut saver,
+        &mut crate::kernel::synchronisation,
+        journal,
+    );
     ExitCode::SUCCESS
+}
+
+/// The word to stop, systemd's `SIGTERM`, read from a descriptor rather
+/// than caught: blocked in the calling thread and so in every thread it
+/// starts after -- the program calls this before it starts any, so that no
+/// thread ends the process by the signal's default action -- and the
+/// signalfd it is pending on, readable from the moment it comes, whatever
+/// the process is doing then.
+///
+/// # Errors
+///
+/// What the C library or the kernel answered: `EMFILE` where the process
+/// has as many descriptors as it may.
+pub fn stop_signal() -> Result<OwnedFd, Errno> {
+    let set = SignalSet::empty().with(Signal::TERM)?;
+    pthread_sigmask(Masking::Block, set)?;
+    signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
-    use std::net::{SocketAddr, UdpSocket};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
@@ -1264,33 +1050,32 @@ mod tests {
     use atomos_ntp::time::{NtpDuration, NtpTimestamp};
     use atomos_publicsuffix::SuffixList;
     use atomos_syscall::net::{
-        AddressFamily, RecvFlags, Shutdown, SocketAddrUnix, SocketType, accept, bind, listen, recv,
-        send, shutdown, socket,
+        AddressFamily, Shutdown, SocketAddrUnix, SocketType, bind, listen, shutdown, socket,
     };
+    use atomos_syscall::ptp::Reading;
     use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
+    use atomos_time_record::{State, Status};
 
     use super::{
-        EXCHANGES_LOOKED_AT_EVERY, FIRST_RETRY, HYPERVISOR_PATIENCE, LAST_RETRY, Outcome,
-        REFUSED_FOR, Standing, Synchroniser, UNSET_AGAIN, measurement, nanoseconds, retry_after,
-        seconds, standing, synchronise, timestamp,
+        EXCHANGES_LOOKED_AT_EVERY, FIRST_RETRY, LAST_RETRY, REFUSED_FOR, Standing, Synchroniser,
+        UNSET_AGAIN, nanoseconds, retry_after, seconds, synchronise, timestamp,
     };
     use crate::configuration::{Configuration, Hypervisor, Server};
-    use crate::hypervisor::{Reading, Reads, Unread};
+    use crate::hypervisor::{Reads, Unread};
     use crate::key_exchange::Agreed;
     use crate::program::{self, Context};
-    use crate::status::{State, Status};
-    use crate::steering::{Bounds, Change, Kernel, Leap, Moment, Refusal, Reply, Request, Steerer};
+    use crate::steering::{Bounds, Change, Kernel, Moment, Steerer};
 
     /// Nanoseconds in a second.
-    const NANOSECONDS: i64 = 1_000_000_000;
+    pub(super) const NANOSECONDS: i64 = 1_000_000_000;
 
     /// The image's date the tests' steerer is bounded by, 2026-12-01: before
     /// the model's wall clock, whose horizon is after it.
-    const EPOCH: i64 = 1_796_083_200;
+    pub(super) const EPOCH: i64 = 1_796_083_200;
 
-    fn configuration(names: &[&str], hypervisor: bool) -> Configuration {
+    pub(super) fn configuration(names: &[&str], hypervisor: bool) -> Configuration {
         Configuration {
             servers: names
                 .iter()
@@ -1309,7 +1094,7 @@ mod tests {
     /// its path, which a socket's address holds 108 bytes of (§5d rule
     /// 31) -- and key exchanges asked on port 1, where nothing of the
     /// loopback listens.
-    fn context(directory: &Path) -> Context {
+    pub(super) fn context(directory: &Path) -> Context {
         Context {
             configuration: directory.join("time.yaml"),
             status: directory.join("status"),
@@ -1317,22 +1102,23 @@ mod tests {
             resolvers: directory.join("resolv.conf"),
             suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
             key_exchange: 1,
+            saved: directory.join("clock"),
         }
     }
 
     /// Debian's Public Suffix List, as the build machine and an image
     /// have it.
-    fn debian_suffixes() -> SuffixList {
+    pub(super) fn debian_suffixes() -> SuffixList {
         program::suffixes(Path::new(atomos_publicsuffix::DEBIAN))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
-    fn client() -> NtsClient {
+    pub(super) fn client() -> NtsClient {
         let server = TlsServer::self_certified("localhost").expect("a server");
         NtsClient::trusting_only(server.certificate().as_bytes()).expect("a client")
     }
 
-    fn synchroniser(names: &[&str], hypervisor: bool, directory: &Path) -> Synchroniser {
+    pub(super) fn synchroniser(names: &[&str], hypervisor: bool, directory: &Path) -> Synchroniser {
         Synchroniser::new(
             &configuration(names, hypervisor),
             &debian_suffixes(),
@@ -1343,7 +1129,7 @@ mod tests {
         )
     }
 
-    fn said(journal: &[u8]) -> String {
+    pub(super) fn said(journal: &[u8]) -> String {
         String::from_utf8(journal.to_vec()).expect("text")
     }
 
@@ -1351,10 +1137,10 @@ mod tests {
     /// by what the shared cell says: a step takes it off. It is `marked`
     /// synchronised where a steerer before this one set it.
     #[derive(Debug)]
-    struct Model {
-        behind: Arc<Mutex<i64>>,
-        changes: Vec<Change>,
-        marked: bool,
+    pub(super) struct Model {
+        pub(super) behind: Arc<Mutex<i64>>,
+        pub(super) changes: Vec<Change>,
+        pub(super) marked: bool,
     }
 
     impl Kernel for Model {
@@ -1382,7 +1168,7 @@ mod tests {
     /// answers on the socket in `directory`; what it came to, what the
     /// kernel was asked, and what the steerer said. `work` must let go of
     /// its connection before it ends: the steerer ends with its last.
-    fn steering<T>(
+    pub(super) fn steering<T>(
         directory: &Path,
         (behind, epoch): (&Arc<Mutex<i64>>, i64),
         work: impl FnOnce() -> T + Send,
@@ -1395,7 +1181,7 @@ mod tests {
 
     /// [`steering`], over a kernel that marks the clock synchronised
     /// where `marked` says: a steerer started over a clock set before.
-    fn steering_marked<T>(
+    pub(super) fn steering_marked<T>(
         directory: &Path,
         (behind, epoch, marked): (&Arc<Mutex<i64>>, i64, bool),
         work: impl FnOnce() -> T + Send,
@@ -1435,7 +1221,7 @@ mod tests {
 
     /// The hypervisor's clock as a test has it: the readings prepared, in
     /// turn.
-    struct Prepared(VecDeque<Result<Reading, Unread>>);
+    pub(super) struct Prepared(pub(super) VecDeque<Result<Reading, Unread>>);
 
     impl Reads for Prepared {
         fn read(&mut self) -> Result<Reading, Unread> {
@@ -1445,9 +1231,9 @@ mod tests {
 
     /// A hypervisor whose clock is ahead of the model's wall clock by what
     /// the shared cell says, read each time a second later.
-    struct Ahead {
-        behind: Arc<Mutex<i64>>,
-        second: i64,
+    pub(super) struct Ahead {
+        pub(super) behind: Arc<Mutex<i64>>,
+        pub(super) second: i64,
     }
 
     impl Reads for Ahead {
@@ -1464,12 +1250,37 @@ mod tests {
         }
     }
 
-    fn unnamed() -> Unread {
+    pub(super) fn unnamed() -> Unread {
         Unread::Unnamed(std::io::Error::from(std::io::ErrorKind::NotFound))
     }
 
+    /// A word to stop that came already: a pipe whose writing end is
+    /// closed, readable at once.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the program's word to stop is a result, and so is the tests'"
+    )]
+    pub(super) fn stopped() -> Result<std::os::fd::OwnedFd, Errno> {
+        let (stop, _) = std::io::pipe().expect("a pipe");
+        Ok(stop.into())
+    }
+
+    /// The hypervisor's clock as a test has it, which says the word to
+    /// stop as it is read: the round that reads it is the last.
+    pub(super) struct Stopping {
+        pub(super) readings: Prepared,
+        pub(super) stopping: Option<std::io::PipeWriter>,
+    }
+
+    impl Reads for Stopping {
+        fn read(&mut self) -> Result<Reading, Unread> {
+            self.stopping = None;
+            self.readings.read()
+        }
+    }
+
     /// The hypervisor's clock due at once.
-    fn due(synchroniser: &mut Synchroniser) {
+    pub(super) fn due(synchroniser: &mut Synchroniser) {
         synchroniser.guest.as_mut().expect("a guest").next = Instant::now();
     }
 
@@ -1498,17 +1309,6 @@ mod tests {
     }
 
     #[test]
-    fn a_server_asked_agrees_where_used_is_outvoted_where_not_and_unreached_after_eight() {
-        assert_eq!(standing(0, true), State::Agreeing);
-        assert_eq!(standing(7, true), State::Agreeing);
-        assert_eq!(standing(0, false), State::Outvoted);
-        assert_eq!(standing(7, false), State::Outvoted);
-        assert_eq!(standing(8, true), State::Unreached);
-        assert_eq!(standing(8, false), State::Unreached);
-        assert_eq!(standing(u32::MAX, true), State::Unreached);
-    }
-
-    #[test]
     fn offsets_convert_between_seconds_and_nanoseconds() {
         assert!((seconds(1_500_000_000) - 1.5).abs() < f64::EPSILON);
         assert_eq!(nanoseconds(NtpDuration::from_seconds(-0.25)), -250_000_000);
@@ -1516,510 +1316,13 @@ mod tests {
     }
 
     #[test]
-    fn a_reading_of_the_hypervisor_is_a_measurement_of_a_reference_clock() {
-        let at = Timespec {
-            tv_sec: 1_800_000_000,
-            tv_nsec: 0,
-        };
-        let measured = measurement(Reading {
-            offset: 2 * NANOSECONDS,
-            uncertainty: 500,
-            at,
-        });
-        assert_eq!(measured.stratum, 0);
-        assert_eq!(measured.localtime, timestamp(at));
-        assert_eq!(measured.leap, NtpLeapIndicator::Unknown);
-        assert!((measured.offset.to_seconds() - 2.0).abs() < 1e-9);
-        assert!((measured.root_dispersion.to_seconds() - 5e-7).abs() < 1e-9);
-        assert_eq!(measured.root_delay, NtpDuration::ZERO);
-    }
-
-    #[test]
     fn the_kernel_s_frequency_is_read_within_its_limits() {
         assert!(super::frequency().abs() <= 500e-6);
     }
 
-    #[test]
-    fn the_hypervisor_s_clock_alone_steps_the_clock_and_synchronises_it() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
-        let mut journal = Vec::new();
-        let ((first, last, rounds), changes, _) =
-            steering(directory.path(), (&behind, EPOCH), || {
-                let mut synchroniser = synchroniser(&[], true, directory.path());
-                let mut hypervisor = Ahead {
-                    behind: Arc::clone(&behind),
-                    second: 0,
-                };
-                due(&mut synchroniser);
-                synchroniser.hypervisor(&mut hypervisor, &mut journal);
-                let first = synchroniser.status();
-                let mut rounds = 1;
-                while !synchroniser.status().synchronised && rounds < 64 {
-                    due(&mut synchroniser);
-                    synchroniser.hypervisor(&mut hypervisor, &mut journal);
-                    rounds += 1;
-                }
-                (first, synchroniser.status(), rounds)
-            });
-        // Its first reading is the source's alone, not yet trusted: the
-        // clock is unsynchronised, the offset recorded.
-        assert!(!first.synchronised);
-        assert_eq!(first.sources[0].name, "hypervisor");
-        assert_eq!(first.sources[0].state, State::Outvoted);
-        assert_eq!(first.sources[0].offset, Some(3 * NANOSECONDS));
-        // A few readings on, the clock was stepped by the three seconds it
-        // was behind, once, and is synchronised with nothing left to take.
-        assert!(rounds < 64, "{rounds} readings");
-        assert!(last.synchronised, "{last:?}");
-        assert_eq!(last.sources[0].state, State::Agreeing);
-        assert_eq!(last.offset, Some(0));
-        assert_eq!(*behind.lock().expect("the cell"), 0);
-        assert_eq!(changes[0], Change::Step(3 * NANOSECONDS));
-        assert_eq!(
-            changes
-                .iter()
-                .filter(|change| matches!(change, Change::Step(_)))
-                .count(),
-            1
-        );
-        assert!(changes.contains(&Change::Status(Leap::None)), "{changes:?}");
-        assert_eq!(said(&journal), "");
-    }
-
-    #[test]
-    fn a_step_the_steerer_refuses_leaves_the_clock_unsynchronised() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
-        let mut journal = Vec::new();
-        // An epoch past the model's wall clock: every step lands before it.
-        let (status, changes, steerer) =
-            steering(directory.path(), (&behind, 1_900_000_000), || {
-                let mut synchroniser = synchroniser(&[], true, directory.path());
-                let mut hypervisor = Ahead {
-                    behind: Arc::clone(&behind),
-                    second: 0,
-                };
-                for _ in 0..16 {
-                    due(&mut synchroniser);
-                    synchroniser.hypervisor(&mut hypervisor, &mut journal);
-                }
-                synchroniser.status()
-            });
-        // Asked, refused, and nothing of what assumed it said to the
-        // kernel but that the clock is unsynchronised.
-        assert!(
-            steerer.contains("refused a step of 3000000000 ns"),
-            "{steerer}"
-        );
-        assert!(
-            changes
-                .iter()
-                .all(|change| *change == Change::Status(Leap::Unsynchronised)),
-            "{changes:?}"
-        );
-        assert_ne!(changes.len(), 0);
-        assert!(!status.synchronised, "{status:?}");
-        // The estimate still sees the clock three seconds behind.
-        let offset = status.sources[0].offset.expect("an offset");
-        assert!(
-            (offset - 3 * NANOSECONDS).abs() < NANOSECONDS / 100,
-            "{offset} ns"
-        );
-        assert!(
-            said(&journal).contains("<4>atomos-time: "),
-            "{}",
-            said(&journal)
-        );
-    }
-
-    #[test]
-    fn a_clock_set_before_is_slewed_once_the_steerer_refuses_its_step() {
-        // The steerer finds the clock set by one before it -- the kernel
-        // marks it synchronised -- and the synchroniser, started afresh,
-        // finds the clock three seconds behind the hypervisor's: its step
-        // is refused for a clock already set, and from then on it slews.
-        let directory = tempfile::tempdir().expect("a directory");
-        let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
-        let mut journal = Vec::new();
-        let (status, changes, steerer) =
-            steering_marked(directory.path(), (&behind, EPOCH, true), || {
-                let mut synchroniser = synchroniser(&[], true, directory.path());
-                let mut hypervisor = Ahead {
-                    behind: Arc::clone(&behind),
-                    second: 0,
-                };
-                for _ in 0..24 {
-                    due(&mut synchroniser);
-                    synchroniser.hypervisor(&mut hypervisor, &mut journal);
-                }
-                synchroniser.status()
-            });
-        // One step asked, and refused for what it is: none made.
-        assert_eq!(
-            steerer.matches("refused a step of 3000000000 ns").count(),
-            1,
-            "{steerer}"
-        );
-        assert!(steerer.contains("slewed and never stepped"), "{steerer}");
-        assert!(
-            !changes
-                .iter()
-                .any(|change| matches!(change, Change::Step(_))),
-            "{changes:?}"
-        );
-        assert_eq!(*behind.lock().expect("the cell"), 3 * NANOSECONDS);
-        // The clock slewed forward instead, at the controller's largest
-        // slew, 200 parts per million, and the kernel told how far it is
-        // still off: three seconds, more than `wait` takes for synchronised.
-        assert!(
-            changes
-                .iter()
-                .any(|change| matches!(change, Change::Frequency(fraction) if *fraction > 150e-6)),
-            "{changes:?}"
-        );
-        assert!(
-            changes.iter().any(|change| matches!(
-                change,
-                Change::Errors { maximum, .. } if *maximum >= 3_000_000
-            )),
-            "{changes:?}"
-        );
-        assert!(status.sources[0].offset.is_some(), "{status:?}");
-    }
-
-    /// The hypervisor's clock `behind` nanoseconds ahead of a steerer that
-    /// answers every request as made but the first `unanswered` one: read,
-    /// and its connection closed unanswered. The status once that request
-    /// was asked, what the steerer heard, and the journal.
-    fn unanswered(behind: i64, unanswered: fn(&Request) -> bool) -> (Status, Vec<Request>, String) {
-        let directory = tempfile::tempdir().expect("a directory");
-        let listener = socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
-        let path = directory.path().join("steer");
-        bind(&listener, &SocketAddrUnix::new(&path).expect("an address")).expect("bound");
-        listen(&listener, 4).expect("listening");
-        let behind = Arc::new(Mutex::new(behind));
-        let mut journal = Vec::new();
-        let (status, heard) = std::thread::scope(|scope| {
-            let answering = scope.spawn(|| {
-                let mut heard: Vec<Request> = Vec::new();
-                while let Ok(connection) = accept(&listener) {
-                    let mut message = [0_u8; 32];
-                    while let Ok((put, 1..)) = recv(&connection, &mut message, RecvFlags::empty()) {
-                        let request = Request::read(&message[..put]).expect("a request");
-                        let first = unanswered(&request) && !heard.iter().any(unanswered);
-                        heard.push(request);
-                        if first {
-                            break;
-                        }
-                        let made = Reply::Applied(Moment {
-                            seconds: 1_800_000_000,
-                            nanoseconds: 0,
-                        });
-                        send(&connection, &made.written()).expect("answered");
-                    }
-                }
-                heard
-            });
-            let mut synchroniser = synchroniser(&[], true, directory.path());
-            let mut hypervisor = Ahead {
-                behind: Arc::clone(&behind),
-                second: 0,
-            };
-            for _ in 0..64 {
-                if said(&journal).contains("may have been made") {
-                    break;
-                }
-                due(&mut synchroniser);
-                synchroniser.hypervisor(&mut hypervisor, &mut journal);
-            }
-            let status = synchroniser.status();
-            drop(synchroniser);
-            shutdown(&listener, Shutdown::Both).expect("shut");
-            (status, answering.join().expect("the steerer ends"))
-        });
-        (status, heard, said(&journal))
-    }
-
-    /// What `heard` holds after the first request `which` picks.
-    fn after(heard: &[Request], which: fn(&Request) -> bool) -> Option<&Request> {
-        let at = heard.iter().position(which).expect("asked");
-        heard.get(at + 1)
-    }
-
-    #[test]
-    fn a_step_the_steerer_never_answers_is_neither_undone_nor_built_on() {
-        let step = |request: &Request| matches!(request, Request::Step(_));
-        let (status, heard, journal) = unanswered(3 * NANOSECONDS, step);
-        assert!(
-            journal.contains("<3>atomos-time: a step of 3000000000 ns may have been made: "),
-            "{journal}"
-        );
-        // Nothing that assumed the step followed it, but that the clock is
-        // unsynchronised.
-        assert_eq!(
-            after(&heard, step),
-            Some(&Request::Leap(Leap::Unsynchronised)),
-            "{heard:?}"
-        );
-        assert!(!status.synchronised, "{status:?}");
-        // Not undone -- an estimate put back would read three seconds --
-        // but measured afresh: the filter starts again with nothing.
-        let offset = status.sources[0].offset.expect("an offset");
-        assert!(offset.abs() < NANOSECONDS / 2, "{offset} ns");
-    }
-
-    #[test]
-    fn a_frequency_the_steerer_never_answers_leaves_the_clock_measured_afresh() {
-        let frequency = |request: &Request| matches!(request, Request::Frequency(_));
-        let (status, heard, journal) = unanswered(NANOSECONDS / 20, frequency);
-        assert!(journal.contains("may have been made: "), "{journal}");
-        // The error estimates that assumed the slew are not told; the
-        // clock is unsynchronised, and its estimate starts again.
-        assert_eq!(
-            after(&heard, frequency),
-            Some(&Request::Leap(Leap::Unsynchronised)),
-            "{heard:?}"
-        );
-        assert!(!status.synchronised, "{status:?}");
-        let offset = status.sources[0].offset.expect("an offset");
-        assert!(offset.abs() < NANOSECONDS / 100, "{offset} ns");
-    }
-
-    #[test]
-    fn a_small_offset_is_slewed_and_the_slew_ended_by_the_system_s_timer() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let behind = Arc::new(Mutex::new(NANOSECONDS / 20));
-        let (_responder, address) = responder();
-        let mut journal = Vec::new();
-        let ((slewing, ended), changes, _) = steering(directory.path(), (&behind, EPOCH), || {
-            // A server asked beside the hypervisor hears the controller's
-            // word too.
-            let mut synchroniser = synchroniser(&["localhost"], true, directory.path());
-            synchroniser.asking(0, agreed(8).0, address, &mut journal);
-            let mut hypervisor = Ahead {
-                behind: Arc::clone(&behind),
-                second: 0,
-            };
-            for _ in 0..64 {
-                if synchroniser.system_timer.is_some() {
-                    break;
-                }
-                due(&mut synchroniser);
-                synchroniser.hypervisor(&mut hypervisor, &mut journal);
-            }
-            let slewing = synchroniser.system_timer.is_some();
-            // The slew's end is waited for, and comes.
-            synchroniser.system_timer = Some(Instant::now());
-            synchroniser.waited(LAST_RETRY, &mut journal);
-            synchroniser.timers(&mut journal);
-            (slewing, synchroniser.system_timer.is_none())
-        });
-        assert!(slewing, "{changes:?}");
-        assert!(ended);
-        // No step: 50 ms is slewed away, the frequency turned and turned
-        // back.
-        assert!(
-            !changes
-                .iter()
-                .any(|change| matches!(change, Change::Step(_))),
-            "{changes:?}"
-        );
-        let frequencies: Vec<f64> = changes
-            .iter()
-            .filter_map(|change| match change {
-                Change::Frequency(frequency) => Some(*frequency),
-                _ => None,
-            })
-            .collect();
-        assert!(frequencies.len() >= 2, "{changes:?}");
-        assert!(
-            frequencies.iter().any(|frequency| *frequency > 0.0),
-            "{changes:?}"
-        );
-        assert!(!said(&journal).contains("<4>"), "{}", said(&journal));
-    }
-
-    #[test]
-    fn a_hypervisor_s_clock_not_there_is_said_once_udev_had_time_to_name_it() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let mut synchroniser = synchroniser(&[], true, directory.path());
-        let mut hypervisor = Prepared(VecDeque::from([
-            Err(unnamed()),
-            Err(unnamed()),
-            Err(unnamed()),
-            Err(Unread::Refused(Errno::NOTTY)),
-            Err(Unread::Refused(Errno::NOTTY)),
-        ]));
-        let mut journal = Vec::new();
-        // Within its patience, a missing device is waited for in silence.
-        due(&mut synchroniser);
-        synchroniser.hypervisor(&mut hypervisor, &mut journal);
-        assert_eq!(said(&journal), "");
-        // And not read again before its second is up.
-        synchroniser.hypervisor(&mut hypervisor, &mut journal);
-        assert_eq!(hypervisor.0.len(), 4);
-        let status = synchroniser.status();
-        assert_eq!(status.sources[0].state, State::Unreached);
-        assert!(
-            status.sources[0]
-                .reason
-                .as_deref()
-                .is_some_and(|reason| reason.starts_with("it could not be opened: ")),
-            "{status:?}"
-        );
-        // Its patience spent, its absence is said -- once.
-        let guest = synchroniser.guest.as_mut().expect("a guest");
-        guest.since = Instant::now()
-            .checked_sub(HYPERVISOR_PATIENCE)
-            .expect("a machine up for ten seconds");
-        for _ in 0..2 {
-            due(&mut synchroniser);
-            synchroniser.hypervisor(&mut hypervisor, &mut journal);
-        }
-        let lines = said(&journal);
-        assert_eq!(lines.matches("is not there").count(), 1, "{lines}");
-        assert!(
-            lines.starts_with("<4>atomos-time: the hypervisor's clock is not there"),
-            "{lines}"
-        );
-        // A device that does not answer is said once while it says the
-        // same.
-        for _ in 0..2 {
-            due(&mut synchroniser);
-            synchroniser.hypervisor(&mut hypervisor, &mut journal);
-        }
-        assert_eq!(
-            said(&journal)
-                .matches("could not be read: the kernel refused to read it")
-                .count(),
-            1
-        );
-        assert_eq!(hypervisor.0.len(), 0);
-
-        // A machine without one never reads it.
-        let mut synchroniser = super::Synchroniser::new(
-            &configuration(&["ptbtime1.ptb.de"], false),
-            &debian_suffixes(),
-            client(),
-            super::Resolvers::of(directory.path().join("resolv.conf")),
-            &context(directory.path()),
-            0.0,
-        );
-        synchroniser.hypervisor(&mut Prepared(VecDeque::new()), &mut journal);
-        assert_eq!(synchroniser.status().sources.len(), 1);
-    }
-
-    #[test]
-    fn a_request_the_steerer_cannot_take_is_said_and_its_connection_made_again() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let mut journal = Vec::new();
-        // No steerer: said, and asked anew next time.
-        let mut alone = synchroniser(&[], false, directory.path());
-        assert_eq!(
-            alone.steer(Request::Release, &mut journal),
-            Outcome::NotMade
-        );
-        assert!(alone.steered.is_none());
-        assert!(
-            said(&journal)
-                .contains("<3>atomos-time: the kernel's own discipline off could not be asked"),
-            "{}",
-            said(&journal)
-        );
-
-        let behind = Arc::new(Mutex::new(0));
-        let mut journal = Vec::new();
-        let (kept, changes, _) = steering(directory.path(), (&behind, EPOCH), || {
-            let mut synchroniser = synchroniser(&[], false, directory.path());
-            assert_eq!(
-                synchroniser.steer(Request::Step(1), &mut journal),
-                Outcome::Refused(Refusal::TooSmall)
-            );
-            let kept = synchroniser.steered.is_some();
-            assert_eq!(
-                synchroniser.steer(Request::Frequency(1e-6), &mut journal),
-                Outcome::Made
-            );
-            kept
-        });
-        assert!(kept);
-        assert_eq!(changes, [Change::Frequency(1e-6)]);
-        assert!(
-            said(&journal).starts_with("<4>atomos-time: "),
-            "{}",
-            said(&journal)
-        );
-
-        // A steerer that reads the request and hangs up: what came of it is
-        // not known, said, and the connection let go.
-        let path = directory.path().join("closing");
-        let listener = socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
-        bind(&listener, &SocketAddrUnix::new(&path).expect("an address")).expect("bound");
-        listen(&listener, 4).expect("listening");
-        let hanging_up = std::thread::spawn(move || {
-            let connection = accept(&listener).expect("a connection");
-            recv(&connection, &mut [0; 32], RecvFlags::empty()).expect("a request");
-        });
-        let mut synchroniser = synchroniser(&[], false, directory.path());
-        synchroniser.socket = path;
-        let mut journal = Vec::new();
-        assert_eq!(
-            synchroniser.steer(Request::Release, &mut journal),
-            Outcome::InDoubt
-        );
-        hanging_up.join().expect("hung up");
-        assert!(synchroniser.steered.is_none());
-        assert!(
-            said(&journal).starts_with(
-                "<3>atomos-time: the kernel's own discipline off may have been made: "
-            ),
-            "{}",
-            said(&journal)
-        );
-
-        // A steerer restarted between two requests: the first answered on
-        // one connection, the second, never sent on it, asked again on a
-        // new one.
-        let path = directory.path().join("restarted");
-        let listener = socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
-        bind(&listener, &SocketAddrUnix::new(&path).expect("an address")).expect("bound");
-        listen(&listener, 4).expect("listening");
-        let (closed, wait) = std::sync::mpsc::channel();
-        let answering = std::thread::spawn(move || {
-            let made = Reply::Applied(Moment {
-                seconds: 1_800_000_000,
-                nanoseconds: 0,
-            });
-            for _ in 0..2 {
-                let connection = accept(&listener).expect("a connection");
-                recv(&connection, &mut [0; 32], RecvFlags::empty()).expect("a request");
-                send(&connection, &made.written()).expect("answered");
-                // Shut down, which acts on the socket however many
-                // descriptors name it, then closed.
-                shutdown(&connection, Shutdown::Both).expect("shut down");
-                drop(connection);
-                closed.send(()).expect("told");
-            }
-        });
-        synchroniser.socket = path;
-        let mut journal = Vec::new();
-        assert_eq!(
-            synchroniser.steer(Request::Release, &mut journal),
-            Outcome::Made
-        );
-        wait.recv().expect("the first connection closed");
-        assert_eq!(
-            synchroniser.steer(Request::Frequency(1e-6), &mut journal),
-            Outcome::Made
-        );
-        answering.join().expect("answered twice");
-        assert_eq!(said(&journal), "");
-    }
-
     /// The keys of a session both ends hold: the client's sealing key and
     /// the server's, made from the same bytes.
-    fn keys() -> (Key, Key, Key, Key) {
+    pub(super) fn keys() -> (Key, Key, Key, Key) {
         let key = |byte| {
             Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[byte; 32])).expect("a key")
         };
@@ -2028,7 +1331,7 @@ mod tests {
 
     /// A session agreed with a server answering at `address`, holding
     /// `cookies` cookies; the server's two keys beside it.
-    fn agreed(cookies: usize) -> (Agreed, Key, Key) {
+    pub(super) fn agreed(cookies: usize) -> (Agreed, Key, Key) {
         let (client_to_server, server_to_client, opening, sealing) = keys();
         (
             Agreed {
@@ -2048,7 +1351,7 @@ mod tests {
 
     /// The request `responder` took, opened with `opening`, answered with
     /// the wall clock's time, sealed with `sealing`, and a cookie.
-    fn answered(responder: &UdpSocket, opening: &Key, sealing: &Key) {
+    pub(super) fn answered(responder: &UdpSocket, opening: &Key, sealing: &Key) {
         let mut datagram = [0_u8; 2048];
         let (length, from) = heard(responder, &mut datagram);
         // The request is the client's, sealed with its key.
@@ -2074,22 +1377,51 @@ mod tests {
         responder.send_to(&answer, from).expect("answered");
     }
 
+    /// The request `responder` took, opened with `opening`, answered by a
+    /// server of stratum 2 that follows the machine it came from -- its
+    /// reference that machine's address, as RFC 5905 names it -- sealed
+    /// with `sealing`.
+    pub(super) fn answered_by_a_follower(responder: &UdpSocket, opening: &Key, sealing: &Key) {
+        let mut datagram = [0_u8; 2048];
+        let (length, from) = heard(responder, &mut datagram);
+        let request = packet::read(&datagram[..length], opening).expect("an authentic request");
+        let now = timestamp(clock_gettime(ClockId::Realtime).expect("the time"));
+        let answer = request
+            .answer(
+                &Answer {
+                    leap: NtpLeapIndicator::NoWarning,
+                    stratum: 2,
+                    precision: -20,
+                    root_delay: NtpDuration::ZERO,
+                    root_dispersion: NtpDuration::ZERO,
+                    reference_id: ReferenceId::of_address(from.ip()),
+                    reference_timestamp: now,
+                    receive: now,
+                    transmit: now,
+                },
+                &[vec![42; 16]],
+                sealing,
+            )
+            .expect("an answer");
+        responder.send_to(&answer, from).expect("answered");
+    }
+
     /// A responder on a port of the loopback, bound to port 0 and held.
-    fn responder() -> (UdpSocket, SocketAddr) {
+    pub(super) fn responder() -> (UdpSocket, SocketAddr) {
         let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
         let address = socket.local_addr().expect("its address");
         (socket, address)
     }
 
     /// A request `responder` took, within the strictest bound.
-    fn heard(responder: &UdpSocket, datagram: &mut [u8]) -> (usize, SocketAddr) {
+    pub(super) fn heard(responder: &UdpSocket, datagram: &mut [u8]) -> (usize, SocketAddr) {
         Uninterrupted::new(responder, Timeout::Answer.duration())
             .received(|socket| socket.recv_from(datagram))
             .expect("a request")
     }
 
     /// The timer of server `index` run out.
-    fn timed_out(synchroniser: &mut Synchroniser, index: usize) {
+    pub(super) fn timed_out(synchroniser: &mut Synchroniser, index: usize) {
         let Standing::Asking(asked) = &mut synchroniser.servers[index].standing else {
             panic!("server {index} is not asked");
         };
@@ -2212,25 +1544,47 @@ mod tests {
     }
 
     #[test]
-    fn a_clock_the_kernel_marks_set_or_will_not_say_of_is_found_set() {
-        // A process started again on a machine whose clock was set judges
-        // certificates by the clock and slews; one started on a clock
-        // marked unsynchronised -- every boot's -- does not; a kernel that
-        // will not say counts as set.
-        let directory = tempfile::tempdir().expect("a directory");
-        for (marked, set) in [
-            (Ok((true, 16_000_000)), false),
-            (Ok((false, 1_000)), true),
-            (Err(Errno::PERM), true),
+    fn a_server_that_follows_this_machine_is_unsynchronised_said_once_over_ipv4_and_ipv6() {
+        for loopback in [
+            IpAddr::from(Ipv4Addr::LOCALHOST),
+            IpAddr::from(Ipv6Addr::LOCALHOST),
         ] {
-            let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
+            let directory = tempfile::tempdir().expect("a directory");
+            let responder = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
+            let address = responder.local_addr().expect("its address");
             let mut journal = Vec::new();
-            synchroniser.found(marked, &mut journal);
-            assert_eq!(synchroniser.set, set, "{}", said(&journal));
+            let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
+            let (agreed, opening, sealing) = agreed(8);
+            synchroniser.asking(0, agreed, address, &mut journal);
+            // Two answers of a follower: the loop said once, its time
+            // never taken.
+            for _ in 0..2 {
+                timed_out(&mut synchroniser, 0);
+                synchroniser.timers(&mut journal);
+                answered_by_a_follower(&responder, &opening, &sealing);
+                synchroniser.waited(Timeout::Answer.duration(), &mut journal);
+            }
+            let status = synchroniser.status();
+            let source = &status.sources[0];
+            assert_eq!(source.state, State::Unsynchronised, "{loopback}");
             assert_eq!(
-                said(&journal).contains("the clock was set before this process started"),
-                set
+                source.reason.as_deref(),
+                Some("it follows this machine (a timing loop)")
             );
+            let lines = said(&journal);
+            assert_eq!(
+                lines
+                    .matches(
+                        "<4>atomos-time: localhost follows this machine (a timing loop): its \
+                         time is not taken"
+                    )
+                    .count(),
+                1,
+                "{lines}"
+            );
+            // Following another again, the reason goes.
+            synchroniser.followed(0, false, &mut journal);
+            assert_eq!(synchroniser.servers[0].reason, None);
         }
     }
 
@@ -2479,10 +1833,7 @@ mod tests {
         );
         // The record was written as the round ended.
         let written = std::fs::read_to_string(directory.path().join("status")).expect("the record");
-        assert_eq!(
-            crate::status::Status::read(&written).expect("a record"),
-            status
-        );
+        assert_eq!(Status::read(&written).expect("a record"), status);
         // Everyone's to read, whatever the process's umask.
         let mode = std::fs::metadata(directory.path().join("status"))
             .expect("the record")
@@ -2513,20 +1864,6 @@ mod tests {
     }
 
     #[test]
-    fn a_status_record_that_cannot_be_written_is_said() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let mut synchroniser = synchroniser(&[], false, directory.path());
-        synchroniser.status = directory.path().join("missing").join("status");
-        let mut journal = Vec::new();
-        synchroniser.recorded(&mut journal);
-        assert!(
-            said(&journal).contains("<4>atomos-time: the status record "),
-            "{}",
-            said(&journal)
-        );
-    }
-
-    #[test]
     fn a_client_the_machine_s_store_cannot_make_ends_the_program() {
         let directory = tempfile::tempdir().expect("a directory");
         let context = context(directory.path());
@@ -2539,10 +1876,9 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                Err(atomos_cryptography::tls::Error::Rootless),
+                (Err(atomos_cryptography::tls::Error::Rootless), stopped()),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
-                &mut || false
             ),
             ExitCode::FAILURE
         );
@@ -2558,16 +1894,14 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let context = context(directory.path());
         let mut journal = Vec::new();
-        let mut never = || false;
         let mut hypervisor = Prepared(VecDeque::new());
         // No configuration.
         assert_eq!(
             synchronise(
                 &context,
-                NtsClient::machine(),
+                (NtsClient::machine(), stopped()),
                 &mut hypervisor,
                 &mut journal,
-                &mut never
             ),
             ExitCode::FAILURE
         );
@@ -2581,10 +1915,9 @@ mod tests {
         assert_eq!(
             synchronise(
                 &listless,
-                NtsClient::machine(),
+                (NtsClient::machine(), stopped()),
                 &mut hypervisor,
                 &mut journal,
-                &mut never
             ),
             ExitCode::FAILURE
         );
@@ -2604,10 +1937,9 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                NtsClient::machine(),
+                (NtsClient::machine(), stopped()),
                 &mut hypervisor,
                 &mut journal,
-                &mut never
             ),
             ExitCode::SUCCESS
         );
@@ -2631,26 +1963,22 @@ mod tests {
         // And the hypervisor's clock: one round, which reads it.
         std::fs::write(&context.configuration, configuration(&[], true).written())
             .expect("written");
-        let mut hypervisor = Prepared(VecDeque::from([Err(unnamed())]));
-        let mut once = {
-            let mut rounds = 0;
-            move || {
-                rounds += 1;
-                rounds == 1
-            }
+        let (stop, stopping) = std::io::pipe().expect("a pipe");
+        let mut hypervisor = Stopping {
+            readings: Prepared(VecDeque::from([Err(unnamed())])),
+            stopping: Some(stopping),
         };
         let mut journal = Vec::new();
         assert_eq!(
             synchronise(
                 &context,
-                NtsClient::machine(),
+                (NtsClient::machine(), Ok(stop.into())),
                 &mut hypervisor,
                 &mut journal,
-                &mut once
             ),
             ExitCode::SUCCESS
         );
-        assert_eq!(hypervisor.0.len(), 0);
+        assert_eq!(hypervisor.readings.0.len(), 0);
         assert!(
             said(&journal)
                 .contains("0 server(s), 0 known operator(s) and 0 of none known to agree, and the hypervisor's clock")
@@ -2674,10 +2002,9 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                NtsClient::machine(),
+                (NtsClient::machine(), stopped()),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
-                &mut || false
             ),
             ExitCode::SUCCESS
         );

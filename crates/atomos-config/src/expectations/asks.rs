@@ -53,9 +53,9 @@ test \"$held\" -ne \"$3\""
 /// Trusted is a handshake OpenSSL's client says it established, the line
 /// `-brief` writes on every handshake it completes: held to the bundle and
 /// the name, it completes none with a certificate they refuse -- whatever
-/// the server does after it, as chrony's key exchange closes at once on a
-/// client that offers no `ntske/1`, a race the client reports by its exit
-/// status, which so says nothing either way. Served and not trusted is a
+/// the server does after it, as an NTS key exchange closes at once on a
+/// client that asks it nothing it reads (RFC 8915 section 4), a race the
+/// client reports by its exit status, which so says nothing either way. Served and not trusted is a
 /// verify error it says. A server that closes before any handshake serves
 /// no certificate, and fails either: its client says it connected all the
 /// same, and `Verify return code: 0 (ok)` of the nothing it verified. Read

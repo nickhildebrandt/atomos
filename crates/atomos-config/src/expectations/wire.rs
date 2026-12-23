@@ -171,7 +171,8 @@ pub enum Error {
         line: usize,
         /// The field.
         field: String,
-        /// What it would be: `port` or `status`.
+        /// What it would be: a port, a status, a partition's size or a
+        /// count of nanoseconds.
         what: &'static str,
     },
     /// A domain's keeper of no protocol there is.
@@ -291,6 +292,9 @@ pub struct World {
     /// The time servers it keeps its clock from, by name or address, which
     /// the world's clock is certified for.
     pub clocks: Vec<String>,
+    /// How many nanoseconds the world's time is ahead of the true clock, a
+    /// test's own line that [`world`] never writes; nought where none is.
+    pub offset: i64,
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135, Q-170).
     pub keeper: Option<Keeper>,
@@ -559,7 +563,6 @@ pub struct Provider {
 /// fields than its kind has, a field that is not what its kind says, or a
 /// vault that opens in no way a test can hand it.
 pub fn world_read(text: &str) -> Result<World, Error> {
-    use crate::schema::vault::Unlock;
     let mut read = World::default();
     for (index, line) in atomos_test_world::read(text)?.into_iter().enumerate() {
         match (line.kind, &line.fields[..]) {
@@ -568,6 +571,14 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 proven: (proven != "-").then(|| proven.clone()),
             }),
             (Kind::Clock, [server]) => read.clocks.push(server.clone()),
+            (Kind::Offset, [ahead]) => {
+                read.offset =
+                    atomos_test_world::offset(ahead).ok_or_else(|| Error::Unnumbered {
+                        line: index + 1,
+                        field: ahead.clone(),
+                        what: "count of nanoseconds",
+                    })?;
+            }
             (Kind::Name, [name, address]) => read
                 .names
                 .push((name.clone(), (address != "-").then(|| address.clone()))),
@@ -637,20 +648,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 read.fixtures
                     .push(fixture_read(index + 1, [claim, to, mode, owner])?);
             }
-            (Kind::Vault, [way]) => {
-                read.vault = Some(match way.as_str() {
-                    "hypervisor" => Unlock::Hypervisor,
-                    "passphrase" => Unlock::Passphrase,
-                    // The test stands in for atomos Setup (decision 0258).
-                    "tpm" => Unlock::Tpm,
-                    other => {
-                        return Err(Error::Vault {
-                            line: index + 1,
-                            way: other.to_owned(),
-                        });
-                    }
-                });
-            }
+            (Kind::Vault, [way]) => read.vault = Some(vault_read(index + 1, way)?),
             // A mount found by neither a label nor a UUID.
             _ => {
                 return Err(Error::FoundBy { line: index + 1 });
@@ -658,6 +656,22 @@ pub fn world_read(text: &str) -> Result<World, Error> {
         }
     }
     Ok(read)
+}
+
+/// A `vault` line of the world, the `line`th, read: how the vault opens at
+/// boot, `hypervisor`, `passphrase` or `tpm` -- the test stands in for atomos
+/// Setup for the TPM (decision 0258).
+fn vault_read(line: usize, way: &str) -> Result<crate::schema::vault::Unlock, Error> {
+    use crate::schema::vault::Unlock;
+    match way {
+        "hypervisor" => Ok(Unlock::Hypervisor),
+        "passphrase" => Ok(Unlock::Passphrase),
+        "tpm" => Ok(Unlock::Tpm),
+        other => Err(Error::Vault {
+            line,
+            way: other.to_owned(),
+        }),
+    }
 }
 
 /// A `tunnel` line of the world, the `line`th, read: the network `WireGuard`
@@ -1370,6 +1384,16 @@ fn check(check: &Check) -> Vec<String> {
         }
         Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
         Check::ClockAnswers { address } => vec!["ntp-answers".to_owned(), address.clone()],
+        Check::NtsServed {
+            network,
+            name,
+            port,
+        } => vec![
+            "nts-time".to_owned(),
+            network.clone(),
+            name.clone(),
+            port.to_string(),
+        ],
         Check::DefaultApplication { media_type, entry } => two(
             "default-application",
             media_type,
@@ -1728,6 +1752,40 @@ mod tests {
     }
 
     #[test]
+    fn a_world_its_test_dates_ahead_reads_back_with_its_offset_and_a_malformed_one_is_refused() {
+        // Decision 0207's saved time: a test dates the world later than the
+        // host by an `offset` line of its own, which `world` never writes.
+        // Equivalence classes: none, ahead, behind, no count; oracle: the
+        // count the line writes, and nought where the world has none.
+        assert_eq!(
+            super::world_read("clock\tptbtime1.ptb.de\n").map(|read| read.offset),
+            Ok(0)
+        );
+        assert_eq!(
+            super::world_read("clock\tptbtime1.ptb.de\noffset\t7862400000000000\n")
+                .map(|read| (read.clocks, read.offset)),
+            Ok((vec!["ptbtime1.ptb.de".to_owned()], 7_862_400_000_000_000))
+        );
+        assert_eq!(
+            super::world_read("offset\t-86400000000000\n").map(|read| read.offset),
+            Ok(-86_400_000_000_000)
+        );
+        let refused = super::world_read("clock\tptbtime1.ptb.de\noffset\tsoon\n");
+        assert_eq!(
+            refused,
+            Err(super::Error::Unnumbered {
+                line: 2,
+                field: "soon".to_owned(),
+                what: "count of nanoseconds",
+            })
+        );
+        assert_eq!(
+            refused.map(|_| ()).map_err(|error| error.to_string()),
+            Err("line 2: \"soon\" is no count of nanoseconds".to_owned())
+        );
+    }
+
+    #[test]
     fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
         // Q-186: the world has it, at the test's address or at its own.
         let config = on(
@@ -1997,6 +2055,8 @@ mod tests {
                     .iter()
                     .map(|server| (*server).to_owned())
                     .collect(),
+                // A test's own line, which the build never writes.
+                offset: 0,
                 keeper: None,
                 tunnels: Vec::new(),
                 names: Vec::new(),
@@ -2511,6 +2571,11 @@ mod tests {
     /// client does.
     fn met_from_outside() -> Vec<Check> {
         vec![
+            Check::NtsServed {
+                network: String::new(),
+                name: String::new(),
+                port: 4460,
+            },
             Check::TlsAudited(crate::expectations::TlsFrom {
                 network: String::new(),
                 on: String::new(),

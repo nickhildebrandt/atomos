@@ -54,6 +54,7 @@ mod handshake;
 mod hardware;
 mod ingress;
 mod journal;
+mod nts;
 mod page;
 mod probe;
 mod provider;
@@ -228,6 +229,8 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             exited("serve-page", answered)
         }
         Some("ask-time") => asking_the_time(rest),
+        // A clock of the machine's asked over NTS, as a device asks it.
+        Some("ask-nts") => exited("ask-nts", nts::ask(rest)),
         // What a claim's script reads the journal by: read whole, and a line
         // waited for (`journal`).
         Some("journal-cursor") => journal::cursor_verb(rest),
@@ -726,6 +729,7 @@ mod tests {
             "serve-dns",
             "serve-update",
             "ask-time",
+            "ask-nts",
             "confinement",
             "send-syn",
             "watch-segments",

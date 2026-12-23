@@ -127,7 +127,8 @@ fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
         ids,
         [
             "state:in_memory/var/lib/kea",
-            "state:in_memory/var/lib/atomos-feeds"
+            "state:in_memory/var/lib/atomos-feeds",
+            "state:in_memory/var/lib/systemd/timesync"
         ]
     );
     let memory = claim(&asked, "state:in_memory/var/lib/kea");
@@ -146,15 +147,29 @@ fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
 }
 
 #[test]
-fn a_machine_that_keeps_nothing_claims_nothing_of_the_state_model() {
-    // A machine on the network, serving nothing: no place, no dataset.
+fn a_machine_that_hands_nothing_out_keeps_its_clock_s_saved_time_alone() {
+    // A machine on the network, serving nothing: the one place it keeps is
+    // the last time its clock was known synchronised, which it outlives a
+    // reboot on its own dataset, as its time service's account.
     let asked = claims_on(
         "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n",
         &format!("networks:\n  - network: wan\n{POOL}"),
     );
+    let ids: Vec<&str> = asked
+        .iter()
+        .filter(|claim| claim.id.starts_with("state:"))
+        .map(|claim| claim.id.as_str())
+        .collect();
+    assert_eq!(ids, ["state:outlived/var/lib/systemd/timesync"]);
+    claim(&asked, "storage:owned/var/lib/systemd/timesync");
+    let outlived = claim(&asked, "state:outlived/var/lib/systemd/timesync");
+    let Check::CommandSucceeds { argv } = inside(&outlived.check) else {
+        panic!("{:?}", outlived.check);
+    };
+    let owner = "setpriv --reuid=atomos-time --regid=atomos-time --clear-groups";
     assert!(
-        !asked.iter().any(|claim| claim.id.starts_with("state:")),
-        "{:?}",
-        asked.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+        argv[2].contains("'/var/lib/systemd/timesync/.atomos-outlived'")
+            && argv[2].contains(&format!("{owner} sh -c ")),
+        "{argv:?}"
     );
 }
