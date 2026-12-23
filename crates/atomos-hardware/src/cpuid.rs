@@ -147,6 +147,92 @@ impl Features {
     }
 }
 
+/// Which processor this is, as it names itself: its vendor, its brand and
+/// its signature -- what the hardware's parts list says of each package
+/// ([`crate::parts`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Identity {
+    /// The vendor's twelve characters, leaf 0: `GenuineIntel`,
+    /// `AuthenticAMD`.
+    pub vendor: Vec<u8>,
+    /// The brand, leaves `0x8000_0002` to `0x8000_0004`, without the
+    /// spaces padding it and what follows its terminating nought; empty
+    /// where the extended range does not reach them.
+    pub brand: Vec<u8>,
+    /// The family, as the manual computes it from leaf 1's EAX: the base
+    /// family, plus the extended family where the base is 15.
+    pub family: u32,
+    /// The model, the extended model before the base model's four bits
+    /// where the base family is 6 or 15.
+    pub model: u32,
+    /// The stepping.
+    pub stepping: u32,
+}
+
+impl Identity {
+    /// Which processor this runs on is.
+    #[cfg(target_arch = "x86_64")]
+    #[must_use]
+    pub fn detected() -> Self {
+        Self::answered(|leaf, sub| {
+            let said = std::arch::x86_64::__cpuid_count(leaf, sub);
+            [said.eax, said.ebx, said.ecx, said.edx]
+        })
+    }
+
+    /// Nothing, on a processor of no x86.
+    #[cfg(not(target_arch = "x86_64"))]
+    #[must_use]
+    pub fn detected() -> Self {
+        Self::answered(|_, _| [0; 4])
+    }
+
+    /// Which processor one that answers CPUID as `ask` does is (Intel's
+    /// Software Developer's Manual, volume 2A, CPUID, "Processor Brand
+    /// String" and figure 3-6, the display family and model; AMD's APM,
+    /// volume 3, appendix E.3.2).
+    #[must_use]
+    pub fn answered(ask: impl Fn(u32, u32) -> [u32; 4]) -> Self {
+        let [_, ebx, ecx, edx] = ask(0, 0);
+        let vendor = [ebx, edx, ecx]
+            .iter()
+            .flat_map(|register| register.to_le_bytes())
+            .collect();
+        let [signature, ..] = ask(1, 0);
+        let field = |at: u32, bits: u32| signature >> at & ((1 << bits) - 1);
+        let base_family = field(8, 4);
+        let family = if base_family == 15 {
+            base_family + field(20, 8)
+        } else {
+            base_family
+        };
+        let model = if base_family == 6 || base_family == 15 {
+            field(16, 4) << 4 | field(4, 4)
+        } else {
+            field(4, 4)
+        };
+        let [highest, ..] = ask(0x8000_0000, 0);
+        let mut brand: Vec<u8> = if highest >= 0x8000_0004 {
+            (0x8000_0002..=0x8000_0004)
+                .flat_map(|leaf| ask(leaf, 0))
+                .flat_map(u32::to_le_bytes)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if let Some(end) = brand.iter().position(|byte| *byte == 0) {
+            brand.truncate(end);
+        }
+        Self {
+            vendor,
+            brand: brand.trim_ascii().to_vec(),
+            family,
+            model,
+            stepping: field(0, 4),
+        }
+    }
+}
+
 /// The capabilities `features` make: the baseline's level where every
 /// flag of it is there ([`BASELINE`]), AES-NI where AES and PCLMULQDQ both
 /// are.
@@ -189,7 +275,7 @@ pub(crate) fn haswell() -> Features {
 
 #[cfg(test)]
 mod tests {
-    use super::{Features, haswell, of};
+    use super::{Features, Identity, haswell, of};
     use crate::capability::Capability;
 
     #[test]
@@ -251,6 +337,55 @@ mod tests {
         assert!(!older.avx2 && !older.bmi1 && !older.bmi2 && !older.lzcnt && !older.lahf_sahf);
         assert!(older.aes && older.pclmulqdq && older.avx);
         assert_eq!(of(&older), [Capability::Aes].into());
+    }
+
+    /// Requirement: M17.3 -- the parts list names each processor as it
+    /// names itself. Technique: equivalence partitioning over the three
+    /// ways a signature is read (base family 6, 15, and any other) and a
+    /// brand string's range present or not. Oracle: Intel's SDM volume 2A,
+    /// figure 3-6, with its worked signatures (a Raptor Lake, `0xb0671`:
+    /// family 6, model 0xb7, stepping 1; an AMD Zen 4, `0xa60f12`: family
+    /// 0x19, model 0x61, stepping 2; a Pentium's `0x543` with extended-model
+    /// bits set, which family 5 does not read: family 5, model 4).
+    #[test]
+    fn a_processor_is_named_as_its_cpuid_leaves_say() {
+        let words = |text: &[u8; 16]| {
+            [0, 4, 8, 12]
+                .map(|at| u32::from_le_bytes([text[at], text[at + 1], text[at + 2], text[at + 3]]))
+        };
+        let brand: [&[u8; 16]; 3] = [
+            b"  13th Gen Intel",
+            b"(R) Core(TM) i7-",
+            b"1370P\0\0\0\0\0\0\0\0\0\0\0",
+        ];
+        let processor = |signature: u32, highest: u32| {
+            move |leaf: u32, _: u32| match leaf {
+                0 => {
+                    let [eax, ebx, edx, ecx] = words(b"\x16\0\0\0GenuineIntel");
+                    [eax, ebx, ecx, edx]
+                }
+                1 => [signature, 0, 0, 0],
+                0x8000_0000 => [highest, 0, 0, 0],
+                0x8000_0002..=0x8000_0004 => words(brand[(leaf - 0x8000_0002) as usize]),
+                _ => [0; 4],
+            }
+        };
+        let named = Identity::answered(processor(0x000b_0671, 0x8000_0008));
+        assert_eq!(
+            named,
+            Identity {
+                vendor: b"GenuineIntel".to_vec(),
+                brand: b"13th Gen Intel(R) Core(TM) i7-1370P".to_vec(),
+                family: 6,
+                model: 0xb7,
+                stepping: 1,
+            }
+        );
+        let zen = Identity::answered(processor(0x00a6_0f12, 0x8000_0003));
+        assert_eq!((zen.family, zen.model, zen.stepping), (0x19, 0x61, 2));
+        assert!(zen.brand.is_empty(), "the brand's range not reached");
+        let pentium = Identity::answered(processor(0x0005_0543, 0x8000_0004));
+        assert_eq!((pentium.family, pentium.model, pentium.stepping), (5, 4, 3));
     }
 
     #[test]
