@@ -29,14 +29,14 @@ use atomos_config::schema::SETUP_TARGET;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::systemd::{self, Target};
 use crate::systemfile;
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "setup";
+pub const ID: ModuleId = ModuleId::new("setup");
 
 /// atomos Setup's target, as the unit module writes it.
 const TARGET: Target<'static> = Target {
@@ -52,7 +52,7 @@ const TARGET: Target<'static> = Target {
 pub struct Setup;
 
 impl Module for Setup {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -64,7 +64,7 @@ impl Module for Setup {
         crate::epochs::installs(ID)
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         // The modules it writes through, registered before it.
         &[systemfile::ID, systemd::ID]
     }

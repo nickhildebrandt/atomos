@@ -269,8 +269,8 @@ struct Outcome {
 struct Keyring;
 
 impl Module for Keyring {
-    fn id(&self) -> &'static str {
-        "keyring"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("keyring")
     }
 
     fn cache_epoch(&self) -> u64 {

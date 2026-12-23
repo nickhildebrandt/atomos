@@ -48,7 +48,7 @@ fn shipper_unit() -> String {
 #[test]
 fn the_program_and_the_build_agree_on_every_name() {
     assert_eq!(PROGRAM, "/usr/lib/atomos/atomos-node");
-    assert_eq!(atomos_modules::telemetry::ID, "telemetry");
+    assert_eq!(atomos_modules::telemetry::ID.word(), "telemetry");
     // The cursor's directory is the one the state model keeps, by the
     // account that owns it.
     assert_eq!(CURSOR.directory(), atomos_config::schema::telemetry::STATE);

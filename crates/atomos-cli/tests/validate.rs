@@ -811,6 +811,42 @@ fn office_project(test: &str) -> tempfile::TempDir {
     temporary
 }
 
+/// Requirement: one machine validated is read with every machine of its
+/// project, since what it needs in its project may be on another (Q-464;
+/// the review of moduleclosure, finding 1), and a machine that does not
+/// read is said by a machine's own validation, with its route, never by the
+/// project's check of needs ahead of it. Technique: fault injection, a
+/// machine's file broken, partitioned by whether it is the one given.
+/// Oracle: the refusal names the broken file, after the route of the
+/// machine given, and nothing is said valid.
+#[test]
+fn one_machine_validated_reads_every_machine_and_each_says_its_own_fault() {
+    let temporary = office_project("needs");
+    let at = temporary.path();
+    std::fs::write(at.join("gw.atomos.yaml"), "networks: [\n").expect("a broken machine");
+    for given in ["files", "gw"] {
+        let out = atomos()
+            .args(["validate", given])
+            .current_dir(at)
+            .output()
+            .expect("run");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!out.status.success(), "{given}: {said}");
+        let route = said
+            .find("Validate ")
+            .unwrap_or_else(|| panic!("{given}: no route of its own: {said}"));
+        let named = said
+            .rfind("gw.atomos.yaml")
+            .unwrap_or_else(|| panic!("{given}: the broken file unnamed: {said}"));
+        assert!(route < named, "{given}: {said}");
+        assert!(!said.contains("Configuration valid"), "{given}: {said}");
+    }
+}
+
 #[test]
 fn a_project_validates_machine_by_machine_or_one_by_its_name() {
     let temporary = office_project("named");

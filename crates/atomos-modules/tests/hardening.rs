@@ -274,7 +274,7 @@ fn the_step_says_which_of_the_two_it_is() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-    let steps = plan::steps_of(&plan, "hardening");
+    let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
     assert_eq!(steps.len(), 1);
     assert_eq!(
         steps[0].step.summary,
@@ -385,7 +385,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     let mut image = common::image();
     let Err(error) = atomos_modules::hardening::Hardening.run(
         &Step::new(
-            "hardening",
+            atomos_modules::hardening::ID,
             "harden the kernel",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
@@ -415,7 +415,7 @@ fn a_tree_that_refuses_the_write_says_which_file() {
 
     let Err(error) = atomos_modules::hardening::Hardening.run(
         &Step::new(
-            "hardening",
+            atomos_modules::hardening::ID,
             "harden the kernel",
             atomos_modulekit::limit::Limit::minutes(1),
         )
@@ -453,7 +453,7 @@ fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
         .expect("a directory");
     let Err(error) = atomos_modules::hardening::Hardening.run(
         &Step::new(
-            "hardening",
+            atomos_modules::hardening::ID,
             "harden the kernel",
             atomos_modulekit::limit::Limit::minutes(1),
         )

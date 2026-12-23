@@ -2657,7 +2657,7 @@ check_test_levels() {
     local inspected=0
     while IFS= read -r module; do
         [ -z "$module" ] && continue
-        local id; id="$(sed -nE 's/^pub const ID: &str = "([^"]+)".*/\1/p' "$module" | head -1)"
+        local id; id="$(sed -nE 's/^pub const ID: ModuleId = ModuleId::new\("([^"]+)"\).*/\1/p' "$module" | head -1)"
         [ -z "$id" ] && continue
         inspected=$((inspected + 1))
         # Named means the id as a string or the module by its Rust path -- not
@@ -6853,7 +6853,7 @@ check_module_golden_cases() {
     fi
     local covered=0 file id
     while IFS= read -r file; do
-        id="$(sed -nE 's/^pub const ID: &str = "([^"]+)".*/\1/p' "$file" | head -1)"
+        id="$(sed -nE 's/^pub const ID: ModuleId = ModuleId::new\("([^"]+)"\).*/\1/p' "$file" | head -1)"
         [ -z "$id" ] && continue
         if compgen -G "$golden/$id/*.txt" >/dev/null; then
             covered=$((covered + 1))

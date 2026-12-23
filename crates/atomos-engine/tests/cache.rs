@@ -45,8 +45,12 @@ fn crate_key(seed: &[u8]) -> Key {
     atomos_engine::keys::derive(
         Key::root(),
         1,
-        &Step::new("thing", "do it", atomos_modulekit::limit::Limit::minutes(1))
-            .with("seed", String::from_utf8_lossy(seed)),
+        &Step::new(
+            atomos_modulekit::module::ModuleId::new("thing"),
+            "do it",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("seed", String::from_utf8_lossy(seed)),
         &[atomos_engine::keys::AuxInput {
             name: "seed".to_owned(),
             digest: sha256(seed),
@@ -782,8 +786,8 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
 struct Undeclared;
 
 impl atomos_modulekit::module::Module for Undeclared {
-    fn id(&self) -> &'static str {
-        "writes"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("writes")
     }
     fn cache_epoch(&self) -> u64 {
         1
@@ -797,7 +801,7 @@ impl atomos_modulekit::module::Module for Undeclared {
         _: &atomos_modulekit::material::Generated,
     ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         Ok(vec![atomos_modulekit::step::Step::new(
-            "writes",
+            atomos_modulekit::module::ModuleId::new("writes"),
             "write a file",
             atomos_modulekit::limit::Limit::minutes(1),
         )])
@@ -810,7 +814,13 @@ impl atomos_modulekit::module::Module for Undeclared {
         build
             .image
             .write("/etc/written", b"x", 0o644)
-            .map_err(|source| atomos_modulekit::module::Error::tree("writes", "writing", source))
+            .map_err(|source| {
+                atomos_modulekit::module::Error::tree(
+                    atomos_modulekit::module::ModuleId::new("writes"),
+                    "writing",
+                    source,
+                )
+            })
     }
 }
 
@@ -916,8 +926,8 @@ fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
 struct Noting;
 
 impl atomos_modulekit::module::Module for Noting {
-    fn id(&self) -> &'static str {
-        "notes"
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("notes")
     }
     fn cache_epoch(&self) -> u64 {
         1
@@ -933,7 +943,7 @@ impl atomos_modulekit::module::Module for Noting {
         Ok(["1", "2"]
             .map(|version| {
                 atomos_modulekit::step::Step::new(
-                    "notes",
+                    atomos_modulekit::module::ModuleId::new("notes"),
                     format!("install version {version}"),
                     atomos_modulekit::limit::Limit::minutes(1),
                 )
@@ -954,7 +964,13 @@ impl atomos_modulekit::module::Module for Noting {
         build
             .image
             .write(&format!("/etc/{version}"), b"x", 0o644)
-            .map_err(|source| atomos_modulekit::module::Error::tree("notes", "writing", source))?;
+            .map_err(|source| {
+                atomos_modulekit::module::Error::tree(
+                    atomos_modulekit::module::ModuleId::new("notes"),
+                    "writing",
+                    source,
+                )
+            })?;
         build.image.note_built(noted(version));
         Ok(())
     }
@@ -1082,11 +1098,11 @@ fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
         atomos_modulekit::registry::Registry::new(vec![Box::new(Undeclared)]).expect("registers");
     let planned = |seed: &[u8]| plan::Planned {
         step: atomos_modulekit::step::Step::new(
-            "writes",
+            atomos_modulekit::module::ModuleId::new("writes"),
             "write a file",
             atomos_modulekit::limit::Limit::minutes(1),
         ),
-        module: "writes",
+        module: atomos_modulekit::module::ModuleId::new("writes"),
         key: crate_key(seed),
         installs: false,
     };
@@ -1115,6 +1131,6 @@ fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
     // a step of a module nobody registered is one that runs, to fail.
     assert_eq!(first(&cache.clone().fresh()), 0);
     assert_eq!(first(&Cache::none()), 0);
-    plan.steps[1].module = "unregistered";
+    plan.steps[1].module = atomos_modulekit::module::ModuleId::new("unregistered");
     assert_eq!(run::first_to_run(&plan, &registry, &cache, None), 1);
 }

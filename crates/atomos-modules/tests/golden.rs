@@ -628,7 +628,8 @@ fn the_modules_run_in_levels_each_after_what_it_names() {
     for (level, modules) in registry.levels().iter().enumerate() {
         written.push_str(&(level + 1).to_string());
         written.push_str(": ");
-        written.push_str(&modules.join(" "));
+        let names: Vec<&str> = modules.iter().map(|id| id.word()).collect();
+        written.push_str(&names.join(" "));
         written.push('\n');
     }
     common::golden_text("the registry's levels", "registry/levels", &written);

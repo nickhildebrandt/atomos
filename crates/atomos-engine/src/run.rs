@@ -19,6 +19,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
 use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::{Built, Chosen, Packages, Root};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
@@ -54,7 +55,7 @@ pub enum Error {
         /// How many there are.
         total: usize,
         /// What it named.
-        module: &'static str,
+        module: ModuleId,
     },
 
     /// A module wrote where a package's units live.
@@ -73,7 +74,7 @@ pub enum Error {
     )]
     PackagedUnit {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// The path, as the image keys it.
         path: String,
         /// Where the configuration asked for the step.
@@ -89,11 +90,11 @@ pub enum Error {
     )]
     Overwrites {
         /// The module that wrote second.
-        module: &'static str,
+        module: ModuleId,
         /// The path, as the image keys it.
         path: String,
         /// The module that wrote it first.
-        first: &'static str,
+        first: ModuleId,
         /// Where the configuration asked for the step that wrote second.
         declared: Option<Box<Declared>>,
     },
@@ -107,11 +108,11 @@ pub enum Error {
     )]
     Removes {
         /// The module that removed it.
-        module: &'static str,
+        module: ModuleId,
         /// The path, as the image keys it.
         path: String,
         /// The module that wrote it.
-        first: &'static str,
+        first: ModuleId,
         /// Where the configuration asked for the step that removed it.
         declared: Option<Box<Declared>>,
     },
@@ -125,7 +126,7 @@ pub enum Error {
     )]
     Undeclared {
         /// Which module.
-        module: &'static str,
+        module: ModuleId,
         /// What it did, and where.
         did: String,
         /// Where the configuration asked for the step.
@@ -329,6 +330,8 @@ impl std::fmt::Debug for Supplied<'_> {
 /// environment's programs fetched for as the image's are, but not held to
 /// what the lock list pins for the image, which an environment is not.
 struct Watched<'a> {
+    /// The module whose step this is, which a refusal of its recipe names.
+    module: ModuleId,
     supplied: Supplied<'a>,
     used: AtomicBool,
     environment: Option<Unadmitted<'a>>,
@@ -406,7 +409,26 @@ impl Supplied<'_> {
                 Refusal("this build gives no step anything to build from source with".to_owned())
             })
     }
+
+    /// The result of the recipe `(what, key)`, as [`Facility::recipe`]
+    /// gives it, a refusal named by `module`: the step's that asked, or
+    /// [`BUILD`] where the build's own programs did.
+    fn made(
+        &self,
+        module: ModuleId,
+        (what, key): (&str, &[u8; 32]),
+        build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
+    ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
+        // Given only where there are recipes (`facility` above).
+        let refused = |refusal| atomos_modulekit::module::Error::sandboxed(module, what, refusal);
+        let (_, recipes) = self.recipes().map_err(refused)?;
+        recipes.made((what, key), build)
+    }
 }
+
+/// The name a refusal of the build's own facility carries, where no
+/// module's step asked: atomos's own programs ([`crate::programs`]).
+const BUILD: ModuleId = ModuleId::new("build");
 
 /// The build facility its programs run in: what the build gives a recipe,
 /// and itself as the environment's sandbox -- the facility atomos's own
@@ -429,13 +451,10 @@ impl Facility for Supplied<'_> {
 
     fn recipe(
         &self,
-        (what, key): (&str, &[u8; 32]),
+        recipe: (&str, &[u8; 32]),
         build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
     ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
-        // Given only where there are recipes (`facility` above).
-        let refused = |refusal| atomos_modulekit::module::Error::sandboxed("build", what, refusal);
-        let (_, recipes) = self.recipes().map_err(refused)?;
-        recipes.made((what, key), build)
+        self.made(BUILD, recipe, build)
     }
 
     fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
@@ -470,7 +489,8 @@ impl Facility for Watched<'_> {
         recipe: (&str, &[u8; 32]),
         build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
     ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
-        self.supplied.recipe(recipe, build)
+        // A refusal names the module whose step asked.
+        self.supplied.made(self.module, recipe, build)
     }
 
     fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
@@ -792,7 +812,7 @@ fn unquoted(url: &str) -> Option<String> {
 /// was there is a step that has to come after whoever put it there.
 fn as_declared(
     step: &Step,
-    module: &'static str,
+    module: ModuleId,
     (changed, new_directories): (&BTreeSet<String>, &BTreeSet<String>),
     looked: &Looked,
     ran_a_program: bool,
@@ -867,9 +887,11 @@ fn ran(
     written: &Written,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
     let Planned { step, module, .. } = planned;
+    let module = *module;
     // What was read before the step is nobody's step's.
     image.take_looked_at();
     let watched = Watched {
+        module,
         supplied: Supplied { sandbox, supplies },
         used: AtomicBool::new(false),
         environment: supplies.map(|supplies| Unadmitted {
@@ -918,7 +940,7 @@ fn ran(
 /// any other module's.
 fn held_to_the_rules(
     step: &Step,
-    module: &'static str,
+    module: ModuleId,
     image: &mut Rootfs,
     written: &Written,
     ran_a_program: bool,
@@ -951,7 +973,7 @@ fn held_to_the_rules(
 /// two modules write into is not that: it is where both of them put things.
 fn one_writer(
     step: &Step,
-    module: &'static str,
+    module: ModuleId,
     changed: &BTreeSet<String>,
     image: &Rootfs,
     written: &Written,
@@ -1121,6 +1143,7 @@ pub fn watched(
             key,
             installs,
         } = planned;
+        let module = *module;
         past_packages |= *installs;
 
         let Some(implementation) = registry.get(module) else {
@@ -1228,6 +1251,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use atomos_modulekit::facility::Facility;
+    use atomos_modulekit::module::ModuleId;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{
         Dpkg, Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox, Wanted,
@@ -1351,6 +1375,7 @@ mod tests {
         // reaches the sandbox as it was given.
         let answering = Answering::default();
         let watched = || Watched {
+            module: ModuleId::new("packages"),
             supplied: Supplied {
                 sandbox: &answering,
                 supplies: None,
@@ -1414,6 +1439,7 @@ mod tests {
         use atomos_modulekit::facility::Facility as _;
         let answering = Answering::default();
         let watched = Watched {
+            module: ModuleId::new("zfs"),
             supplied: Supplied {
                 sandbox: &answering,
                 supplies: None,
@@ -1433,7 +1459,7 @@ mod tests {
             .expect_err("refused");
         assert_eq!(
             atomos_error::said(&refused),
-            "build: the test's recipe: this build gives no step anything to build from source with"
+            "zfs: the test's recipe: this build gives no step anything to build from source with"
         );
     }
 

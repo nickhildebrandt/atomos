@@ -51,7 +51,7 @@ use atomos_config::state::CURSOR;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, Runs};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_node::program::MEMORY;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
@@ -62,7 +62,7 @@ use crate::systemd::{self, Directories, Kind, Limits, Network, Recovery, Restart
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "telemetry";
+pub const ID: ModuleId = ModuleId::new("telemetry");
 
 /// The libraries the program is linked against (decision 0039): Debian's
 /// OpenSSL, and its Zstandard and XZ, which journald compresses a field
@@ -147,7 +147,7 @@ fn unit(journal: &str) -> Service {
 pub struct Telemetry;
 
 impl Module for Telemetry {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> ModuleId {
         ID
     }
 
@@ -159,7 +159,7 @@ impl Module for Telemetry {
         crate::epochs::installs(ID)
     }
 
-    fn after(&self) -> &'static [&'static str] {
+    fn after(&self) -> &'static [ModuleId] {
         &[systemfile::ID, systemd::ID, apt::ID, account::ID]
     }
 
