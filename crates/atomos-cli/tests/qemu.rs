@@ -1444,6 +1444,59 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
 }
 
 #[test]
+fn a_desk_trusts_the_instance_s_root_until_its_member_and_link_are_set_aside() {
+    // The bundle and the links the trust module writes itself, as Debian's
+    // program would (docs/modules/trust.md): the desk of the behind fixture,
+    // given the instance's root, trusts it -- every client reads it from the
+    // bundle or by its hash -- and its root lasts. Broken, the root's member
+    // of the bundle and its link set aside, the root no longer verifies; put
+    // back, it does again. Every claim of the desk is broken with it, the
+    // router booted beside it; what the network asks of each scan's ports is
+    // the other tests' to break (measurement 0073), and what is done to the
+    // machine once its claims held as well (Q-189).
+    let at = workspace();
+    let project = at.join("behind");
+    std::fs::create_dir_all(&project).expect("a directory for the project");
+    for file in [
+        "atomos.project.yaml",
+        "router.atomos.yaml",
+        "desk.atomos.yaml",
+    ] {
+        std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
+    }
+    // The root is the instance's CA's, which the build makes into the vault.
+    let vault = project.as_os_str();
+    admitted(vault);
+    let (said, passed) = atomos_test_told(
+        &project.join("desk.atomos.yaml"),
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "disturbing",
+            "--unbroken",
+            FIREWALL_ANSWERS,
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert_eq!(
+        said.matches("Test passed").count(),
+        1,
+        "the desk's alone:\n{said}"
+    );
+    let trusted = ["trust:root_trusted", "trust:root_lasts"];
+    for claim in trusted {
+        assert_eq!(
+            held_when_first_told(&said, claim),
+            1,
+            "{claim} did not hold on the desk:\n{said}"
+        );
+    }
+    broken_and_mended(&said, &trusted);
+}
+
+#[test]
 fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() {
     // The long run (Q-266, docs/planning/the-long-run.md), a test of ageing
     // in the release tier alone (P3, Q-326): the router of the behind fixture,

@@ -289,7 +289,7 @@ const ROWS: &[Row] = &[
         id: "trust",
         claims: Claimed::Ids(&["trust:"]),
         oracle: Tests(&[
-            "update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_claim_asks",
+            "update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_module_writes_them",
         ]),
         scenario: Tests(EVERY_IMAGE),
         faults: Not("it runs nothing a running machine could lose: a bundle of files"),
