@@ -423,3 +423,30 @@ and the rest is built.
 | 12.9 | CONTRIBUTING as rules with ids and reasons only | yes, sliced after the registry's first slice | section 1 |
 | 1.1 | That the 05:29 rule replaces M1.8's scan of removed components | confirm; the rows are converted to positive proofs | section 2; 0259 section 14 |
 | 2.3 | TLS 1.2 for consumed services through the one exception interface | allowed only for a named external service that cannot do 1.3, as an acknowledged exception with its reason; until answered, TLS 1.3 only | section 5 (standing grants) |
+
+**Amended 2026-12-23** (block stage1cpugate, roadmap M0.212): 12.2 was
+decided by the coordinator as recommended (2026-12-22, 20:56) and is built:
+every job of a run is a program whose processor time the driver reads as
+it reaps it (`wait4(2)`; the one `cpu.stat` reader, per test, is 01-cirust6's,
+the coordinator's ruling of 2026-12-23), a stage's is its jobs' together,
+kept beside its time on the clock and judged by the moving level of
+section 4's cpu gate, and a whole commit tier's is held to a bound that
+fails it.
+
+- **The owner's grant of 2026-12-23** (D-20261223-0802-3, typed 08:02):
+  "Yes, the bound first at today's value and then step by step to 60
+  seconds, but mind the VMs' load. The aim is that everything is as fast
+  as possible and thoroughly optimised." The bound is written in
+  `ci/stage-one.tsv` and only ever lowers -- the lint stage's rules fail a
+  bound above the one at the change's base, the base the rules over a
+  change read (C-LISTS-2's), ahead of section 4's table, which takes the
+  row over. It was set at the level
+  measured on the build VMs, idle and with every sibling thread busy, with
+  that spread ([measurement
+  0220](../measurements/0220-the-processor-time-of-stage-1.md)), so that
+  a red caused by load alone is excluded by the measurement, never by a
+  retry. Roadmap M0.213 steps it down to 60 s.
+- **A stage that compiles is said where it is slow, not failed**, for now
+  (the coordinator's ruling of 2026-12-23): a cold build directory, not
+  the change, decides its cost. It is provisional; roadmap M0.213 ends
+  it. A stage that compiles nothing fails.

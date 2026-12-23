@@ -83,8 +83,8 @@ const GRAPH_PLACES: &[&str] = &[
     ":(glob)**/rust-toolchain.toml",
 ];
 
-/// A job of the deps stage's own, beside its rules: each started by the
-/// driver on a thread of its own ([`run`]).
+/// A job of the deps stage's own, beside its rules: each the driver's own
+/// program, as a run starts it ([`run`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
     /// What Cargo resolved for both workspaces, held by the driver: the
@@ -116,8 +116,7 @@ impl Job {
     pub fn does(self) -> &'static str {
         match self {
             Self::Graph => {
-                "what Cargo resolved for both workspaces: licences, sources, C libraries, in the \
-                 driver"
+                "what Cargo resolved for both workspaces: licences, sources, C libraries"
             }
             Self::Shipped => "cargo deny over each shipped program's graph (ci/deny-shipped.toml)",
             Self::Deny { fuzz: false } => "cargo deny over the workspace's graph",
@@ -126,7 +125,7 @@ impl Job {
             Self::Machete => "cargo machete over the crates and the fuzz targets",
             Self::Features => {
                 "what Cargo resolves in each build root, held to the file the cache epochs \
-                 read, in the driver"
+                 read"
             }
         }
     }

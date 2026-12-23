@@ -73,6 +73,17 @@ pub(crate) fn waitid(kind: libc::idtype_t, id: u32, options: i32) -> Result<Opti
     Ok((pid != 0).then_some(pid))
 }
 
+/// `wait4(2)`: the child `pid` waited for to its end and reaped; its wait
+/// status, and the `rusage` the kernel wrote for it.
+pub(crate) fn wait4(pid: i32) -> Result<(i32, libc::rusage), Errno> {
+    let mut status: libc::c_int = 0;
+    let mut usage: libc::rusage = zeroed();
+    // SAFETY: SC-4 -- an `int` and a `rusage` of our own, borrowed for the
+    // call, read below only after it succeeded.
+    checked(unsafe { libc::wait4(pid, &raw mut status, 0, &raw mut usage) })?;
+    Ok((status, usage))
+}
+
 /// `umask(2)`.
 pub(crate) fn umask(mask: u32) -> u32 {
     // SAFETY: SC-16 -- an integer; it cannot fail.

@@ -194,6 +194,64 @@ pub fn waitid(child: WaitId, options: WaitIdOptions) -> Result<Option<Pid>, Errn
         .map(|ended| ended.and_then(Pid::from_raw))
 }
 
+/// What a process spent of the processor, as the kernel accounts it to its
+/// parent when the parent reaps it: its own and that of every descendant
+/// it waited for, in user mode and in the kernel on its behalf -- the
+/// scheduler's count of the time its threads ran, split between the two
+/// by the kernel's sampling, never the clock's, which counts every wait
+/// for a processor too (CONTRIBUTING §5d rule 45). What a descendant left
+/// behind spends after its parent ended is not in it: that process is
+/// another's to reap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ProcessorTime {
+    /// In user mode (`ru_utime`).
+    pub user: std::time::Duration,
+    /// In the kernel, on its behalf (`ru_stime`).
+    pub system: std::time::Duration,
+}
+
+impl ProcessorTime {
+    /// Both together.
+    #[must_use]
+    pub fn total(self) -> std::time::Duration {
+        self.user.saturating_add(self.system)
+    }
+}
+
+/// A child [`wait4`] reaped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reaped {
+    /// How it ended, as the kernel encodes a wait status: what
+    /// `std::os::unix::process::ExitStatusExt::from_raw` reads.
+    pub status: i32,
+    /// What it spent of the processor.
+    pub processor: ProcessorTime,
+}
+
+/// `wait4(2)`: the child `pid` waited for to its end and reaped -- at once
+/// where it has ended already -- how it ended, and what it and every
+/// descendant it waited for spent of the processor.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::CHILD`] where `pid` is no child of
+/// this process, or one already reaped; [`Errno::INTR`] where a signal
+/// whose handler does not restart the call came first.
+pub fn wait4(pid: Pid) -> Result<Reaped, Errno> {
+    let (status, usage) = raw::process::wait4(pid.0.get())?;
+    let duration = |time: libc::timeval| {
+        std::time::Duration::from_secs(u64::try_from(time.tv_sec).unwrap_or(0))
+            + std::time::Duration::from_micros(u64::try_from(time.tv_usec).unwrap_or(0))
+    };
+    Ok(Reaped {
+        status,
+        processor: ProcessorTime {
+            user: duration(usage.ru_utime),
+            system: duration(usage.ru_stime),
+        },
+    })
+}
+
 /// `umask(2)`: the mask of the permissions new files are made without, as
 /// a file's mode bits, set; the one before. atomos-syscall's `umask` is
 /// this call, its mode typed as that crate types modes.
@@ -393,6 +451,67 @@ mod tests {
             super::waitid(WaitId::Pid(pid), WaitIdOptions::EXITED),
             Err(Errno::CHILD)
         );
+    }
+
+    /// The child started as `sh -c script`, reaped by `wait4`.
+    #[expect(
+        clippy::zombie_processes,
+        reason = "reaped by the call under test, wait4, rather than the standard library's wait"
+    )]
+    fn reaped(script: &str) -> super::Reaped {
+        let child = atomos_testkit::run::command("/bin/sh")
+            .args(["-c", script])
+            .spawn()
+            .expect("started");
+        super::wait4(Pid::from_child(child.id()).expect("a child's ID")).expect("reaped")
+    }
+
+    /// A shell's loop that spends the processor: about a second of it on a
+    /// build VM, never under a tenth.
+    const SPENDS: &str = "i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done";
+
+    // Requirement: a job's processor time is what its processes spent of
+    // the processor, never the clock's (CONTRIBUTING §5d rule 45, decision
+    // 0279 section 4). Technique: partition -- work, a wait, work done by a
+    // descendant the child waited for -- and the boundary of a child that is
+    // none. Oracle: getrusage(2)'s definition: a wait spends nothing, a
+    // reaped descendant's time is its parent's, and the exit status is the
+    // one the program ended with.
+    #[test]
+    fn a_reaped_child_s_processor_time_is_its_work_and_its_reaped_descendants_never_its_waits() {
+        use std::os::unix::process::ExitStatusExt as _;
+        use std::time::Duration;
+        let working = reaped(&format!("{SPENDS}; exit 3"));
+        assert_eq!(
+            std::process::ExitStatus::from_raw(working.status).code(),
+            Some(3)
+        );
+        assert!(
+            working.processor.total() >= Duration::from_millis(100),
+            "{working:?}"
+        );
+        assert_eq!(
+            working.processor.total(),
+            working.processor.user + working.processor.system
+        );
+        // A second of waiting spends next to nothing of the processor.
+        let waiting = reaped("sleep 1");
+        assert!(
+            waiting.processor.total() < Duration::from_millis(100),
+            "{waiting:?}"
+        );
+        // The work of a grandchild its parent waited for is counted with it.
+        let delegated = reaped(&format!("/bin/sh -c '{SPENDS}'; exit 0"));
+        assert!(
+            delegated.processor.total() >= Duration::from_millis(100),
+            "{delegated:?}"
+        );
+        // No child of this process: nothing to reap.
+        assert_eq!(
+            super::wait4(Pid::from_raw(1).expect("init")),
+            Err(Errno::CHILD)
+        );
+        assert_eq!(super::ProcessorTime::default().total(), Duration::ZERO);
     }
 
     /// A number no signal has is answered `EINVAL`, by the kernel where it

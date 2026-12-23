@@ -52,7 +52,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_syscall_process::process::{
-    Pid, Signal, WaitId, WaitIdOptions, kill_process_group, noted_signal, waitid,
+    Pid, Signal, WaitId, WaitIdOptions, kill_process_group, noted_signal, wait4, waitid,
 };
 
 /// The environment every program is started in, over the caller's.
@@ -110,6 +110,15 @@ fn of_the_runner(name: &OsStr) -> bool {
 
 /// How long a group asked to end has before it is ended.
 pub const GRACE: Duration = Duration::from_secs(10);
+
+/// How long a group asked to end on a signal this process noted has before
+/// it is ended: less than the run's [`crate::run::ENDING`], the time a job
+/// asked to end has before the run ends it, so that a job of the driver's
+/// own ends what it runs before it is ended itself -- what it runs is a
+/// group of its own, which the run's end of the job's group never reaches.
+pub const RELAYED: Duration = Duration::from_millis(500);
+
+const _: () = assert!(RELAYED.as_millis() < crate::run::ENDING.as_millis());
 
 /// How often a wait looks whether a program ended, at most.
 const LOOK: Duration = Duration::from_millis(20);
@@ -560,13 +569,15 @@ pub struct Started {
     /// The kernel's account of it as it ended: its `/proc/<pid>/stat`,
     /// read before it was reaped.
     account: Option<String>,
+    /// What it spent of the processor, once reaped.
+    processor: Option<Duration>,
 }
 
 impl Drop for Started {
     fn drop(&mut self) {
         if !self.reaped {
             self.kill();
-            let _ = self.child.wait();
+            let _ = self.waited();
         }
     }
 }
@@ -584,6 +595,7 @@ impl Started {
             asked: false,
             overran: None,
             account: None,
+            processor: None,
         }
     }
 
@@ -609,8 +621,9 @@ impl Started {
         Ok(self.exited)
     }
 
-    /// How it ended, waited for and reaped: at once where
-    /// [`Started::ended`] said it had.
+    /// How it ended, waited for and reaped (`wait4(2)`): at once where
+    /// [`Started::ended`] said it had. What it spent of the processor is
+    /// [`Started::processor`] from then on.
     ///
     /// # Errors
     ///
@@ -622,7 +635,16 @@ impl Started {
         self.account = self.group.and_then(|pid| {
             std::fs::read_to_string(format!("/proc/{}/stat", pid.as_raw_nonzero())).ok()
         });
-        let exit = self.child.wait().map(Exit::of)?;
+        let exit = match self.group {
+            Some(pid) => {
+                let reaped = wait4(pid)?;
+                self.processor = Some(reaped.processor.total());
+                Exit::of(std::process::ExitStatus::from_raw(reaped.status))
+            }
+            // No ID a process has: the standard library's own wait, which
+            // says nothing of the processor.
+            None => self.child.wait().map(Exit::of)?,
+        };
         self.exited = true;
         self.reaped = true;
         Ok(exit)
@@ -634,6 +656,16 @@ impl Started {
     #[must_use]
     pub fn account(&self) -> Option<&str> {
         self.account.as_deref()
+    }
+
+    /// What it, and every descendant it waited for, spent of the
+    /// processor, as the kernel counted it when the driver reaped it
+    /// ([`atomos_syscall_process::process::ProcessorTime`]): none before
+    /// [`Started::waited`]. Its work, never the clock's, which counts every
+    /// wait for a processor on a loaded machine (CONTRIBUTING §5d rule 45).
+    #[must_use]
+    pub fn processor(&self) -> Option<Duration> {
+        self.processor
     }
 
     /// Whether the driver asked it to end, or ended it, before it had: an
@@ -701,9 +733,9 @@ impl Started {
     }
 
     /// Waited for, to its end, held to its deadline `within` of its start
-    /// ([`Started::hold_to`]), until the driver notes a signal, or until
-    /// `stop` is set: then its group is asked to end, ended a [`GRACE`]
-    /// later, and said so.
+    /// ([`Started::hold_to`]), until this process notes a signal -- then its
+    /// group is asked to end, and ended a [`RELAYED`] later -- or until
+    /// `stop` is set -- then a [`GRACE`] later -- and said so.
     ///
     /// # Errors
     ///
@@ -726,7 +758,7 @@ impl Started {
                 return self.waited().map(Waited::Exited);
             }
             if let Some(signal) = noted_signal() {
-                self.stop()?;
+                self.stop_within(RELAYED)?;
                 return Ok(Waited::Interrupted(signal.as_raw()));
             }
             if stop.is_some_and(|stop| stop.load(Ordering::SeqCst)) {
@@ -766,6 +798,12 @@ impl Started {
     ///
     /// What the kernel answered a wait with.
     pub fn stop(&mut self) -> Result<Exit, std::io::Error> {
+        self.stop_within(GRACE)
+    }
+
+    /// Its group asked to end, and ended `grace` later where it has not;
+    /// reaped.
+    fn stop_within(&mut self, grace: Duration) -> Result<Exit, std::io::Error> {
         self.end();
         let asked = Instant::now();
         loop {
@@ -775,7 +813,7 @@ impl Started {
                 self.kill();
                 return self.waited();
             }
-            if asked.elapsed() >= GRACE {
+            if asked.elapsed() >= grace {
                 self.kill();
                 return self.waited();
             }
@@ -1064,6 +1102,35 @@ mod tests {
         assert_eq!(started.waited().expect("reaped"), Exit::Signal(15));
     }
 
+    // Requirement: a job's processor time is what it and what it waited for
+    // spent of the processor, kept once it is reaped (CONTRIBUTING §5d rule
+    // 45, decision 0279 section 4). Technique: state transition (running,
+    // reaped) and partition (work, a wait). Oracle: getrusage(2)'s
+    // definition -- a wait spends nothing of the processor.
+    #[test]
+    fn a_program_s_processor_time_is_known_once_it_is_reaped() {
+        let (mut working, _directory) =
+            ready("echo ready; i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done; exit 0");
+        assert_eq!(working.processor(), None, "not before it is reaped");
+        assert_eq!(
+            working
+                .wait(Timeout::Build.duration(), None)
+                .expect("waited"),
+            Waited::Exited(Exit::Code(0))
+        );
+        let spent = working.processor().expect("reaped");
+        assert!(spent >= Duration::from_millis(100), "{spent:?}");
+        let (mut waiting, _directory) = ready("echo ready; exec sleep 1");
+        assert_eq!(
+            waiting
+                .wait(Timeout::Answer.duration(), None)
+                .expect("waited"),
+            Waited::Exited(Exit::Code(0))
+        );
+        let spent = waiting.processor().expect("reaped");
+        assert!(spent < Duration::from_millis(100), "{spent:?}");
+    }
+
     // Requirement: a program that ended before its deadline is not
     // signalled, nor said to have overrun. Technique: state transition
     // (ended and unreaped, then reaped, as the deadline goes by). Oracle:
@@ -1212,6 +1279,8 @@ mod tests {
             Exit::Code(0),
             "nothing reached it"
         );
+        // The standard library's wait says nothing of the processor.
+        assert_eq!(alone.processor(), None);
     }
 
     /// The state `/proc/<pid>/stat` says `pid` is in, `'-'` where it is

@@ -63,7 +63,7 @@ pub enum Work {
         arguments: Vec<String>,
     },
     /// A stage's set of the repository's rules, read from the index by the
-    /// driver itself.
+    /// driver's own program ([`crate::rules`]).
     Rules(Set),
     /// The commit messages of the scope, and the languages each takes out
     /// of an app (§9, the desktop's rulebook R9.5), read with Git: a
@@ -87,13 +87,13 @@ pub enum Work {
         arguments: Vec<String>,
     },
     /// Every fuzz target built and run once over every committed input of
-    /// its corpus, by the driver itself ([`crate::replay`]).
+    /// its corpus, by the driver's own program ([`crate::replay`]).
     Replay,
     /// A job of the deps stage's own: the graph, cargo-deny, cargo-audit or
-    /// cargo-machete, started by the driver ([`crate::deps`]).
+    /// cargo-machete, started by the driver's own program ([`crate::deps`]).
     Deps(crate::deps::Job),
     /// atomos-openssl's binding written again by its generator and held to
-    /// the one committed, byte for byte, by the driver itself
+    /// the one committed, byte for byte, by the driver's own program
     /// ([`crate::binding`]).
     Binding,
     /// `atomos-cryptography` the one crate that chooses cryptography, on
@@ -102,6 +102,49 @@ pub enum Work {
     /// The toolchain's pin against the current stable release, as the
     /// toolchain snapshot says it ([`crate::toolchain`]).
     Toolchain,
+}
+
+impl Work {
+    /// Whether it is the driver's own work, which the driver's own program
+    /// runs as a job of its own, `cargo xtask job <id>` ([`own`]): all but
+    /// a stage of the shell script, cargo and rustfmt.
+    #[must_use]
+    pub fn is_own(&self) -> bool {
+        !matches!(
+            self,
+            Self::Legacy { .. } | Self::Cargo { .. } | Self::Format
+        )
+    }
+
+    /// What the driver's own program is handed beside the job's id: the
+    /// commit messages' file or range, where the stage was handed one.
+    #[must_use]
+    pub fn handed(&self) -> &[String] {
+        match self {
+            Self::Commits { arguments } => arguments,
+            _ => &[],
+        }
+    }
+}
+
+/// The driver's own work of the job `id` -- `<stage>/<name>`, as the plan
+/// names it -- `handed` what the stage was handed: what the driver's own
+/// program runs as that job; none where `id` names no job of the driver's
+/// own.
+#[must_use]
+pub fn own(id: &str, handed: Vec<String>) -> Option<Work> {
+    let (stage, name) = id.split_once('/')?;
+    let stage: Stage = stage.parse().ok()?;
+    // The work alone is read: what a job needs of the machine is the run's.
+    let machine = Machine {
+        cores: 1,
+        memory: GIB,
+        key: String::new(),
+    };
+    jobs_of(stage, Tier::Commit, &machine, handed, "")
+        .into_iter()
+        .find(|job| job.name == name && job.work.is_own())
+        .map(|job| job.work)
 }
 
 /// What a job needs of the machine while it runs.
@@ -158,45 +201,49 @@ impl Job {
     /// What the job does, as a person reads it in the plan.
     #[must_use]
     pub fn does(&self) -> String {
-        match &self.work {
+        let what = match &self.work {
             Work::Legacy { arguments } if arguments.is_empty() => {
-                format!("bash ci/legacy.sh {}", self.stage)
+                return format!("bash ci/legacy.sh {}", self.stage);
             }
             Work::Legacy { arguments } => {
-                format!("bash ci/legacy.sh {} {}", self.stage, arguments.join(" "))
+                return format!("bash ci/legacy.sh {} {}", self.stage, arguments.join(" "));
             }
-            Work::Rules(_) => "the repository's rules over the index, in the driver".to_owned(),
+            Work::Format => return "cargo fmt --all -- --check".to_owned(),
+            Work::Cargo { arguments } => {
+                return format!("cargo {}, started by the driver", arguments.join(" "));
+            }
+            Work::Rules(_) => "the repository's rules over the index".to_owned(),
             Work::Commits { arguments } if arguments.is_empty() => {
-                "the block's commit messages, read with git, in the driver".to_owned()
+                "the block's commit messages, read with git".to_owned()
             }
             Work::Commits { arguments } => format!(
-                "the commit messages of {}, read with git, in the driver",
+                "the commit messages of {}, read with git",
                 arguments.join(" ")
             ),
-            Work::Format => "cargo fmt --all -- --check".to_owned(),
             Work::Secrets => {
-                "the scope's files and every version its commits wrote, read with git, \
-                 in the driver"
-                    .to_owned()
+                "the scope's files and every version its commits wrote, read with git".to_owned()
             }
             Work::Style => "vale over manual/src, in manual/".to_owned(),
-            Work::Cargo { arguments } => {
-                format!("cargo {}, started by the driver", arguments.join(" "))
+            Work::Replay => {
+                "every fuzz target built, and run once over each committed input of its corpus"
+                    .to_owned()
             }
-            Work::Replay => "every fuzz target built, and run once over each committed input \
-                             of its corpus, in the driver"
-                .to_owned(),
             Work::Deps(job) => job.does().to_owned(),
-            Work::Binding => "atomos-openssl's binding generated again and compared byte for \
-                              byte, in the driver"
-                .to_owned(),
+            Work::Binding => {
+                "atomos-openssl's binding generated again and compared byte for byte".to_owned()
+            }
             Work::Cryptography => "cargo metadata of both workspaces, and the cryptography \
-                                   audit over it and the index, in the driver"
+                                   audit over it and the index"
                 .to_owned(),
-            Work::Toolchain => "the index's toolchain pin against the toolchain snapshot, \
-                                in the driver"
-                .to_owned(),
-        }
+            Work::Toolchain => {
+                "the index's toolchain pin against the toolchain snapshot".to_owned()
+            }
+        };
+        format!(
+            "{what}, the driver's own program: cargo xtask {} {}",
+            crate::task::JOB,
+            self.id()
+        )
     }
 }
 
@@ -703,7 +750,7 @@ mod tests {
             assert_eq!(
                 replay.does(),
                 "every fuzz target built, and run once over each committed input of its corpus, \
-                 in the driver"
+                 the driver's own program: cargo xtask job replay/corpus"
             );
             assert_eq!(replay.need.build, Some("fuzz/target"));
             assert!(!replay.need.tests, "its targets run one at a time");
@@ -751,7 +798,8 @@ mod tests {
         );
         assert_eq!(
             planned.jobs[0].does(),
-            "the commit messages of message, read with git, in the driver"
+            "the commit messages of message, read with git, the driver's own program: cargo \
+             xtask job commit/messages"
         );
         assert_eq!(planned.jobs[1].does(), "bash ci/legacy.sh deps");
         assert!(planned.left_out.is_empty() && !planned.whole && planned.strict);
@@ -800,29 +848,52 @@ mod tests {
             job(Stage::Contract, Work::Toolchain),
         ]
         .map(|job| job.does());
+        // The driver's own work says the job of its own program that runs it.
+        let own = |what: &str, stage: &str| {
+            format!("{what}, the driver's own program: cargo xtask job {stage}/job")
+        };
         assert_eq!(
             said,
             [
-                "the block's commit messages, read with git, in the driver",
-                "cargo fmt --all -- --check",
-                "the repository's rules over the index, in the driver",
-                "the scope's files and every version its commits wrote, read with git, in the \
-                 driver",
-                "vale over manual/src, in manual/",
-                "bash ci/legacy.sh deps one",
-                "what Cargo resolved for both workspaces: licences, sources, C libraries, in the \
-                 driver",
-                "cargo deny over each shipped program's graph (ci/deny-shipped.toml)",
-                "cargo deny over the workspace's graph",
-                "cargo deny over the fuzz targets' graph",
-                "cargo audit against the advisory snapshot",
-                "cargo machete over the crates and the fuzz targets",
-                "what Cargo resolves in each build root, held to the file the cache epochs \
-                 read, in the driver",
-                "atomos-openssl's binding generated again and compared byte for byte, in the driver",
-                "cargo metadata of both workspaces, and the cryptography audit over it and the \
-                 index, in the driver",
-                "the index's toolchain pin against the toolchain snapshot, in the driver",
+                own("the block's commit messages, read with git", "commit"),
+                "cargo fmt --all -- --check".to_owned(),
+                own("the repository's rules over the index", "lint"),
+                own(
+                    "the scope's files and every version its commits wrote, read with git",
+                    "secrets"
+                ),
+                own("vale over manual/src, in manual/", "docs"),
+                "bash ci/legacy.sh deps one".to_owned(),
+                own(
+                    "what Cargo resolved for both workspaces: licences, sources, C libraries",
+                    "deps"
+                ),
+                own(
+                    "cargo deny over each shipped program's graph (ci/deny-shipped.toml)",
+                    "deps"
+                ),
+                own("cargo deny over the workspace's graph", "deps"),
+                own("cargo deny over the fuzz targets' graph", "deps"),
+                own("cargo audit against the advisory snapshot", "deps"),
+                own("cargo machete over the crates and the fuzz targets", "deps"),
+                own(
+                    "what Cargo resolves in each build root, held to the file the cache epochs \
+                     read",
+                    "deps"
+                ),
+                own(
+                    "atomos-openssl's binding generated again and compared byte for byte",
+                    "deps"
+                ),
+                own(
+                    "cargo metadata of both workspaces, and the cryptography audit over it and \
+                     the index",
+                    "contract"
+                ),
+                own(
+                    "the index's toolchain pin against the toolchain snapshot",
+                    "contract"
+                ),
             ]
         );
         // A stage of the shell is handed its arguments.
@@ -839,6 +910,29 @@ mod tests {
                 arguments: vec!["one".to_owned()]
             }
         );
+    }
+
+    /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
+    /// Decision 0200, CI-3: each set of the rules is its own stage's, and
+    /// the driver's own jobs of stage 1 need little.
+    #[test]
+    fn each_set_of_the_rules_is_its_stage_s_and_the_driver_s_own_need_little() {
+        // Each set of the rules is run by its own stage's job, and by no
+        // other: a rule names its set, and the set its stage.
+        for (stage, set) in [
+            (Stage::Lint, Set::Lint),
+            (Stage::Unsafe, Set::Unsafe),
+            (Stage::Docs, Set::Docs),
+            (Stage::Deps, Set::Deps),
+        ] {
+            let of = |stage| jobs_of(stage, Tier::Release, &machine(8, 16), Vec::new(), "named");
+            let runs: Vec<Stage> = Stage::ALL
+                .into_iter()
+                .filter(|other| of(*other).iter().any(|job| job.work == Work::Rules(set)))
+                .collect();
+            assert_eq!(runs, [stage], "{set:?}");
+            assert!(of(stage).iter().any(|job| job.name == "rules"));
+        }
         // The driver's own jobs over the tree need little -- stage 1's, the
         // deps stage's and the generated binding's; a cargo, the replay and
         // the shell's stages need what their stage needs.
@@ -1031,6 +1125,54 @@ mod tests {
                 }
                 prop_assert_eq!(planned, named);
             }
+        }
+    }
+
+    // Requirement: the driver's own program finds the work of a job of the
+    // driver's own by the id the plan names it with, and nothing else (every
+    // job a program; decision 0200). Technique: equivalence partitions
+    // (a job of its own, one handed arguments, one of the shell script, an
+    // unknown stage, name or form). Oracle: the plan's jobs.
+    #[test]
+    fn a_job_of_the_driver_s_own_is_found_by_its_id_and_no_other() {
+        assert_eq!(
+            super::own("lint/rules", Vec::new()),
+            Some(Work::Rules(Set::Lint))
+        );
+        assert_eq!(
+            super::own("deps/deny-fuzz", Vec::new()),
+            Some(Work::Deps(deps::Job::Deny { fuzz: true }))
+        );
+        assert_eq!(
+            super::own("commit/messages", vec!["message".to_owned()]),
+            Some(Work::Commits {
+                arguments: vec!["message".to_owned()]
+            })
+        );
+        for id in [
+            "deps/legacy",
+            "format/rustfmt",
+            "lint/none",
+            "nothing/rules",
+            "lint",
+        ] {
+            assert_eq!(super::own(id, Vec::new()), None, "{id}");
+        }
+        // Every job of the driver's own of a whole release tier is found.
+        let planned = plan(
+            &Asked {
+                tier: Some(Tier::Release),
+                ..Asked::default()
+            },
+            &machine(8, 16),
+        );
+        for job in planned.jobs.iter().filter(|job| job.work.is_own()) {
+            assert_eq!(
+                super::own(&job.id(), job.work.handed().to_vec()).as_ref(),
+                Some(&job.work),
+                "{}",
+                job.id()
+            );
         }
     }
 }

@@ -117,6 +117,9 @@ unsafe impl Zeroable for libc::winsize {}
 // SAFETY: SC-4 -- as above, integers and a union of integers and
 // pointers, null when zero, read only after `waitid` wrote them.
 unsafe impl Zeroable for libc::siginfo_t {}
+// SAFETY: SC-4 -- as above, two `timeval`s of integers and fourteen
+// `long`s, read only after `wait4` wrote them.
+unsafe impl Zeroable for libc::rusage {}
 
 #[cfg(test)]
 mod tests {
@@ -318,6 +321,13 @@ mod tests {
             // root through no symbolic link (decision 0200, roadmap M0.83):
             // the descriptor it returns, owned here.
             "owned_long",
+            // a child reaped with what it and what it waited for spent of
+            // the processor, `wait4(2)`, and the `rusage` it writes: each
+            // job's processor time, which stage 1's bound and the judge of
+            // a stage's time count (decision 0279, section 4; CONTRIBUTING
+            // §5d rule 45).
+            "wait4",
+            "Zeroable for rusage",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

@@ -3,9 +3,11 @@
 //! A run's times judged against a machine's history as the CI's driver
 //! judges them (decision 0200, Q-269, Q-286): the history's rows, read as
 //! the driver reads its file, a line passed over where it is not six fields
-//! with a number of seconds; a run's results, a test, its seconds and its
+//! with a number of seconds, or seven whose last is the number of seconds
+//! it spent of the processor; a run's results, a test, its seconds and its
 //! result a line, judged one by one; and the whole history replayed, each
-//! run judged by the runs before it. The input is the history, a NUL, and
+//! run judged by the runs before it, on the clock and on the processor
+//! (decision 0279 section 4). The input is the history, a NUL, and
 //! the results. A history is written by the driver, and read again from a
 //! directory anybody with the person's account may write; the results by
 //! the stages it runs. Whatever they are, a result line is judged with one
@@ -13,7 +15,7 @@
 //! what moved a level or failed and its count.
 
 use atomos_ci::history::rows;
-use atomos_ci::judge::{judge, replay};
+use atomos_ci::judge::{Time, judge, replay};
 
 /// The verdicts the judge gives a line of results.
 const VERDICTS: [&str; 6] = ["new", "ok", "high", "slow", "moved", "failed"];
@@ -40,15 +42,17 @@ fn exercise(data: &[u8]) {
             assert!(VERDICTS.contains(&verdict), "{verdict:?} is no verdict");
         }
     }
-    let replayed = replay(&history, TIER);
-    let mut lines = replayed.lines();
-    let last = lines.next_back().expect("the count, at least");
-    assert!(last.starts_with("judged "), "{last:?}");
-    for line in lines {
-        assert!(
-            line.starts_with("slow\t") || line.starts_with("moved\t"),
-            "{line:?}"
-        );
+    for time in [Time::Wall, Time::Processor] {
+        let replayed = replay(&history, TIER, time);
+        let mut lines = replayed.lines();
+        let last = lines.next_back().expect("the count, at least");
+        assert!(last.starts_with("judged "), "{last:?}");
+        for line in lines {
+            assert!(
+                line.starts_with("slow\t") || line.starts_with("moved\t"),
+                "{line:?}"
+            );
+        }
     }
 }
 

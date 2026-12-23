@@ -18,7 +18,6 @@ use atomos_ci::machine::Machine;
 use atomos_ci::model::Stage;
 use atomos_ci::plan::{self, Asked, GIB, Job};
 use atomos_ci::run::{Done, Outcome, Setting, execute};
-use atomos_ci::snapshot::{Kind, NotCurrent, Snapshots};
 use atomos_output::Output;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
@@ -118,18 +117,15 @@ fn held(
         &plan,
         &Setting {
             root,
+            // The plans hold no job of the driver's own.
+            driver: Path::new("/nonexistent/atomos-xtask"),
             directory: run,
             environment,
-            base: None,
             jobserver: &jobserver,
             output: &output,
             interrupted: &Arc::new(AtomicI32::new(0)),
             keep_going,
             deadline,
-            snapshots: &Snapshots {
-                advisories: Err(NotCurrent::Placeless(Kind::Advisories)),
-                toolchain: Err(NotCurrent::Placeless(Kind::Toolchain)),
-            },
         },
     )
 }
@@ -295,6 +291,7 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         seconds: 0.1,
         result: "ok".to_owned(),
         name: "outstanding".to_owned(),
+        processor: None,
     }];
     let floor = Timeout::Answer.duration();
     let bounds = Bounds::new(floor, Timeout::Start.duration());
@@ -324,7 +321,6 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     );
     assert!(overrun.ran >= floor, "{:?}", overrun.ran);
     assert_eq!(overrun.log, run.join("outstanding-legacy.log"));
-    assert!(!overrun.given_up);
     let said = done[0].outcome.failure().expect("a failure");
     let named = format!(
         "it ran past its deadline of {} (the least it is given) and was ended after ",

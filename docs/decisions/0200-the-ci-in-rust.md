@@ -147,7 +147,12 @@ of the repository's Rust takes 0.39 s at opt-level 1 against 1.70 s in dev
   the jobs in order and the stages left out and why, deterministically,
   and starts nothing. A stage not yet ported is one job,
   `bash ci/legacy.sh <stage>`; `lint` has a second, the conformance rules
-  run in the driver.
+  run in the driver. (*Amended 2026-12-23*, block stage1cpugate, roadmap
+  M0.212: every job of the driver's own -- stage 1's and the replay -- run
+  by the driver's own program, `cargo xtask job <stage>/<name>`, a job in
+  a process group of its own: every job a program, so that every job can be ended and what it spent of the
+  processor is its own, read as the driver reaps it; accepted by the
+  coordinator, 2026-12-23.)
 - **The machine measured, never assumed.** Its cores as the scheduler
   gives them to the process, lowered by `CARGO_BUILD_JOBS` or set by
   `ATOMOS_CI_CORES`; its memory from `/proc/meminfo`, under the cgroup's
@@ -191,7 +196,10 @@ of the repository's Rust takes 0.39 s at opt-level 1 against 1.70 s in dev
   step's bounds for every stage would have ended 17 healthy ones
   ([measurement 0194](../measurements/0194-stage-durations-and-the-bounds-of-a-job.md));
   the driver's own work on a thread is given up on past it, as decision
-  0051's watchdog ends work it cannot interrupt; the job fails, named
+  0051's watchdog ends work it cannot interrupt (*Amended 2026-12-23*,
+  M0.212: no job runs on a thread of the driver any more; the driver's own
+  work is a program, ended with its group past its deadline as every job
+  is); the job fails, named
   with its deadline, how long it ran and its log, and its stage is kept
   as `hung`. No fixed limit holds a stage or a tier, as the owner's F14 of
   2026-12-08 dropped the acceptance tests' 3 600 s: a deadline follows the

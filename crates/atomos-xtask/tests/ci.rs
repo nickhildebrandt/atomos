@@ -74,6 +74,15 @@ case " $ATOMOS_FIXTURE_KEEPS " in *" $stage "*)
     # its directory made at the mask the job runs with where it is not yet.
     mkdir -p "$ATOMOS_CI_HISTORY" && printf '1\tcommit\ta\t1.0\tok\t%s\n' "$stage" >> "$ATOMOS_CI_HISTORY/acceptance-commit.tsv" ;;
 esac
+if [ "$stage" = clippy ] && [ -n "$ATOMOS_FIXTURE_FAIL_AFTER" ]; then
+    # Failed once the file named is there, within a minute: 3000 looks of
+    # 20 ms, and 3 where it never came.
+    for _ in $(seq 3000); do
+        [ -e "$ATOMOS_FIXTURE_FAIL_AFTER" ] && { echo "  FAIL  clippy: as the test asked"; exit 1; }
+        sleep 0.02
+    done
+    exit 3
+fi
 case " $ATOMOS_FIXTURE_FAIL " in *" $stage "*) echo "  FAIL  $stage: as the test asked"; exit 1 ;; esac
 case " $ATOMOS_FIXTURE_SKIP " in *" $stage "*) echo "no tool for $stage" >> "$ATOMOS_CI_SKIPS"; exit 2 ;; esac
 exit 0
@@ -366,6 +375,11 @@ impl Fixture {
             ("ci/legacy.sh", LEGACY),
             ("ci/revision.py", REVISION),
             ("ci/tools.tsv", tools),
+            (
+                "ci/stage-one.tsv",
+                "# stage 1's bound\n# kind: data\n# columns:\tbound\tstep\twhy\n\
+                 900\tM0.213\tthe fixture's\n",
+            ),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
             // The records the rules read (§8), each at its least.
             ("CONTRIBUTING.md", "# Contributing\n"),
@@ -503,6 +517,22 @@ impl Fixture {
         self.git(&["add", "."]);
     }
 
+    /// The repository made one every job of stage 1 passes
+    /// ([`Self::conformant`]), the deps stage's workspace and tools beside
+    /// it: the `PATH` and the `CARGO_HOME` a run is to be given.
+    fn passing(&self) -> [String; 2] {
+        let conformant = self.conformant();
+        // The deps stage's jobs judge a workspace: one each passes.
+        deps_fixture::workspace(&self.root());
+        self.git(&["add", "."]);
+        let cargo_home = self.directory.path().join("cargo-home");
+        let tools = deps_fixture::tools(&self.directory.path().join("tools"), &cargo_home);
+        [
+            format!("{}:{conformant}", tools.display()),
+            cargo_home.display().to_string(),
+        ]
+    }
+
     /// The driver run in the repository with `arguments` and `environment`.
     fn xtask(&self, arguments: &[&str], environment: &[(&str, &str)]) -> Said {
         let mut run = self.command(arguments).current_dir(self.root());
@@ -529,14 +559,16 @@ impl Fixture {
             .timeout(Timeout::Start)
     }
 
-    /// The rows kept in the history's `stages.tsv`: tier, result, name.
+    /// The rows kept in the history's `stages.tsv`: tier, result, name --
+    /// each of seven fields, its processor time a number of seconds.
     fn kept(&self) -> Vec<(String, String, String)> {
         std::fs::read_to_string(self.history().join("stages.tsv"))
             .unwrap_or_default()
             .lines()
             .map(|line| {
                 let fields: Vec<&str> = line.split('\t').collect();
-                assert_eq!(fields.len(), 6, "{line}");
+                assert_eq!(fields.len(), 7, "{line}");
+                assert!(fields[6].parse::<f64>().is_ok(), "{line}");
                 (
                     fields[1].to_owned(),
                     fields[4].to_owned(),
@@ -637,6 +669,13 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
     assert_eq!(events.lines().count(), 8, "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
+    // Each job's end says what it spent of the processor.
+    for ended in events
+        .lines()
+        .filter(|line| line.contains(r#""event":"ended""#))
+    {
+        assert!(ended.contains(r#""processor":"#), "{ended}");
+    }
 }
 
 #[test]
@@ -672,7 +711,9 @@ fn on_a_fresh_home_the_times_are_kept_in_the_ci_s_own_state_directory_and_never_
         .collect();
     assert_eq!(machines.len(), 1, "one machine: {machines:?}");
     let kept = std::fs::read_to_string(machines[0].join("stages.tsv")).expect("the stages' times");
-    assert!(kept.ends_with("\tok\tclippy\n"), "{kept}");
+    let row: Vec<&str> = kept.trim_end().split('\t').collect();
+    assert_eq!((row[4], row[5]), ("ok", "clippy"), "{kept}");
+    assert!(row[6].parse::<f64>().is_ok(), "its processor time: {kept}");
     // The stage's own times went where the driver made the directory before
     // it ran: every directory at 0700, none at the jobs' mask.
     let its_own = std::fs::read_to_string(machines[0].join("acceptance-commit.tsv"))
@@ -731,23 +772,12 @@ fn a_stage_of_stage_2_named_alone_is_kept_under_stage_2() {
 #[test]
 fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time() {
     let fixture = Fixture::new(TOOLS);
-    let conformant = fixture.conformant();
+    let [path, cargo_home] = fixture.passing();
+    // A build directory for the sweep to say.
     std::fs::create_dir_all(fixture.root().join("target")).expect("made");
-    // The deps stage's jobs judge a workspace: one each passes.
-    deps_fixture::workspace(&fixture.root());
-    fixture.git(&["add", "."]);
-    let tools = deps_fixture::tools(
-        &fixture.directory.path().join("tools"),
-        &fixture.directory.path().join("cargo-home"),
-    );
-    let path = format!("{}:{conformant}", tools.display());
-    let cargo_home = fixture.directory.path().join("cargo-home");
     let said = fixture.xtask(
         &["ci"],
-        &[
-            ("PATH", path.as_str()),
-            ("CARGO_HOME", cargo_home.to_str().expect("a UTF-8 path")),
-        ],
+        &[("PATH", path.as_str()), ("CARGO_HOME", cargo_home.as_str())],
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     let all = said.all();
@@ -780,6 +810,16 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
         all.contains("every page of the manual reads in its style"),
         "{all}"
     );
+    assert!(
+        all.contains(
+            "file(s) of the index, and stage 1's bound against the change's base's: 0 finding(s)"
+        ),
+        "{all}"
+    );
+    assert!(
+        all.contains("stage 1's bound 900 s, at most the change's base's 900 s"),
+        "{all}"
+    );
     let kept = fixture.kept();
     assert_eq!(kept.len(), 8, "{kept:?}");
     assert!(
@@ -787,6 +827,193 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
             .all(|(tier, result, _)| tier == "commit" && result == "ok")
     );
     assert_eq!(kept.last(), Some(&row("commit", "ok", "the commit tier")));
+    // Its processor time against stage 1's bound, the clock's beside it
+    // (decision 0279 section 4, the coordinator's 12.2 of 2026-12-22).
+    assert!(
+        all.contains("the commit tier spent ")
+            && all.contains(" s of the processor, its bound 900 s, in "),
+        "{all}"
+    );
+    // Each job's row of the summary says what it spent of the processor.
+    assert!(
+        all.lines()
+            .any(|line| line.contains("lint/rules") && line.contains(" of the processor")),
+        "{all}"
+    );
+}
+
+/// Verifies: stage 1's bound fails a whole run of the commit tier above it
+/// and is read before any job (the coordinator's decision 12.2 and ruling
+/// of 2026-12-23: a gate, never only said). Technique: boundary
+/// value (a bound of nought, which any run is above) and a partition by the
+/// bound's file (in the index, not). Oracle: the ruling's "the gate fails
+/// above a bound".
+#[test]
+fn a_whole_commit_tier_above_its_bound_fails_and_one_without_a_bound_never_starts() {
+    let fixture = Fixture::new(TOOLS);
+    let [path, cargo_home] = fixture.passing();
+    let environment = [("PATH", path.as_str()), ("CARGO_HOME", cargo_home.as_str())];
+    fixture.write(
+        "ci/stage-one.tsv",
+        "# kind: data\n# columns:\tbound\tstep\twhy\n0\tM0.213\tone any run is above\n",
+    );
+    fixture.git(&["add", "."]);
+    let said = fixture.xtask(&["ci"], &environment);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    assert!(
+        all.contains("its bound 0 s, in ") && all.contains(": above its bound"),
+        "{all}"
+    );
+    assert!(all.contains("the run's time fails it"), "{all}");
+    assert_eq!(
+        fixture.kept().last(),
+        Some(&row("commit", "slow", "the commit tier"))
+    );
+    // No bound in the index: refused before any job runs.
+    fixture.git(&["rm", "-q", "--cached", "ci/stage-one.tsv"]);
+    let said = fixture.xtask(&["ci"], &environment);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    assert!(
+        all.contains("stage 1's bound, ci/stage-one.tsv, is not in the index"),
+        "{all}"
+    );
+    assert!(!all.contains("format/rustfmt"), "{all}");
+}
+
+/// The fuzz workspace of a repository the replay is run in: one target,
+/// which waits on the input `wait` -- and says that it does, where
+/// `FIXTURE_WAITING` names a file -- and passes every other.
+const FUZZ: [(&str, &str); 4] = [
+    (
+        "fuzz/Cargo.toml",
+        "[package]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\
+         publish = false\n\n[[bin]]\nname = \"waits\"\npath = \"targets/waits.rs\"\n",
+    ),
+    (
+        "fuzz/Cargo.lock",
+        "# This file is automatically @generated by Cargo.\n# It is not intended for manual \
+         editing.\nversion = 4\n\n[[package]]\nname = \"fixture-fuzz\"\nversion = \"0.0.0\"\n",
+    ),
+    (
+        "fuzz/targets/waits.rs",
+        "fn main() {\n    use std::io::Read as _;\n    \
+         use std::os::unix::process::CommandExt as _;\n    let mut data = Vec::new();\n    \
+         std::io::stdin().read_to_end(&mut data).ok();\n    if data == b\"wait\" {\n        \
+         let error = std::process::Command::new(\"bash\")\n            \
+         .args([\"-c\", \"trap '' TERM; echo $$ > \\\"$FIXTURE_WAITING\\\"; exec sleep 600\"])\n            \
+         .exec();\n        panic!(\"{error}\");\n    }\n}\n",
+    ),
+    ("fuzz/corpus/waits/seed", "a seed"),
+];
+
+/// Verifies: REQ-CI-12. Technique: state transition of a run. Oracle:
+/// decision 0200 -- the replay is a job of the driver's own, which a run
+/// plans, runs and ends as it does every job: it passes in a run, as a
+/// program of the driver's own whose processor time is kept, and another
+/// job's failure ends it, and what it runs, rather than waiting it out.
+#[test]
+fn the_replay_is_a_program_of_the_driver_s_own_that_another_job_s_failure_ends() {
+    let fixture = Fixture::new(TOOLS);
+    for (path, text) in FUZZ {
+        fixture.write(path, text);
+    }
+    fixture.git(&["add", "."]);
+    let waiting = fixture.directory.path().join("waiting");
+    let waiting_said = waiting.display().to_string();
+    // The fixture's build, never instrumented by a coverage run the test
+    // may be part of.
+    let environment = [
+        ("RUSTC_WRAPPER", ""),
+        ("RUSTC_WORKSPACE_WRAPPER", ""),
+        ("RUSTFLAGS", ""),
+        ("CARGO_ENCODED_RUSTFLAGS", ""),
+        ("FIXTURE_WAITING", waiting_said.as_str()),
+    ];
+    let said = fixture.xtask(&["ci", "replay"], &environment);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all()
+            .contains("1 fuzz target(s) built, 1 input(s) of their corpora replayed"),
+        "{said:?}"
+    );
+    assert_eq!(fixture.kept(), [row("feature", "ok", "replay")]);
+    // An input it waits on, and a stage that fails once it waits.
+    fixture.write("fuzz/corpus/waits/forever", "wait");
+    fixture.git(&["add", "."]);
+    let mut failing = environment.to_vec();
+    failing.push(("ATOMOS_FIXTURE_FAIL_AFTER", waiting_said.as_str()));
+    let said = fixture.xtask(&["ci", "clippy", "replay"], &failing);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    assert!(
+        all.contains("the pipeline failed at clippy/legacy"),
+        "{all}"
+    );
+    assert!(waiting.exists(), "the target waited: {all}");
+    let replay = all
+        .lines()
+        .find(|line| line.contains("replay/corpus"))
+        .expect("the replay in the summary");
+    assert!(replay.contains("cancelled"), "{all}");
+}
+
+/// Verifies: REQ-CI-12. Technique: state transition of the driver's own
+/// program asked to end, with no run and no reaper around it; error
+/// guessing (a target deaf to `SIGTERM`). Oracle: decision 0200 -- the
+/// replay ends what it runs, its group of its own, and itself with 128 and
+/// the signal's number -- and `crate::process::RELAYED`: the deaf target
+/// is ended well within the run's grace to the replay, never left behind.
+#[test]
+fn a_replay_asked_to_end_ends_its_deaf_target_at_once_and_ends_with_the_signal() {
+    let fixture = Fixture::new(TOOLS);
+    for (path, text) in FUZZ {
+        fixture.write(path, text);
+    }
+    fixture.write("fuzz/corpus/waits/forever", "wait");
+    fixture.git(&["add", "."]);
+    let waiting = fixture.directory.path().join("waiting");
+    let said = fixture.directory.path().join("said");
+    // The fixture's build, never instrumented by a coverage run the test
+    // may be part of.
+    // The job as a run starts it, told the run it is a job of.
+    let run = fixture.directory.path().join("run");
+    let replay = signalled(
+        &fixture,
+        &["job", "replay/corpus"],
+        &[
+            ("ATOMOS_CI_TIER", "feature".as_ref()),
+            ("ATOMOS_CI_STRICT", "0".as_ref()),
+            ("ATOMOS_CI_RUN", run.as_os_str()),
+            ("RUSTC_WRAPPER", "".as_ref()),
+            ("RUSTC_WORKSPACE_WRAPPER", "".as_ref()),
+            ("RUSTFLAGS", "".as_ref()),
+            ("CARGO_ENCODED_RUSTFLAGS", "".as_ref()),
+            ("FIXTURE_WAITING", waiting.as_os_str()),
+        ],
+        &said,
+    );
+    until("the target waits", || {
+        std::fs::read_to_string(&waiting).is_ok_and(|pid| pid.ends_with('\n'))
+    });
+    let target = std::fs::read_to_string(&waiting).expect("read");
+    let target = target.trim();
+    let asked = Instant::now();
+    send("-TERM", &replay.id().to_string());
+    let status = status_of(replay);
+    let took = asked.elapsed();
+    let all = std::fs::read_to_string(&said).unwrap_or_default();
+    assert_eq!(status.code(), Some(128 + 15), "{status:?}: {all}");
+    // Ended by the replay, a grace shorter than its own, and reaped.
+    assert!(
+        took < atomos_ci::process::GRACE,
+        "{took:?}: the deaf target was given the whole grace"
+    );
+    assert!(
+        !std::path::Path::new(&format!("/proc/{target}")).exists(),
+        "the target {target} outlived the replay: {all}"
+    );
 }
 
 #[test]
@@ -812,7 +1039,14 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
         all.contains("crates/atomos-xtask/src/lib.rs:2:5: names StartTransientUnit"),
         "{all}"
     );
-    assert!(all.contains("the pipeline failed at lint/rules"), "{all}");
+    // The summary names what failed, as the rules said it (decision 0154).
+    assert!(
+        all.lines().any(|line| {
+            line.starts_with("error: the pipeline failed at lint/rules: it ended with status 1: ")
+                && line.contains(" finding(s) of the repository's rules")
+        }),
+        "{all}"
+    );
     // Nothing under a rule's places: no pass, though the others read the
     // files left.
     fixture.git(&["rm", "-q", "--cached", "-r", "crates"]);
@@ -972,6 +1206,9 @@ fn a_misused_command_line_ends_in_three() {
         &["judge"],
         &["conservation", "run", "lcov"],
         &["setup", "--now"],
+        &["job"],
+        &["job", "lint/legacy"],
+        &["job", "lint"],
     ] {
         let said = fixture.xtask(arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
@@ -1164,12 +1401,18 @@ fn outside_a_repository_nothing_is_planned() {
         &["ci", "--plan"],
         &["ci", "--fix"],
         &["setup", "--check"],
+        &["job", "lint/rules"],
+        &["job", "replay/corpus"],
     ] {
         let said = Said::from(
             Run::new(PROGRAM)
                 .args(arguments)
                 .current_dir(directory.path())
                 .env("ATOMOS_CI_HISTORY", directory.path().join("history"))
+                // A job of the driver's own told the run it is a job of.
+                .env("ATOMOS_CI_TIER", "commit")
+                .env("ATOMOS_CI_STRICT", "0")
+                .env("ATOMOS_CI_RUN", directory.path().join("run"))
                 .timeout(Timeout::Start)
                 .output()
                 .expect("ran"),
@@ -1468,33 +1711,21 @@ fn sleeping(
 ) -> (std::process::Child, [String; 2]) {
     fixture.audited();
     let pids = fixture.directory.path().join("pids");
-    let mut command = atomos_testkit::run::command(PROGRAM);
-    command
-        .args(["ci", "clippy", "contract"])
-        .current_dir(fixture.root())
-        .env_remove(atomos_ci::repository::BASE)
-        .envs(fixture.toolchain())
-        .env("ATOMOS_CI_HISTORY", fixture.history())
-        .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
-        .env("ATOMOS_CI_CORES", "4")
-        .env("ATOMOS_FIXTURE_SLEEP", "contract")
-        .env("ATOMOS_FIXTURE_PIDS", &pids)
-        // A group of the reaper's own, as a shell's job has: what a test
-        // sends that group reaches nothing of the test's.
-        .process_group(0)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::fs::File::create(said).expect("made"))
-        .stderr(std::fs::File::create(said.with_extension("errors")).expect("made"));
+    let history = fixture.history();
+    let mut environment: Vec<(&str, &std::ffi::OsStr)> = vec![
+        ("ATOMOS_CI_HISTORY", history.as_os_str()),
+        ("ATOMOS_CI_CORES", "4".as_ref()),
+        ("ATOMOS_FIXTURE_SLEEP", "contract".as_ref()),
+        ("ATOMOS_FIXTURE_PIDS", pids.as_os_str()),
+    ];
     if deaf {
-        command.env("ATOMOS_FIXTURE_DEAF", "1");
+        environment.push(("ATOMOS_FIXTURE_DEAF", "1".as_ref()));
     }
+    let unmeasured = fixture.directory.path().join("unmeasured-%p-%m%c.profraw");
     if reaper == Reaper::KilledOutright && std::env::var_os("LLVM_PROFILE_FILE").is_some() {
-        command.env(
-            "LLVM_PROFILE_FILE",
-            fixture.directory.path().join("unmeasured-%p-%m%c.profraw"),
-        );
+        environment.push(("LLVM_PROFILE_FILE", unmeasured.as_os_str()));
     }
-    let driver = command.spawn().expect("the driver started");
+    let driver = signalled(fixture, &["ci", "clippy", "contract"], &environment, said);
     until("the stage sleeps", || pids.is_file());
     // The stage's jobs of the driver's own beside it ended, each log
     // written whole as its job ends: a stage is kept only once each of its
@@ -1528,6 +1759,34 @@ fn sleeping(
         u64::from_str_radix(blocked.trim_start_matches("SigBlk:").trim(), 16).expect("a mask");
     assert_eq!(mask & (1 << (SIGTERM - 1)), 0, "{blocked}");
     (driver, [stage, child])
+}
+
+/// The driver started on `fixture` with `arguments` and `environment`, its
+/// build directory the fixture's, what it says written to `said` -- a
+/// program to be sent a signal, in a group of its own, as a shell's job
+/// has: what a test sends that group reaches nothing of the test's. Waited
+/// for by [`status_of`].
+fn signalled(
+    fixture: &Fixture,
+    arguments: &[&str],
+    environment: &[(&str, &std::ffi::OsStr)],
+    said: &std::path::Path,
+) -> std::process::Child {
+    let mut command = atomos_testkit::run::command(PROGRAM);
+    command
+        .args(arguments)
+        .current_dir(fixture.root())
+        .env_remove(atomos_ci::repository::BASE)
+        .envs(fixture.toolchain())
+        .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
+        .process_group(0)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::fs::File::create(said).expect("made"))
+        .stderr(std::fs::File::create(said.with_extension("errors")).expect("made"));
+    for (name, value) in environment {
+        command.env(name, value);
+    }
+    command.spawn().expect("the driver started")
 }
 
 /// `signal` sent to the process `pid`.

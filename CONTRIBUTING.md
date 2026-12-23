@@ -5449,7 +5449,17 @@ programs whose state asks different protection share no directory (roadmap
 M0.125); and
 under the tier that ran: the one `--tier` names, or else the cheapest that
 runs every stage the run named, so that a stage of stage 2 named alone is
-held to stage 2's times and never to stage 1's.
+held to stage 2's times and never to stage 1's. Every job is a program in a
+group of its own -- the driver's own work too, `cargo xtask job
+<stage>/<name>` -- and what it spent of the processor is what the
+kernel accounted to it as the driver reaped it (`wait4(2)`): its processes'
+and every process they waited for. A stage's processor time, its jobs'
+together, is kept beside its time on the clock, and is what the driver's
+judge holds to the stage's runs before (decision 0279 section 4, the cpu
+gate): a stage that compiles nothing fails the run where it is slow; a
+stage that compiles is said, for now -- provisional, until roadmap M0.213
+ends it -- since a cold build directory, not the change, decides what it
+spends; the clock's time draws the deadlines alone, which end what hangs.
 Each runs alone just as well: `cargo test -p atomos-cli --test qemu --features
 atomos-cli/qemu -- --exact <name>`, once the programs a release ships are
 built as the stage builds them ([`docs/building.md`](docs/building.md#4-the-programs)).
@@ -5625,7 +5635,7 @@ stage repeats the one below it over its own scope.
 
 | Stage | When, and where | What |
 | --- | --- | --- |
-| **1, commit** | every commit, on the development machine; under a minute the aim, three the bound its checks are chosen to keep -- a run past it is said and kept, not failed (F11), as a machine's load is no fault of the commit; compiles nothing of the product, only the CI's own driver, so a commit may hold unfinished code | `commit`, `format`, `lint` -- the repository's rules among it, the records' (§8): every number unique, every reference resolving, the decisions level with their index --, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page |
+| **1, commit** | every commit, on the development machine; its jobs spend at most the bound of `ci/stage-one.tsv` of the processor together, a bound that fails it and steps down to 60 s, the clock's time said beside it (below) -- the processor's time and not the clock's, so that a machine's load is no fault of the commit, which F11's "said and kept, not failed" kept apart before the owner's grant of 2026-12-23; compiles nothing of the product, only the CI's own driver, so a commit may hold unfinished code | `commit`, `format`, `lint` -- the repository's rules among it, the records' (§8): every number unique, every reference resolving, the decisions level with their index; and stage 1's bound held to the change's base's --, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page |
 | **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`). No virtual machine, no fuzzing, no mutation |
 | **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
@@ -5705,9 +5715,23 @@ names another base. `ci/affected.py` decides which crates a change is:
   that change running.
 
 How much a block is tested rests on that file, so it asks itself fixed
-cases before every answer and fails the stage where one comes out wrong. A
-stage 1 past its three minutes is said and kept, not failed; the owner
-hears of it.
+cases before every answer and fails the stage where one comes out wrong.
+
+**Stage 1's bound is the processor's, never the clock's** (the owner's
+"one minute", decision 12.2 of 2026-12-22; [decision
+0279](docs/decisions/0279-the-rules-and-checks-of-the-test-strategy.md),
+section 4; §5d rule 45): a whole run of the commit tier whose jobs spent
+more of the processor together than its bound fails, and what the clock
+took is said beside it and judges nothing, as a loaded machine stretches
+the clock and not the work (`atomos_ci::times`). The bound is written in
+`ci/stage-one.tsv` and only ever lowers: the lint stage's rules fail a
+bound above the one at the change's base, as the rules over a change read
+it. Its goal is 60 s; it was set at the level
+stage 1 was measured at on the build VMs, idle and loaded, with that
+spread ([measurement
+0220](docs/measurements/0220-the-processor-time-of-stage-1.md)), so that
+load alone never reddens it, and roadmap M0.213 steps it down to the
+goal -- the owner's grant of 2026-12-23 (0279 section 5).
 
 **What the tiers set.** Outside the release
 tier -- the `effect` stage named alone -- an acceptance test leaves out

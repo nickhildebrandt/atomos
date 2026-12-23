@@ -52,10 +52,26 @@ pub const WINDOW: usize = 5;
 /// How many times the most of them a deadline is.
 pub const FACTOR: f64 = 3.0;
 
-/// The results of a job's or a step's runs the rule counts: a run that
-/// passed, and one that hung -- which took its deadline at least. A run
-/// that failed is measured by nothing: it may have failed at once.
-pub const COUNTED: [&str; 2] = [PASSED, HUNG];
+/// The results of a job's or a step's runs the rule counts: a run whose
+/// jobs passed -- kept as [`PASSED`], or as the judge's word on its time
+/// ([`crate::judge`]: `high`, `moved`, or `slow`, which failed the run on
+/// its time alone, its jobs having run to their end) -- and one that hung,
+/// which took its deadline at least. A run that failed is measured by
+/// nothing: it may have failed at once.
+pub const COUNTED: [&str; 5] = [
+    crate::judge::PASSING[0],
+    crate::judge::PASSING[1],
+    crate::judge::PASSING[2],
+    crate::judge::SLOW,
+    HUNG,
+];
+
+/// Whether a stage's run, kept with `result`, ran its jobs to their end
+/// and passed them: one [`COUNTED`] that did not hang.
+#[must_use]
+pub fn passed(result: &str) -> bool {
+    result != HUNG && COUNTED.contains(&result)
+}
 
 /// The result a run that passed is kept with.
 pub const PASSED: &str = "ok";
@@ -428,7 +444,7 @@ impl Replay {
     pub fn passed_ended(&self) -> usize {
         self.ended
             .iter()
-            .filter(|(row, _)| row.result == PASSED)
+            .filter(|(row, _)| passed(&row.result))
             .count()
     }
 }
@@ -486,7 +502,7 @@ pub fn replay(history: &[Row]) -> Replay {
         replay.runs += 1;
         if row.seconds > within.as_secs_f64() {
             replay.ended.push((row.clone(), within));
-        } else if row.result == PASSED && row.seconds > 0.0 {
+        } else if passed(&row.result) && row.seconds > 0.0 {
             let room = within.as_secs_f64() / row.seconds;
             match replay.room.iter_mut().find(|(seen, _)| *seen == stage) {
                 Some((_, least)) => *least = least.min(room),
@@ -542,7 +558,7 @@ mod tests {
 
     use super::{
         Basis, Bounds, COUNTED, Deadline, FLAKES_ROUNDS, STEP, Timed, Work, bounds_of, deadline,
-        drawn, of_job, said,
+        drawn, of_job, passed, said,
     };
     use crate::history::{Fields, Row, fields};
     use crate::model::Stage;
@@ -557,6 +573,7 @@ mod tests {
             seconds,
             result: result.to_owned(),
             name: name.to_owned(),
+            processor: None,
         }
     }
 
@@ -568,6 +585,40 @@ mod tests {
 
     const fn seconds(whole: u64) -> Duration {
         Duration::from_secs(whole)
+    }
+
+    // Requirement: a stage's runs are kept with the judge's word on their
+    // processor time (decision 0279 section 4), and each that ran its jobs
+    // to their end is still a run the deadline rule counts (0144 point 4).
+    // Technique: partition over the words a stage's run is kept with.
+    // Oracle: the rule's text -- three times the most of the last five
+    // counted; a failed run counts for nothing.
+    #[test]
+    fn a_stage_s_runs_kept_with_the_judge_s_words_count_for_its_deadline() {
+        let history: Vec<Row> = [
+            (100.0, "ok"),
+            (110.0, "high"),
+            (120.0, "moved"),
+            (130.0, "slow"),
+            (900.0, "failed"),
+            (140.0, "ok"),
+        ]
+        .iter()
+        .map(|(seconds, result)| run(*seconds, result, "lint"))
+        .collect();
+        assert_eq!(
+            of_job(Stage::Lint, "feature", &history, &Work::default()),
+            Deadline {
+                within: seconds(420),
+                basis: Basis::Measured { runs: 5 },
+            }
+        );
+        for word in ["ok", "high", "moved", "slow"] {
+            assert!(passed(word), "{word}");
+        }
+        for word in ["hung", "failed", "new", ""] {
+            assert!(!passed(word), "{word}");
+        }
     }
 
     // Requirement: 0144 point 4, "half an hour where never measured".
@@ -1066,7 +1117,7 @@ mod tests {
             let last = &last[last.len().saturating_sub(5)..];
             let ended = last
                 .iter()
-                .filter(|row| row.result == "ok")
+                .filter(|row| passed(&row.result))
                 .map(|row| row.seconds)
                 .fold(0.0, f64::max);
             let cap = STEP.ceiling.as_secs_f64().max(3.0 * ended).max(STEP.floor.as_secs_f64());

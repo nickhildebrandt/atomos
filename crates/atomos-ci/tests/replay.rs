@@ -8,18 +8,12 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI32};
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use atomos_ci::deadline;
-use atomos_ci::machine::Machine;
-use atomos_ci::model::Stage;
-use atomos_ci::plan::{self, Asked, GIB};
 use atomos_ci::process::Program;
 use atomos_ci::replay::{self, BOUNDS, Bounds, Setting};
-use atomos_ci::run::{self, Outcome};
-use atomos_ci::snapshot::{Kind, NotCurrent, Snapshots};
-use atomos_output::Output;
+use atomos_ci::run::Outcome;
 use atomos_testkit::timeout::Timeout;
 
 /// The fixture's manifest: its five targets, each in `targets/`.
@@ -166,7 +160,7 @@ impl Fixture {
         Setting {
             root: self.root().to_owned(),
             environment: self.environment(),
-            jobserver: jobserver::Client::new(2).expect("a jobserver"),
+            jobserver: Some(jobserver::Client::new(2).expect("a jobserver")),
             stop: Arc::new(AtomicBool::new(stop)),
         }
     }
@@ -489,80 +483,4 @@ fn a_replay_asked_to_end_is_cancelled() {
         BOUNDS,
     );
     assert_eq!(outcome, Outcome::Cancelled);
-}
-
-/// The fixture's stages of the shell script: `outstanding` -- one still
-/// the script's, and light, so that it runs beside the replay -- fails once
-/// the waiting target waits -- with 3 where it has not within a minute, 3000
-/// looks of 20 ms -- and every other passes.
-const LEGACY: &str = "#!/bin/bash\nif [ \"$1\" = outstanding ]; then\n    for _ in $(seq 3000); do\n        \
-                      [ -e \"$FIXTURE_WAITING\" ] && exit 1\n        sleep 0.02\n    done\n    \
-                      exit 3\nfi\nexit 0\n";
-
-/// The run of `stages` over the fixture, its directory `run`: each job's
-/// outcome.
-fn outcomes_of_a_run(fixture: &Fixture, stages: &[Stage]) -> Vec<&'static str> {
-    fixture.write("ci/legacy.sh", LEGACY);
-    let planned = plan::plan(
-        &Asked {
-            stages: stages.to_vec(),
-            ..Asked::default()
-        },
-        &Machine {
-            cores: 2,
-            memory: 16 * GIB,
-            key: "builder".to_owned(),
-        },
-    );
-    let jobserver = jobserver::Client::new(2).expect("a jobserver");
-    let directory: PathBuf = fixture.root().join("run");
-    let done = run::execute(
-        &planned,
-        &run::Setting {
-            root: fixture.root(),
-            directory: &directory,
-            environment: &fixture.environment(),
-            base: None,
-            jobserver: &jobserver,
-            output: &Output::new(false),
-            interrupted: &Arc::new(AtomicI32::new(0)),
-            keep_going: false,
-            // Each job held to the deadline of a stage never measured.
-            deadline: &|job| {
-                deadline::of_job(job.stage, "feature", &[], &deadline::Work::default())
-            },
-            // No snapshot: none of these jobs judges against one.
-            snapshots: &Snapshots {
-                advisories: Err(NotCurrent::Placeless(Kind::Advisories)),
-                toolchain: Err(NotCurrent::Placeless(Kind::Toolchain)),
-            },
-        },
-    )
-    .expect("run");
-    done.iter().map(|done| done.outcome.word()).collect()
-}
-
-/// Verifies: REQ-CI-12. Technique: state transition of a run. Oracle: the
-/// run's outcomes -- the replay is a job of the driver's own, which a run
-/// plans, runs and ends as it does every job: it passes in a run, and
-/// another job's failure ends it (decision 0200).
-#[test]
-fn a_run_replays_in_the_driver_and_another_job_s_failure_ends_the_replay() {
-    let fixture = Fixture::new();
-    assert_eq!(outcomes_of_a_run(&fixture, &[Stage::Replay]), ["passed"]);
-    // The waiting target waits -- within the stage's own bounds, two
-    // minutes of the clock -- and the outstanding stage, one of the shell's,
-    // fails once it does: the replay is ended with it while the target runs,
-    // not waited out.
-    fixture.stage("fuzz/corpus/waits/forever", "wait");
-    let started = std::time::Instant::now();
-    assert_eq!(
-        outcomes_of_a_run(&fixture, &[Stage::Outstanding, Stage::Replay]),
-        ["failed", "cancelled"]
-    );
-    assert!(
-        started.elapsed() < BOUNDS.clock,
-        "ended, not waited out: {:?}",
-        started.elapsed()
-    );
 }

@@ -3,7 +3,11 @@
 //! The times a machine's runs took: a line a run of a stage, a step, a test
 //! program or an acceptance test -- when, the tier it is kept under, the
 //! commit, the seconds, how it came out, what it was -- tab-separated, as
-//! the pipeline has always kept them (round 14, A1).
+//! the pipeline has always kept them (round 14, A1); and, where what ran
+//! was measured so, a seventh field after them: the seconds it spent of the
+//! processor, which the driver keeps for each stage beside the clock's
+//! (CONTRIBUTING §5d rule 45). A line of six says the clock's alone: a
+//! test program's, an acceptance test's, which the shell script keeps.
 //!
 //! They are kept outside the build directory (decision 0200, defect D10 of
 //! the CI research): `$XDG_STATE_HOME/atomos-ci/<machine>/`, the state the
@@ -40,20 +44,27 @@ pub struct Row {
     pub tier: String,
     /// The commit the run was on, short.
     pub commit: String,
-    /// What it took.
+    /// What it took of the clock.
     pub seconds: f64,
     /// How it came out: `ok`, `failed`, `hung`, and the judge's words.
     pub result: String,
     /// What it was: a stage, a step, a test.
     pub name: String,
+    /// What it spent of the processor, where it was measured so: none in a
+    /// line of six fields.
+    pub processor: Option<f64>,
 }
 
 impl Row {
-    /// The row as a line of its file, its end included.
+    /// The row as a line of its file, its end included: of seven fields
+    /// where it says its processor time, of six where it does not.
     #[must_use]
     pub fn line(&self) -> String {
+        let processor = self
+            .processor
+            .map_or_else(String::new, |processor| format!("\t{processor:.1}"));
         format!(
-            "{}\t{}\t{}\t{:.1}\t{}\t{}\n",
+            "{}\t{}\t{}\t{:.1}\t{}\t{}{processor}\n",
             self.when, self.tier, self.commit, self.seconds, self.result, self.name
         )
     }
@@ -70,12 +81,14 @@ pub struct Fields<'a> {
     pub tier: &'a [u8],
     /// The commit the run was on.
     pub commit: &'a [u8],
-    /// What it took.
+    /// What it took of the clock.
     pub seconds: f64,
     /// How it came out.
     pub result: &'a [u8],
     /// What it was.
     pub name: &'a [u8],
+    /// What it spent of the processor, where its line says it.
+    pub processor: Option<f64>,
 }
 
 impl Fields<'_> {
@@ -91,6 +104,7 @@ impl Fields<'_> {
             seconds: self.seconds,
             result: text(self.result),
             name: text(self.name),
+            processor: self.processor,
         }
     }
 }
@@ -106,32 +120,49 @@ impl Row {
             seconds: self.seconds,
             result: self.result.as_bytes(),
             name: self.name.as_bytes(),
+            processor: self.processor,
         }
     }
 }
 
 /// The rows of a history's bytes, in order, as written. A line that is
-/// not six fields, or whose seconds are no number, says nothing of how
-/// long anything takes: it is passed over, not read as a run. A line ends
-/// at a line feed, a carriage return before it taken off with it.
+/// neither six fields nor seven, or whose seconds -- of the clock, or of
+/// the processor where it has a seventh field -- are no number, says
+/// nothing of how long anything takes: it is passed over, not read as a
+/// run. A line ends at a line feed, a carriage return before it taken off
+/// with it.
 #[must_use]
 pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
+    let number =
+        |field: &[u8]| -> Option<f64> { std::str::from_utf8(field).ok()?.trim().parse().ok() };
     bytes
         .split(|byte| *byte == b'\n')
         .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
         .filter_map(|line| {
             let fields: Vec<&[u8]> = line.split(|byte| *byte == b'\t').collect();
-            let [when, tier, commit, seconds, result, name] = fields.as_slice() else {
-                return None;
+            let (when, tier, commit, seconds, result, name, processor) = match fields.as_slice() {
+                [when, tier, commit, seconds, result, name] => {
+                    (when, tier, commit, seconds, result, name, None)
+                }
+                [when, tier, commit, seconds, result, name, processor] => (
+                    when,
+                    tier,
+                    commit,
+                    seconds,
+                    result,
+                    name,
+                    Some(number(processor)?),
+                ),
+                _ => return None,
             };
-            let seconds: f64 = std::str::from_utf8(seconds).ok()?.trim().parse().ok()?;
             Some(Fields {
                 when,
                 tier,
                 commit,
-                seconds,
+                seconds: number(seconds)?,
                 result,
                 name,
+                processor,
             })
         })
         .collect()
@@ -302,6 +333,7 @@ mod tests {
             seconds,
             result: "ok".to_owned(),
             name: name.to_owned(),
+            processor: None,
         }
     }
 
@@ -310,6 +342,46 @@ mod tests {
         let line = row(12.34, "coverage").line();
         assert_eq!(line, "1766000000\tfeature\t6fa85eb5\t12.3\tok\tcoverage\n");
         assert_eq!(rows(&line), [row(12.3, "coverage")]);
+    }
+
+    // Requirement: a stage's processor time is kept beside its wall time
+    // (CONTRIBUTING §5d rule 45, decision 0279 section 4), and the lines
+    // that say the clock's alone -- the shell script's, the runs before --
+    // still read. Technique: partition by the number of fields (six, seven,
+    // five, eight) and of the seventh's value (a number, none, a word).
+    // Oracle: the format this module states, and a row's line reading back
+    // as the row (a round trip).
+    #[test]
+    fn a_row_with_its_processor_time_is_a_line_of_seven_fields_and_reads_back() {
+        let measured = Row {
+            processor: Some(41.96),
+            ..row(23.04, "lint")
+        };
+        let line = measured.line();
+        assert_eq!(
+            line,
+            "1766000000\tfeature\t6fa85eb5\t23.0\tok\tlint\t42.0\n"
+        );
+        assert_eq!(
+            rows(&line),
+            [Row {
+                processor: Some(42.0),
+                ..row(23.0, "lint")
+            }]
+        );
+        let read = rows(
+            "1\tcommit\ta\t2\tok\tlint\n\
+             2\tcommit\ta\t2\tok\tlint\t3.5\n\
+             3\tcommit\ta\t2\tok\tlint\t\n\
+             4\tcommit\ta\t2\tok\tlint\tmany\n\
+             5\tcommit\ta\t2\tok\n\
+             6\tcommit\ta\t2\tok\tlint\t3\t4\n",
+        );
+        let said: Vec<(&str, Option<f64>)> = read
+            .iter()
+            .map(|row| (row.when.as_str(), row.processor))
+            .collect();
+        assert_eq!(said, [("1", None), ("2", Some(3.5))]);
     }
 
     #[test]
@@ -348,9 +420,15 @@ mod tests {
         // As text, each is the replacement character, the two the same.
         assert_eq!(read[0].row().name, "t\u{fffd}");
         assert_eq!(read[0].row().name, read[1].row().name);
-        // A row's fields are what its line reads back as.
+        // A row's fields are what its line reads back as, with its
+        // processor time or without.
         let kept = row(1.5, "lint");
         assert_eq!(fields(kept.line().as_bytes()), [kept.fields()]);
+        let measured = Row {
+            processor: Some(2.5),
+            ..kept
+        };
+        assert_eq!(fields(measured.line().as_bytes()), [measured.fields()]);
     }
 
     #[test]
@@ -468,6 +546,10 @@ mod tests {
             for row in rows(&text) {
                 prop_assert!(!row.name.contains('\n'));
                 prop_assert!(!row.seconds.is_nan() || text.to_lowercase().contains("nan"));
+                prop_assert!(
+                    row.processor.is_none_or(|processor| !processor.is_nan())
+                        || text.to_lowercase().contains("nan")
+                );
             }
         }
     }

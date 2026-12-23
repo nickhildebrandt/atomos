@@ -22,6 +22,7 @@ cargo xtask ci clippy docbuild   # those stages alone
 cargo xtask ci --plan --tier feature   # what a run would do, nothing started
 cargo xtask ci --list            # the stages and the tiers that run each
 cargo xtask judge --replay <history> <tier>   # the judge of times over a history
+cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
 cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
 cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
@@ -101,7 +102,11 @@ their corpora (below); and beside the contract stage's script,
 chooses cryptography (CONTRIBUTING §4) on what `cargo metadata` resolved
 for both workspaces, and `contract/toolchain` holds the index's
 `rust-toolchain.toml` to the current stable release the toolchain snapshot
-names (§2), since CI-5c (M0.86).
+names (§2), since CI-5c (M0.86). Every job is a program in a process group
+of its own, the driver's own work among them -- the driver's own program,
+`cargo xtask job <stage>/<name>`, as the run's plan names the job -- so
+that every job can be ended, and what every job spent of the processor is
+its own (below, "Times, kept and judged").
 
 **The machine, measured.** The driver reads the cores the scheduler gives
 it and the memory `/proc/meminfo` and the cgroup's `memory.max` allow,
@@ -203,9 +208,7 @@ the fuzzing campaign `ATOMOS_FUZZ_SECONDS` asks, the rounds of
 `ATOMOS_FLAKES_ROUNDS`, every file's mutants by
 `ATOMOS_MUTATION_SCOPE=all`. Past its deadline a job's
 group is asked to end, TERM, and ended ten seconds later, KILL; the
-driver's own work on a thread, which cannot be ended safely, is given up
-on and ends with the driver -- asked to end all the same, so that the
-replay ends the program it waits for. A program a job started in a group of its
+replay, asked so, ends the program it waits for first. A program a job started in a group of its
 own -- `timeout` makes one for each acceptance test and for the test
 programs' runner -- is asked to end by the job's own trap, and what is
 left of it once the job ended is the reaper's to end as the run ends,
@@ -311,6 +314,63 @@ stages and why, in the same change.
 
 ## Times, kept and judged
 
+Each job's processor time is what the kernel accounted to it as the driver
+reaped it (`wait4(2)`): what its processes, and every process they waited
+for, spent of the processor -- the scheduler's count of the time they ran,
+never the clock's, which counts every wait for a processor on a loaded
+machine (CONTRIBUTING §5d rule 45). A process a job leaves running unwaited,
+which the driver ends with its group, is counted by no one: the kernel gives
+its time to the process that reaps it. Each job's is said in the run's
+summary beside the clock's and kept in `events.jsonl`; a stage's is its
+jobs' together, kept beside its time on the clock as the seventh field of
+its row of `stages.tsv`, the history's lines of six -- the shell script's,
+of acceptance tests and test steps -- saying the clock's alone.
+
+```text
+  each job, a program  --wait4-->  its processor time
+          |                                 |
+          v                                 v
+  a stage: its jobs'          stages.tsv: when, tier, commit, clock,
+  together                    result, stage, processor
+          |                                 |
+          v                                 v
+  the judge, on the processor:      the deadline, on the clock:
+  its level, its spread;            three times the most of its
+  slow fails a stage that           last five runs -- what ends
+  compiles nothing                  a job that hangs
+          |
+          v
+  stage 1, a whole commit tier: its jobs' processor time
+  at most its bound, which only lowers, to 60 s; the
+  clock's said beside it
+```
+
+**A stage's time is judged on the processor** (decision 0279 section 4, the
+cpu gate): its processor time is held to its runs before on the machine, in
+the tier, by the judge below. A stage that compiles nothing -- stage 1's --
+fails the run where it is slow; one that compiles is said instead, for what
+it spends is what its build directory left it to compile, all of it on a
+build VM that was evicted, which is no work of the change it gates. That is
+provisional: roadmap M0.213 ends it (the coordinator's ruling of
+2026-12-23). The machine's own spread a stage is held to is pooled over
+stages alike -- those that compile, or those that do not -- so that a cold
+build's several-fold swing widens no floor of a stage whose time is its own.
+**Stage 1 is bounded**: a whole run of the commit tier whose jobs spent more
+of the processor together than its bound fails, whatever the clock says, and
+is kept as `slow`; the clock's time is shown beside it (the owner's "one
+minute", decision 12.2 of 2026-12-22). The bound is written in
+`ci/stage-one.tsv`, a list of `ci/`'s data whose one row is the bound in
+whole seconds, the roadmap's row that steps it down and why, and only ever
+lowers: the lint stage's rules fail a bound above the one at the change's
+base, the base the rules over a change read. Its goal is 60 s. It was set
+at the level stage 1 was measured at on the build VMs, idle and with every
+sibling thread busy, above the most that load alone made it spend
+([measurement 0220](measurements/0220-the-processor-time-of-stage-1.md)): a
+red is the work's, never the machine's, by that measurement and not by a
+retry. Roadmap M0.213 steps it down to the goal, the owner's grant of
+2026-12-23 ("the bound first at today's value and then step by step to 60
+seconds, but mind the VMs' load").
+
 Each stage's time, each acceptance test's and each test step's are kept
 under `$XDG_STATE_HOME/atomos-ci/<machine>/` (`~/.local/state` where it is
 unset), outside the build directory that a sweep or `cargo clean` empties,
@@ -318,7 +378,8 @@ under the machine's host name -- a host renamed starts afresh -- and under
 the tier that ran. The directory is the CI's own, made at `0700` before
 any job runs; it is never in atomos's `$XDG_STATE_HOME/atomos/`, whose
 key directory atomos refuses at any other mode (decision 0101, roadmap
-M0.125). A time is held to what it took
+M0.125). A time -- a stage's of the processor, an acceptance test's still
+of the clock -- is held to what it took
 before on the same machine in the same tier, in its logarithm: its level
 the median of its last twenty passing runs, its spread a robust one never
 below the machine's own; six spreads above and a minute over fails, three

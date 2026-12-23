@@ -348,8 +348,10 @@ pub struct Setting {
     pub root: std::path::PathBuf,
     /// What every program's environment holds besides the caller's.
     pub environment: Vec<(String, String)>,
-    /// The jobserver the build draws its cores from.
-    pub jobserver: jobserver::Client,
+    /// The jobserver the build draws its cores from: none where it is the
+    /// one this process was handed in its environment, which every program
+    /// it starts inherits -- the run's, as `cargo xtask job replay/corpus` runs it.
+    pub jobserver: Option<jobserver::Client>,
     /// Set once the job is asked to end.
     pub stop: Arc<AtomicBool>,
 }
@@ -497,7 +499,7 @@ fn built(
         program = program.arg("--bin").arg(target.name);
     }
     let mut started = program
-        .start(log, Some(&setting.jobserver))
+        .start(log, setting.jobserver.as_ref())
         .map_err(std::io::Error::other)?;
     let why = match started.wait(within, Some(&setting.stop))? {
         Waited::Exited(exit) if exit.success() => return Ok(Ok(())),

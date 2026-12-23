@@ -472,7 +472,6 @@ crates/atomos-ci/src/deadline.rs	Duration::from_hours(2)	the oracle: the coverag
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(24)	the oracle: a day, which the bounds of every file's mutants are counted in
 crates/atomos-ci/src/run.rs	Duration::from_mins(15)	a deadline an overrun is said with: the subject of the test
 crates/atomos-ci/src/run.rs	Duration::from_secs(902)	how long an overrun job ran, which its failure says
-crates/atomos-ci/src/task.rs	Duration::from_mins(5)	a deadline an overrun job had, which the history keeps it under
 crates/atomos-ci/src/sweep/mod.rs	Duration::from_millis(120)	the run's wait for a sweep's hold of the run lock, which the sweep outlasts: the subject of the test
 crates/atomos-ci/src/sweep/mod.rs	Duration::from_secs(60)	the run's wait for a sweep's hold, which a signal noted ends at once: the subject of the test
 crates/atomos-ci/src/sweep/mod.rs	Duration::from_mins(12)	the wait a failure says it outlasted, said in seconds
@@ -482,6 +481,18 @@ crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(60)	a file's modificat
 crates/atomos-ci/src/sweep/profile.rs	Duration::from_secs(3)	a moment after the epoch, a time read back
 crates/atomos-ci/tests/sweep.rs	Duration::from_secs(1)	a sweep's deadline a second in the past, reached before it starts: the subject of the test
 crates/atomos-ci/tests/sweep.rs	Duration::from_millis(250)	a sweep's wait for a build's lock, spent on its first pass: the subject of the test
+crates/atomos-ci/src/task.rs	Duration::from_mins(3)	how long a job ran, which the summary says
+crates/atomos-ci/src/task.rs	Duration::from_secs(10)	the processor time a job spent, which the summary says
+crates/atomos-ci/src/run.rs	Duration::from_millis(100)	the processor time a job of work spends at least: the subject of the test
+crates/atomos-ci/src/process.rs	Duration::from_millis(100)	the processor time a program's work spends at least and its waiting stays below: the subject of the test
+crates/atomos-syscall-process/src/process.rs	Duration::from_millis(100)	the processor time a child's work spends at least and its waiting stays below: the subject of the test
+crates/atomos-ci/src/times.rs	Duration::from_secs(60)	the oracle: decision 12.2's bound of stage 1's processor time
+crates/atomos-ci/src/times.rs	Duration::from_mins(10)	how long a run took on the clock, which the bound's note says
+crates/atomos-ci/src/times.rs	Duration::from_secs(30)	how long a run took on the clock, which the bound's note says
+crates/atomos-ci/src/times.rs	Duration::from_secs(180)	how long a run took on the clock, which the history keeps
+crates/atomos-ci/src/times.rs	Duration::from_mins(5)	a deadline an overrun job had, which the history keeps it under
+crates/atomos-ci/src/times.rs	Duration::from_mins(3)	how long an overrun job ran
+crates/atomos-ci/src/times.rs	Duration::from_mins(9)	the oracle: the deadline a stage's kept runs draw
 crates/atomos-testkit/src/timed.rs	Duration::from_secs(41)	a moment, the seconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_micros(804_832)	a moment, the microseconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_millis(500)	a moment, the kernel stamp of a console line read

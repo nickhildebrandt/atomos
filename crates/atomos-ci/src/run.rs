@@ -5,13 +5,23 @@
 //! said relayed in the order of the plan, and a failure or a signal ending
 //! the rest (decision 0200).
 //!
+//! **Every job is a program**, in a process group of its own: a stage of
+//! the shell script, a cargo, or the driver's own work -- the repository's
+//! rules, the commit messages, the secrets scan, the manual's style, the
+//! replay of the fuzz targets' corpora, the deps stage's jobs -- run by the
+//! driver's own program as a job of its own (`cargo xtask job <id>`,
+//! [`crate::task`]), so that every job can be ended, and every job's
+//! processor time is the kernel's account of it when it is reaped
+//! ([`crate::process::Started::processor`]): what its processes spent of
+//! the processor, never the clock's, which counts every wait on a loaded
+//! machine (CONTRIBUTING §5d rule 45). Work on a thread of the driver could
+//! be neither.
+//!
 //! **Every job has a deadline** (decisions 0051 and 0200), drawn as it
 //! starts by the one rule of [`crate::deadline`] -- from its stage's own
 //! runs on the machine, in the run's tier -- and held at every look: past
 //! it, a program's group is asked to end (`SIGTERM`) and ended (`SIGKILL`)
-//! ten seconds later ([`crate::process::Started::hold_to`]); the driver's
-//! own work on a thread, which cannot be ended safely, is given up on and
-//! ends with the driver (decision 0051's watchdog). Either way the job
+//! ten seconds later ([`crate::process::Started::hold_to`]). The job
 //! failed, named with its deadline, what that was drawn from, how long it
 //! ran and its log ([`Overrun`]), and the run ends the rest as on any
 //! failure. A deadline is part of what a running job is, in the run's
@@ -29,17 +39,15 @@ use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_output::{Ended, Output};
 
 use crate::allotment::{Allotment, Bank, Tokens};
 use crate::deadline::Deadline;
-use crate::deps::CARGO;
 use crate::plan::{Job, Plan, Work};
 use crate::process::{Exit, Program, Started};
-use crate::snapshot::Snapshots;
 
 /// How often the run looks at its jobs.
 pub const LOOK: Duration = Duration::from_millis(25);
@@ -65,8 +73,8 @@ pub enum Outcome {
     /// It failed: how. A job ended by a signal the driver did not send --
     /// the kernel's, a person's, another program's -- failed.
     Failed(String),
-    /// It ran past its deadline, and was ended -- or, the driver's own
-    /// work, given up on: a failure, said with its deadline.
+    /// It ran past its deadline, and was ended: a failure, said with its
+    /// deadline.
     Overran(Overrun),
     /// The driver ended it before its end: on a signal to the run, or on
     /// another job's failure.
@@ -105,26 +113,18 @@ impl Outcome {
 pub struct Overrun {
     /// Its deadline, and what that was drawn from.
     pub deadline: Deadline,
-    /// How long it ran, to its end or to when it was given up on.
+    /// How long it ran, to its end.
     pub ran: Duration,
     /// Its log, whole.
     pub log: PathBuf,
-    /// Whether it was the driver's own work, which cannot be ended and was
-    /// given up on rather than ended.
-    pub given_up: bool,
 }
 
 impl std::fmt::Display for Overrun {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "it ran past its deadline of {} and was {} after {} (log {})",
+            "it ran past its deadline of {} and was ended after {} (log {})",
             self.deadline,
-            if self.given_up {
-                "given up on, the driver's own work, which cannot be ended,"
-            } else {
-                "ended"
-            },
             atomos_output::duration(self.ran),
             self.log.display()
         )
@@ -138,21 +138,23 @@ pub struct Done {
     pub outcome: Outcome,
     /// When it started and how long it took; none where it never started.
     pub ran: Option<(SystemTime, Duration)>,
+    /// What it spent of the processor, its own and that of every process
+    /// of it that was waited for ([`crate::process::Started::processor`]);
+    /// none where it never started.
+    pub processor: Option<Duration>,
 }
 
 /// Where a run is, and what its jobs are given.
 pub struct Setting<'a> {
     /// The repository's root.
     pub root: &'a Path,
+    /// The driver's own program, which runs the driver's own work as a job
+    /// of its own (`cargo xtask job <id>`).
+    pub driver: &'a Path,
     /// The run's directory.
     pub directory: &'a Path,
     /// What every job's environment holds besides the caller's.
     pub environment: &'a [(String, String)],
-    /// The base the run was given to compare with
-    /// ([`crate::repository::BASE`]), read once where the run starts, and
-    /// handed to the jobs of the driver's own that judge a block; none for
-    /// the repository's own ([`crate::repository::base`]).
-    pub base: Option<&'a str>,
     /// The jobserver every job's cargo draws its cores from.
     pub jobserver: &'a jobserver::Client,
     /// Where the driver shows what it does.
@@ -166,9 +168,6 @@ pub struct Setting<'a> {
     /// The deadline of a job, drawn as it starts: by the CI's one rule
     /// over its stage's runs ([`crate::deadline::of_job`]).
     pub deadline: &'a dyn Fn(&Job) -> Deadline,
-    /// The local snapshots the run judges against, as found before its
-    /// first job.
-    pub snapshots: &'a Snapshots,
 }
 
 impl std::fmt::Debug for Setting<'_> {
@@ -176,30 +175,21 @@ impl std::fmt::Debug for Setting<'_> {
         formatter
             .debug_struct("Setting")
             .field("root", &self.root)
+            .field("driver", &self.driver)
             .field("directory", &self.directory)
             .field("environment", &self.environment)
-            .field("base", &self.base)
             .field("jobserver", &self.jobserver)
             .field("output", &self.output)
             .field("interrupted", &self.interrupted)
             .field("keep_going", &self.keep_going)
-            .field("snapshots", &self.snapshots)
             .finish_non_exhaustive()
     }
 }
 
-/// A job while it runs.
-enum Running {
-    /// A program, in a group of its own.
-    Program(Started),
-    /// Work of the driver's own, on a thread, and what asks it to end:
-    /// whatever programs it starts it ends with itself.
-    Thread(std::thread::JoinHandle<Outcome>, Arc<AtomicBool>),
-}
-
 /// A job while it runs, and what it is held to.
 struct Supervised {
-    running: Running,
+    /// Its program, in a group of its own.
+    started: Started,
     /// The jobserver's token it holds.
     tokens: Tokens,
     began: Instant,
@@ -290,12 +280,12 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
                     break;
                 };
                 let deadline = (setting.deadline)(job);
-                let running = start(job, slot, setting, plan)?;
+                let started = start(job, slot, setting)?;
                 allotment.take(&job.need);
                 route.begin(steps[index]);
                 event(&mut events, job, "started", None, Some(&deadline))?;
                 slot.running = Some(Supervised {
-                    running,
+                    started,
                     tokens,
                     began: Instant::now(),
                     at: SystemTime::now(),
@@ -320,32 +310,24 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
             slot.done.unwrap_or(Done {
                 outcome: Outcome::NotRun,
                 ran: None,
+                processor: None,
             })
         })
         .collect())
 }
 
-/// Each running program held to its deadline, and each running job asked to
-/// end where the run is `ending`.
+/// Each running job held to its deadline, and asked to end where the run
+/// is `ending`.
 fn supervised(slots: &mut [Slot], ending: bool) -> Result<(), std::io::Error> {
     for slot in slots {
-        match &mut slot.running {
-            Some(Supervised {
-                running: Running::Program(started),
-                deadline,
-                ..
-            }) => {
-                started.hold_to(deadline.within)?;
-                if ending {
-                    started.end();
-                }
+        if let Some(Supervised {
+            started, deadline, ..
+        }) = &mut slot.running
+        {
+            started.hold_to(deadline.within)?;
+            if ending {
+                started.end();
             }
-            // The driver's own work ends what it started itself, once asked.
-            Some(Supervised {
-                running: Running::Thread(_, stop),
-                ..
-            }) if ending => stop.store(true, Ordering::SeqCst),
-            _ => {}
         }
     }
     Ok(())
@@ -359,147 +341,49 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
     }
 }
 
-/// A job of `plan` started.
-fn start(
-    job: &Job,
-    slot: &Slot,
-    setting: &Setting<'_>,
-    plan: &Plan,
-) -> Result<Running, std::io::Error> {
+/// A job started: its program, in a group of its own -- the driver's own
+/// work its own program's job (`cargo xtask job <id>`), told where to say
+/// what it skipped, as a stage of the shell script is.
+fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
-    let root = setting.root.to_owned();
-    let started = |program: Program| {
-        setting
-            .environment
-            .iter()
-            .fold(program, |program, (name, value)| program.env(name, value))
-            .start(&log, Some(setting.jobserver))
-            .map(Running::Program)
-            .map_err(std::io::Error::other)
+    let program = match &job.work {
+        Work::Legacy { arguments } => Program::new("bash")
+            .arg(setting.root.join("ci/legacy.sh"))
+            .arg(job.stage.word())
+            .args(arguments)
+            .env("ATOMOS_CI_SKIPS", &slot.skips)
+            // The cores the allotment granted it, which a stage whose
+            // checks run side by side runs them on (decision 0144).
+            .env("ATOMOS_CI_JOB_CORES", job.need.cores.to_string()),
+        Work::Cargo { arguments } => Program::cargo().args(arguments),
+        // rustfmt, as cargo runs it over the workspace.
+        Work::Format => Program::cargo().args(["fmt", "--all", "--", "--check"]),
+        own => Program::new(setting.driver)
+            .arg(crate::task::JOB)
+            .arg(job.id())
+            .args(own.handed())
+            .env("ATOMOS_CI_SKIPS", &slot.skips),
     };
-    let stop = Arc::new(AtomicBool::new(false));
-    let thread = |work: Box<dyn FnOnce() -> Outcome + Send>, stop: Arc<AtomicBool>| {
-        Ok(Running::Thread(std::thread::spawn(work), stop))
-    };
-    match &job.work {
-        Work::Legacy { arguments } => started(
-            Program::new("bash")
-                .arg(setting.root.join("ci/legacy.sh"))
-                .arg(job.stage.word())
-                .args(arguments)
-                .current_dir(setting.root)
-                .env("ATOMOS_CI_SKIPS", &slot.skips)
-                // The cores the allotment granted it, which a stage whose
-                // checks run side by side runs them on (decision 0144).
-                .env("ATOMOS_CI_JOB_CORES", job.need.cores.to_string()),
-        ),
-        Work::Cargo { arguments } => {
-            started(Program::cargo().args(arguments).current_dir(setting.root))
-        }
-        Work::Rules(set) => {
-            let (set, strict) = (*set, plan.strict);
-            thread(
-                Box::new(move || crate::rules::run(&root, log, set, strict)),
-                stop,
-            )
-        }
-        Work::Commits { arguments } => {
-            let arguments = arguments.clone();
-            let base = setting.base.map(str::to_owned);
-            thread(
-                Box::new(move || crate::commits::run(&root, log, &arguments, base.as_deref())),
-                stop,
-            )
-        }
-        Work::Secrets => {
-            let tier = plan.tier;
-            // The findings' texts, for the one sha256sum over them, in the
-            // run's own directory.
-            let digests = setting.directory.join("secrets-digests");
-            let base = setting.base.map(str::to_owned);
-            thread(
-                Box::new(move || crate::secrets::run(&root, &digests, log, tier, base.as_deref())),
-                stop,
-            )
-        }
-        // Vale, a program of the job's own, ended once the job is asked to
-        // end.
-        Work::Style => {
-            let asked = Arc::clone(&stop);
-            thread(Box::new(move || crate::style::run(&root, log, asked)), stop)
-        }
-        // rustfmt, as cargo runs it over the workspace: a program of the
-        // run's, supervised as the legacy stages are.
-        Work::Format => started(
-            Program::cargo()
-                .args(["fmt", "--all", "--", "--check"])
-                .current_dir(setting.root),
-        ),
-        // The generator writes into a path of the run's own, removed after.
-        Work::Binding => {
-            let scratch = setting.directory.join("binding");
-            thread(
-                Box::new(move || crate::binding::run(&root, &scratch, log)),
-                stop,
-            )
-        }
-        // Cargo, asked for each workspace's graph, a program of the job's
-        // own, ended once the job is asked to end.
-        Work::Cryptography => {
-            let asked = Arc::clone(&stop);
-            let work = move || crate::cryptography::run(&root, log, &asked);
-            thread(Box::new(work), stop)
-        }
-        // The pin against the snapshot the run found before its first job.
-        Work::Toolchain => {
-            let stable = setting.snapshots.toolchain.clone();
-            let work = move || crate::toolchain::run(&root, log, &stable);
-            thread(Box::new(work), stop)
-        }
-        Work::Replay => {
-            let replay = crate::replay::Setting {
-                root: setting.root.to_owned(),
-                environment: setting.environment.to_vec(),
-                jobserver: setting.jobserver.clone(),
-                stop: Arc::clone(&stop),
-            };
-            thread(
-                Box::new(move || crate::replay::run(&replay, log, crate::replay::BOUNDS)),
-                stop,
-            )
-        }
-        // Cargo and the tools it starts, ended once the job is asked to
-        // end.
-        Work::Deps(deps) => {
-            let (deps, cargo) = (*deps, Program::new(CARGO).until(Arc::clone(&stop)));
-            let advisories = setting.snapshots.advisories.clone();
-            thread(
-                Box::new(move || crate::deps::run(deps, &root, &cargo, log, &advisories)),
-                stop,
-            )
-        }
-    }
+    setting
+        .environment
+        .iter()
+        .fold(
+            program.current_dir(setting.root),
+            |program, (name, value)| program.env(name, value),
+        )
+        .start(&log, Some(setting.jobserver))
+        .map_err(std::io::Error::other)
 }
 
 /// How the job of `slot`, doing `work`, ended, where it has since the
-/// last look: a program that ended, or the driver's own work that ended or
-/// ran past its deadline.
+/// last look.
 fn ended(work: &Work, slot: &mut Slot) -> Result<Option<Done>, std::io::Error> {
     let finished = match &mut slot.running {
         None => false,
-        Some(Supervised {
-            running: Running::Program(started),
-            ..
-        }) => started.ended()?,
-        Some(Supervised {
-            running: Running::Thread(thread, _),
-            began,
-            deadline,
-            ..
-        }) => thread.is_finished() || began.elapsed() >= deadline.within,
+        Some(Supervised { started, .. }) => started.ended()?,
     };
     let Some(Supervised {
-        running,
+        mut started,
         tokens,
         began,
         at,
@@ -510,51 +394,29 @@ fn ended(work: &Work, slot: &mut Slot) -> Result<Option<Done>, std::io::Error> {
     };
     drop(tokens);
     let ran = began.elapsed();
-    let overran = |given_up| {
+    // What it started may outlive it in its group: ended too, while it is
+    // unreaped and its ID is its group's alone.
+    started.kill();
+    let asked = started.asked();
+    let exit = started.waited()?;
+    let outcome = if started.overran() {
         Outcome::Overran(Overrun {
             deadline,
             ran,
             log: slot.log.clone(),
-            given_up,
         })
-    };
-    let outcome = match running {
-        Running::Program(mut started) => {
-            // What it started may outlive it in its group: ended too, while
-            // it is unreaped and its ID is its group's alone.
-            started.kill();
-            let asked = started.asked();
-            let exit = started.waited()?;
-            if started.overran() {
-                overran(false)
-            } else {
-                // Only a stage of the shell script says what it skipped.
-                let skips = matches!(work, Work::Legacy { .. }).then_some(slot.skips.as_path());
-                outcome_of(exit, skips, asked)
-            }
-        }
-        // Its own outcome: work that was asked to end and ended says so
-        // itself (crate::replay), and a finding it made before stands.
-        Running::Thread(thread, _) if thread.is_finished() => joined(thread.join()),
-        // Past its deadline the driver's own work is asked to end, which
-        // ends what it started (crate::replay), but is not waited for: its
-        // thread is left to end with the driver (decision 0051), and the
-        // job failed.
-        Running::Thread(_, stop) => {
-            stop.store(true, Ordering::SeqCst);
-            overran(true)
-        }
+    } else {
+        // A stage of the shell script and the driver's own work say what
+        // they skipped; cargo knows no skip.
+        let skips =
+            (work.is_own() || matches!(work, Work::Legacy { .. })).then_some(slot.skips.as_path());
+        reasoned(outcome_of(exit, skips, asked), work, &slot.log)
     };
     Ok(Some(Done {
         outcome,
         ran: Some((at, ran)),
+        processor: started.processor(),
     }))
-}
-
-/// The outcome of the driver's own work, as its thread ended: a panic is
-/// the job's failure, never the run's end.
-fn joined(ended: Result<Outcome, Box<dyn std::any::Any + Send>>) -> Outcome {
-    ended.unwrap_or_else(|_| Outcome::Failed("the driver's own work panicked".to_owned()))
 }
 
 /// The outcome of a program of a job that ended with `exit` -- a stage of
@@ -581,6 +443,24 @@ fn outcome_of(exit: Exit, skips: Option<&Path>, asked: bool) -> Outcome {
     }
 }
 
+/// `outcome`, and where a job of the driver's own failed, what it said
+/// last of why: its log's last words ([`crate::replay::last_words`]),
+/// which such a job writes last, after its `error:` label -- that the
+/// summary names what failed, as the job said it (decision 0154).
+fn reasoned(outcome: Outcome, work: &Work, log: &Path) -> Outcome {
+    match outcome {
+        Outcome::Failed(how) if work.is_own() => {
+            let said = std::fs::read_to_string(log).unwrap_or_default();
+            let words = crate::replay::last_words(&said);
+            match words.strip_prefix("error: ").unwrap_or(&words) {
+                "" => Outcome::Failed(how),
+                why => Outcome::Failed(format!("{how}: {why}")),
+            }
+        }
+        other => other,
+    }
+}
+
 /// Every job still running [`ENDING`] after the run asked it to end, ended
 /// at once.
 fn stop_overdue(slots: &mut [Slot], asked: Instant) {
@@ -588,11 +468,7 @@ fn stop_overdue(slots: &mut [Slot], asked: Instant) {
         return;
     }
     for slot in slots {
-        if let Some(Supervised {
-            running: Running::Program(started),
-            ..
-        }) = &mut slot.running
-        {
+        if let Some(Supervised { started, .. }) = &mut slot.running {
             started.kill();
         }
     }
@@ -710,13 +586,15 @@ struct Event<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     seconds: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    processor: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     deadline: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     why: Option<String>,
 }
 
 /// A line of the run's events written: a job started, with its deadline,
-/// or ended, with how.
+/// or ended, with how, what it took and what it spent of the processor.
 fn event(
     events: &mut File,
     job: &Job,
@@ -739,6 +617,9 @@ fn event(
         seconds: done
             .and_then(|done| done.ran)
             .map(|(_, took)| took.as_secs_f64()),
+        processor: done
+            .and_then(|done| done.processor)
+            .map(|spent| spent.as_secs_f64()),
         deadline: deadline.map(|deadline| deadline.within.as_secs_f64()),
         why,
     })
@@ -750,7 +631,7 @@ fn event(
 mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+    use std::sync::atomic::AtomicI32;
     use std::time::{Duration, Instant, SystemTime};
 
     use atomos_conformance::Set;
@@ -758,13 +639,12 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Done, Outcome, Overrun, Running, Setting, Slot, Supervised, ended, joined, outcome_of,
-        pruned, relay,
+        Done, Outcome, Overrun, Setting, Slot, Supervised, ended, outcome_of, pruned, relay,
     };
     use crate::allotment::Tokens;
     use crate::deadline::{Basis, Deadline};
     use crate::plan::Work;
-    use crate::process::Exit;
+    use crate::process::{Exit, Program};
 
     #[test]
     fn a_stage_s_status_is_its_outcome() {
@@ -791,11 +671,6 @@ mod tests {
         assert_eq!(
             outcome_of(Exit::Code(2), None, false),
             Outcome::Failed("it ended with status 2".to_owned())
-        );
-        assert_eq!(joined(Ok(Outcome::Passed)), Outcome::Passed);
-        assert_eq!(
-            joined(Err(Box::new("a bug"))),
-            Outcome::Failed("the driver's own work panicked".to_owned())
         );
         for outcome in [
             Outcome::Passed,
@@ -837,103 +712,100 @@ mod tests {
         }
     }
 
-    /// The slot of the driver's own work running on `thread` since
-    /// `began`, held to `deadline`, asked to end by `stop`.
-    fn on_a_thread(
-        thread: std::thread::JoinHandle<Outcome>,
-        stop: Arc<AtomicBool>,
-        began: Instant,
-        deadline: Duration,
-    ) -> Slot {
-        Slot {
-            log: PathBuf::from("/run/rules.log"),
-            skips: PathBuf::from("/run/rules.skips"),
+    // Requirement: a failed job of the driver's own is named in the summary
+    // by what it said of why, as a thread of the driver's was (decision
+    // 0154; review finding 8 of 2026-12-23). Technique: partitions by the
+    // job's work (the driver's own, the shell script's), by its outcome,
+    // and by its log (a reason last, nothing). Oracle: the log's last line.
+    #[test]
+    fn a_failed_job_of_the_driver_s_own_is_said_with_its_own_reason() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = directory.path().join("lint-rules.log");
+        std::fs::write(
+            &log,
+            "  FAIL  a finding\nerror: 1 finding(s) of the repository's rules\n",
+        )
+        .expect("written");
+        let failed = || Outcome::Failed("it ended with status 1".to_owned());
+        let reasoned = Outcome::Failed(
+            "it ended with status 1: 1 finding(s) of the repository's rules".to_owned(),
+        );
+        assert_eq!(
+            super::reasoned(failed(), &Work::Rules(Set::Lint), &log),
+            reasoned
+        );
+        assert_eq!(super::reasoned(failed(), &Work::Replay, &log), reasoned);
+        // The shell script's stage says its own in its log, above.
+        let legacy = Work::Legacy {
+            arguments: Vec::new(),
+        };
+        assert_eq!(super::reasoned(failed(), &legacy, &log), failed());
+        // A log that says nothing, and an outcome that is no failure.
+        let silent = directory.path().join("silent.log");
+        std::fs::write(&silent, "").expect("written");
+        assert_eq!(
+            super::reasoned(failed(), &Work::Rules(Set::Lint), &silent),
+            failed()
+        );
+        assert_eq!(
+            super::reasoned(Outcome::Passed, &Work::Rules(Set::Lint), &log),
+            Outcome::Passed
+        );
+    }
+
+    // Requirement: each job's processor time is kept beside its wall time
+    // (CONTRIBUTING §5d rule 45, decision 0279 section 4): what its
+    // program spent, read as the job is reaped. Technique: state transition
+    // (running, ended and accounted). Oracle: getrusage(2)'s definition --
+    // the work of a loop is processor time, and no more than its processes
+    // could spend in the time it ran on the processors it had.
+    #[test]
+    fn a_job_that_ended_is_accounted_its_processor_time() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = directory.path().join("lint-legacy.log");
+        let file = std::fs::File::create(&log).expect("made");
+        // Before it starts, so that the time it ran is no less than its own.
+        let began = Instant::now();
+        let started = Program::new("/bin/sh")
+            .args([
+                "-c",
+                "i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done; exit 0",
+            ])
+            .start(&file, None)
+            .expect("started");
+        let mut slot = Slot {
+            skips: log.with_extension("skips"),
+            log,
             running: Some(Supervised {
-                running: Running::Thread(thread, stop),
+                started,
                 tokens: Tokens::default(),
                 began,
                 at: SystemTime::now(),
                 deadline: Deadline {
-                    within: deadline,
+                    within: Timeout::Build.duration(),
                     basis: Basis::Floor,
                 },
             }),
             done: None,
             relayed: 0,
-        }
-    }
-
-    // Requirement: decision 0051, work in the driver's own process cannot
-    // be ended safely: past its deadline it is given up on, and the job
-    // fails with the report -- asked to end all the same, so that what it
-    // started ends (crate::replay). Technique: state transition (within its
-    // deadline, running and not asked; past it, given up on and asked;
-    // ended in time, joined). Oracle: the decision's text.
-    #[test]
-    fn the_driver_s_own_work_past_its_deadline_is_given_up_on() {
-        let (release, held) = std::sync::mpsc::channel::<()>();
-        let thread = std::thread::spawn(move || {
-            let _ = held.recv_timeout(Timeout::Answer.duration());
-            Outcome::Passed
-        });
-        let stop = Arc::new(AtomicBool::new(false));
-        let mut slot = on_a_thread(
-            thread,
-            Arc::clone(&stop),
-            Instant::now(),
-            Timeout::Start.duration(),
-        );
-        assert_eq!(
-            ended(&Work::Rules(Set::Lint), &mut slot).expect("looked"),
-            None,
-            "within its deadline"
-        );
-        assert!(
-            !stop.load(Ordering::SeqCst),
-            "not asked within its deadline"
-        );
-        let Some(Supervised { began, .. }) = &mut slot.running else {
-            panic!("still running");
         };
-        *began -= Timeout::Start.duration();
-        let done = ended(&Work::Rules(Set::Lint), &mut slot)
-            .expect("looked")
-            .expect("given up on");
-        assert!(slot.running.is_none());
-        assert!(stop.load(Ordering::SeqCst), "asked to end what it started");
-        let Outcome::Overran(overrun) = &done.outcome else {
-            panic!("{:?}", done.outcome);
+        let bound = Instant::now() + Timeout::Build.duration();
+        let done = loop {
+            if let Some(done) = ended(&Work::Rules(Set::Lint), &mut slot).expect("looked") {
+                break done;
+            }
+            assert!(Instant::now() < bound, "it never ended");
+            std::thread::sleep(Duration::from_millis(10));
         };
-        assert!(overrun.given_up);
-        assert!(overrun.ran >= Timeout::Start.duration());
-        assert_eq!(overrun.log, Path::new("/run/rules.log"));
-        let said = done.outcome.failure().expect("a failure");
-        assert!(
-            said.starts_with(&format!(
-                "it ran past its deadline of {} (the least it is given) and was given up \
-                     on, the driver's own work, which cannot be ended, after ",
-                atomos_output::duration(Timeout::Start.duration())
-            )),
-            "{said}"
-        );
-        assert!(said.ends_with(" (log /run/rules.log)"), "{said}");
-        let _ = release.send(());
-        // Work that ended past its deadline, but before the look that
-        // would give up on it, came out as it did.
-        let finished = std::thread::spawn(|| Outcome::Passed);
-        while !finished.is_finished() {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let mut slot = on_a_thread(
-            finished,
-            Arc::new(AtomicBool::new(false)),
-            Instant::now(),
-            Duration::ZERO,
-        );
-        let done = ended(&Work::Rules(Set::Lint), &mut slot)
-            .expect("looked")
-            .expect("ended");
         assert_eq!(done.outcome, Outcome::Passed);
+        let spent = done.processor.expect("accounted");
+        let (_, took) = done.ran.expect("it ran");
+        assert!(spent >= Duration::from_millis(100), "{spent:?}");
+        let processors = std::thread::available_parallelism().map_or(1, usize::from);
+        assert!(
+            spent <= took * u32::try_from(processors).unwrap_or(u32::MAX),
+            "{spent:?} in {took:?}"
+        );
     }
 
     // Requirement: decision 0154, a finding names what failed and how;
@@ -948,7 +820,6 @@ mod tests {
             },
             ran: Duration::from_secs(902),
             log: PathBuf::from("target/ci/1-2/coverage-legacy.log"),
-            given_up: false,
         };
         let outcome = Outcome::Overran(overrun);
         assert_eq!(outcome.word(), "overran");
@@ -987,9 +858,9 @@ mod tests {
             "{:?}",
             Setting {
                 root: Path::new("/repository"),
+                driver: Path::new("/bin/atomos-xtask"),
                 directory: Path::new("/run"),
                 environment: &[],
-                base: None,
                 jobserver: &jobserver,
                 output: &output,
                 interrupted: &Arc::new(AtomicI32::new(0)),
@@ -998,27 +869,13 @@ mod tests {
                     within: Duration::ZERO,
                     basis: Basis::Floor,
                 },
-                snapshots: &crate::snapshot::Snapshots {
-                    advisories: Err(crate::snapshot::NotCurrent::Placeless(
-                        crate::snapshot::Kind::Advisories
-                    )),
-                    toolchain: Err(crate::snapshot::NotCurrent::Placeless(
-                        crate::snapshot::Kind::Toolchain
-                    )),
-                },
             }
         );
         assert!(
             said.starts_with("Setting { root: \"/repository\""),
             "{said}"
         );
-        assert!(
-            said.ends_with(
-                "keep_going: true, snapshots: Snapshots { advisories: \
-                 Err(Placeless(Advisories)), toolchain: Err(Placeless(Toolchain)) }, .. }"
-            ),
-            "{said}"
-        );
+        assert!(said.ends_with("keep_going: true, .. }"), "{said}");
     }
 
     /// The slot of a job that ended, its log `log`.
@@ -1030,6 +887,7 @@ mod tests {
             done: Some(Done {
                 outcome: Outcome::Failed("it ended with status 1".to_owned()),
                 ran: None,
+                processor: None,
             }),
             relayed: 0,
         }

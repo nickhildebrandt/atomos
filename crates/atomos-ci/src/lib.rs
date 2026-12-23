@@ -18,8 +18,11 @@
 //! and written to the run's directory with its events ([`run`]); the
 //! process `cargo xtask ci` is reaps what the driver leaves, so that no job
 //! outlives the run however the driver ends ([`reaper`]). Every
-//! stage's time is kept outside the build directory and judged against the
-//! machine's own history ([`history`], [`judge`]). A stage runs a test
+//! job's processor time is the kernel's account of it as it is reaped, and
+//! every stage's time -- the clock's and the processor's -- is kept outside
+//! the build directory, its processor time judged against the machine's own
+//! history and stage 1's held to its bound ([`history`], [`judge`],
+//! [`times`]). A stage runs a test
 //! program's tests by their names, its ignored ones left out ([`listing`]).
 //! A run of acceptance tests lays its control groups through the driver, its
 //! guests weighed above its builds ([`control_groups`]). A whole run starts
@@ -36,7 +39,9 @@
 //! replayed ([`replay`]), atomos-openssl's binding held to its generator
 //! ([`binding`]), and the `contract` stage's audit of the one crate that
 //! chooses cryptography ([`cryptography`]) and its job of the toolchain's
-//! currency ([`toolchain`]). The `deps` stage is the driver's own whole
+//! currency ([`toolchain`]), each the driver's own program started again
+//! for it, `cargo xtask job <stage>/<name>` ([`task`]), so that every job
+//! is a program. The `deps` stage is the driver's own whole
 //! ([`deps`]), judged against the local snapshots of the advisories and of
 //! the toolchain ([`snapshot`]), which the CI's scheduled jobs refresh
 //! ([`schedule`]). A stage moves into Rust whole, its
@@ -119,5 +124,6 @@ pub mod snapshot;
 pub mod style;
 pub mod sweep;
 pub mod task;
+pub mod times;
 pub mod toolchain;
 pub mod tools;
