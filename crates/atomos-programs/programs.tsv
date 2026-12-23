@@ -10,6 +10,7 @@ atomos-camera	atomos-camera	usr/bin	release	desktop
 atomos-clocks	atomos-clocks	usr/bin	release	desktop
 atomos-clocks-alarms	atomos-clocks-alarms	usr/lib/atomos	release	desktop
 atomos-compositor	atomos-compositor	usr/lib/atomos	release-compositor	desktop
+atomos-connection-table	atomos-connection-table	usr/lib/atomos	release	beside
 atomos-console	atomos-console	usr/bin	release	desktop
 atomos-console-host	atomos-console-host	usr/lib/atomos	release	none
 atomos-document-scanner	atomos-document-scanner	usr/bin	release	none
@@ -47,6 +48,7 @@ atomos-system-settings	atomos-system-settings	usr/bin	release	desktop
 atomos-testd	atomos-testd	usr/lib/atomos	release	beside
 atomos-text-editor	atomos-text-editor	usr/bin	release	desktop
 atomos-time	atomos-time	usr/lib/atomos	release	beside
+atomos-trial-generator	atomos-trial-generator	usr/lib/atomos	release	beside
 atomos-update	atomos-update	usr/lib/atomos	release	beside
 atomos-wake	atomos-wake	usr/lib/atomos	release	desktop
 atomos-weather	atomos-weather	usr/bin	release	none

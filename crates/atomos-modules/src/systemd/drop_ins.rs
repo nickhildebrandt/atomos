@@ -1129,8 +1129,8 @@ fn unbounded(bounded: &Bounded<'_>, protected: Option<(&str, Amount)>) -> Option
 }
 
 /// A drop-in the image carries outside the units' directories, for
-/// `atomos-init` to lay over units at boot where it decides to (decision
-/// 0067): what the units it is laid over do to the machine as they fail or
+/// `atomos-trial-generator` to lay over units at boot where it decides to
+/// (decision 0067): what the units it is laid over do to the machine as they fail or
 /// succeed, and how long the one that runs may run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Carried<'a> {
@@ -1201,7 +1201,10 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
         &SystemFile {
             path: carried.path.to_owned(),
             contents: out,
-            because: format!("a drop-in atomos-init lays over units, {}", carried.path),
+            because: format!(
+                "a drop-in atomos-trial-generator lays over units, {}",
+                carried.path
+            ),
         },
     )
 }
@@ -1209,7 +1212,7 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
 #[cfg(test)]
 mod tests {
     //! What a check of the boot's assessment does as it fails for good, and
-    //! the drop-in the image carries for `atomos-init`: held to
+    //! the drop-in the image carries for `atomos-trial-generator`: held to
     //! systemd.unit(5) and to decisions 0067 and 0078.
 
     use atomos_modulekit::limit::Limit;
@@ -1370,8 +1373,8 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0067 -- what the units `atomos-init` lays it
-    /// over do to the machine as they succeed or fail, and how long the one
+    /// Requirement: decision 0067 -- what the units `atomos-trial-generator`
+    /// lays it over do to the machine as they succeed or fail, and how long the one
     /// that runs may. Technique: equivalence partitioning over each flag,
     /// both set and none, the whole text compared. Oracle: systemd.unit(5)'s
     /// `SuccessAction=` and `FailureAction=` under `[Unit]`, and
@@ -1395,8 +1398,8 @@ mod tests {
         let text = String::from_utf8(rootfs.read(path).expect("written").to_vec()).expect("text");
         assert!(
             text.starts_with(
-                "# Written by atomos: a drop-in atomos-init lays over units, \
-                 /usr/lib/atomos/drop-ins/trial.conf.\n"
+                "# Written by atomos: a drop-in atomos-trial-generator lays over \
+                 units, /usr/lib/atomos/drop-ins/trial.conf.\n"
             ),
             "{text}"
         );

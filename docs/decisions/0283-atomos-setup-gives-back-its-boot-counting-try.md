@@ -55,7 +55,9 @@ cannot be named by `LoaderEntryOneShot`: it is reached at the menu only.
    and renames the file back on the ESP it started from, mounted at `/efi`,
    through the kernel's FAT driver as `systemd-bless-boot` and the update
    rename it, and syncs the directory. Setup's boot is not on trial
-   either: `atomos-init` lays no trial's drop-ins over its units, and a
+   either: no trial's drop-ins are laid over its units (by
+   `atomos-trial-generator` since 2026-12-23, decision 0067's amendment
+   of that day), and a
    Setup start it cannot finish stops where a person sees why, rather than
    start the machine again into the version's next try
    (`boot::asks_for_setup`, read as `atomos.rescue` is, before the line is
