@@ -1646,7 +1646,8 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/way.rs | major | Q-272; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers which way out the machine reaches the world by, so an error passes a multi-WAN failover that does not hold |
 | crates/atomos-testkit/ | minor | CONTRIBUTING §7; CONTRIBUTING §7a | the test harness, for developers alone; no program of a release links it |
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
-| crates/atomos-testkit/src/bus.rs | minor | CONTRIBUTING §7 | a test's own D-Bus bus |
+| crates/atomos-testkit/src/bus/ | minor | CONTRIBUTING §7 | a test's own D-Bus bus, its scripted services |
+| crates/atomos-testkit/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/escl.rs | minor | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | an eSCL scanner a test stands up |
@@ -1659,6 +1660,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |
 | crates/atomos-testkit/src/linked.rs | minor | CONTRIBUTING §7 | what a program is linked against |
 | crates/atomos-testkit/src/listening.rs | minor | CONTRIBUTING §7 | a test's server on a port of its own |
+| crates/atomos-testkit/src/logind/ | minor | CONTRIBUTING §7; [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); M0.248 | logind of a test's own, held to systemd's interface by an oracle test; test plumbing |
 | crates/atomos-testkit/src/measured.rs | minor | M0.101 | a measured run of the acceptance tests |
 | crates/atomos-testkit/src/network_namespace.rs | minor | CONTRIBUTING §7 | a network of a test process's own |
 | crates/atomos-testkit/src/oracle.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | Debian's programs an oracle test asks |

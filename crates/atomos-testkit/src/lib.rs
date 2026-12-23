@@ -56,6 +56,8 @@
 //! the write the event the test waits for; and a state of the file system
 //! [`watched`] for, looked at again as the kernel says its directory
 //! changed.
+//! And a change a stand-in tells each time it has done something, a test's
+//! wait looked at again as each is told: [`changed`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -64,6 +66,7 @@
 
 pub mod accepting;
 pub mod bus;
+pub mod changed;
 pub mod contention;
 pub mod credentials;
 pub mod escl;
@@ -75,6 +78,7 @@ pub mod journal_files;
 pub mod kernel_module;
 pub mod linked;
 pub mod listening;
+pub mod logind;
 pub mod measured;
 pub mod network_namespace;
 pub mod oracle;
