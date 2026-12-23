@@ -15,11 +15,14 @@
 //!   each page a pipe.
 //! - [`serving`]: systemd's socket, a thread for each connection, and the
 //!   process's end once nobody asks.
+//! - [`usb`]: the scanners on the machine's USB, eSCL over IPP over USB --
+//!   the owner's Canon `LiDE 400` among them -- found as sysfs lists them
+//!   and reached over their interfaces.
 //!
-//! What the service does not do yet, by the roadmap's rows: eSCL over
-//! IPP-USB, the owner's Canon `LiDE 400` among the devices it serves; plain
-//! eSCL to a peer the configuration names as an exception (DQ-14); and the
-//! caller judged by its unit and its session (`atomos-peer`, M22.2).
+//! What the service does not do yet, by the roadmap's rows: plain eSCL to
+//! a peer the configuration names as an exception (DQ-14); and the caller
+//! judged by its unit and its session (`atomos-peer`, M22.2), which SC-10
+//! asks of a scan from a device on USB.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -29,3 +32,5 @@ pub mod interface;
 pub mod keys;
 pub mod service;
 pub mod serving;
+pub mod usb;
+pub mod usb_scanners;

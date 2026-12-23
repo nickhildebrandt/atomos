@@ -36,6 +36,9 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The machine's USB: the devices attached, their descriptors, and the
+# interfaces of IPP over USB claimed as channels (roadmap M22.95).
+atomos-usb = { workspace = true }
 # org.atomos.Scanner: Varlink, atomos's own (decision 0136).
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).

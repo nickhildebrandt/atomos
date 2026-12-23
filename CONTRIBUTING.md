@@ -974,6 +974,7 @@ can test.
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as org.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
+| `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal; moved there so that the CI's driver builds while atomos-syscall does not (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
@@ -1039,7 +1040,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-portal`,
   `atomos-settingsd`,
-  `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-reflect`, `atomos-testd`,
+  `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node` and `atomos-forecasts`
   depend on nothing from the build side.
@@ -1346,7 +1347,10 @@ inherited from the workspace, each by the crate it is:
   answer, by one reader (decision 0288).
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
   over, whose uninterrupted socket its TCP step connects with and whose
-  base64 a proxy's credentials are sent in, on `ureq`, and on `thiserror`
+  base64 a proxy's credentials are sent in, on `ureq`, on `ureq-proto`,
+  `ureq`'s own reader of a response's head, by which its transport over a
+  link that never closes -- IPP over USB's interface -- knows where each
+  response ends (decision 0305), and on `thiserror`
   for a proxy's address that does not read, and on nothing else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
   `atomos-node` on the machine built -- so it carries nothing either side could not.
@@ -1542,9 +1546,15 @@ inherited from the workspace, each by the crate it is:
   and the error number they fail with, and on `atomos-journal`,
   `atomos-error` and `atomos-version` as every program, and on `atomos-dns`
   for the names of the services it browses and the hosts it finds
-  (decision 0271); nothing depends on it but the fuzz
+  (decision 0271), and on `atomos-usb` for the scanners plugged in by USB;
+  nothing depends on it but the fuzz
   target of its calls ([decision
   0224](docs/decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md)).
+  `atomos-usb` depends on `atomos-syscall`, whose `usb` module makes the
+  usbfs calls, and on `atomos-syscall-process`, the error number they fail
+  with, and on nothing else of this project: it reads the descriptors and
+  carries an interface's transfers, and the HTTP over them is the
+  `atomos-https` link transport's, which knows no device (roadmap M22.95).
 - `atomos-event-loop` depends on `atomos-syscall` and
   `atomos-syscall-process` alone, and `atomos-wayland`
   and `atomos-compositor` on it: the loop waits on the kernel through
@@ -2530,7 +2540,8 @@ leaves a derive list as written, and its `group_imports` is unstable, which
     The one HTTPS client connects over a TCP step of its own
     (`atomos-https`'s `TcpConnector`), never `ureq`'s, and every `ureq`
     agent is made by `atomos-https` (`agent`, `agent_resolving`,
-    `agent_through`, `agent_trusting_only`), which finds no proxy for
+    `agent_through`, `agent_trusting_only`, and `agent_over` over a
+    device's links, decision 0305), which finds no proxy for
     itself -- the environment's least of all; a proxy is handed in, as
     `atomos build` reads it from its environment, and asked on that TCP
     step: an HTTPS address through a `CONNECT` tunnel, TLS to the origin

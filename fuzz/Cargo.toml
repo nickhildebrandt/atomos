@@ -254,7 +254,8 @@ atomos-frametrace = { path = "../crates/atomos-frametrace" }
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
 # (`read_proxy`), the heads atomos exchanges with a proxy
-# (`judge_proxy_heads`), and a `Retry-After` (`reckon_retry_after`).
+# (`judge_proxy_heads`), a `Retry-After` (`reckon_retry_after`), and where
+# a response over IPP over USB ends (`frame_link_response`, decision 0305).
 atomos-https = { path = "../crates/atomos-https" }
 # A PO file, as the atomos Desktop's translations are read
 # (`read_po_catalogue`).
@@ -403,6 +404,10 @@ atomos-mdns = { path = "../crates/atomos-mdns" }
 atomos-reflect = { path = "../crates/atomos-reflect" }
 # A call on the scan service's socket (`read_scanner_call`, decision 0224).
 atomos-scand = { path = "../crates/atomos-scand" }
+# A USB device's descriptors as the scan service reads them, and the
+# interfaces of IPP over USB chosen of them (`read_usb_descriptors`,
+# decision 0305).
+atomos-usb = { path = "../crates/atomos-usb" }
 # The Document Scanner's draft index (`read_document_scanner_draft`) and a
 # page a scanner sent, decoded (`decode_scanned_page`).
 atomos-document-scanner-model = { path = "../crates/atomos-document-scanner-model" }
@@ -1626,3 +1631,11 @@ path = "targets/scrub_edid.rs"
 [[bin]]
 name = "read_tpm_public"
 path = "targets/read_tpm_public.rs"
+
+[[bin]]
+name = "read_usb_descriptors"
+path = "targets/read_usb_descriptors.rs"
+
+[[bin]]
+name = "frame_link_response"
+path = "targets/frame_link_response.rs"

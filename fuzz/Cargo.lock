@@ -625,6 +625,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-text-editor-model",
  "atomos-update",
+ "atomos-usb",
  "atomos-varlink",
  "atomos-vault",
  "atomos-wake",
@@ -716,6 +717,7 @@ dependencies = [
  "atomos-secret",
  "thiserror",
  "ureq",
+ "ureq-proto",
 ]
 
 [[package]]
@@ -1294,6 +1296,7 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-usb",
  "atomos-varlink",
  "atomos-version",
  "hex",
@@ -1516,6 +1519,7 @@ dependencies = [
  "atomos-qemu",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-usb",
  "flate2",
  "jiff",
  "tempfile",
@@ -1553,6 +1557,15 @@ dependencies = [
  "hex",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-usb"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "thiserror",
 ]
 
 [[package]]

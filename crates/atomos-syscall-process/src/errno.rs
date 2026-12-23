@@ -81,6 +81,9 @@ impl Errno {
     pub const NXIO: Self = Self(libc::ENXIO);
     /// `EOPNOTSUPP`: not supported here.
     pub const OPNOTSUPP: Self = Self(libc::EOPNOTSUPP);
+    /// `EOVERFLOW`: a value too large for its place -- a USB device's
+    /// packet longer than the buffer of its transfer.
+    pub const OVERFLOW: Self = Self(libc::EOVERFLOW);
     /// `EPERM`: the operation is not permitted.
     pub const PERM: Self = Self(libc::EPERM);
     /// `EPROTO`: the protocol failed -- a connection broken before it was
@@ -90,6 +93,9 @@ impl Errno {
     pub const PIPE: Self = Self(libc::EPIPE);
     /// `ERANGE`: a buffer too small for the answer.
     pub const RANGE: Self = Self(libc::ERANGE);
+    /// `ESHUTDOWN`: the endpoint is shut down -- a USB host controller
+    /// that died under a transfer.
+    pub const SHUTDOWN: Self = Self(libc::ESHUTDOWN);
     /// `ESRCH`: no such process.
     pub const SRCH: Self = Self(libc::ESRCH);
     /// `ETIMEDOUT`: what was waited for did not come in time.
@@ -195,10 +201,12 @@ mod tests {
             (Errno::NOTTY, kernel::ENOTTY),
             (Errno::NXIO, kernel::ENXIO),
             (Errno::OPNOTSUPP, kernel::EOPNOTSUPP),
+            (Errno::OVERFLOW, kernel::EOVERFLOW),
             (Errno::PERM, kernel::EPERM),
             (Errno::PROTO, kernel::EPROTO),
             (Errno::PIPE, kernel::EPIPE),
             (Errno::RANGE, kernel::ERANGE),
+            (Errno::SHUTDOWN, kernel::ESHUTDOWN),
             (Errno::SRCH, kernel::ESRCH),
             (Errno::TIMEDOUT, kernel::ETIMEDOUT),
             (Errno::XDEV, kernel::EXDEV),

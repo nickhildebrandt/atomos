@@ -22,6 +22,14 @@
 //!   reply, its writing end fed 4,096 bytes (`PIPE_BUF`) at a time as the
 //!   scanner sends; no page is held whole, and the app reads at its own
 //!   pace.
+//! - **A scanner on USB** speaks eSCL over IPP over USB ([`crate::usb`]):
+//!   found as sysfs lists it, asked once a plug whether it scans -- a
+//!   printer carries IPP over USB too -- and reached over its interfaces,
+//!   claimed while calls use them and shared by the calls at once, a
+//!   request a free interface. It shows no key and needs none: a cable
+//!   to this machine has nobody on the way. Unplugged in the middle of a
+//!   call, it is said as gone (`Disconnected`), at once and never as a
+//!   time run out (SC-7).
 //! - **Cancel is the app's going** (SC-8): a connection closed ends the
 //!   scan at once, and the scanner is told to stop its job (`DELETE`); a
 //!   page's descriptor closed ends it so when the scanner sends that page's
@@ -33,7 +41,7 @@ use std::io::Write;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Fingerprint};
@@ -51,6 +59,8 @@ use serde_json::{Map, Value, json};
 use crate::found::{self, Scanner};
 use crate::interface::{self, Asked};
 use crate::keys;
+use crate::usb::{self, Attached, Attachment};
+use crate::usb_scanners::{Journal, Probe, UsbScanners};
 
 /// How long a page waits for the app to read on before the scan is ended.
 pub const READER_PATIENCE: Duration = Duration::from_secs(60);
@@ -121,15 +131,26 @@ impl Discovery for Network {
     }
 }
 
-/// The service: how it finds scanners, where it keeps their keys, the
-/// scanners found last, which of them scan for whom, and its journal.
+/// A scanner found: on the network, or on USB.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Known {
+    /// Found by a DNS-SD browse.
+    Network(Scanner),
+    /// Attached, and its make and model as its capabilities say it.
+    Usb(Attached, String),
+}
+
+/// The service: how it finds scanners on the network, what it knows of
+/// those on USB, where it keeps their keys, the scanners found last, which
+/// scanners scan for whom, and its journal.
 pub struct Service<D> {
     discovery: D,
+    usb: Arc<UsbScanners>,
     keys: keys::Store,
     patience: Duration,
-    scanners: Mutex<BTreeMap<String, Scanner>>,
+    scanners: Mutex<BTreeMap<String, Known>>,
     owners: Mutex<BTreeMap<String, u32>>,
-    journal: Mutex<Box<dyn Write + Send>>,
+    journal: Journal,
 }
 
 impl<D> std::fmt::Debug for Service<D> {
@@ -142,7 +163,7 @@ impl<D> std::fmt::Debug for Service<D> {
 }
 
 /// A lock taken, whatever a thread that panicked holding it left.
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -164,6 +185,8 @@ pub enum Refusal {
     Unreachable(String),
     /// `DeviceFailed`.
     DeviceFailed(String),
+    /// `Disconnected`: a scanner on USB unplugged.
+    Disconnected(String),
     /// `Unsupported`: the setting.
     Unsupported(&'static str),
     /// `Condition`: the scanner, and the condition's word.
@@ -233,6 +256,7 @@ impl Refusal {
             Self::Unencrypted(scanner) => ("Unencrypted", json!({ "scanner": scanner })),
             Self::Unreachable(scanner) => ("Unreachable", json!({ "scanner": scanner })),
             Self::DeviceFailed(scanner) => ("DeviceFailed", json!({ "scanner": scanner })),
+            Self::Disconnected(scanner) => ("Disconnected", json!({ "scanner": scanner })),
             Self::Unsupported(setting) => ("Unsupported", json!({ "setting": setting })),
             Self::Condition(scanner, condition) => (
                 "Condition",
@@ -412,14 +436,30 @@ impl<D: Discovery> Service<D> {
     /// The service, finding scanners by `discovery`, keeping their keys in
     /// `keys`, saying what it must on `journal`.
     pub fn new(discovery: D, keys: keys::Store, journal: Box<dyn Write + Send>) -> Self {
+        let journal: Journal = Arc::new(Mutex::new(journal));
         Self {
             discovery,
+            usb: UsbScanners::new(Box::new(usb::Nothing), Arc::clone(&journal)),
             keys,
             patience: READER_PATIENCE,
             scanners: Mutex::default(),
             owners: Mutex::default(),
-            journal: Mutex::new(journal),
+            journal,
         }
+    }
+
+    /// The service, finding scanners on USB by `usb` too.
+    #[must_use]
+    pub fn with_usb(mut self, usb: impl Attachment + 'static) -> Self {
+        self.usb = UsbScanners::new(Box::new(usb), Arc::clone(&self.journal));
+        self
+    }
+
+    /// The machine's USB announced a change: each device plugged that was
+    /// not asked yet whether it scans asked at once, on a thread of its
+    /// own (SC-1), so that the next list knows it.
+    pub fn usb_changed(&self) {
+        drop(self.usb.heard());
     }
 
     /// The service, waiting `patience` for an app to read a page rather
@@ -455,8 +495,8 @@ impl<D: Discovery> Service<D> {
         Refusal::KeysUnavailable(id.to_owned())
     }
 
-    /// The scanners found now, kept for the calls that name them.
-    fn browse(&self) -> BTreeMap<String, Scanner> {
+    /// The network's scanners found now.
+    fn browse_network(&self) -> BTreeMap<String, Scanner> {
         let instances = self.discovery.found().unwrap_or_else(|error| {
             self.say(
                 Priority::Warning,
@@ -467,22 +507,50 @@ impl<D: Discovery> Service<D> {
             );
             Vec::new()
         });
-        let found = found::scanners(&instances, &|address| self.discovery.admits(address));
-        locked(&self.scanners).clone_from(&found);
-        found
+        found::scanners(&instances, &|address| self.discovery.admits(address))
     }
 
-    /// The scanner `id`: as found last, or found anew where it was not.
-    fn scanner(&self, id: &str) -> Result<Scanner, Refusal> {
-        if let Some(scanner) = locked(&self.scanners).get(id) {
-            return Ok(scanner.clone());
+    /// The scanner on USB `id` as it is plugged now, kept for the calls
+    /// that name it.
+    fn plugged(&self, id: &str) -> Result<Known, Refusal> {
+        let (attached, model) = self.usb.plugged(id)?;
+        let known = Known::Usb(attached, model);
+        locked(&self.scanners).insert(id.to_owned(), known.clone());
+        Ok(known)
+    }
+
+    /// The scanner `id`: on the network as found last, on USB as plugged
+    /// now, or found anew where it was not found before -- on the network,
+    /// else on USB.
+    fn scanner(&self, id: &str) -> Result<Known, Refusal> {
+        let found = locked(&self.scanners).get(id).cloned();
+        match found {
+            Some(Known::Network(scanner)) => Ok(Known::Network(scanner)),
+            Some(Known::Usb(..)) => self.plugged(id),
+            None => {
+                let network = self.browse_network();
+                let mut kept = locked(&self.scanners);
+                kept.extend(
+                    network
+                        .into_iter()
+                        .map(|(id, scanner)| (id, Known::Network(scanner))),
+                );
+                if let Some(known) = kept.get(id).cloned() {
+                    return Ok(known);
+                }
+                drop(kept);
+                // Not attached either: a scanner nobody found.
+                self.plugged(id).map_err(|refusal| match refusal {
+                    Refusal::Disconnected(id) => Refusal::NoSuchScanner(id),
+                    other => other,
+                })
+            }
         }
-        self.browse()
-            .remove(id)
-            .ok_or_else(|| Refusal::NoSuchScanner(id.to_owned()))
     }
 
-    /// `ListScanners`.
+    /// `ListScanners`: the network's scanners found now, the machine's USB
+    /// as known now -- its devices still being asked named as such, never
+    /// waited for (SC-1).
     #[must_use]
     pub fn list(&self) -> Reply {
         // A list is shown whatever the keys: where they cannot be read, none
@@ -494,24 +562,59 @@ impl<D: Discovery> Service<D> {
             );
             keys::Keys::default()
         });
-        let scanners: Vec<Value> = self
-            .browse()
+        let mut found: BTreeMap<String, Known> = self
+            .browse_network()
+            .into_iter()
+            .map(|(id, scanner)| (id, Known::Network(scanner)))
+            .collect();
+        let mut pending = Vec::new();
+        for (attached, probe) in self.usb.heard() {
+            match probe {
+                Probe::Scans(model) => {
+                    found.insert(attached.id.clone(), Known::Usb(attached, model));
+                }
+                Probe::Asking => pending.push(json!({
+                    "name": attached.name,
+                    "address": format!("usb:{}", attached.port),
+                })),
+                Probe::Not => {}
+            }
+        }
+        locked(&self.scanners).clone_from(&found);
+        let scanners: Vec<Value> = found
             .values()
-            .map(|scanner| {
-                json!({
+            .map(|known| match known {
+                Known::Network(scanner) => json!({
                     "id": scanner.id,
                     "name": scanner.name,
                     "address": scanner.address.ip().to_string(),
                     "secure": scanner.secure,
                     "keyConfirmed": keys.of(&scanner.id).is_some(),
-                })
+                }),
+                // Over a cable to this machine, nobody on the way: as
+                // secure as a key confirmed, and no key to confirm.
+                Known::Usb(attached, model) => json!({
+                    "id": attached.id,
+                    "name": found::printable(model),
+                    "address": format!("usb:{}", attached.port),
+                    "secure": true,
+                    "keyConfirmed": true,
+                }),
             })
             .collect();
-        Reply::new(object(json!({ "scanners": scanners })))
+        Reply::new(object(json!({ "scanners": scanners, "pending": pending })))
     }
 
-    /// The eSCL client of `scanner`, taking it by the key confirmed for it.
-    fn device(&self, scanner: &Scanner) -> Result<client::Scanner, Refusal> {
+    /// The eSCL client of `known`: a network scanner's taking it by the
+    /// key confirmed for it, a USB scanner's over its interfaces, claimed
+    /// while the client lives -- its quirks, eSCL's, those of `model`.
+    fn device(&self, known: &Known) -> Result<client::Scanner, Refusal> {
+        let scanner = match known {
+            Known::Network(scanner) => scanner,
+            Known::Usb(attached, model) => {
+                return self.usb.device(attached, Some(model), false);
+            }
+        };
         if !scanner.secure {
             return Err(Refusal::Unencrypted(scanner.id.clone()));
         }
@@ -524,6 +627,9 @@ impl<D: Discovery> Service<D> {
     /// on the journal where it is the device's failure.
     fn refusal(&self, id: &str, error: &client::Error) -> Refusal {
         match error {
+            client::Error::Unreachable(source) if atomos_https::device_gone(source) => {
+                Refusal::Disconnected(id.to_owned())
+            }
             client::Error::Unreachable(source) => match atomos_https::device_refusal(source) {
                 Some(tls::Error::Unconfirmed { presented, .. }) => {
                     Refusal::KeyUnconfirmed(id.to_owned(), Shown::of(presented))
@@ -562,8 +668,8 @@ impl<D: Discovery> Service<D> {
         id: &str,
         patience: &dyn Patience,
     ) -> Result<(client::Scanner, Capabilities), Refusal> {
-        let scanner = self.scanner(id)?;
-        let device = self.device(&scanner)?;
+        let known = self.scanner(id)?;
+        let device = self.device(&known)?;
         let capabilities = device
             .capabilities(patience)
             .map_err(|error| self.refusal(id, &error))?;
@@ -605,7 +711,11 @@ impl<D: Discovery> Service<D> {
         user: u32,
         answering: &impl Answering,
     ) -> Result<Reply, Refusal> {
-        let scanner = self.scanner(id)?;
+        let scanner = match self.scanner(id)? {
+            Known::Network(scanner) => scanner,
+            // A scanner on USB shows no key.
+            Known::Usb(..) => return Err(Refusal::Unsupported("key")),
+        };
         if !scanner.secure {
             return Err(Refusal::Unencrypted(scanner.id));
         }
@@ -1164,7 +1274,7 @@ mod tests {
         // Nothing found: the discovery asked, and nothing said.
         assert_eq!(
             serde_json::Value::Object(service.list().parameters),
-            json!({ "scanners": [] })
+            json!({ "scanners": [], "pending": [] })
         );
         std::io::Write::flush(&mut journal.clone()).expect("flushed");
         let id = "uuid:s";

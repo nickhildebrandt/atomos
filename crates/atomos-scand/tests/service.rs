@@ -6,6 +6,8 @@
 //! or not, and over plain HTTP -- found by a discovery that hands their
 //! instances over as a browse would.
 
+mod common;
+
 use std::io::{Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::AsRawFd as _;
@@ -16,14 +18,15 @@ use std::sync::{Arc, Mutex};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::name::Name;
 use atomos_mdns::browse::{Instance, Unasked};
-use atomos_scand::keys;
-use atomos_scand::service::{Discovery, Network, Service};
+use atomos_scand::service::{Discovery, Network};
 use atomos_scand::serving::{self, Ended};
 use atomos_testkit::escl::{Device, Faults, Scanner};
 use atomos_testkit::timeout::Timeout;
-use atomos_varlink::client::{Answer, Client};
+use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 use serde_json::{Value, json};
+
+use common::{Served, ask, failed, next, service_with};
 
 /// The scanners a test stands up, as a browse would find them: each
 /// instance of the service its scheme names, at loopback, with `UUID`.
@@ -74,99 +77,8 @@ fn instance(scanner: &Scanner, uuid: &str) -> Instance {
 const SECURE: &str = "00000000-0000-1000-8000-001912000001";
 const PLAIN: &str = "00000000-0000-1000-8000-001912000002";
 
-/// A service, its keys in a directory of the test's, finding scanners by
-/// its discovery, its journal kept; and the directory.
-struct Served<D = Standing> {
-    service: Arc<Service<D>>,
-    journal: Arc<Mutex<Vec<u8>>>,
-    _directory: tempfile::TempDir,
-}
-
-/// What a test's journal is written to.
-struct Journal(Arc<Mutex<Vec<u8>>>);
-
-impl std::io::Write for Journal {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().expect("the journal").extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-fn service_of(instances: Vec<Instance>) -> Served {
+fn service_of(instances: Vec<Instance>) -> Served<Standing> {
     service_with(Standing(Mutex::new(instances)), "keys", |service| service)
-}
-
-/// A service finding scanners by `discovery`, its keys at `keys` in a
-/// directory of the test's, made so by `made`.
-fn service_with<D: Discovery>(
-    discovery: D,
-    keys: &str,
-    made: impl FnOnce(Service<D>) -> Service<D>,
-) -> Served<D> {
-    let directory = tempfile::Builder::new()
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
-    let journal = Arc::new(Mutex::new(Vec::new()));
-    let service = Arc::new(made(Service::new(
-        discovery,
-        keys::Store::at(&directory.path().join(keys)),
-        Box::new(Journal(Arc::clone(&journal))),
-    )));
-    Served {
-        service,
-        journal,
-        _directory: directory,
-    }
-}
-
-impl<D: Discovery + 'static> Served<D> {
-    /// A connection to the service, answered on a thread of its own.
-    fn connect(&self) -> Client {
-        let (ours, theirs) = UnixStream::pair().expect("a pair");
-        let service = Arc::clone(&self.service);
-        let user = atomos_peer::User::of(&theirs).expect("named");
-        std::thread::spawn(move || {
-            let _ = serving::converse(&service, theirs, user);
-        });
-        Client::over(ours, 1024 * 1024)
-    }
-
-    /// What the service said.
-    fn said(&self) -> String {
-        String::from_utf8_lossy(&self.journal.lock().expect("the journal")).into_owned()
-    }
-}
-
-/// The reply to `method` with `parameters`, asking for more where `more`.
-fn ask(client: &mut Client, method: &str, parameters: &Value, more: bool) -> Answer {
-    let mut call = Call::new(
-        &format!("org.atomos.Scanner.{method}"),
-        parameters.as_object().expect("an object").clone(),
-    );
-    call.more = more;
-    client
-        .send(&call, Vec::new(), Timeout::Answer.duration())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    next(client)
-}
-
-/// The next reply.
-fn next(client: &mut Client) -> Answer {
-    client
-        .receive(Timeout::Answer.duration())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
-/// The error a reply names, and its parameters.
-fn failed(answer: &Answer) -> (Option<&str>, Value) {
-    (
-        answer.reply.error.as_deref(),
-        Value::Object(answer.reply.parameters.clone()),
-    )
 }
 
 fn id(uuid: &str) -> String {
@@ -222,7 +134,7 @@ fn the_scanners_found_are_listed_tls_first_with_their_keys_unconfirmed() {
               "secure": true, "keyConfirmed": false },
             { "id": id(PLAIN), "name": "Canon LiDE 400", "address": "127.0.0.1",
               "secure": false, "keyConfirmed": false },
-        ] })
+        ], "pending": [] })
     );
     confirmed(&served, &mut client, &tls);
     let answer = ask(&mut client, "ListScanners", &json!({}), false);

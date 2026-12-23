@@ -39,7 +39,7 @@
 //!   field for field and held to the kernel's header by `drm`'s tests;
 //!   udmabuf's and the DMA-BUF's sync file's, in `raw::dmabuf`, held by
 //!   `dmabuf`'s; a sync file's, in `raw::sync_file`, held by
-//!   `sync_file`'s) --
+//!   `sync_file`'s; usbfs's, in `raw::usb`, held by `usb`'s) --
 //!   borrowed for the call; one the kernel only writes starts all zero,
 //!   which is a valid value of every such type here (integers and arrays of
 //!   them), and is read only after the call succeeded.
@@ -153,6 +153,7 @@ pub(crate) mod system;
 pub(crate) mod thread;
 pub(crate) mod time;
 pub(crate) mod uinput;
+pub(crate) mod usb;
 
 /// A call's `int` result: the value, or the error number it set.
 fn checked(returned: libc::c_int) -> Result<libc::c_int, Errno> {
