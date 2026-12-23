@@ -2143,10 +2143,10 @@ Break what gw.efi claims · 6 steps
  ✓ [4/6] Wait for the prober's answers                                                        31.0 s
 note: 131 claims, each said as it is broken
  ✓ [5/6] Break each the prober asks while it asks, and mend it                              3 min 40 s
-     ✓ ssh:reachable/private [ssh.reachable_from:20] 1 of 131
+     ✓ ssh:reachable/private [ssh.reachable_from:20] 1 of 131: tcp/22 at 192.168.10.1 does not answer from private
      ...
  ✗ [6/6] Break each claim that held, ask it, mend it and ask it again                       1 min 52 s
-     ✓ system:hostname/live [hostname:4] 31 of 131
+     ✓ system:hostname/live [hostname:4] 31 of 131: nothing in the output of hostname matched "gw01": broken-by-a-test
      ✗ hardening:running/chrony.service [hardening:-] 32 of 131: it held while it was broken
      - hardening:kexec [hardening:-] 33 of 131: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
      ...
@@ -2157,7 +2157,8 @@ one that held, from the networks and from inside, each counted as it is
 broken (round 15's 3.2).
 
 `✓` is a claim that failed while broken and held again once mended, as it
-should; `✗` one that held while broken, or did not hold again once mended —
+should, and says why it failed while broken -- what was asked found instead;
+`✗` one that held while broken, or did not hold again once mended —
 either fails the command; `-` one nothing broke, and why. The JUnit report
 is the first boot's.
 

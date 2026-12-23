@@ -2,7 +2,8 @@
 # `files` every day, keeps what it received under a hold on the newest and
 # thins it by `zfs destroy` -- ciphertext all of it, for which it has no key.
 # Its own key, the one it pulls with, is given by the keyring from a vault
-# the hypervisor opens.
+# opened by its passphrase, typed at its console as it starts -- by the
+# test, beside `files` as when tested itself.
 
 target: vm
 
@@ -20,7 +21,24 @@ pools:
     holds: backups
 
 vault:
-  unlock: hypervisor
+  unlock: passphrase
+
+# The calls the backup's programs make of `zfs`, made of this hub's
+# OpenZFS below a dataset of the test's own, and held to what OpenZFS
+# answered when they were recorded -- which the model the programs' own
+# tests run against is held to as well (crates/atomos-modules,
+# tests/backup.rs).
+files:
+  - from: ./zfs-answers
+    to: /usr/local/libexec/zfs-answers
+    mode: "0755"
+  - from: ./zfs-answers.txt
+    to: /usr/local/share/zfs-answers.txt
+
+tests:
+  - name: zfs-answers
+    command: [/bin/sh, /usr/local/libexec/zfs-answers, backups/atomos-zfs-answers, /usr/local/share/zfs-answers.txt, journal]
+    timeout: 2min
 
 # Versions an administrator pushes reach it from the network it is
 # administered on: nobody's network here is the project's own, so none

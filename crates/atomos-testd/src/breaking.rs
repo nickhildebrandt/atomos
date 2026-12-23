@@ -736,8 +736,9 @@ impl OneByOne {
 /// How one claim came out of being broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Broken {
-    /// It failed while broken and held again once mended: as it should.
-    Failed,
+    /// It failed while broken, for this reason, and held again once mended:
+    /// as it should.
+    Failed(String),
     /// It held while broken: it proves nothing.
     Held(String),
     /// It did not hold again once mended, or could not be broken: the
@@ -750,7 +751,7 @@ enum Broken {
 impl Broken {
     fn word(&self) -> &'static str {
         match self {
-            Self::Failed => "failed",
+            Self::Failed(_) => "failed",
             Self::Held(_) => "held",
             Self::Unmended(_) => "unmended",
             Self::None(_) => "none",
@@ -794,14 +795,16 @@ fn broken(
             }
         }
     };
-    let held = asked_until((claim, ask), patience.breaking, |answer| !answer.holds());
+    let failed = why_failed(asked_until((claim, ask), patience.breaking, |answer| {
+        !answer.holds()
+    }));
     // Mended even where systemd did not forget first, which makes the
     // breaker wrong all the same: a thing left broken would break the claims
     // after it.
     let forgotten = systemd::forget_starts(manager);
     let mended = undo.apply().and(forgotten);
     let again = asked_until((claim, ask), patience.mending, Answer::holds);
-    match (held.holds(), mended, again) {
+    match (failed, mended, again) {
         (_, Err(why), _) => Broken::Unmended(why),
         (_, Ok(()), Answer::Failed(why) | Answer::Unbuilt(why)) => {
             Broken::Unmended(format!("it does not hold again: {why}"))
@@ -809,10 +812,20 @@ fn broken(
         (_, Ok(()), Answer::Elsewhere(whose)) => {
             Broken::Unmended(format!("it is asked elsewhere now: {whose}"))
         }
-        (true, Ok(()), Answer::Ok | Answer::Measured(_)) => {
+        (None, Ok(()), Answer::Ok | Answer::Measured(_)) => {
             Broken::Held("it held while it was broken".to_owned())
         }
-        (false, Ok(()), Answer::Ok | Answer::Measured(_)) => Broken::Failed,
+        (Some(why), Ok(()), Answer::Ok | Answer::Measured(_)) => Broken::Failed(why),
+    }
+}
+
+/// Why `answer` says a claim failed: what it found instead, or whose
+/// question it is -- none where it holds.
+fn why_failed(answer: Answer) -> Option<String> {
+    match answer {
+        Answer::Ok | Answer::Measured(_) => None,
+        Answer::Failed(why) | Answer::Unbuilt(why) => Some(why),
+        Answer::Elsewhere(whose) => Some(format!("asked elsewhere: {whose}")),
     }
 }
 
@@ -862,14 +875,19 @@ pub(crate) fn run_over(
                 &crate::fixtures::ask,
             )
         };
-        match &came {
-            Broken::Failed => failed += 1,
-            Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
-            Broken::None(_) => none += 1,
-        }
         let detail = match &came {
-            Broken::Failed => "",
-            Broken::Held(why) | Broken::Unmended(why) | Broken::None(why) => why,
+            Broken::Failed(why) => {
+                failed += 1;
+                why
+            }
+            Broken::Held(why) | Broken::Unmended(why) => {
+                wrong += 1;
+                why
+            }
+            Broken::None(why) => {
+                none += 1;
+                why
+            }
         };
         let separator = if detail.is_empty() { "" } else { "\t" };
         println!(
@@ -883,6 +901,7 @@ pub(crate) fn run_over(
         "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
          breaker"
     );
+    crate::evidence::said("the breaking run");
     wrong == 0
 }
 
@@ -1064,7 +1083,7 @@ mod tests {
         let manager = Manager::forgetting();
         assert_eq!(
             broken(&held, Some(&script), QUICK, &manager.command, &importing),
-            Broken::Failed
+            Broken::Failed("broken".to_owned())
         );
         assert_eq!(asks.get(), 2, "asked while broken and once mended");
         assert!(!imported.exists());
@@ -1100,6 +1119,11 @@ mod tests {
         assert!(marked.exists());
         // Asked before it was broken and before it was mended.
         assert_eq!(manager.times_asked(), 2);
+        // Broken as its kind is, it fails while broken, as it should: the
+        // run passes, and the file is as it was.
+        assert!(run_over(claims, &[true], ("", ""), &manager.command));
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+        assert_eq!(manager.times_asked(), 4);
     }
 
     #[test]
@@ -1130,12 +1154,22 @@ mod tests {
         let path = at.join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
         let path = path.display().to_string();
-        for claim in [
-            claim("file-equals", &[&path, "gw"]),
-            claim("file-contains", &[&path, "gw"]),
-            claim("path-is", &[&path, "file"]),
+        // Each says why it failed while broken: what the claim found instead.
+        for (claim, why) in [
+            (
+                claim("file-equals", &[&path, "gw"]),
+                format!("{path} holds \"broken by a test\""),
+            ),
+            (
+                claim("file-contains", &[&path, "gw"]),
+                format!("nothing in {path} matched \"gw\""),
+            ),
+            (
+                claim("path-is", &[&path, "file"]),
+                format!("{path} is not there"),
+            ),
         ] {
-            assert_eq!(quick(&claim, None), Broken::Failed, "{}", claim.kind);
+            assert_eq!(quick(&claim, None), Broken::Failed(why), "{}", claim.kind);
             assert_eq!(std::fs::read_to_string(&path).expect("put back"), "gw\n");
         }
         let link = at.join("localtime");
@@ -1143,7 +1177,7 @@ mod tests {
         let link = link.display().to_string();
         assert_eq!(
             quick(&claim("symlink-ends-with", &[&link, "Europe/Berlin"]), None),
-            Broken::Failed
+            Broken::Failed(format!("{link} points at \"/atomos-broken\""))
         );
         assert_eq!(
             std::fs::read_link(&link).expect("put back"),
@@ -1152,7 +1186,7 @@ mod tests {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("a mode");
         assert_eq!(
             quick(&claim("file-mode", &[&path, "644"]), None),
-            Broken::Failed
+            Broken::Failed(format!("{path} is 645"))
         );
         assert_eq!(
             std::fs::metadata(&path)
@@ -1188,7 +1222,10 @@ mod tests {
             .expect("an access control list: a filesystem that keeps one");
         let path = path.display().to_string();
         let claim = claim("file-acl", &[&path, "group:4242:r-x"]);
-        assert_eq!(quick(&claim, None), Broken::Failed);
+        assert_eq!(
+            quick(&claim, None),
+            Broken::Failed(format!("{path} has no access control list"))
+        );
         let back =
             atomos_syscall::fs::getxattr(path.as_str(), crate::answer::ACL).expect("put back");
         assert_eq!(back, value);
@@ -1201,11 +1238,13 @@ mod tests {
         let root = at.display().to_string();
         assert_eq!(
             quick(&claim("no-private-keys", &[&root]), None),
-            Broken::Failed
+            Broken::Failed(format!("{root}/atomos-broken.key looks like a private key"))
         );
         assert_eq!(
             quick(&claim("no-log-files", &[&root]), None),
-            Broken::Failed
+            Broken::Failed(format!(
+                "{root}/atomos-broken.log: a file of its own beside the journal"
+            ))
         );
         assert_eq!(std::fs::read_dir(at).expect("the directory").count(), 0);
     }
@@ -1747,6 +1786,41 @@ mod tests {
         assert!(
             matches!(&came, Broken::Unmended(why) if why.starts_with("it could not be broken: ")),
             "{came:?}"
+        );
+    }
+
+    #[test]
+    fn why_a_claim_failed_while_broken_is_what_its_answer_said() {
+        use crate::answer::Answer;
+        assert_eq!(super::why_failed(Answer::Ok), None);
+        assert_eq!(
+            super::why_failed(Answer::Measured("38 ns".to_owned())),
+            None
+        );
+        assert_eq!(
+            super::why_failed(Answer::Failed("found nothing".to_owned())),
+            Some("found nothing".to_owned())
+        );
+        assert_eq!(
+            super::why_failed(Answer::Unbuilt("not yet".to_owned())),
+            Some("not yet".to_owned())
+        );
+        assert_eq!(
+            super::why_failed(Answer::Elsewhere("the prober's")),
+            Some("asked elsewhere: the prober's".to_owned())
+        );
+        // A claim about what is not built, broken as the claim inside it:
+        // its own reason is why it failed.
+        let temporary = scratch("unbuilt-reason");
+        let path = temporary.path().join("file");
+        std::fs::write(&path, "gw\n").expect("written");
+        let path = path.display().to_string();
+        assert_eq!(
+            quick(
+                &claim("unbuilt", &["the installer", "file-equals", &path, "gw"]),
+                None
+            ),
+            Broken::Failed("the installer".to_owned())
         );
     }
 

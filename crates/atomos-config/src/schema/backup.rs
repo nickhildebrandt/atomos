@@ -224,6 +224,11 @@ pub const SNAPSHOTTED: &str = "are snapshotted at one moment";
 /// What a hub's pull says of each dataset it brought up to date.
 pub const PULLED: &str = "is backed up as of";
 
+/// How a fetch ends where the hub holds no moment at which it holds every
+/// dataset of the pool yet -- nothing to fetch, which a later pull changes:
+/// `EX_TEMPFAIL` of `sysexits.h`, apart from a fetch refused, which ends 1.
+pub const NOTHING_TO_FETCH: u8 = 75;
+
 /// What a check says of each dataset it read whole.
 pub const READ_WHOLE: &str = "files read whole";
 
@@ -252,6 +257,14 @@ pub const ENDPOINT_UNIT: &str = "atomos-backup-endpoint.service";
 #[must_use]
 pub fn pull_unit(machine: &str) -> String {
     format!("atomos-backup-pull-{machine}.service")
+}
+
+/// The claim that a hub pulled the machine `machine` (Q-454), which a test
+/// asks of a hub it boots beside the machine each time the hub is to pull
+/// it.
+#[must_use]
+pub fn pulled_claim(machine: &str) -> String {
+    format!("backup:pulled/{machine}")
 }
 
 /// The unit that thins what a hub received, started by its timer.

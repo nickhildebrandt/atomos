@@ -8,10 +8,10 @@
 use atomos_config::expectations::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 use atomos_config::schema::backup::{
     ALLOWED_SIGNERS, BOOKMARK_DAYS, CONFIRMED, DATASETS, ENDPOINT_ACCOUNT, LOCAL_KEEP_DAYS,
-    MARKED_MOMENT, MARKER_DIRECTORY, MOMENT, MOMENT_MARKER, NAMESPACE, ORDERED, ORDERS, PORT,
-    PULLED, READ_WHOLE, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED, RESTORE_ACCOUNT, RESTORED,
-    RESTORES, SENDS, SETTINGS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOT_PREFIX, SNAPSHOTS, SNAPSHOTTED,
-    STAGING, THIN_ACCOUNT, THINS,
+    MARKED_MOMENT, MARKER_DIRECTORY, MOMENT, MOMENT_MARKER, NAMESPACE, NOTHING_TO_FETCH, ORDERED,
+    ORDERS, PORT, PULLED, READ_WHOLE, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED, RESTORE_ACCOUNT,
+    RESTORED, RESTORES, SENDS, SETTINGS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOT_PREFIX, SNAPSHOTS,
+    SNAPSHOTTED, STAGING, THIN_ACCOUNT, THINS,
 };
 
 /// Where a hub keeps what it knows of each machine it pulls, a file each,
@@ -491,7 +491,8 @@ echo "what $holding holds is thinned to $keep days"
 /// moment the hub holds a backup of each of the pool's datasets at, the one
 /// asked, the same for every dataset, each received whole below the pool's
 /// [`STAGING`] and held to the GUID it was listed with, and the moment and
-/// each signature kept beside it for the check.
+/// each signature kept beside it for the check. Where the hub holds no
+/// moment of every dataset yet, it ends [`NOTHING_TO_FETCH`].
 const FETCH: &str = r#"#!/bin/sh
 # Written by atomos: fetches a pool's backups of one moment back from the
 # hub, beside the pool (Q-454).
@@ -522,7 +523,7 @@ count=$(printf '%s\n' "$names" | grep -c . || true)
 moments=$(for name in $names; do
     printf '%s\n' "$listed" | sed -n "s|^$pool/$name@\(@PREFIX@[0-9TZ]*\) .*|\1|p" | sort -u
 done | sort | uniq -c | sed -n "s|^ *$count ||p")
-[ -n "$moments" ] || { echo "<3>the hub holds no moment at which it holds every dataset of $pool"; exit 1; }
+[ -n "$moments" ] || { echo "<4>the hub holds no moment at which it holds every dataset of $pool yet"; exit @NOTHING_TO_FETCH@; }
 if [ "$asked" = newest ]; then
     moment=$(printf '%s\n' "$moments" | tail -n 1)
 else
@@ -864,6 +865,7 @@ pub fn program(text: &str) -> String {
         .replace("@MARKER_DIRECTORY@", MARKER_DIRECTORY)
         .replace("@MARKED_MOMENT@", MARKED_MOMENT)
         .replace("@MOMENT@", MOMENT)
+        .replace("@NOTHING_TO_FETCH@", &NOTHING_TO_FETCH.to_string())
         .replace("@ORDERED@", ORDERED)
         .replace("@RESTORED@", RESTORED)
         .replace("@CONFIRMED@", CONFIRMED)
@@ -1700,9 +1702,16 @@ mod tests {
             let said = fetched(&machine, "newest");
             assert!(said.contains("as of 20261216T020000Z"), "{said}");
             hub.zfs(&["destroy", "-r", "backups/atomos-backups/files/data/notes"]);
+            // Nothing to fetch yet, which a later pull changes: said apart
+            // from a fetch refused.
             let fetch = machine.run("fetch-a-restore", &["data", "newest"], None);
+            assert_eq!(
+                fetch.status.code(),
+                Some(i32::from(atomos_config::schema::backup::NOTHING_TO_FETCH))
+            );
             assert!(
-                told(&fetch).contains("holds no moment at which it holds every dataset of data"),
+                told(&fetch)
+                    .contains("holds no moment at which it holds every dataset of data yet"),
                 "{}",
                 told(&fetch)
             );

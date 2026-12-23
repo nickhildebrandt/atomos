@@ -241,8 +241,8 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
             Ok(Ran { worked: true, .. }) => Answer::Ok,
             Ok(Ran { status, said, .. }) => Answer::Failed(format!(
                 "{} exited with {status}: {}",
-                argv.join(" "),
-                shorten(said.trim())
+                shorten(&argv.join(" ")),
+                complaint(said.trim())
             )),
             Err(why) => Answer::Failed(why),
         });
@@ -1369,13 +1369,31 @@ fn heard(said: &str) -> String {
     }
 }
 
+/// What a command a claim runs complained of, as its failure says it: the
+/// claim's own words -- a script's, written to say why -- kept to a few
+/// lines of a report, where the command itself is [`shorten`]ed, since the
+/// claims file says it whole; each of its lines after the one before, `; `
+/// between them, as the line the daemon says it on is one.
+fn complaint(said: &str) -> String {
+    let lines: Vec<&str> = said
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    cut(&lines.join("; "), 240)
+}
+
 /// A value short enough to put in a line of a report.
 pub(crate) fn shorten(value: &str) -> String {
-    const LIMIT: usize = 60;
-    if value.chars().count() <= LIMIT {
+    cut(value, 60)
+}
+
+/// `value` to its first `limit` characters, marked as cut where it is.
+fn cut(value: &str, limit: usize) -> String {
+    if value.chars().count() <= limit {
         return value.to_owned();
     }
-    let kept: String = value.chars().take(LIMIT).collect();
+    let kept: String = value.chars().take(limit).collect();
     format!("{kept}…")
 }
 
@@ -1768,6 +1786,39 @@ mod tests {
             panic!("it did not succeed");
         };
         assert!(why.contains("exited with") && why.contains("no"), "{why}");
+        // A long script said by its beginning, and its own words at length:
+        // what tells one failure from another.
+        let script = format!(
+            "{}; echo {} >&2; exit 1",
+            ": ".repeat(40),
+            "why ".repeat(70)
+        );
+        let Answer::Failed(why) = about(&claim("command-succeeds", &["sh", "-c", &script])) else {
+            panic!("it did not succeed");
+        };
+        assert!(why.starts_with("sh -c : : "), "{why}");
+        let (command, said) = why
+            .split_once(" exited with exit status: 1: ")
+            .expect("both");
+        assert_eq!(command.chars().count(), 61, "{why}");
+        assert!(said.starts_with(&"why ".repeat(60)), "{why}");
+        assert_eq!(said.chars().count(), 241, "{why}");
+        // What it said over several lines, said on the one line of the
+        // daemon's answer.
+        let Answer::Failed(why) = about(&claim(
+            "command-succeeds",
+            &[
+                "sh",
+                "-c",
+                "printf 'Job failed.\\n\\n  the fetch was refused\\n' >&2; exit 1",
+            ],
+        )) else {
+            panic!("it did not succeed");
+        };
+        assert!(
+            why.ends_with("exited with exit status: 1: Job failed.; the fetch was refused"),
+            "{why}"
+        );
         assert!(matches!(
             about(&claim("command-succeeds", &["/nonexistent/program"])),
             Answer::Failed(_)
