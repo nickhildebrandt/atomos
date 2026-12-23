@@ -1209,13 +1209,38 @@ mod tests {
         let at = temporary.path();
         let path = at.join("journal");
         std::fs::create_dir(&path).expect("a directory");
-        // owner rwx, group r-x, group 4242 -- which no database names -- r-x,
-        // the mask r-x, others r-x.
+        let said = path.display().to_string();
+        // The entry names the test's own group, which every user namespace
+        // it can run in maps: a group of another's is nobody where the
+        // namespace does not map it, and the kernel refuses an entry naming
+        // it with EINVAL, as it maps the entry's ID in (acl(5),
+        // user_namespaces(7)). Said as `getfacl` says it, by its name
+        // where the group database gives one.
+        let group = atomos_syscall::process::getegid().as_raw();
+        let entry = format!(
+            "group:{}:r-x",
+            answer::name_in(atomos_accounts::Database::Group, group)
+                .unwrap_or_else(|| group.to_string())
+        );
+        let claim = claim("file-acl", &[&said, &entry]);
+        // The breaker: with no list to take away, nothing is broken, and
+        // the claim it breaks is said to be one whose breaker is wrong.
+        let Broken::Unmended(why) = quick(&claim, None) else {
+            panic!("a list taken away where there is none");
+        };
+        assert!(
+            why.starts_with(&format!(
+                "it could not be broken: reading the access control list of {said}: "
+            )),
+            "{why}"
+        );
+        // owner rwx, group r-x, the test's group r-x, the mask r-x, others
+        // r-x.
         let mut value = 2u32.to_le_bytes().to_vec();
         for (tag, bits, id) in [
             (1u16, 7u16, u32::MAX),
             (4, 5, u32::MAX),
-            (8, 5, 4242),
+            (8, 5, group),
             (0x10, 5, u32::MAX),
             (0x20, 5, u32::MAX),
         ] {
@@ -1225,14 +1250,12 @@ mod tests {
         }
         atomos_syscall::fs::setxattr(&path, crate::answer::ACL, &value)
             .expect("an access control list: a filesystem that keeps one");
-        let path = path.display().to_string();
-        let claim = claim("file-acl", &[&path, "group:4242:r-x"]);
         assert_eq!(
             quick(&claim, None),
-            Broken::Failed(format!("{path} has no access control list"))
+            Broken::Failed(format!("{said} has no access control list"))
         );
         let back =
-            atomos_syscall::fs::getxattr(path.as_str(), crate::answer::ACL).expect("put back");
+            atomos_syscall::fs::getxattr(said.as_str(), crate::answer::ACL).expect("put back");
         assert_eq!(back, value);
     }
 
