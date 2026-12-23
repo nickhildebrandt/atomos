@@ -7,6 +7,42 @@ waiting for stage 3 · **Supersedes:** Q-213's fifty
 gibibytes by default and "never a field of a configuration"; the size bound of
 §13 · **Paragraphs:** §5, §13
 
+**Amended 2026-12-22, by the coordinator** -- not by the owner, on the
+review of the warmsteps lane, as following from this decision's own
+principle ([measurement 0204](../measurements/0204-a-warm-build-collected-once-a-command.md),
+roadmap M15.88). Reachability stays the rule, and both caps stay optional.
+
+1. "The end of every build" is the end of every **command** that builds:
+   `atomos build`, `atomos test` and `atomos lock update` of a project build
+   its machines one after another, and `atomos install` and `atomos
+   publish` one. The command collects once, when it ends -- whether its
+   builds went through or not, as nothing of it runs any more, and a
+   collection never hides the command's own error or its exit status --
+   and, where a cap is set, makes room once, as its first build opens the
+   cache. Never between two of its builds; and a command refused before
+   any build opened the cache leaves it as it was. *Why:* a collection after the
+   first machine took what only a later one reaches where that one's root
+   is dead -- its record gone, as in a fresh checkout, or written anew by a
+   build into another cache -- and older than the hour: the office's file
+   server then ran 19 of its 21 steps again, warm. What a command's later
+   machines are about to ask for is what this decision says a collection
+   never takes: what a running build is likely to want.
+2. **One lease covers every machine the command is about to build**, taken
+   as its first build opens the cache, before any collection: a command of a
+   project's machines holds a lease that names the project, and while it is
+   held every root of that project is wanted, dead or not, wherever its
+   checkout was -- a root says its project by the project's file and by the
+   name the file gives it. *Why:* with a cap set, the room made before the
+   first machine took everything no live root reached, which after a fresh
+   checkout older than the hour is the whole project; and a collection of
+   another command on the same cache, between two of this command's
+   machines, took the later one's entries the same way. One lease closes
+   both. The name, not the file, as the checkout's place is not the project:
+   a CI's job checks it out wherever it runs. Two projects of one name hold
+   each other's roots while either is built, and no longer -- the lease goes
+   before the command's own collection, which takes the roots of checkouts
+   that are gone.
+
 ## Context
 
 Until now the cache kept fifty gibibytes, all of it together, and threw away
@@ -98,17 +134,18 @@ bounds what that project's roots alone reach, and is met by taking only
 that: an entry another project's root, or a root of no project, reaches too
 is never taken for it. Neither ever takes what a running build holds, so a
 cache can stay above a cap by what the builds running now need, and says
-so. A build's summary says what each collection freed and under which cap.
+so. A command's summary says what each collection freed and under which cap
+(amended 2026-12-22, point 1).
 
-**Collected at moments, never by a timer**: at the end of every build, scan
-and `atomos cache collect`, and at a build's start where a cap is set. One
-collection at a time, by a `flock(2)` on `roots/collecting` taken without
-waiting: one that finds another running leaves the cache to it. Before it
-takes anything a collection reads the leases again, and each entry is looked
-at again right before it is taken: one used since the collection began -- by
-a build whose lease came after the leases were read -- stays. A dead root is
-taken away under the lock roots are registered under, looked at again
-there.
+**Collected at moments, never by a timer**: at the end of every command that
+builds, of every scan and of `atomos cache collect`, and as a command's
+first build begins where a cap is set (amended 2026-12-22). One collection
+at a time, by a `flock(2)` on `roots/collecting` taken without waiting: one
+that finds another running leaves the cache to it. Before it takes anything
+a collection reads the leases again, and each entry is looked at again right
+before it is taken: one used since the collection began -- by a build whose
+lease came after the leases were read -- stays. A dead root is taken away
+under the lock roots are registered under, looked at again there.
 
 **What is taken is an entry, and taking it is one `unlink(2)`**: whole or not
 at all, and a reader with it open reads it to its end. Rename-then-delete,
@@ -125,12 +162,13 @@ once and freed with its last.
 **What lies beside the places is bounded too.** `sandbox/` holds each
 running build's working area, and every build clears what a killed one left
 there as it begins. `prober/` is the test's prober: its own cache, which its
-builds collect as any build does its own, and one set of images each build
+builds collect as any build does its own, the lock list `prober.atomos.lock`
+it is built from (roadmap M15.89), and one set of images each build
 replaces. `lock/<digest of the project's path>/<machine>/` holds the images
 `atomos lock update` built: a project's own, so that two projects with a
 machine of one name never build over each other; a machine that left the
-project goes at the next raise, and a project that is gone at the end of
-the next build. `test/` holds the files of a test run that failed, kept for a
+project goes at the next raise, and a project that is gone at the end of the
+next build. `test/` holds the files of a test run that failed, kept for a
 person: until the same test next passes, or two weeks at most, taken away at
 the end of a build or a test, never by a timer.
 

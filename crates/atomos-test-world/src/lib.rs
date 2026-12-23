@@ -119,11 +119,15 @@ pub enum Kind {
     /// from the configuration it has just read and lays the contents in the
     /// test's layer, below [`FIXTURES`].
     Fixture,
+    /// A screen the machine shows on: what shows there, `kiosk` or
+    /// `desktop`. A test starts the machine with a display adapter, as a
+    /// machine that shows on a screen has one.
+    Screen,
 }
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Resolver,
         Self::Clock,
         Self::Page,
@@ -141,6 +145,7 @@ impl Kind {
         Self::Hub,
         Self::Telemetry,
         Self::Fixture,
+        Self::Screen,
     ];
 
     /// The word a line of the kind starts with.
@@ -164,6 +169,7 @@ impl Kind {
             Self::Hub => "hub",
             Self::Telemetry => "telemetry",
             Self::Fixture => "fixture",
+            Self::Screen => "screen",
         }
     }
 
@@ -171,7 +177,7 @@ impl Kind {
     #[must_use]
     pub const fn fields(self) -> usize {
         match self {
-            Self::Clock | Self::Vault | Self::Telemetry => 1,
+            Self::Clock | Self::Vault | Self::Telemetry | Self::Screen => 1,
             Self::Resolver | Self::Gateway | Self::Name | Self::Feed | Self::Partition => 2,
             Self::Provider | Self::Pool | Self::Radio => 3,
             Self::Tunnel | Self::Mount | Self::Fixture => 4,
@@ -445,6 +451,27 @@ mod tests {
     }
 
     #[test]
+    fn a_screen_is_what_shows_on_it() {
+        // Technique: equivalence partitioning of the line's length.
+        // Oracle: the kind's specification, one field after its word.
+        assert_eq!(
+            read("screen\tkiosk\n"),
+            Ok(vec![Line {
+                kind: Kind::Screen,
+                fields: vec!["kiosk".to_owned()],
+            }])
+        );
+        assert_eq!(
+            read("screen\n"),
+            Err(Error::Fields {
+                line: 1,
+                kind: Kind::Screen,
+                given: 0
+            })
+        );
+    }
+
+    #[test]
     fn a_line_of_no_kind_or_of_another_length_is_refused_where_it_is() {
         assert_eq!(read(""), Ok(Vec::new()));
         // An empty line holds nothing, and is counted.
@@ -500,8 +527,8 @@ mod tests {
         assert_eq!(
             Kind::listed(),
             "`resolver`, `clock`, `page`, `tunnel`, `gateway`, `vault`, `provider`, `name`, \
-             `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, `telemetry` or \
-             `fixture`"
+             `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed`, `hub`, `telemetry`, \
+             `fixture` or `screen`"
         );
     }
 

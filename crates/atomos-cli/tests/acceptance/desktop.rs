@@ -109,7 +109,7 @@ pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Mac
         memory: machine::mebibytes(3072),
         processors: std::num::NonZeroU32::new(2).expect("two"),
         cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
-        display: machine::Display::Vga,
+        display: machine::Display::for_screen(true),
         sound: machine::Sound::Hda,
         ..described(at)
     }

@@ -208,6 +208,9 @@ pub(crate) struct Machine<'a> {
     /// The blank disks the test stands in for the file systems it mounts by
     /// label or UUID (M3.24): raw files of the run's own, which it writes.
     pub(crate) stood_in: Vec<PathBuf>,
+    /// Its display adapter: one for a machine something shows on the
+    /// screen of, as its image's world says, none for the rest.
+    pub(crate) display: Display,
 }
 
 /// A machine's lines to the harness: ports of QEMU's virtio console, none
@@ -503,7 +506,7 @@ impl Machine<'_> {
                 socket: file(socket),
             })
             .collect(),
-            display: Display::None,
+            display: self.display,
             measurement: None,
             sound: Sound::None,
         }
@@ -1120,6 +1123,31 @@ mod tests {
             credentials: Vec::new(),
             lines: Lines::default(),
             stood_in: Vec::new(),
+            display: Display::None,
+        }
+    }
+
+    #[test]
+    fn a_machine_is_described_with_the_display_it_is_given() {
+        // Technique: equivalence partitioning. Oracle: the harness's
+        // machine, whose VGA card sits in its display's slot (atomos-qemu).
+        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
+        for display in [Display::None, Display::Vga] {
+            let machine = Machine {
+                display,
+                ..gateway(&FIRMWARE)
+            };
+            let described = machine.described(
+                Path::new("/run"),
+                Path::new("/run"),
+                Path::new("/run/gw.vars.fd"),
+                &tpm,
+            );
+            assert_eq!(described.display, display);
+            assert_eq!(
+                described.slots().expect("placed").display.is_some(),
+                display == Display::Vga
+            );
         }
     }
 

@@ -190,6 +190,14 @@ pub enum Error {
         /// What it says.
         word: String,
     },
+    /// A screen that shows nothing a module holds it for.
+    #[error("line {line}: {word:?} is nothing a screen shows -- `kiosk` or `desktop`")]
+    Screen {
+        /// The line.
+        line: usize,
+        /// What it says.
+        word: String,
+    },
     /// A vault that opens in no way a test can hand it.
     #[error("line {line}: a vault that opens by {way:?}, which no test hands it")]
     Vault {
@@ -341,6 +349,9 @@ pub struct World {
     /// The files its operator's tests place (roadmap M3.151), which `atomos
     /// test` reads from the project and lays in the test's layer.
     pub fixtures: Vec<Fixture>,
+    /// What shows on the machine's screen, where something does: a test
+    /// starts it with a display adapter, as the machine has one.
+    pub screens: Vec<Shown>,
 }
 
 /// A file an operator's test places on the machine just before it is asked
@@ -359,6 +370,58 @@ pub struct Fixture {
     pub mode: Option<u32>,
     /// Its owner, by name.
     pub owner: String,
+}
+
+/// What a machine shows on its screen: each a module that holds the screen,
+/// and whose claims about it hold only where the machine has one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    /// The kiosk's page, in its compositor.
+    Kiosk,
+    /// The desktop's sessions.
+    Desktop,
+}
+
+impl Shown {
+    /// Each, in the order the world writes them.
+    pub const ALL: [Self; 2] = [Self::Kiosk, Self::Desktop];
+
+    /// The word a `screen` line says it by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Kiosk => "kiosk",
+            Self::Desktop => "desktop",
+        }
+    }
+
+    /// What a `screen` line at `line` says, by its word.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Screen`] for a word that names nothing a screen shows.
+    pub fn read(line: usize, word: &str) -> Result<Self, Error> {
+        Self::ALL
+            .into_iter()
+            .find(|shown| shown.word() == word)
+            .ok_or_else(|| Error::Screen {
+                line,
+                word: word.to_owned(),
+            })
+    }
+
+    /// What `config` shows on its screen, each once, in [`Self::ALL`]'s
+    /// order.
+    #[must_use]
+    pub fn by(config: &Config) -> Vec<Self> {
+        Self::ALL
+            .into_iter()
+            .filter(|shown| match shown {
+                Self::Kiosk => config.kiosk.is_some(),
+                Self::Desktop => config.desktop.is_some(),
+            })
+            .collect()
+    }
 }
 
 /// The backup hub a machine is pulled by, as the prober stands for it: the
@@ -637,6 +700,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 read.fixtures
                     .push(fixture_read(index + 1, [claim, to, mode, owner])?);
             }
+            (Kind::Screen, [word]) => read.screens.push(Shown::read(index + 1, word)?),
             (Kind::Vault, [way]) => {
                 read.vault = Some(match way.as_str() {
                     "hypervisor" => Unlock::Hypervisor,
@@ -816,7 +880,9 @@ fn page_read(
 /// which a test stands a marked disk of that size in for each of (Q-370,
 /// Q-287); for each WLAN it joins, `radio`, the network, the name it is broadcast under and
 /// the vault entry its passphrase is in -- never the passphrase -- which a
-/// test stands for the access point of; and, for a vault opened at boot, `vault` and how,
+/// test stands for the access point of; for each module that holds a screen,
+/// `screen` and what it shows, `kiosk` or `desktop`, which a test starts the
+/// machine with a display adapter for; and, for a vault opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
 #[must_use]
@@ -897,6 +963,9 @@ pub fn world(config: &Config) -> String {
     }
     pools_on_disks(&mut out, config);
     pages_asked(&mut out, config);
+    for shown in Shown::by(config) {
+        world_line(&mut out, Kind::Screen, &[shown.word()]);
+    }
     if let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) {
         world_line(&mut out, Kind::Vault, &[way.word()]);
     }
@@ -1757,6 +1826,45 @@ mod tests {
     }
 
     #[test]
+    fn each_module_that_holds_the_screen_is_a_screen_line_of_the_world() {
+        // Technique: equivalence partitioning -- no module that holds the
+        // screen, a kiosk, a desktop. Oracle: docs/boot/testd.md's world,
+        // a `screen` line for each, which a test starts the machine with a
+        // display adapter for.
+        let none = alone("users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n")
+            .expect("parses");
+        assert_eq!(super::world(&none), "");
+        let kiosk = alone(
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
+             [/usr/bin/app]\n  display: graphical\n",
+        )
+        .expect("parses");
+        let desktop = alone(
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+             desktop:\n  users: [ada]\n",
+        )
+        .expect("parses");
+        for (config, shown) in [
+            (&kiosk, super::Shown::Kiosk),
+            (&desktop, super::Shown::Desktop),
+        ] {
+            let world = super::world(config);
+            assert_eq!(world, format!("screen\t{}\n", shown.word()));
+            assert_eq!(
+                super::world_read(&world).map(|read| read.screens),
+                Ok(vec![shown])
+            );
+        }
+        assert_eq!(
+            super::world_read("screen\tprojector"),
+            Err(super::Error::Screen {
+                line: 1,
+                word: "projector".to_owned(),
+            })
+        );
+    }
+
+    #[test]
     fn a_mount_by_its_label_or_its_uuid_is_a_mount_line_of_the_world() {
         // M3.24: a test stands a blank disk in for each, found as the mount
         // finds it, with the subvolume it mounts.
@@ -2013,6 +2121,7 @@ mod tests {
                 hub: None,
                 telemetry: None,
                 fixtures: Vec::new(),
+                screens: Vec::new(),
             })
         );
         // A fixed public address's router, where the world stands on its

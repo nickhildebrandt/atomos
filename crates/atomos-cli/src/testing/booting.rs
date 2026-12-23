@@ -28,6 +28,37 @@ use super::{
     Wiring, disturbing, plan, qemu, report, switch,
 };
 
+/// The machine `name` of the project, which `carried` describes, as its
+/// own test boots it beside the image: in `firmware`, from its disk `disk`
+/// laid out in `sector`, on `cards`, its vault opened as `vault` says and
+/// the disks its mounts and pools look for, `stood_in`; with the memory and
+/// the display adapter its image carries -- something that shows on its
+/// screen shows there beside the image as well -- on the clock under test,
+/// nothing handed to it and no line to the harness.
+fn beside_it<'a>(
+    (name, carried): (&'a str, &Carried),
+    firmware: &'a qemu::Firmware,
+    (disk, sector): (&'a Path, atomos_image::sector::Size),
+    cards: Vec<Card>,
+    (vault, stood_in): (Option<qemu::Opened<'a>>, Vec<PathBuf>),
+) -> qemu::Machine<'a> {
+    qemu::Machine {
+        name,
+        disk,
+        sector,
+        memory: carried.memory,
+        clock: qemu::Clock::under_test(),
+        firmware,
+        cards,
+        handed: Vec::new(),
+        vault,
+        credentials: Vec::new(),
+        stood_in,
+        lines: qemu::Lines::default(),
+        display: carried.display,
+    }
+}
+
 /// What of the neighbours' worlds, `theirs`, the world the prober stands
 /// for answers beside the image's own, `own`: their resolvers, clocks and
 /// pages, the DNS threat feeds they fetch without a key, as pages (decision
@@ -499,23 +530,17 @@ impl Boot<'_> {
                 ),
                 (None, _) => None,
             };
-            let machine = qemu::Machine {
-                name: &neighbour.name,
-                disk: &disk,
-                sector,
-                memory: carried.memory,
-                clock: qemu::Clock::under_test(),
-                firmware: neighbour.enrolled.firmware(),
-                cards: cards.clone(),
-                handed: Vec::new(),
-                vault,
-                credentials: Vec::new(),
-                // The disks its mounts and pools look for, as the image
-                // under test is given them: its pools wait a minute at boot
-                // for the members its ESP lists, where none come.
-                stood_in: carried.stood_in(at, &neighbour.name, &neighbour.name)?,
-                lines: qemu::Lines::default(),
-            };
+            // The disks its mounts and pools look for, as the image under
+            // test is given them: its pools wait a minute at boot for the
+            // members its ESP lists, where none come.
+            let stood_in = carried.stood_in(at, &neighbour.name, &neighbour.name)?;
+            let machine = beside_it(
+                (&neighbour.name, carried),
+                neighbour.enrolled.firmware(),
+                (&disk, sector),
+                cards.clone(),
+                (vault, stood_in),
+            );
             running.push(
                 machine
                     .start(run, at)
@@ -730,6 +755,7 @@ fn machines<'a>(
             asked,
             timekeeping: None,
         },
+        display: carried.display,
     };
     let prober = match prober {
         Some((disk, firmware, asking, keys)) => Some(qemu::Machine {
@@ -754,6 +780,9 @@ fn machines<'a>(
                 // image keeps pace with its own (decision 0132).
                 timekeeping: (image.clock == qemu::Clock::Virtual).then(|| image.monitor_in(run)),
             },
+            // Nothing shows on its screen: it asks over its wires and its
+            // line.
+            display: atomos_qemu::machine::Display::None,
         }),
         None => None,
     };
@@ -926,6 +955,49 @@ mod tests {
     use atomos_secret::SecretBox;
 
     use super::super::tests::{wire, wired};
+
+    #[test]
+    fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_nothing_handed() {
+        // Technique: one machine of the project, described from what its
+        // image carries. Oracle: docs/boot/testd.md, a screen line -- the
+        // machine started with a display adapter, beside the image as under
+        // test -- and docs/cli.md, the project's other machines started as
+        // their own tests boot them, with no line to the harness.
+        let mut carried = wired("", "", Vec::new());
+        carried.display = atomos_qemu::machine::Display::Vga;
+        let firmware = super::qemu::Firmware {
+            variables: Vec::new(),
+        };
+        let disk = Path::new("/run/files.disk.qcow2");
+        let stood_in = vec![PathBuf::from("/run/files.data.raw")];
+        let card = Card {
+            address: "52:54:00:00:10:02".parse().expect("a hardware address"),
+            slot: None,
+            network: Network::Stream {
+                socket: PathBuf::from("/run/office.wire"),
+                listens: false,
+            },
+            capture: None,
+        };
+        let machine = super::beside_it(
+            ("files", &carried),
+            &firmware,
+            (disk, atomos_image::sector::Size::Bytes512),
+            vec![card],
+            (None, stood_in.clone()),
+        );
+        assert_eq!(machine.name, "files");
+        assert_eq!(machine.disk, disk);
+        assert_eq!(machine.sector, atomos_image::sector::Size::Bytes512);
+        assert_eq!(machine.memory, carried.memory);
+        assert_eq!(machine.display, atomos_qemu::machine::Display::Vga);
+        assert_eq!(machine.clock, super::qemu::Clock::under_test());
+        assert_eq!(machine.cards.len(), 1);
+        assert_eq!(machine.stood_in, stood_in);
+        assert!(machine.vault.is_none());
+        assert!(machine.handed.is_empty() && machine.credentials.is_empty());
+        assert!(!machine.lines.asked && machine.lines.timekeeping.is_none());
+    }
 
     #[test]
     fn the_project_s_machines_keep_their_files_apart_from_the_image_and_the_prober() {

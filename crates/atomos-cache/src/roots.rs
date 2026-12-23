@@ -31,8 +31,12 @@
 //! ## Whose it is
 //!
 //! A root says the **project** whose build registered it, where it is a
-//! project's. A project's cap bounds what that project's roots alone reach,
-//! and takes nothing any other root reaches ([`crate::collection`]).
+//! project's: its file, and the name the file gives it. A project's cap
+//! bounds what the roots of that file alone reach, and takes nothing any
+//! other root reaches ([`crate::collection`]). The name outlives the file's
+//! place: a fresh checkout of the project, somewhere else, is the same
+//! project, and a command that builds it holds the roots its earlier
+//! checkouts left, dead or not, while it runs ([`crate::lease`]).
 //!
 //! ## One file a root
 //!
@@ -196,6 +200,16 @@ fn digest_of(path: &Path) -> std::io::Result<[u8; DIGEST]> {
     }
 }
 
+/// The project a root is of: its file, as the cache names it, and the name
+/// the file gives the project.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Project {
+    /// The project's file, every link followed.
+    pub file: PathBuf,
+    /// The project's name, as its file says it.
+    pub name: String,
+}
+
 /// One root: what it is anchored at, whose it is, and the entries it
 /// reaches.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,9 +218,8 @@ pub struct Root {
     pub anchor: Anchor,
     /// What the anchor's file holds; none for a named root.
     pub identity: Option<Identity>,
-    /// The project file of the project whose build registered it, where it
-    /// was one's.
-    pub project: Option<PathBuf>,
+    /// The project whose build registered it, where it was one's.
+    pub project: Option<Project>,
     /// The entries it reaches.
     pub references: BTreeSet<Reference>,
 }
@@ -241,7 +254,13 @@ impl Root {
         text.push_str("\nproject ");
         text.push_str(&self.project.as_ref().map_or_else(
             || "none".to_owned(),
-            |project| hex::encode(project.as_os_str().as_bytes()),
+            |project| {
+                format!(
+                    "{} {}",
+                    hex::encode(project.file.as_os_str().as_bytes()),
+                    hex::encode(project.name.as_bytes())
+                )
+            },
         ));
         text.push('\n');
         text.push_str(&usage::written(&self.references));
@@ -278,7 +297,10 @@ pub fn read(text: &str) -> Result<Root, Malformed> {
         .ok_or(refuse(2, "no line that says whose the root is"))?;
     let project = match second.strip_prefix("project ") {
         Some("none") => None,
-        Some(project) => Some(path_read(project).ok_or(refuse(2, "not an absolute path"))?),
+        Some(project) => Some(project_read(project).ok_or(refuse(
+            2,
+            "not an absolute path and a name apart by a space",
+        ))?),
         None => return Err(refuse(2, "not `project`")),
     };
     let references = usage::read(rest).map_err(|malformed| Malformed {
@@ -318,6 +340,17 @@ pub(crate) fn anchor_read(line: &str, number: usize) -> Result<Anchor, Malformed
     path_read(path)
         .map(Anchor::File)
         .ok_or_else(|| refuse("not an absolute path in hexadecimal"))
+}
+
+/// A project's file, an absolute path, and its name, each in hexadecimal
+/// and a space between: the name any text but the empty one.
+fn project_read(text: &str) -> Option<Project> {
+    let (file, name) = text.split_once(' ')?;
+    let name = String::from_utf8(hex::decode(name).ok()?).ok()?;
+    (!name.is_empty()).then_some(Project {
+        file: path_read(file)?,
+        name,
+    })
 }
 
 /// An absolute path, its bytes in hexadecimal.
@@ -690,7 +723,9 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
-    use super::{Anchor, Holding, Identity, Root, Seen, anchor_line, anchor_read, file_name, read};
+    use super::{
+        Anchor, Holding, Identity, Project, Root, Seen, anchor_line, anchor_read, file_name, read,
+    };
     use crate::usage::{Malformed, Reference};
 
     fn seen() -> Seen {
@@ -722,7 +757,10 @@ mod tests {
             Root {
                 anchor: Anchor::File(PathBuf::from("/home/somebody/gw.manifest.json")),
                 identity: Some(identity()),
-                project: Some(PathBuf::from("/home/somebody/atomos.project.yaml")),
+                project: Some(Project {
+                    file: PathBuf::from("/home/somebody/atomos.project.yaml"),
+                    name: "office".to_owned(),
+                }),
                 references: references.clone(),
             },
             Root {
@@ -792,7 +830,38 @@ mod tests {
             ("anchor 2f72 none\n", 1, "a file whose bytes are not said"),
             ("named scan\n", 2, "no line that says whose the root is"),
             ("named scan\nowner none\n", 2, "not `project`"),
-            ("named scan\nproject 72\n", 2, "not an absolute path"),
+            (
+                "named scan\nproject 72\n",
+                2,
+                "not an absolute path and a name apart by a space",
+            ),
+            // A name, and no file; a relative file; a name that is no text,
+            // or none at all.
+            (
+                format!("named scan\nproject {}\n", hex::encode("office")).as_str(),
+                2,
+                "not an absolute path and a name apart by a space",
+            ),
+            (
+                format!("named scan\nproject 72 {}\n", hex::encode("office")).as_str(),
+                2,
+                "not an absolute path and a name apart by a space",
+            ),
+            (
+                format!("named scan\nproject {path} ff\n").as_str(),
+                2,
+                "not an absolute path and a name apart by a space",
+            ),
+            (
+                format!("named scan\nproject {path} zz\n").as_str(),
+                2,
+                "not an absolute path and a name apart by a space",
+            ),
+            (
+                format!("named scan\nproject {path} \n").as_str(),
+                2,
+                "not an absolute path and a name apart by a space",
+            ),
             (
                 "named scan\nproject none\nsteps\n",
                 3,
