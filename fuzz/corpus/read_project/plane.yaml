@@ -1,0 +1,17 @@
+name: plant
+sites:
+  - name: here
+    timezone: UTC
+    people: 3
+proprietary: true
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+machines:
+  - name: gw
+    instances: one
+  - name: nas
+    instances: one
+  - name: desks
+    instances: many
+plane: nas
