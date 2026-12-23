@@ -205,6 +205,27 @@ proves them.
     version with it -- each break the property it protects. The figures
     are [measurement 0113](../measurements/0113-the-replication-model-check.md).
 
+    **Amended 2026-12-23** (faultsimulation, roadmap M0.139; the builder's
+    proof): the model check runs on `atomos_testkit::simulation` and meets
+    two faults more -- a partition of a majority, whose two machines are
+    cut off at once, and a kill of an agent with its workload, started
+    anew when the fault ends; the wall-clock mutant's clock steps back as
+    well as ahead, by the kit's stepped reading -- and, beside the
+    exhaustive grid, schedules of up to four faults drawn by seed, a
+    failing seed named with its commit and run alone again by
+    `ATOMOS_SIMULATION_SEED`. Property 6 is held as rule 9 says it: no
+    copy pulls from a source that lists a generation below the highest it
+    has received; a drawn drain reaches rule 9's diverged pull, where a
+    copy legitimately sets aside what the new holder never had. The nine
+    properties are the specification's REQ-REPLICATION-1 to 9. The draws
+    found rule 5 broken under stale reads: the compare-and-swap fences the
+    record, not the copies' reports weighed beside it, so a successor that
+    read them before a newer copy reappeared takes over behind it (roadmap
+    M5.181, open). The steps are the wall clock's alone: the shipped agent
+    reads the boot clock, and the kit's rates hold it only running -- the
+    boot clock that stands still across a hypervisor's pause (rule 13) is
+    not simulated (roadmap M0.139, left).
+
 13. **What the model check does not prove.** Its writes are applied at a
     tick's end and answered, and seen by the others, at the next: up to a
     tick of delay that is on the safe side of both formulas. The holder's

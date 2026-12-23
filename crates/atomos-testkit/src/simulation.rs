@@ -1,0 +1,1208 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Deterministic simulation of atomos's own distributed protocol logic: time
+//! in ticks, each member's clock at its own rate, and faults on a schedule
+//! a seed draws, so that a failing run is replayed exactly from its seed
+//! (decision 0259, roadmap M0.139; the form of FoundationDB's simulation,
+//! SIGMOD 2021, and of TigerBeetle's VOPR).
+//!
+//! The protocol's logic runs as it ships, without I/O: the test's model
+//! hands it what it reads and the moment, carries out what it decides, and
+//! is the oracle -- it holds each run's history to the properties the
+//! protocol must keep. This module is what every such model needs and none
+//! writes twice:
+//!
+//! - a [`Clock`]: real time in ticks of one length, and what a member's
+//!   clock reads at its [`Rate`], and once set ahead or back by a
+//!   [`Step`];
+//! - a [`Schedule`] of [`Fault`]s, each of a kind the model defines, on a
+//!   set of [`Members`] -- one member, or the side of a partition -- from
+//!   a tick until a tick or for good;
+//! - a [`Space`] of the faults a model meets: every placement of them, for
+//!   an exhaustive exploration of a small scope, and the schedule a
+//!   [`Seed`] draws from it, by swarm testing (Groce et al., ISSTA 2012):
+//!   each seed enables some of the kinds and draws its faults among them,
+//!   so that a kind's faults are not always diluted by every other's;
+//! - [`first_failure`], which checks a list of cases on every core and
+//!   reports the first that fails in the list's order, as one thread would
+//!   find it; and [`simulate`], which runs a range of seeds through it, or
+//!   the one seed [`SEED_VARIABLE`] names, and says a failure with its seed
+//!   and the commit the test was built from.
+//!
+//! The draws are proptest's generator, seeded: no algorithm of the
+//! workspace's own, and the stream proptest promises the same on every
+//! system for a seed. A seed names a run at its commit: another commit may
+//! draw it otherwise, which is why a failure names both.
+//!
+//! What it cannot do is drive a program whose logic it does not hold: a
+//! foreign daemon runs on the kernel's clock and sockets, and is tested in
+//! network namespaces. A simulated component keeps one such test of its own
+//! I/O beside its model.
+
+use std::any::Any;
+use std::error::Error;
+use std::num::NonZero;
+use std::ops::{Range, RangeInclusive};
+use std::panic::AssertUnwindSafe;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use proptest::prelude::RngExt;
+use proptest::test_runner::{RngAlgorithm, TestRng};
+
+/// The variable that names the one seed a simulation runs, in decimal: a
+/// failure's seed, run again alone.
+pub const SEED_VARIABLE: &str = "ATOMOS_SIMULATION_SEED";
+
+/// The most members a simulation has: a set of them is a 64-bit word.
+pub const MOST_MEMBERS: usize = 64;
+
+/// A seed: the name of one run of a simulation, at a commit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Seed(pub u64);
+
+impl std::fmt::Display for Seed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}", self.0)
+    }
+}
+
+/// The choices a seed makes: the same seed draws the same values, in the
+/// same order, every time.
+#[derive(Debug, Clone)]
+pub struct Draws(TestRng);
+
+impl Draws {
+    /// The draws of `seed`.
+    #[must_use]
+    pub fn of(seed: Seed) -> Draws {
+        let mut key = [0; 32];
+        key[..8].copy_from_slice(&seed.0.to_le_bytes());
+        Draws(TestRng::from_seed(RngAlgorithm::ChaCha, &key))
+    }
+
+    /// A number below `bound`, each equally likely.
+    ///
+    /// # Panics
+    ///
+    /// Where `bound` is nought: no number is below it.
+    pub fn below(&mut self, bound: usize) -> usize {
+        self.0.random_range(0..bound)
+    }
+
+    /// A number of `range`, each equally likely.
+    ///
+    /// # Panics
+    ///
+    /// Where `range` is empty.
+    pub fn within(&mut self, range: RangeInclusive<u32>) -> u32 {
+        self.0.random_range(range)
+    }
+}
+
+/// A clock's rate against real time, in parts per million: a positive rate
+/// runs fast, a negative one slow. Held as the clock's scale, a million
+/// parts its real time's, which is never nought or below.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Rate(u64);
+
+impl Rate {
+    /// Real time's own rate.
+    pub const REAL: Rate = Rate(1_000_000);
+
+    /// The rate `parts_per_million` above real time's; none where the
+    /// clock would stand still or run backwards, a million or more below,
+    /// or run faster than a 64-bit scale holds.
+    #[must_use]
+    pub fn parts_per_million(parts_per_million: i64) -> Option<Rate> {
+        parts_per_million
+            .checked_add(1_000_000)
+            .and_then(|scale| u64::try_from(scale).ok())
+            .filter(|&scale| scale > 0)
+            .map(Rate)
+    }
+}
+
+/// The simulation's time: ticks of one length from a start, and what a
+/// clock running at a rate since the start of time reads at each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Clock {
+    start: Duration,
+    tick: Duration,
+}
+
+impl Clock {
+    /// Time that reads `start` at tick nought and moves `tick` a tick.
+    #[must_use]
+    pub const fn new(start: Duration, tick: Duration) -> Clock {
+        Clock { start, tick }
+    }
+
+    /// Real time at `tick`; the end of time where it would count further.
+    #[must_use]
+    #[inline]
+    pub fn real(self, tick: u32) -> Duration {
+        self.start.saturating_add(self.tick.saturating_mul(tick))
+    }
+
+    /// What a clock running at `rate` reads at `tick`: real time scaled by
+    /// it, to the nanosecond below; the end of time where it would count
+    /// further.
+    #[must_use]
+    #[inline]
+    pub fn reading(self, tick: u32, rate: Rate) -> Duration {
+        let nanos = self
+            .real(tick)
+            .as_nanos()
+            .saturating_mul(u128::from(rate.0))
+            / 1_000_000;
+        Duration::from_nanos_u128(nanos.min(Duration::MAX.as_nanos()))
+    }
+
+    /// What a clock running at `rate` reads at `tick` once it was set by
+    /// `step` -- a wall clock an administrator or a time daemon steps: its
+    /// reading moved by the step, to nought at the start of time and the
+    /// end of time at its end.
+    #[must_use]
+    #[inline]
+    pub fn stepped(self, tick: u32, rate: Rate, step: Step) -> Duration {
+        let reading = self.reading(tick, rate);
+        match step {
+            Step::Ahead(by) => reading.saturating_add(by),
+            Step::Back(by) => reading.saturating_sub(by),
+        }
+    }
+}
+
+/// How a clock was set: ahead or back by a span.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Step {
+    /// Set ahead: it reads later than it ran to.
+    Ahead(Duration),
+    /// Set back: it reads earlier than it ran to.
+    Back(Duration),
+}
+
+/// A set of a simulation's members, each by its index below
+/// [`MOST_MEMBERS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Members(u64);
+
+impl Members {
+    /// The set of `members`.
+    ///
+    /// # Panics
+    ///
+    /// Where a member's index is [`MOST_MEMBERS`] or more.
+    #[must_use]
+    pub fn of(members: &[usize]) -> Members {
+        members
+            .iter()
+            .fold(Members::default(), |set, &member| set.with(member))
+    }
+
+    /// This set and `member`.
+    ///
+    /// # Panics
+    ///
+    /// Where `member`'s index is [`MOST_MEMBERS`] or more.
+    #[must_use]
+    #[inline]
+    pub fn with(self, member: usize) -> Members {
+        assert!(
+            member < MOST_MEMBERS,
+            "member {member} of a simulation of at most {MOST_MEMBERS}"
+        );
+        Members(self.0 | 1 << member)
+    }
+
+    /// Whether `member` is of the set.
+    #[must_use]
+    #[inline]
+    pub fn contains(self, member: usize) -> bool {
+        member < MOST_MEMBERS && (self.0 >> member) & 1 == 1
+    }
+
+    /// How many members the set holds.
+    #[must_use]
+    #[inline]
+    pub fn count(self) -> usize {
+        // At most 64: a u32 that fits any usize.
+        self.0.count_ones() as usize
+    }
+}
+
+/// A fault: its kind, the members it holds -- one, or the side of a
+/// partition -- the tick it begins at and the tick it ends at, if it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Fault<K> {
+    /// What it is: the model's own kinds.
+    pub kind: K,
+    /// The members it holds.
+    pub members: Members,
+    /// The first tick it holds at.
+    pub begins: u32,
+    /// The first tick it no longer holds at; `None` for good.
+    pub ends: Option<u32>,
+}
+
+impl<K> Fault<K> {
+    /// Whether the fault holds at `tick`.
+    #[must_use]
+    pub fn holds_at(&self, tick: u32) -> bool {
+        self.begins <= tick && self.ends.is_none_or(|ends| tick < ends)
+    }
+}
+
+/// The faults of one run.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Schedule<K> {
+    /// Its faults, in the order they were planned.
+    pub faults: Vec<Fault<K>>,
+}
+
+impl<K> Default for Schedule<K> {
+    fn default() -> Self {
+        Schedule { faults: Vec::new() }
+    }
+}
+
+impl<K: Copy + PartialEq> Schedule<K> {
+    /// Whether a fault of `kind` holds `member` at `tick`.
+    #[must_use]
+    pub fn holds(&self, kind: K, member: usize, tick: u32) -> bool {
+        self.faults.iter().any(|fault| {
+            fault.kind == kind && fault.members.contains(member) && fault.holds_at(tick)
+        })
+    }
+
+    /// Whether a fault of `kind` -- a partition -- keeps `first` and
+    /// `second` apart at `tick`: one of them on its side, the other not.
+    /// Two members on one side reach each other; a member on no side reaches
+    /// every other on none, and what stands outside the simulation's members.
+    #[must_use]
+    pub fn apart(&self, kind: K, first: usize, second: usize, tick: u32) -> bool {
+        self.faults.iter().any(|fault| {
+            fault.kind == kind
+                && fault.holds_at(tick)
+                && fault.members.contains(first) != fault.members.contains(second)
+        })
+    }
+
+    /// The latest tick a fault of the schedule ends at; `None` where one
+    /// holds for good. A schedule of no faults has ended at tick nought.
+    #[must_use]
+    pub fn ended(&self) -> Option<u32> {
+        self.faults
+            .iter()
+            .try_fold(0, |latest, fault| fault.ends.map(|ends| latest.max(ends)))
+    }
+}
+
+/// Why a space of faults cannot be explored.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unsound {
+    /// No members, or more than a set holds.
+    #[error("a simulation has from one to {MOST_MEMBERS} members, not {0}")]
+    Members(usize),
+    /// No kind of fault.
+    #[error("a space of faults has a kind of fault at least")]
+    NoKind,
+    /// A kind whose sizes are none, or one nought or above the members.
+    #[error("each kind of fault holds sets of one member to all of them, not {0:?}")]
+    Sizes(Vec<usize>),
+    /// A horizon with no tick for a fault to begin at and one to end at.
+    #[error(
+        "a fault begins at tick one and ends by the horizon, so the horizon is two or more, not {0}"
+    )]
+    Horizon(u32),
+    /// A tick every fault ends by outside the horizon, or with no tick to begin at.
+    #[error("every fault ends by tick {settled}, which is not from two to the horizon, {horizon}")]
+    Settled {
+        /// The tick every fault ends by.
+        settled: u32,
+        /// The horizon.
+        horizon: u32,
+    },
+    /// No faults to draw.
+    #[error("a schedule draws a fault at least")]
+    NoFault,
+}
+
+/// The faults a model meets: the kinds, each with the sizes of the sets of
+/// members it holds; how many members there are; the ticks a run lasts;
+/// the tick every fault ends by, where the model's liveness asks that; and
+/// how many faults a drawn schedule has at most.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Space<K> {
+    kinds: Vec<(K, Vec<usize>)>,
+    members: usize,
+    horizon: u32,
+    settled: Option<u32>,
+    most: usize,
+}
+
+impl<K: Copy> Space<K> {
+    /// The space of `kinds` -- each with the sizes of the sets of members a
+    /// fault of it holds -- on `members` members, over runs of `horizon`
+    /// ticks, of schedules of `most` faults at most.
+    ///
+    /// # Errors
+    ///
+    /// [`Unsound`], where any of them leaves nothing to draw.
+    pub fn new(
+        kinds: &[(K, &[usize])],
+        members: usize,
+        horizon: u32,
+        most: usize,
+    ) -> Result<Space<K>, Unsound> {
+        if members == 0 || members > MOST_MEMBERS {
+            return Err(Unsound::Members(members));
+        }
+        if kinds.is_empty() {
+            return Err(Unsound::NoKind);
+        }
+        if let Some((_, sizes)) = kinds.iter().find(|(_, sizes)| {
+            sizes.is_empty() || sizes.iter().any(|&size| size == 0 || size > members)
+        }) {
+            return Err(Unsound::Sizes(sizes.to_vec()));
+        }
+        if horizon < 2 {
+            return Err(Unsound::Horizon(horizon));
+        }
+        if most == 0 {
+            return Err(Unsound::NoFault);
+        }
+        Ok(Space {
+            kinds: kinds
+                .iter()
+                .map(|&(kind, sizes)| (kind, sizes.to_vec()))
+                .collect(),
+            members,
+            horizon,
+            settled: None,
+            most,
+        })
+    }
+
+    /// The same space, its faults each ending by `settled`: the runs a
+    /// model holds to its liveness, every fault over in time for it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unsound::Settled`], where `settled` leaves no tick to begin at or
+    /// lies past the horizon.
+    pub fn settled_by(mut self, settled: u32) -> Result<Space<K>, Unsound> {
+        if settled < 2 || settled > self.horizon {
+            return Err(Unsound::Settled {
+                settled,
+                horizon: self.horizon,
+            });
+        }
+        self.settled = Some(settled);
+        Ok(self)
+    }
+
+    /// Every kind with every set of members it may hold: each member, for
+    /// a size of one; each side of two, for a size of two; and so on, in
+    /// the order of the kinds and, within a size, of the sets' members.
+    #[must_use]
+    pub fn placements(&self) -> Vec<(K, Members)> {
+        let mut placements = Vec::new();
+        for (kind, sizes) in &self.kinds {
+            for &size in sizes {
+                for members in sets(self.members, size) {
+                    placements.push((*kind, members));
+                }
+            }
+        }
+        placements
+    }
+
+    /// The schedule `draws` make: some of the kinds enabled -- at least
+    /// one -- and from one to the most faults among them, each on a set of
+    /// one of its sizes, beginning at a tick from one and ending by the
+    /// horizon or, a time in four, holding for good; every fault ending by
+    /// the settled tick where the space has one.
+    pub fn draw(&self, draws: &mut Draws) -> Schedule<K> {
+        let enabled: Vec<&(K, Vec<usize>)> = loop {
+            let chosen: Vec<_> = self.kinds.iter().filter(|_| draws.below(2) == 1).collect();
+            if !chosen.is_empty() {
+                break chosen;
+            }
+        };
+        let last = self.settled.unwrap_or(self.horizon);
+        let count = 1 + draws.below(self.most);
+        let faults = (0..count)
+            .map(|_| {
+                let (kind, sizes) = enabled[draws.below(enabled.len())];
+                let size = sizes[draws.below(sizes.len())];
+                let begins = draws.within(1..=last - 1);
+                let for_good = self.settled.is_none() && draws.below(4) == 0;
+                Fault {
+                    kind: *kind,
+                    members: self.drawn_set(draws, size),
+                    begins,
+                    ends: (!for_good).then(|| draws.within(begins + 1..=last)),
+                }
+            })
+            .collect();
+        Schedule { faults }
+    }
+
+    /// A set of `size` members, each set equally likely: selection
+    /// sampling (Knuth, TAOCP vol. 2, 3.4.2, algorithm S).
+    fn drawn_set(&self, draws: &mut Draws, size: usize) -> Members {
+        let mut set = Members::default();
+        let mut wanted = size;
+        for member in 0..self.members {
+            if draws.below(self.members - member) < wanted {
+                set = set.with(member);
+                wanted -= 1;
+            }
+        }
+        set
+    }
+}
+
+/// Every set of `size` of `members` members, in the order of their members.
+fn sets(members: usize, size: usize) -> Vec<Members> {
+    if size == 0 {
+        return vec![Members::default()];
+    }
+    (size - 1..members)
+        .flat_map(|last| {
+            sets(last, size - 1)
+                .into_iter()
+                .map(move |set| set.with(last))
+        })
+        .collect()
+}
+
+/// How a case failed: its check's error, or its panic.
+enum Failed<E> {
+    Error(E),
+    Panic(Box<dyn Any + Send>),
+}
+
+/// What a thread of [`first_failure`] found: what its checks counted, or
+/// the first case it saw fail and how.
+type Outcome<E> = Result<usize, (usize, Failed<E>)>;
+
+/// Checks each of `cases` on every core: the sum of what the checks
+/// counted, or the index of the first case in `cases`' order that failed,
+/// and why -- the one a single thread would have found, whatever the
+/// threads, a check that panicked failing as one that returned an error
+/// does. A thread stops at a case past one found failing.
+///
+/// # Errors
+///
+/// The first failing case's index and its error.
+///
+/// # Panics
+///
+/// Where the first failing case's check panicked: its panic, carried on.
+pub fn first_failure<T, E>(
+    cases: &[T],
+    check: impl Fn(&T) -> Result<usize, E> + Sync,
+) -> Result<usize, (usize, E)>
+where
+    T: Sync,
+    E: Send,
+{
+    let threads = std::thread::available_parallelism().map_or(1, NonZero::get);
+    // The lowest index found failing so far: only a hint that spares the
+    // threads the cases past it. The verdict is the least index among the
+    // outcomes joined below, which the joins order, so no ordering stronger
+    // than a relaxed one is needed.
+    let earliest = AtomicUsize::new(usize::MAX);
+    // A slot for each thread's outcome, which the thread fills: the scope
+    // joins every thread, and a thread's own panic -- never a check's,
+    // which is caught as a failure -- is the scope's.
+    let mut outcomes: Vec<Option<Outcome<E>>> = (0..threads).map(|_| None).collect();
+    std::thread::scope(|scope| {
+        for (thread, outcome) in outcomes.iter_mut().enumerate() {
+            let (check, earliest) = (&check, &earliest);
+            scope.spawn(move || {
+                let mut counted = 0;
+                // A case past one found failing is no longer the first.
+                let unsettled = cases
+                    .iter()
+                    .enumerate()
+                    .skip(thread)
+                    .step_by(threads)
+                    .take_while(|(index, _)| *index < earliest.load(Ordering::Relaxed));
+                for (index, case) in unsettled {
+                    let failed = match std::panic::catch_unwind(AssertUnwindSafe(|| check(case))) {
+                        Ok(Ok(count)) => {
+                            counted += count;
+                            continue;
+                        }
+                        Ok(Err(error)) => Failed::Error(error),
+                        Err(panic) => Failed::Panic(panic),
+                    };
+                    earliest.fetch_min(index, Ordering::Relaxed);
+                    *outcome = Some(Err((index, failed)));
+                    return;
+                }
+                *outcome = Some(Ok(counted));
+            });
+        }
+    });
+    let mut counted = 0;
+    let mut first: Option<(usize, Failed<E>)> = None;
+    for outcome in outcomes.into_iter().flatten() {
+        match outcome {
+            Ok(count) => counted += count,
+            Err((index, failed)) => {
+                if first.as_ref().is_none_or(|(earliest, _)| index < *earliest) {
+                    first = Some((index, failed));
+                }
+            }
+        }
+    }
+    match first {
+        None => Ok(counted),
+        Some((index, Failed::Error(error))) => Err((index, error)),
+        Some((_, Failed::Panic(panic))) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// What a panic said: its message, where it was text.
+fn panicked(panic: &(dyn Any + Send)) -> String {
+    panic
+        .downcast_ref::<&str>()
+        .map(|said| (*said).to_owned())
+        .or_else(|| panic.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic that says nothing".to_owned())
+}
+
+/// The variable that names a seed names none.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{SEED_VARIABLE} is {stated:?}, which names no seed: a seed is a decimal number below 2^64"
+)]
+pub struct Unread {
+    /// What it says.
+    pub stated: String,
+}
+
+/// What a simulation found.
+#[derive(Debug, thiserror::Error)]
+pub enum Failure<E: Error + 'static> {
+    /// A seed's run failed.
+    #[error(
+        "seed {seed} of {test} failed, at commit {commit}; {SEED_VARIABLE}={seed} runs it alone again, the test named exactly (`-- --exact {test}`)"
+    )]
+    Seed {
+        /// The seed.
+        seed: Seed,
+        /// The test that ran it, as the harness names it.
+        test: String,
+        /// The commit the test was built from, as the build states it, or
+        /// `unknown`.
+        commit: &'static str,
+        /// Why it failed.
+        #[source]
+        cause: E,
+    },
+    /// A seed's run panicked.
+    #[error(
+        "seed {seed} of {test} panicked, at commit {commit}: {said}; {SEED_VARIABLE}={seed} runs it alone again, the test named exactly (`-- --exact {test}`)"
+    )]
+    Panicked {
+        /// The seed.
+        seed: Seed,
+        /// The test that ran it, as the harness names it.
+        test: String,
+        /// The commit the test was built from, as the build states it, or
+        /// `unknown`.
+        commit: &'static str,
+        /// What the panic said.
+        said: String,
+    },
+    /// The variable that names a seed names none.
+    #[error(transparent)]
+    Unread(#[from] Unread),
+}
+
+/// The commit the test was built from, as the build states it (decision
+/// 0068), or `unknown`.
+#[must_use]
+pub fn commit() -> &'static str {
+    atomos_version::COMMIT.unwrap_or("unknown")
+}
+
+/// The seeds a simulation runs: the one `stated` names, where the variable
+/// says one, or every seed of `seeds`.
+fn chosen(stated: Option<&str>, seeds: Range<u64>) -> Result<Vec<Seed>, Unread> {
+    let Some(stated) = stated else {
+        return Ok(seeds.map(Seed).collect());
+    };
+    match stated.parse() {
+        Ok(seed) if stated.bytes().all(|byte| byte.is_ascii_digit()) => Ok(vec![Seed(seed)]),
+        _ => Err(Unread {
+            stated: stated.to_owned(),
+        }),
+    }
+}
+
+/// Runs `run` on each seed of `seeds` -- or the one [`SEED_VARIABLE`]
+/// names, where it is set -- on every core: the sum of what the runs
+/// counted, or the first seed in order whose run failed or panicked, named
+/// with the test, as the harness names the thread it runs it on.
+///
+/// # Errors
+///
+/// [`Failure::Seed`] and [`Failure::Panicked`], with the seed, the test and
+/// the commit, where a run failed or panicked; [`Failure::Unread`], where
+/// the variable names no seed.
+pub fn simulate<E: Error + Send>(
+    seeds: Range<u64>,
+    run: impl Fn(Seed) -> Result<usize, E> + Sync,
+) -> Result<usize, Failure<E>> {
+    let stated =
+        std::env::var_os(SEED_VARIABLE).map(|stated| stated.to_string_lossy().into_owned());
+    let chosen = chosen(stated.as_deref(), seeds)?;
+    let test = std::thread::current()
+        .name()
+        .unwrap_or("the test")
+        .to_owned();
+    first_failure(&chosen, |&seed| {
+        match std::panic::catch_unwind(AssertUnwindSafe(|| run(seed))) {
+            Ok(ran) => ran.map_err(Ended::Failed),
+            Err(panic) => Err(Ended::Panicked(panicked(&*panic))),
+        }
+    })
+    .map_err(|(index, ended)| {
+        let (seed, commit) = (chosen[index], commit());
+        match ended {
+            Ended::Failed(cause) => Failure::Seed {
+                seed,
+                test,
+                commit,
+                cause,
+            },
+            Ended::Panicked(said) => Failure::Panicked {
+                seed,
+                test,
+                commit,
+                said,
+            },
+        }
+    })
+}
+
+/// How a seed's run ended where it did not pass.
+enum Ended<E> {
+    Failed(E),
+    Panicked(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::time::Duration;
+
+    use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
+
+    use super::{
+        Clock, Draws, Fault, MOST_MEMBERS, Members, Rate, Schedule, Seed, Space, Step, Unread,
+        Unsound, chosen, first_failure, panicked,
+    };
+
+    /// A model's kinds of fault, for the tests: a partition and two
+    /// others.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    enum Kind {
+        Partition,
+        Freeze,
+        Kill,
+    }
+
+    /// Three members; partitions of one or two, freezes and kills of one;
+    /// runs of 30 ticks, of up to four faults.
+    fn space() -> Space<Kind> {
+        Space::new(
+            &[
+                (Kind::Partition, &[1, 2]),
+                (Kind::Freeze, &[1]),
+                (Kind::Kill, &[1]),
+            ],
+            3,
+            30,
+            4,
+        )
+        .expect("a sound space")
+    }
+
+    fn fault(kind: Kind, members: &[usize], begins: u32, ends: Option<u32>) -> Fault<Kind> {
+        Fault {
+            kind,
+            members: Members::of(members),
+            begins,
+            ends,
+        }
+    }
+
+    /// Verifies: REQ-SIMULATION-1. Technique: partition. Oracle: relation.
+    #[test]
+    fn a_seed_draws_the_same_values_every_time_and_another_seed_others() {
+        let values = |seed| {
+            let mut draws = Draws::of(Seed(seed));
+            (0..64).map(|_| draws.below(1 << 20)).collect::<Vec<_>>()
+        };
+        assert_eq!(values(7), values(7));
+        assert_ne!(values(7), values(8));
+        assert_eq!(Seed(7).to_string(), "7");
+    }
+
+    proptest! {
+        /// Verifies: REQ-SIMULATION-1. Technique: property. Oracle: relation.
+        #[test]
+        fn a_seed_draws_the_same_schedule_every_time(seed in any::<u64>()) {
+            let space = space();
+            prop_assert_eq!(
+                space.draw(&mut Draws::of(Seed(seed))),
+                space.draw(&mut Draws::of(Seed(seed)))
+            );
+        }
+
+        /// Verifies: REQ-SIMULATION-3. Technique: property, boundary. Oracle: invariant.
+        #[test]
+        fn a_draw_stays_within_its_bounds(
+            seed in any::<u64>(),
+            bound in 1..1_000usize,
+            low in 0..1_000u32,
+            width in 0..1_000u32,
+        ) {
+            let mut draws = Draws::of(Seed(seed));
+            prop_assert!(draws.below(bound) < bound);
+            prop_assert!((low..=low + width).contains(&draws.within(low..=low + width)));
+        }
+
+        /// Verifies: REQ-SIMULATION-3. Technique: property. Oracle: invariant.
+        #[test]
+        fn every_drawn_fault_lies_within_its_space(seed in any::<u64>()) {
+            for settled in [None, Some(10)] {
+                let space = match settled {
+                    None => space(),
+                    Some(settled) => space().settled_by(settled).expect("within the horizon"),
+                };
+                let last = settled.unwrap_or(30);
+                let schedule = space.draw(&mut Draws::of(Seed(seed)));
+                prop_assert!((1..=4).contains(&schedule.faults.len()));
+                for fault in &schedule.faults {
+                    let sizes: &[usize] = if fault.kind == Kind::Partition { &[1, 2] } else { &[1] };
+                    prop_assert!(sizes.contains(&fault.members.count()), "{fault:?}");
+                    prop_assert!((0..3).filter(|&member| fault.members.contains(member)).count() == fault.members.count());
+                    prop_assert!((1..last).contains(&fault.begins), "{fault:?}");
+                    match fault.ends {
+                        Some(ends) => prop_assert!(fault.begins < ends && ends <= last, "{fault:?}"),
+                        None => prop_assert!(settled.is_none(), "{fault:?}"),
+                    }
+                }
+            }
+        }
+
+        /// Verifies: REQ-SIMULATION-4. Technique: property. Oracle: specification.
+        #[test]
+        fn the_first_failure_is_the_first_in_order_whatever_the_threads(
+            failing in proptest::collection::vec(any::<bool>(), 0..300),
+        ) {
+            let found = first_failure(&failing, |&fails| if fails { Err(()) } else { Ok(2) });
+            let first = failing.iter().position(|&fails| fails);
+            prop_assert_eq!(found, first.map_or(Ok(2 * failing.len()), |first| Err((first, ()))));
+        }
+    }
+
+    /// Verifies: REQ-SIMULATION-3. Technique: partition, combinatorial. Oracle: specification.
+    #[test]
+    fn the_seeds_reach_every_placement_tick_end_and_count_and_swarm_their_kinds() {
+        let space = space();
+        let (mut placements, mut begins, mut ends, mut counts) = (
+            BTreeSet::new(),
+            BTreeSet::new(),
+            BTreeSet::new(),
+            BTreeSet::new(),
+        );
+        let mut alone = 0;
+        for seed in 0..2_000 {
+            let schedule = space.draw(&mut Draws::of(Seed(seed)));
+            counts.insert(schedule.faults.len());
+            let kinds: BTreeSet<Kind> = schedule.faults.iter().map(|fault| fault.kind).collect();
+            if schedule.faults.len() == 4 && kinds.len() == 1 {
+                alone += 1;
+            }
+            for fault in schedule.faults {
+                placements.insert((fault.kind, fault.members));
+                begins.insert(fault.begins);
+                ends.insert(fault.ends);
+            }
+        }
+        assert_eq!(
+            placements,
+            space.placements().into_iter().collect::<BTreeSet<_>>()
+        );
+        assert_eq!(begins, (1..30).collect::<BTreeSet<_>>());
+        assert_eq!(
+            ends,
+            (2..=30).map(Some).chain([None]).collect::<BTreeSet<_>>()
+        );
+        assert_eq!(counts, (1..=4).collect::<BTreeSet<_>>());
+        // Swarm testing: a seed enables some of the three kinds, so that
+        // four faults of one kind are common -- 3/7 + 3/56 + 1/189, about
+        // half the four-fault schedules, where every kind always enabled
+        // would give a 27th.
+        assert!(alone > 150, "{alone} schedules of four faults of one kind");
+    }
+
+    /// Verifies: REQ-SIMULATION-7. Technique: combinatorial, exhaustive. Oracle: specification.
+    #[test]
+    fn the_placements_are_every_set_of_every_size_once_in_order() {
+        assert_eq!(
+            space().placements(),
+            vec![
+                (Kind::Partition, Members::of(&[0])),
+                (Kind::Partition, Members::of(&[1])),
+                (Kind::Partition, Members::of(&[2])),
+                (Kind::Partition, Members::of(&[0, 1])),
+                (Kind::Partition, Members::of(&[0, 2])),
+                (Kind::Partition, Members::of(&[1, 2])),
+                (Kind::Freeze, Members::of(&[0])),
+                (Kind::Freeze, Members::of(&[1])),
+                (Kind::Freeze, Members::of(&[2])),
+                (Kind::Kill, Members::of(&[0])),
+                (Kind::Kill, Members::of(&[1])),
+                (Kind::Kill, Members::of(&[2])),
+            ]
+        );
+        let binomial =
+            |n: usize, k: usize| (0..k).fold(1, |product, i| product * (n - i) / (i + 1));
+        for members in 1..=7 {
+            for size in 1..=members {
+                let sizes = [size];
+                let placements = Space::new(&[(Kind::Kill, &sizes[..])], members, 2, 1)
+                    .expect("a sound space")
+                    .placements();
+                let distinct: BTreeSet<_> = placements.iter().collect();
+                assert_eq!(placements.len(), binomial(members, size));
+                assert_eq!(distinct.len(), placements.len());
+                assert!(placements.iter().all(|(_, set)| set.count() == size
+                    && (0..members).filter(|&member| set.contains(member)).count() == size));
+            }
+        }
+    }
+
+    /// Verifies: REQ-SIMULATION-7. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn a_space_that_leaves_nothing_to_draw_is_refused_saying_why() {
+        let one: &[usize] = &[1];
+        let refused = |kinds: &[(Kind, &[usize])], members, horizon, most| {
+            Space::new(kinds, members, horizon, most).expect_err("refused")
+        };
+        let kinds = [(Kind::Kill, one)];
+        assert_eq!(refused(&kinds, 0, 30, 4), Unsound::Members(0));
+        assert_eq!(
+            refused(&kinds, MOST_MEMBERS + 1, 30, 4),
+            Unsound::Members(65)
+        );
+        assert!(Space::new(&kinds, MOST_MEMBERS, 30, 4).is_ok());
+        assert_eq!(refused(&[], 3, 30, 4), Unsound::NoKind);
+        assert_eq!(
+            refused(&[(Kind::Kill, &[])], 3, 30, 4),
+            Unsound::Sizes(vec![])
+        );
+        assert_eq!(
+            refused(&[(Kind::Kill, &[0])], 3, 30, 4),
+            Unsound::Sizes(vec![0])
+        );
+        assert_eq!(
+            refused(&[(Kind::Kill, &[1, 4])], 3, 30, 4),
+            Unsound::Sizes(vec![1, 4])
+        );
+        assert!(Space::new(&[(Kind::Kill, &[1, 3])], 3, 30, 4).is_ok());
+        assert_eq!(refused(&kinds, 3, 1, 4), Unsound::Horizon(1));
+        assert!(Space::new(&kinds, 3, 2, 4).is_ok());
+        assert_eq!(refused(&kinds, 3, 30, 0), Unsound::NoFault);
+        let settled = |settled| space().settled_by(settled).map(|_| ());
+        let beyond = |settled| Unsound::Settled {
+            settled,
+            horizon: 30,
+        };
+        assert_eq!(settled(1), Err(beyond(1)));
+        assert_eq!(settled(2), Ok(()));
+        assert_eq!(settled(30), Ok(()));
+        assert_eq!(settled(31), Err(beyond(31)));
+        for (unsound, said) in [
+            (Unsound::Members(65), "from one to 64 members, not 65"),
+            (Unsound::NoKind, "a kind of fault at least"),
+            (Unsound::Sizes(vec![0]), "not [0]"),
+            (Unsound::Horizon(1), "two or more, not 1"),
+            (
+                beyond(31),
+                "ends by tick 31, which is not from two to the horizon, 30",
+            ),
+            (Unsound::NoFault, "a fault at least"),
+        ] {
+            assert!(
+                unsound.to_string().contains(said),
+                "{}",
+                atomos_error::said(&unsound)
+            );
+        }
+    }
+
+    /// Verifies: REQ-SIMULATION-5. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_rate_is_a_clock_that_runs_and_nothing_else() {
+        assert_eq!(Rate::parts_per_million(0), Some(Rate::REAL));
+        assert!(Rate::parts_per_million(-999_999).is_some());
+        assert_eq!(Rate::parts_per_million(-1_000_000), None);
+        assert_eq!(Rate::parts_per_million(i64::MIN), None);
+        assert_eq!(Rate::parts_per_million(i64::MAX), None);
+        assert!(Rate::parts_per_million(i64::MAX - 1_000_000).is_some());
+    }
+
+    /// Verifies: REQ-SIMULATION-5. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_clock_reads_real_time_scaled_by_its_rate() {
+        let clock = Clock::new(Duration::from_secs(100), Duration::from_millis(500));
+        assert_eq!(clock.real(0), Duration::from_secs(100));
+        assert_eq!(clock.real(3), Duration::from_millis(101_500));
+        assert_eq!(clock.reading(3, Rate::REAL), Duration::from_millis(101_500));
+        let rate = |parts| Rate::parts_per_million(parts).expect("a rate");
+        assert_eq!(
+            clock.reading(3, rate(50_000)),
+            Duration::from_millis(106_575)
+        );
+        assert_eq!(
+            clock.reading(3, rate(-50_000)),
+            Duration::from_millis(96_425)
+        );
+        // A millionth of 101.5 s is 101.5 microseconds: to the nanosecond
+        // below.
+        assert_eq!(clock.reading(3, rate(1)), Duration::new(101, 500_101_500));
+        assert_eq!(
+            clock.reading(3, rate(-999_999)),
+            Duration::from_nanos(101_500)
+        );
+        let endless = Clock::new(Duration::MAX, Duration::from_secs(1));
+        assert_eq!(endless.real(1), Duration::MAX);
+        assert_eq!(endless.reading(0, rate(50_000)), Duration::MAX);
+        assert_eq!(
+            Clock::new(Duration::ZERO, Duration::MAX).reading(u32::MAX, Rate::REAL),
+            Duration::MAX
+        );
+    }
+
+    /// Verifies: REQ-SIMULATION-5. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_stepped_clock_reads_its_reading_moved_by_the_step_within_time() {
+        let clock = Clock::new(Duration::from_secs(100), Duration::from_millis(500));
+        let fast = Rate::parts_per_million(50_000).expect("a rate");
+        let span = Duration::from_secs(4);
+        assert_eq!(
+            clock.stepped(3, fast, Step::Ahead(span)),
+            Duration::from_millis(110_575)
+        );
+        assert_eq!(
+            clock.stepped(3, fast, Step::Back(span)),
+            Duration::from_millis(102_575)
+        );
+        for step in [Step::Ahead(Duration::ZERO), Step::Back(Duration::ZERO)] {
+            assert_eq!(clock.stepped(3, fast, step), clock.reading(3, fast));
+        }
+        // Back to the start of time exactly, and past it: nought, not a
+        // reading from before it.
+        let reading = clock.reading(3, fast);
+        assert_eq!(clock.stepped(3, fast, Step::Back(reading)), Duration::ZERO);
+        assert_eq!(
+            clock.stepped(3, fast, Step::Back(reading + Duration::from_nanos(1))),
+            Duration::ZERO
+        );
+        assert_eq!(
+            clock.stepped(3, fast, Step::Back(Duration::MAX)),
+            Duration::ZERO
+        );
+        // Ahead to the end of time exactly, and past it: the end of time.
+        let left = Duration::MAX
+            .checked_sub(reading)
+            .expect("a reading within time");
+        assert_eq!(clock.stepped(3, fast, Step::Ahead(left)), Duration::MAX);
+        assert_eq!(
+            clock.stepped(3, fast, Step::Ahead(left + Duration::from_nanos(1))),
+            Duration::MAX
+        );
+        let endless = Clock::new(Duration::MAX, Duration::from_secs(1));
+        assert_eq!(
+            endless.stepped(0, Rate::REAL, Step::Ahead(span)),
+            Duration::MAX
+        );
+        assert_eq!(
+            endless.stepped(0, Rate::REAL, Step::Back(span)),
+            Duration::MAX.checked_sub(span).expect("a span within time")
+        );
+    }
+
+    /// Verifies: REQ-SIMULATION-6. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn a_set_holds_the_members_put_in_it() {
+        let set = Members::of(&[0, 2, 63]);
+        assert_eq!(set.count(), 3);
+        assert!(set.contains(0) && set.contains(2) && set.contains(63));
+        assert!(!set.contains(1) && !set.contains(62) && !set.contains(64));
+        assert_eq!(Members::default().count(), 0);
+        assert_eq!(set.with(2), set);
+        assert_eq!(Members::of(&[]), Members::default());
+    }
+
+    /// Verifies: REQ-SIMULATION-6. Technique: boundary. Oracle: specification.
+    #[test]
+    #[should_panic(expected = "member 64 of a simulation of at most 64")]
+    fn a_member_beyond_the_most_is_refused() {
+        let _ = Members::default().with(MOST_MEMBERS);
+    }
+
+    /// Verifies: REQ-SIMULATION-6. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_fault_holds_from_its_beginning_until_its_end() {
+        let ending = fault(Kind::Kill, &[0], 3, Some(5));
+        assert_eq!(
+            (2..=5)
+                .map(|tick| ending.holds_at(tick))
+                .collect::<Vec<_>>(),
+            [false, true, true, false]
+        );
+        let for_good = fault(Kind::Kill, &[0], 3, None);
+        assert!(!for_good.holds_at(2));
+        assert!(for_good.holds_at(3) && for_good.holds_at(u32::MAX));
+    }
+
+    /// Verifies: REQ-SIMULATION-6. Technique: partition, decision-table. Oracle: specification.
+    #[test]
+    fn a_schedule_holds_a_member_by_kind_and_a_partition_keeps_its_side_apart() {
+        let schedule = Schedule {
+            faults: vec![
+                fault(Kind::Partition, &[0, 1], 2, Some(10)),
+                fault(Kind::Freeze, &[2], 4, None),
+            ],
+        };
+        assert!(schedule.holds(Kind::Partition, 1, 2));
+        assert!(!schedule.holds(Kind::Partition, 2, 2));
+        assert!(!schedule.holds(Kind::Freeze, 1, 5));
+        assert!(!schedule.holds(Kind::Partition, 1, 10));
+        assert!(schedule.holds(Kind::Freeze, 2, 4));
+        assert!(!schedule.holds(Kind::Kill, 2, 4));
+        // One side reaches itself, and nothing across.
+        assert!(!schedule.apart(Kind::Partition, 0, 1, 5));
+        assert!(schedule.apart(Kind::Partition, 0, 2, 5));
+        assert!(schedule.apart(Kind::Partition, 2, 1, 5));
+        assert!(!schedule.apart(Kind::Partition, 0, 2, 10));
+        assert!(!schedule.apart(Kind::Kill, 2, 0, 5));
+        // Two sides of one member each keep both apart from each other.
+        let two = Schedule {
+            faults: vec![
+                fault(Kind::Partition, &[0], 1, None),
+                fault(Kind::Partition, &[1], 1, None),
+            ],
+        };
+        assert!(two.apart(Kind::Partition, 0, 1, 1));
+        assert!(!two.apart(Kind::Partition, 2, 2, 1));
+    }
+
+    /// Verifies: REQ-SIMULATION-6. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_schedule_has_ended_by_its_latest_end_and_never_with_a_fault_for_good() {
+        assert_eq!(Schedule::<Kind>::default().ended(), Some(0));
+        let ending = Schedule {
+            faults: vec![
+                fault(Kind::Kill, &[0], 1, Some(9)),
+                fault(Kind::Freeze, &[1], 2, Some(5)),
+            ],
+        };
+        assert_eq!(ending.ended(), Some(9));
+        let lasting = Schedule {
+            faults: vec![
+                fault(Kind::Kill, &[0], 1, Some(9)),
+                fault(Kind::Freeze, &[1], 2, None),
+            ],
+        };
+        assert_eq!(lasting.ended(), None);
+    }
+
+    /// Verifies: REQ-SIMULATION-4. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_panic_after_the_first_failure_is_no_failure_of_its_own() {
+        for _ in 0..16 {
+            let found = first_failure(&[0, 1, 2, 3, 4, 5, 6, 7], |&case| {
+                assert!(case != 5, "a later case that panics");
+                if case == 1 { Err(case) } else { Ok(1) }
+            });
+            assert_eq!(found, Err((1, 1)));
+        }
+    }
+
+    /// Verifies: REQ-SIMULATION-4. Technique: fault-injection. Oracle: specification.
+    #[test]
+    #[should_panic(expected = "the first case that fails, by panicking")]
+    fn a_panic_that_is_the_first_failure_panics_its_caller() {
+        let _ = first_failure(&[0, 1, 2, 3, 4, 5, 6, 7], |&case| {
+            assert!(case != 1, "the first case that fails, by panicking");
+            if case == 5 { Err(case) } else { Ok(1) }
+        });
+    }
+
+    /// Verifies: REQ-SIMULATION-2. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_panic_is_said_by_its_message_where_it_has_one() {
+        assert_eq!(panicked(&"a literal"), "a literal");
+        assert_eq!(panicked(&String::from("a formatted 7")), "a formatted 7");
+        assert_eq!(panicked(&7_u8), "a panic that says nothing");
+    }
+
+    /// Verifies: REQ-SIMULATION-4. Technique: fault-injection. Oracle: specification.
+    #[test]
+    #[should_panic(expected = "a check that panics")]
+    fn a_check_that_panics_panics_its_caller() {
+        let _ = first_failure(&[1, 2, 3], |&case| -> Result<usize, ()> {
+            assert!(case != 2, "a check that panics");
+            Ok(case)
+        });
+    }
+
+    /// Verifies: REQ-SIMULATION-2. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn the_variable_names_one_seed_in_decimal_or_none() {
+        assert_eq!(chosen(None, 3..6), Ok(vec![Seed(3), Seed(4), Seed(5)]));
+        assert_eq!(chosen(Some("17"), 3..6), Ok(vec![Seed(17)]));
+        assert_eq!(
+            chosen(Some("18446744073709551615"), 0..1),
+            Ok(vec![Seed(u64::MAX)])
+        );
+        for stated in [
+            "18446744073709551616",
+            "+5",
+            "-1",
+            "",
+            " 5",
+            "5 ",
+            "0x10",
+            "seed",
+        ] {
+            assert_eq!(
+                chosen(Some(stated), 0..1),
+                Err(Unread {
+                    stated: stated.to_owned()
+                })
+            );
+        }
+        assert_eq!(
+            Unread {
+                stated: "x".to_owned()
+            }
+            .to_string(),
+            "ATOMOS_SIMULATION_SEED is \"x\", which names no seed: a seed is a decimal number below 2^64"
+        );
+    }
+}

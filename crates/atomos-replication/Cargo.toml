@@ -14,6 +14,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The model check's tick clock, its schedules of faults and their seeds,
+# explored on every core (the simulation module, roadmap M0.139).
+atomos-testkit = { workspace = true }
 # Its decisions held to their laws over any input (§7); the afl target is
 # fuzz/targets/read_replication_generation.rs.
 proptest = { workspace = true }
