@@ -7,6 +7,7 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Service};
+use atomos_program_manifest::ProgramManifest;
 
 /// What `systemd-analyze` says to `argv`, a command line of
 /// `atomos_testkit::systemd`'s: whether it ended 0, and its standard output
@@ -59,7 +60,9 @@ fn systemd_verifies_a_unit_atomos_writes_and_says_its_every_flaw() {
     let mut rootfs = Rootfs::new();
     systemd::install(
         &mut rootfs,
-        &Service::new("thing", "Do the thing").running(&["/usr/bin/true"]),
+        &Service::declared(
+            ProgramManifest::new("thing", "Do the thing").running(&["/usr/bin/true"]),
+        ),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let written = String::from_utf8(

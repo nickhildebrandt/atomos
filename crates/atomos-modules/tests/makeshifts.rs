@@ -185,10 +185,11 @@ fn refusal_of(service: &atomos_modules::systemd::Service) -> Option<String> {
 #[test]
 fn the_unit_builder_writes_no_makeshift_the_list_does_not_admit_in_the_unit() {
     use atomos_modules::systemd::Service;
+    use atomos_program_manifest::ProgramManifest;
     // Technique: equivalence partitioning over every field a command is
     // said in, a prefix as the first word and an interpreter, each in a
     // unit the list admits it in and in one it does not.
-    let unlisted = || Service::new("atomos-unlisted", "A unit no member covers");
+    let unlisted = || ProgramManifest::new("atomos-unlisted", "A unit no member covers");
     let shell = ["/bin/sh", "-c", "true"];
     let words = |argv: &[&str]| {
         argv.iter()
@@ -196,34 +197,34 @@ fn the_unit_builder_writes_no_makeshift_the_list_does_not_admit_in_the_unit() {
             .collect::<Vec<_>>()
     };
     for (field, service) in [
-        ("start", unlisted().running(&shell)),
+        ("start", Service::declared(unlisted().running(&shell))),
         (
             "start_before",
-            Service {
+            Service::declared(ProgramManifest {
                 start_before: vec![words(&shell)],
                 ..unlisted().running(&["/usr/bin/true"])
-            },
+            }),
         ),
         (
             "start_after",
-            Service {
+            Service::declared(ProgramManifest {
                 start_after: vec![words(&["/usr/bin/busybox", "true"])],
                 ..unlisted().running(&["/usr/bin/true"])
-            },
+            }),
         ),
         (
             "stop_after",
-            Service {
+            Service::declared(ProgramManifest {
                 stop_after: vec![words(&["/usr/bin/python3.13", "-c", "0"])],
                 ..unlisted().running(&["/usr/bin/true"])
-            },
+            }),
         ),
         (
             "reload",
-            Service {
+            Service::declared(ProgramManifest {
                 reload: words(&["/usr/bin/bash", "-c", "true"]),
                 ..unlisted().running(&["/usr/bin/true"])
-            },
+            }),
         ),
     ] {
         let said = refusal_of(&service).unwrap_or_else(|| panic!("{field}: written"));
@@ -234,13 +235,18 @@ fn the_unit_builder_writes_no_makeshift_the_list_does_not_admit_in_the_unit() {
     }
     // A command whose wrapper's words its grammar does not read is never
     // taken for one that runs no interpreter.
-    let said = refusal_of(&unlisted().running(&["/usr/bin/env", "--frobnicate", "true"]))
-        .expect("refused");
+    let said = refusal_of(&Service::declared(unlisted().running(&[
+        "/usr/bin/env",
+        "--frobnicate",
+        "true",
+    ])))
+    .expect("refused");
     assert!(said.contains("cannot be read"), "{said}");
     // A prefix as the program's first character is no path, whoever runs
     // the unit.
     for first in ["+/usr/bin/true", "!!/usr/bin/true", "|true", "true"] {
-        let said = refusal_of(&unlisted().running(&[first])).unwrap_or_else(|| panic!("{first}"));
+        let said = refusal_of(&Service::declared(unlisted().running(&[first])))
+            .unwrap_or_else(|| panic!("{first}"));
         assert!(
             said.contains("does not name its program by its path"),
             "{said}"
@@ -248,7 +254,9 @@ fn the_unit_builder_writes_no_makeshift_the_list_does_not_admit_in_the_unit() {
     }
     // The list admits the sensors' shell in their unit, and nowhere else.
     assert_eq!(
-        refusal_of(&Service::new("atomos-sensors", "The sensors").running(&shell)),
+        refusal_of(&Service::declared(
+            ProgramManifest::new("atomos-sensors", "The sensors").running(&shell)
+        )),
         None
     );
 }

@@ -77,7 +77,7 @@ pub fn push_socket(slot: &str) -> String {
 /// The writer of a push into slot `slot`: a template whose instance systemd
 /// starts for each connection [`push_socket`] accepts, the connection its
 /// standard input and output, allowed its own slot's two partitions alone
-/// ([`SLOT_LINKS`]). [`REBOOT`] starts the machine again where it wrote.
+/// (`atomos_program_manifest::facts::SLOT_LINKS`). [`REBOOT`] starts the machine again where it wrote.
 #[must_use]
 pub fn writer(slot: &str) -> String {
     format!("atomos-update-push-{slot}@.service")
@@ -165,14 +165,9 @@ pub const RECEIVER_TABLE: &str = "/etc/atomos/credentials.d/updates";
 pub const RECEIVE_ACCOUNT: &str = "atomos-receive";
 
 /// The slots, by where they lie on the disk: the writer's instances, and
-/// the names their partitions are linked by under [`SLOT_LINKS`].
+/// the names their partitions are linked by under
+/// `atomos_program_manifest::facts::SLOT_LINKS`.
 pub const SLOTS: [&str; 2] = ["a", "b"];
-
-/// Where udev links the disk the machine started from, `disk`, and each
-/// slot's partitions, `a`, `a-verity`, `b` and `b-verity`, as
-/// `atomos-update slot-of` names them: the device names the writer's
-/// instances are allowed.
-pub const SLOT_LINKS: &str = "/dev/disk/atomos";
 
 /// The udev rules that make those links.
 pub const SLOT_RULES: &str = "/etc/udev/rules.d/70-atomos-slots.rules";

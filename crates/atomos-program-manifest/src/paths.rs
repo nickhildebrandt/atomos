@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Where a program keeps what it writes: the directories its manager makes
+//! and hands to it, and what its group may do with them.
+
+/// Directories systemd creates and gives to the service.
+///
+/// The right way to give a service somewhere to write: systemd makes them with
+/// the right owner and mode, they survive what they should survive, and none
+/// of them needs `ProtectSystem` relaxed.
+///
+/// No logs directory: what a service of atomos's says is the journal's
+/// (§12d). And no cache directory: what a service keeps that it can make
+/// again is in its state directory, which the state model names as rebuilt
+/// (decision 0094), so that one list says what of a machine outlives a start.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Directories {
+    /// Under `/var/lib`, one the state model knows
+    /// (`atomos_config::state::class`, decision 0094): kept on the pool where
+    /// it is one of its places and the machine has one; on the writable
+    /// layer, which is memory, otherwise, and gone at every start.
+    pub state: Vec<String>,
+    /// Whether the state directory is a service's the operator declares
+    /// (`services:`), its own name: said in its unit as
+    /// `X-AtomosOperatorService=<name>`, which systemd reads past and the
+    /// build's audit reads -- a gap the state model names
+    /// (`atomos_config::state::OPERATORS`, decision 0094).
+    pub operator_service: bool,
+    /// Under `/run`. Gone at reboot.
+    pub runtime: Vec<String>,
+    /// Whether what is under `/run` outlasts each run of the service
+    /// (`RuntimeDirectoryPreserve=yes`), until the machine stops: for a
+    /// oneshot whose last word another program reads after it ended -- the
+    /// firewall's sets' metrics. Never for a user of the moment, whose
+    /// files would be left to whoever is given its uid next (§12b).
+    pub runtime_preserved: bool,
+    /// Whether what is under `/run` is its own alone to enter
+    /// (`RuntimeDirectoryMode=0700`) rather than everybody's: where it
+    /// keeps what nobody else may list. Never beside a [`GroupAccess`] other
+    /// than none.
+    pub private_runtime: bool,
+    /// Under `/etc`, read-only to the service.
+    pub configuration: Vec<String>,
+    /// What the members of its group may do with what it keeps and leaves
+    /// ([`GroupAccess`]): nothing beyond the baseline, by default.
+    pub group_access: GroupAccess,
+}
+
+/// What the members of a service's group may do with its directories and
+/// files, beyond the baseline's nothing: a positive act, as a group is, and
+/// one of a closed list. Never for a user of the moment, whose group is its
+/// own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GroupAccess {
+    /// Nothing: the baseline's `UMask=0077`, and systemd's own modes.
+    #[default]
+    None,
+    /// Read what it writes: its state and runtime directories its group's
+    /// to enter (`StateDirectoryMode=0750`, `RuntimeDirectoryMode=0750`)
+    /// and every file it makes its group's to read (`UMask=0027`, in place
+    /// of the baseline's `0077`). For a service whose files another reads
+    /// as a member of its group -- Kea's leases, which the names of the
+    /// leases and the clients the ingress program knows are read from.
+    Read,
+    /// Make and remove files under `/run` too
+    /// (`RuntimeDirectoryMode=0770`), and nobody else may look: where it
+    /// leaves requests that services of other accounts take away, each of
+    /// which is in its group (the unit writer's `Watch`).
+    RuntimeRequests,
+    /// Connect to a socket it serves under `/run`: its runtime directory its
+    /// group's to enter (`RuntimeDirectoryMode=0750`), every file it makes
+    /// still its own alone (`UMask=0077`), and the socket made its group's
+    /// to write -- which `connect(2)` asks -- by the program itself. For a
+    /// service whose clients run as other accounts, in its group: a kiosk's
+    /// compositor, and the program it shows; Unbound, and the names of the
+    /// leases and the threat feeds' loader, which drive it.
+    Connect,
+}
+
+/// A path of the machine's `/run` a program with a `/run` of its own is
+/// shown, read-only ([`crate::ProgramManifest::own_run`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    /// The path, under `/run`.
+    pub path: String,
+    /// Whether the program cannot start without it: a path another service
+    /// makes, which may not be there yet, is left out where it is not
+    /// (systemd's `-`).
+    pub needed: bool,
+}
+
+/// How a program sees `/dev` ([`crate::ProgramManifest::dev`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DevSeen {
+    /// As its devices allow: the machine's, or a private one
+    /// ([`crate::ProgramManifest::private_devices`]), each node opened as
+    /// the device policy allows.
+    AsItsDevicesAllow,
+    /// Read-only, bound so (`BindReadOnlyPaths=/dev`): no link udev made is
+    /// replaced, and a device node opens as the device policy allows. Not
+    /// `ReadOnlyPaths=/dev`, which the API filesystems' own mounts leave
+    /// writable (measured on systemd 257, 2026-12-14).
+    ReadOnly,
+}

@@ -116,6 +116,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{Kind, ProgramManifest, Restart, Root, User};
 use atomos_yaml::Spanned;
 
 use crate::apt::{self, Request};
@@ -420,24 +421,24 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
                 .to_owned(),
         },
     )?;
-    let mut service = systemd::Service::new(
+    let mut program = ProgramManifest::new(
         TABLE_UNIT.trim_end_matches(".service"),
         "Size the connection table for the machine's memory",
     )
-    .running(&[TABLE_PROGRAM])
-    .wanted_by("sysinit.target");
-    service.kind = systemd::Kind::Standing;
-    service.restart = systemd::Restart::Never;
-    service.early = true;
-    service.user = systemd::User::Root(systemd::Root::Sizing);
+    .running(&[TABLE_PROGRAM]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::Sizing);
     // The thresholds where the image proxies a port: `-`, as one that
     // proxies none carries none.
-    service.writable = vec![
+    program.writable = vec![
         TABLE_SIZED.to_owned(),
         format!("-{}", filtering::HANDSHAKE_LIMITS),
     ];
+    program.limits.time = Some(TABLE_LIMIT.to_owned());
+    let mut service = systemd::Service::declared(program).wanted_by("sysinit.target");
+    service.early = true;
     service.before = vec!["systemd-sysctl.service".to_owned(), UNIT.to_owned()];
-    service.limits.time = Some(TABLE_LIMIT.to_owned());
     systemd::install(build.image, &service)
 }
 

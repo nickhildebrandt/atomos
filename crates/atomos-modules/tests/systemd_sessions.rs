@@ -7,16 +7,17 @@
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{
-    self, Device, Network, PersonBus, RENDER_NODES, Recovery, Restart, Screen, Service, Session,
-    User,
+use atomos_modules::systemd::{self, Service};
+use atomos_program_manifest::{
+    Device, Kind, Network, PersonBus, Pids, ProgramManifest, RENDER_NODES, Recovery, Restart, Root,
+    Screen, Session, Slice, User,
 };
 
 use common::units::{directives, plain, unit_of};
 
-/// A service that draws on the screen, as the kiosk's does.
-fn on_the_screen() -> Service {
-    Service {
+/// A program that draws on the screen, as the kiosk's does.
+fn on_the_screen() -> ProgramManifest {
+    ProgramManifest {
         user: User::Fixed("kiosk".to_owned()),
         session: Some(Session {
             pam: "atomos-kiosk".to_owned(),
@@ -30,7 +31,7 @@ fn on_the_screen() -> Service {
 
 #[test]
 fn a_session_on_a_console_is_the_console_s_and_logind_s() {
-    let unit = unit_of(&on_the_screen());
+    let unit = unit_of(&Service::declared(on_the_screen()));
     let rendered = directives(&unit);
     for (directive, value) in [
         ("PAMName", "atomos-kiosk"),
@@ -69,13 +70,15 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
     // Whatever network it reaches, a compositor's clients talk to it locally
     // and udev tells it about screens and keyboards over netlink.
     assert_eq!(rendered["RestrictAddressFamilies"], "AF_UNIX AF_NETLINK");
-    let reaching = directives(&unit_of(&on_the_screen().reaching(Network::Internet)));
+    let reaching = directives(&unit_of(&Service::declared(
+        on_the_screen().reaching(Network::Internet),
+    )));
     assert_eq!(
         reaching["RestrictAddressFamilies"],
         "AF_UNIX AF_INET AF_INET6 AF_NETLINK"
     );
     // A program that draws in text: what it writes is the console's.
-    let text = directives(&unit_of(&Service {
+    let text = directives(&unit_of(&Service::declared(ProgramManifest {
         session: Some(Session {
             pam: "atomos-kiosk".to_owned(),
             console: 1,
@@ -83,7 +86,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
             bus: None,
         }),
         ..on_the_screen()
-    }));
+    })));
     assert_eq!(text["StandardOutput"], "tty");
     assert_eq!(text["StandardError"], "journal");
     // A compositor takes the seat's devices from logind by their numbers:
@@ -91,7 +94,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
     // nodes, which it draws on; a program that draws in text has none of
     // them.
     let session = |screen| {
-        unit_of(&Service {
+        unit_of(&Service::declared(ProgramManifest {
             session: Some(Session {
                 pam: "atomos-desktop".to_owned(),
                 console: 1,
@@ -99,7 +102,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
                 bus: None,
             }),
             ..on_the_screen()
-        })
+        }))
     };
     for screen in [Screen::NodesFromLogind, Screen::Text] {
         let unit = session(screen);
@@ -124,10 +127,10 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
     for (path, number) in render.iter().zip(RENDER_NODES) {
         assert_eq!(*path, format!("-/dev/dri/renderD{number}"), "{drawing}");
     }
-    let granted = unit_of(&Service {
+    let granted = unit_of(&Service::declared(ProgramManifest {
         devices: vec![Device::GraphicsCompute],
         ..on_the_screen()
-    });
+    }));
     assert!(
         granted.contains("DeviceAllow=/dev/dri/renderD128 rw\nDeviceAllow=/dev/tty1 rw\n"),
         "{granted}"
@@ -138,14 +141,14 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
 fn a_session_that_cannot_be_said_is_refused() {
     for (service, why) in [
         (
-            Service {
+            ProgramManifest {
                 user: User::Dynamic,
                 ..on_the_screen()
             },
             "a dynamic user is nobody's",
         ),
         (
-            Service {
+            ProgramManifest {
                 session: Some(Session {
                     pam: "../login".to_owned(),
                     console: 1,
@@ -157,7 +160,7 @@ fn a_session_that_cannot_be_said_is_refused() {
             "is not the name of a PAM service",
         ),
         (
-            Service {
+            ProgramManifest {
                 session: Some(Session {
                     pam: String::new(),
                     console: 1,
@@ -169,7 +172,7 @@ fn a_session_that_cannot_be_said_is_refused() {
             "is not the name of a PAM service",
         ),
         (
-            Service {
+            ProgramManifest {
                 session: Some(Session {
                     pam: "kiosk".to_owned(),
                     console: 0,
@@ -181,7 +184,7 @@ fn a_session_that_cannot_be_said_is_refused() {
             "is not a virtual console",
         ),
         (
-            Service {
+            ProgramManifest {
                 session: Some(Session {
                     pam: "kiosk".to_owned(),
                     console: 64,
@@ -195,7 +198,7 @@ fn a_session_that_cannot_be_said_is_refused() {
         // A value of the unit's own that its session's UnsetEnvironment=
         // would take away again: each of the two refused by its name.
         (
-            Service {
+            ProgramManifest {
                 environment: [("XDG_RUNTIME_DIR", "/run/atomos-kiosk")]
                     .into_iter()
                     .map(|(name, value)| (name.to_owned(), value.to_owned()))
@@ -205,7 +208,7 @@ fn a_session_that_cannot_be_said_is_refused() {
             "XDG_RUNTIME_DIR is taken out of a session's environment after PAM sets it",
         ),
         (
-            Service {
+            ProgramManifest {
                 environment: [("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/bus")]
                     .into_iter()
                     .map(|(name, value)| (name.to_owned(), value.to_owned()))
@@ -215,7 +218,7 @@ fn a_session_that_cannot_be_said_is_refused() {
             "DBUS_SESSION_BUS_ADDRESS is taken out of a session's environment after PAM sets it",
         ),
     ] {
-        let said = systemd::install(&mut Rootfs::new(), &service)
+        let said = systemd::install(&mut Rootfs::new(), &Service::declared(service))
             .expect_err(why)
             .to_string();
         assert!(said.contains(why), "{said}");
@@ -224,7 +227,7 @@ fn a_session_that_cannot_be_said_is_refused() {
 
 #[test]
 fn a_session_with_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory() {
-    let unit = unit_of(&Service {
+    let unit = unit_of(&Service::declared(ProgramManifest {
         session: Some(Session {
             pam: "atomos-desktop".to_owned(),
             console: 1,
@@ -235,7 +238,7 @@ fn a_session_with_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory
             }),
         }),
         ..on_the_screen()
-    });
+    }));
     // The socket, read-only, and left out where it is not there yet; the
     // rest of the person's runtime directory stays hidden.
     let rendered = directives(&unit);
@@ -245,7 +248,7 @@ fn a_session_with_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory
     );
     assert_eq!(rendered["ProtectHome"], "yes");
     // A session with no bus binds none.
-    let without = unit_of(&on_the_screen());
+    let without = unit_of(&Service::declared(on_the_screen()));
     assert!(!without.contains("BindReadOnlyPaths="), "{without}");
 }
 
@@ -263,10 +266,10 @@ fn what_is_on_the_screen_is_started_again_whatever_ended_it_and_never_given_up()
         (Restart::Recovering(recovery), "on-failure"),
         (Restart::Persisting(recovery), "always"),
     ] {
-        let unit = unit_of(&Service {
+        let unit = unit_of(&Service::declared(ProgramManifest {
             restart,
             ..on_the_screen()
-        });
+        }));
         let rendered = directives(&unit);
         assert_eq!(rendered["Restart"], expected);
         assert_eq!(rendered["RestartSec"], "1s");
@@ -278,13 +281,13 @@ fn what_is_on_the_screen_is_started_again_whatever_ended_it_and_never_given_up()
     // A wait that is no span of time is refused, as a recovering one's.
     let said = systemd::install(
         &mut Rootfs::new(),
-        &Service {
+        &Service::declared(ProgramManifest {
             restart: Restart::Persisting(Recovery {
                 first: "now",
                 ..recovery
             }),
             ..on_the_screen()
-        },
+        }),
     )
     .expect_err("no span of time")
     .to_string();
@@ -300,15 +303,15 @@ fn a_session_whose_group_connects_to_its_socket_opens_its_runtime_directory_to_t
     // group, connects to the socket it serves under /run. The directory is
     // the group's to enter, once said; what the compositor makes stays its
     // own, but the socket it opens to the group itself.
-    let connecting = Service {
-        directories: systemd::Directories {
+    let connecting = ProgramManifest {
+        directories: atomos_program_manifest::Directories {
             runtime: vec!["atomos-kiosk".to_owned()],
-            group_access: systemd::GroupAccess::Connect,
-            ..systemd::Directories::default()
+            group_access: atomos_program_manifest::GroupAccess::Connect,
+            ..atomos_program_manifest::Directories::default()
         },
         ..on_the_screen()
     };
-    let unit = unit_of(&connecting);
+    let unit = unit_of(&Service::declared(connecting.clone()));
     assert_eq!(
         unit.matches("RuntimeDirectoryMode=").count(),
         1,
@@ -320,11 +323,11 @@ fn a_session_whose_group_connects_to_its_socket_opens_its_runtime_directory_to_t
     // Never a user of the moment's, whose group is its own.
     let said = systemd::install(
         &mut Rootfs::new(),
-        &Service {
+        &Service::declared(ProgramManifest {
             user: User::Dynamic,
             session: None,
             ..connecting
-        },
+        }),
     )
     .expect_err("a user of the moment")
     .to_string();
@@ -339,14 +342,14 @@ fn a_program_in_front_of_a_person_sees_no_process_but_its_own() {
     // A kiosk's program (M22.15): the first of a PID namespace of its own,
     // and in the group whose socket it connects to; said once for root,
     // whose units always are, and never where it is not asked.
-    let program = Service {
-        pids: systemd::Pids::Own,
-        stopped: systemd::Stopped::WithinSeconds,
+    let program = ProgramManifest {
+        pids: Pids::Own,
+        stopped: atomos_program_manifest::Stopped::WithinSeconds,
         groups: vec!["atomos-kiosk-screen".to_owned()],
         user: User::Fixed("kiosk".to_owned()),
         ..plain()
     };
-    let unit = unit_of(&program);
+    let unit = unit_of(&Service::declared(program.clone()));
     let rendered = directives(&unit);
     assert_eq!(rendered["PrivatePIDs"], "yes");
     // Killed five seconds into its stop, not ninety.
@@ -354,18 +357,18 @@ fn a_program_in_front_of_a_person_sees_no_process_but_its_own() {
     assert_eq!(rendered["SupplementaryGroups"], "atomos-kiosk-screen");
     // Root runs what runs to its end, in a namespace its case decides on,
     // whatever the unit asks.
-    let root = unit_of(&Service {
-        user: User::Root(systemd::Root::Storage),
-        kind: systemd::Kind::Oneshot,
+    let root = unit_of(&Service::declared(ProgramManifest {
+        user: User::Root(atomos_program_manifest::Root::Storage),
+        kind: atomos_program_manifest::Kind::Oneshot,
         groups: Vec::new(),
-        pids: systemd::Pids::Machine,
+        pids: Pids::Machine,
         ..program.clone()
-    });
+    }));
     assert_eq!(root.matches("PrivatePIDs=yes").count(), 1, "{root}");
-    let shared = unit_of(&Service {
-        pids: systemd::Pids::Machine,
+    let shared = unit_of(&Service::declared(ProgramManifest {
+        pids: Pids::Machine,
         ..program
-    });
+    }));
     assert!(!shared.contains("PrivatePIDs"), "{shared}");
 }
 
@@ -375,20 +378,20 @@ fn a_seat_session_s_program_runs_in_its_account_s_slice() {
     // control group in the slice of the account it runs as, under
     // `user.slice`, which the account's and every login's bounds hold --
     // said once, and a service of its own slice says nothing of one.
-    let program = Service {
+    let program = ProgramManifest {
         user: User::Fixed("kiosk".to_owned()),
-        slice: systemd::Slice::Account(36_398),
+        slice: Slice::Account(36_398),
         ..plain()
     };
-    let unit = unit_of(&program);
+    let unit = unit_of(&Service::declared(program.clone()));
     assert_eq!(directives(&unit)["Slice"], "user-36398.slice");
     // Killed whole where its account's bound kills a piece of it.
     assert_eq!(directives(&unit)["OOMPolicy"], "kill");
     assert_eq!(unit.matches("Slice=").count(), 1, "{unit}");
-    let services = unit_of(&Service {
-        slice: systemd::Slice::Services,
+    let services = unit_of(&Service::declared(ProgramManifest {
+        slice: Slice::Services,
         ..program
-    });
+    }));
     assert_eq!(services.matches("Slice=").count(), 0, "{services}");
     assert_eq!(services.matches("OOMPolicy=").count(), 0, "{services}");
 }
@@ -400,31 +403,31 @@ fn an_account_s_slice_is_refused_where_it_would_say_nothing_or_nobody_s() {
     // a scope of its own, and a user of the moment or root is no account's.
     for (service, why) in [
         (
-            Service {
-                slice: systemd::Slice::Account(36_398),
+            ProgramManifest {
+                slice: Slice::Account(36_398),
                 ..on_the_screen()
             },
             "user-36398.slice would say nothing of a service with a login session",
         ),
         (
-            Service {
-                slice: systemd::Slice::Account(36_398),
+            ProgramManifest {
+                slice: Slice::Account(36_398),
                 user: User::Dynamic,
                 ..plain()
             },
             "user-36398.slice is an account's, and the service runs as no fixed account",
         ),
         (
-            Service {
-                slice: systemd::Slice::Account(0),
-                user: User::Root(systemd::Root::Storage),
-                kind: systemd::Kind::Oneshot,
+            ProgramManifest {
+                slice: Slice::Account(0),
+                user: User::Root(Root::Storage),
+                kind: Kind::Oneshot,
                 ..plain()
             },
             "user-0.slice is an account's, and the service runs as no fixed account",
         ),
     ] {
-        let said = systemd::install(&mut Rootfs::new(), &service)
+        let said = systemd::install(&mut Rootfs::new(), &Service::declared(service))
             .expect_err(why)
             .to_string();
         assert!(said.contains(why), "{said}");

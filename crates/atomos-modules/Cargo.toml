@@ -120,6 +120,10 @@ atomos-namespace = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# One manifest per program (decision 0323): the vocabulary a unit is
+# described in, the baseline and the compiler of its walls, which the unit
+# writer puts in the unit.
+atomos-program-manifest = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

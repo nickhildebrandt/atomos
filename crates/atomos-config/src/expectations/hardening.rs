@@ -25,6 +25,8 @@
 
 use std::fmt::Write as _;
 
+use atomos_program_manifest::{Helpers, Network, ProgramManifest, SystemCalls};
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted, reassigned,
     unit_written,
@@ -671,6 +673,95 @@ fn helper_layers() -> Vec<Expectation> {
         }
     })
     .collect()
+}
+
+/// The program whose walls [`confined_helpers`] runs a helper under: one
+/// whose helpers confine themselves ([`Helpers::Confined`]), refused the
+/// groups of calls a service that holds keys is refused beside -- so that
+/// `@sandbox` is seen to be allowed before what is refused, as its compiler
+/// orders it -- and answering over a local socket alone. Not one that opens
+/// no socket at all: systemd-run 257 takes no `RestrictAddressFamilies=none`
+/// for a transient unit (measured on atomos-build14, 2026-12-23).
+fn helpers_program(unit: &str) -> ProgramManifest {
+    ProgramManifest {
+        helpers: Helpers::Confined,
+        network: Network::Unix,
+        refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
+        ..ProgramManifest::new(
+            unit,
+            "A helper that confines itself, under its service's walls",
+        )
+    }
+}
+
+/// A line of a unit's walls as systemd-run takes it for a transient unit:
+/// as the unit file says it, but `PrivateTmp=`, whose word `disconnected`
+/// systemd-run 257 takes only by the setting's D-Bus name, `PrivateTmpEx`
+/// (measured on atomos-build14, 2026-12-23: "Failed to parse `PrivateTmp`").
+fn as_a_property(line: &str) -> String {
+    match line.strip_prefix("PrivateTmp=") {
+        Some(value) => format!("--property=PrivateTmpEx={value}"),
+        None => format!("--property={line}"),
+    }
+}
+
+/// Every image claims that a unit whose program's helpers confine
+/// themselves lets them (initstudy F-I1, decision 0323): the layers of
+/// [`helper_layers`] laid by a process of a user of its own in a transient
+/// unit of the walls the manifest compiler writes for such a program
+/// ([`ProgramManifest::walls`]), each line said to systemd as the unit file
+/// says it -- as the unit writer writes every service's -- but for the one
+/// name systemd-run spells otherwise ([`as_a_property`]).
+///
+/// Broken by a drop-in over that unit that refuses it `@sandbox`, the one
+/// group the manifest allows beside the baseline's set: the baseline alone,
+/// which refuses a helper the calls it confines itself with, so that it ends
+/// before its work. A refusal, not a reset: an empty `SystemCallFilter=`
+/// leaves a transient unit's filter as its properties made it (measured on
+/// atomos-build14, 2026-12-23).
+fn confined_helpers() -> Vec<Expectation> {
+    ["landlock", "seccomp"]
+        .into_iter()
+        .map(|layer| {
+            let unit = format!("atomos-helpers-{layer}");
+            let walls: Vec<String> = helpers_program(&unit)
+                .walls()
+                .lines()
+                .into_iter()
+                .filter(|line| !line.starts_with('#'))
+                .map(|line| as_a_property(&line))
+                .collect();
+            let argv: Vec<String> = [
+                "systemd-run",
+                "--quiet",
+                "--wait",
+                "--pipe",
+                "--collect",
+                &format!("--unit={unit}.service"),
+                "--property=DynamicUser=yes",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(walls)
+            .chain([
+                super::reading::TESTD.to_owned(),
+                "confinement".to_owned(),
+                layer.to_owned(),
+            ])
+            .collect();
+            Expectation {
+                breaker: dropped_in(
+                    &format!("{unit}.service"),
+                    Section::Service,
+                    &format!("SystemCallFilter=~{}\n", Helpers::SANDBOX),
+                ),
+                id: format!("hardening:confined_helpers/{layer}"),
+                level: Level::Three,
+                origin: Origin::defaulted("hardening"),
+                check: Check::CommandSucceeds { argv },
+            }
+        })
+        .collect()
 }
 
 /// Where ssl-cert's snakeoil certificate would be, which the breaker of
@@ -1787,8 +1878,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(no_snakeoil());
 
     // The kernel's: which modules load, what its command line made of it,
-    // and the layers a helper confines itself with.
-    out.extend([modules(), command_line(), helper_layers()].concat());
+    // and the layers a helper confines itself with -- under a unit's walls
+    // that let it, as well.
+    out.extend(
+        [
+            modules(),
+            command_line(),
+            helper_layers(),
+            confined_helpers(),
+        ]
+        .concat(),
+    );
 
     out.extend(confinement(config));
     out.extend(resolver_s_own_unit(config));
