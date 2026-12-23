@@ -421,7 +421,7 @@ fn held_and_inhibited() {
     // The session is told over D-Bus: a while for a wrong release to come.
     waited(DELAY / 5);
     assert_eq!(services.held(), [writing_inhibition()]);
-    assert_eq!(services.uninhibited(), []);
+    assert_eq!(services.uninhibited(), Vec::<u32>::new());
     second.fail("The disk is full");
     assert!(!operations.inhibits());
     assert!(!operations.holds());

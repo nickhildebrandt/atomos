@@ -205,7 +205,7 @@ fn unregistered() {
     );
     drop(inhibitor);
     assert_eq!(services.inhibited(), []);
-    assert_eq!(services.uninhibited(), []);
+    assert_eq!(services.uninhibited(), Vec::<u32>::new());
 }
 
 fn weakly() {

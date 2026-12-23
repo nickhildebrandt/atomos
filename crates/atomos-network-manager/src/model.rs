@@ -22,11 +22,11 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::net::Ipv4Addr;
 
+use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_plan::{Addressing, LinkKind, Plan, Prefix};
 use serde::{Deserialize, Serialize};
 
 use crate::intended::{Facts, Intended, learnt_tables};
-use crate::kernel::{KernelKind, Observed};
 use crate::reconciler::{Holding, compare};
 
 /// How many transactions the model keeps.

@@ -1968,8 +1968,10 @@ check_dependency_direction() {
         # does. And the TLS of the publisher a scan's tests fetch from, as
         # the policy's server profile says it (decision 0074), and the ZIP
         # archive it publishes OSV's records in, by the one writer (decision
-        # 0135; the review of M4.74, 2026-12-21, item 2).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret"
+        # 0135; the review of M4.74, 2026-12-21, item 2). And the kernel's
+        # socket diagnostics, asked through the one netlink layer (decision
+        # 0312).
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-netlink"
         "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
@@ -2017,7 +2019,7 @@ check_dependency_direction() {
         "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus atomos-error atomos-secret atomos-peer"
         # The dynamic DNS client (decision 0038): its update and its
         # signature's framing by DNS's one codec (decision 0271).
-        "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-netlink"
         # The login daemon (roadmap M22.16): PAM through atomos-syscall
         # (DQ-12), systemd asked over D-Bus through atomos's own client
         # (decision 0150), and the one password policy, its list and its
@@ -2027,7 +2029,7 @@ check_dependency_direction() {
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side. A zone's answer read by
         # DNS's one codec (decision 0271).
-        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret"
+        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography atomos-dns atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-netlink"
         # The XDP ingress program's loader, its attaching units, the teller
         # of its clients and Kea's reader of what it protects (decision
         # 0086): what each says, and its version; nothing from the build
@@ -2083,6 +2085,10 @@ check_dependency_direction() {
         # writer, shared by the settings' writer and the Network Manager. A
         # leaf: whoever reads a plan inherits nothing through it.
         "atomos-network-plan:"
+        # Netlink framed and read once, and the route family's objects
+        # (decision 0312): said in the plan's prefixes and families, with
+        # no input or output, for every reader of the kernel's netlink.
+        "atomos-netlink: atomos-network-plan"
         # The Network Manager (decision 0121): the plan it drives the kernel
         # towards, a journal line and systemd told as every service does,
         # and what it says to --version; nothing from the build side. And
@@ -2091,7 +2097,7 @@ check_dependency_direction() {
         # (decision 0216). And Wi-Fi (roadmap M21.12): wpa_supplicant over
         # atomos's own D-Bus client (decision 0150), and a card's address on
         # each network derived by the policy's HKDF.
-        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer atomos-dbus atomos-cryptography atomos-secret"
+        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink atomos-error atomos-syscall-process atomos-peer atomos-dbus atomos-cryptography atomos-secret atomos-netlink"
         # Varlink, synchronous (decision 0136): its messages, a connection
         # that passes descriptors beside them, a client and the service
         # interface. A leaf but for the kernel's interface, which every

@@ -1,0 +1,32 @@
+[package]
+name = "atomos-netlink"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Netlink, framed and read once (decision 0312): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; and the route family's links, addresses, routes, rules and neighbours as the kernel says them"
+
+[dependencies]
+# The prefixes and families the route family's objects are said in: the
+# network plan's, so that what the kernel has and what the plan wants are
+# compared in one vocabulary (decision 0121).
+atomos-network-plan = { workspace = true }
+# Netlink's messages and the route family's (decisions 0121, 0312).
+netlink-packet-core = { workspace = true }
+netlink-packet-route = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole, as every program says it.
+atomos-error = { workspace = true }
+# The kernel's own answers, asked on a socket of its route family
+# (`tests/kernel.rs`): the socket is atomos-syscall's (decision 0125).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# Frames written and read back, and any bytes read without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

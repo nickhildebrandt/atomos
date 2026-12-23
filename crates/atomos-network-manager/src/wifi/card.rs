@@ -278,8 +278,8 @@ mod tests {
             Err(netlink::Error::Refused { source, .. }) if source.raw_os_error() == Some(16)
         ));
         assert!(matches!(
-            switched_off(netlink::Error::Interrupted(3)),
-            Err(netlink::Error::Interrupted(3))
+            switched_off(netlink::Error::Interrupted(atomos_netlink::Interrupted)),
+            Err(netlink::Error::Interrupted(atomos_netlink::Interrupted))
         ));
     }
 

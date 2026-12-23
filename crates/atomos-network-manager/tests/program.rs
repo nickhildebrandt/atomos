@@ -350,11 +350,7 @@ fn a_watched_service_that_does_not_converge_waits_the_shorter_time() {
 #[test]
 fn a_refusal_and_a_conflict_are_said_once_each() {
     let mut fake = Fake::with_cards(&CARDS);
-    fake.add(
-        "iot",
-        atomos_network_manager::kernel::KernelKind::Dummy,
-        None,
-    );
+    fake.add("iot", atomos_netlink::route::KernelKind::Dummy, None);
     fake.refusing
         .insert("adding the rule of priority 1001".to_owned());
     let mut told = Told::default();

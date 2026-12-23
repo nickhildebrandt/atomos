@@ -50,11 +50,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
+use atomos_netlink::route::Observed;
 use atomos_network_plan::{Addressing, InterfaceName, Plan, Prefix};
 
 use crate::control::{ElementRequest, Fact};
 use crate::intended::{Facts, intended};
-use crate::kernel::{Kernel, Observed};
+use crate::kernel::Kernel;
 use crate::model::{Cause, CauseKind, Delta, Enforced, Enforcement, Kind, Model, objects};
 use crate::netlink::Error;
 use crate::reconciler::{Pass, Reconciler};
