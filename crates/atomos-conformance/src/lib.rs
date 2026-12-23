@@ -153,6 +153,7 @@ mod records;
 pub mod secret_scan;
 mod secrets;
 pub mod syntax;
+pub mod target_gates;
 mod unsafety;
 mod yaml_corpus;
 

@@ -450,6 +450,8 @@ fn start(
                 stop,
             )
         }
+        // Cargo, asked for each workspace's targets, within its bound.
+        Work::Suites => thread(Box::new(move || crate::suites::run(&root, log)), stop),
         Work::Replay => {
             let replay = crate::replay::Setting {
                 root: setting.root.to_owned(),

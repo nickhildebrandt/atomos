@@ -29,6 +29,8 @@ cargo xtask generate             # every file ci/generated.tsv names written aga
 cargo xtask generate --check wayland   # one generator's files compared, nothing written
 cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
+cargo xtask suites list          # every test in its suite and the stages that run it
+cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
 cargo xtask release build main <builds>       # a release built anew, listed and attested
 cargo xtask release compare <first> <second>  # two builders' releases compared byte for byte
 cargo xtask adopted check .      # adopted code's record, as the deps stage judges it

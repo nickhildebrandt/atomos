@@ -96,7 +96,7 @@ fn held(
     keep_going: bool,
     deadline: &dyn Fn(&Job) -> Deadline,
 ) -> std::io::Result<Vec<Done>> {
-    let plan = plan::plan(
+    let mut plan = plan::plan(
         &Asked {
             stages: stages.to_vec(),
             ..Asked::default()
@@ -109,6 +109,12 @@ fn held(
             key: "builder".to_owned(),
         },
     );
+    // The stages' jobs of the script alone: the contract stage's job of the
+    // driver's own, which asks cargo for the workspace's test targets, is
+    // tested where it has a workspace (atomos-xtask's tests/suites.rs), and
+    // would race these runs' order of ending.
+    plan.jobs
+        .retain(|job| matches!(job.work, plan::Work::Legacy { .. }));
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
     let output = Output::new(false);
     execute(
