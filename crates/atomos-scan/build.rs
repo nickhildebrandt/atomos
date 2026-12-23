@@ -12,7 +12,7 @@
 //! and the modules' epochs are (decision 0159): from the fetch, everything
 //! of this crate it reaches, the crates beneath and the package version.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 fn main() {
     let whose = "The scan's reduced form";
@@ -35,6 +35,10 @@ fn main() {
         atomos_epoch::literal(derived.epoch)
     );
     print!("{}", epochs.instructions());
-    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
-    std::fs::write(out.join("epoch.rs"), generated).expect("a writable output directory");
+    atomos_epoch::generate(
+        std::env::var_os("OUT_DIR").as_deref(),
+        "epoch.rs",
+        &generated,
+    )
+    .unwrap_or_else(|error| atomos_epoch::stop(&error, whose));
 }

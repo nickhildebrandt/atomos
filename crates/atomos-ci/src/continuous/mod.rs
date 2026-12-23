@@ -33,7 +33,6 @@ pub mod results;
 pub mod runs;
 pub mod tables;
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -55,10 +54,6 @@ pub const FOUND: u8 = 4;
 
 /// How long the fuzz targets' build may take.
 const BUILD: Duration = Duration::from_secs(3600);
-
-/// The clock's bound on the contract stage's guard of removed components
-/// over the checkout ([`stale`]).
-const GUARD: Duration = Duration::from_mins(10);
 
 /// Whether `word` names a revision: seven to forty hexadecimal digits, as
 /// Git abbreviates a commit's name.
@@ -299,57 +294,6 @@ pub fn imported(
     )
 }
 
-/// Of the seeds `added` -- written into the checkout at `root` -- those
-/// the contract stage's guard of removed components names
-/// (`ci/stale-components.py`, CONTRIBUTING §5c), as it reads the checkout
-/// with them: taken out again, each said. A corpus is no history, so a
-/// seed names no component atomos removed; the guard is asked as the stage
-/// asks it, until its port to Rust gives the import its reading as a
-/// function.
-///
-/// # Errors
-///
-/// The guard could not run or failed, or a seed could not be taken out.
-fn stale(root: &Path, added: &[(String, Vec<u8>)]) -> Result<Vec<String>, import::Error> {
-    if added.is_empty() {
-        return Ok(Vec::new());
-    }
-    let guard = Program::new("python3")
-        .arg("-I")
-        .arg(root.join("ci/stale-components.py"))
-        .arg(root)
-        .current_dir(root);
-    let said = guard.output(GUARD)?;
-    if !said.exit.success() {
-        return Err(import::Error::Failed {
-            said: guard.said(),
-            why: programs::last_line(&said.output),
-        });
-    }
-    let wanted: BTreeSet<&str> = added.iter().map(|(path, _)| path.as_str()).collect();
-    let mut named = BTreeMap::new();
-    let text = String::from_utf8_lossy(&said.output);
-    for line in text.lines() {
-        let mut fields = line.split('\t');
-        if let (Some("NAMED"), Some(place), Some(what)) =
-            (fields.next(), fields.next(), fields.next())
-            && let Some((path, _)) = place.rsplit_once(':')
-            && wanted.contains(path)
-        {
-            named.entry(path).or_insert(what);
-        }
-    }
-    let mut refused = Vec::new();
-    for (path, what) in named {
-        let file = root.join(path);
-        std::fs::remove_file(&file).map_err(|source| import::Error::File { path: file, source })?;
-        refused.push(format!(
-            "{path}: names {what}, which atomos removed (CONTRIBUTING 5c), and is taken out again"
-        ));
-    }
-    Ok(refused)
-}
-
 /// The import of `results` into the checkout at `root`, at `revision`,
 /// judged by `judge`, `now`: its plan made and applied, and said.
 ///
@@ -368,8 +312,7 @@ pub fn run_import(
     let repository = Repository::read(root, revision, &import::named(&snapshot))?;
     let plan = import::plan(&snapshot, &repository, judge, import::day_of(now))?;
     import::apply(root, &plan)?;
-    let refused = stale(root, &plan.added)?;
-    for line in plan.said.iter().chain(&refused) {
+    for line in &plan.said {
         output.note(line);
     }
     for find in &plan.found {
@@ -379,7 +322,7 @@ pub fn run_import(
         "imported: {} survivor row(s), {} open crash(es), {} file(s) added to the corpora",
         plan.survivors.len(),
         plan.crashes.len(),
-        plan.added.len() - refused.len()
+        plan.added.len()
     ));
     Ok(if plan.found.is_empty() {
         ExitCode::SUCCESS
@@ -431,43 +374,6 @@ esac
 
     /// The stage's own measurement of a seed, as the repository holds it.
     const MEASURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/fuzz-seeds.py");
-
-    /// The contract stage's guard of removed components and its tables:
-    /// each its path in a checkout, and where the repository the tests are
-    /// built from holds it.
-    const GUARD_FILES: [(&str, &str); 3] = [
-        (
-            "ci/stale-components.py",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/stale-components.py"),
-        ),
-        (
-            "ci/stale-components.tsv",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/stale-components.tsv"),
-        ),
-        (
-            "ci/stale-components-allowed.tsv",
-            concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../ci/stale-components-allowed.tsv"
-            ),
-        ),
-    ];
-
-    /// The file the guard's breaker is put back into, as the guard names it
-    /// (`BREAKER`), written with the line the breaker follows and no more:
-    /// its path in a checkout.
-    fn breaker(root: &Path) -> PathBuf {
-        let guard = std::fs::read_to_string(GUARD_FILES[0].1).expect("the guard");
-        let line = guard
-            .lines()
-            .find(|line| line.starts_with("BREAKER = (\""))
-            .expect("its breaker");
-        let quoted: Vec<&str> = line.split('"').collect();
-        let file = root.join(quoted[1]);
-        std::fs::create_dir_all(file.parent().expect("a parent")).expect("made");
-        std::fs::write(&file, format!("{}}}\n", quoted[3].replace("\\n", "\n"))).expect("written");
-        file
-    }
 
     fn put(root: &Path, path: &str, bytes: &str) {
         let path = root.join(path);
@@ -647,24 +553,8 @@ esac
         put(&root, "fuzz/targets/edit.rs", "");
         put(&root, "fuzz/corpus/edit/a", "seed");
         std::fs::copy(MEASURE, root.join("ci/fuzz-seeds.py")).expect("copied");
-        for (guard, from) in GUARD_FILES {
-            let to = root.join(guard);
-            std::fs::create_dir_all(to.parent().expect("a parent")).expect("made");
-            std::fs::copy(from, to).expect("copied");
-        }
-        let breaker = breaker(&root);
         put(&results, "crashes/edit/c1", "crash one");
         put(&results, "corpus/edit/s1", "new seed");
-        // A seed naming a component atomos removed: the first term of the
-        // guard's own table, read, as no source may name one itself.
-        let table = std::fs::read_to_string(root.join(GUARD_FILES[1].0)).expect("the table");
-        let removed = table
-            .lines()
-            .find(|line| !line.starts_with('#'))
-            .and_then(|line| line.split('\t').nth(1))
-            .and_then(|terms| terms.split('|').next())
-            .expect("a term");
-        put(&results, "corpus/edit/s2", &format!("a {removed} seed"));
         let failure = imported(&root, &results, cargo.as_os_str(), &output).expect_err("lacks");
         assert!(
             matches!(failure, Failure::Missing { .. }),
@@ -705,23 +595,7 @@ esac
             std::fs::read(root.join("fuzz/corpus/edit").join(&day)).expect("a new seed"),
             b"new seed"
         );
-        // A seed that names a component atomos removed is taken out again
-        // (CONTRIBUTING §5c), as the contract stage's guard reads it.
-        assert!(
-            !root
-                .join("fuzz/corpus/edit")
-                .join(format!("{day}-2"))
-                .exists()
-        );
         let second = imported(&root, &results, cargo.as_os_str(), &output).expect("imported");
         assert_eq!(status(second), status(ExitCode::SUCCESS));
-        // A guard that cannot read what it needs fails the import, said.
-        std::fs::remove_file(&breaker).expect("removed");
-        let failure = imported(&root, &results, cargo.as_os_str(), &output).expect_err("no guard");
-        assert!(
-            said(&failure).contains("stale-components.py"),
-            "{}",
-            said(&failure)
-        );
     }
 }

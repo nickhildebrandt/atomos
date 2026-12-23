@@ -40,19 +40,61 @@ const ADDED: &[(&str, &str)] = &[
 /// driver's own jobs, each with its stage, its name in the shell, the job
 /// that runs it now and the rule of `atomos-conformance` that holds it --
 /// empty for a job of the driver's that is no rule. Slice CI-3 (M0.82):
-/// stage 1.
+/// stage 1. Slice CI-5a (M0.84): the contract stage's rules of errors and
+/// tests, each read from the tree and so moved into stage 1's `lint` (the
+/// owner's answer Q1 of decision 0200); a rule a construction replaced
+/// (decision 0259 §14) is named by the stage that holds the construction --
+/// `deps` for cargo-deny's `wrappers`, `lint` for the rule that holds
+/// that nothing lifts what the clippy stage's pass over the product's code
+/// denies.
 const PORTED: &[(&str, &str, &str, &str)] = &[
     ("commit", "check_block_commits", "messages", ""),
     ("commit", "check_dropped_languages", "messages", ""),
     ("commit", "check_one_commit_message", "messages", ""),
+    ("deps", "check_anyhow", "legacy", ""),
     ("docs", "check_api_standard", "rules", "Q-355"),
     ("docs", "check_cut_to_atomos", "rules", "\u{a7}12e"),
     ("docs", "check_database_standards", "rules", "\u{a7}12g"),
     ("docs", "check_links", "rules", "\u{a7}8"),
     ("docs", "check_manual_style", "style", ""),
     ("docs", "check_warnings_catalogue", "rules", "\u{a7}6a"),
+    ("lint", "check_core_paths", "rules", "\u{a7}7 core"),
     ("lint", "check_derive_order", "rules", "\u{a7}5d rule 24"),
+    (
+        "lint",
+        "check_error_bindings",
+        "rules",
+        "\u{a7}5d rule 16 bindings",
+    ),
+    ("lint", "check_error_causes", "rules", "\u{a7}6 causes"),
+    ("lint", "check_error_chains", "rules", "\u{a7}5d rule 39"),
+    (
+        "lint",
+        "check_error_impls",
+        "rules",
+        "\u{a7}5d rule 22 impls",
+    ),
+    ("lint", "check_error_names", "rules", "\u{a7}5d rule 16"),
     ("lint", "check_import_groups", "rules", "\u{a7}5d rule 25"),
+    ("lint", "check_module_golden_cases", "rules", "Q-230"),
+    ("lint", "check_no_unwrap", "rules", "\u{a7}6"),
+    (
+        "lint",
+        "check_string_errors",
+        "rules",
+        "\u{a7}5d rule 22 strings",
+    ),
+    ("lint", "check_test_gates", "rules", "\u{a7}5d rule 33"),
+    ("lint", "check_test_helpers", "rules", "\u{a7}5d rule 30"),
+    ("lint", "check_test_kinds", "rules", "\u{a7}7 test kinds"),
+    ("lint", "check_test_levels", "rules", "\u{a7}7 test levels"),
+    (
+        "lint",
+        "check_test_modules",
+        "rules",
+        "\u{a7}5d rules 20 and 29",
+    ),
+    ("lint", "check_test_names", "rules", "\u{a7}5d rule 21"),
     ("unsafe", "check_gtk_macros", "rules", "R6.5"),
     // Slice CI-4 (M0.83): the deps stage's rules over the manifests, and
     // the graph's job.
@@ -225,6 +267,9 @@ fn written(sets: &BTreeMap<String, BTreeSet<String>>) -> String {
     said
 }
 
+/// Verifies: REQ-CI-42. Technique: exhaustive. Oracle: specification.
+/// Every check the shell ran is run by a stage, a ported one by its rule
+/// and no longer by the shell.
 #[test]
 fn the_driver_s_jobs_run_every_check_the_shell_ran() {
     let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");

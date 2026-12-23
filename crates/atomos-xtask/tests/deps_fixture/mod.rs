@@ -3,11 +3,12 @@
 //! What a test of a whole tier needs of the deps stage (decision 0200,
 //! roadmap M0.83): a workspace every rule and job of the stage passes --
 //! and stage 1's, which read the same crates -- a cargo of the test's own
-//! whose tools pass, and a current advisory snapshot. The stage's findings
-//! are tested in `atomos-ci`'s own tests. Its `atomos-epoch` member is what
-//! the resolved features' job holds the workspace to: the file the cache
-//! epochs read, written by the driver's own program (decision 0159's
-//! amendment of 2026-12-22).
+//! whose tools pass, and a current advisory snapshot. Its crates carry
+//! what stage 1's rules hold every crate to: a row of the test kinds'
+//! table (§7). The stage's findings are tested in `atomos-ci`'s own tests.
+//! Its `atomos-epoch` member is what the resolved features' job holds the
+//! workspace to: the file the cache epochs read, written by the driver's
+//! own program (decision 0159's amendment of 2026-12-22).
 
 use std::path::{Path, PathBuf};
 
@@ -32,6 +33,42 @@ fn member(name: &str, sentence: &str, more: &str) -> String {
     )
 }
 
+/// Both locks of the workspace at `root`, the fuzz targets' and its own,
+/// written by the real cargo.
+fn locked(root: &Path) {
+    for project in [root.to_owned(), root.join("fuzz")] {
+        let said = Run::new(CARGO)
+            .args(["generate-lockfile", "--offline"])
+            .current_dir(&project)
+            .timeout(Timeout::Start)
+            .output()
+            .expect("cargo ran");
+        assert!(
+            said.status.success(),
+            "the lock of {}: {said:?}",
+            project.display()
+        );
+    }
+}
+
+/// Stage 1's table of test kinds (\u{a7}7 test kinds), which the tree the
+/// workspace at `root` joins holds: a row for each of its crates added.
+fn test_kinds(root: &Path) {
+    let kinds = root.join("docs/test-kinds.md");
+    let mut table = std::fs::read_to_string(&kinds).expect("the tree's table of test kinds");
+    table.push_str(
+        &["atomos-alpha", "atomos-cli", "atomos-epoch"]
+            .map(|name| {
+                format!(
+                    "| {name} | no -- a fixture | no -- a fixture | no -- a fixture | no -- a \
+                     fixture |\n"
+                )
+            })
+            .concat(),
+    );
+    std::fs::write(&kinds, table).expect("written");
+}
+
 /// The workspace every rule and job of the deps stage passes, written
 /// into the repository at `root`, both locks written by the real cargo and
 /// the resolved features by the driver.
@@ -49,11 +86,11 @@ pub(crate) fn workspace(root: &Path) {
         ("deny.toml", "[licenses]\nallow = [\"Apache-2.0\"]\n"),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-secret` | The secrets. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n",
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-secret\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -70,6 +107,15 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-epoch/src/lib.rs",
+            "#![forbid(unsafe_code)]\n",
+        ),
+        // The crate a secret passes through, which \u{a7}6 secret causes reads.
+        (
+            "crates/atomos-secret/Cargo.toml",
+            &member("atomos-secret", "The secrets.", ""),
+        ),
+        (
+            "crates/atomos-secret/src/lib.rs",
             "#![forbid(unsafe_code)]\n",
         ),
         (
@@ -90,19 +136,8 @@ pub(crate) fn workspace(root: &Path) {
         std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
         std::fs::write(path, text).expect("written");
     }
-    for project in [root.to_owned(), root.join("fuzz")] {
-        let said = Run::new(CARGO)
-            .args(["generate-lockfile", "--offline"])
-            .current_dir(&project)
-            .timeout(Timeout::Start)
-            .output()
-            .expect("cargo ran");
-        assert!(
-            said.status.success(),
-            "the lock of {}: {said:?}",
-            project.display()
-        );
-    }
+    test_kinds(root);
+    locked(root);
     std::fs::create_dir_all(root.join("crates/atomos-epoch/data")).expect("made");
     let said = Run::new(PROGRAM)
         .args(["features", "regenerate"])

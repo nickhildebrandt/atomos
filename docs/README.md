@@ -25,7 +25,7 @@ product (CONTRIBUTING.md §8).
 | [building.md](building.md) | Building atomos from source on Debian 13: the toolchain `rust-toolchain.toml` pins, the host's setup, the programs, the checks, and the Debian package made and checked as a release's is. |
 | [downloads.md](downloads.md) | Everything atomos fetches over the network: what, from where, how it is checked and where it is kept. |
 | [settings.md](settings.md) | The settings file: which machine an image is running on — the name, the wiring, the disks — written when it is installed and kept across every update. |
-| [test-kinds.md](test-kinds.md) | Which kinds of test each crate has -- unit, integration, property, fuzz -- and why none of a kind where it has none; the contract stage holds it to the tree. |
+| [test-kinds.md](test-kinds.md) | Which kinds of test each crate has -- unit, integration, property, fuzz -- and why none of a kind where it has none; the lint stage holds it to the tree. |
 | [escapes.md](escapes.md) | The escape ledger: every defect found outside the stage that should have found it, its root cause, why no gate caught it and the gate added; escapes by month and class ([CONTRIBUTING §7a](../CONTRIBUTING.md#7a-the-test-strategy)). |
 | [schema/](schema/README.md) | The configuration schema: the blocks, the rules behind them, and the shape it is growing towards. |
 | [api/](api/standard.md) | The atomos API Standard (Q-355): every rule an API of atomos follows -- resources, names, values, errors, concurrency, idempotency, paging, operations, events, load, compatibility, security -- each with its source and its check, and the conflicts between Microsoft's, Google's and Zalando's guidelines resolved. |

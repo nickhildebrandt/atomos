@@ -47,15 +47,25 @@ const SECTIONS: [&str; 9] = [
 /// # Errors
 ///
 /// The tree holds no file there, or one that is no UTF-8 or no TOML: the
-/// finding of `rule` that says which.
+/// finding of `rule` that says which, at the line where the reading stopped
+/// for one that is no TOML.
 pub fn toml_of(tree: &Tree, path: &str, rule: &'static str) -> Result<toml::Table, Finding> {
     let unread = |why: String| finding(path, 0, rule, why);
     let bytes = tree
         .file(path)
         .ok_or_else(|| unread(format!("{path} is not there")))?;
     let text = std::str::from_utf8(bytes).map_err(|_| unread(format!("{path} is no UTF-8")))?;
-    text.parse::<toml::Table>()
-        .map_err(|unparsed| unread(format!("{path} is no TOML: {}", unparsed.message().trim())))
+    text.parse::<toml::Table>().map_err(|unparsed| {
+        let line = unparsed
+            .span()
+            .map_or(0, |span| text[..span.start].matches('\n').count() + 1);
+        finding(
+            path,
+            line,
+            rule,
+            format!("{path} is no TOML: {}", unparsed.message().trim()),
+        )
+    })
 }
 
 /// A finding of `rule` at `path`, line `line`.
@@ -196,7 +206,7 @@ fn expanded(tree: &Tree, pattern: &str) -> Vec<String> {
 }
 
 /// A package's name in its manifest, where it says one.
-fn package_name(manifest: &toml::Table) -> Option<&str> {
+pub(crate) fn package_name(manifest: &toml::Table) -> Option<&str> {
     manifest.get("package")?.get("name")?.as_str()
 }
 
@@ -1063,13 +1073,31 @@ const RECORDED: &str = "§4";
 /// The decisions' directory.
 const DECISIONS: &str = "docs/decisions/";
 
-/// The packages a manifest depends on directly, outside atomos's own: each
-/// by the name of the package -- a dependency renamed is its `package`'s,
-/// written in the entry or, for one inherited, in `inherited`, the root's
-/// `[workspace.dependencies]`, where Cargo reads it -- in every table of
-/// dependencies, a target's included, in order.
+/// The table of dependencies a crate's own code is built with: its
+/// `[dependencies]`, and each target's.
+pub(crate) const BUILT_WITH: [&str; 1] = ["dependencies"];
+
+/// The packages a manifest depends on directly, outside atomos's own, in
+/// every table of dependencies, in order.
 fn dependencies(manifest: &toml::Table, inherited: Option<&toml::Table>) -> BTreeSet<String> {
-    let mut tables: Vec<&toml::Table> = DEPENDENCY_TABLES
+    packages(manifest, inherited, &DEPENDENCY_TABLES)
+        .into_iter()
+        .filter(|name| !name.starts_with("atomos-"))
+        .collect()
+}
+
+/// The packages the tables of dependencies `kinds` of a manifest name,
+/// the crate's own and each target's: each by the name of the package --
+/// a dependency renamed is its `package`'s, written in the entry or, for
+/// one inherited, in `inherited`, the root's `[workspace.dependencies]`,
+/// where Cargo reads it; an empty `package` names none, and the entry's
+/// key is the package's name where none is named.
+pub(crate) fn packages(
+    manifest: &toml::Table,
+    inherited: Option<&toml::Table>,
+    kinds: &[&str],
+) -> BTreeSet<String> {
+    let mut tables: Vec<&toml::Table> = kinds
         .iter()
         .filter_map(|table| manifest.get(*table).and_then(toml::Value::as_table))
         .collect();
@@ -1080,7 +1108,7 @@ fn dependencies(manifest: &toml::Table, inherited: Option<&toml::Table>) -> BTre
         .flat_map(toml::Table::values)
     {
         tables.extend(
-            DEPENDENCY_TABLES
+            kinds
                 .iter()
                 .filter_map(|table| target.get(*table).and_then(toml::Value::as_table)),
         );
@@ -1091,19 +1119,24 @@ fn dependencies(manifest: &toml::Table, inherited: Option<&toml::Table>) -> BTre
         .map(|(key, value)| {
             let from_the_workspace =
                 value.get("workspace").and_then(toml::Value::as_bool) == Some(true);
-            let entry = if from_the_workspace {
-                inherited.and_then(|table| table.get(key)).unwrap_or(value)
-            } else {
-                value
-            };
-            entry
-                .get("package")
-                .and_then(toml::Value::as_str)
+            let origin = inherited
+                .filter(|_| from_the_workspace)
+                .and_then(|table| table.get(key));
+            renamed(value)
+                .or_else(|| origin.and_then(renamed))
                 .unwrap_or(key)
                 .to_owned()
         })
-        .filter(|name| !name.starts_with("atomos-"))
         .collect()
+}
+
+/// The package a dependency's `entry` names in its `package`, where it
+/// names one that is not empty.
+fn renamed(entry: &toml::Value) -> Option<&str> {
+    entry
+        .get("package")
+        .and_then(toml::Value::as_str)
+        .filter(|name| !name.is_empty())
 }
 
 /// Whether `text` names `word` as a word: neither a letter, a digit, `_`

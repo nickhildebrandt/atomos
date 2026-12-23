@@ -7,10 +7,10 @@
 //! `RequireHttpsOnly` carry the address whole -- and an address may carry a
 //! secret: a key in a query, a token in a path. An error of a crate a secret
 //! passes through holds no cause of another crate's that could echo it
-//! (`ci/error-chains.py`), so such a crate holds a [`Failure`] in its stead:
-//! the status, the step that took too long, the system's error, the TLS
-//! refusal of atomos's own TLS client, or what kind of failure it was, in a
-//! fixed sentence.
+//! (the lint stage's rule §6 secret causes, `atomos-conformance`), so such
+//! a crate holds a [`Failure`] in its stead: the status, the step that took
+//! too long, the system's error, the TLS refusal of atomos's own TLS client,
+//! or what kind of failure it was, in a fixed sentence.
 
 use std::io;
 

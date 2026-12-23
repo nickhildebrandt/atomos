@@ -426,16 +426,13 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
-        name: "the lists the owner's questions leave open",
+        name: "the list the owner's question leaves open",
         says: "",
         base: &[],
-        tree: &[
-            ("ci/stale-components-allowed.tsv", "anything\there\n"),
-            (
-                "ci/coverage-gaps.tsv",
-                "# kind: exceptions\n# columns:\tpath\t#lines\t[varies:]\na.rs\t3\nb.rs\t1\tvaries: timing\n",
-            ),
-        ],
+        tree: &[(
+            "ci/coverage-gaps.tsv",
+            "# kind: exceptions\n# columns:\tpath\t#lines\t[varies:]\na.rs\t3\nb.rs\t1\tvaries: timing\n",
+        )],
         today: TODAY,
     },
     Pair {

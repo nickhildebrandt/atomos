@@ -30,7 +30,7 @@
 //!   itself, that names the list and that the list's base cites on no row,
 //!   a grant given for what it comes with.
 //!
-//! Two lists are outside these rules while the owner decides them (`OPEN`),
+//! One list is outside these rules while the owner decides it (`OPEN`),
 //! and the lists a program writes are judged as the data it wrote
 //! (`WRITTEN`): their rows need no reason and admit no breach by hand, and
 //! their figures are held all the same.
@@ -71,38 +71,19 @@ const BUILT_SHARE: u32 = 90;
 /// How many days before its last day a debt is said to end soon.
 pub const NOTICE_DAYS: i64 = 14;
 
-/// A list the rules leave, wholly or its rows, to a question the owner has
-/// not answered.
-#[derive(Debug, Clone, Copy)]
-struct Open {
-    /// The list.
-    list: &'static str,
-    /// Whether the list is left whole; else its rows need neither a reason
-    /// nor a debt's columns, and its figures are held all the same.
-    whole: bool,
-}
-
 /// The data lists whose reason marks a row as a debt by its first word: a
 /// row so marked carries a debt's columns, so that no debt stands as data.
 const DEBT_REASONS: &[(&str, &str)] = &[("ci/macros.tsv", "debt:")];
 
-/// The lists the rules leave open, each with the question that decides it.
-const OPEN: &[Open] = &[
-    // The guard of removed components and its allowances: standardsgate's
-    // question F5 (decision 0259 §14 would delete the guard) -- left as it
-    // is, declaration and rows.
-    Open {
-        list: "ci/stale-components-allowed.tsv",
-        whole: true,
-    },
+/// The lists whose rows the rules leave to a question the owner has not
+/// answered, each with the question: their rows need neither a reason nor
+/// a debt's columns, and their figures are held all the same.
+const OPEN: &[&str] = &[
     // The coverage gaps' content, and whether each row becomes a debt: the
     // owner's question F-C3 (the coverage catch-up, cirust6's harness
     // coverage). Its figures only fall per crate all the same (archreview
     // r6, item 1).
-    Open {
-        list: "ci/coverage-gaps.tsv",
-        whole: false,
-    },
+    "ci/coverage-gaps.tsv",
 ];
 
 /// The lists a program of the workspace writes, each beside its writer:
@@ -145,21 +126,10 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
     passers: cases::BASE_PASSERS,
 };
 
-/// How the rules treat `list`: open wholly, its rows open -- left to the
-/// owner's question, or written by a program -- or held.
-fn open(list: &str) -> Option<Open> {
-    OPEN.iter()
-        .copied()
-        .find(|open| open.list == list)
-        .or_else(|| {
-            WRITTEN
-                .iter()
-                .find(|(written, _)| *written == list)
-                .map(|(written, _)| Open {
-                    list: written,
-                    whole: false,
-                })
-        })
+/// Whether the rules leave the rows of `list` open: to the owner's
+/// question, or written by a program.
+fn open(list: &str) -> bool {
+    OPEN.contains(&list) || WRITTEN.iter().any(|(written, _)| *written == list)
 }
 
 /// Every list of `tree`: a `.tsv` file directly in `ci/`, with its text.
@@ -197,11 +167,7 @@ struct Read {
 fn read_lists(tree: &Tree) -> BTreeMap<String, Read> {
     let mut read = BTreeMap::new();
     for (path, text) in lists(tree) {
-        let open = open(path);
-        if open.is_some_and(|open| open.whole) {
-            continue;
-        }
-        if let Ok(declaration) = declared(&text, open.is_some()) {
+        if let Ok(declaration) = declared(&text, open(path)) {
             let (rows, _) = rows(&text, &declaration);
             read.insert(
                 path.to_owned(),
@@ -259,10 +225,7 @@ fn held_rows(change: &Change) -> Vec<Finding> {
     let mut findings = Vec::new();
     for (path, text) in listed {
         let open = open(path);
-        if open.is_some_and(|open| open.whole) {
-            continue;
-        }
-        let declaration = match declared(&text, open.is_some()) {
+        let declaration = match declared(&text, open) {
             Ok(declaration) => declaration,
             Err(wrong) => {
                 findings.extend(
@@ -279,7 +242,7 @@ fn held_rows(change: &Change) -> Vec<Finding> {
                 .into_iter()
                 .map(|(line, why)| finding(ROWS_ID, path, line, why.to_string())),
         );
-        let excepted = declaration.kind == Kind::Exceptions && open.is_none();
+        let excepted = declaration.kind == Kind::Exceptions && !open;
         let marked = DEBT_REASONS
             .iter()
             .find(|(list, _)| *list == path)
@@ -628,7 +591,7 @@ impl<'a> Grants<'a> {
 /// §6: a new check lists its breaches as debts), and only a grant in it is
 /// asked for.
 fn against_base(path: &str, read: &Read, before: Option<&Read>, grants: &Grants) -> Vec<Finding> {
-    let held = open(path).is_none();
+    let held = !open(path);
     let breach = |row: &Row| is_breach(read.declaration.kind, held, row);
     let mut findings = Vec::new();
     let Some(before) = before else {
@@ -855,7 +818,7 @@ fn figures_risen(
     let mut whole: BTreeSet<(&str, &str)> = BTreeSet::new();
     for (path, read) in base {
         if let Some(unit) = &read.declaration.whole {
-            let held = open(path).is_none();
+            let held = !open(path);
             for row in &read.rows {
                 if row.keyed.is_empty() && is_breach(read.declaration.kind, held, row) {
                     whole.insert((unit.as_str(), row.first.as_str()));
@@ -1106,7 +1069,7 @@ mod tests {
              c.rs\tuntil: 2026-12-21\trow: M0.8\twhy\n\
              d.rs\tgranted: Q-1\twhy\n",
         );
-        tree.insert("ci/stale-components-allowed.tsv", "a\tb\tc\td\n");
+        tree.insert("ci/coverage-gaps.tsv", "a\tb\tc\td\n");
         let today = Day::written("2026-12-22").expect("a day");
         assert_eq!(
             ending(&tree, today),

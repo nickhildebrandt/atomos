@@ -3,9 +3,9 @@
 # reason "an oracle: needs <programs>, and the mechanism stage runs it", and a
 # measurement "a measurement: run it with --ignored when <when>" -- only ever
 # fewer. Each line: <path>, a tab, the test, a tab, then why it is ignored and
-# what ends the exception. Held by the contract stage, which fails an ignore
-# of neither form that is not here and an entry whose test has one of the two
-# forms now, or is gone.
+# what ends the exception. Held by the lint stage's rule "§5d rule 33"
+# (atomos-conformance), which finds an ignore of neither form that is not here
+# and a row whose test has one of the two forms now, or is gone.
 # Exceptions: each row admits an ignore of neither of rule 33's forms.
 # kind: exceptions
 # columns:	path	test	why

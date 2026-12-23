@@ -25,7 +25,7 @@
 //! broker -- are a conversation here too.
 //!
 //! Oracles (§5d rule 33): they need the program, and the mechanism stage
-//! runs them (`oracle_groups` in `ci/legacy.sh`).
+//! runs them (their oracle group, in `ci/oracles.tsv`).
 
 mod common;
 

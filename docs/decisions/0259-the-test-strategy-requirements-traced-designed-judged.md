@@ -23,7 +23,7 @@ fuzzing and mutation outside the stages; endurance is Q-266's long run
 (M0.78), its resources judged by their slope, on a build VM as Q-516 has
 every machine booted; and §5c's guard that what is removed stays
 removed (roadmap M1.8), which section 14 reverses, subject to the
-owner's confirmation (his list's item 1.1; 0279) · **Measured:**
+owner's confirmation (his list's item 1.1; 0279), given 2026-12-23 · **Measured:**
 [0182](../measurements/0182-the-tests-sampled-region-coverage-and-asan-on-stable.md) ·
 **Part:** [0279](0279-the-rules-and-checks-of-the-test-strategy.md),
 the rules and checks that hold the project's standards: one registry of
@@ -669,6 +669,11 @@ commit, contract, lint, deps, docs, docbuild, coverage and unsafe stages:
   confirmation (his list's item 1.1). The configuration reader's
   refusal of a removed key, naming its decision, is not such a guard
   and stays: it states what the reader tells an operator.
+  **Amended 2026-12-23** (the owner, 2026-12-23 08:02, D-20261223-0802-2:
+  "yes, the list of forbidden components may go."): the condition is
+  met. Roadmap M0.84 removed `check_stale_components`,
+  `ci/stale-components.py` and its two tables, and CONTRIBUTING §5c now
+  says that what is removed is gone by its structure.
 
 The tests' 881 assertions that an output does not contain something
 hold some 646 text absences (Wilson's 95 % interval 423 to 785). A seeded

@@ -76,6 +76,32 @@
 //!   `ci/bench-accepted.tsv` as its head says -- a scenario of the bench's,
 //!   a factor above 1, the commit of `main` in full, why, and a row of the
 //!   roadmap ([`accepted`]), whose reading of the list the bench shares.
+//! - **Q-230**, every module of atomos-modules has its golden cases, or is
+//!   listed as writing nothing of its own; **§7 test levels**, every module
+//!   is named by a test; **§7 core**, `ci/core-paths.tsv` names Rust files
+//!   of the crates, each once; **§7 test kinds**, `docs/test-kinds.md` says
+//!   of each crate what tests the tree holds ([`inventory`](self)).
+//! - **§5d rules 20, 21, 29, 30 and 33**, how a test is written: its name
+//!   a sentence of three words at the least; a file's tests in its one
+//!   `#[cfg(test)] mod tests`, its last item, importing by name, the name
+//!   `tests` that module's alone; a helper two files of a crate's `tests/`
+//!   need written once, in its `tests/common/`; and a test ignored as an
+//!   oracle a group of `ci/oracles.tsv` runs or as a measurement, a feature
+//!   gating a whole file of `tests/` ([`testing`](self)).
+//! - **§5d rule 16**, **§5d rule 22 impls**, **§5d rule 22 strings** and
+//!   **§6 causes**, an error's form: outside the tests no type named
+//!   `...Error` but `Error`, no `impl Error` by hand but those
+//!   `ci/hand-written-errors.tsv` lists, no library function's error a
+//!   `String` or a `&str` but those `ci/string-errors.tsv` lists, and no
+//!   `thiserror` message that prints what its error returns as `source()`;
+//!   **§5d rule 16 bindings**, no value bound as `e` or `err`; **§5d rule
+//!   39**, an error reported or made text said whole, by
+//!   `atomos_error::said`; and **§6 secret causes**, no error of a crate a
+//!   secret passes through holding a cause of another crate's that could
+//!   say its input ([`errors`](self));
+//! - **§6**, no `unwrap` or `expect` outside the tests: no product code
+//!   lifts Clippy's `unwrap_used` or `expect_used`, which the clippy
+//!   stage's pass over the product's code denies ([`panics`](self));
 //! - **§15.15**, one place starts a program: in the workspace's own tasks --
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
@@ -124,18 +150,23 @@ pub mod documents;
 mod errors;
 mod form;
 mod gtk;
+mod inventory;
 pub mod licences;
+mod listed;
 pub mod lists;
 pub mod manifests;
 mod markers;
 mod motion;
 pub mod order;
+mod panics;
 mod preconditions;
 mod programs;
 mod records;
 pub mod secret_scan;
 mod secrets;
 pub mod syntax;
+mod test_code;
+mod testing;
 mod unsafety;
 mod yaml_corpus;
 
@@ -338,7 +369,10 @@ pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, every YAML file beneath a place of the YAML differential,
     /// no secret printed, the desktop's one motion, no conflict's marker,
-    /// an index's id naming one row, and the bench's accepted slowdowns.
+    /// an index's id naming one row, the bench's accepted slowdowns, no
+    /// `unwrap` or `expect` outside the tests, an error's form, how a test
+    /// is written, and the inventory of the tests held to the tables and
+    /// lists that name it.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -378,8 +412,24 @@ pub const RULES: &[Rule] = &[
     licences::RULE,
     form::MANIFESTS,
     form::ROOTS,
-    errors::RULE,
+    errors::RESULTS,
     preconditions::RULE,
+    panics::RULE,
+    errors::BINDINGS,
+    errors::NAMES,
+    errors::IMPLS,
+    errors::STRINGS,
+    errors::CAUSES,
+    errors::CHAINS,
+    errors::SECRET_CAUSES,
+    inventory::golden::RULE,
+    inventory::levels::RULE,
+    inventory::core::RULE,
+    inventory::kinds::RULE,
+    testing::NAMES,
+    testing::MODULES,
+    testing::HELPERS,
+    testing::GATES,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -408,7 +458,8 @@ pub fn check(rules: &[Rule], tree: &Tree) -> Vec<Finding> {
 /// will not give one so large, on the caller's, as deep as that goes.
 fn checked(rules: &[Rule], tree: &Tree, stack: usize) -> Vec<Finding> {
     let all = || {
-        let mut findings: Vec<Finding> = rules.iter().flat_map(|rule| (rule.check)(tree)).collect();
+        let mut findings: Vec<Finding> =
+            syntax::memoised(|| rules.iter().flat_map(|rule| (rule.check)(tree)).collect());
         findings.sort();
         findings.dedup();
         findings
@@ -492,7 +543,23 @@ mod tests {
                 "\u{a7}10",
                 "C-FORM-1",
                 "C-FORM-2",
-                "C-ERROR-1"
+                "C-ERROR-1",
+                "\u{a7}6",
+                "\u{a7}5d rule 16 bindings",
+                "\u{a7}5d rule 16",
+                "\u{a7}5d rule 22 impls",
+                "\u{a7}5d rule 22 strings",
+                "\u{a7}6 causes",
+                "\u{a7}5d rule 39",
+                "\u{a7}6 secret causes",
+                "Q-230",
+                "\u{a7}7 test levels",
+                "\u{a7}7 core",
+                "\u{a7}7 test kinds",
+                "\u{a7}5d rule 21",
+                "\u{a7}5d rules 20 and 29",
+                "\u{a7}5d rule 30",
+                "\u{a7}5d rule 33"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
@@ -520,9 +587,9 @@ mod tests {
         assert_eq!(run, RULES.len());
     }
 
-    /// Verifies: REQ-CI-21. Technique: exhaustive. Oracle: specification.
-    /// Every rule of the one list finds each of its breakers and passes
-    /// each of its passers.
+    /// Verifies: REQ-CI-21, REQ-CI-42. Technique: exhaustive, by fault
+    /// injection. Oracle: specification. Every rule of the one list finds
+    /// each of its breakers and passes each of its passers.
     #[test]
     fn every_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
         let mut paragraphs = BTreeSet::new();
@@ -720,6 +787,10 @@ mod tests {
             tree.insert("docs/modules/any.md", text.as_bytes());
             // The gtk-rs macros' list, which R6.5 finds absent otherwise.
             tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+            // The oracle groups, which §5d rule 33 finds absent otherwise.
+            tree.insert("ci/oracles.tsv", "");
+            // The core's list, which the core's rule finds absent otherwise.
+            tree.insert("ci/core-paths.tsv", "crates/atomos-ci/src/any.rs\tthe case's\n");
             // A finding is in a file read, or names a place of the docs or
             // the deps rules this tree does not hold (D8), or is the records
             // rule's saying that a record it reads is not there.

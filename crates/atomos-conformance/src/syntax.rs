@@ -3,6 +3,11 @@
 //! A Rust file read as the compiler reads it, and what every rule that
 //! reads Rust asks of it: where a place is, and whether code is a test's.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::hash::{Hash as _, Hasher as _};
+use std::rc::Rc;
+
 use proc_macro2::{Span, TokenStream, TokenTree};
 
 use crate::{Finding, Tree};
@@ -45,12 +50,83 @@ pub(crate) fn lexed<'a>(
         rule,
         message: format!("is no Rust the rule can read ({why}; the compiler refuses it too)"),
     };
+    let tokens = remembered(&LEXED, path, bytes, || {
+        let text = std::str::from_utf8(bytes).map_err(|why| Unreadable(why.to_string()))?;
+        text.parse().map_err(|why: proc_macro2::LexError| {
+            let (line, column) = place(why.span());
+            Unreadable(format!("line {line}, column {column}: {why}"))
+        })
+    })
+    .map_err(|Unreadable(why)| unread(why))?;
     let text = std::str::from_utf8(bytes).map_err(|why| unread(why.to_string()))?;
-    let tokens = text.parse().map_err(|why: proc_macro2::LexError| {
-        let (line, column) = place(why.span());
-        unread(format!("line {line}, column {column}: {why}"))
-    })?;
     Ok((text, tokens))
+}
+
+/// What one run of the rules over a tree has read ([`memoised`]): each
+/// file by its path and a digest of its bytes, and what reading it gave.
+type Read<T> = RefCell<Option<HashMap<(String, u64), Result<T, Unreadable>>>>;
+
+/// Why a file is no Rust a rule can read, as its finding says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Unreadable(String);
+
+thread_local! {
+    /// The files lexed in the run, each once ([`lexed`]).
+    static LEXED: Read<TokenStream> = const { RefCell::new(None) };
+    /// The files parsed in the run, each once ([`read`]).
+    static PARSED: Read<Rc<syn::File>> = const { RefCell::new(None) };
+}
+
+/// `run`, every file a rule of it lexes or parses read once, however many
+/// rules read it: the rules of one stage read the same files, and each
+/// read them all anew (a third of a second for the parse alone, the CI
+/// research measured, for every rule that reads every file). What is
+/// read is kept by the file's path and a digest of its bytes, so that a
+/// rule that reads a text of its own making is never handed another's,
+/// and it is let go when `run` ends, however it ends.
+pub(crate) fn memoised<T>(run: impl FnOnce() -> T) -> T {
+    /// Lets the run's files go when dropped.
+    struct Forget;
+    impl Drop for Forget {
+        fn drop(&mut self) {
+            LEXED.with(|read| read.borrow_mut().take());
+            PARSED.with(|read| read.borrow_mut().take());
+        }
+    }
+    LEXED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
+    PARSED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
+    let _forget = Forget;
+    run()
+}
+
+/// What `read` gives for the file at `path` of `bytes`: kept in `memory`
+/// where a run of [`memoised`] keeps what it reads, read anew otherwise.
+fn remembered<T: Clone>(
+    memory: &'static std::thread::LocalKey<Read<T>>,
+    path: &str,
+    bytes: &[u8],
+    read: impl FnOnce() -> Result<T, Unreadable>,
+) -> Result<T, Unreadable> {
+    let mut digest = std::hash::DefaultHasher::new();
+    bytes.hash(&mut digest);
+    let key = (path.to_owned(), digest.finish());
+    let kept = memory.with(|memory| {
+        memory
+            .borrow()
+            .as_ref()
+            .and_then(|kept| kept.get(&key).cloned())
+    });
+    if let Some(found) = kept {
+        return found;
+    }
+    let found = read();
+    // Kept where a run keeps what it reads; read anew otherwise.
+    memory.with(|memory| {
+        if let Some(kept) = memory.borrow_mut().as_mut() {
+            kept.insert(key, found.clone());
+        }
+    });
+    found
 }
 
 /// Whether the file at `path` has the extension `extension`, as written:
@@ -80,7 +156,7 @@ pub(crate) fn parsed<'t>(
     reads: fn(&Tree, &str) -> bool,
     rule: &'static str,
     found: &mut Vec<Finding>,
-) -> Vec<(&'t str, syn::File)> {
+) -> Vec<(&'t str, Rc<syn::File>)> {
     tree.under(places)
         .filter(|(path, _)| reads(tree, path))
         .filter_map(|(path, bytes)| match read(path, bytes, rule) {
@@ -97,16 +173,20 @@ pub(crate) fn parsed<'t>(
 /// Rust a rule can read -- which the compiler refuses too, or which nests
 /// past what a rule reads -- so a rule fails closed rather than pass what
 /// it could not read.
-pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<syn::File, Finding> {
-    let unread = |why: String| Finding {
+pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<Rc<syn::File>, Finding> {
+    remembered(&PARSED, path, bytes, || syntax_tree(bytes).map(Rc::new)).map_err(|why| Finding {
         path: path.to_owned(),
         line: 0,
         column: 0,
         rule,
-        message: format!("is no Rust the rule can read ({why})"),
-    };
-    let text = std::str::from_utf8(bytes).map_err(|why| unread(why.to_string()))?;
-    let refused = |why: String| unread(format!("{why}; the compiler refuses it too"));
+        message: format!("is no Rust the rule can read ({})", why.0),
+    })
+}
+
+/// `bytes` parsed as a file of Rust, or why they are none a rule reads.
+fn syntax_tree(bytes: &[u8]) -> Result<syn::File, Unreadable> {
+    let text = std::str::from_utf8(bytes).map_err(|why| Unreadable(why.to_string()))?;
+    let refused = |why: String| Unreadable(format!("{why}; the compiler refuses it too"));
     // The tokens first, which proc-macro2 reads without recursing: how
     // deep the file goes is known before syn's parser, which recurses, is
     // given it.
@@ -119,7 +199,7 @@ pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<syn::
             refused(format!("line {line}, column {column}: {why}"))
         })?;
     if let Some(past) = past_the_bounds(tokens) {
-        return Err(unread(past.said()));
+        return Err(Unreadable(past.said()));
     }
     syn::parse_file(text).map_err(|why| {
         let start = why.span().start();
@@ -224,15 +304,91 @@ pub(crate) fn place(span: Span) -> (usize, usize) {
 /// `#[cfg(test)]` -- `test` anywhere in a `cfg`'s predicate but under a
 /// `not`, which `cfg(not(test))` is the code outside the tests.
 pub(crate) fn is_test(attributes: &[syn::Attribute]) -> bool {
-    attributes.iter().any(|attribute| {
-        if attribute.path().is_ident("test") {
-            return true;
+    attributes
+        .iter()
+        .any(|attribute| is_test_meta(&attribute.meta))
+}
+
+/// Whether an attribute's `path` names a test: one whose last segment is
+/// `test` -- `test`, `tokio::test`, `::core::prelude::v1::test`.
+fn names_a_test(path: &syn::Path) -> bool {
+    path.segments
+        .last()
+        .is_some_and(|segment| segment.ident == "test")
+}
+
+/// Whether the attribute `meta` makes what it is on a test function: a
+/// path that names a test, alone or with its arguments in parentheses.
+fn is_test_function_meta(meta: &syn::Meta) -> bool {
+    match meta {
+        syn::Meta::Path(path) => names_a_test(path),
+        syn::Meta::List(list) => {
+            names_a_test(&list.path) && matches!(list.delimiter, syn::MacroDelimiter::Paren(_))
         }
-        attribute.path().is_ident("cfg")
-            && attribute
-                .parse_args::<syn::Meta>()
-                .is_ok_and(|predicate| implied(&predicate).0 == Some(true))
-    })
+        syn::Meta::NameValue(_) => false,
+    }
+}
+
+/// Whether the attribute `meta` is a `cfg` whose predicate holds only in a
+/// test build.
+fn is_test_condition_meta(meta: &syn::Meta) -> bool {
+    matches!(meta, syn::Meta::List(list) if list.path.is_ident("cfg")
+        && list
+            .parse_args::<syn::Meta>()
+            .is_ok_and(|predicate| holds_only_in_tests(&predicate)))
+}
+
+/// Whether the attribute `meta` makes what it is on test code: a test
+/// function's, or a `cfg` whose predicate holds only in a test build.
+fn is_test_meta(meta: &syn::Meta) -> bool {
+    is_test_function_meta(meta) || is_test_condition_meta(meta)
+}
+
+/// The attribute whose tokens within its brackets are `body`, where they
+/// are one.
+fn meta(body: &[TokenTree]) -> Option<syn::Meta> {
+    syn::parse2(body.iter().cloned().collect()).ok()
+}
+
+/// Whether an attribute's tokens within its brackets, `body`, make what it
+/// is on a test function ([`is_test`] of a rule that reads tokens, without
+/// the `cfg`).
+pub(crate) fn is_test_function_attribute(body: &[TokenTree]) -> bool {
+    meta(body).is_some_and(|meta| is_test_function_meta(&meta))
+}
+
+/// Whether an attribute's tokens within its brackets, `body`, are a `cfg`
+/// whose predicate holds only in a test build.
+pub(crate) fn is_test_condition_attribute(body: &[TokenTree]) -> bool {
+    meta(body).is_some_and(|meta| is_test_condition_meta(&meta))
+}
+
+/// Whether an attribute's tokens within its brackets, `body`, make what it
+/// is on test code: [`is_test`] of a rule that reads tokens.
+pub(crate) fn is_test_attribute(body: &[TokenTree]) -> bool {
+    meta(body).is_some_and(|meta| is_test_meta(&meta))
+}
+
+/// `name` as it is spelt, without a raw identifier's `r#`: `r#loop` is
+/// `loop`.
+pub(crate) fn unraw(name: &proc_macro2::Ident) -> String {
+    let name = name.to_string();
+    name.strip_prefix("r#")
+        .map_or_else(|| name.clone(), str::to_owned)
+}
+
+/// The value of `token`, where it is a string literal: `"x"`, `r#"x"#`.
+pub(crate) fn string_value(token: &TokenTree) -> Option<String> {
+    syn::parse2::<syn::LitStr>(TokenStream::from(token.clone()))
+        .ok()
+        .map(|literal| literal.value())
+}
+
+/// Whether a `cfg`'s `predicate` holds only in a test build: `test`, and
+/// `all(test, unix)`, but not `any(test, feature = "kms")`, which holds in
+/// the product with the feature, nor `not(test)`.
+pub(crate) fn holds_only_in_tests(predicate: &syn::Meta) -> bool {
+    implied(predicate).0 == Some(true)
 }
 
 /// What a `cfg` predicate says of `test`: where it is true, and where it is
@@ -302,8 +458,59 @@ pub(crate) fn within_crate(path: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEEPEST, LONGEST, is_production, is_test, read};
+    use std::rc::Rc;
+
+    use super::{DEEPEST, LONGEST, is_production, is_test, lexed, memoised, read};
     use crate::{Set, Tree, check, of};
+
+    /// Verifies: REQ-CI-42. Technique: state transition (outside a run, in
+    /// one, after it, after one that panicked). Oracle: invariant -- a file
+    /// is read once within a run, by its path and its bytes, and a run keeps
+    /// nothing after it ends.
+    #[test]
+    fn a_run_reads_each_file_once_and_keeps_nothing_after_it() {
+        let file = b"fn f() {}\n";
+        // Outside a run, each read is a reading of its own.
+        let first = read("a.rs", file, "\u{a7}0").expect("Rust");
+        let second = read("a.rs", file, "\u{a7}0").expect("Rust");
+        assert!(!Rc::ptr_eq(&first, &second));
+        memoised(|| {
+            let first = read("a.rs", file, "\u{a7}0").expect("Rust");
+            let again = read("a.rs", file, "\u{a7}1").expect("Rust");
+            assert!(Rc::ptr_eq(&first, &again));
+            // Other bytes at the path, or the bytes at another path, are
+            // read anew.
+            let changed = read("a.rs", b"fn g() {}\n", "\u{a7}0").expect("Rust");
+            assert!(!Rc::ptr_eq(&first, &changed));
+            let elsewhere = read("b.rs", file, "\u{a7}0").expect("Rust");
+            assert!(!Rc::ptr_eq(&first, &elsewhere));
+            // What could not be read is said for each rule that asks.
+            let Err(unread) = read("c.rs", b"fn f( {", "\u{a7}0") else {
+                panic!("no Rust")
+            };
+            let Err(again) = read("c.rs", b"fn f( {", "\u{a7}1") else {
+                panic!("no Rust")
+            };
+            assert_eq!((unread.rule, again.rule), ("\u{a7}0", "\u{a7}1"));
+            assert_eq!(unread.message, again.message);
+            let (_, tokens) = lexed("a.rs", file, "\u{a7}0").expect("Rust");
+            let (_, kept) = lexed("a.rs", file, "\u{a7}0").expect("Rust");
+            assert_eq!(tokens.to_string(), kept.to_string());
+            let unlexed = lexed("d.rs", &[0xff], "\u{a7}0").expect_err("no text");
+            assert!(unlexed.message.starts_with("is no Rust the rule can read"));
+        });
+        // A run that panics keeps nothing either.
+        let panicked = std::panic::catch_unwind(|| {
+            memoised(|| {
+                let _ = read("a.rs", file, "\u{a7}0");
+                panic!("the run's own");
+            })
+        });
+        assert!(panicked.is_err());
+        let after = read("a.rs", file, "\u{a7}0").expect("Rust");
+        let again = read("a.rs", file, "\u{a7}0").expect("Rust");
+        assert!(!Rc::ptr_eq(&after, &again));
+    }
 
     fn attributes(source: &str) -> Vec<syn::Attribute> {
         syn::parse_str::<syn::ItemFn>(&format!("{source} fn f() {{}}"))
@@ -369,17 +576,23 @@ mod tests {
         tree.insert("crates/atomos-ci/src/deep.rs", deepest.as_bytes());
         // The gtk-rs macros' list, which R6.5 finds absent otherwise.
         tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
-        // The rules that read Rust: the docs rules would find their own
-        // places absent, and the records' rule, which reads no Rust, says
-        // only that the records are not in a tree of one file.
-        assert_eq!(
-            check(&[of(Set::Lint), of(Set::Unsafe)].concat(), &tree)
-                .into_iter()
-                .filter(|finding| finding.rule != "\u{a7}8 records")
-                .collect::<Vec<_>>(),
-            [],
-            "read, and nothing found in it"
+        // The oracle groups, which §5d rule 33 finds absent otherwise.
+        tree.insert("ci/oracles.tsv", "");
+        // A crate a secret passes through, which §6 secret causes finds
+        // absent otherwise.
+        tree.insert(
+            "crates/atomos-secret/Cargo.toml",
+            "[package]\nname = \"atomos-secret\"\n",
         );
+        // The rules that read Rust: nothing is found in the file, which
+        // each reads -- the rules of other places find those absent, and the
+        // records' rule, which reads no Rust, says only that the records are
+        // not in this tree.
+        let found: Vec<_> = check(&[of(Set::Lint), of(Set::Unsafe)].concat(), &tree)
+            .into_iter()
+            .filter(|finding| finding.path == "crates/atomos-ci/src/deep.rs")
+            .collect();
+        assert_eq!(found, [], "read, and nothing found in it");
         let finding = read("a.rs", nested(DEEPEST - 1, 1).as_bytes(), "\u{a7}0")
             .err()
             .expect("too deep");

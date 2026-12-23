@@ -19,7 +19,7 @@
 //! cold build; a stale result is a wrong image.
 
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Each kind of result the engine keeps, by the constant its epoch is
 /// written as, the modules of this crate whose code makes it -- the rest of
@@ -93,27 +93,27 @@ fn main() {
         );
     }
     print!("{}", epochs.instructions());
-    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
-    std::fs::write(out.join("epoch.rs"), generated).expect("a writable output directory");
+    let out = std::env::var_os("OUT_DIR");
+    atomos_epoch::generate(out.as_deref(), "epoch.rs", &generated)
+        .unwrap_or_else(|error| atomos_epoch::stop(&error, "The engine's cache epochs"));
     println!("cargo:rerun-if-changed={RELEASE_PATHS}");
-    std::fs::write(out.join("release_paths.rs"), release_paths())
-        .expect("a writable output directory");
+    atomos_epoch::generate(out.as_deref(), "release_paths.rs", &release_paths())
+        .unwrap_or_else(|error| atomos_epoch::stop(&error, "The engine's cache epochs"));
 }
 
 /// A sentence as doc comment lines of at most 76 characters.
 fn wrapped(text: &str) -> Vec<String> {
-    let mut lines = vec![String::new()];
+    let mut lines = Vec::new();
+    let mut line = String::new();
     for word in text.split_whitespace() {
-        let line = lines.last_mut().expect("one line at least");
         if !line.is_empty() && line.len() + 1 + word.len() > 76 {
-            lines.push(word.to_owned());
-        } else {
-            if !line.is_empty() {
-                line.push(' ');
-            }
-            line.push_str(word);
+            lines.push(std::mem::take(&mut line));
+        } else if !line.is_empty() {
+            line.push(' ');
         }
+        line.push_str(word);
     }
+    lines.push(line);
     lines
 }
 

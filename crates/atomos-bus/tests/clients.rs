@@ -9,7 +9,7 @@
 //! `tests/transcripts.rs` replays without the programs.
 //!
 //! Oracles (§5d rule 33): they need the programs, and the mechanism stage
-//! runs them (`oracle_groups` in `ci/run-all.sh`).
+//! runs them (their oracle group, in `ci/oracles.tsv`).
 
 mod common;
 

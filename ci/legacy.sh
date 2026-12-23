@@ -442,7 +442,6 @@ BREAKERS=(
     "check_no_external_commands|breaker_commands_transient_unit|-|crates/atomos-alpha/src/lib.rs:2 asks the service manager to start a program"
     "check_no_external_commands|breaker_commands_transient_unit_in_files|-|crates/atomos-files/src/launcher.rs:3 asks the service manager to start a program"
     "check_no_external_commands|breaker_commands_transient_unit_in_shell|-|crates/atomos-shell/src/launch.rs:3 asks the service manager to start a program"
-    "check_test_levels|breaker_test_levels_moved|-|crates/atomos-modules/src is not there"
     "check_schema_words|breaker_schema_words_moved|-|crates/atomos-config/src/schema is not there"
     "check_field_kinds|breaker_field_kinds_moved|-|crates/atomos-config/src/schema is not there"
     "check_expectation_coverage|breaker_expectation_coverage_moved|-|crates/atomos-config/src/schema is not there"
@@ -1047,25 +1046,6 @@ check_license_headers() {
         esac
     done < <(rust_sources; tracked_files '*.sh' '.githooks/*')
     note "$carried sources and scripts carry their licence notice, GPL-3.0-or-later in ${#GPL_CRATES[@]} crate(s) of the atomos Desktop"
-}
-
-check_anyhow() {
-    # §6: anyhow lives only at the CLI boundary.
-    while IFS= read -r manifest; do
-        [ "$(basename "$(dirname "$manifest")")" = "atomos-cli" ] && continue
-        grep -qE '^[[:space:]]*anyhow[[:space:]]*(=|\.)' "$manifest" || continue
-        fail "$(rel "$manifest") depends on anyhow (§6 allows it only in atomos-cli)"
-        action "define the crate's own error type with thiserror"
-    done < <(crate_manifests)
-
-    while IFS= read -r file; do
-        local relpath; relpath="$(rel "$file")"
-        case "$relpath" in crates/atomos-cli/*) continue ;; esac
-        grep -qE '(^|[^[:alnum:]_])anyhow::' "$file" || continue
-        fail "$relpath uses anyhow:: (§6 confines it to atomos-cli)"
-        action "return a typed error; the CLI is where context is added"
-    done < <(rust_sources)
-    note "anyhow appears nowhere outside atomos-cli"
 }
 
 # The desktop's rulebook, §23: every app built on the kit -- a crate whose
@@ -2584,9 +2564,6 @@ check_cache_epoch() {
 # The breakers of the checks that read the modules' sources and the
 # schema, each over a tree where what it reads moved away, as a move of
 # folders once made them pass with "nothing yet" (D5, D8).
-breaker_test_levels_moved() {
-    check_test_levels
-}
 breaker_schema_words_moved() {
     check_schema_words
 }
@@ -2598,40 +2575,6 @@ breaker_expectation_coverage_moved() {
 }
 breaker_documented_schema_fields_moved() {
     check_documented_schema_fields
-}
-
-check_test_levels() {
-    ask_breakers check_test_levels || return
-    # §7's headline: no module without tests. This used to look for a directory
-    # per module under crates/atomos-modules/src/modules, which has never
-    # existed -- so it reported "no modules yet" while twenty of them sat in the
-    # directory above, and it never once fired.
-    #
-    # What it checks now is the thing that is true of this layout: every module
-    # is named by at least one test. Where the assertion has to reach -- L3, L4,
-    # the running machine -- is enforced where the levels live: the derived
-    # expectations, the daemon that answers them on a booted machine, and the
-    # test in atomos-config that refuses a setting with no live claim.
-    local module_src="$REPO_ROOT/crates/atomos-modules/src"
-    local tests="$REPO_ROOT/crates/atomos-modules/tests"
-    [ -d "$module_src" ] || { missing crates/atomos-modules/src "the test levels' check"; return; }
-
-    local inspected=0
-    while IFS= read -r module; do
-        [ -z "$module" ] && continue
-        local id; id="$(sed -nE 's/^pub const ID: &str = "([^"]+)".*/\1/p' "$module" | head -1)"
-        [ -z "$id" ] && continue
-        inspected=$((inspected + 1))
-        # Named means the id as a string or the module by its Rust path -- not
-        # the letters anywhere: `time` was "named" by every `timeout`.
-        local stem; stem="$(basename "$module" .rs)"
-        grep -rqF "\"$id\"" "$tests" 2>/dev/null && continue
-        grep -rqE "atomos_modules::(\{[^}]*\b)?$stem\b" "$tests" 2>/dev/null && continue
-        fail "module \"$id\" is named by no test (§7)"
-        action "no module without tests; a module nothing names is one nothing exercises"
-    done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
-
-    note "$inspected module(s), each named by at least one test"
 }
 
 # The baseline's table on the unit module's page, as `Directive=value` lines.
@@ -3562,69 +3505,6 @@ breaker_commands_tests_module() {
     check_no_external_commands
 }
 
-check_stale_components() {
-    # §5c: what atomos removed stays removed. ci/stale-components.py reads
-    # ci/stale-components.tsv -- each removed component by its terms, which
-    # a file names in any case and any convention a name is written in, and
-    # the decision that took its place -- over every file git knows or would
-    # add, but the history it lists (the decision records, the measurements,
-    # the questions, the owner's decisions, the plans a later round
-    # superseded, the roadmap's record of what was dropped), and finds every
-    # mention that no allowance of ci/stale-components-allowed.tsv covers: an
-    # excerpt of the file that names the component as its refusal, a
-    # comparison, a dated record or a homonym. A malformed line of either
-    # table is a failure, as is an allowance that covers nothing. It asks
-    # itself its FIXED cases first -- the revivals a review once slipped past
-    # a spelling list -- then puts one back into a file allowed to name the
-    # component, its breaker.
-    have_python "the removed components" || return
-    local found
-    if ! found="$(python3 -I "$REPO_ROOT/ci/stale-components.py" "$REPO_ROOT")"; then
-        local line
-        while IFS= read -r line; do
-            [[ "$line" == FAIL$'\t'* ]] && fail "removed components: ${line#FAIL$'\t'}"
-        done <<<"$found"
-        fail "the removed components could not be looked for: ci/stale-components.py failed (§5c)"
-        action "its FIXED cases and its breaker say what it must answer; mend the reading, not the case"
-        return
-    fi
-    local count=0 kind where what refused=0
-    while IFS=$'\t' read -r kind where what; do
-        case "$kind" in
-            "")
-                ;;
-            "inspected "*)
-                count="${kind#inspected }" ;;
-            NAMED)
-                refused=$((refused + 1))
-                fail "$where names $what, which atomos removed: $(stale_decision "$what")"
-                action "take it out; history belongs in docs/decisions or docs/planning/decided.md, and a refusal, comparison, dated record or homonym goes on ci/stale-components-allowed.tsv as the excerpt that names it, with why" ;;
-            UNUSED)
-                refused=$((refused + 1))
-                fail "$where allows a mention that is not there: $what"
-                action "take the line out: the list only shrinks" ;;
-            ROW)
-                refused=$((refused + 1))
-                fail "$where: $what" ;;
-            HISTORY)
-                refused=$((refused + 1))
-                fail "ci/stale-components.py counts $where as history, and $what"
-                action "take it out of HISTORY there" ;;
-            *)
-                refused=$((refused + 1))
-                fail "ci/stale-components.py said what it has no word for: $kind $where $what" ;;
-        esac
-    done <<<"$found"
-    if [ "$refused" -eq 0 ]; then
-        note "every removed component named nowhere but the history and its allowances, $count file(s) read (§5c)"
-    fi
-}
-
-# The decision that removed `component`, as ci/stale-components.tsv says it.
-stale_decision() {
-    awk -F'\t' -v component="$1" '$1 == component { print $3 }' "$REPO_ROOT/ci/stale-components.tsv"
-}
-
 check_modules_resolve_nothing() {
     # §14b: everything is resolved once, at the start. A module *executes* -- it
     # writes into a tree it was handed -- and a module that looked something up
@@ -3899,829 +3779,6 @@ check_no_configuration_from_code() {
     note "$inspected module and engine source(s) write no configuration for the parser"
 }
 
-check_no_unwrap() {
-    # §6: outside test code nothing calls `unwrap` or `expect`. A panic is an
-    # error with no file, no line and no remedy, and the message §6 asks for
-    # is exactly what it skips. Clippy's own lints would say the same, but
-    # they cannot tell a test helper from a build path, so the rule is held
-    # here, on the code a build compiles.
-    #
-    # The test kit is the one crate excepted: it is the harness the acceptance
-    # tests drive, in no image and linked into no product binary -- only ever
-    # a development dependency (§5d rule 3) -- and a test that cannot start
-    # its machine has nothing better to do than stop and say why. One path.
-    local harness="crates/atomos-testkit/"
-    local inspected=0
-    while IFS= read -r file; do
-        local relpath; relpath="$(rel "$file")"
-        case "$relpath" in "$harness"*) continue ;; esac
-        inspected=$((inspected + 1))
-        while IFS=: read -r line text; do
-            [ -z "$line" ] && continue
-            fail "$relpath:$line can panic where it should say what went wrong (§6)"
-            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
-            action "return the error with the file, the line and the remedy; or show the case cannot arise and handle it anyway"
-        done < <(production_code "$file" | grep -nE '\.unwrap\(\)|\.expect\(' || true)
-    done < <(tracked_files 'crates/*/src/*.rs')
-    note "$inspected source(s) outside the test kit call neither unwrap nor expect outside tests"
-}
-
-check_error_causes() {
-    # §6 and §5d rule 22: an error says its cause once. A thiserror message
-    # that prints the field it also returns as source() -- by #[source], by
-    # #[from], or by the name `source` -- repeats that cause in every printed
-    # chain, once per layer above it. The message, its arguments and the
-    # fields are spread over lines a grep cannot join, so a few lines of
-    # Python read them: comments blanked, the inside of every literal masked
-    # where brackets are counted.
-    have_python "the causes error messages print" || return
-    local sources=() found
-    mapfile -t sources < <(rust_sources)
-    if ! found="$(python3 -I -c '
-import re, sys
-
-root, paths = sys.argv[1], sys.argv[2:]
-token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|\"(?:[^\"\\]|\\.)*\")"
-                   r"|(\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
-literal = re.compile(r"\s*(r(#*)\".*?\"\2|\"(?:[^\"\\]|\\.)*\")", re.S)
-attribute = re.compile(r"\s*#\s*\[")
-declared = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?(struct\s+|enum\s+)?(\w+)(?:<[^>{(]*>)?\s*([({]?)")
-
-def read(text):
-    code, masked, last = [], [], 0
-    for m in token.finditer(text):
-        code.append(text[last:m.start()])
-        masked.append(text[last:m.start()])
-        blank = re.sub(r"[^\n]", " ", m.group(0))
-        code.append(blank if m.group(1) else m.group(0))
-        masked.append(blank if m.group(1) else re.sub(r"[^\n]", "_", m.group(0)))
-        last = m.end()
-    return "".join(code + [text[last:]]), "".join(masked + [text[last:]])
-
-def closing(masked, at):
-    depth = 0
-    for j in range(at, len(masked)):
-        depth += masked[j] in "([{"
-        depth -= masked[j] in ")]}"
-        if depth == 0:
-            return j
-    return len(masked)
-
-def fields(body):
-    parts, depth, start = [], 0, 0
-    for j, c in enumerate(body):
-        if c in "([{<":
-            depth += 1
-        elif c in ")]}" or (c == ">" and body[j - 1] != "-"):
-            depth -= 1
-        elif c == "," and depth == 0:
-            parts.append(body[start:j])
-            start = j + 1
-    return [part for part in parts + [body[start:]] if part.strip()]
-
-def returned(body, named):
-    found = set()
-    for index, field in enumerate(fields(body)):
-        marks = set(re.findall(r"#\s*\[\s*(\w+)", field))
-        name = re.search(r"(\w+)\s*:(?!:)", re.sub(r"#\s*\[[^\]]*\]", "", field)) if named else None
-        label = name.group(1) if name else str(index)
-        if marks & {"source", "from"} or label == "source":
-            found.add(label)
-    return found
-
-def printed(code, masked, start, end):
-    said = literal.match(code, start, end)
-    if not said:
-        return set()
-    text = said.group(1).replace("{{", "").replace("}}", "")
-    rest = masked[said.end():end]
-    named = set(re.findall(r"(?:^|,)\s*(\w+)\s*=(?![=>])", rest))
-    names = set(re.findall(r"\{(\w+)(?::[^}]*)?\}", text)) - named
-    return names | set(re.findall(r"(?<![\w)\].])\.(\w+)", rest))
-
-messages = 0
-for path in paths:
-    code, masked = read(open(path, encoding="utf-8").read())
-    for m in re.finditer(r"#\s*\[\s*error\s*\(", masked):
-        end = closing(masked, m.end() - 1)
-        if code[m.end():end].strip() == "transparent":
-            continue
-        j = closing(masked, masked.index("[", m.start())) + 1
-        while further := attribute.match(masked, j):
-            j = closing(masked, further.end() - 1) + 1
-        item = declared.match(masked, j)
-        if not item or (item.group(1) or "").startswith("enum"):
-            continue
-        messages += 1
-        if not item.group(3):
-            continue
-        opened = item.end() - 1
-        body = masked[opened + 1:closing(masked, opened)]
-        twice = sorted(returned(body, item.group(3) == "{") & printed(code, masked, m.end(), end))
-        if twice:
-            line = masked.count("\n", 0, m.start()) + 1
-            shown = ", ".join("{" + field + "}" for field in twice)
-            where = path.removeprefix(root + "/")
-            print(f"{where}:{line} {item.group(2)} prints {shown} in its message and returns it as source() as well")
-print(messages)
-' "$REPO_ROOT" "${sources[@]}")"; then
-        fail "the error messages could not be read (§6)"
-        return
-    fi
-    local count="${found##*$'\n'}" findings=0 line
-    while IFS= read -r line; do
-        [ "$line" = "$count" ] && continue
-        findings=$((findings + 1))
-        fail "$line (§6: an error says its cause once)"
-        action "take the field out of #[error(...)] and keep it as source() where the cause is an error a caller may inspect; print it and return no source where it is a text only read"
-    done <<<"$found"
-    if [ "$findings" -eq 0 ]; then
-        note "$count error message(s), none printing what it returns as source()"
-    fi
-}
-
-check_error_names() {
-    # §5d rule 16: a module's main error type is `Error`, and another beside
-    # it is named for its condition -- `Unresolved`, `Malformed` -- never with
-    # an `Error` suffix: `config::Error`, as std has `io::Error`, rather than
-    # `config::ConfigError`. Test code names its own as it likes.
-    local inspected=0
-    while IFS= read -r file; do
-        local relpath; relpath="$(rel "$file")"
-        inspected=$((inspected + 1))
-        while IFS=: read -r line text; do
-            [ -z "$line" ] && continue
-            fail "$relpath:$line names a type ...Error (§5d rule 16)"
-            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
-            action "name the module's main error Error, and one beside it for its condition -- Unresolved, Malformed -- never with an Error suffix"
-        done < <(production_code "$file" \
-            | grep -nE '(^|[^[:alnum:]_])(struct|enum|union|type)[[:space:]]+[[:alnum:]_]+Error([^[:alnum:]_]|$)' || true)
-    done < <(tracked_files 'crates/*/src/*.rs')
-    note "$inspected source(s) name no type ...Error but Error itself outside tests"
-}
-
-check_error_impls() {
-    # §5d rules 16 and 22: every error type derives thiserror::Error, which
-    # writes the impl the same way everywhere and says the cause once (§6).
-    # An impl written by hand is on ci/hand-written-errors.tsv with its
-    # reason, or fails; an entry whose impl is gone fails too, so that the
-    # list only shrinks. Every trait named `Error` counts, by any path, but
-    # serde's `de::Error` and `ser::Error`, which a deserializer's error type
-    # implements beside the derive (decision 0126): they make no error type
-    # by hand.
-    local listed="$REPO_ROOT/ci/hand-written-errors.tsv"
-    local -A excepted=()
-    local entry reason inspected=0 written=0
-    if [ -f "$listed" ]; then
-        while IFS=$'\t' read -r entry reason; do
-            case "$entry" in ''|'#'*) continue ;; esac
-            if [ -z "$reason" ]; then
-                fail "ci/hand-written-errors.tsv lists $entry without its reason (§5d rule 22)"
-                action "say, after a tab, why the derive cannot be used there and what would end the exception"
-            fi
-            excepted["$entry"]=0
-        done <"$listed"
-    fi
-    while IFS= read -r file; do
-        local relpath; relpath="$(rel "$file")"
-        inspected=$((inspected + 1))
-        while IFS=: read -r line text; do
-            [ -z "$line" ] && continue
-            if [ -n "${excepted[$relpath]+listed}" ]; then
-                excepted["$relpath"]=1
-                written=$((written + 1))
-                continue
-            fi
-            fail "$relpath:$line implements Error by hand (§5d rule 22)"
-            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
-            action "derive thiserror::Error: the message in #[error(...)], the cause a #[source] field"
-        done < <(production_code "$file" \
-            | grep -nE '(^|[^[:alnum:]_])impl([[:space:]]*<[^>]*>)?[[:space:]]+([[:alnum:]_]+::)*Error[[:space:]]+for[[:space:]]' \
-            | grep -vE '(^|[^[:alnum:]_])(serde::)?(de|ser)::Error[[:space:]]+for[[:space:]]' || true)
-    done < <(tracked_files 'crates/*/src/*.rs')
-    for entry in "${!excepted[@]}"; do
-        [ "${excepted[$entry]}" -eq 1 ] && continue
-        fail "ci/hand-written-errors.tsv lists $entry, which implements no Error by hand (§5d rule 22)"
-        action "take the line out: the list only shrinks"
-    done
-    note "$inspected source(s) derive every error with thiserror, $written impl(s) by hand on ci/hand-written-errors.tsv"
-}
-
-check_string_errors() {
-    # §5d rule 22: a library's error is a type of its own crate. A String or a
-    # &str cannot be matched, has no source() and carries no place (§6). A
-    # function in a library crate's src/ that returns one -- Result<_, String>,
-    # Result<_, &str>, also inside io::Result<...> or an impl Fn it returns --
-    # is on ci/string-errors.tsv or fails; atomos-cli and test code are the
-    # rule's exceptions, and so is a program's own module beside a library --
-    # one its src/main.rs declares and its src/lib.rs does not, as
-    # atomos-testd's are beside the reader its fuzz target links (§5d rule
-    # 4). An entry whose function returns a typed error, or is
-    # gone, fails too, so that the list only shrinks. A signature spans lines
-    # and nests its generics, which a grep cannot follow, so a few lines of
-    # Python read it: comments blanked, the inside of every literal masked,
-    # #[cfg(test)] items and modules blank.
-    have_python "the string errors of the libraries" || return
-    local listed="$REPO_ROOT/ci/string-errors.tsv"
-    local -A excepted=()
-    local sources=() file crate entry function reason
-    local module
-    while IFS= read -r file; do
-        crate="$(rel "$file")"; crate="${crate#crates/}"; crate="${crate%%/*}"
-        [ "$crate" = atomos-cli ] && continue
-        [ -f "$REPO_ROOT/crates/$crate/src/lib.rs" ] || continue
-        module="$(rel "$file")"; module="${module#crates/"$crate"/src/}"
-        module="${module%%/*}"; module="${module%.rs}"
-        if [ -f "$REPO_ROOT/crates/$crate/src/main.rs" ] \
-            && grep -qE "^mod $module;" "$REPO_ROOT/crates/$crate/src/main.rs" \
-            && ! grep -qE "^(pub )?mod $module;" "$REPO_ROOT/crates/$crate/src/lib.rs"; then
-            continue
-        fi
-        sources+=("$file")
-    done < <(tracked_files 'crates/*/src/*.rs')
-    if [ -f "$listed" ]; then
-        while IFS=$'\t' read -r entry function reason; do
-            case "$entry" in ''|'#'*) continue ;; esac
-            if [ -z "$function" ] || [ -z "$reason" ]; then
-                fail "ci/string-errors.tsv lists $entry without its function or its slice (§5d rule 22)"
-                action "write <path>, a tab, the function, a tab, the slice that gives it a type"
-            fi
-            excepted["$entry"$'\t'"$function"]=0
-        done <"$listed"
-    fi
-    local found
-    if ! found="$(python3 -I -c '
-import os, re, sys
-
-root, paths = sys.argv[1], sys.argv[2:]
-token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
-                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
-testing = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
-outlined = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
-owner = re.compile(r"^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(impl|trait)\b([^{;]*)\{", re.M)
-stringly = re.compile(r"(?:std::string::)?String|&\s*(?:\x27\w+\s+)?str")
-
-def masked(text):
-    out, last = [], 0
-    for m in token.finditer(text):
-        out.append(text[last:m.start()])
-        blank = re.sub(r"[^\n]", " ", m.group(0))
-        out.append(blank if m.group(1) else re.sub(r"[^\n]", "_", m.group(0)))
-        last = m.end()
-    return "".join(out + [text[last:]])
-
-def closing(code, at):
-    depth = 0
-    for j in range(at, len(code)):
-        depth += code[j] in "([{"
-        depth -= code[j] in ")]}"
-        if depth == 0:
-            return j
-    return len(code)
-
-def angled(code, at):
-    depth = 0
-    for j in range(at, len(code)):
-        depth += code[j] == "<"
-        depth -= code[j] == ">" and code[j - 1] != "-"
-        if depth == 0:
-            return j + 1
-    return len(code)
-
-def arguments(code, at):
-    parts, depth, start = [], 0, at + 1
-    for j in range(at, len(code)):
-        if code[j] in "<([{":
-            depth += 1
-        elif code[j] in ")]}" or (code[j] == ">" and code[j - 1] != "-"):
-            depth -= 1
-            if depth == 0:
-                return [part for part in parts + [code[start:j]] if part.strip()]
-        elif code[j] == "," and depth == 1:
-            parts.append(code[start:j])
-            start = j + 1
-    return parts
-
-def outside_tests(code):
-    for m in reversed(list(testing.finditer(code))):
-        j = m.end()
-        while j < len(code) and code[j] not in "{;":
-            j += 1
-        end = closing(code, j) if j < len(code) and code[j] == "{" else j
-        code = code[:m.start()] + re.sub(r"[^\n]", " ", code[m.start():end + 1]) + code[end + 1:]
-    return code
-
-def test_files(code, path):
-    stem, folder = os.path.splitext(os.path.basename(path))[0], os.path.dirname(path)
-    if stem not in ("lib", "main", "mod"):
-        folder = os.path.join(folder, stem)
-    for m in outlined.finditer(code):
-        yield os.path.join(folder, m.group(1) + ".rs")
-        yield os.path.join(folder, m.group(1), "mod.rs")
-
-def owned(code):
-    blocks = []
-    for m in owner.finditer(code):
-        head = m.group(2)
-        if m.group(1) == "trait":
-            head = head.split(":")[0]
-        elif head.lstrip().startswith("<"):
-            head = head.lstrip()[angled(head.lstrip(), 0):]
-        head = re.split(r"\bfor\b", head)[-1]
-        head = re.sub(r"<.*", "", re.sub(r"\bwhere\b.*", "", head, flags=re.S), flags=re.S)
-        words = re.findall(r"\w+", head)
-        blocks.append((m.end() - 1, closing(code, m.end() - 1), words[-1] + "::" if words else ""))
-    return blocks
-
-def returned(code, at):
-    j = at
-    if code.startswith("<", j):
-        j = angled(code, j)
-    j = code.find("(", j)
-    if j < 0:
-        return ""
-    j = end = closing(code, j) + 1
-    depth = 0
-    while end < len(code) and not (code[end] in "{;" and depth == 0):
-        depth += code[end] in "(["
-        depth -= code[end] in ")]"
-        end += 1
-    signature = code[j:end]
-    return re.split(r"\bwhere\b", signature.split("->", 1)[1])[0] if "->" in signature else ""
-
-sources, excluded = {}, set()
-for path in paths:
-    sources[path] = masked(open(path, encoding="utf-8").read())
-    excluded.update(test_files(sources[path], path))
-inspected = 0
-for path, code in sources.items():
-    if path in excluded or re.match(r"\s*#!\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]", code):
-        continue
-    inspected += 1
-    code = outside_tests(code)
-    blocks = owned(code)
-    for m in re.finditer(r"\bfn\s+(\w+)\s*", code):
-        given = returned(code, m.end())
-        if any(len(pair) == 2 and stringly.fullmatch(pair[1].strip())
-               for pair in (arguments(given, r.end() - 1) for r in re.finditer(r"\bResult\s*<", given))):
-            inside = [block for block in blocks if block[0] < m.start() < block[1]]
-            name = (max(inside)[2] if inside else "") + m.group(1)
-            line = code.count("\n", 0, m.start()) + 1
-            where = path.removeprefix(root + "/")
-            print(f"{where}\t{name}\t{line}")
-print(inspected)
-' "$REPO_ROOT" "${sources[@]}")"; then
-        fail "the libraries' function signatures could not be read (§5d rule 22)"
-        return
-    fi
-    local count="${found##*$'\n'}" path name line returning=0 listing=0
-    while IFS=$'\t' read -r path name line; do
-        [ "$path" = "$count" ] && continue
-        returning=$((returning + 1))
-        if [ -n "${excepted["$path"$'\t'"$name"]+listed}" ]; then
-            excepted["$path"$'\t'"$name"]=1
-            listing=$((listing + 1))
-            continue
-        fi
-        fail "$path:$line $name returns a String or a &str as its error (§5d rule 22)"
-        action "return an error of the crate's own, an enum Error made with thiserror, each variant named for its condition and saying its cause once"
-    done <<<"$found"
-    for entry in "${!excepted[@]}"; do
-        [ "${excepted[$entry]}" -eq 1 ] && continue
-        fail "ci/string-errors.tsv lists ${entry#*$'\t'} in ${entry%%$'\t'*}, which returns no string error (§5d rule 22)"
-        action "take the line out: the list only shrinks"
-    done
-    note "$count library source(s) outside atomos-cli and tests: $returning function(s) return a string error, $listing of them on ci/string-errors.tsv"
-}
-
-check_test_helpers() {
-    # §5d rule 30: a helper two test files of one crate need is written once,
-    # in that crate's tests/common/. A name a crate's tests/ defines at the top
-    # level of two files -- a fn, a struct or an enum -- fails, whether the two
-    # are one helper copied or two meanings under one name: the first moves
-    # into tests/common/, the second is named for what each is. Not counted:
-    # a #[test] function, main in a harness = false target, and tests/common/
-    # itself, which is where the shared one lives. An exception is on
-    # ci/test-helpers.tsv with its reason; an entry no longer defined twice
-    # fails too, so that the list only shrinks. Comments and literals are
-    # masked first, so that a fn in a string or a comment is not one.
-    have_python "the test helpers" || return
-    local listed="$REPO_ROOT/ci/test-helpers.tsv"
-    local -A excepted=()
-    local entry name reason
-    if [ -f "$listed" ]; then
-        while IFS=$'\t' read -r entry name reason; do
-            case "$entry" in ''|'#'*) continue ;; esac
-            if [ -z "$name" ] || [ -z "$reason" ]; then
-                fail "ci/test-helpers.tsv lists $entry without its name or its reason (§5d rule 30)"
-                action "write <crate>, a tab, the name, a tab, why the two files cannot share one helper"
-            fi
-            excepted["$entry"$'\t'"$name"]=0
-        done <"$listed"
-    fi
-    local sources=() found
-    mapfile -t sources < <(tracked_files 'crates/*/tests/*.rs')
-    if ! found="$(python3 -I -c '
-import collections, os, re, sys
-
-root, paths = sys.argv[1], sys.argv[2:]
-token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
-                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
-item = re.compile(r"^(?:pub(?:\([^)]*\))?[ \t]+)?(?:const[ \t]+)?(?:async[ \t]+)?(?:unsafe[ \t]+)?"
-                  r"(?:extern[ \t]+)?(fn|struct|enum)[ \t]+(\w+)", re.M)
-testing = re.compile(r"#\s*\[\s*(?:\w+\s*::\s*)*test\s*[\](]")
-
-def masked(text):
-    out, last = [], 0
-    for m in token.finditer(text):
-        out.append(text[last:m.start()])
-        out.append(re.sub(r"[^\n]", " ", m.group(0)))
-        last = m.end()
-    return "".join(out + [text[last:]])
-
-def unharnessed(crate):
-    """The files of the crate whose test target runs without the harness."""
-    manifest = open(os.path.join(root, "crates", crate, "Cargo.toml"), encoding="utf-8").read()
-    files = set()
-    for target in re.split(r"(?m)^\[\[test\]\]", manifest)[1:]:
-        target = re.split(r"(?m)^\[", target)[0]
-        if not re.search(r"(?m)^harness\s*=\s*false", target):
-            continue
-        path = re.search(r"(?m)^path\s*=\s*\"([^\"]+)\"", target)
-        name = re.search(r"(?m)^name\s*=\s*\"([^\"]+)\"", target)
-        if path:
-            files.add(os.path.normpath(path.group(1)))
-        elif name:
-            files.add(os.path.join("tests", name.group(1) + ".rs"))
-    return files
-
-defined = collections.defaultdict(set)
-inspected = 0
-for path in paths:
-    relative = os.path.relpath(path, root)
-    crate, inside = relative.split(os.sep)[1], os.path.join(*relative.split(os.sep)[2:])
-    # The shared helpers are what the rule asks for; a golden of Rust -- the
-    # output of a generator, which a test compiles (rule 32) -- is no test.
-    if inside.startswith((os.path.join("tests", "common") + os.sep, os.path.join("tests", "golden") + os.sep)):
-        continue
-    inspected += 1
-    code = masked(open(path, encoding="utf-8").read())
-    lines = code.split("\n")
-    for m in item.finditer(code):
-        name = m.group(2)
-        at = code.count("\n", 0, m.start())
-        above = at - 1
-        attributes = []
-        while above >= 0 and lines[above][:1] in ("#", " ", "\t", ")", "]") and lines[above].strip() != "}":
-            attributes.append(lines[above])
-            above -= 1
-        if m.group(1) == "fn" and testing.search("\n".join(attributes)):
-            continue
-        if name == "main" and inside in unharnessed(crate):
-            continue
-        defined[(crate, name)].add(inside.removeprefix("tests" + os.sep))
-for (crate, name), files in sorted(defined.items()):
-    if len(files) > 1:
-        print(f"{crate}\t{name}\t" + "\t".join(sorted(files)))
-print(inspected)
-' "$REPO_ROOT" "${sources[@]}")"; then
-        fail "the tests' helpers could not be read (§5d rule 30)"
-        return
-    fi
-    local count="${found##*$'\n'}" crate files twice=0 listing=0
-    while IFS=$'\t' read -r crate name files; do
-        [ "$crate" = "$count" ] && continue
-        [ -z "$name" ] && continue
-        twice=$((twice + 1))
-        if [ -n "${excepted["$crate"$'\t'"$name"]+listed}" ]; then
-            excepted["$crate"$'\t'"$name"]=1
-            listing=$((listing + 1))
-            continue
-        fi
-        local said; said="$(printf '%s' "$files" | sed -e 's/\t/, /g' -e 's/\(.*\), /\1 and /')"
-        fail "crates/$crate/tests: $name is defined in $said (§5d rule 30)"
-        action "one helper copied: move it into tests/common/ and use it from there; two meanings under one name: name each for what it is"
-    done <<<"$found"
-    for entry in "${!excepted[@]}"; do
-        [ "${excepted[$entry]}" -eq 1 ] && continue
-        fail "ci/test-helpers.tsv lists ${entry#*$'\t'} in ${entry%%$'\t'*}, which its tests no longer define twice (§5d rule 30)"
-        action "take the line out: the list only shrinks"
-    done
-    note "$count test source(s) outside tests/common/: $twice name(s) defined in two files of a crate, $listing of them on ci/test-helpers.tsv"
-}
-
-check_test_modules() {
-    # §5d rules 20 and 29: a source file under src/ has at most one test
-    # module, #[cfg(test)] mod tests, and it is the file's last item; topics
-    # are modules nested inside it, and it imports by name, never super::*.
-    # A test function outside it fails -- clippy's tests_outside_test_module
-    # cannot say so, since it fires on every test of an integration test --
-    # and so does a file of tests of its own (#![cfg(test)]): its tests are a
-    # topic of the module. The name tests is reserved for that module: a
-    # module, a file or a directory under src/ named tests that is not the
-    # #[cfg(test)] mod tests fails. Comments and literals are masked first,
-    # so that a word in a string or a comment is not code.
-    have_python "the test modules" || return
-    local sources=() found
-    mapfile -t sources < <(tracked_files 'crates/*/src/*.rs')
-    if ! found="$(python3 -I -c '
-import os, re, sys
-
-root, paths = sys.argv[1], sys.argv[2:]
-token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
-                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
-module = re.compile(r"((?:#\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*)"
-                    r"(?:pub(?:\s*\([^)]*\))?\s+)?\bmod\s+(\w+)\s*([;{])")
-testing = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
-test = re.compile(r"#\s*\[\s*(?:\w+\s*::\s*)*test\s*\]")
-glob = re.compile(r"\buse\s+super\s*::\s*\*")
-
-def masked(text):
-    out, last = [], 0
-    for m in token.finditer(text):
-        out.append(text[last:m.start()])
-        out.append(re.sub(r"[^\n]", " ", m.group(0)))
-        last = m.end()
-    return "".join(out + [text[last:]])
-
-def closing(code, opening):
-    depth = 0
-    for at in range(opening, len(code)):
-        depth += {"{": 1, "}": -1}.get(code[at], 0)
-        if depth == 0:
-            return at
-    return len(code) - 1
-
-def line(code, at):
-    return code.count("\n", 0, at) + 1
-
-def fail(where, said, mend):
-    print(f"FAIL\t{where} {said}\t{mend}")
-
-read, declared = {}, set()
-for path in paths:
-    where = os.path.relpath(path, root)
-    code = masked(open(path, encoding="utf-8").read())
-    modules = []
-    for m in module.finditer(code):
-        name, form = m.group(2), m.group(3)
-        gated = bool(testing.search(m.group(1)))
-        end = closing(code, m.end() - 1) if form == "{" else m.end() - 1
-        modules.append((name, form, gated, m.start(2), end))
-        if gated and name == "tests" and form == ";":
-            directory, stem = os.path.split(where)
-            if os.path.splitext(stem)[0] not in ("lib", "main", "mod"):
-                directory = os.path.join(directory, os.path.splitext(stem)[0])
-            declared.update({os.path.join(directory, "tests.rs"), os.path.join(directory, "tests", "mod.rs")})
-    read[where] = (code, modules)
-
-for where, (code, modules) in read.items():
-    if where in declared:
-        for m in glob.finditer(code):
-            fail(f"{where}:{line(code, m.start())}", "imports super::* in its test module", "name what the tests use: use super::{...}")
-        continue
-    inside = where.split(os.sep)[3:]
-    if "tests" in [os.path.splitext(part)[0] for part in inside]:
-        fail(where, "is named tests and is no #[cfg(test)] mod tests", "the name tests is the test module\x27s alone: name the file for what it holds")
-    if re.match(r"\s*#!\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]", code):
-        fail(f"{where}:1", "is a file of tests of its own (#![cfg(test)])", "move its tests into the mod tests of the file that declares it, as a module nested there")
-        continue
-    gated = [module for module in modules if module[2]]
-    for name, form, _, at, _ in modules:
-        if name == "tests" and not any(module[3] == at for module in gated):
-            fail(f"{where}:{line(code, at)}", "declares a module named tests that is not under #[cfg(test)]", "the name tests is the test module\x27s alone: name the module for what it holds")
-    if len(gated) > 1:
-        names = ", ".join(module[0] for module in gated)
-        fail(f"{where}:{line(code, gated[1][3])}", f"has {len(gated)} #[cfg(test)] modules ({names})", "gather them into the one mod tests, each topic a module nested inside it")
-    for name, _, _, at, _ in gated:
-        if name != "tests":
-            fail(f"{where}:{line(code, at)}", f"names its test module {name}", "call it tests; a topic is a module nested inside it")
-    if gated:
-        _, form, _, at, end = gated[-1]
-        if code[end + 1:].strip():
-            fail(f"{where}:{line(code, at)}", "has items after its test module", "move the test module to the end of the file")
-    for _, _, _, at, end in gated:
-        for m in glob.finditer(code, at, end + 1):
-            fail(f"{where}:{line(code, m.start())}", "imports super::* in its test module", "name what the tests use: use super::{...}")
-    spans = [(at, end) for _, form, _, at, end in gated if form == "{"]
-    for m in test.finditer(code):
-        if not any(start <= m.start() <= end for start, end in spans):
-            fail(f"{where}:{line(code, m.start())}", "has a test outside its #[cfg(test)] mod tests", "move it into the file\x27s test module")
-print(len(paths))
-' "$REPO_ROOT" "${sources[@]}")"; then
-        fail "the test modules could not be read (§5d rule 29)"
-        return
-    fi
-    local count="${found##*$'\n'}" kind text mend departing=0
-    while IFS=$'\t' read -r kind text mend; do
-        [ "$kind" = FAIL ] || continue
-        departing=$((departing + 1))
-        fail "$text (§5d rules 20 and 29)"
-        action "$mend"
-    done <<<"$found"
-    note "$count source(s) under src/: $departing departure(s) from one #[cfg(test)] mod tests, last, imported by name"
-}
-
-check_test_names() {
-    # §5d rule 21: a test is named as the sentence it proves -- a test per
-    # case file or per module too -- and a sentence has three words at the
-    # least: the_syntax_cases_render_as_jinja2_does, hostname_writes_its_goldens.
-    # A #[test] function, in src/ or in tests/, whose name has fewer fails;
-    # clippy::redundant_test_prefix holds the test_ prefix. Comments and
-    # literals are masked first, so that a #[test] in a string is not one.
-    have_python "the test names" || return
-    local sources=() found
-    mapfile -t sources < <(tracked_files 'crates/*.rs')
-    if ! found="$(python3 -I -c '
-import os, re, sys
-
-root, paths = sys.argv[1], sys.argv[2:]
-token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
-                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
-test = re.compile(r"#\s*\[\s*(?:\w+\s*::\s*)*test\s*\]\s*(?:#\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*"
-                  r"(?:pub(?:\s*\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)")
-
-def masked(text):
-    out, last = [], 0
-    for m in token.finditer(text):
-        out.append(text[last:m.start()])
-        out.append(re.sub(r"[^\n]", " ", m.group(0)))
-        last = m.end()
-    return "".join(out + [text[last:]])
-
-tests = 0
-for path in paths:
-    code = masked(open(path, encoding="utf-8").read())
-    for m in test.finditer(code):
-        tests += 1
-        name = m.group(1)
-        if len([word for word in name.split("_") if word]) < 3:
-            where = os.path.relpath(path, root)
-            print(f"{where}\t{code.count(chr(10), 0, m.start(1)) + 1}\t{name}")
-print(tests)
-' "$REPO_ROOT" "${sources[@]}")"; then
-        fail "the test names could not be read (§5d rule 21)"
-        return
-    fi
-    local count="${found##*$'\n'}" path line name short=0
-    while IFS=$'\t' read -r path line name; do
-        [ "$path" = "$count" ] && continue
-        short=$((short + 1))
-        fail "$path:$line names a test $name, which is no sentence (§5d rule 21)"
-        action "name it as the sentence it proves, three words at the least: what holds, of what"
-    done <<<"$found"
-    note "$count test(s), $short named in fewer than three words"
-}
-
-check_test_gates() {
-    # §5d rule 33: a test that asks a program is ignored with the one reason,
-    # "an oracle: needs <programs>, and the mechanism stage runs it", which
-    # the mechanism stage's oracle groups run, and sits with its topic -- in
-    # no file named *_oracle.rs. A measurement, run by hand, is the one other
-    # form: "a measurement: run it with --ignored when <when>". Any other
-    # reason, and an ignore without one, fails unless ci/ignore-reasons.tsv
-    # names the test with why; an entry whose test has one of the two forms
-    # now, or is gone, fails too, so that the list only shrinks. A test that
-    # needs something outside the machine is behind the feature named for it
-    # once per file -- #![cfg(feature = "...")] before the file's first item,
-    # or required-features for a harness = false target -- so a cfg(feature
-    # anywhere else in a crate's tests/ fails. Comments are blanked first, so
-    # that an #[ignore] a comment speaks of is not one. A test of a harness =
-    # false target of the atomos Desktop is ignored the same way, by
-    # `Test::ignored("<name>", "<reason>", ...)` (decision 0104): its name
-    # and reason are read from the call, held to the same two forms.
-    have_python "the tests' gates" || return
-    local listed="$REPO_ROOT/ci/ignore-reasons.tsv"
-    local -A excepted=()
-    local entry name reason
-    if [ -f "$listed" ]; then
-        while IFS=$'\t' read -r entry name reason; do
-            case "$entry" in ''|'#'*) continue ;; esac
-            if [ -z "$name" ] || [ -z "$reason" ]; then
-                fail "ci/ignore-reasons.tsv lists $entry without its test or its reason (§5d rule 33)"
-                action "write <path>, a tab, the test, a tab, why it is ignored as neither an oracle nor a measurement"
-            fi
-            excepted["$entry"$'\t'"$name"]=0
-        done <"$listed"
-    fi
-    local sources=() found
-    mapfile -t sources < <(tracked_files 'crates/*.rs')
-    if ! found="$(python3 -I -c '
-import os, re, sys
-
-root, paths = sys.argv[1], sys.argv[2:]
-token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
-                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
-ignore = re.compile(r"#\s*\[\s*ignore\s*(?:=\s*\"((?:[^\"\\]|\\.)*)\"\s*)?\]")
-harnessed = re.compile(r"\bTest::ignored\(\s*\"(\w+)\"\s*,\s*\"((?:[^\"\\]|\\.)*)\"")
-function = re.compile(r"\s*(?:#\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*(?:pub(?:\s*\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)")
-forms = [re.compile(r"an oracle: needs \S.*, and the mechanism stage runs it"),
-         re.compile(r"a measurement: run it with --ignored when \S.*")]
-gate = re.compile(r"\bcfg(?:_attr)?\s*\(\s*(?:(?:not|any|all)\s*\(\s*)*feature\b")
-head = re.compile(r"\s*(?:#!\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*")
-
-def uncommented(text):
-    out, last = [], 0
-    for m in token.finditer(text):
-        out.append(text[last:m.start()])
-        out.append(re.sub(r"[^\n]", " ", m.group(0)) if m.group(1) else m.group(0))
-        last = m.end()
-    return "".join(out + [text[last:]])
-
-ignored = 0
-for path in paths:
-    where = os.path.relpath(path, root)
-    code = uncommented(open(path, encoding="utf-8").read())
-    found = []
-    for m in ignore.finditer(code):
-        follows = function.match(code, m.end())
-        found.append((m.start(), m.group(1), follows.group(1) if follows else "?"))
-    # The literals are kept by uncommented(), so the call reads whole. A
-    # harnessed test is a target under tests/; the unit tests of the harness
-    # build Test values as data, which gate nothing.
-    if where.split(os.sep)[2:3] == ["tests"]:
-        found += [(m.start(), m.group(2), m.group(1)) for m in harnessed.finditer(code)]
-    for start, reason, name in sorted(found):
-        ignored += 1
-        if reason is not None and any(form.fullmatch(reason) for form in forms):
-            print(f"FORMED\t{where}\t{name}")
-            if forms[0].fullmatch(reason):
-                print(f"ORACLE\t{where}\t{name}\t{where.split(os.sep)[1]}")
-        else:
-            print(f"IGNORE\t{where}\t{name}\t{code.count(chr(10), 0, start) + 1}\t{reason or str()}")
-    # A golden of Rust is the output of a generator, which a test compiles
-    # (rule 32), gated as the generator writes it, and no test.
-    if where.split(os.sep)[2:3] != ["tests"] or where.split(os.sep)[3:4] == ["golden"]:
-        continue
-    if where.endswith("_oracle.rs"):
-        print(f"FAIL\t{where} keeps oracle tests in a file of their own\tmove them into the file of their topic: an oracle test sits with its topic")
-    first = head.match(code).end()
-    for m in gate.finditer(code):
-        if m.start() < first:
-            continue
-        print(f"FAIL\t{where}:{code.count(chr(10), 0, m.start()) + 1} gates by a feature below the file\x27s first item\tgate the whole file, #![cfg(feature = \"...\")] at its head, or a harness = false target with required-features")
-print(ignored)
-' "$REPO_ROOT" "${sources[@]}")"; then
-        fail "the tests' gates could not be read (§5d rule 33)"
-        return
-    fi
-    local count="${found##*$'\n'}" kind path test at said off=0 listing=0 oracles=0
-    oracle_groups
-    while IFS=$'\t' read -r kind path test at said; do
-        case "$kind" in
-            FAIL)
-                fail "$path (§5d rule 33)"
-                action "$test" ;;
-            FORMED)
-                [ -n "${excepted["$path"$'\t'"$test"]+listed}" ] && excepted["$path"$'\t'"$test"]=2 ;;
-            ORACLE)
-                oracles=$((oracles + 1))
-                # Its crate's name, where another line says the test's.
-                oracle_registered "$at" "$test" && continue
-                fail "$path ignores $test as an oracle the mechanism stage runs, and none of its oracle groups names it (§5d rule 33)"
-                action "add a group \"$at:<programs>:<the test's name or a part of it>\" to oracle_groups in ci/legacy.sh, the programs it needs named" ;;
-            IGNORE)
-                off=$((off + 1))
-                if [ -n "${excepted["$path"$'\t'"$test"]+listed}" ]; then
-                    excepted["$path"$'\t'"$test"]=1
-                    listing=$((listing + 1))
-                    continue
-                fi
-                if [ -n "$said" ]; then
-                    fail "$path:$at ignores $test for \"$said\" (§5d rule 33)"
-                else
-                    fail "$path:$at ignores $test without a reason (§5d rule 33)"
-                fi
-                action "#[ignore = \"an oracle: needs <programs>, and the mechanism stage runs it\"], or \"a measurement: run it with --ignored when <when>\"" ;;
-        esac
-    done <<<"$found"
-    for entry in "${!excepted[@]}"; do
-        case "${excepted[$entry]}" in
-            1) continue ;;
-            2) fail "ci/ignore-reasons.tsv lists ${entry#*$'\t'} in ${entry%%$'\t'*}, whose reason has one of the two forms now (§5d rule 33)" ;;
-            *) fail "ci/ignore-reasons.tsv lists ${entry#*$'\t'} in ${entry%%$'\t'*}, which ignores no such test (§5d rule 33)" ;;
-        esac
-        action "take the line out: the list only shrinks"
-    done
-    note "$count ignored test(s): $off for a reason of neither form, $listing of them on ci/ignore-reasons.tsv; $oracles oracle(s), each named by a group of the mechanism stage"
-}
-
-# Whether an oracle group of the mechanism stage (oracle_groups) runs the
-# test $2 of the crate $1: a group of the crate that names no test -- it
-# runs every ignored one -- or one whose filter is part of the test's name,
-# as cargo's filter matches. An oracle no group names is ignored and never
-# run: a check nobody notices losing (the review of 2026-12-16, finding 4).
-oracle_registered() {
-    local group rest
-    for group in "${ORACLE_GROUPS[@]}"; do
-        [ "${group%%:*}" = "$1" ] || continue
-        rest="${group#*:}"
-        [ "$rest" = "${rest%%:*}" ] && return 0
-        case "$2" in *"${rest#*:}"*) return 0 ;; esac
-    done
-    return 1
-}
-
 check_property_cases() {
     # §5d rule 34: a property test runs the case count of its tier, which
     # proptest reads from PROPTEST_CASES. A file sets its own only with
@@ -4775,63 +3832,6 @@ print(counts)
         action "$mend"
     done <<<"$found"
     note "$count case count(s) a test sets itself, $departing without the one spelling or its reason"
-}
-
-check_error_bindings() {
-    # §5d rule 16: an error value is bound as `error` -- `why` only for a
-    # String reason passed on as a message -- and nothing is bound as `e` or
-    # `err`, an error or anything else: a closure over entries says `entry`,
-    # an RSA key's exponent `exponent`. Comments and literals are masked
-    # first, an inline format argument kept, so that "{e}" fails as the
-    # binding it prints does; another crate's field or method (`.err()`,
-    # `key.e()`), a path into an item (`Result::err`) and a lifetime are not
-    # bindings.
-    have_python "the error bindings" || return
-    local sources=() found
-    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
-    if ! found="$(python3 -I -c '
-import os, re, sys
-
-root, paths = sys.argv[1], sys.argv[2:]
-token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
-                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
-argument = re.compile(r"(?<!\{)\{(e|err)(?=[:}])")
-binding = re.compile(r"(?<![A-Za-z0-9_\x27.])(?<!::)(e|err)(?![A-Za-z0-9_])")
-
-def masked(text):
-    out, last = [], 0
-    for m in token.finditer(text):
-        out.append(text[last:m.start()])
-        kept = re.sub(r"[^\n]", " ", m.group(0))
-        if m.group(2):
-            for named in argument.finditer(m.group(0)):
-                kept = kept[:named.start()] + named.group(0) + kept[named.end():]
-        out.append(kept)
-        last = m.end()
-    return "".join(out + [text[last:]])
-
-for path in paths:
-    where = os.path.relpath(path, root)
-    code = masked(open(path, encoding="utf-8").read())
-    said = set()
-    for m in binding.finditer(code):
-        place = (code.count(chr(10), 0, m.start()) + 1, m.group(1))
-        if place not in said:
-            said.add(place)
-            print(f"{where}\t{place[0]}\t{place[1]}")
-print(len(paths))
-' "$REPO_ROOT" "${sources[@]}")"; then
-        fail "the error bindings could not be read (§5d rule 16)"
-        return
-    fi
-    local count="${found##*$'\n'}" path line name bound=0
-    while IFS=$'\t' read -r path line name; do
-        [ "$path" = "$count" ] && continue
-        bound=$((bound + 1))
-        fail "$path:$line binds a value as $name (§5d rule 16)"
-        action "bind an error as error, a reason passed on as text as why, and anything else as the word for what it is"
-    done <<<"$found"
-    note "$count source(s), $bound value(s) bound as e or err"
 }
 
 check_text_methods() {
@@ -6372,57 +5372,6 @@ check_bounded_programs() {
     note "$count Rust source(s): $refused program(s) of the workspace started by Command outside ci/bounded-programs.tsv"
 }
 
-check_error_chains() {
-    # §5d rule 39 (2026-12-14): an error reported to a person or a test, or
-    # made text, is said with every cause under it, by atomos_error::said.
-    # An error says its cause once (§6), as its source when the cause is an
-    # error, so its Display alone leaves out why: a sandbox test failed with
-    # "the sandbox at .../2330087-0", and the full disk under it was never
-    # printed. ci/error-chains.py reads every crate's Rust files for a
-    # report -- a panic, an assertion's message, a line on standard output
-    # or error, a log line or field, a program's say, a tool's output --
-    # and for a format, anyhow's macros or a closure handed a Result's error
-    # that writes an error value bare; and (§6) for a cause no error of
-    # std::io's or atomos's under an error a secret passes through. It asks
-    # itself its FIXED cases first, then puts the incident back into the
-    # tree's own file, its breaker.
-    have_python "the error chains" || return
-    local sources=() found
-    mapfile -t sources < <(tracked_files 'crates/*.rs')
-    if ! found="$(python3 -I "$REPO_ROOT/ci/error-chains.py" "$REPO_ROOT" "${sources[@]}")"; then
-        local line
-        while IFS= read -r line; do
-            [[ "$line" == FAIL$'\t'* ]] && fail "error chains: ${line#FAIL$'\t'}"
-        done <<<"$found"
-        fail "the reported errors could not be read: ci/error-chains.py failed (§5d rule 39)"
-        action "its FIXED cases and its breaker say what it must answer; mend the reading, not the case"
-        return
-    fi
-    local count=0 kind where name refused=0
-    while IFS=$'\t' read -r kind where name; do
-        case "$kind" in
-            "")
-                ;;
-            "inspected "*)
-                count="${kind#inspected }" ;;
-            BARE)
-                refused=$((refused + 1))
-                fail "$where reports the error $name without the causes under it (§5d rule 39)"
-                action "write it as atomos_error::said(&$name) -- said($name.as_ref()) for anyhow's; a String reason is bound as why (§5d rule 16)" ;;
-            TEXT)
-                refused=$((refused + 1))
-                fail "$where makes the error $name text without the causes under it (§5d rule 39)"
-                action "make it text with atomos_error::said(&$name) -- said($name.as_ref()) for anyhow's; a String reason is bound as why (§5d rule 16)" ;;
-            SECRET)
-                refused=$((refused + 1))
-                fail "$where: an error a secret passes through holds a cause of type $name, whose message may say the input it was handed (§6)"
-                action "say the cause in the error's own message, a string that names no input -- or hold an error of std::io's or of atomos's own"
-                ;;
-        esac
-    done <<<"$found"
-    note "$count Rust source(s): $refused error(s) reported or made text without the causes under them, or holding a cause that could say a secret"
-}
-
 check_shared_helpers() {
     # §5d rules 8, 27, 28 and 32 (findings S23, S31, S32, S33): a helper two
     # places need is written once.
@@ -6797,33 +5746,6 @@ check_one_way_of_speaking() {
     note "$inspected source(s) outside the two output crates and the in-image daemons print nothing themselves"
 }
 
-# Q-230, the module contract's golden cases: every module has a directory of
-# them under crates/atomos-modules/tests/golden/, or is on the golden test's
-# list of modules that write nothing of their own -- which that test holds
-# true of every case it builds.
-check_module_golden_cases() {
-    local modules="$REPO_ROOT/crates/atomos-modules"
-    local golden="$modules/tests/golden" listed="$modules/tests/golden.rs"
-    if [ ! -f "$listed" ]; then
-        fail "crates/atomos-modules/tests/golden.rs is gone, and with it every module's golden cases (Q-230)"
-        return
-    fi
-    local covered=0 file id
-    while IFS= read -r file; do
-        id="$(sed -nE 's/^pub const ID: &str = "([^"]+)".*/\1/p' "$file" | head -1)"
-        [ -z "$id" ] && continue
-        if compgen -G "$golden/$id/*.txt" >/dev/null; then
-            covered=$((covered + 1))
-        elif sed -n '/^const WRITE_NOTHING/,/^];/p' "$listed" | grep -E "^[[:space:]]*\(?\"$id\"," >/dev/null; then
-            covered=$((covered + 1))
-        else
-            fail "module \"$id\" has no golden cases in crates/atomos-modules/tests/golden/$id/ (Q-230)"
-            action "a case in tests/golden.rs, written with ATOMOS_BLESS=1 and read before it is committed"
-        fi
-    done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
-    note "$covered module(s), each with golden cases or writing nothing of its own"
-}
-
 # Q-230, the rest of the module contract: a row for every module, naming the
 # tests that are its oracle, its virtual-machine scenario and its fault
 # injections -- or why it has none, or that it has none yet -- which the test
@@ -7133,19 +6055,8 @@ breaker_side_by_side_asked_each() {
 
 stage_contract() {
     checks_side_by_side \
-        check_module_golden_cases \
         check_module_contract \
         check_language \
-        check_no_unwrap \
-        check_error_causes \
-        check_error_names \
-        check_error_impls \
-        check_error_bindings \
-        check_string_errors \
-        check_test_helpers \
-        check_test_modules \
-        check_test_names \
-        check_test_gates \
         check_property_cases \
         check_test_durations \
         check_executables_written_apart \
@@ -7154,7 +6065,6 @@ stage_contract() {
         check_bounded_programs \
         check_macros \
         check_machine_tests \
-        check_error_chains \
         check_text_methods \
         check_identifier_words \
         check_module_names \
@@ -7171,14 +6081,12 @@ stage_contract() {
         check_one_way_of_speaking \
         check_no_configuration_from_code \
         check_no_external_commands \
-        check_stale_components \
         check_modules_resolve_nothing \
         check_modules_leave_the_record \
         check_protocol_code_checked_in \
         check_protocol_code_generated \
         check_toolchain \
         check_license_headers \
-        check_anyhow \
         check_no_async \
         check_desktop_conformance \
         check_shipped_languages \
@@ -7194,14 +6102,11 @@ stage_contract() {
         check_own_binaries \
         check_processor_target \
         check_cache_epoch \
-        check_test_levels \
         check_hardening \
         check_expectation_coverage \
         check_schema_words \
         check_field_kinds \
         check_documented_schema_fields \
-        check_core_paths \
-        check_test_kinds \
         check_readme \
         check_breaker_list \
         check_skips_allowed \
@@ -7254,73 +6159,6 @@ check_readme() {
         cargo test -p atomos-cli --test readme
 }
 
-# docs/test-kinds.md (M0.17): each crate's row says, kind by kind, yes or no
-# and why -- and the tree says the same. A crate without a row, a yes the tree
-# has no test for and a no it has one for each fail: the table is what a
-# reviewer reads, so it may not drift from what is there.
-check_test_kinds() {
-    local table="$REPO_ROOT/docs/test-kinds.md" crate dir row
-    if [ ! -f "$table" ]; then
-        fail "docs/test-kinds.md is gone, and with it each crate's test kinds (M0.17)"
-        return
-    fi
-    for dir in "$REPO_ROOT"/crates/*/; do
-        crate="$(basename "$dir")"
-        row="$(grep -E "^\| $crate \|" "$table" || true)"
-        if [ -z "$row" ]; then
-            fail "crate $crate has no row in docs/test-kinds.md (M0.17)"
-            continue
-        fi
-        local kinds=(unit integration property fuzz) index=0 cell has said
-        while IFS= read -r cell; do
-            local kind="${kinds[$index]}"
-            index=$((index + 1))
-            case "$kind" in
-                unit) has="$(grep -rlE '#\[test\]' "$dir/src" 2>/dev/null | head -n 1)" ;;
-                integration) has="$(find "$dir/tests" -maxdepth 1 -name '*.rs' 2>/dev/null | head -n 1)" ;;
-                property) has="$(grep -rl 'proptest!' "$dir" 2>/dev/null | head -n 1)" ;;
-                fuzz) has="$(grep -l "${crate//-/_}" "$REPO_ROOT"/fuzz/targets/*.rs 2>/dev/null | head -n 1)" ;;
-            esac
-            case "$cell" in
-                yes) said=yes ;;
-                "no -- "?*) said=no ;;
-                *)
-                    fail "docs/test-kinds.md: $crate's $kind is \"$cell\", and is yes or no -- with why"
-                    continue
-                    ;;
-            esac
-            if [ "$said" = yes ] && [ -z "$has" ]; then
-                fail "docs/test-kinds.md says $crate has $kind tests, and the tree has none (M0.17)"
-            elif [ "$said" = no ] && [ -n "$has" ]; then
-                fail "docs/test-kinds.md says $crate has no $kind tests, and ${has#"$REPO_ROOT"/} is one"
-            fi
-        done < <(printf '%s\n' "${row% |}" | awk -F ' \\| ' '{ for (i = 2; i <= 5; i++) print $i }')
-        if [ "$index" -ne 4 ]; then
-            fail "docs/test-kinds.md: $crate's row has $index kinds of 4"
-        fi
-    done
-    while IFS= read -r crate; do
-        [ -d "$REPO_ROOT/crates/$crate" ] || fail "docs/test-kinds.md has a row for $crate, which is no crate"
-    done < <(grep -oE '^\| atomos-[a-z-]+' "$table" | sed 's/^| //')
-}
-
-# The core (§7) names files; a name that is no file holds nothing to 100 %
-# and no mutant to account, and says nothing of where the code went. A name
-# given twice counts one file twice in the figure the coverage stage reports.
-check_core_paths() {
-    local path twice
-    for path in "${CORE_PATHS[@]}"; do
-        if [ ! -f "$REPO_ROOT/$path" ]; then
-            fail "core path $path does not exist (§7)"
-            action "name the file the code moved to, or take the entry out with the reason in the commit"
-        fi
-    done
-    twice="$(printf '%s\n' "${CORE_PATHS[@]}" | sort | uniq -d)"
-    if [ -n "$twice" ]; then
-        fail "core path(s) named twice: $twice"
-    fi
-}
-
 # ---------------------------------------------------------------------------
 # Stage: clippy — §10
 # ---------------------------------------------------------------------------
@@ -7330,7 +6168,18 @@ stage_clippy() {
     # compiled and therefore not linted. The acceptance tests live behind one.
     cargo_step "cargo clippy" cargo \
         cargo clippy --workspace --all-targets --all-features \
-        -- -D warnings -D clippy::pedantic
+        -- -D warnings -D clippy::pedantic || return
+    # No unwrap and no expect outside the tests (CONTRIBUTING.md §6): a
+    # crate root sets no lint level but §3's (C-FORM-2, decision 0286), so
+    # one more pass over the product's code alone denies both -- every
+    # library and program, compiled without its tests, the two test kits
+    # excepted (the desktop's depends on the other, which a dependency's
+    # pass would lint). The lint stage's rule of §6 refuses a lift of
+    # either, which would outrank this command line.
+    cargo_step "cargo clippy, the product's code" cargo \
+        cargo clippy --workspace --lib --bins --all-features \
+        --exclude atomos-testkit --exclude atomos-desktop-testkit \
+        -- -D clippy::unwrap_used -D clippy::expect_used
 }
 
 # ---------------------------------------------------------------------------
@@ -8991,576 +7840,30 @@ past_deadline() {
 
 # The tests that ask a reference implementation, of every crate or of the
 # crates named: the commit tier asks those of the crates it tests.
-# The oracle groups of the mechanism stage (oracle_tests), in ORACLE_GROUPS:
-# each a crate, the programs its tests need, and -- after a second colon --
-# the filter that names its tests, where it names some. What the contract
-# stage holds every oracle test to (check_test_gates) as well.
+# The oracle groups of the mechanism stage (oracle_tests), in ORACLE_GROUPS,
+# read from ci/oracles.tsv: each a crate, the programs its tests need, and --
+# after a second colon -- the filter that names its tests, where it names
+# some. What the lint stage's rule of §5d rule 33 holds every oracle test to
+# as well, reading the same file. A tab is no whitespace to read here: an
+# empty filter is a column of its own.
 oracle_groups() {
-    ORACLE_GROUPS=(
-        "atomos-image:unsquashfs mksquashfs mdir mtype minfo"
-        # GNU gettext's compiler, whose MO file atomos-gettext's is held to
-        # byte for byte (decision 0105); and GLib's schema compiler, whose
-        # output the committed fixture the kit's settings are opened from
-        # is held to (decision 0104).
-        "atomos-gettext:msgfmt"
-        # The desktop entries a release gathers, each app's translations
-        # merged in by atomos-gettext, held to msgfmt --desktop byte for byte.
-        "atomos-manual-build:msgfmt"
-        # The three implementations of D-Bus the machine speaks with besides
-        # atomos's own -- systemd's sd-bus, GLib's GDBus and libdbus -- each
-        # calling an object atomos-dbus serves and signalling it, through
-        # atomos's own broker and against atomos-dbus's own server side
-        # (decision 0150).
-        "atomos-dbus:busctl gdbus dbus-send"
-        # The same three clients talking to atomos's own broker through a
-        # relay that records both ways: each held to what it printed, and
-        # its transcript to the broker's answer byte for byte (decision
-        # 0228); and Debian's dbus-daemon, the reference, held to the broker
-        # conversation for conversation (the differential tests).
-        "atomos-bus:busctl gdbus dbus-send dbus-daemon"
-        # systemd's own Varlink tool, which validates the forecast service's
-        # interface and calls the running program, and systemd's verifier,
-        # which reads its units (decision 0206).
-        "atomos-forecasts:varlinkctl:systemd_s_varlinkctl_"
-        "atomos-forecasts:systemd-analyze:systemd_verifies_the_socket_the_service_and_the_timer"
-        # systemd's verifier, which reads the power service's unit (roadmap
-        # M12.50, M22.73).
-        "atomos-power:systemd-analyze:systemd_verifies_the_unit"
-        "atomos-desktop-kit:/usr/bin/glib-compile-schemas"
-        # Debian's GNOME Calculator, whose --solve the Calculator's engine is
-        # held to on the expressions both releases answer alike (decision
-        # 0106).
-        "atomos-calculator-model:/usr/bin/gnome-calculator"
-        # The Calculator's settings schema, compiled by GLib's compiler, held
-        # to the committed fixture its window tests open settings from: a
-        # test of a harness = false target, which runs whole in the crate's
-        # general group and takes no filter.
-        "atomos-calculator:/usr/bin/glib-compile-schemas"
-        # The tz database's own reader, which every zone of the table of
-        # places the Clocks and the Weather read is held to as jiff reads it
-        # (decision 0107); and libgweather's database, which the table is
-        # made from (decisions 0108 and 0206), a file and no program.
-        "atomos-places:/usr/bin/zdump"
-        "atomos-places:file=/usr/share/libgweather-4/Locations.xml:the_table_is_libgweather_s"
-        # glibc's locale sources, whose LC_MEASUREMENT the Weather's units
-        # table is held to (decision 0206), files and no program.
-        "atomos-weather-model:file=/usr/share/i18n/locales/en_US:every_locale_measures_as_glibc_s_tables_say"
-        # The Weather's settings schema and its bundle of icons, compiled by
-        # GLib's compilers and held to the committed files its window tests
-        # read (decisions 0104 and 0109).
-        "atomos-weather:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
-        # The Clocks' settings schema and their bundle of icons and sounds,
-        # each compiled by GLib's compiler -- the bundle's SVG icons stripped
-        # by xmllint, as its list asks -- and held to the committed file the
-        # window tests read (decisions 0104 and 0109).
-        "atomos-clocks:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
-        # The Sound Recorder's, likewise.
-        "atomos-sound-recorder:/usr/bin/glib-compile-schemas"
-        # The Archive Manager's schema alike.
-        "atomos-archive-manager:/usr/bin/glib-compile-schemas"
-        # The Settings' schema and their bundle of panel icons, as the
-        # Clocks'.
-        "atomos-system-settings:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
-        # GNU tar and Info-ZIP's unzip, which read what the Archive
-        # Manager's engine writes, and GNU tar's archives, which it reads
-        # through its reader (decisions 0114 and 0139): File Roller itself
-        # lists and extracts nothing from its command line. The reader's
-        # crate holds the tests, which start the reader as the engine does.
-        # Debian's, pinned, never the machine's (decision 0077), gzip and xz
-        # with tar, which runs them.
-        "atomos-archive-reader:pinned /usr/bin/tar /usr/bin/gzip /usr/bin/xz /usr/bin/unzip unshare"
-        # The Text Editor's settings schema, compiled by GLib's compiler, held
-        # to the committed fixture its window tests open settings from.
-        "atomos-text-editor:/usr/bin/glib-compile-schemas"
-        # The System Monitor's settings schema alike.
-        "atomos-system-monitor:/usr/bin/glib-compile-schemas"
-        # The Console's settings schema and its bundle of status icons,
-        # likewise (decision 0109).
-        "atomos-console:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
-        # The Console's host service's unit, held under its exposure
-        # ceiling by systemd's own score of it.
-        "atomos-console-host:systemd-analyze:systemd_analyze_scores"
-        # The Camera's settings schema alike.
-        "atomos-camera:/usr/bin/glib-compile-schemas"
-        # The Document Scanner's settings schema alike.
-        "atomos-document-scanner:/usr/bin/glib-compile-schemas"
-        # Debian's GLib and Pango, called through python3's ctypes: every
-        # character placed in a word as Pango does it, and random texts and
-        # paths answered by them as by the Text Editor's model (its counts,
-        # its paths).
-        "atomos-text-editor-model:python3:every_character"
-        "atomos-text-editor-model:python3:as_the_port"
-        # Git's own check-ignore, which the Text Editor's gitignore(5)
-        # reader is held to on hard cases and generated folders; the
-        # product calls no Git.
-        "atomos-text-editor-model:git:as_the_reader_does"
-        # The one folding, held to CPython's compatibility caseless match
-        # over every character its Unicode version assigns (decision 0205).
-        "atomos-matching:python3"
-        # PostgreSQL 17 as Debian packages it, which the pooler's replay, its
-        # reading back, its catalogue query and its fence's probe are held
-        # to (decision 0158); started in namespaces of the test's own.
-        "atomos-pooler:pinned /usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres unshare"
-        # By full path, as the test calls it: /usr/sbin is not on every PATH,
-        # and a check skipped for that reason is one nobody notices losing.
-        "atomos-modules:/usr/sbin/nft unshare"
-        # And what a packet meets in a ruleset: a client's question and echo
-        # through it, between two namespaces of the test's own.
-        "atomos-modules:/usr/sbin/nft /usr/sbin/ip unshare nsenter python3 ping:a_client_of_a_served_network_is_answered"
-        # And what one source's flood meets in a ruleset: dropped above its
-        # ceiling while another is answered in full, and a tunnel's
-        # handshake begun beside a flood of them through WireGuard's own,
-        # between namespaces of the test's own (STD-SEC-53).
-        "atomos-modules:/usr/sbin/nft /usr/sbin/ip /usr/bin/wg unshare nsenter python3 ping:a_source_flooding_an_opening"
-        "atomos-modules:apt-cache network:every_package_a_category_names"
-        # And an index apt could not fetch whole, failed as unfetched with
-        # apt's reason: a mirror that refuses, no network asked.
-        "atomos-modules:apt-get network:an_index_apt_could_not_fetch_whole"
-        # The module blocklist held to the running Debian kernel's own
-        # modules.builtin and modules.dep, under /lib/modules/$(uname -r).
-        "atomos-modules:uname:debian_s_kernel_has_no_blocked_module_built_in"
-        # And every modprobe.d file atomos writes, line by line as written:
-        # kmod drops a backslash, which garbled the ARC's (stage 3).
-        "atomos-modules:/usr/sbin/modprobe:modprobe_reads_every_file"
-        # The .modinfo reader the kernel step proves its module tree with,
-        # against kmod's own over every module of the machine's kernel.
-        "atomos-kernel-modules:/usr/sbin/modinfo:every_module_of_the_running_kernel_is_read_as_modinfo_reads_it"
-        # And the order the one reader loads every module of the machine's
-        # kernel in, against modprobe's own --show-depends.
-        "atomos-kernel-modules:/usr/sbin/modprobe:every_module_of_the_running_kernel_loads_in_the_order_modprobe_shows"
-        # fontconfig's own postinst over the log atomos links to /dev/null:
-        # nothing kept, and a failing fc-cache still fails the install.
-        "atomos-modules:unshare file=/var/lib/dpkg/info/fontconfig.postinst:fontconfig_s_log_to_nowhere"
-        # systemd in test mode loads units as any user and starts nothing; it
-        # is how a unit's words are asked of the program that reads them.
-        "atomos-modules:/usr/lib/systemd/systemd systemd-analyze:systemd_reads"
-        # And the owners of the places the services keep state in, as
-        # systemd-tmpfiles reads the rule at every start (decision 0094).
-        "atomos-modules:systemd-tmpfiles:systemd_tmpfiles_reads"
-        # A mount unit's name is its path as systemd escapes it, and systemd
-        # refuses one whose Where= says otherwise (Q-061).
-        "atomos-modules:systemd-escape systemd-analyze:systemd_verifies"
-        # And systemd's own measure of what a daemon of Debian's may do once
-        # atomos's drop-in is laid over it, held under its ceiling (Q-091).
-        "atomos-modules:systemd-analyze:systemd_analyze_scores"
-        # The programs that read the other files a build writes, each asked
-        # about its own (§7). sshd also wants a host key to start from, which
-        # ssh-keygen makes for the occasion.
-        # The resolver's and the DHCP server's, each in a mount namespace that
-        # puts the files where they are read (M5.4).
-        "atomos-modules:pinned /usr/sbin/unbound-checkconf unshare:unbound_reads"
-        # And what each breaker of a claim tells the resolver, laid beside
-        # it: a fragment Unbound refuses stops the resolver (stage 3 at
-        # 28ae9d3e).
-        "atomos-modules:pinned /usr/sbin/unbound-checkconf unshare:every_breaker_of_the_resolver"
-        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip unshare:kea_reads"
-        # And running: a client handed an address by Kea and its name
-        # answered by Unbound through the program between them, every one
-        # started as the router starts it (round 15, M5.4) -- in the address
-        # families its unit allows, a seccomp filter bwrap loads.
-        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/ip busybox dig bwrap nsenter unshare:a_client_s_lease_is_named"
-        # And a router pair's two Kea servers, started as their units start
-        # them with the certificates the keyring issues, on networks of the
-        # test's own (decision 0128): the standby serving once the primary is
-        # killed, the primary alone where the channel is cut, a pair started
-        # apart and meeting again, a stranger's certificate, a client without
-        # one and every command but the failover's refused, a member given no
-        # certificate, and the failover under each member's own ruleset.
-        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox nsenter unshare:two_keas_of_a_pair"
-        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox nsenter unshare:a_pair_whose_channel_is_cut"
-        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox nsenter unshare:a_pair_started_apart"
-        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip busybox openssl nsenter unshare:a_pair_s_kea_refuses"
-        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip busybox nsenter unshare:a_member_given_no_certificate"
-        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox openssl nsenter unshare:the_failover_lives_within"
-        # And what that program tells the resolver of a file of leases
-        # anybody wrote, Unbound's control program stood in for (M5.4).
-        "atomos-modules:pinned awk sort comm tail unshare:the_names_of_leases_written_by_anybody"
-        # And when it tells them: at its start, at a reload of Unbound's and
-        # once more a while after, and never while nothing changes (decision
-        # 0076 as amended, measurement 0166).
-        "atomos-modules:pinned awk sort comm tail unshare:the_names_are_told_again_at_a_reload"
-        # And the breakers of a lease's name: a name moved out of its
-        # subdomain in Kea's subnet and the program's file both, and Kea
-        # started again, is the name the resolver gives; mended, it is gone
-        # (stage 3 at 4ddb22d9).
-        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/ip busybox dig bwrap nsenter unshare:a_breaker_of_a_lease_s_name"
-        # The resolvers asked over TLS as the router asks them, refused
-        # where TLS 1.3, the certificate or the groups are not what the
-        # build says (M5.4).
-        "atomos-modules:pinned /usr/sbin/unbound openssl dig /usr/sbin/ip unshare:unbound_asks_over_tls"
-        # And a machine's own name asked of it as its claim asks, on the
-        # machine, past its hosts file, broken and mended (round 15).
-        "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/nft nsenter unshare:a_machine_s_own_name_is_answered"
-        # And a neighbour's names asked from the network as their claims ask
-        # them, answered from the network's view: NXDOMAIN while each
-        # breaker holds, and the view as it was written once mended (round
-        # 15, Q-230).
-        "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control dig sort cmp diff nsenter unshare:a_neighbour_s_names_fail_from_the_network"
-        # A name a threat feed lists refused with the answer its zone gives,
-        # an address it lists refused in an answer, an allowance let through
-        # for the clients it names alone, and a zone read again when the
-        # fetcher changed it (decision 0089).
-        "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/unbound-checkconf /usr/sbin/ip dig unshare:unbound_refuses_what_a_feed_lists"
-        # The instance's root, put in the bundle by Debian's own program in a
-        # namespace of its own, and asked as its claim asks (round 15).
-        "atomos-modules:/usr/sbin/update-ca-certificates openssl unshare:update_ca_certificates_puts"
-        # And the project's tests a machine asks of another -- a port, a
-        # server's certificate and page, names -- each broken and mended.
-        "atomos-modules:pinned /usr/sbin/unbound /usr/sbin/nft openssl getent ip unshare:a_machine_asks_another_of_its_project"
-        # And a link between sites, its claims asked of two tunnels as its
-        # ends set them up, the internet between them, broken and mended.
-        "atomos-modules:wg ip ping /usr/sbin/nft nsenter unshare:a_link_s_claims_hold"
-        # What a machine's vault holds, asked as its claims ask it of a vault
-        # this build's own code wrote, broken and mended (round 15).
-        "atomos-cli:grep sed cut tr:the_claims_of_what_a_machine_s_vault_holds"
-        "atomos-modules:/usr/sbin/chronyd:chronyd_reads"
-        # And chrony as the machine and as the world's clock, in a namespace
-        # of their own, the machine's claims about its clock asked of it.
-        "atomos-modules:/usr/sbin/chronyd chronyc ip unshare:chrony_keeps_time_only"
-        # The C library reading the zone the timezone module links, compiling
-        # and reading the locale the locale module names -- locale-gen stands
-        # for the locale sources, which come with it -- and the console's
-        # keymap as Debian compiles it from the keyboard module's file.
-        "atomos-modules:date:the_c_library_reads_the_zone"
-        "atomos-modules:localedef locale /usr/sbin/locale-gen:the_c_library_compiles_and_reads_the_locale"
-        "atomos-modules:ckbcomp loadkeys:the_console_compiles_the_keymap"
-        # shadow's own checkers inside the image's accounts; journald started
-        # with the drop-ins it is given; Debian's package database asked who
-        # carries the keyring's libraries.
-        "atomos-modules:/usr/sbin/pwck /usr/sbin/grpck unshare:shadow_s_own_checkers"
-        "atomos-modules:/usr/lib/systemd/systemd-journald unshare:journald_reads_the_drop_ins"
-        # The project's SSH host certificates and revocation list as atomos
-        # writes them, read by ssh-keygen, and a host taken by its
-        # certificate -- re-keyed too -- and a foreign or revoked key refused,
-        # by Debian's sshd and ssh (decision 0268).
-        "atomos-vault:/usr/sbin/sshd ssh ssh-keygen:openssh_"
-        "atomos-modules:dpkg:debian_says_the_keyring_s_libraries"
-        "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
-        # And sshd signing through the host key agent, started as its unit
-        # starts it: a client shown the key the agent holds, and nothing once
-        # the agent holds none or is gone.
-        "atomos-modules:/usr/sbin/sshd ssh-agent ssh-add ssh-keygen ssh-keyscan kill:sshd_signs_through_the_agent"
-        # NetworkManager's own reading of the settings a build writes for it,
-        # Debian's pinned program, never the machine's: on Azure the VM
-        # agent's package conflicts with network-manager (2026-12-18).
-        "atomos-modules:pinned /usr/sbin/NetworkManager unshare:networkmanager_reads"
-        # Where a kiosk's page may go, asked of Chromium itself under the
-        # policy a build writes, in a namespace of its own (Q-153, Q-194).
-        "atomos-modules:chromium unshare:chromium_goes_where"
-        # The profiles a machine's networks become, read back by NetworkManager's
-        # own tool, which needs neither root nor a daemon (Q-052) -- pinned,
-        # as the program it stands for.
-        "atomos-settings:pinned /usr/bin/nmcli unshare:nmcli_reads_every_profile_as_written"
-        # tzselect ships with tzdata, so its presence is how this knows the
-        # tables the oracle compares against are on the machine.
-        "atomos-config:tzselect:the_tzdata_tables"
-        # update-passwd ships with base-passwd, so its presence is how this
-        # knows base-passwd's own lists are on the machine (Q-090).
-        "atomos-config:/usr/sbin/update-passwd:base_passwds_lists"
-        # And which Debian the machine is, which dpkg's presence says it is one.
-        "atomos-config:dpkg:the_packages_accounts_are_of_the_release"
-        # The program behaviour catalogue's generator (roadmap M3.165 point
-        # 5): its reading of fixture packages dpkg-deb builds, and its own
-        # table's format; and its observation of them, on the pinned root,
-        # in the namespaces, under strace and ss, beside D-Bus's daemon and
-        # monitor, as it observes every package.
-        "atomos-config:python3 dpkg-deb:the_catalogue_reads_"
-        "atomos-config:pinned python3 dpkg-deb strace ss ip unshare dbus-daemon dbus-monitor systemd-tmpfiles:the_catalogue_observes_"
-        # A backup's timer, every interval it may be made at, read by systemd
-        # as the claim expects it shown back (Q-331).
-        "atomos-config:systemd-analyze:systemd_analyze_calendar"
-        # That no snakeoil pair is there, asked as the claim asks it, of a
-        # tree of the test's own (the cryptography standard of 2026-12-13).
-        "atomos-config:find:the_no_snakeoil_claim_fails"
-        # That every word that hardens the kernel is the last of its name on
-        # the line, asked as the claim asks it, of a line of the test's own
-        # (decision 0102).
-        "atomos-config:tr:the_command_line_claim_fails"
-        # That no virtual console is drawn on the screen, asked as the claim
-        # asks it, of a vtconsole tree of the test's own (decision 0269).
-        "atomos-config:sh:the_console_claim_fails_only_where"
-        # The package tooling an image carries, asked as the claim asks it, of
-        # a tree of the test's own, and broken and mended as its breaker does.
-        "atomos-config:grep sed:the_tooling_claim_holds"
-        # Whether the version a machine booted is marked good or clean, asked
-        # as the claim asks it, of a stand-in systemd-bless-boot and an ESP of
-        # the test's own.
-        "atomos-config:bash timeout sh head wc sed ls tr sleep:the_blessed_claim_"
-        # The claim that the TPM's counter is the day of the version that runs
-        # (decision 0078), as the claim asks it, of a stand-in counter and a
-        # stand-in systemd and journal.
-        "atomos-config:timeout bash sh date od tr cat grep tail sleep:the_floor_claim_"
-        # And where nothing can set the machine's clock: the half as it was
-        # read at boot, stood in for, whatever the raise said.
-        "atomos-config:timeout bash sh date od tr cat grep tail:a_minimum_nothing_could_raise_"
-        # And the record's breaker, the TPM's tools stood in for.
-        "atomos-config:sh od tr cp touch rm:the_record_s_breaker_"
-        # The claim that boot-complete.target is ordered after every check it
-        # requires, as the claim asks it, of a stand-in systemctl.
-        "atomos-config:bash:the_ordering_claim_"
-        # The claim that every check of the boot's assessment starts the
-        # fallback where it fails for good, as the claim asks it, of a
-        # stand-in systemctl.
-        "atomos-config:bash:the_fall_back_claim_"
-        "atomos-config:bash tail tr sed grep:the_unpinned_claim_"
-        # The provider of a domain the prober stands for (Q-135): its zone server
-        # held to BIND's nsupdate and dig, and both its servers to the clients
-        # of atomos-dyndns, dyndns2's over socat's TLS.
-        "atomos-testd:openssl nsupdate dig socat:the_provider_"
-        # A page an operator's test asks for (Q-186), asked with the prober's
-        # own arguments of curl, of busybox's server.
-        "atomos-testd:busybox curl:the_page_is_asked"
-        # And a request with a method and a content of its own (M3.150):
-        # what curl sends with the prober's arguments, as a server of the
-        # test's own receives it.
-        "atomos-testd:curl:a_put_with_its_content_reaches_the_server"
-        # And a certificate one asks for, with the prober's own arguments of
-        # OpenSSL's client, of OpenSSL's server.
-        "atomos-testd:openssl:the_certificate_is_asked"
-        # And what answers at all, and whether it speaks TLS: the prober's own
-        # arguments of nmap and OpenSSL's client, of busybox's and OpenSSL's
-        # servers.
-        "atomos-testd:nmap openssl busybox:the_ports_are_asked"
-        # And a server that closes or resets the hello, which is neither.
-        "atomos-testd:openssl:a_server_that_closes_or_resets_the_hello"
-        # A server a test starts, on a port a foreign listener took first:
-        # found ended there and started again on another, the port returned
-        # its own (§5d rule 36).
-        "atomos-testkit:openssl:a_server_whose_port_a_foreign_listener_took"
-        # The world the prober serves, signed for the run (Q-151): BIND's own
-        # check of the zone, BIND's validating lookup of what the prober
-        # answers from it, and Unbound -- the validator every machine runs --
-        # forwarding to it.
-        "atomos-engine:dnssec-verify:dnssec_verify_finds"
-        "atomos-testd:delv:delv_validates"
-        "atomos-testd:pinned /usr/sbin/unbound dig unshare:unbound_validates"
-        # And over TLS (RFC 7858): the daemon at Quad9's addresses with the
-        # run's certificate, the module's Unbound told what a test image is
-        # told, and `dns:reaches` asked, broken and mended as the claim says.
-        "atomos-testd:pinned /usr/sbin/unbound /usr/sbin/unbound-control dig /usr/sbin/ip /usr/bin/ss /usr/sbin/nft unshare:the_world_s_resolvers_over_tls"
-        # And the project's names, asked of the project's resolver by a
-        # machine's own (the owner's answer of 2026-12-22, item 11.8): beside
-        # Quad9 over TLS, and on a machine with no way out (Q-268).
-        "atomos-testd:pinned /usr/sbin/unbound /usr/sbin/unbound-control dig /usr/sbin/ip /usr/bin/ss unshare:a_machine_s_own_resolver_asks_the_project_s"
-        # The DHCP server a breaker stands for, asked by busybox's client in
-        # a network namespace of its own, alone and beside a way out.
-        "atomos-testd:unshare nsenter ip busybox:a_client_without_an_address_is_answered"
-        # And the prober's DHCP starvation in each of its manners, against a
-        # server of the daemon's own that nothing stands in front of, its
-        # offers and acknowledgements counted (decision 0086).
-        "atomos-testd:unshare nsenter ip busybox:a_flood_of_made_up_clients_is_sent"
-        # And a router that forgot its leases, as one without a pool does at
-        # every start: the pinned Kea hands the prober's client the address
-        # its wire still holds, which the client's probe finds defended by
-        # a card beside the wire, and declines; the router's own probe of
-        # the address still finds the wire's card alone.
-        "atomos-testd:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/tc /usr/sbin/sysctl busybox nsenter unshare:a_router_that_forgot_its_leases"
-        # The device the reflect claims stand for, announcing over mDNS and
-        # SSDP from a network namespace of its own across a veth, and the
-        # client's hearing of it, paced as a flood too (decision 0284).
-        "atomos-testd:unshare nsenter ip:a_device_s_multicast_dns_announcements_are_heard"
-        "atomos-testd:unshare nsenter ip:a_device_s_ssdp_announcements_and_answers"
-        "atomos-testd:unshare nsenter ip:a_flood_of_one_device_s_announcements"
-        # The reflectors within a network whose clients are kept apart, on a
-        # switch of the test's own whose ports are kept apart: a client's
-        # question reaches the server alone and its answer that client alone
-        # (decision 0284).
-        "atomos-reflect:/usr/sbin/ip unshare nsenter python3:a_client_s_question_within_an_isolated_network"
-        # The DHCPv4 client against Kea as an atomos router runs it, from a
-        # network namespace of Kea's own: leased, renewed, confirmed by
-        # INIT-REBOOT, refused, released, and leased on the project's own
-        # network (decision 0137).
-        "atomos-dhcp:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip nsenter unshare:kea_leases_to_the_client"
-        # And busybox's client's discovery, read by the codec.
-        "atomos-dhcp:pinned busybox /usr/sbin/ip unshare:busybox_s_discovery_is_read_by_the_codec"
-        # The XDP program as Debian's clang-19 compiles it, read by aya's
-        # reader as the loader reads it: its maps, its program, the same
-        # bytes twice, and the digest the build pins (decision 0086).
-        "atomos-ingress:/usr/bin/clang-19"
-        # The Btrfs a test stands in for a file system mounted by its label,
-        # held to the filesystem mkfs.btrfs makes, but for what the
-        # configuration decides (Q-118, M3.24).
-        "atomos-image:/usr/sbin/mkfs.btrfs btrfs unshare:mkfs_btrfs_makes_the_filesystem_the_writer_makes"
-        "atomos-image:partx:partx_reads_back_the_partitions"
-        # The slots added to a table another system's sfdisk wrote, and
-        # sfdisk's own reading of every partition afterwards (decision 0061):
-        # a group of its own, so that a machine without sfdisk skips it by
-        # name rather than failing in the crate's general group (stage 3,
-        # 2026-12-17, on a host without util-linux's fdisk package).
-        "atomos-image:/usr/sbin/sfdisk:a_table_sfdisk_wrote"
-        # A slot's hash tree and parity, held to veritysetup's (decision
-        # 0061): written, opened over a flipped bit, and repaired.
-        "atomos-image:/usr/sbin/veritysetup:veritysetup_"
-        "atomos-image:qemu-img:qemu_img"
-        "atomos-image:qemu-img partx mtype:the_whole_disk_reads_back"
-        # What a program needs to start, held to readelf (decision 0039).
-        "atomos-image:readelf:readelf_and_the_reader_agree"
-        # The firmware's boot entry atomos writes beside another system, read
-        # by efibootmgr's own reader (decision 0061).
-        "atomos-image:efibootdump:efibootdump_reads_atomos_s_entry"
-        # Another system's ESP, mkfs.fat's, written in place by atomos-init's
-        # FAT32 code: fsck.fat finds it whole and mtools reads every file
-        # back (decision 0061).
-        "atomos-init:/usr/sbin/mkfs.fat /usr/sbin/fsck.fat mtype mdir:an_esp_mkfs_fat_made_"
-        # atomos's own tar and ZIP (decision 0135): what its writers write,
-        # extracted and listed by GNU tar and libarchive's bsdtar, tested and
-        # extracted by Info-ZIP's unzip and 7-Zip; and what Info-ZIP's zip
-        # writes today read back. Debian's, pinned (decision 0077); what
-        # they wrote once is the crate's fixtures, read by its plain tests.
-        "atomos-archive:pinned /usr/bin/tar /usr/bin/bsdtar /usr/bin/unzip /usr/bin/zip /usr/bin/7z unshare"
-        "atomos-engine:ssh-keygen"
-        # The manual pages clap_mangen writes, read by mandoc's lint and by
-        # groff, the two readers of man(7) on a Debian machine (decision 0071).
-        "atomos-cli:mandoc groff:mandoc_and_groff_read"
-        # The list of the crates each program a release ships is built
-        # from, which the release step writes beside it for every image's
-        # bill of materials (roadmap M4.102): cargo's answer, held to the
-        # lock and to cargo's metadata.
-        "atomos-cli:cargo bash python3:release_crates_writes_"
-        # Every test machine's TPM manufactured as the TCG PC Client
-        # profile's (decision 0063), as tpm2-tools read it: its PCR banks,
-        # its endorsement keys and their certificates.
-        "atomos-cli:/usr/bin/swtpm /usr/bin/swtpm_setup tpm2_getcap tpm2_nvreadpublic tpm2_nvread:every_machine_s_tpm_is_manufactured_as_a_pc_s"
-        # The signed PCR policy (decision 0065): held byte for byte to
-        # systemd-measure's on Debian's own stub, and to a software TPM opening
-        # what systemd-creds sealed to it, and refusing it after sysinit,
-        # under another PCR 12 or another PCR 7.
-        "atomos-engine:/usr/lib/systemd/systemd-measure file=/usr/lib/systemd/boot/efi/linuxx64.efi.stub:systemd_measure_signs_an_image_s_policy"
-        "atomos-engine:/usr/bin/swtpm systemd-creds /usr/lib/systemd/systemd-measure tpm2_pcrextend tpm2_pcrread unshare file=/usr/lib/systemd/boot/efi/linuxx64.efi.stub:a_tpm_opens_what_is_sealed_to_the_policy_key"
-        # The minimum version a machine's TPM holds (decision 0078): the
-        # units' commands against a software TPM -- the counter defined,
-        # raised to a target, never lowered by its index defined again, and
-        # an index of another kind at its handle refused, and the counter
-        # and its anchor kept through a TPM2_Clear; a TPM out of reach
-        # or with another system's owner authorization named, no day
-        # counted; and a counter another counter ran ahead of, ahead.
-        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite tpm2_clear sh grep od tr:the_tpm_s_counter_"
-        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_changeauth sh grep:a_tpm_that_does_not_answer_"
-        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine sh grep:a_counter_another_counter_"
-        # And the record beside it of the last version proven (decision
-        # 0094): written under PCR 7's policy alone and refused once PCR 7
-        # moved, one written under another state replaced, one taken away
-        # or another program's never written.
-        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite tpm2_createpolicy tpm2_flushcontext tpm2_pcrextend sh grep:the_record_of_the_last_version_proven_"
-        # The velocity brake's unit (decision 0097): the boot and the TPM's
-        # clock left as the writer reads them, and the ledger's anchor read
-        # where begun, begun when asked -- the record of the count it was
-        # begun at reset before and written after -- and raised once that
-        # record is read; the count and the record kept by an emulator
-        # killed without TPM2_Shutdown, its clock read as no reset.
-        "atomos-update:/usr/bin/swtpm tpm2_readclock sh mv:the_brake_s_unit_leaves_"
-        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite sh grep od tr:the_ledger_s_anchor_"
-        "atomos-update:/usr/bin/swtpm tpm2_nvreadpublic tpm2_nvdefine tpm2_nvread tpm2_nvincrement tpm2_nvundefine tpm2_nvwrite tpm2_readclock sh grep od tr:the_anchor_s_count_"
-        # Oracles no group named until the contract stage asked
-        # (check_test_gates, the review of 2026-12-16, finding 4).
-        "atomos-cli:/usr/sbin/fsck.fat mtype mdir:fsck_fat_finds_the_installed_esp_clean"
-        "atomos-cli:git ssh-keygen:git_signs_with_the_"
-        # The settings `atomos ssh trust` writes, read by OpenSSH's own
-        # client: the project's machines taken by their certificates alone,
-        # every other host as the person's settings say (decision 0268).
-        "atomos-cli:ssh:openssh_reads_the_settings_trust_writes"
-        "atomos-config:sh cat grep sed tail head awk mktemp mv:the_command_holds_the_place_"
-        "atomos-config:bash cat tail tr:the_entry_started_is_the_version_named"
-        "atomos-config:bash cat tail tr:a_firmware_variable_is_read_whole"
-        "atomos-config:bash sh grep:the_units_claim_reads_a_quoted_name"
-        "atomos-config:bash:the_stick_claim_holds_where_nothing_listens_for_a_push"
-        "atomos-config:bash cat tr sed:the_sockets_the_receiver_hands_on_to_are_its_account_s_alone"
-        # And what the receiver's sandbox is asked in it -- no capability, no
-        # network, no socket but a Unix one, of /run its sockets alone --
-        # held in a namespace of the test's own and failed outside it; /run
-        # a directory of the test's own, bound over the machine's.
-        "atomos-config:bash grep find sort tr unshare mount:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
-        # And a writer's start, as a claim makes it: chrony asked first, the
-        # start bounded, and the claim's drop-in taken away whatever came of
-        # it -- under a directory of the test's own, systemctl and chronyc
-        # stood in for.
-        "atomos-config:bash timeout sleep mkdir printf rm:a_writer_s_start_is_waited_for"
-        # And what the writer's sandbox is asked where nothing can set the
-        # clock: the clock's unit's answer there, and no clock set in it.
-        "atomos-config:bash:the_writer_sees_no_clock_set_where_the_clock_s_unit_answered_none"
-        "atomos-modules:sh:the_minimum_is_raised_marked_good"
-        "atomos-config:bash sed:the_root_s_claims_are_bash"
-        "atomos-config:bash sed awk head cat:the_hash_driver_claim_holds_where_dm_verity_took"
-        "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"
-        "atomos-testd:unshare nsenter ip /usr/sbin/nft busybox:a_forged_handshake_is_answered"
-        "atomos-vault:git ssh-keygen:ssh_keygen"
-        "atomos-vault:git ssh-keygen:git_signs_with_the_key_atomos_wrote"
-        # The file a generated WireGuard peer is handed (Q-158), as wg-quick
-        # strips it and the kernel's interface takes it, in a namespace.
-        "atomos-engine:wg wg-quick ip unshare:wireguard_takes_the_file"
-        # The build sandbox's empty /sys of its own, mounted by the product's
-        # code where a mount below the machine's /sys cannot be entered -- a
-        # tracefs under a debugfs of mode 0700 -- and /sys/firmware is
-        # masked, in two user namespaces of the test's own, the outer one
-        # mapped by newuidmap and newgidmap.
-        "atomos-engine:unshare newuidmap newgidmap mount:a_sys_of_its_own_mounts_where"
-        # The Network Manager's interface description and socket, as
-        # systemd's own Varlink client reads them.
-        "atomos-network-manager:varlinkctl:systemd_s_varlinkctl_"
-        # The location service's interface description and socket, as
-        # systemd's own Varlink client reads them (decision 0201).
-        "atomos-location:varlinkctl:systemd_s_varlinkctl_"
-        # The central search's feed interface description, as systemd's
-        # own Varlink tooling reads it (decision 0205).
-        "atomos-search-feed:varlinkctl:systemd_s_varlinkctl_"
-        # GSettings itself over GLib's dconf back end, which every key the
-        # portal reads from a person's dconf database is held to (decision
-        # 0227).
-        "atomos-portal:/usr/bin/gsettings"
-        # The archive's signature, checked here and by the two verifiers that
-        # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
-        "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"
-        # And a detached signature, as Rust's manifests carry one (Q-212).
-        "atomos-engine:sqv gpgv:every_verdict_on_a_detached_signature"
-        # Debian's order of versions, which picks the rescue shell (Q-094).
-        "atomos-debian:dpkg:dpkg_orders_versions_as_this_does"
-        # Secure Boot's keys as OpenSSL makes them: a pair that is not one is
-        # refused before anything is signed, and an image is signed once (Q-163).
-        "atomos-engine:openssl:openssl_"
-        # The internal CA's root and the intermediates the keyring issues
-        # from it, held to what OpenSSL makes of them (Q-201).
-        "atomos-vault:openssl:openssl_"
-        # The composite signature's key from its seed and each of its halves,
-        # held to what OpenSSL's own commands derive and verify (M4.16,
-        # decision 0307).
-        "atomos-cryptography:openssl:openssl_s_commands"
-        # A UKI signed for Secure Boot, checked by sbverify as firmware checks
-        # it, against a db key OpenSSL makes for the occasion (Q-137).
-        "atomos-engine:openssl sbverify:sbverify_"
-        # The update atomos-dyndns signs, and the answers it believes, held to
-        # BIND's nsupdate (decision 0038).
-        "atomos-dyndns:nsupdate:nsupdate_"
-        # And the program itself in a network of its own, following an address
-        # the kernel announces (measurement 0044).
-        "atomos-dyndns:unshare ip python3:namespace_"
-        # A browse of the scan service asks every card of the machine, over
-        # IPv4 and IPv6, in a network of two dummy cards of its own
-        # (decision 0224).
-        "atomos-mdns:unshare ip timeout:every_card_is_asked_by_both_families_and_each_answers"
-        # The OpenTelemetry requests atomos-node writes, decoded field by
-        # field, encoded again and decoded without a schema by Debian's
-        # protoc, Google's C++ runtime, over opentelemetry-proto's own files
-        # pinned by hash (decision 0122).
-        "atomos-node:protoc:protoc_"
-        # And journald's files as the shipper reads them, each entry held to
-        # what journalctl exports of it, written by a journald of the test's
-        # own in a namespace: Zstandard, XZ and LZ4, compact and not.
-        "atomos-node:journalctl /usr/lib/systemd/systemd-journald systemd-cat logger unshare timeout:every_entry_journald_writes_reads_as_journalctl_exports_it"
-        # Every template the engine's cases record, rendered again by Jinja2
-        # itself: Debian's python3-jinja2 (decision 0030).
-        "atomos-jinja:python3/jinja2"
-        # The JUnit report atomos test writes, read by libxml2's xmllint as
-        # a CI's reader reads it (decision 0156).
-        "atomos-cli:/usr/bin/xmllint:xmllint_reads_the_junit_report"
-        # The Files' settings schema, compiled by GLib's compiler, held to
-        # the committed fixture its window tests open settings from.
-        "atomos-files:/usr/bin/glib-compile-schemas"
-        # fcitx5, the desktop's input method, pinned: its Wayland front end
-        # bound to atomos-wayland's input method and virtual keyboard, and
-        # its keyboard engine composing dead keys and a compose sequence
-        # there (decision 0222).
-        "atomos-wayland:pinned /usr/bin/fcitx5 unshare timeout"
-    )
+    ORACLE_GROUPS=()
+    local listed="$REPO_ROOT/ci/oracles.tsv" line crate programs filter
+    if [ ! -f "$listed" ]; then
+        fail "ci/oracles.tsv, the oracle groups, is missing"
+        action "restore it: the mechanism stage runs its groups"
+        return 1
+    fi
+    while IFS= read -r line; do
+        case "$line" in ''|'#'*) continue ;; esac
+        crate="${line%%$'\t'*}" line="${line#*$'\t'}"
+        programs="${line%%$'\t'*}" line="${line#*$'\t'}"
+        filter=
+        case "$line" in 'filter: '*)
+            filter="${line%%$'\t'*}" filter="${filter#filter: }" ;;
+        esac
+        ORACLE_GROUPS+=("$crate:$programs${filter:+:$filter}")
+    done <"$listed"
 }
 
 oracle_tests() {
@@ -10242,13 +8545,6 @@ network_test_suite() {
     rm -f "$log"
 }
 
-# The core, which §7 holds to 100 % coverage and to every mutant caught: planner, cache-key derivation, composer expansion,
-# configuration validation, unit rendering, UKI section layout -- the places
-# where a silent mistake is expensive. Expectation derivation joins them,
-# because section 23 makes it the thing that decides whether anything is
-# checked at all. Every path named is there: one that is not fails the
-# contract stage (check_core_paths), so a file moved or removed cannot leave
-# the core smaller without anybody seeing it.
 # What is short of 100 % line coverage, and why (§7): the gaps measured when
 # the rule came in, which only shrink, and what only a running machine
 # reaches -- excepted, or measured in the machines of the tests it names,
@@ -10257,149 +8553,27 @@ COVERAGE_GAPS="$REPO_ROOT/ci/coverage-gaps.tsv"
 COVERAGE_EXCEPTIONS="$REPO_ROOT/ci/coverage-exceptions.tsv"
 COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 
-CORE_PATHS=(
-    "crates/atomos-engine/src/plan.rs"
-    "crates/atomos-engine/src/order.rs"
-    "crates/atomos-engine/src/keys.rs"
-    "crates/atomos-engine/src/run.rs"
-    "crates/atomos-engine/src/layer.rs"
-    "crates/atomos-engine/src/store.rs"
-    "crates/atomos-engine/src/variables.rs"
-    "crates/atomos-engine/src/sandbox/tree.rs"
-    "crates/atomos-cache/src/lib.rs"
-    "crates/atomos-modules/src/systemfile.rs"
-    "crates/atomos-modules/src/apt.rs"
-    "crates/atomos-modules/src/packages.rs"
-    "crates/atomos-modules/src/drivers.rs"
-    "crates/atomos-modules/src/unbound.rs"
-    "crates/atomos-modules/src/kea.rs"
-    "crates/atomos-modules/src/networks.rs"
-    "crates/atomos-modules/src/firewall.rs"
-    "crates/atomos-modules/src/time.rs"
-    "crates/atomos-modules/src/account.rs"
-    "crates/atomos-modules/src/users.rs"
-    "crates/atomos-modules/src/hostname.rs"
-    "crates/atomos-modules/src/systemd/mod.rs"
-    "crates/atomos-modules/src/systemd/mounts.rs"
-    "crates/atomos-modules/src/systemd/sayable.rs"
-    "crates/atomos-modules/src/hardening.rs"
-    "crates/atomos-image/src/fat.rs"
-    "crates/atomos-image/src/gpt.rs"
-    "crates/atomos-image/src/qcow2.rs"
-    "crates/atomos-image/src/disk.rs"
-    "crates/atomos-template/src/lib.rs"
-    "crates/atomos-template/src/yaml.rs"
-    "crates/atomos-settings/src/lib.rs"
-    "crates/atomos-settings/src/check.rs"
-    "crates/atomos-settings/src/text.rs"
-    "crates/atomos-oci/src/reference.rs"
-    "crates/atomos-oci/src/manifest.rs"
-    "crates/atomos-oci/src/digest.rs"
-    "crates/atomos-oci/src/challenge.rs"
-    "crates/atomos-oci/src/layer.rs"
-    "crates/atomos-config/src/schema/mod.rs"
-    "crates/atomos-config/src/schema/packages.rs"
-    "crates/atomos-config/src/schema/system.rs"
-    "crates/atomos-config/src/schema/users.rs"
-    "crates/atomos-config/src/schema/networks.rs"
-    "crates/atomos-config/src/schema/ssh.rs"
-    "crates/atomos-config/src/schema/storage.rs"
-    "crates/atomos-config/src/schema/delivery.rs"
-    "crates/atomos-config/src/schema/firewall.rs"
-    "crates/atomos-config/src/schema/files.rs"
-    "crates/atomos-config/src/coherence/mod.rs"
-    "crates/atomos-config/src/coherence/networks.rs"
-    "crates/atomos-config/src/coherence/firewall.rs"
-    "crates/atomos-config/src/schema/vault_ref.rs"
-    "crates/atomos-config/src/schema/variables.rs"
-    "crates/atomos-config/src/schema/dns.rs"
-    "crates/atomos-config/src/schema/time.rs"
-    "crates/atomos-config/src/schema/hardware.rs"
-    "crates/atomos-config/src/expectations/dns.rs"
-    "crates/atomos-config/src/expectations/hardware.rs"
-    "crates/atomos-config/src/expectations/base.rs"
-    "crates/atomos-config/src/advisories.rs"
-    "crates/atomos-config/src/decisions.rs"
-    "crates/atomos-config/src/country.rs"
-    "crates/atomos-config/src/inputs.rs"
-    "crates/atomos-config/src/expectations/mod.rs"
-    "crates/atomos-config/src/expectations/packages.rs"
-    "crates/atomos-config/src/expectations/system.rs"
-    "crates/atomos-config/src/expectations/users.rs"
-    "crates/atomos-config/src/expectations/networks.rs"
-    "crates/atomos-config/src/expectations/ssh.rs"
-    "crates/atomos-config/src/expectations/storage.rs"
-    "crates/atomos-config/src/expectations/delivery.rs"
-    "crates/atomos-config/src/expectations/hardening.rs"
-    "crates/atomos-config/src/expectations/firewall.rs"
-    "crates/atomos-config/src/expectations/files.rs"
-    "crates/atomos-image/src/initramfs.rs"
-    "crates/atomos-image/src/squashfs/mod.rs"
-    "crates/atomos-image/src/squashfs/metadata.rs"
-    "crates/atomos-image/src/squashfs/inode.rs"
-    "crates/atomos-image/src/squashfs/directory.rs"
-    "crates/atomos-image/src/squashfs/tables.rs"
-    "crates/atomos-image/src/squashfs/write.rs"
-    "crates/atomos-modulekit/src/step.rs"
-    "crates/atomos-modulekit/src/sources.rs"
-    "crates/atomos-modulekit/src/registry.rs"
-    "crates/atomos-modulekit/src/rootfs.rs"
-    "crates/atomos-image/src/uki.rs"
-    # Readers of what comes from outside (M0.17): what anyone on a link
-    # sends a machine before it has an address -- DHCP's messages and their
-    # options, the search domains' compressed names, the IPv4 and UDP around
-    # them, ARP's packets -- and the policy and the client that act on them
-    # (decision 0137).
-    "crates/atomos-dhcp/src/message.rs"
-    "crates/atomos-dhcp/src/option.rs"
-    "crates/atomos-dhcp/src/name.rs"
-    "crates/atomos-dhcp/src/search.rs"
-    "crates/atomos-dhcp/src/datagram.rs"
-    "crates/atomos-dhcp/src/arp.rs"
-    "crates/atomos-dhcp/src/lease.rs"
-    "crates/atomos-dhcp/src/client.rs"
-    # Readers of what comes from outside (M0.17): the frames on a PPPoE
-    # line and the PPP packets in them, from the provider's access
-    # concentrator or anybody on the segment; and the client's automaton
-    # and its method policy (M21.9, A-7), which decide what is answered.
-    "crates/atomos-pppoe/src/ethernet.rs"
-    "crates/atomos-pppoe/src/header.rs"
-    "crates/atomos-pppoe/src/discovery.rs"
-    "crates/atomos-pppoe/src/session.rs"
-    "crates/atomos-pppoe/src/ppp/mod.rs"
-    "crates/atomos-pppoe/src/ppp/control.rs"
-    "crates/atomos-pppoe/src/ppp/options.rs"
-    "crates/atomos-pppoe/src/ppp/pap.rs"
-    "crates/atomos-pppoe/src/ppp/chap.rs"
-    "crates/atomos-pppoe/src/negotiation.rs"
-    "crates/atomos-network-pppoe/src/authentication.rs"
-    # A reader of what comes from outside (M0.17): DNS's wire format, which
-    # every crate that speaks DNS reads with (decision 0271) -- a resolver's,
-    # a zone's primary's and a responder's on the link.
-    "crates/atomos-dns/src/lib.rs"
-    "crates/atomos-dns/src/name.rs"
-    "crates/atomos-dns/src/message.rs"
-    "crates/atomos-dns/src/tsig.rs"
-    # Readers of what comes from outside (M0.17): every client network's
-    # multicast DNS and SSDP, read and filtered by the reflector (decision
-    # 0284).
-    "crates/atomos-reflect/src/mdns.rs"
-    "crates/atomos-reflect/src/ssdp.rs"
-    # Readers of what comes from outside (M0.17): a disk image in any of the
-    # formats the hypervisors write, and what the firmware and the kernel
-    # leave on a booted machine for the early init to read.
-    "crates/atomos-image/src/read.rs"
-    "crates/atomos-init/src/esp/mod.rs"
-    # A reader of what comes from outside (M0.17): the archive's package
-    # indexes, after the release file that names them is verified.
-    "crates/atomos-engine/src/index.rs"
-    # A reader of what comes from outside (M0.17): a Debian package from the
-    # archive, for what each file it installs says of its owners (M15.6).
-    "crates/atomos-engine/src/deb.rs"
-    # A reader of what comes from outside (M0.17): a registry's answers, the
-    # whole conversation, held against a registry the tests stand up.
-    "crates/atomos-oci/src/client/mod.rs"
-)
+# The core, which §7 holds to 100 % coverage and to every mutant caught: the
+# paths of ci/core-paths.tsv, a row each, its comments and blank lines aside,
+# read into CORE_PATHS. What each file is there for, the list says; that each
+# is a Rust file of the crates, named once, the lint stage's rule "§7 core"
+# holds. A list that is gone, or names nothing, fails the stage that reads
+# it, as the oracle groups' does: a core of nothing would pass at 100 %.
+core_paths() {
+    CORE_PATHS=()
+    local listed="$REPO_ROOT/ci/core-paths.tsv"
+    if [ ! -f "$listed" ]; then
+        fail "ci/core-paths.tsv, the core, is missing"
+        action "restore it: coverage holds the core to 100 % and mutation tries its mutants"
+        return 1
+    fi
+    mapfile -t CORE_PATHS < <(grep -vE '^(#|$)' "$listed" | cut -f1)
+    if [ "${#CORE_PATHS[@]}" -eq 0 ]; then
+        fail "ci/core-paths.tsv names no file: a core of nothing holds nothing (§10)"
+        action "restore the core's rows"
+        return 1
+    fi
+}
 
 # The property tests, by name, one a line: what the core is measured
 # without. libtest skips by substring of a test's whole path, so a name that
@@ -11045,6 +9219,7 @@ stage_coverage() {
         return
     fi
     have_python "coverage" || return
+    core_paths || return
 
     # The property tests, by name. Coverage is measured without them: a line
     # only one of them reaches is covered in one run and not in the next, and
@@ -12350,6 +10525,7 @@ stage_mutation() {
     local files=() path
     case "$scope" in
         core)
+            core_paths || return
             for path in "${CORE_PATHS[@]}"; do
                 files+=(--file "$path")
             done ;;

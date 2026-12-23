@@ -119,6 +119,20 @@ pub enum Error {
         /// The engine's refusal.
         why: String,
     },
+    /// No output directory, which cargo gives every build script as
+    /// `OUT_DIR`: the build script was run by something else.
+    #[error("cargo gave the build script no OUT_DIR to write the epochs' code in")]
+    NoOutputDirectory,
+    /// The epochs' code, which cannot be written where the crate includes
+    /// it.
+    #[error("{} cannot be written", path.display())]
+    Unwritten {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        why: std::io::Error,
+    },
 }
 
 /// What one file adds to an epoch, from FNV-1a's start: its path, as the
@@ -183,6 +197,19 @@ fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
 /// [`Error::Unread`].
 pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
     std::fs::read(path).map_err(unread(path))
+}
+
+/// Writes `code`, what a build script made of its epochs, as the file
+/// `name` of `out`, the output directory cargo gives the build script as
+/// `OUT_DIR`, where the crate includes it.
+///
+/// # Errors
+///
+/// [`Error::NoOutputDirectory`] where there is no `out`, and
+/// [`Error::Unwritten`] where the file cannot be written.
+pub fn generate(out: Option<&std::ffi::OsStr>, name: &str, code: &str) -> Result<(), Error> {
+    let path = Path::new(out.ok_or(Error::NoOutputDirectory)?).join(name);
+    std::fs::write(&path, code).map_err(|why| Error::Unwritten { path, why })
 }
 
 /// An epoch as a Rust literal, in hexadecimal grouped by four digits so
@@ -537,7 +564,7 @@ mod tests {
     use atomos_cargo::fnv::{START, field};
     use atomos_graph::{Builder, Relation, Strength};
 
-    use super::{Derived, built, files, listed, literal, of_file, read, stop};
+    use super::{Derived, built, files, generate, listed, literal, of_file, read, stop};
 
     #[test]
     fn a_file_adds_its_path_and_its_bytes_and_files_are_found_in_one_order() {
@@ -589,6 +616,34 @@ mod tests {
         );
         assert!(read(missing).is_err());
         assert!(of_file(missing).is_err());
+    }
+
+    #[test]
+    fn the_epochs_code_is_written_where_cargo_says_or_its_absence_is_said() {
+        // Technique: partition (an output directory, none, one that is no
+        // directory); oracle: the file read back, and each message.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-epoch-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let out = temporary.path();
+        generate(Some(out.as_os_str()), "epoch.rs", "const A: u64 = 1;\n").expect("written");
+        assert_eq!(
+            std::fs::read_to_string(out.join("epoch.rs")).expect("read back"),
+            "const A: u64 = 1;\n"
+        );
+        let none = generate(None, "epoch.rs", "").expect_err("no OUT_DIR");
+        assert_eq!(
+            none.to_string(),
+            "cargo gave the build script no OUT_DIR to write the epochs' code in"
+        );
+        let file = out.join("epoch.rs");
+        let refused = generate(Some(file.as_os_str()), "epoch.rs", "").expect_err("no directory");
+        assert_eq!(
+            refused.to_string(),
+            format!("{} cannot be written", file.join("epoch.rs").display())
+        );
+        assert!(std::error::Error::source(&refused).is_some());
     }
 
     #[test]

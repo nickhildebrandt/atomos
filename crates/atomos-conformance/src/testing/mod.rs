@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! §5d's rules of how a test is written: its name a sentence (rule 21,
+//! [`NAMES`]); a file's tests in its one `#[cfg(test)] mod tests`, the
+//! file's last item, which imports by name, the name `tests` that module's
+//! alone (rules 20 and 29, [`MODULES`]); a helper two files of a crate's
+//! `tests/` need written once, in its `tests/common/` (rule 30,
+//! [`HELPERS`]); and a test ignored for one of two reasons, an oracle named
+//! by a group of the mechanism stage, and a feature that gates a whole file
+//! or none of it (rule 33, [`GATES`]).
+//!
+//! Each reads the crates' Rust as the compiler's lexer reads it: its
+//! tokens, its comments gone and a literal one token, so that a test, a
+//! module or an `#[ignore]` written in a comment or a string is none; the
+//! tokens inside a macro's body -- a `proptest!` block's tests -- are read
+//! as any code. They port the contract stage's checks `check_test_names`,
+//! `check_test_modules`, `check_test_helpers` and `check_test_gates`, whose
+//! Python read the text by regular expressions, its comments and (but for
+//! the last) its literals blanked: each finds what its check found, and
+//! where it departs, its own documentation says where and why. A file the
+//! lexer refuses is a finding, as is a symbolic link to a Rust file a rule
+//! would read, and a tree with no Rust of the crates: a rule does not pass
+//! what it could not read.
+//!
+//! The cases write an `async` function's keywords apart by a tab, `async\t
+//! fn`: the contract stage's `check_no_async` searches the text, string
+//! literals and all, and would take a case for the crate's own `async`.
+
+mod gates;
+mod helpers;
+mod modules;
+mod names;
+
+use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
+
+use crate::syntax::{is_rust, lexed};
+use crate::test_code::CRATES;
+use crate::unsafety::{attribute, links, unread};
+use crate::{Finding, Rule, Tree};
+
+/// §5d rule 21: a test is named as the sentence it proves, in three words
+/// at the least.
+pub(crate) const NAMES: Rule = names::RULE;
+
+/// §5d rules 20 and 29: a file under `src/` keeps its tests in one
+/// `#[cfg(test)] mod tests`, its last item, importing by name; the name
+/// `tests` is that module's alone.
+pub(crate) const MODULES: Rule = modules::RULE;
+
+/// §5d rule 30: a name two files of one crate's `tests/` define is one
+/// helper of its `tests/common/`, or two names.
+pub(crate) const HELPERS: Rule = helpers::RULE;
+
+/// §5d rule 33: a test is ignored as an oracle the mechanism stage runs or
+/// as a measurement, and a feature gates a whole file of `tests/`.
+pub(crate) const GATES: Rule = gates::RULE;
+
+/// Every Rust file of the crates that `wanted` takes, as its tokens; and
+/// the findings of `rule` for what it cannot read: a file the lexer
+/// refuses, a symbolic link to a Rust file it would take, and a tree with
+/// no Rust of the crates at all.
+fn sources<'a>(
+    tree: &'a Tree,
+    rule: &'static str,
+    wanted: impl Fn(&str) -> bool,
+) -> (Vec<(&'a str, TokenStream)>, Vec<Finding>) {
+    let mut findings: Vec<Finding> = links(tree, &[CRATES], rule)
+        .into_iter()
+        .filter(|finding| wanted(&finding.path))
+        .collect();
+    findings.extend(unread(tree, rule));
+    let mut read = Vec::new();
+    for (path, bytes) in tree.under(&[CRATES]) {
+        if !is_rust(path) || !wanted(path) {
+            continue;
+        }
+        match lexed(path, bytes, rule) {
+            Ok((_, tokens)) => read.push((path, tokens)),
+            Err(unreadable) => findings.push(unreadable),
+        }
+    }
+    (read, findings)
+}
+
+/// The crate of a path of the crates: its second segment.
+fn crate_of(path: &str) -> &str {
+    path.split('/').nth(1).unwrap_or_default()
+}
+
+/// The name of the function whose item starts at `at` of `stream` -- after
+/// any outer attributes, a visibility and `async` -- where one does.
+fn function_at(stream: &[TokenTree], mut at: usize) -> Option<Ident> {
+    while let Some((false, _)) = attribute(stream, at) {
+        at += 2;
+    }
+    if matches!(stream.get(at), Some(TokenTree::Ident(word)) if word == "pub") {
+        at += 1;
+        if matches!(stream.get(at), Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
+        {
+            at += 1;
+        }
+    }
+    if matches!(stream.get(at), Some(TokenTree::Ident(word)) if word == "async") {
+        at += 1;
+    }
+    match (stream.get(at), stream.get(at + 1)) {
+        (Some(TokenTree::Ident(word)), Some(TokenTree::Ident(name))) if word == "fn" => {
+            Some(name.clone())
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proc_macro2::TokenTree;
+
+    use super::function_at;
+    use crate::syntax::{is_test_function_attribute, lexed, unraw};
+    use crate::unsafety::attribute;
+
+    /// The tokens of `source`.
+    fn tokens(source: &str) -> Vec<TokenTree> {
+        lexed("a.rs", source.as_bytes(), "\u{a7}0")
+            .expect("Rust")
+            .1
+            .into_iter()
+            .collect()
+    }
+
+    /// Verifies: REQ-CI-42. Technique: partition (a test's path alone, with
+    /// arguments, with a crate's path, from the root; other paths, a path's
+    /// prefix, other arguments). Oracle: specification -- the Rust
+    /// reference's attributes: a path whose last segment is `test`, which
+    /// the legacy checks' expression `#[(\w+::)*test]` read without the
+    /// root's `::`.
+    #[test]
+    fn an_attribute_whose_path_ends_in_test_is_a_test_s() {
+        for (source, test) in [
+            ("#[test]", true),
+            ("#[tokio::test]", true),
+            ("#[a::b::test(flavor = \"x\")]", true),
+            ("#[test_case]", false),
+            ("#[test::other]", false),
+            ("#[test = \"x\"]", false),
+            ("#[test[x]]", false),
+            ("#[test(x) y]", false),
+            ("#[::test]", true),
+            ("#[::core::prelude::v1::test]", true),
+            ("#[cfg(test)]", false),
+            ("#[]", false),
+        ] {
+            let (_, body) = attribute(&tokens(source), 0).expect("an attribute");
+            assert_eq!(is_test_function_attribute(&body), test, "{source}");
+        }
+    }
+
+    /// Verifies: REQ-CI-42. Technique: partition (attributes, a visibility
+    /// with and without its scope, `async`; a `const fn`, no `fn`, no
+    /// name). Oracle: specification -- the legacy checks' expression of
+    /// the function after a test's or an ignore's attribute.
+    #[test]
+    fn the_function_after_attributes_and_a_visibility_is_named() {
+        for (source, name) in [
+            ("fn a_b_c() {}", Some("a_b_c")),
+            (
+                "#[ignore]\n#[test]\npub(crate) async\tfn r#one() {}",
+                Some("r#one"),
+            ),
+            ("pub fn two() {}", Some("two")),
+            ("const fn three() {}", None),
+            ("struct S;", None),
+            ("fn", None),
+        ] {
+            let found = function_at(&tokens(source), 0).map(|ident| ident.to_string());
+            assert_eq!(found.as_deref(), name, "{source}");
+        }
+        let raw = function_at(&tokens("fn r#loop() {}"), 0).expect("a function");
+        assert_eq!(unraw(&raw), "loop");
+        let plain = function_at(&tokens("fn plain() {}"), 0).expect("a function");
+        assert_eq!(unraw(&plain), "plain");
+    }
+}

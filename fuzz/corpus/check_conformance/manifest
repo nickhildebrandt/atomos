@@ -1,0 +1,9 @@
+[package]
+name = "atomos-ci"
+
+[dependencies]
+atomos-secret = { path = "../atomos-secret" }
+
+[[test]]
+name = "fuzzed"
+harness = false

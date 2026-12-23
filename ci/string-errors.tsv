@@ -2,9 +2,11 @@
 # their own crate (CONTRIBUTING.md 5d, rule 22) -- only ever fewer.
 # Each line: <path>, a tab, the function -- <Type>:: before it inside an impl
 # or a trait -- a tab, then the slice of docs/planning/code-structure.md that
-# gives it a type. Held by the contract stage, which fails such a function in
-# a library crate's src/, outside tests and atomos-cli, that is not listed,
-# and an entry whose function no longer returns a string error.
+# gives it a type. Held by the lint stage's rule "§5d rule 22 strings"
+# (atomos-conformance, errors), which fails such a function in a library
+# crate's src/, outside tests and atomos-cli, that is not listed, an entry
+# whose function no longer returns a string error, and an entry without its
+# function or its slice.
 # Exceptions: each row admits a library function whose error is a string.
 # kind: exceptions
 # columns:	path	function	why

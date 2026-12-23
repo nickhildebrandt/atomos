@@ -106,6 +106,8 @@ fn read(named: &str, directory: &Path, tree: &mut Tree) {
     }
 }
 
+/// Verifies: REQ-CI-42. Technique: exhaustive. Oracle: specification.
+/// The working tree, as the index would hold it, breaks no rule of any set.
 #[test]
 fn the_repository_breaks_none_of_its_rules() {
     let mut tree = Tree::new();

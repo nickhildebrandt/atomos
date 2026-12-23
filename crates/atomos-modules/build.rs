@@ -41,7 +41,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 fn main() {
     let mut epochs = atomos_epoch::Epochs::read(
@@ -119,8 +119,12 @@ fn main() {
         atomos_epoch::literal(fallback.epoch),
         not_installing = not_installing(&identifiers, &installing),
     );
-    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
-    std::fs::write(out.join("epochs.rs"), generated).expect("a writable output directory");
+    atomos_epoch::generate(
+        std::env::var_os("OUT_DIR").as_deref(),
+        "epochs.rs",
+        &generated,
+    )
+    .unwrap_or_else(|error| atomos_epoch::stop(&error, "The modules' cache epochs"));
 }
 
 /// The module every other one installs packages through (§5a), by its file.

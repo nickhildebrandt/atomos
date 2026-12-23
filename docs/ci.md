@@ -78,7 +78,19 @@ the commit messages and the languages a change drops
 `cargo fmt --all -- --check`, `lint/rules`, `unsafe/rules` and `docs/rules`
 hold the index to the repository's rules, each stage its own set of them,
 `secrets/scan` reads the scope's files and every version its commits wrote,
-and `docs/style` runs Vale over the manual. The docbuild stage's doc tests,
+and `docs/style` runs Vale over the manual. Since CI-5a (M0.84) the
+`lint` stage's set holds the contract stage's rules of errors and tests
+too, each read from the index: the owner's answer Q1 of decision 0200 moves
+every rule that only reads the tree into stage 1, where a violation is
+caught at the commit. What a construction holds instead of a scan (decision
+0259 §14) is held where the construction is: `unwrap` and `expect` outside
+the tests by the clippy stage, whose pass over the product's code alone
+-- every library and program compiled without its tests, the two test
+kits excepted -- denies its two lints, and nothing lifting them (the
+`lint` stage holds the attributes), and `anyhow` outside the command line
+by cargo-deny's `wrappers` in the `deps` stage. The oracle
+groups the mechanism stage runs are `ci/oracles.tsv`, which the `lint`
+stage holds every ignored oracle test to. The docbuild stage's doc tests,
 `cargo test --locked --doc --workspace`, are a cargo the driver starts
 itself; and the replay stage's one job builds the fuzz targets and replays
 their corpora (below).
@@ -1005,11 +1017,10 @@ another matter, as the directory is the import's own.
   alone, as its status says only whether it refused any. And §1 refuses
   a text in UTF-8 that holds a character beyond ASCII anywhere, a corpus
   too; bytes that are no UTF-8, or hold a nought byte, are a parser's
-  input and join. And §5c: a text names no component atomos removed, a
-  seed's neither -- the import asks the contract stage's own guard
-  (`ci/stale-components.py`) once it wrote its seeds, and takes out again
-  each it names, said (13 of the router's on 2026-12-22, configurations
-  of what atomos removed in December). A crash fixed whose input the
+  input and join. No list of removed components judges a seed: what
+  atomos removed is gone by its structure (§5c; decision 0259 §14, the
+  owner, 2026-12-23), so a seed that names one is a parser's input like
+  any other. A crash fixed whose input the
   corpus cannot hold has a unit test of its target's crate for its
   regression, its bytes escaped (`b"\xd4\x87"`), which
   `ci/fuzz-regressions.tsv` names: the input's file among the results, the

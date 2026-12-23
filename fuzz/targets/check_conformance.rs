@@ -3,17 +3,21 @@
 //! A file as the repository's rules read it (`atomos-conformance`, decision
 //! 0200): a Rust source of the CI's own crates -- its bytes parsed as Rust,
 //! its syntax tree visited by every rule, and a file that is no Rust the
-//! rules can read a finding of its own -- the gtk-rs macros' list, a
-//! module's page, read as CommonMark by the docs rules, and the bench's
-//! scenarios and its list of accepted slowdowns, as §10's rule reads
-//! them; and the same bytes stand as a member's manifest, its crate root
-//! and its `raw` module, so that the rules of decision 0286 read them too:
-//! the manifests' keys, a root's attributes, a precondition's definition
-//! and its `SAFETY:` comments. Whoever changes the checkout writes them.
+//! rules can read a finding of its own -- a test of a crate's `tests/`, a
+//! crate's manifest and the workspace's, the lists the rules read (the
+//! gtk-rs macros, the hand-written errors, the string errors, the tests'
+//! helpers, the ignore reasons, the oracle groups, the core paths), the
+//! test kinds' table, a module's page, read as CommonMark by the docs
+//! rules, and the bench's scenarios and its list of accepted slowdowns, as
+//! §10's rule reads them; and the same bytes stand as a member's manifest,
+//! its crate root and its `raw` module, so that the rules of decision 0286
+//! read them too: the manifests' keys, a root's attributes, a
+//! precondition's definition and its `SAFETY:` comments. Whoever changes
+//! the checkout writes them.
 //! Whatever they are, the rules answer with findings, each in a file of the
-//! tree or at a named place of a rule that the tree does not hold (D8) -- a
-//! docs rule's page, a deps rule's manifest or `CONTRIBUTING.md` -- and
-//! never stop.
+//! tree or the absence, at no line, of a path under the finding rule's own
+//! places that the tree does not hold (D8) -- a docs rule's page, a deps
+//! rule's manifest or `CONTRIBUTING.md` -- and never stop.
 //!
 //! Under AFL, which builds with `--cfg fuzzing`, proc-macro2 places every
 //! token at the start of the file, so what the order rules make of a
@@ -24,14 +28,24 @@
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 8] = [
+const PATHS: [&str; 18] = [
     "crates/atomos-ci/src/fuzzed.rs",
+    "crates/atomos-ci/tests/fuzzed.rs",
+    "crates/atomos-ci/Cargo.toml",
+    "Cargo.toml",
     "crates/atomos-fuzzed/Cargo.toml",
     "crates/atomos-fuzzed/src/lib.rs",
     "crates/atomos-fuzzed/src/raw.rs",
     "crates/atomos-ci/src/bench/scenario.rs",
     "ci/bench-accepted.tsv",
     "ci/gtk-macros.tsv",
+    "ci/hand-written-errors.tsv",
+    "ci/string-errors.tsv",
+    "ci/test-helpers.tsv",
+    "ci/ignore-reasons.tsv",
+    "ci/oracles.tsv",
+    "ci/core-paths.tsv",
+    "docs/test-kinds.md",
     "docs/modules/fuzzed.md",
 ];
 
@@ -42,13 +56,22 @@ fn exercise(data: &[u8]) {
         tree.insert(path, data);
     }
     for finding in check(RULES, &tree) {
-        let absent = RULES.iter().any(|rule| {
-            rule.places
+        // Every finding is in a file of the input, or says the absence of
+        // what its own rule reads (D8): at no line, of a path the tree does
+        // not hold, at or under one of that rule's places.
+        let absent = finding.line == 0
+            && tree.file(&finding.path).is_none()
+            && RULES
                 .iter()
-                .any(|place| !place.is_empty() && finding.path.starts_with(place))
-        });
+                .filter(|rule| rule.paragraph == finding.rule)
+                .any(|rule| {
+                    rule.places.iter().any(|place| {
+                        finding.path == *place
+                            || (!place.is_empty() && finding.path.starts_with(place))
+                    })
+                });
         assert!(
-            PATHS.contains(&finding.path.as_str()) || absent || finding.path.starts_with("crates/"),
+            PATHS.contains(&finding.path.as_str()) || absent,
             "{finding}"
         );
     }

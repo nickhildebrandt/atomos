@@ -2189,35 +2189,16 @@ comes.
 **Enforcement:** `cargo-machete` and the dead-code lints for what a tool can
 see; for the rest, the round's plan names what it took away.
 
-**What is removed stays removed.** `ci/stale-components.tsv` names every
-component atomos took out, with the terms that name it and the decision that
-replaced it. A term is matched by its meaning rather than one spelling: its
-words in any case and in any convention a name is written in --
-`name server`, `name-server`, `name_server`, `NameServer`, broken over a
-line or a comment's leader -- singular or plural, and a term ending in `:`
-as a key. The contract stage (`check_stale_components`, by
-`ci/stale-components.py`) fails every mention outside the history its
-`HISTORY` lists with why -- the decision records, the measurements, the
-questions, the owner's decisions (`docs/planning/decided.md`), the plans a
-later round superseded whole, the roadmap's section of what was dropped or
-changed; a live plan is read like any file -- and outside the allowances of
-`ci/stale-components-allowed.tsv`. An allowance is narrow: a file, a
-component, an excerpt of the file that itself names the component -- its
-refusal, a comparison, a dated record, a homonym -- and why; it covers only a
-mention inside its excerpt, so a new mention in an allowed file fails. A
-malformed line of either table fails, and so does an allowance that covers
-nothing, so that the list only shrinks. The check asks itself fixed cases
-first -- the revivals a spelling list once let through -- and puts a revival
-back into an allowed file, its breaker. A removal adds its component to the
-table in the same change; the change that brings a word back for a successor
-takes the row or its term out in the same change. *§7a rule 17 (the
-owner, 2026-12-22) rejects this kind of check: a removal is held by its
-structure -- no module, no dependency and no reader of the
-configuration takes the component -- and roadmap M0.155 removes this
-check and its tables. Until then the check runs, and a removal adds no
-row to its table. The configuration reader's refusal of a removed key,
-naming the decision (`schema::removed`), is no such check: it says what
-the reader tells an operator, and stays.*
+**What is removed is gone by its structure.** A component atomos takes
+out goes with its module, its dependency and the configuration's reader of
+it, so that nothing is left that could take it again; a scan of the tree
+for its name proves nothing the structure does not already hold (§7a rule
+17, the owner, 2026-12-22). So
+no table of removed components is kept: decision 0259 §14 reversed roadmap
+M1.8's guard, and M0.84 deleted it with its tables. The configuration
+reader's refusal of a removed key, naming the decision
+(`schema::removed`), is no such scan: it says what the reader tells an
+operator, and stays.
 
 ## §5d Code structure and conventions
 
@@ -2412,20 +2393,22 @@ language check of §1, fails an identifier with an abbreviation the glossary
 does not list (`idx`, `msg`, `buf`, `cfg`, `err`, `img`), an `-ize` or `-yze`
 stem or an American form (`color`, `center`, `dialed`, `armor`) that
 `ci/foreign-words.tsv` does not cover, and an entry there that covers nothing;
-`check_error_bindings` a value bound as `e` or `err`; `check_error_names` a
-`…Error` type name and `check_error_impls` a hand-written `impl Error`;
 `check_text_methods` an `as_str(self)` or `name(self)` that returns a
 `&'static str`, and a `shown`, `described` or `describe` that returns text;
 `check_module_names` a module of `coherence/` or `expectations/` that is
 named for no module of `schema/` and is not on `ci/cross-block-modules.tsv`,
-and two sibling modules apart only by inflection; `check_test_modules` a
-module named `tests` without `#[cfg(test)]`; `check_test_names` a test name of
-fewer than three words; `clippy::redundant_test_prefix` at `deny`;
-`check_parser_names` a function `parse` or `from_text` visible beyond its
-module, and a fuzz target `read_*` that calls no `read`, against
-`ci/parser-names.tsv`, a list of data whose stale rows fail and whose debts
-expire (§10). Whether a `why` binds a `String` the compiler alone knows, and
-review holds it.
+and two sibling modules apart only by inflection;
+`clippy::redundant_test_prefix` at `deny`; `check_parser_names` a function
+`parse` or `from_text` visible beyond its module, and a fuzz target `read_*`
+that calls no `read`, against `ci/parser-names.tsv`, a list of data whose
+stale rows fail and whose debts expire (§10). In `lint`,
+`atomos-conformance`'s rules §5d rule 16 bindings fail a value bound as `e`
+or `err`, §5d rule 16 a `…Error` type name outside the tests, §5d rule 22
+impls a hand-written `impl Error` against `ci/hand-written-errors.tsv`, which
+only shrinks, §5d rules 20 and 29 a module named `tests` without
+`#[cfg(test)]`, and §5d rule 21 a test name of fewer than three words.
+Whether a `why` binds a `String` the compiler alone knows, and review holds
+it.
 
 ### Writing
 
@@ -2480,11 +2463,13 @@ review holds it.
 rule `C-ERROR-1` (decision 0286) fails a `Result` of fewer or more than two
 parameters in a signature of a function, an inherent method or a trait's
 method outside the tests, and in an implementation of the workspace's own
-trait, naming the form that says its error; `contract` fails a
-`Result<…, String>` or `Result<…, &'static str>` in non-test library code
-against `ci/string-errors.tsv`, which only shrinks, an error variant whose
-message prints its source, `#[non_exhaustive]`, `#[macro_use]` and an
-`unreachable!` without its message (`check_attributes`), and in
+trait, naming the form that says its error; in `lint`,
+`atomos-conformance`'s rules §5d rule 22 strings fail a `Result<…, String>`
+or `Result<…, &str>` in non-test library code against
+`ci/string-errors.tsv`, which only shrinks, and §6 causes an error whose
+message prints what it returns as `source()`; `contract` fails
+`#[non_exhaustive]`, `#[macro_use]` and an `unreachable!` without its
+message (`check_attributes`), and in
 `check_shared_helpers` a journal priority written as the digits `<N>` at the
 start of a string, an `eprint!` of a program that writes the journal on its
 standard error outside its `say` (rule 27), bytes written as hexadecimal by
@@ -2947,17 +2932,21 @@ everywhere -- a unit test makes its directory with `tempfile` too, and code
 outside the tests that needs the system's temporary directory says why in an
 `expect` -- and for `File::lock`, `lock_shared`, `try_lock`,
 `try_lock_shared` and `unlock` everywhere but `atomos_syscall_process::locked::Locked`,
-which lets a lock go by name on drop (rule 42); in `contract`, `check_test_modules` fails a test function outside the
-`#[cfg(test)] mod tests` of a file in `src/` -- clippy's
+which lets a lock go by name on drop (rule 42); in `lint`,
+`atomos-conformance`'s rule of §5d rules 20 and 29 fails a test function
+outside the `#[cfg(test)] mod tests` of a file in `src/` -- clippy's
 `tests_outside_test_module` cannot be used, since it fires on every test of an
 integration test, which no such module holds -- a second or misnamed test
 module, one that is not the file's last item or imports `super::*`, a file of
 tests of its own, and a module or file named `tests` outside `#[cfg(test)]`;
-`check_test_helpers` a helper defined in two files of one crate's `tests/`;
-`check_test_names` a test named in fewer than three words; `check_test_gates`
-an `ignore` reason of neither form that `ci/ignore-reasons.tsv` does not name,
-a `*_oracle.rs`, and a `cfg(feature` below the first item of a file in
-`tests/`; `check_data_places` a file of a crate's `tests/` that is no Rust
+its rule of §5d rule 30 a helper defined in two files of one crate's `tests/`
+that `ci/test-helpers.tsv` does not name; of §5d rule 21 a test named in fewer
+than three words; and of §5d rule 33 an `ignore` reason of neither form that
+`ci/ignore-reasons.tsv` does not name, an oracle that no group of
+`ci/oracles.tsv` -- the mechanism stage's oracle groups -- names, a
+`*_oracle.rs`, and a `cfg` that names a feature below the first item of a file
+in `tests/`; in `contract`, `check_data_places` a file of a crate's `tests/`
+that is no Rust
 and is in neither `tests/fixtures/<topic>/` nor `tests/golden/<id>/`, but for
 proptest's own `*.proptest-regressions`; `check_shared_helpers` a key only a
 build's record has -- `outputs`, `hardware_warnings`, `initramfs`, `steps`,
@@ -3009,13 +2998,15 @@ own. The same reading finds a `ureq` agent made outside `atomos-https` --
 `ureq`'s free functions, its constructors, a configuration made an agent by
 `From` or `Into` -- and a connector of `ureq`'s own anywhere; a TLS feature
 of `ureq`'s is refused by `check_cryptography_dependents`, since it brings a
-TLS crate `ci/cryptography-crates.tsv` does not list. And
-`check_error_chains` (rule 39): `ci/error-chains.py` reads every Rust file
-of a crate for a report -- `panic!` and its kin, an assertion's message
-(proptest's among them), `print!`, `eprint!` and their lines, `write!` and
-`writeln!` to standard error or output, `tracing`'s log lines and their
-`%` fields, a program's `say!`, `say(…)` and PID 1's `last_words(…)`, a
-tool's `output.error`, `note`, `warning`, `notice` and `outcome` -- and for
+TLS crate `ci/cryptography-crates.tsv` does not list. And rule 39 is held
+by the lint stage's repository rule (`atomos-conformance`, decision 0200),
+§5d rule 39, "every error reported or made text is said whole", which
+reads every Rust file of a crate from the index as its tokens, in which a
+comment or a literal is no report, for a report -- `panic!` and its kin,
+an assertion's message (proptest's among them), `print!`, `eprint!` and
+their lines, `write!` and `writeln!` to standard error or output,
+`tracing`'s log lines and their `%` fields, a program's `say!`, `say(…)`
+and PID 1's `last_words(…)`, a tool's `output.error`, `note`, `warning`, `notice` and `outcome` -- and for
 text made of an error -- `format!`, `anyhow!`, `bail!`, `ensure!`, and a
 closure handed a `Result`'s error that answers `error.to_string()` or is
 `ToString::to_string` -- that writes an error value bare: `{error}`,
@@ -3023,27 +3014,32 @@ closure handed a `Result`'s error that answers `error.to_string()` or is
 `error.as_ref()` as its argument, and `{error:?}` in a report (a `format!`
 of it is a test of `Debug` itself). An error value is
 a name bound as `error` (rule 16); or one an `Err(..)` pattern binds, for
-an `if let`'s or `while let`'s body and the block around it otherwise, the
-parameter of a closure handed a `Result`'s error (`map_or_else` among
-them), or a `let` of a `Result`'s `expect_err(..)` or `unwrap_err()`, each
-until a later `let` shadows it; such a name may hold no error, and is held
-to `Display` alone. `why`, a `String` reason, is none. It asks itself its
-`FIXED` cases first, then puts the incident back into
-`crates/atomos-engine/tests/sandbox.rs`, its breaker, and must find it at
-its line. A name bound otherwise -- a function's parameter, a field --
-and an `Err(Error::Io { source, .. })` that takes a cause out are beyond
-it, and review holds them. The same reading holds §6's rule on secrets: a
-`#[source]` or `#[from]` field, or one named `source`, of an error derived
-in a crate a secret passes through -- one that is `atomos-secret` or
-`atomos-vault`, names either as a dependency its own code is built with
-(`[dependencies]` or a target's, in any spelling Cargo takes, a renamed one
-included; a dev- or build-dependency is none), or reads
-`CREDENTIALS_DIRECTORY` by hand, derived from the manifests and never
-listed -- is an error of `std::io`'s or of atomos's own, each of which it
-reads in turn. A cause's type is read through the file's `use`
-declarations and as what a `Box`, `Arc`, `Rc` or `Option` holds, and a
-`dyn` cause is refused; a name a glob imports, and a `source()` written by
-hand, are beyond it. Rule 40 is held by the description itself, which tells QEMU no
+an `if let`'s or `while let`'s body (one that begins at most 300
+characters before it) and the block around it otherwise, the parameter of
+a closure handed a `Result`'s error (`map_or_else` among them), or a `let`
+of a `Result`'s `expect_err(..)` or `unwrap_err()`, each until a later
+`let` shadows it; such a name may hold no error, and is held to `Display`
+alone. `why`, a `String` reason, is none; a file it cannot read is a
+finding. Its breakers are the incident's form as it was written --
+`crates/atomos-engine/tests/sandbox.rs`'s report of a full disk, copied
+into the rule's first breaker -- and the forms its tests hold (the cases of
+the Python check it replaced), and `tests/repository.rs` holds the working
+tree to it alike. A
+name bound otherwise -- a function's parameter, a field -- and an
+`Err(Error::Io { source, .. })` that takes a cause out are beyond it, and
+review holds them. Its twin, §6 secret causes, a security invariant, holds
+§6's rule on secrets: a `#[source]` or `#[from]` field, or one named
+`source`, of an error derived in a crate a secret passes through -- one
+that is `atomos-secret` or `atomos-vault`, names either as a dependency its
+own code is built with (`[dependencies]` or a target's, in any spelling
+Cargo takes, a renamed one included; a dev- or build-dependency is none),
+or reads `CREDENTIALS_DIRECTORY` by hand, derived from the manifests and
+never listed, and a manifest it cannot read a finding -- is an error of
+`std::io`'s or of atomos's own, each of which it reads in turn. A cause's
+type is read through the file's `use` declarations and as what a `Box`,
+`Arc`, `Rc` or `Option` holds, and a `dyn` cause is refused; a name a glob
+imports, and a `source()` written by hand, are beyond it. Rule 40 is held
+by the description itself, which tells QEMU no
 socket by its path and refuses one outside its directory
 (`Error::Socket`), and by the tests of every place that reaches a
 machine's sockets -- the TPM's, the switch's, the provider's, the serial
@@ -3226,8 +3222,9 @@ recorded with files not its own (decision 0125 §6, changed 2026-12-22).
 ## §6 Error handling
 
 `thiserror` for library errors, `anyhow` **only** at the CLI boundary. No
-`unwrap()`, no `expect()`, no `panic!` outside tests — except where a failure is
-genuinely a programming error, and there with a message that names the violated
+`unwrap()` and no `expect()` outside tests, ever. No `panic!` or
+`unreachable!` outside tests either, but where a failure is genuinely a
+programming error, and there with a message that names the violated
 assumption.
 
 **An error says its cause once.** It either names the cause in its own message
@@ -3244,7 +3241,8 @@ reader of a credential, all that hold an `atomos-secret` type -- holds as `#[sou
 an error of `std::io`'s or of atomos's own, never one of another crate's that
 may say the input it was handed — a serde or base64 error over secret bytes
 would put them in the journal the moment the chain is said; its reason is
-said in its own message, in words that name no input (`check_error_chains`).
+said in its own message, in words that name no input (the lint stage's
+rule §6 secret causes).
 
 ### Error messages are a product feature
 
@@ -3283,11 +3281,21 @@ screenshots. The person has the file open; file, line and column are enough
 profile: a test that proves a message the shipped binary does not print proves
 nothing.
 
-**Enforcement:** the `contract` stage refuses `unwrap` and `expect` in every
-source a build compiles, outside `#[cfg(test)]` blocks and the test kit, which
-is the acceptance tests' harness. It fails when `anyhow` appears in any crate
-other than `atomos-cli`. Validation tests assert on the rendered message,
-including line and column, so a lost span breaks the build.
+**Enforcement:** by construction, held by the compiler. A crate root sets no
+lint level but §3's (C-FORM-2, decision 0286), so the clippy stage denies
+Clippy's `expect_used` and `unwrap_used` in a pass of its own over the
+product's code alone -- `cargo clippy --workspace --lib --bins --exclude
+atomos-testkit --exclude atomos-desktop-testkit --all-features -- -D
+clippy::unwrap_used -D clippy::expect_used`, every library and program of
+the workspace but the two test kits, compiled without its tests, so that a
+test needs no allowance to stop where what it expected is not so. The
+`lint` stage's rule of §6 (`atomos-conformance`, `panics`) holds that
+nothing of the product lifts either, since an attribute in the code
+outranks the command line. `deny.toml` lets `anyhow` be a dependency
+of `atomos-cli` alone (and of the manual's toolchain, which
+`atomos-manual-build` alone reaches), so no other crate can name it.
+Validation tests assert on the rendered message, including line and column,
+so a lost span breaks the build.
 
 ## §6a No silent behaviour
 
@@ -4012,7 +4020,7 @@ its fault injections, its virtual-machine scenario and its page. The
 `contract` stage refuses a module missing any of them, and the module test kit
 makes each a few lines.
 
-**Enforcement:** the `contract` stage refuses a module without golden cases
+**Enforcement:** the `lint` stage refuses a module without golden cases
 in `crates/atomos-modules/tests/golden/<id>/`, unless the golden test lists it
 among the modules that write nothing of their own, which that test holds true
 ([golden cases](docs/build/modules.md#golden-cases)). Every claim's breaker is
@@ -4436,8 +4444,8 @@ lists the tests not yet traced; coverage by level (M0.132) holds critical
 code to every region from llvm-cov's export; the mutation thresholds
 (M0.133) hold the router's runs to rule 11; the quarantine (M0.134) holds
 rule 15; M0.155 converts the absence checks rule 17 does not keep, and
-review holds rule 17 for new ones. The test-kinds table and
-`check_test_kinds` stay beside them. Where the gates and this section disagree, this section is the rule and
+review holds rule 17 for new ones. The test-kinds table and the lint
+stage's rule that holds it to the tree ("§7 test kinds") stay beside them. Where the gates and this section disagree, this section is the rule and
 the gates the debt.
 
 ## §8 Documentation
@@ -5144,13 +5152,13 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), every YAML file beneath a place of the YAML differential (§5d.32), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), the records level with one another, an index's id naming one row among them (§8 records), the program behaviour catalogue held to the lock and to its controls (§13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (§10); no product code lifting Clippy's `unwrap_used` or `expect_used` (§6); an error's form: no binding `e` or `err` and its name (§5d rule 16), its derive (§5d rule 22 impls), a library's error typed (§5d rule 22 strings), its cause said once (§6 causes), said whole where reported (§5d rule 39) and no error a secret passes through holding a cause that could echo it (§6 secret causes); how a test is written: its name a sentence (§5d rule 21), its one module (§5d rules 20 and 29), a helper written once (§5d rule 30), an ignored test an oracle a group runs or a measurement (§5d rule 33); and the tests' inventory: every module's golden cases (Q-230), every module named by a test (§7 test levels), the core paths (§7 core), and the test kinds' table (§7 test kinds): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps, every module's page and its cut to atomos (§12e), the warnings catalogue, the API and database standards' tables, `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation | feature, release |
-| `clippy` | clippy, all features, every warning an error | feature, release |
+| `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `affected` | the tests of the crates a block changed and of those depending on them | feature |
@@ -5905,10 +5913,8 @@ keyed columns -- and the change fails. A column is renamed or dropped
 openly: the new declaration with the owner's grant on a row of the list,
 as for any widening.
 
-Two lists are outside these rules while the owner decides them:
-`ci/stale-components-allowed.tsv` (standardsgate's question F5) whole, and
-the rows of `ci/coverage-gaps.tsv` (F-C3), whose figures only fall all the
-same. A list a program of the workspace writes -- `ci/continuous-jobs.tsv`,
+One list is outside these rules while the owner decides it: the rows of
+`ci/coverage-gaps.tsv` (F-C3), whose figures only fall all the same. A list a program of the workspace writes -- `ci/continuous-jobs.tsv`,
 `ci/fuzz-crashes.tsv` and `ci/mutants-survived.tsv`, written by `cargo xtask
 continuous import` -- is judged as the data it wrote, not as a list kept by
 hand: its rows need no reason and admit no breach of their own, and its

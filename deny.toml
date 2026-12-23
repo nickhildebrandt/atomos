@@ -112,7 +112,9 @@ multiple-versions = "deny"
 wildcards = "deny"
 # A path dependency carries no version where its package is never published
 # (`publish = false`): the fuzz targets' manifest names atomos's crates so,
-# and its graph is held to the bans below as the workspace's is.
+# and its graph is held to the bans below as the workspace's is -- anyhow's
+# wrappers among them (CONTRIBUTING.md §6). A registry dependency without a
+# version is still refused.
 allow-wildcard-paths = true
 # Default features are deliberately not policed here. Whether a transitive
 # crate has its defaults on is decided by whoever depends on it, not by us, so
@@ -142,6 +144,13 @@ allow-wildcard-paths = true
 # (sha1dc) and the zlib (zlib-rs) of its own it brought, beside OpenSSL's and
 # Debian's (§4, decision 0039).
 #
+# And anyhow, the command line's alone (CONTRIBUTING.md §6): only
+# atomos-cli, at the boundary where an error becomes what a person reads,
+# and the manual's toolchain, which atomos-manual-build alone reaches, may
+# depend on it, so no library can return its untyped error -- a crate
+# without the dependency cannot name it (in place of the contract stage's
+# scan of the manifests and the sources, decision 0259 §14).
+#
 # And one crate a single crate wraps (decision 0156, amended 2026-12-22):
 # zeroize, whose volatile writes atomos-secret's box is built on. No other
 # crate can depend on it, so none can hold a secret in zeroize's own
@@ -160,6 +169,7 @@ deny = [
     { crate = "sha1dc", reason = "a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)" },
     { crate = "zeroize", wrappers = ["atomos-secret"], reason = "the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone (decision 0156)" },
     { crate = "zlib-rs", reason = "a zlib beside Debian's, which atomos links (decision 0039, decision 0068)" },
+    { crate = "anyhow", wrappers = ["atomos-cli", "mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the command line's boundary alone: every library returns a typed error of its own crate, made with thiserror (CONTRIBUTING.md §6, §5d rule 22); the manual's toolchain brings it to atomos-manual-build, which links no product" },
 ]
 
 # One second version, and only at build time: syn 2, which the procedural

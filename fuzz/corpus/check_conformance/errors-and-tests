@@ -1,0 +1,12 @@
+#![deny(clippy::expect_used, clippy::unwrap_used)]
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{source}")]
+    Io { #[from] source: std::io::Error },
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore = "an oracle: needs nft, and the mechanism stage runs it"]
+    fn a_rule_holds_here() { let e = 1; }
+}

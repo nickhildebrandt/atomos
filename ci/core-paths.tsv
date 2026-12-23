@@ -1,0 +1,167 @@
+# The core, which CONTRIBUTING §7 holds to 100 % coverage and to every
+# mutant caught: the planner, cache-key derivation, composer expansion,
+# configuration validation, unit rendering, the UKI's section layout -- the
+# places where a silent mistake is expensive. Expectation derivation joins
+# them, because section 23 makes it the thing that decides whether anything
+# is checked at all; and so do the readers of what comes from outside
+# (M0.17), each group below under its own comment.
+#
+# The coverage stage measures the core, and the mutation stage tries its
+# mutants, from this list (ci/legacy.sh reads it into CORE_PATHS). Every
+# path named is a Rust file of the crates, named once: the lint stage's
+# rule "§7 core" (atomos-conformance) fails one that is not, so a file
+# moved or removed cannot leave the core smaller without anybody seeing it.
+#
+# One row a file: its path from the repository's root, a tab, and why it
+# is of the core -- what makes it so, and what the file does; each row's
+# reason its own, which the rule holds: no reason another row gives, and no
+# `-` for none.
+# Data: each row a file of the core.
+# kind: data
+# columns:	path	why
+
+crates/atomos-engine/src/plan.rs	the planner and cache-key derivation -- The plan
+crates/atomos-engine/src/order.rs	the planner and cache-key derivation -- The order a build's steps run in
+crates/atomos-engine/src/keys.rs	the planner and cache-key derivation -- Cache keys
+crates/atomos-engine/src/run.rs	the planner and cache-key derivation -- Doing what the plan says
+crates/atomos-engine/src/layer.rs	the planner and cache-key derivation -- What a step did, as bytes
+crates/atomos-engine/src/store.rs	the planner and cache-key derivation -- The cache, from the build's side
+crates/atomos-engine/src/variables.rs	the planner and cache-key derivation -- The resolution phase
+crates/atomos-engine/src/sandbox/tree.rs	the planner and cache-key derivation -- Writing the image out, and reading what came back
+crates/atomos-cache/src/lib.rs	the planner and cache-key derivation -- What a build has already done, kept so it does not have to do it again
+crates/atomos-modules/src/systemfile.rs	unit rendering, a base module -- `system-file` — the one place a system configuration file is written
+crates/atomos-modules/src/apt.rs	unit rendering, a base module -- `apt` — the one place a Debian package is installed
+crates/atomos-modules/src/packages.rs	unit rendering, a base module -- `packages` — what a system needs, written down
+crates/atomos-modules/src/drivers.rs	unit rendering, a base module -- `drivers` — the hardware a machine has, in five coarse categories
+crates/atomos-modules/src/unbound.rs	unit rendering, a base module -- `unbound` — the resolver of every network this machine runs
+crates/atomos-modules/src/kea.rs	unit rendering, a base module -- `kea` — the addresses every network this machine runs hands out
+crates/atomos-modules/src/networks.rs	unit rendering, a base module -- `networks` — what this machine is on each network
+crates/atomos-modules/src/firewall.rs	unit rendering, a base module -- `firewall` — closed, and then opened in single places
+crates/atomos-modules/src/time.rs	unit rendering, a base module -- `time` — the clock, which nobody should have to configure
+crates/atomos-modules/src/account.rs	unit rendering, a base module -- `account` — the one place a user or a group comes into existence
+crates/atomos-modules/src/users.rs	unit rendering, a base module -- `users` — the people who may log in
+crates/atomos-modules/src/hostname.rs	unit rendering, a base module -- `hostname` — what the machine calls itself, and what it answers to
+crates/atomos-modules/src/systemd/mod.rs	unit rendering, a base module -- `systemd-unit` — the one place a unit is written
+crates/atomos-modules/src/systemd/mounts.rs	unit rendering, a base module -- The units that mount a filesystem at boot
+crates/atomos-modules/src/systemd/sayable.rs	unit rendering, a base module -- What a unit file cannot say so that systemd reads it back as it was given
+crates/atomos-modules/src/hardening.rs	unit rendering, a base module -- `hardening` — the promises every image keeps, whether or not anybody asked
+crates/atomos-image/src/fat.rs	the image's layout on disk -- A FAT32 filesystem, for the one thing this project puts on one
+crates/atomos-image/src/gpt.rs	the image's layout on disk -- A GUID partition table, for the disk images this project writes
+crates/atomos-image/src/qcow2.rs	the image's layout on disk -- A qcow2 disk image, which is the file a hypervisor is given
+crates/atomos-image/src/disk.rs	the image's layout on disk -- A boot disk
+crates/atomos-template/src/lib.rs	rendering of the configuration -- Rendering a template, and nothing else
+crates/atomos-template/src/yaml.rs	rendering of the configuration -- What a value printed into a configuration becomes in the YAML around it (Q-101)
+crates/atomos-settings/src/lib.rs	configuration validation, of the settings file -- The settings file
+crates/atomos-settings/src/check.rs	configuration validation, of the settings file -- What a settings file cannot say
+crates/atomos-settings/src/text.rs	configuration validation, of the settings file -- The file, in and out
+crates/atomos-oci/src/reference.rs	the base image's fetch and verification -- Naming an image
+crates/atomos-oci/src/manifest.rs	the base image's fetch and verification -- What a registry answers with, and how to read it
+crates/atomos-oci/src/digest.rs	the base image's fetch and verification -- Checking that a blob is the blob that was asked for
+crates/atomos-oci/src/challenge.rs	the base image's fetch and verification -- How a registry says "you need a token, and here is where to get one"
+crates/atomos-oci/src/layer.rs	the base image's fetch and verification -- What is inside a layer, as data
+crates/atomos-config/src/schema/mod.rs	configuration validation -- The configuration schema
+crates/atomos-config/src/schema/packages.rs	configuration validation -- Debian packages to install
+crates/atomos-config/src/schema/system.rs	configuration validation -- System identity
+crates/atomos-config/src/schema/users.rs	configuration validation -- Accounts, their groups and their SSH keys
+crates/atomos-config/src/schema/networks.rs	configuration validation -- Logical networks
+crates/atomos-config/src/schema/ssh.rs	configuration validation -- Remote access over SSH, for the accounts this block names
+crates/atomos-config/src/schema/storage.rs	configuration validation -- Pools and the datasets mounted from them
+crates/atomos-config/src/schema/delivery.rs	configuration validation -- Where the system is going
+crates/atomos-config/src/schema/firewall.rs	configuration validation -- Who may reach whom
+crates/atomos-config/src/schema/files.rs	configuration validation -- Files copied into the image at build time
+crates/atomos-config/src/coherence/mod.rs	configuration validation -- Level two
+crates/atomos-config/src/coherence/networks.rs	configuration validation -- Contradictions inside and between network declarations
+crates/atomos-config/src/coherence/firewall.rs	configuration validation -- Contradictions in what the firewall permits
+crates/atomos-config/src/schema/vault_ref.rs	configuration validation -- References into the vault
+crates/atomos-config/src/schema/variables.rs	configuration validation -- Values the configuration looks up once, before anything is built
+crates/atomos-config/src/schema/dns.rs	configuration validation -- Where this machine asks about names it does not serve
+crates/atomos-config/src/schema/time.rs	configuration validation -- Where the clock comes from
+crates/atomos-config/src/schema/hardware.rs	configuration validation -- Which hardware this machine has to work with
+crates/atomos-config/src/expectations/dns.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `dns` block, and from what the machine does about its own names
+crates/atomos-config/src/expectations/hardware.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `drivers` block
+crates/atomos-config/src/expectations/base.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- What a real machine carries for its hardware where its project consents
+crates/atomos-config/src/advisories.rs	configuration validation -- What the check step can see from here, and will not fail a build over
+crates/atomos-config/src/decisions.rs	configuration validation -- What follows from a configuration
+crates/atomos-config/src/country.rs	configuration validation -- Which country a machine is in, for the one thing that needs to know
+crates/atomos-config/src/inputs.rs	configuration validation -- Level three of the check step
+crates/atomos-config/src/expectations/mod.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- What the configuration claims about the finished system
+crates/atomos-config/src/expectations/packages.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `packages` block, and the one every image makes about its package tooling
+crates/atomos-config/src/expectations/system.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the machine's identity
+crates/atomos-config/src/expectations/users.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `users` block
+crates/atomos-config/src/expectations/networks.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from `domain` and `networks`
+crates/atomos-config/src/expectations/ssh.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `ssh` block
+crates/atomos-config/src/expectations/storage.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `storage` block, on ZFS ([decision 0054])
+crates/atomos-config/src/expectations/delivery.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from `target`
+crates/atomos-config/src/expectations/hardening.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Kernel hardening, claimed rather than assumed
+crates/atomos-config/src/expectations/firewall.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `firewall` block
+crates/atomos-config/src/expectations/files.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `files` block
+crates/atomos-image/src/initramfs.rs	the image's layout on disk -- The initramfs
+crates/atomos-image/src/squashfs/mod.rs	the image's layout on disk -- squashfs 4.0
+crates/atomos-image/src/squashfs/metadata.rs	the image's layout on disk -- Metadata blocks
+crates/atomos-image/src/squashfs/inode.rs	the image's layout on disk -- Inodes
+crates/atomos-image/src/squashfs/directory.rs	the image's layout on disk -- Directory listings
+crates/atomos-image/src/squashfs/tables.rs	the image's layout on disk -- The lookup tables
+crates/atomos-image/src/squashfs/write.rs	the image's layout on disk -- Putting an image together
+crates/atomos-modulekit/src/step.rs	composer expansion -- A step
+crates/atomos-modulekit/src/sources.rs	composer expansion -- The tree the configuration came with
+crates/atomos-modulekit/src/registry.rs	composer expansion -- The set of modules a build may use, in the order their steps run
+crates/atomos-modulekit/src/rootfs.rs	composer expansion -- The image a module writes into
+crates/atomos-image/src/uki.rs	the UKI's section layout -- The Unified Kernel Image
+
+# Readers of what comes from outside (M0.17): what anyone on a link
+# sends a machine before it has an address -- DHCP's messages and their
+# options, the search domains' compressed names, the IPv4 and UDP around
+# them, ARP's packets -- and the policy and the client that act on them
+# (decision 0137).
+crates/atomos-dhcp/src/message.rs	A DHCP message (RFC 2131, section 2) -- read from outside (M0.17)
+crates/atomos-dhcp/src/option.rs	DHCP's options by their codes (RFC 2132 and the RFCs after it), and what the bytes of each kind mean -- read from outside (M0.17)
+crates/atomos-dhcp/src/name.rs	A domain's name as a network may hand one to a machine -- read from outside (M0.17)
+crates/atomos-dhcp/src/search.rs	The domains names are searched under, as option 119 carries them (RFC 3397) -- read from outside (M0.17)
+crates/atomos-dhcp/src/datagram.rs	The IPv4 and UDP around a DHCP message where no stack wraps it -- read from outside (M0.17)
+crates/atomos-dhcp/src/arp.rs	ARP's packets for IPv4 over Ethernet (RFC 826), as conflict detection sends and hears them (RFC 5227) -- ... -- read from outside (M0.17)
+crates/atomos-dhcp/src/lease.rs	A lease, as the machine takes it from a server's offer or acknowledgement -- read from outside (M0.17)
+crates/atomos-dhcp/src/client.rs	The `DHCPv4` client of one link (RFC 2131), as a state machine that decides and does nothing -- read from outside (M0.17)
+
+# Readers of what comes from outside (M0.17): the frames on a PPPoE
+# line and the PPP packets in them, from the provider's access
+# concentrator or anybody on the segment; and the client's automaton
+# and its method policy (M21.9, A-7), which decide what is answered.
+crates/atomos-pppoe/src/ethernet.rs	The Ethernet frame both of PPPoE's stages travel in (RFC 2516 section 3, RFC 894) -- read from outside (M0.17)
+crates/atomos-pppoe/src/header.rs	The PPPoE header both stages share (RFC 2516 section 4) -- read from outside (M0.17)
+crates/atomos-pppoe/src/discovery.rs	PPPoE's discovery stage (RFC 2516 section 5) -- read from outside (M0.17)
+crates/atomos-pppoe/src/session.rs	PPPoE's session stage (RFC 2516 section 6) -- read from outside (M0.17)
+crates/atomos-pppoe/src/ppp/mod.rs	PPP's packets as a PPPoE session carries them (RFC 1661 section 2, RFC 2516 section 7) -- read from outside (M0.17)
+crates/atomos-pppoe/src/ppp/control.rs	The control packets of LCP and of the network control protocols that share its form (RFC 1661 section 5, RFC ... -- read from outside (M0.17)
+crates/atomos-pppoe/src/ppp/options.rs	The configuration options a Configure-Request, -Ack, -Nak and -Reject carry (RFC 1661 section 6) -- read from outside (M0.17)
+crates/atomos-pppoe/src/ppp/pap.rs	PAP's packets (RFC 1334 section 2.2) -- read from outside (M0.17)
+crates/atomos-pppoe/src/ppp/chap.rs	CHAP's packets (RFC 1994 section 4) -- read from outside (M0.17)
+crates/atomos-pppoe/src/negotiation.rs	The option negotiation automaton of RFC 1661 section 4, which LCP and every network control protocol run -- read from outside (M0.17)
+crates/atomos-network-pppoe/src/authentication.rs	How the session proves to the access concentrator who it is -- read from outside (M0.17)
+
+# A reader of what comes from outside (M0.17): DNS's wire format, which
+# every crate that speaks DNS reads with (decision 0271) -- a resolver's,
+# a zone's primary's and a responder's on the link.
+crates/atomos-dns/src/lib.rs	DNS's wire format, read and written once (decision 0271; RFC 1035 section 4) -- read from outside (M0.17)
+crates/atomos-dns/src/name.rs	A domain name (RFC 1035 section 3.1) -- read from outside (M0.17)
+crates/atomos-dns/src/message.rs	A DNS message (RFC 1035 section 4.1) -- read from outside (M0.17)
+crates/atomos-dns/src/tsig.rs	A transaction signature's framing (RFC 8945) -- read from outside (M0.17)
+crates/atomos-reflect/src/mdns.rs	Multicast DNS reflected between a client network's responders and the networks the table lets reach them (RFC 6762, decision 0284) -- read from outside (M0.17)
+crates/atomos-reflect/src/ssdp.rs	An SSDP message the reflector reads -- an announcement, a search and its answer (UPnP Device Architecture 2.0, decision 0284) -- read from outside (M0.17)
+
+# Readers of what comes from outside (M0.17): a disk image in any of the
+# formats the hypervisors write, and what the firmware and the kernel
+# leave on a booted machine for the early init to read.
+crates/atomos-image/src/read.rs	The UKI in whatever a build wrote -- read from outside (M0.17)
+crates/atomos-init/src/esp/mod.rs	The machine's ID, kept on the ESP it booted from (Q-130) -- read from outside (M0.17)
+
+# A reader of what comes from outside (M0.17): the archive's package
+# indexes, after the release file that names them is verified.
+crates/atomos-engine/src/index.rs	What the archive's package indexes say about each package (Q-084) -- read from outside (M0.17)
+
+# A reader of what comes from outside (M0.17): a Debian package from the
+# archive, for what each file it installs says of its owners (M15.6).
+crates/atomos-engine/src/deb.rs	A Debian package, as the archive serves it -- read from outside (M0.17)
+
+# A reader of what comes from outside (M0.17): a registry's answers, the
+# whole conversation, held against a registry the tests stand up.
+crates/atomos-oci/src/client/mod.rs	Talking to a registry -- read from outside (M0.17)

@@ -209,6 +209,35 @@ const CONFORMANT: &[(&str, &str)] = &[
         "# ssh\n\n## Summary\n\n## Parameters\n\n## Prerequisites\n\n## Declared ports\n\n\
          ## Hardening\n\n## Tests\n\n## Pitfalls\n\n## Example\n\n## See also\n",
     ),
+    // The lists and the table the lint rules hold the tree to, the module's
+    // golden cases, and a crate a secret passes through.
+    (
+        "ci/core-paths.tsv",
+        "# The core.\n# kind: data\n# columns:\tpath\twhy\ncrates/atomos-modules/src/ssh.rs\tthe module\n",
+    ),
+    (
+        "ci/oracles.tsv",
+        "# The oracle groups.\n# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n",
+    ),
+    (
+        "crates/atomos-secret/Cargo.toml",
+        "[package]\nname = \"atomos-secret\"\n",
+    ),
+    (
+        "crates/atomos-modules/tests/golden.rs",
+        "#[test]\nfn each_module_writes_its_cases() {\n    let _ = \"ssh\";\n}\n",
+    ),
+    ("crates/atomos-modules/tests/golden/ssh/a.txt", "x\n"),
+    (
+        "docs/test-kinds.md",
+        concat!(
+            "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
+            "| atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
+            "| atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-xtask | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+        ),
+    ),
 ];
 
 /// A repository of a test's own, its history and its build directory
@@ -590,6 +619,11 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     fixture.write(
         "crates/atomos-xtask/src/lib.rs",
         "use std::process::Command;\npub fn f() { Command::new(\"git\"); }\n",
+    );
+    // A module, where the modules' rules read.
+    fixture.write(
+        "crates/atomos-modules/src/ssh.rs",
+        "pub const ID: &str = \"ssh\";\n",
     );
     fixture.git(&["add", "."]);
     let said = fixture.xtask(&["ci", "lint"], &[]);

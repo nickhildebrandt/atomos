@@ -318,7 +318,7 @@ fn attributes(item: &syn::Item) -> Option<&[syn::Attribute]> {
 }
 
 /// Whether `item` is a test's.
-fn is_tests(item: &syn::Item) -> bool {
+pub(crate) fn is_tests(item: &syn::Item) -> bool {
     attributes(item).is_some_and(is_test)
 }
 

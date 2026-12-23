@@ -1,7 +1,9 @@
 # Error types that implement std::error::Error by hand rather than derive
-# thiserror::Error (CONTRIBUTING.md 5d, rules 16 and 22). Each line: <path>,
-# a tab, then why the derive cannot be used there. Held by the contract stage, which fails an impl written
-# by hand in any other file and an entry whose impl is gone.
+# thiserror::Error (CONTRIBUTING.md 5d, rules 16 and 22) -- only ever fewer.
+# Each line: <path>, a tab, then why the derive cannot be used there and what
+# ends the exception. Held by the lint stage's rule "§5d rule 22 impls"
+# (atomos-conformance, errors), which fails an impl written by hand in any
+# other file, an entry whose impl is gone, and an entry without its reason.
 # Data: each row is an error type rule 22 itself lets implement Error by hand
 # -- the rule's own carve-out, not a breach of it.
 # kind: data
