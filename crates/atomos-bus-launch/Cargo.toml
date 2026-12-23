@@ -1,0 +1,34 @@
+[package]
+name = "atomos-bus-launch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller and judges each connection by its unit before its `Hello` is answered; its work is `atomos-bus`'s `launcher`"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): the launcher, which the bus's unit for
+# its socket starts, so a service; it starts the broker; not carried yet: no
+# image lays the bus's unit until it replaces dbus-broker (roadmap M22.37).
+[package.metadata.atomos]
+carried = false
+domain = "machine"
+needs = ["atomos-bus"]
+role = "service"
+
+[dependencies]
+# The launcher's work, beside the broker it starts (decision 0228).
+atomos-bus = { workspace = true }
+# The one line it says to `--version`: its name, the workspace's version
+# and the commit it was built from (decision 0068).
+atomos-version = { workspace = true }
+
+[dev-dependencies]
+# The launcher's program started as a test starts every program: its
+# buses closed, its end bounded (§5d rule 35).
+atomos-testkit = { workspace = true }
+
+[lints]
+workspace = true

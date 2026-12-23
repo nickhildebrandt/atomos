@@ -36,6 +36,36 @@ pub const ARCHIVE_READER: Program = Program {
     profile: "release",
 };
 
+/// `atomos-bus`, built by `crates/atomos-bus`.
+pub const BUS: Program = Program {
+    name: "atomos-bus",
+    package: "atomos-bus",
+    role: Role::Helper,
+    path: "/usr/libexec/atomos/atomos-bus",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    needs: &[],
+    carried: false,
+    tested_on_machines: false,
+    profile: "release",
+};
+
+/// `atomos-bus-launch`, built by `crates/atomos-bus-launch`.
+pub const BUS_LAUNCH: Program = Program {
+    name: "atomos-bus-launch",
+    package: "atomos-bus-launch",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-bus-launch",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    needs: &[&BUS],
+    carried: false,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-calculator`, built by `crates/atomos-calculator`.
 pub const CALCULATOR: Program = Program {
     name: "atomos-calculator",
@@ -790,6 +820,8 @@ pub const WEATHER: Program = Program {
 pub const PROGRAMS: &[Program] = &[
     ARCHIVE_MANAGER,
     ARCHIVE_READER,
+    BUS,
+    BUS_LAUNCH,
     CALCULATOR,
     CAMERA,
     CLOCKS,

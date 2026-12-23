@@ -14,11 +14,17 @@
 //! 0240](../../../docs/decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md))
 //! -- a stand-in for logind, NetworkManager or polkit is listed by
 //! [`Configuration::owning`], as an image's policy lists the service it
-//! stands in for. Each has the limits of its kind (`Limits::session`,
-//! `Limits::system`), the ones the images run with. Watching every message
-//! (`BecomeMonitor`) is refused, as on a person's session bus, unless the
-//! test asks for it ([`Configuration::monitored`]), as a test image's buses
-//! allow it. The bus reads nothing of the machine's: no service directory,
+//! stands in for. Each is compiled by the constructor the bus's launcher
+//! compiles an image's bus with (`atomos_bus::broker::Options::of`, roadmap
+//! M22.37), so that it has the limits of its kind (`Limits::session`,
+//! `Limits::system`) and its monitoring as the coordinator's P2 says:
+//! watching every message (`BecomeMonitor`) is nobody's on a session bus
+//! and the superuser's alone on the system bus, unless the test asks for
+//! it ([`Configuration::monitored`]), as a test image's buses allow it.
+//! Each connection is judged as the launcher judges it, by its process's
+//! unit (`atomos_bus::identity::judged`), before its `Hello` is answered.
+//! The bus reads nothing of the machine's but its connections' control
+//! groups: no service directory,
 //! so that it activates nothing and a name nobody owns is refused at once
 //! (`org.freedesktop.DBus.Error.ServiceUnknown`), no policy file, and no
 //! machine ID -- `Peer.GetMachineId` says [`MACHINE_ID`].
@@ -53,16 +59,13 @@
 mod scripted;
 mod service;
 
-use std::collections::BTreeMap;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError, mpsc};
 
-use atomos_bus::broker::{
-    Broker, Ending, Limits, Monitoring, Options, Ownership, PeerId, Unlisted,
-};
-use atomos_bus::event_loop::{self, EventLoop};
+use atomos_bus::broker::{Broker, Ending, Instance, Options, PeerId, Scope};
+use atomos_bus::event_loop::{self, EventLoop, Local};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Connection;
 
@@ -116,7 +119,7 @@ impl Configuration {
     /// Where the kernel gives no randomness for the bus's GUID.
     #[must_use]
     pub fn session() -> Self {
-        Self::of(Unlisted::Permitted, Limits::session())
+        Self::of(Scope::Session)
     }
 
     /// The machine's system bus: a name is owned only by a user the
@@ -128,7 +131,7 @@ impl Configuration {
     /// Where the kernel gives no randomness for the bus's GUID.
     #[must_use]
     pub fn system() -> Self {
-        Self::of(Unlisted::Refused, Limits::system())
+        Self::of(Scope::System)
     }
 
     /// `name` owned only by the test's own user, whom every connection of
@@ -148,8 +151,8 @@ impl Configuration {
     /// Every connection may watch every message (`BecomeMonitor`), as on
     /// a test image's buses.
     #[must_use]
-    pub const fn monitored(mut self) -> Self {
-        self.options.monitoring = Monitoring::Permitted;
+    pub fn monitored(mut self) -> Self {
+        self.options = self.options.monitored();
         self
     }
 
@@ -164,25 +167,23 @@ impl Configuration {
         self
     }
 
-    /// The configuration of `unlisted` names and `limits`.
-    fn of(unlisted: Unlisted, limits: Limits) -> Self {
+    /// The configuration of the bus `scope` names, compiled as the
+    /// launcher compiles it (`Options::of`).
+    fn of(scope: Scope) -> Self {
         // Drawn at random, as a broker draws its own: the specification's
         // GUID tells one server from every other.
         let mut guid = [0; 16];
         atomos_syscall_process::random::fill(&mut guid).expect("the kernel's randomness");
         Self {
-            options: Options {
-                guid: Guid::new(guid),
-                machine_id: Some(MACHINE_ID.to_owned()),
-                monitoring: Monitoring::Refused,
-                ownership: Ownership {
-                    unlisted,
-                    grants: BTreeMap::new(),
+            options: Options::of(
+                scope,
+                Instance {
+                    guid: Guid::new(guid),
+                    machine_id: Some(MACHINE_ID.to_owned()),
+                    own_uid: atomos_syscall::process::getuid().as_raw(),
+                    own_pid: std::process::id(),
                 },
-                limits,
-                own_uid: atomos_syscall::process::getuid().as_raw(),
-                own_pid: std::process::id(),
-            },
+            ),
         }
     }
 }
@@ -262,12 +263,11 @@ impl Bus {
         std::thread::Builder::new()
             .name("atomos-bus".to_owned())
             .spawn(move || {
+                let mut ended = |peer: PeerId, why: &Ending| {
+                    let _ = said.send((peer, why.clone()));
+                };
                 let served = EventLoop::new(listener, Broker::new(configuration.options)).and_then(
-                    |mut event_loop| {
-                        event_loop.run(stopped.as_fd(), &mut |peer, why| {
-                            let _ = said.send((peer, why.clone()));
-                        })
-                    },
+                    |mut event_loop| event_loop.run(&mut Local::new(stopped.as_fd(), &mut ended)),
                 );
                 let _ = done.send(served);
             })

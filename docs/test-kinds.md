@@ -105,6 +105,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-bluetooth | yes | yes | yes | yes |
 | atomos-debian | yes | yes | yes | yes |
 | atomos-bus | yes | yes | yes | yes |
+| atomos-bus-launch | no -- one line, the launcher's work run, which `atomos-bus`'s unit tests hold | yes | no -- it reads nothing of its own: its arguments and systemd's variables are read by `atomos-bus`'s launcher, whose property tests hold them | no -- it parses nothing: `atomos-bus`'s fuzz targets read what its launcher reads |
 | atomos-systemd-client | yes | yes | yes | yes |
 | atomos-textdomain | yes | no -- one function over two foreign calls, held by unit tests that ask the C library back what it holds; a translation read through the binding is `atomos-desktop-kit`'s test | no -- a domain and a directory, each refused before the call or bound, a case each in its unit tests | no -- it reads nothing: it hands two strings to the C library |
 | atomos-crc | yes | yes | yes | yes |

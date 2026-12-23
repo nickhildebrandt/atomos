@@ -961,7 +961,10 @@ fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
     let serving = std::thread::spawn(move || {
         let mut bus =
             atomos_bus::event_loop::EventLoop::new(listener.into(), Broker::new(options))?;
-        bus.run(stopped.as_fd(), &mut |_, _| {})
+        bus.run(&mut atomos_bus::event_loop::Local::new(
+            stopped.as_fd(),
+            &mut |_, _| {},
+        ))
     });
     let refused = Interfaces::open(
         &format!("unix:path={address}"),

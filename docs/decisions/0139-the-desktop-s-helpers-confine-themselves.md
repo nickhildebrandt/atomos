@@ -47,7 +47,7 @@ Three things stood in the way:
 
 **A helper is a program of the image's own, started by its parent through
 one primitive with an explicit map of descriptors, that confines itself in
-four layers before it reads a byte of its work, or ends; its list of system
+five layers before it reads a byte of its work, or ends; its list of system
 calls is the trace of its work, and never names a call of one refused set.**
 The mechanism is a crate of its own, `atomos-confinement`, over
 `atomos-syscall` and the journal's leaf.
@@ -125,13 +125,25 @@ never one already running:
    parent process. A tracing run starts its helper from its own starting
    thread, under the tracer's filter, which waits until the trace is
    finished.
-2. **No new privileges, and no dump**: `no_new_privs`, which the next two
+2. **No capability** (amended 2026-12-23, the review of the D-Bus
+   broker's program, buslauncher1, finding 1: four layers until then, and
+   none dropped a capability): every capability taken out of the
+   effective, permitted and inheritable sets -- the ambient set with them
+   -- and, where the helper holds `CAP_SETPCAP`, out of the bounding set.
+   A helper started by a privileged process, or as the root of a user
+   namespace, holds none after it; one started without any holds none
+   already, and its bounding set stays as the kernel leaves it to a
+   process without `CAP_SETPCAP` -- past `no_new_privs` and its list of
+   system calls it runs no program that could regain one. The broker's
+   test starts it as the root of a user namespace, every capability
+   held, and reads all five sets nought from the kernel.
+3. **No new privileges, and no dump**: `no_new_privs`, which the next two
    layers need unprivileged; and `PR_SET_DUMPABLE` 0, beyond the roadmap's
    row -- no other process of the user may trace the helper or read its
    memory (what it decoded, a password it was handed for an encrypted
    archive), its `/proc` entry is root's, and no core of hostile data is
    written.
-3. **Landlock**, ABI 6 or refused -- never confined by less than ABI 6's
+4. **Landlock**, ABI 6 or refused -- never confined by less than ABI 6's
    rights: a domain that handles every right of a file, binding and
    connecting TCP, and scopes abstract Unix sockets and signals, and grants
    none. The helper opens and makes no file, executes nothing, binds or
@@ -141,7 +153,7 @@ never one already running:
    `readlink` or `chdir` -- and a right a later ABI adds, which this
    domain does not ask for. The seccomp list stops those: they are calls
    no helper's list holds unless its trace shows them.
-4. **seccomp, last**, so that the layers' own calls need not be on the
+5. **seccomp, last**, so that the layers' own calls need not be on the
    list: the helper's allow-list compiled to a classic BPF program -- a
    call of any architecture but x86-64, or of x32's ABI, ends the process;
    so does any call not listed; a listed call runs, and so does
@@ -364,7 +376,7 @@ not what a test compiles.
 ## Measured
 
 [Measurement 0128](../measurements/0128-the-start-of-a-helper.md): the four
-layers take 54 µs at the median and 61 µs at the 95th percentile in a
+layers of then (the capabilities' layer, two calls more, came after) take 54 µs at the median and 61 µs at the 95th percentile in a
 release build on the development host (52 µs and 63 µs on the build VM),
 against desktop-quality SE-3's budget of 3 ms at the 95th percentile; a
 helper is started, confined and has said its first word 0.55 ms after its
