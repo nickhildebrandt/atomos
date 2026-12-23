@@ -914,6 +914,7 @@ dependencies = [
  "atomos-oci",
  "atomos-pools",
  "atomos-programs",
+ "atomos-recipe",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2099,6 +2100,21 @@ dependencies = [
  "atomos-version",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-recipe"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-image",
+ "atomos-yaml",
+ "hex",
+ "proptest",
+ "serde",
  "thiserror",
 ]
 

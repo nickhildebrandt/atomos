@@ -830,6 +830,7 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/progress.rs | major | [0023](../decisions/0023-the-command-line-shows-and-says.md) | what a build says while it runs |
 | crates/atomos-engine/src/proof.rs | critical | [0078](../decisions/0078-the-tpm-anchored-minimum-version.md); Q-325; REQ-SIGN-107 | the manifest that proves the version a build built for the rollback floor; a wrong proof admits an older version |
 | crates/atomos-engine/src/recorded.rs | major | Q-328; M2.7 | a build from an earlier record; a fault refuses or changes the rebuild, found by the comparison |
+| crates/atomos-engine/src/release.rs | critical | [0024](../decisions/0024-a-verifier-of-our-own.md); M24.2 | the one verification of a release: a recipe's source held to its project's detached signature, signed checksums or signed tag, or to atomos's own checksum where the project signs none; a fault builds a release other than the one its project vouches for |
 | crates/atomos-engine/src/rescue.rs | critical | Q-094; REQ-BOOT-29, x29 | the rescue shell every initramfs carries, opened by the kernel command line; a shell reachable without its guard gives root to whoever boots the machine |
 | crates/atomos-engine/src/resolve.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | which packages and in which order from the verified indexes; a fault refuses the build |
 | crates/atomos-engine/src/run.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | does what the plan says, step by step; a failure is named |
@@ -1425,6 +1426,7 @@ at the rates that measurement assumes.
 | crates/atomos-qemu/src/variables.rs | critical | REQ-SIGN-73; REQ-SIGN-74 | enrols the keys every test boots under |
 | crates/atomos-qr/ | major | [0265](../decisions/0265-qr-codes-read-by-atomos-qr-adopted-from-rqrr.md) | QR codes read from a picture, every input bounded |
 | crates/atomos-realtime/ | major | [0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md) | realtime scheduling granted within bounds by the one process with CAP_SYS_NICE |
+| crates/atomos-recipe/ | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | the recipes of the base line read, planned and keyed: a person's recipe file read, a fault plans or keys a build otherwise, which the engine's verification of the source and the build's own checks see |
 | crates/atomos-reflect/ | major | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) | mDNS and SSDP reflected one way along the firewall's allowances, from the table the build computes |
 | crates/atomos-removal/ | major | CONTRIBUTING §5d | takes directories away whole for the publish store and the manual's build |
 | crates/atomos-removal/src/lib.rs | critical | CONTRIBUTING §5d; [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | sorts out which names are leftovers to remove, so an error removes a version the publish store keeps |
