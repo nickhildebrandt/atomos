@@ -11,11 +11,12 @@
 //! and the research's section 2.1 (the opening's `reachable_from` is the one
 //! expression of reachability), never what the code printed before.
 
-use atomos_config::expectations::{self, Check};
+use atomos_config::expectations;
 use atomos_config::openings::{Hairpin, hairpins};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Protocol;
-use atomos_test_world::answer::Outcome;
+use atomos_port::Protocol;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Argv, Check};
 
 use super::{OFFICE, ROUTER, office_of, refused};
 use crate::common::places::written;
@@ -83,7 +84,7 @@ fn the_provider_lets_a_client_through_to_what_a_machine_opens_and_to_nothing_els
     assert_eq!(
         claim.check,
         Check::CommandOutputContains {
-            argv: ["nft", "-t", "list", "ruleset"].map(str::to_owned).to_vec(),
+            argv: Argv::from(["nft", "-t", "list", "ruleset"]),
             needle: "oifname \"lan\" ip daddr 192.168.10.5 tcp dport 445 accept".to_owned(),
         }
     );
@@ -115,7 +116,7 @@ fn a_machine_kept_apart_is_claimed_reached_on_what_it_opens_by_a_client_that_tak
         claim.check,
         Check::ReachedApart {
             network: "lan".to_owned(),
-            port: atomos_config::schema::firewall::Port::tcp(445),
+            port: atomos_port::Port::tcp(445),
         }
     );
     assert_eq!(claim.origin.field(), "networks.network");

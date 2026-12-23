@@ -19,9 +19,6 @@ use std::time::Duration;
 
 use crate::answer::{Answer, output_within};
 
-/// The kind of the claim it answers.
-pub(crate) const KIND: &str = "run-watched";
-
 /// The command that says a unit's main process, the unit's name after it.
 const SHOWING: &[&str] = &["systemctl", "show", "--value", "--property=MainPID", "--"];
 
@@ -34,20 +31,16 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// The variable systemd hands a watched run its time in.
 const VARIABLE: &[u8] = b"WATCHDOG_USEC=";
 
-/// `run-watched` asked with `fields`: none where they are not a unit and a
-/// number of microseconds.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (KIND, [unit, micros]) => Some(watched(SHOWING, Path::new(PROCESSES), unit, micros)),
-        _ => None,
-    }
+/// `run-watched`: whether the run of `unit` was started watched with
+/// `micros` microseconds.
+pub(crate) fn about(unit: &str, micros: u64) -> Answer {
+    watched(SHOWING, Path::new(PROCESSES), unit, micros)
 }
 
 /// Whether the run of `unit` -- its main process, as `showing` with the
 /// unit's name after it says it, read under `processes` -- was handed
-/// `micros`: refused, nothing asked, where the unit is no service's name or
-/// `micros` no number.
-fn watched(showing: &[&str], processes: &Path, unit: &str, micros: &str) -> Answer {
+/// `micros`: refused, nothing asked, where the unit is no service's name.
+fn watched(showing: &[&str], processes: &Path, unit: &str, micros: u64) -> Answer {
     let named = unit.ends_with(".service")
         && unit != ".service"
         && !unit.starts_with(['.', '-'])
@@ -55,9 +48,6 @@ fn watched(showing: &[&str], processes: &Path, unit: &str, micros: &str) -> Answ
     if !named {
         return Answer::Failed(format!("`{unit}` is no service's unit"));
     }
-    let Ok(micros) = micros.parse::<u64>() else {
-        return Answer::Failed(format!("`{micros}` is no number of microseconds"));
-    };
     let asked: Vec<&str> = showing.iter().copied().chain([unit]).collect();
     let shown = match output_within(&asked, PATIENCE) {
         Ok(ran) if ran.worked => ran.printed,
@@ -117,7 +107,7 @@ mod tests {
     use std::path::Path;
     use std::process::Stdio;
 
-    use super::{KIND, about, judged, watched};
+    use super::{judged, watched};
     use crate::answer::Answer;
 
     /// A stand-in for systemd that says `pid` is the unit's main process.
@@ -173,7 +163,7 @@ mod tests {
             &shown,
             Path::new("/proc"),
             "atomos-kiosk.service",
-            "10000000",
+            10_000_000,
         );
         // Its end, whatever the answer: its input closed.
         child
@@ -190,7 +180,7 @@ mod tests {
     /// specification.
     ///
     /// What cannot be asked is said, nothing read: a name that is no
-    /// service's, a time that is no number, a unit with no main process, a
+    /// service's, a unit with no main process, a
     /// main process systemd says no number of, one whose environment is
     /// not there, and a systemd that fails.
     #[test]
@@ -198,26 +188,24 @@ mod tests {
         let none = Path::new("/nonexistent");
         let zero = showing("0");
         let zero = [zero[0].as_str(), zero[1].as_str()];
-        for (unit, micros, why) in [
-            ("../x.service", "1", "`../x.service` is no service's unit"),
-            (".service", "1", "`.service` is no service's unit"),
-            ("a.socket", "1", "`a.socket` is no service's unit"),
-            ("a.service", "soon", "`soon` is no number of microseconds"),
+        for (unit, why) in [
+            ("../x.service", "`../x.service` is no service's unit"),
+            (".service", "`.service` is no service's unit"),
+            ("a.socket", "`a.socket` is no service's unit"),
             (
                 "a.service",
-                "1",
                 "a.service has no main process: it is not running",
             ),
         ] {
             assert_eq!(
-                watched(&zero, none, unit, micros),
+                watched(&zero, none, unit, 1),
                 Answer::Failed(why.to_owned())
             );
         }
         let word = showing("[not set]");
         let word = [word[0].as_str(), word[1].as_str()];
         assert_eq!(
-            watched(&word, none, "a.service", "1"),
+            watched(&word, none, "a.service", 1),
             Answer::Failed(
                 "systemd says \"[not set]\" of a.service's main process, which is no process"
                     .to_owned()
@@ -225,7 +213,7 @@ mod tests {
         );
         let gone = showing("41");
         let gone = [gone[0].as_str(), gone[1].as_str()];
-        let unread = watched(&gone, none, "a.service", "1");
+        let unread = watched(&gone, none, "a.service", 1);
         assert!(
             matches!(&unread, Answer::Failed(why) if why.starts_with(
                 "a.service's main process's environment was not read from \
@@ -233,20 +221,17 @@ mod tests {
             )),
             "{unread:?}"
         );
-        let failing = watched(&["false"], none, "a.service", "1");
+        let failing = watched(&["false"], none, "a.service", 1);
         assert!(
             matches!(&failing, Answer::Failed(why) if why.starts_with("false a.service: ")),
             "{failing:?}"
         );
         // A systemctl that cannot be started at all.
-        let unstarted = watched(&["/nonexistent/systemctl"], none, "a.service", "1");
+        let unstarted = watched(&["/nonexistent/systemctl"], none, "a.service", 1);
         assert!(
             matches!(&unstarted, Answer::Failed(why)
                 if why.starts_with("/nonexistent/systemctl a.service: ")),
             "{unstarted:?}"
         );
-        assert_eq!(about(KIND, &["a.service"]), None);
-        assert_eq!(about("memory-peak", &["a.service", "1"]), None);
-        assert!(about(KIND, &["a.service", "soon"]).is_some_and(|answer| answer.fails()));
     }
 }

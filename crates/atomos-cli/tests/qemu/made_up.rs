@@ -407,8 +407,7 @@ fn slow(said: &Transcript) -> String {
     let mut before: Option<u64> = None;
     let mut slow = String::new();
     for line in said.lines() {
-        let Some(at) = atomos_test_world::answer::Answer::read(line).and_then(|answer| answer.at)
-        else {
+        let Some(at) = atomos_test_answer::Answer::read(line).and_then(|answer| answer.at) else {
             continue;
         };
         if let Some(before) = before.filter(|before| at.saturating_sub(*before) >= 10_000) {

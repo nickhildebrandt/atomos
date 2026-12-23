@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::Check;
+use atomos_test_world::claim::{Argv, Check};
 use indoc::indoc;
 
 use super::common::claims::claims_on;
@@ -191,7 +191,7 @@ fn a_refused_forgery_is_explained_to_the_client_in_its_answer() {
     // a client asks it; broken by the resolver told to say no reason, its
     // validation kept.
     use atomos_config::expectations::Breaker;
-    use atomos_test_world::answer::Outcome;
+    use atomos_test_answer::Outcome;
     let claims = claims_on(HOME, COHERENT);
     let explained = claims
         .iter()
@@ -200,9 +200,7 @@ fn a_refused_forgery_is_explained_to_the_client_in_its_answer() {
     assert_eq!(
         explained.check,
         Check::CommandOutputContains {
-            argv: ["dig", "+time=3", "+tries=1", "bogus.example"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["dig", "+time=3", "+tries=1", "bogus.example"]),
             needle: "\n; EDE: 6 (DNSSEC Bogus)\n".to_owned(),
         }
     );
@@ -449,8 +447,9 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
 /// holds, and the command itself the QEMU test of a router's threat feeds.
 #[test]
 fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_are_out_of_reach() {
-    use atomos_config::expectations::{Breaker, Level};
-    use atomos_test_world::answer::Outcome;
+    use atomos_config::expectations::Breaker;
+    use atomos_test_answer::Outcome;
+    use atomos_test_world::claim::Level;
     let claims = claims_on(HOME, COHERENT);
     let claim = claims
         .iter()
@@ -537,7 +536,7 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
     // way the resolver asks them -- on port 853, the certificate checked for
     // the name -- broken by dropping that.
     use atomos_config::expectations::Breaker;
-    use atomos_test_world::answer::Outcome;
+    use atomos_test_answer::Outcome;
     let claims = claims_on(HOME, COHERENT);
     assert_eq!(
         check_of(&claims, "dns:upstream/9.9.9.9"),
@@ -638,19 +637,19 @@ fn the_resolver_served_over_tls_is_audited_as_a_client_of_dns_over_tls_meets_it(
         .iter()
         .find(|claim| claim.id == "dns:served_over_tls_audited/lan")
         .expect("claimed");
-    assert_eq!(audited.level, atomos_config::expectations::Level::Four);
+    assert_eq!(audited.level, atomos_test_world::claim::Level::Four);
     assert_eq!(
         audited.breaker,
         atomos_config::expectations::Breaker::OfItsKind
     );
     assert_eq!(
         audited.check,
-        Check::TlsAudited(atomos_config::expectations::TlsFrom {
+        Check::TlsAudited(atomos_test_world::claim::TlsFrom {
             network: "lan".to_owned(),
             on: "lan".to_owned(),
             name: "gw.home.arpa".to_owned(),
             port: 853,
-            speaks: atomos_config::expectations::Speaks::Dot,
+            speaks: atomos_test_world::claim::Speaks::Dot,
             excepted: false,
         })
     );
@@ -675,7 +674,8 @@ fn a_frame_for_the_loopback_is_claimed_a_martian_of_a_router_alone() {
     // of 2027-01-01 09:3x; D-20261227-1526-3). A machine that serves no
     // network claims none of it. Technique: equivalence partitioning, a
     // router and a machine of its network that serves it nothing.
-    use atomos_config::expectations::{Breaker, Level, Lookup, Resolver};
+    use atomos_config::expectations::Breaker;
+    use atomos_test_world::claim::{Level, Lookup, Resolver};
     let router = claims_on(
         "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n",
         "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
@@ -742,7 +742,7 @@ fn a_frame_for_the_loopback_is_claimed_a_martian_of_a_router_alone() {
         asked.breaker,
         Breaker::Stopped(atomos_config::expectations::Stopped::units(
             ["unbound.service"],
-            atomos_test_world::answer::Outcome::Refused
+            atomos_test_answer::Outcome::Refused
         ))
     );
     assert!(

@@ -2198,11 +2198,11 @@ fn a_number_is_read_after_its_name_on_a_line_of_its_own() {
 
 /// What the test daemon tells each command it runs of the pooled machine,
 /// a QEMU guest -- a virtual machine, `1` -- as the assignment a shell
-/// takes ([`atomos_test_world::answer::HOSTED`]): handed to a claim's
+/// takes ([`atomos_test_answer::HOSTED`]): handed to a claim's
 /// script asked by hand, outside the daemon, which an attack's claim
 /// fails without (decision 0152 as amended 2026-12-29 by hosttaken).
 pub(crate) fn told_as_the_daemon_tells_it() -> String {
-    format!("{}=1", atomos_test_world::answer::HOSTED)
+    format!("{}=1", atomos_test_answer::HOSTED)
 }
 
 /// What a measurement says of the machine it ran on, reached through

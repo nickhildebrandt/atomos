@@ -656,9 +656,10 @@ fn k3s_asks_its_pool_s_record_before_it_founds_and_tells_it_once_etcd_is_up() {
 #[test]
 fn the_founding_s_unit_runs_under_its_own_profile_enforced() {
     use atomos_config::expectations::{
-        Check, ENFORCED, UNPROFILED, derive, enforced_on, profiles_loader_unit,
+        ENFORCED, UNPROFILED, derive, enforced_on, profiles_loader_unit,
     };
     use atomos_config::project::FOUNDING_UNIT;
+    use atomos_test_world::claim::{Argv, Check};
     let built = common::built_assembled(common::cluster().swap_remove(0));
     let profile = atomos_modules::k3s::FOUNDING_UNIT;
     let unit = text(
@@ -729,9 +730,7 @@ fn the_founding_s_unit_runs_under_its_own_profile_enforced() {
     assert_eq!(
         ordered.check,
         Check::CommandOutputContains {
-            argv: ["systemctl", "show", "--property=After", FOUNDING_UNIT]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["systemctl", "show", "--property=After", FOUNDING_UNIT]),
             needle: loader,
         }
     );

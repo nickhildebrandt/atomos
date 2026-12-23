@@ -29,13 +29,10 @@ use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_cryptography::tls::{Client, Socket, Uninterrupted};
 use atomos_dns::message::{self, CLASS_IN, Data, Flag, Flags, Message, Question, TYPE_A};
 use atomos_error::said;
+use atomos_test_world::claim::{Lookup, Resolver};
 
 use crate::answer::{Answer, Failing, Outcome, value};
 
-/// The kind of a name asked of the resolver the machine is told.
-const HERE: &str = "resolved-here";
-/// The kind of a name asked of a resolver over TLS.
-const OVER_TLS: &str = "resolved-over-tls";
 /// Where the machine is told its resolver, as the C library reads it.
 const RESOLV_CONF: &str = "/etc/resolv.conf";
 /// The bound of each step: a connection, a handshake, a question answered.
@@ -43,27 +40,28 @@ const WITHIN: Duration = Duration::from_secs(5);
 /// The identifier of every question asked here, which its answer repeats.
 const ASKED: u16 = 0x7465;
 
-/// `resolved-here` and `resolved-over-tls` asked with `fields`: none for
-/// another kind, or fields that are not the kind's.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match (kind, fields) {
-        (HERE, [name, among]) => Some(here(Path::new(RESOLV_CONF), name, among)),
-        (OVER_TLS, [address, proven, name, among]) => Some(
-            match Client::machine(Checked::Not(Unchecked::TestAuthority)) {
-                Ok(client) => over_tls(
-                    &client,
-                    (address, atomos_dns::TLS_PORT),
-                    proven,
-                    name,
-                    among,
-                ),
-                Err(error) => Answer::Failed(format!(
-                    "no client of the machine's store: {}",
-                    said(&error)
-                )),
-            },
-        ),
-        _ => None,
+/// `resolved-here` and `resolved-over-tls`: `lookup`'s name asked of the
+/// resolver it says.
+pub(crate) fn about(lookup: &Lookup) -> Answer {
+    let among = lookup.among.join(",");
+    match &lookup.of {
+        Resolver::Told => here(Path::new(RESOLV_CONF), &lookup.name, &among),
+        Resolver::OverTls {
+            address,
+            name: proven,
+        } => match Client::machine(Checked::Not(Unchecked::TestAuthority)) {
+            Ok(client) => over_tls(
+                &client,
+                (address, atomos_dns::TLS_PORT),
+                proven,
+                &lookup.name,
+                &among,
+            ),
+            Err(error) => Answer::Failed(format!(
+                "no client of the machine's store: {}",
+                said(&error)
+            )),
+        },
     }
 }
 

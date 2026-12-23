@@ -16,8 +16,9 @@
 //! every world with a pool in it (stage 3 at 4ddb22d9). The escaping of a
 //! field had drifted the same way, apart on what a backslash before any other
 //! character is. No crate both sides may reach held either (§5d rule 28), so
-//! this one holds both: each kind of line, by its word and the number of its
-//! fields, and how a field is escaped. It depends on nothing of this project.
+//! this one holds each kind of line, by its word and the number of its
+//! fields, and escapes a field by the one escaping every line of a test
+//! shares, atomos-test-answer's, which holds the answer line too.
 //!
 //! ## The line
 //!
@@ -42,18 +43,17 @@
 //! On the virtual clock the prober asks the world's time a line at a time,
 //! and `atomos test` answers it; that line is held here too ([`clock`]).
 //!
-//! ## The daemon's answers
+//! ## The claims, and what is said of them
 //!
-//! What the test daemon says of each claim, inside the machine and as the
-//! prober, is a line `atomos test` reads its record of the run from; that
-//! line is held here too ([`answer`]).
-//!
-//! ## The daemon's transcript
-//!
-//! Every line the test daemon says for its judge travels on a port of its
-//! own as a numbered, framed record, which the daemon writes and every judge
-//! reads by one definition, never off the serial console the kernel shares
-//! ([`transcript`]).
+//! The claims file is written in the same line: the build derives each
+//! claim of a configuration as a [`claim::Check`], and the daemon in a test
+//! image, the prober and `atomos test` read it back as one ([`claim`]). What
+//! the test daemon says of each claim, inside the machine and as the
+//! prober, and how a claim came out of being broken, is a line `atomos
+//! test` reads its record of the run from; that line is atomos-test-answer's,
+//! a leaf of its own the CI's driver reads it through, and what a claim
+//! asked is said in it by [`claim::asked`]. The transcript every line the
+//! daemon says for its judge travels in is atomos-test-answer's too.
 //!
 //! ## A service's coverage
 //!
@@ -109,28 +109,21 @@
 //! process's slice by. A claim about the machine's own processes passes
 //! over the test's by where they run, which no unit of the image's can be
 //! placed in, never by a unit's name.
-//!
-//! ## A machine the test ended
-//!
-//! A daemon's transcript that stops before the summary of its round is
-//! red, unless the harness said it ended the machine there, a word beside
-//! the transcript that the record keeps and the claims job reads: one
-//! writer and reader of the word and one judge for both ([`lost`]).
 
 #![forbid(unsafe_code)]
 
-pub mod answer;
+pub mod claim;
 pub mod clock;
 pub mod console;
 pub mod coverage;
 pub mod early;
 pub mod endurance;
-pub mod lost;
 pub mod patience;
 pub mod refusal;
 pub mod selection;
 pub mod steps;
-pub mod transcript;
+
+use atomos_test_answer::{escape, unescape};
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -426,46 +419,14 @@ pub fn offset(field: &str) -> Option<i64> {
     field.parse().ok()
 }
 
-/// A field, with the four characters that would break a line taken out.
-#[must_use]
-pub fn escape(field: &str) -> String {
-    let mut out = String::with_capacity(field.len());
-    for character in field.chars() {
-        match character {
-            '\\' => out.push_str("\\\\"),
-            '\t' => out.push_str("\\t"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            _ => out.push(character),
-        }
+/// `text` as a number written in decimal digits alone -- none of the sign or
+/// the spaces Rust's own reading of a number takes -- where it is one in
+/// range.
+pub(crate) fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
     }
-    out
-}
-
-/// A field as it was before [`escape`]: a backslash before `\`, `t`, `n`
-/// and `r` is a backslash, a tab, a newline and a carriage return; before anything else, or at the
-/// very end of a field, it is itself, and takes nothing with it.
-#[must_use]
-pub fn unescape(field: &str) -> String {
-    let mut out = String::with_capacity(field.len());
-    let mut characters = field.chars();
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            out.push(character);
-            continue;
-        }
-        match characters.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('\\') | None => out.push('\\'),
-            Some(other) => {
-                out.push('\\');
-                out.push(other);
-            }
-        }
-    }
-    out
+    text.parse().ok()
 }
 
 /// The slice every unit of a test's own runs in (see the crate's

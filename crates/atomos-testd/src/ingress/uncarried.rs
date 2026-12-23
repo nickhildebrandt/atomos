@@ -36,9 +36,6 @@ use super::units::answered;
 use super::{DROP, PASS};
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "xdp-uncarried";
-
 /// The command that breaks it.
 pub(crate) const CARRY: &str = "xdp-carry";
 
@@ -66,25 +63,14 @@ pub(crate) trait Table {
     fn carry(&mut self, at: u32, vlan: u16, carried: bool) -> Result<(), String>;
 }
 
-/// `xdp-uncarried` asked with `fields`: none where they are not an
-/// interface and a VLAN.
+/// `xdp-uncarried`, asked of `interface` and the VLAN `vlan`.
 pub(crate) fn about(
-    fields: &[&str],
+    interface: &str,
+    vlan: u16,
     kernel: &mut dyn Kernel,
     table: &mut dyn Table,
-) -> Option<Answer> {
-    match fields {
-        [interface, vlan] => {
-            let vlan = vlan.parse().ok()?;
-            Some(answered(uncarried(
-                interface,
-                vlan,
-                (kernel, table),
-                &mut drawn,
-            )))
-        }
-        _ => None,
-    }
+) -> Answer {
+    answered(uncarried(interface, vlan, (kernel, table), &mut drawn))
 }
 
 /// On every interface the network of `interface` arrives on, an offer and
@@ -205,7 +191,7 @@ fn written<K: atomos_ingress::program::Kernel>(
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{CARRY, KIND, Pinned, Table, UNCARRY, about, uncarried, verb, written};
+    use super::{CARRY, Pinned, Table, UNCARRY, about, uncarried, verb, written};
     use crate::answer::Answer;
     use crate::ingress::{DROP, Kernel, PASS};
 
@@ -508,14 +494,10 @@ mod tests {
             )),
             Err("not asked: no randomness".to_owned())
         );
-        // Asked of no interface and VLAN, or of no number: not this kind's.
-        assert_eq!(about(&[], &mut Bond, &mut table), None);
-        assert_eq!(about(&["uplink", "x"], &mut Bond, &mut table), None);
         assert!(matches!(
-            about(&["uplink", "4094"], &mut Bond, &mut table),
-            Some(Answer::Ok(_))
+            about("uplink", 4094, &mut Bond, &mut table),
+            Answer::Ok(_)
         ));
-        assert_eq!(KIND, "xdp-uncarried");
     }
 
     #[test]

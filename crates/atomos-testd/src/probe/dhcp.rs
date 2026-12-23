@@ -2614,7 +2614,7 @@ exec sleep 600
         let again = lab.kea();
 
         // The flood claim's client, as the prober makes and leases it.
-        let known = super::super::hardware::Card::Known(super::super::starvation::Flood::MadeUp);
+        let known = super::super::hardware::Card::Known(atomos_test_world::claim::Flood::MadeUp);
         let (client, made) = super::client("probe0", &known.written(), &runner);
         made.expect("the client is made");
         let handed = super::leased(&client, "starved", &runner);

@@ -35,9 +35,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // wherever it is written.
         origin: Origin::placed("diagnostics", block),
         check: Check::CommandSucceeds {
-            argv: ["systemctl", "is-active", "--quiet", RECORD_UNIT]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: atomos_test_world::claim::Argv::from([
+                "systemctl",
+                "is-active",
+                "--quiet",
+                RECORD_UNIT,
+            ]),
         },
     }]
 }

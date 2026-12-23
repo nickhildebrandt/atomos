@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use atomos_output::Output;
-use atomos_test_world::answer::{Answer, Speaker, Verdict};
+use atomos_test_answer::{Answer, Speaker, Verdict};
 
 use super::Told;
 use super::qemu::Asked;

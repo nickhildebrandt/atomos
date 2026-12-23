@@ -199,6 +199,10 @@ atomos-peer = { workspace = true }
 # machine's issuing intermediate -- and a telemetry receiver's root held to
 # be one (Q-485, decision 0128).
 atomos-pki = { workspace = true }
+# A port with its protocol, as the schema names one, an opening holds it
+# and a claim asks of it: one type with the firewall and the test daemon
+# (§5d rule 28).
+atomos-port = { workspace = true }
 # A PPPoE session's frame and the PPP packet in it, read as far as a
 # capture kept them by the one codec of PPPoE and PPP (decision 0145): a
 # leaf.
@@ -238,9 +242,13 @@ atomos-security-documents = { workspace = true }
 # by the settings file's own crate, which the build binds the image by and
 # writes beside it (roadmap M11.8).
 atomos-settings = { workspace = true }
-# The world file and the line every file a test image is handed is written
-# in: each kind of line and its fields, and a field's escaping, one
-# definition with the prober that reads them (§5d rule 28).
+# The escaping of a field every line of a test shares, the world's and the
+# claims file's, one definition with the daemons that read them (§5d rule
+# 28).
+atomos-test-answer = { workspace = true }
+# The world file, the claims and the line every file a test image is handed
+# is written in: each kind of line or claim and its fields, one definition
+# with the daemons that read them (§5d rule 28).
 atomos-test-world = { workspace = true }
 # The place a refusal names, its line and column, in the one place type of
 # every text format atomos reads (C-REFUSALS-1).

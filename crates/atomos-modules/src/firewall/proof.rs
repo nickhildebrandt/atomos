@@ -37,10 +37,11 @@
 use atomos_config::filtering::{self, BOGONS};
 use atomos_config::ipv6;
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::{CONNECTION_TABLE, Protocol};
+use atomos_config::schema::firewall::CONNECTION_TABLE;
 use atomos_config::schema::networks::{Isolation, Network, Role, parse_cidr, parse_octets};
 use atomos_modulekit::module::{Asking, Error};
 use atomos_modulekit::step::Step;
+use atomos_port::Protocol;
 use atomos_ruleset::evaluation::Included;
 use atomos_ruleset::proof::{Carried, Crossing, Essential, Intent, Ipv6, WayIn};
 use atomos_ruleset::reach::Question;
