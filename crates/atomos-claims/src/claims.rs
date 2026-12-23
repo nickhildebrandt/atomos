@@ -12,7 +12,7 @@
 //! Each test's record (atomos-testkit's evidence module) keeps `claims`:
 //! every answer its machines' test daemons and probers said, a line each,
 //! `<console's number><TAB><answer line>`, the answer in its one form
-//! (`atomos_test_world::answer`). The job
+//! (`atomos_test_answer`). The job
 //!
 //! - **counts them by the claim's kind and verdict** and says the table
 //!   last, so that the stage's log ends with what its tests judged: how
@@ -41,7 +41,7 @@
 //!   record whose `left-out` says its claims were cut to their bound is
 //!   held to what it kept.
 //! - **fails a record whose transcript stops within a round** no word of
-//!   the test's accounts for (`atomos_test_world::lost`): a transcript
+//!   the test's accounts for (`atomos_test_answer::lost`): a transcript
 //!   that holds no summary ([`SUMMARY`]) at all, or a round asked on the
 //!   daemon's line (`TESTD round <n>`) with none after it, holds fewer
 //!   answers than its round's -- unless the record's `ended`
@@ -66,8 +66,8 @@ use std::process::ExitCode;
 use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_methods::Gzip;
 use atomos_output::Output;
-use atomos_test_world::answer::{Answer, PREFIX, Verdict};
-use atomos_test_world::lost;
+use atomos_test_answer::lost;
+use atomos_test_answer::{Answer, PREFIX, Verdict};
 
 /// The claims, in a test's record (atomos-testkit's
 /// `claims::CLAIMS`, held equal by a test).
@@ -84,8 +84,8 @@ pub(crate) const TRANSCRIPTS: &str = "transcripts";
 /// The test's words that it ended a machine itself, in a test's record
 /// (atomos-testkit's `evidence::ENDED_BY_THE_TEST`, held equal by a test):
 /// a line each, the transcript's number, a tab and the word
-/// (`atomos_test_world::lost::numbered`).
-pub const ENDED_BY_THE_TEST: &str = "ended";
+/// (`atomos_test_answer::lost::numbered`).
+pub(crate) const ENDED_BY_THE_TEST: &str = "ended";
 
 /// What a failed case's record set aside is named by, after its test's.
 const FAILED_ASIDE: &str = ".failed";
@@ -265,7 +265,7 @@ struct Kept {
     summary: bool,
     /// Its lines, where the record kept it whole.
     lines: Option<usize>,
-    /// The round it stops within (`atomos_test_world::lost::unended`),
+    /// The round it stops within (`atomos_test_answer::lost::unended`),
     /// where it does, as a finding says it.
     open: Option<lost::Unended>,
 }
@@ -530,11 +530,11 @@ fn in_transcripts(test: &Path) -> Result<Vec<Kept>, Error> {
             .map_err(std::io::Error::from)
             .map_err(unread(&file))?;
         let said = String::from_utf8_lossy(&unpacked);
-        let daemon_s: Vec<&str> = atomos_test_world::transcript::lines(&said)
+        let daemon_s: Vec<&str> = atomos_test_answer::transcript::lines(&said)
             .filter(|line| !line.starts_with(CONSOLE_CUT))
             .collect();
         let cut_by_the_record =
-            daemon_s.len() < atomos_test_world::transcript::lines(&said).count();
+            daemon_s.len() < atomos_test_answer::transcript::lines(&said).count();
         let mut transcript = Kept {
             number,
             head: Vec::new(),
@@ -702,7 +702,7 @@ mod tests {
         assert_eq!(CONSOLE_CUT, atomos_testkit::evidence::CONSOLE_CUT);
         assert_eq!(TRANSCRIPTS, atomos_testkit::evidence::KEPT_TRANSCRIPTS);
         assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
-        assert_eq!(SUMMARY, atomos_test_world::lost::SUMMARY);
+        assert_eq!(SUMMARY, atomos_test_answer::lost::SUMMARY);
         assert_eq!(
             ENDED_BY_THE_TEST,
             atomos_testkit::evidence::ENDED_BY_THE_TEST
@@ -909,13 +909,13 @@ mod tests {
                     .to_owned(),
                 format!(
                     "qemu-test/neither: transcript 1: {}",
-                    atomos_test_world::lost::Unended::WithinRound {
+                    atomos_test_answer::lost::Unended::WithinRound {
                         round: "TESTD round 1".to_owned()
                     }
                 ),
                 format!(
                     "qemu-test/probed: transcript 1: {}",
-                    atomos_test_world::lost::Unended::Unsummed
+                    atomos_test_answer::lost::Unended::Unsummed
                 ),
             ]
         );
@@ -939,7 +939,7 @@ mod tests {
         // the test's word and without it; one the daemon said more in after
         // the word; a round asked on its line left open with the word for
         // it and with a word for another round; a word cut to a line that
-        // is none; a cut transcript's round. Oracle: atomos_test_world::lost's
+        // is none; a cut transcript's round. Oracle: atomos_test_answer::lost's
         // rule: accepted only for that machine, those lines and that round.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let records = directory.path();
@@ -993,15 +993,15 @@ mod tests {
             .iter()
             .filter_map(|(test, _, _, red)| {
                 let why = match (*red)? {
-                    "unsummed" => atomos_test_world::lost::Unended::Unsummed.to_string(),
-                    "round" => atomos_test_world::lost::Unended::WithinRound {
+                    "unsummed" => atomos_test_answer::lost::Unended::Unsummed.to_string(),
+                    "round" => atomos_test_answer::lost::Unended::WithinRound {
                         round: "TESTD round 2".to_owned(),
                     }
                     .to_string(),
                     _ => {
                         return Some(format!(
                             "qemu-test/{test}: its {ENDED_BY_THE_TEST}: {}",
-                            atomos_test_world::lost::Unread { line: 2 }
+                            atomos_test_answer::lost::Unread { line: 2 }
                         ));
                     }
                 };

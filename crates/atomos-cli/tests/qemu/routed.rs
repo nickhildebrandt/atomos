@@ -231,7 +231,7 @@ fn the_keas_started_again_serve(
         broke.trim_end(),
         format!(
             "TESTD broke {leased} {}",
-            atomos_test_world::answer::Outcome::Otherwise.word()
+            atomos_test_answer::Outcome::Otherwise.word()
         )
     );
     let down = client.asked_once(leased, patience);

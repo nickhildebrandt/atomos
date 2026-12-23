@@ -6,8 +6,9 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Level, MachineName, derive};
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, derive};
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Argv, Check, Level, MachineName};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -263,18 +264,14 @@ fn every_image_claims_its_caches_were_made_in_the_build_and_none_remade_at_its_s
     assert_eq!(
         by_id("system:caches/catalogue").check,
         Check::CommandOutputContains {
-            argv: ["journalctl", "--dump-catalog", ENTRIES_LEFT_OUT]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["journalctl", "--dump-catalog", ENTRIES_LEFT_OUT]),
             needle: "Subject: Entries left out for their number".to_owned(),
         }
     );
     assert_eq!(
         by_id("system:caches/accounts_made").check,
         Check::CommandOutputExcludes {
-            argv: ["sh", "-c", "systemd-sysusers --dry-run 2>&1"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["sh", "-c", "systemd-sysusers --dry-run 2>&1"]),
             needle: "Would write".to_owned(),
         }
     );
@@ -811,7 +808,7 @@ fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
         assert_eq!(
             compiled.check,
             Check::CommandOutputContains {
-                argv: vec!["locale".to_owned(), "-a".to_owned()],
+                argv: Argv::new("locale".to_owned(), vec!["-a".to_owned()]),
                 needle: listed.to_owned(),
             }
         );
@@ -829,7 +826,7 @@ fn openssl_policy() -> (String, String, Breaker) {
     let Check::CommandOutputContains { argv, needle } = claim.check else {
         panic!("{:?}", claim.check);
     };
-    let [shell, c, script] = argv.as_slice() else {
+    let [shell, c, script] = &argv[..] else {
         panic!("{argv:?}");
     };
     assert_eq!((shell.as_str(), c.as_str()), ("sh", "-c"));

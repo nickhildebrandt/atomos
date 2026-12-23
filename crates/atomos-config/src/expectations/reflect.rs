@@ -36,59 +36,14 @@
 //! untrue: that a device's speaking for another is withheld is the
 //! reflector's own rule, shown able to fail by its own tests.
 
+use atomos_port::{Port, Protocol};
+
 use super::{
-    BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Outcome, Section, Why,
-    quoted,
+    Announced, BROKEN_DROP_IN, Breaker, Check, Discovery, DropIn, Expectation, Level, Origin,
+    Outcome, Section, Why, quoted,
 };
 use crate::reflection::{MDNS_UNIT, Pair, Reach, SSDP_UNIT, TABLE, pairs};
 use crate::schema::Config;
-use crate::schema::firewall::{Port, Protocol};
-
-/// A discovery protocol the reflector passes between networks
-/// ([`Check::Reflected`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Discovery {
-    /// Multicast DNS with DNS-SD (RFC 6762, RFC 6763).
-    Mdns,
-    /// SSDP (`UPnP` Device Architecture 2.0, section 1).
-    Ssdp,
-}
-
-impl Discovery {
-    /// How the wire writes it: `mdns` or `ssdp`, as the reflector's
-    /// instances are named.
-    #[must_use]
-    pub fn written(self) -> &'static str {
-        match self {
-            Self::Mdns => "mdns",
-            Self::Ssdp => "ssdp",
-        }
-    }
-}
-
-/// A service a device announces in a [`Check::Reflected`]: at `port`, and
-/// at `host` -- a machine of the project's -- or, where `None`, at the
-/// announcing device's own address.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Announced {
-    /// The port it is announced at; by SSDP a TCP port, its `LOCATION`'s.
-    pub port: Port,
-    /// The address it is announced at, where it is not the announcer's
-    /// own.
-    pub host: Option<String>,
-}
-
-impl Announced {
-    /// How the wire writes it: the port, `tcp/631`, and where it names a
-    /// host, `@` and the address after it: `tcp/22@10.0.1.20`.
-    #[must_use]
-    pub fn written(&self) -> String {
-        match &self.host {
-            Some(host) => format!("{}@{host}", self.port.written()),
-            None => self.port.written(),
-        }
-    }
-}
 
 /// The port a service is announced at where a pair reaches every port:
 /// IPP's, as a printer announces itself.
@@ -227,7 +182,7 @@ fn opening(config: &Config, pair: &Pair) -> Option<(Announced, Origin)> {
     let (host, port) = pair.reach.iter().find_map(|reach| {
         let host = reach.host.clone()?;
         let (protocol, number) = *reach.ports.as_ref()?.first()?;
-        Some((host, port_of(protocol, number)))
+        Some((host, Port::new(protocol, number)?))
     })?;
     let entered = config
         .networks
@@ -281,14 +236,6 @@ fn route_origin(config: &Config, pair: &Pair) -> Origin {
         )
 }
 
-/// A port of the configuration's, of `protocol` and `number`.
-fn port_of(protocol: Protocol, number: u16) -> Port {
-    match protocol {
-        Protocol::Tcp => Port::tcp(number),
-        Protocol::Udp => Port::udp(number),
-    }
-}
-
 /// The first port the pair reaches at any address of its announcer's --
 /// [`ANNOUNCED_WHERE_EVERY_PORT`] where it reaches every one.
 fn first_port(pair: &Pair) -> Port {
@@ -299,7 +246,7 @@ fn first_port(pair: &Pair) -> Port {
             None => Some(Port::tcp(ANNOUNCED_WHERE_EVERY_PORT)),
             Some(ports) => ports
                 .first()
-                .map(|(protocol, number)| port_of(*protocol, *number)),
+                .and_then(|(protocol, number)| Port::new(*protocol, *number)),
         })
         .unwrap_or(Port::tcp(ANNOUNCED_WHERE_EVERY_PORT))
 }
@@ -325,9 +272,9 @@ fn reaches(pair: &Pair, port: Port) -> bool {
     pair.reach.iter().any(|Reach { host, ports }| {
         host.is_none()
             && ports.as_ref().is_none_or(|ports| {
-                ports
-                    .iter()
-                    .any(|(protocol, number)| *protocol == port.protocol && *number == port.number)
+                ports.iter().any(|(protocol, number)| {
+                    *protocol == port.protocol && *number == port.number.get()
+                })
             })
     })
 }
@@ -335,8 +282,8 @@ fn reaches(pair: &Pair, port: Port) -> bool {
 /// The next port above `seen`, of its protocol, the pair does not reach
 /// at any address of its announcer's; none where it reaches every one.
 fn lacked(pair: &Pair, seen: Port) -> Option<Port> {
-    (seen.number.checked_add(1)?..=u16::MAX)
-        .map(|number| port_of(seen.protocol, number))
+    (seen.number.get().checked_add(1)?..=u16::MAX)
+        .filter_map(|number| Port::new(seen.protocol, number))
         .find(|port| !reaches(pair, *port))
 }
 
@@ -366,9 +313,9 @@ fn without_the_port(unit: &str, pair: &Pair, port: Port, outcome: Outcome) -> Br
 /// `port`'s place: the next one above it, or else below it, that no reach
 /// of the pair names -- `port` itself where every one is named.
 fn passed_instead(pair: &Pair, port: Port) -> Port {
-    (port.number.saturating_add(1)..=u16::MAX)
-        .chain(1..port.number)
-        .map(|number| port_of(port.protocol, number))
+    (port.number.get().saturating_add(1)..=u16::MAX)
+        .chain(1..port.number.get())
+        .filter_map(|number| Port::new(port.protocol, number))
         .find(|other| !named_by(pair, *other))
         .unwrap_or(port)
 }
@@ -389,9 +336,9 @@ fn met(pair: &Pair, seen: Port, unseen: Option<Port>) -> Outcome {
 fn named_by(pair: &Pair, port: Port) -> bool {
     pair.reach.iter().any(|reach| {
         reach.ports.as_ref().is_some_and(|ports| {
-            ports
-                .iter()
-                .any(|(protocol, number)| *protocol == port.protocol && *number == port.number)
+            ports.iter().any(|(protocol, number)| {
+                *protocol == port.protocol && *number == port.number.get()
+            })
         })
     })
 }
@@ -446,9 +393,10 @@ fn laid_over(unit: &str, script: &str, written: &str, outcome: Outcome) -> Break
 
 #[cfg(test)]
 mod tests {
+    use atomos_port::Protocol;
+
     use super::{Origin, opening, route_origin, same_network};
     use crate::reflection::{Pair, Reach};
-    use crate::schema::firewall::Protocol;
 
     /// A pair from `announcer` to `listener` reaching `reach`.
     fn pair(announcer: &str, listener: &str, reach: Reach) -> Pair {

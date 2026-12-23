@@ -45,7 +45,7 @@ const SETUP_HELD: &str = "/run/systemd/system/systemd-zram-setup@zram0.service.d
 /// The outcome the breakers of [`CLAIM`] and [`SWAP_CLAIM`] plan, each
 /// holding its units stopped: another answer (expectations/time.rs,
 /// expectations/memory.rs; 2c3f263df1b).
-const PLANNED: atomos_test_world::answer::Outcome = atomos_test_world::answer::Outcome::Otherwise;
+const PLANNED: atomos_test_answer::Outcome = atomos_test_answer::Outcome::Otherwise;
 
 /// The daemon's line of `claim` broken as its breaker plans ([`PLANNED`]).
 fn broken(claim: &str) -> String {

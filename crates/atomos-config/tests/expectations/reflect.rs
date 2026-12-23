@@ -25,9 +25,10 @@
 //!
 //! Each test says its technique and its oracle.
 
-use atomos_config::expectations::{Announced, Breaker, Check, Discovery, Level, Why};
-use atomos_config::schema::firewall::Port;
-use atomos_test_world::answer::Outcome;
+use atomos_config::expectations::{Breaker, Why};
+use atomos_port::Port;
+use atomos_test_answer::Outcome;
+use atomos_test_world::claim::{Announced, Check, Discovery, Level};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};

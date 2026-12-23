@@ -40,20 +40,12 @@ pub(crate) fn system_description(network: &str) -> String {
     format!("the prober on {network}")
 }
 
-/// The answer to a claim about a link's neighbours, or none where the
-/// claim is of another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let told = match kind {
-        "neighbour-told" => true,
-        "neighbour-untold" => false,
-        _ => return None,
-    };
-    let [link, network] = fields else {
-        return None;
-    };
+/// The answer to a claim about `link`'s neighbours: whether the prober on
+/// `network` is among them -- `told` -- or not.
+pub(crate) fn about(link: &str, network: &str, told: bool) -> Answer {
     let client = Client::connect(Path::new(MODEL), LONGEST, PATIENCE)
         .map_err(|error| format!("{MODEL}: {}", said(&error)));
-    Some(asked(client, link, network, told))
+    asked(client, link, network, told)
 }
 
 /// Whether `link`'s neighbours, as `client`'s model lists them, hold the
@@ -216,14 +208,12 @@ mod tests {
         drop(theirs);
         let gone = asked(Ok(Client::over(ours, 1 << 20)), "lan", "lan", true);
         assert!(!gone.holds(), "{}", gone.detail());
-        let absent = about("neighbour-told", &["lan", "lan"]).expect("a claim of its kind");
+        let absent = about("lan", "lan", true);
         assert_eq!(absent.word(), "failed", "no model on the host");
         assert!(
             absent.detail().starts_with("/run/atomos-network-manager/"),
             "{}",
             absent.detail()
         );
-        assert!(about("neighbour-heard", &["lan", "lan"]).is_none());
-        assert!(about("neighbour-told", &["lan"]).is_none());
     }
 }

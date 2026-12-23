@@ -1201,10 +1201,6 @@ crates/atomos-testd/src/asked.rs	replace match guard line.ends_with('\n') with t
 crates/atomos-testd/src/asked.rs	replace present -> bool with false	1	136:5	2026-12-13	ee63406d
 crates/atomos-testd/src/asked.rs	replace present -> bool with true	1	136:5	2026-12-13	ee63406d
 crates/atomos-testd/src/asked.rs	replace serve with ()	1	147:5	2026-12-13	ee63406d
-crates/atomos-testd/src/claim.rs	replace == with != in by_id	1	147:41	2026-12-13	ee63406d
-crates/atomos-testd/src/claim.rs	replace Claim::operators -> bool with false	1	39:9	2026-12-13	ee63406d
-crates/atomos-testd/src/claim.rs	replace Claim::operators -> bool with true	1	39:9	2026-12-13	ee63406d
-crates/atomos-testd/src/claim.rs	replace by_id -> Option<&'a Claim> with None	1	147:5	2026-12-13	ee63406d
 crates/atomos-testd/src/dhcp.rs	replace + with * in serve	1	192:30	2026-12-13	ee63406d
 crates/atomos-testd/src/dhcp.rs	replace + with - in serve	1	192:30	2026-12-13	ee63406d
 crates/atomos-testd/src/dhcp.rs	replace += with *= in asked	1	97:16	2026-12-13	ee63406d

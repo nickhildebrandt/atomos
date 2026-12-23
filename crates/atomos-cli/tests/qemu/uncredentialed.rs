@@ -80,7 +80,7 @@ fn a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_i
         broke.trim_end(),
         format!(
             "TESTD broke {CLAIM} {}",
-            atomos_test_world::answer::Outcome::Otherwise.word()
+            atomos_test_answer::Outcome::Otherwise.word()
         )
     );
     let asked = machine.asked_once(CLAIM, patience);

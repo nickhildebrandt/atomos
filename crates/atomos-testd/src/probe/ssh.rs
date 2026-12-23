@@ -9,10 +9,11 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_test_answer::unescape;
+
 use super::audits::Asker;
 use super::{PATIENCE, Prober, RUN};
 use crate::answer::{Answer, Outcome, Ran, Running, value};
-use crate::claim::unescape;
 
 /// What starts a login: the program and its arguments, given its standard
 /// input, output and error ([`crate::answer::talk_to`]).

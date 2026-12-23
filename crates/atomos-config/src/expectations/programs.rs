@@ -2076,7 +2076,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{Unread, script};
-    use crate::expectations::{Beside, Breaker, Check, Expectation, Level, Origin};
+    use crate::expectations::{Argv, Beside, Breaker, Check, Expectation, Level, Origin};
 
     fn programs(text: &str) -> Result<Vec<String>, Unread> {
         let mut found = BTreeSet::new();
@@ -2102,7 +2102,10 @@ mod tests {
             level: Level::One,
             origin: Origin::defaulted("x"),
             check: Check::CommandSucceeds {
-                argv: argv.iter().map(|word| (*word).to_owned()).collect(),
+                argv: Argv::new(
+                    argv[0].to_owned(),
+                    argv[1..].iter().map(|word| (*word).to_owned()).collect(),
+                ),
             },
             breaker,
         }
@@ -2751,10 +2754,7 @@ mod tests {
             interface: "lan.5".to_owned(),
             remaking: "nmcli connection up x".to_owned(),
         };
-        let unbuilt = Check::Unbuilt {
-            why: "M0.1".to_owned(),
-            claim: Box::new(remade.clone()),
-        };
+        let unbuilt = Check::unbuilt("M0.1".to_owned(), remade.clone());
         for (check, programs, scripts) in [
             (
                 restarted,

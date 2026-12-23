@@ -5,8 +5,9 @@
 //! realtime scheduling beside the catalogue's fork bomb: answering within
 //! its canary's bound, the same run throughout.
 
-use atomos_config::expectations::{Breaker, Check, GRANT_ANSWERS_WITHIN_MS, Level, derive};
-use atomos_test_world::answer::Taken;
+use atomos_config::expectations::{Breaker, GRANT_ANSWERS_WITHIN_MS, derive};
+use atomos_test_answer::Taken;
+use atomos_test_world::claim::{Check, Level};
 
 use super::built;
 
@@ -648,7 +649,7 @@ fn an_attack_s_claim_outlasts_its_units_and_the_daemon_outlasts_the_claim() {
         );
         let within = number(between(script, " $((outer+", "))").trim_start_matches(" $((outer+"));
         let units = most + within;
-        let [timeout, killed, seconds, ..] = argv.as_slice() else {
+        let [timeout, killed, seconds, ..] = &argv[..] else {
             panic!("{id}: {argv:?}");
         };
         assert_eq!(timeout, "timeout", "{id}");

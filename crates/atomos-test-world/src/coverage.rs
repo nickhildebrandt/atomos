@@ -19,7 +19,7 @@
 //! An answer is either the service's coverage as an LCOV tracefile, a line
 //! of it after each `+`, and then how many lines and bytes it said, or no
 //! coverage and why. Each line of the tracefile and each reason is escaped as
-//! a field of the claims file is ([`crate::escape`]), so that no path or
+//! a field of the claims file is ([`atomos_test_answer::escape`]), so that no path or
 //! function's name breaks the line. Its count lets a reader tell an answer
 //! whole from one a line of which is missing or not the one written -- a
 //! line the daemon's writer left out, say (`TESTD unsent`) -- what a
@@ -27,13 +27,14 @@
 //! short would still read as a path.
 //!
 //! Each line is one the daemon said on its own line, read whole as its
-//! record carried it ([`crate::transcript`]): a line of the answer begins with
-//! `TESTD coverage `. The daemon that writes it and `atomos test`, which
-//! reads it, hold it by this one definition (§5d rule 28).
+//! record carried it ([`atomos_test_answer::transcript`]): a line of the
+//! answer begins with `TESTD coverage `. The daemon that writes it and
+//! `atomos test`, which reads it, hold it by this one definition (§5d rule
+//! 28).
 
 /// The word a coverage run asks a service's coverage by, on the daemon's
 /// line, and that begins each line of its answer after
-/// [`crate::answer::PREFIX`].
+/// [`atomos_test_answer::PREFIX`].
 pub const WORD: &str = "coverage";
 
 /// The state directory below which each service's runtime writes its
@@ -90,7 +91,7 @@ pub fn asked(unit: &str, places: &[String]) -> String {
     let mut line = format!("{WORD} {unit}");
     for place in places {
         line.push('\t');
-        line.push_str(&crate::escape(place));
+        line.push_str(&atomos_test_answer::escape(place));
     }
     line
 }
@@ -107,7 +108,7 @@ pub fn read_ask(line: &str) -> Option<Ask> {
     }
     let places = fields
         .map(|field| {
-            let place = crate::unescape(field);
+            let place = atomos_test_answer::unescape(field);
             place.starts_with('/').then_some(place)
         })
         .collect::<Option<Vec<_>>>()?;
@@ -129,14 +130,14 @@ pub fn recorded(unit: &str, tracefile: &str) -> Vec<String> {
             length.add(line);
             format!(
                 "{}{WORD} {unit} {LINE}{}",
-                crate::answer::PREFIX,
-                crate::escape(line)
+                atomos_test_answer::PREFIX,
+                atomos_test_answer::escape(line)
             )
         })
         .collect();
     lines.push(format!(
         "{}{WORD} {unit} {RECORDED}{} {}",
-        crate::answer::PREFIX,
+        atomos_test_answer::PREFIX,
         length.lines,
         length.bytes
     ));
@@ -148,8 +149,8 @@ pub fn recorded(unit: &str, tracefile: &str) -> Vec<String> {
 pub fn unrecorded(unit: &str, why: &str) -> String {
     format!(
         "{}{WORD} {unit} {UNRECORDED}{}",
-        crate::answer::PREFIX,
-        crate::escape(why)
+        atomos_test_answer::PREFIX,
+        atomos_test_answer::escape(why)
     )
 }
 
@@ -241,15 +242,15 @@ pub fn read(answered: &str, unit: &str) -> Option<Answered> {
 /// `line` the daemon said, read as a line of the answer for `unit`, where
 /// it is one.
 fn said<'a>(line: &'a str, unit: &str) -> Option<Said<'a>> {
-    let begins = format!("{}{WORD} {unit} ", crate::answer::PREFIX);
+    let begins = format!("{}{WORD} {unit} ", atomos_test_answer::PREFIX);
     let rest = line.strip_prefix(&begins)?;
     if let Some(text) = rest.strip_prefix(LINE) {
-        Some(Said::Line(crate::unescape(text)))
+        Some(Said::Line(atomos_test_answer::unescape(text)))
     } else if let Some(count) = rest.strip_prefix(RECORDED) {
         Some(Said::Recorded(count))
     } else {
         rest.strip_prefix(UNRECORDED)
-            .map(|why| Said::Unrecorded(crate::unescape(why)))
+            .map(|why| Said::Unrecorded(atomos_test_answer::unescape(why)))
     }
 }
 
