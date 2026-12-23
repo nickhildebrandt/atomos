@@ -16,6 +16,7 @@ pub mod boot;
 pub mod connections;
 pub mod esp;
 pub mod host;
+pub mod layers;
 pub mod policy;
 pub mod sealed_key;
 pub mod slot;

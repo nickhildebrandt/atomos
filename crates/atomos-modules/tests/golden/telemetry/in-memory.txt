@@ -60,6 +60,7 @@ After=systemd-journal-flush.service network-online.target nss-lookup.target atom
 
 [Service]
 Type=notify
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-node ship-journal
 Restart=on-failure
 RestartSec=1s
