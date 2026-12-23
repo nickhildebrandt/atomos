@@ -195,7 +195,8 @@ pub enum Told<'a> {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dns {
-    /// The resolvers to forward to, in the order they are asked. At least
+    /// The resolvers to forward to, each asked by how fast it answers, never
+    /// by the order written (docs/modules/unbound.md). At least
     /// [`RESILIENT`] of them.
     pub upstream: Vec<Spanned<String>>,
 

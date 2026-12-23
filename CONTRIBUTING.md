@@ -2736,6 +2736,13 @@ over-configuration — [§11b](#11b-the-surface-is-curated-not-configurable) is 
 rule, and this is what it looks like in a module. A great deal is achievable;
 much of it is simplified.
 
+*Noted 2026-12-23 (roadmap M3.176):* "safe defaults" above is superseded
+by [decision 0100](docs/decisions/0100-no-implicit-choices.md): there are
+no defaults. What a block would have filled in is atomos's standard, never
+written but to depart from it, or a choice written where it applies with
+its recommendation ([the rulebook](docs/schema/rules.md#defaults-and-absence),
+S-CLASS-1 and S-CLASS-7).
+
 "Isolate this service" is one switch, not thirty directives passed through.
 Somebody reading the file should be able to see what the machine will do
 without knowing what `ProtectKernelTunables` is, and somebody writing it should

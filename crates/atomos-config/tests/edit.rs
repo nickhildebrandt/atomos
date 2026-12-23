@@ -105,9 +105,10 @@ fn corpus() -> Vec<(String, String)> {
     for (name, directory) in PLACES {
         let directory = FilePath::new(directory);
         let mut files = Vec::new();
-        // The manual's own, but for its prose linter's styles, which are no
-        // configuration.
-        yaml_files(directory, &["styles"], &mut files);
+        // The manual's own, but for its prose linter's styles, and the
+        // rulebook's glossary, the data its rules' words are generated from:
+        // neither is configuration, which a person edits.
+        yaml_files(directory, &["styles", "schema/glossary.yaml"], &mut files);
         for path in files {
             let text = std::fs::read_to_string(&path).expect("a file of the corpus");
             corpus.push((from_root(name, directory, &path), text));
