@@ -72,4 +72,5 @@ crates/atomos-update/src/written.rs	content	a fetched manifest's bytes, the stat
 crates/atomos-vault/src/administrator/key.rs	standard	OpenSSH's key fingerprint: the SHA-256 of the key's blob
 crates/atomos-vault/src/administrator/recovery.rs	content	the uses a recovery key's replacement covers, written out one after the other (decision 0060): one text, whose records each end in a line feed and whose signatures are armoured, so that no boundary moves; the reference project's rotation is signed over it, so another form is a new signature by its administrators
 crates/atomos-vault/src/administrator/signature.rs	standard	OpenSSH's SSHSIG (PROTOCOL.sshsig): the message's digest it signs, and a signature's fingerprint
+crates/atomos-vault/src/authority.rs	shared	the hash of the servers' authority a k3s join token names (K10<hash>::), which k3s computes of the same certificate's bytes
 crates/atomos-wayland-scanner/src/pins.rs	content	a protocol's XML file, its bytes, as its pin names them

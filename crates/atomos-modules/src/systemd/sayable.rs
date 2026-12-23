@@ -7,7 +7,8 @@
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
-    Device, Kind, Mounting, Network, Restart, SESSION_UNSET, Service, Succeeding, SystemCalls,
+    Device, Exception, Kind, Mounting, Network, Restart, Root, SESSION_UNSET, Service, Succeeding,
+    SystemCalls,
     User, families, literal, unloadable,
 };
 
@@ -453,6 +454,25 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // and starts what it asks for outside every confinement; a socket
         // of any family is a way there -- taken by the cases that answer or
         // ask over a local one, and only those.
+        // The container host is root, keeps running and reaches the network
+        // by its case, and its case alone (Q-550); and no other case is
+        // the container host's.
+        User::Root(Root::ContainerHost) if service.exception != Some(Exception::ContainerHost) => {
+            return Some(
+                "it runs as k3s, the container host, without the container host's exception: \
+                 the one case of root that keeps running and reaches the network is the \
+                 container host's, with every directive it lifts said (Q-550)"
+                    .to_owned(),
+            );
+        }
+        User::Root(Root::ContainerHost) => {}
+        _ if service.exception == Some(Exception::ContainerHost) => {
+            return Some(
+                "it is excepted as the container host and runs as anybody but the container \
+                 host's root (Q-550)"
+                    .to_owned(),
+            );
+        }
         User::Root(case)
             if families(service) != Network::None.families()
                 && !(case.local_sockets() && families(service) == Network::Unix.families()) =>

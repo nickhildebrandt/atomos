@@ -387,7 +387,12 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
         let Breaker::Commands { breaks, .. } = &within.breaker else {
             panic!("{id} broken by a command");
         };
-        assert!(breaks.contains("nft flush ruleset"), "{breaks}");
+        // atomos's table taken away, and no other: a cluster member's k3s
+        // keeps its own.
+        assert!(
+            breaks.ends_with(" && nft delete table inet atomos"),
+            "{breaks}"
+        );
     }
     let beyond = claim(&ranged, "firewall:not_beyond/home/tcp/22");
     let everywhere = "iifname \"home\" tcp dport 22 update @";

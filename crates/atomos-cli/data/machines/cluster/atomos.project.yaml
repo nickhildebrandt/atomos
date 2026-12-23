@@ -1,0 +1,29 @@
+# A site's Kubernetes cluster of three servers (roadmap M5.1, decision
+# 0148): `node1`, `node2` and `node3` on one network, each a server of
+# k3s's control plane and a voter of its etcd -- `node1`, named first,
+# founds it, and the others join it. Nobody runs the network and it has no
+# way out: what is asked is what the three make true of each other, and
+# that the control plane holds with one of them gone.
+name: clustered
+
+sites:
+  - name: lab
+    timezone: UTC
+    people: 10
+    cluster:
+      machines: [node1, node2, node3]
+
+networks:
+  - name: lab
+    range: 10.9.1.0/24
+    internet: none
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
+machines:
+  - name: node1
+    instances: one
+  - name: node2
+    instances: one
+  - name: node3
+    instances: one

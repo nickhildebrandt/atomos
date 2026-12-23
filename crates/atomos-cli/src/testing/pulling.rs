@@ -77,6 +77,10 @@ pub(super) type Watch<L> =
 /// [`qemu::Running::tell`] and [`qemu::Running::watch`], or a test's.
 pub(super) type Line<L> = (fn(&mut L, &str) -> Result<(), Error>, Watch<L>);
 
+/// The line to the daemon of a machine QEMU runs: [`qemu::Running::tell`]
+/// and [`qemu::Running::watch`].
+pub(super) const LINE: Line<qemu::Running> = (qemu::Running::tell, qemu::Running::watch);
+
 /// Whether `said`, what the hub said since it was asked, answers the ask of
 /// `claim`: the claim held, or did not -- why is the hub's own to say.
 fn answered(said: &str, claim: &str) -> bool {

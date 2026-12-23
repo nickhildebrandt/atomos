@@ -35,6 +35,7 @@
 
 mod accepting;
 mod commands;
+mod container_host;
 mod drop_ins;
 mod mounts;
 pub mod person;
@@ -44,8 +45,8 @@ mod record;
 mod sealing;
 mod serving;
 mod session;
-mod sockets;
 pub mod slices;
+mod sockets;
 mod targets;
 mod timers;
 mod user;
@@ -536,10 +537,12 @@ pub enum Patience {
     /// As long as a person at the console takes to type: no limit.
     APerson,
     /// Until the program says it is ready, whatever it waits for first: no
-    /// limit, for a unit that stops the machine where it fails and whose
-    /// wait no span bounds -- the keyring handed its passphrase by the
-    /// hypervisor, which waits for the runtime vault's pool beside the
-    /// derivation of its key.
+    /// limit, for a unit whose wait no span bounds -- the keyring handed its
+    /// passphrase by the hypervisor or the TPM, which waits for the runtime
+    /// vault's pool beside the derivation of its key, and the early key,
+    /// which stops the machine where it fails; k3s, whose start ends once its cluster answers, which takes as
+    /// long as too few of the other members are there, and which, stopped
+    /// at a time, would only start over (decision 0148).
     ItsReadiness,
 }
 
@@ -778,6 +781,19 @@ pub enum Root {
     /// grant, root's to write -- so the unit holds none, and may write those
     /// files and nothing else.
     Sizing,
+    /// What lays a site's cluster's authorities down where k3s finds them
+    /// (decision 0148): k3s, which is root, reads them beside the data it
+    /// keeps, and nobody else may -- made by a user of the moment they
+    /// would belong to a uid systemd hands the next service, which could
+    /// then sign a certificate the API server takes for any of its users.
+    ClusterAuthorities,
+    /// k3s, the container host of a member of a site's cluster (decision
+    /// 0148, Q-550): the one case of root that keeps running, reaches the
+    /// network and shares the machine's process numbers -- the kubelet and
+    /// containerd start every container's processes, and signal and wait
+    /// for them, by them -- held to [`Exception::ContainerHost`], and
+    /// refused without it.
+    ContainerHost,
 }
 
 impl Root {
@@ -799,13 +815,18 @@ impl Root {
                 "it asks whether the process behind a question is still there, by the number \
                  the question gives",
             ),
+            Self::ContainerHost => Some(
+                "it starts every container's processes, and signals and waits for them by their \
+                 numbers",
+            ),
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles
-            | Self::Sizing => None,
+            | Self::Sizing
+            | Self::ClusterAuthorities => None,
         }
     }
 
@@ -814,13 +835,17 @@ impl Root {
     pub(super) fn local_sockets(self) -> bool {
         match self {
             Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
+            // The container host reaches the network by its exception, and
+            // by nothing of its case (Q-550).
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles
-            | Self::Sizing => false,
+            | Self::Sizing
+            | Self::ClusterAuthorities
+            | Self::ContainerHost => false,
         }
     }
 
@@ -872,6 +897,14 @@ impl Root {
                 "sizes what the kernel holds by the machine's memory: what it writes -- a \
                  module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
                  and none asks a capability"
+            }
+            Self::ClusterAuthorities => {
+                "lays the cluster's authorities down, which k3s reads and nobody else may: \
+                 root's, never a user's of the moment, whose uid the next service is given"
+            }
+            Self::ContainerHost => {
+                "is k3s, which starts every container of the machine's and is root to make \
+                 each one's namespaces, mounts and control groups (Q-550)"
             }
         }
     }
@@ -926,6 +959,25 @@ pub enum Exception {
     /// hidden by `ProtectProc=invisible`, as every other user's process is.
     /// Both are lifted, `ProcSubset=pid` kept; nothing else.
     RealtimeGrant,
+    /// k3s, the container host of a member of a site's cluster (decision
+    /// 0148, Q-550). It makes every container's namespaces, mounts, control
+    /// groups, interfaces and rules, loads the kernel's modules for them
+    /// and sets what the kubelet asks of the kernel, and runs what each
+    /// container is: no directive of the baseline is one a container's
+    /// runtime lives under, so every one is lifted -- the confinement is the
+    /// containers' own, each in namespaces, a control group and a system
+    /// call filter of the runtime's, and held to Kubernetes's restricted
+    /// standard but where a namespace is labelled otherwise. `NoNewPrivileges`
+    /// too: every process the unit starts inherits it, and `KubeVirt`'s
+    /// components need what it takes away -- a privileged handler, a
+    /// launcher's file capabilities (decision 0148, granted under Q-550).
+    /// And systemd is told that the unit's control groups are
+    /// k3s's to divide (`Delegate=yes`), that what it started outlives a
+    /// restart of it (`KillMode=process`), that its start waits as long as
+    /// its cluster takes to answer (`TimeoutStartSec=infinity`), and how
+    /// much it may open and start. The case k3s's own unit is written for,
+    /// as k3s ships it.
+    ContainerHost,
 }
 
 impl Exception {
@@ -940,6 +992,10 @@ impl Exception {
             // it reads of.
             Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
             Self::PacketFilter | Self::PacketFilterTable => false,
+            // Every one, `NoNewPrivileges` with them: each container is
+            // held to it by its own admission (`allowPrivilegeEscalation:
+            // false` under the restricted standard), not by its host.
+            Self::ContainerHost => true,
         }
     }
 
@@ -949,7 +1005,7 @@ impl Exception {
             // Its sandbox shuts each page's process out of the file system by
             // changing its root to an empty directory.
             Self::Browser => &["chroot"],
-            Self::RealtimeGrant => &[],
+            Self::RealtimeGrant | Self::ContainerHost => &[],
             // A program loaded, its maps made and written, and the program
             // attached; or a pinned table opened, read and written: each is
             // a command of the one call.
@@ -997,6 +1053,16 @@ impl Exception {
                                     does; and ProtectProc lifted, because it reads the caller's \
                                     /proc/<pid>/limits and /proc/<pid>/task, which another \
                                     user's process hides; ProcSubset=pid stays"
+                .to_owned(),
+            Self::ContainerHost => "is k3s, the container host of a member of the site's \
+                                    cluster (decision 0148), under the exception granted under \
+                                    Q-550 (CONTRIBUTING §15.17), and therefore has every \
+                                    directive of the baseline lifted, `NoNewPrivileges` too: it \
+                                    makes each container's namespaces, mounts, control groups, \
+                                    interfaces and rules and runs what the container is, which \
+                                    is confined by its own namespaces, control group and system \
+                                    call filter and held to Kubernetes's restricted standard \
+                                    where its namespace is not labelled otherwise"
                 .to_owned(),
         }
     }
@@ -2119,6 +2185,11 @@ fn left_out(service: &Service, directive: &str) -> Option<&'static str> {
 /// The part of `[Service]` this project decided, and the caller did not.
 fn what_was_decided(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
+    if service.exception == Some(Exception::ContainerHost) {
+        container_host::container_host(out);
+        excepted(out, Exception::ContainerHost);
+        return;
+    }
     reaching::reach(out, service);
     serving::what_it_may_be_sent(out, service);
 
@@ -2206,20 +2277,25 @@ fn what_was_decided(out: &mut String, service: &Service) {
     }
 
     if let Some(exception) = service.exception {
+        excepted(out, exception);
+    }
+}
+
+/// What a unit excepted from the baseline says of it: the case, with what
+/// is lifted and why, and the whole of `/proc` said where the build's audit
+/// reads it -- the one way a unit of an image sees it.
+fn excepted(out: &mut String, exception: Exception) {
+    let _ = writeln!(
+        out,
+        "\n# Excepted from the baseline (§12, §5a): this unit {}.",
+        exception.because()
+    );
+    if exception.lifts("ProcSubset") {
         let _ = writeln!(
             out,
-            "\n# Excepted from the baseline (§12, §5a): this unit {}.",
-            exception.because()
+            "{}=a granted exception of CONTRIBUTING §15",
+            atomos_config::accounts::WHOLE_PROC
         );
-        // Said where the build's audit reads it: the one way a unit of an
-        // image sees the whole of /proc.
-        if exception.lifts("ProcSubset") {
-            let _ = writeln!(
-                out,
-                "{}=a granted exception of CONTRIBUTING §15",
-                atomos_config::accounts::WHOLE_PROC
-            );
-        }
     }
 }
 
@@ -2542,6 +2618,18 @@ mod tests {
             said.contains("placing the generator /etc/systemd/system-generators/taken"),
             "{said}"
         );
+    }
+
+    #[test]
+    fn the_container_host_lifts_every_directive_of_the_baseline() {
+        // `NoNewPrivileges` among them, which every container would
+        // inherit (Q-550, granted).
+        for (directive, _) in BASELINE {
+            assert!(
+                super::Exception::ContainerHost.lifts(directive),
+                "{directive}"
+            );
+        }
     }
 
     #[test]

@@ -450,6 +450,7 @@ mod tests {
             name: "dbip-country-lite",
             template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
             most: 1 << 26,
+            sha256: None,
         };
         let planned = Step::new(
             crate::module::ModuleId::new("geo"),

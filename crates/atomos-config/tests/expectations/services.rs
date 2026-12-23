@@ -257,6 +257,10 @@ struct Machine<'a> {
     tests: &'a [&'a str],
     /// Whether systemd answers when its units are listed.
     answers: bool,
+    /// The drop-ins systemd says lie beside a unit, by unit; a unit not
+    /// here, none. A unit's file is the one atomos wrote where it is one of
+    /// `ours`, and the package's elsewhere.
+    dropins: &'a [(&'a str, &'a str)],
 }
 
 /// The script of the claim that every unit is held under its exposure
@@ -266,8 +270,18 @@ struct Machine<'a> {
 /// atomos's units in a directory of the test's own: whether it passed, and
 /// what it said.
 fn every_unit_against(blocks: &str, source: &str, machine: &Machine<'_>) -> (bool, String) {
+    every_unit_of(
+        &super::common::projects::on(blocks, source)
+            .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error))),
+        machine,
+    )
+}
+
+/// The script of the claim that every unit is held, derived from `config`
+/// and run as [`every_unit_against`] runs it.
+fn every_unit_of(config: &atomos_config::schema::Config, machine: &Machine<'_>) -> (bool, String) {
     use std::fmt::Write as _;
-    let claim = claims_on(blocks, source)
+    let claim = atomos_config::expectations::derive(config)
         .into_iter()
         .find(|expectation| expectation.id == "hardening:exposure/every_unit_held")
         .expect("claimed on every machine");
@@ -299,8 +313,29 @@ fn every_unit_against(blocks: &str, source: &str, machine: &Machine<'_>) -> (boo
     for unit in machine.running {
         let _ = writeln!(listed, "{unit} loaded active running something");
     }
-    let mut systemctl =
-        format!("#!/bin/sh\ncase \"$1 $4\" in\n  list-units*) printf '{listed}' ;;\n");
+    // Where each unit's file is, and the drop-ins beside it.
+    let mut systemctl = String::from("#!/bin/sh\ncase \"$2 $4\" in\n");
+    for unit in machine.running.iter().chain(machine.ours) {
+        let fragment = if machine.ours.contains(unit) {
+            units.join(unit).display().to_string()
+        } else {
+            format!("/usr/lib/systemd/system/{unit}")
+        };
+        let dropins = machine
+            .dropins
+            .iter()
+            .find(|(of, _)| of == unit)
+            .map_or("", |(_, dropins)| dropins);
+        let _ = writeln!(
+            systemctl,
+            "  '--property=FragmentPath {unit}') echo '{fragment}'; exit 0 ;;\n  \
+             '--property=DropInPaths {unit}') echo '{dropins}'; exit 0 ;;"
+        );
+    }
+    let _ = write!(
+        systemctl,
+        "esac\ncase \"$1 $4\" in\n  list-units*) printf '{listed}' ;;\n"
+    );
     for unit in machine.tests {
         let _ = writeln!(
             systemctl,
@@ -387,6 +422,7 @@ fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
         scores: &scores,
         tests: &["atomos-testd.service"],
         answers: true,
+        dropins: &[],
     };
     let (passed, said) = every_unit_against(HOME, COHERENT, &router);
     assert!(passed, "{said}");
@@ -413,6 +449,7 @@ fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
             scores: &[("lighttpd.service", "9.6")],
             tests: &[],
             answers: true,
+            dropins: &[],
         },
     );
     assert!(!passed, "{said}");
@@ -436,6 +473,87 @@ fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
         },
     );
     assert!(!passed, "{said}");
+}
+
+/// A member of a site's cluster, as the acceptance tests boot it.
+fn a_cluster_member() -> atomos_config::schema::Config {
+    super::common::configurations()
+        .into_iter()
+        .map(|(_, config)| config)
+        .find(|config| config.cluster.is_some())
+        .expect("the acceptance tests' cluster")
+}
+
+/// Verifies: STD-SEC-32 (CONTRIBUTING §12b, §15.17). Requirement: k3s's
+/// unit, whose baseline the owner's grant under Q-550 lifts whole, is let
+/// through by the grant and not by a score, only as atomos wrote it -- its
+/// file under `/etc/systemd/system`, nothing laid beside it -- and the
+/// unit that lays the cluster's authorities down is held under its own
+/// ceiling. Technique: partition -- the unit as written, with a drop-in
+/// beside it, and from a file of another's. Oracle: the grant's scope as
+/// CONTRIBUTING §15.17 states it.
+#[test]
+fn k3s_s_unit_is_held_by_its_grant_only_as_atomos_wrote_it() {
+    use atomos_config::expectations::{Excepted, K3S_AUTHORITIES_EXPOSURE, UnitHolding, holding};
+    let member = a_cluster_member();
+    assert_eq!(
+        holding(&member, "k3s.service"),
+        UnitHolding::Excepted(Excepted::ContainerHost)
+    );
+    assert_eq!(Excepted::on(&member), [Excepted::ContainerHost]);
+    assert_eq!(
+        holding(&member, "atomos-k3s-authorities.service"),
+        UnitHolding::Ceiling(K3S_AUTHORITIES_EXPOSURE)
+    );
+    // No grant where no cluster runs: k3s there is held by nothing.
+    let home = super::common::projects::on(HOME, COHERENT).expect("accepted");
+    assert_eq!(Excepted::on(&home), []);
+    assert_eq!(holding(&home, "k3s.service"), UnitHolding::Nothing);
+
+    let machine = |ours, dropins| Machine {
+        running: &["k3s.service", "atomos-keyring.service"],
+        ours,
+        scores: &[
+            ("k3s.service", "9.6"),
+            ("atomos-k3s-authorities.service", "1.1"),
+        ],
+        tests: &[],
+        answers: true,
+        dropins,
+    };
+    let written = [
+        "k3s.service",
+        "atomos-k3s-authorities.service",
+        "atomos-keyring.service",
+    ];
+    let (passed, said) = every_unit_of(&member, &machine(&written, &[]));
+    assert!(passed, "{said}");
+    assert!(!said.contains("k3s.service="), "not scored: {said}");
+
+    let laid = "/run/systemd/system/k3s.service.d/90-more.conf";
+    let beside = [("k3s.service", laid)];
+    let (passed, said) = every_unit_of(&member, &machine(&written, &beside));
+    assert!(!passed, "{said}");
+    assert!(
+        said.contains(
+            "excepted from the baseline by a grant of CONTRIBUTING §15, but not run from the \
+             file atomos wrote alone: k3s.service("
+        ) && said.contains(&format!(", drop-ins {laid})")),
+        "{said}"
+    );
+
+    let (passed, said) = every_unit_of(
+        &member,
+        &machine(
+            &["atomos-k3s-authorities.service", "atomos-keyring.service"],
+            &[],
+        ),
+    );
+    assert!(!passed, "{said}");
+    assert!(
+        said.contains("k3s.service(/usr/lib/systemd/system/k3s.service)"),
+        "{said}"
+    );
 }
 
 /// Verifies: STD-SEC-32, STD-SEC-34. Technique: partition, the same classes
@@ -604,7 +722,7 @@ fn every_packaged_daemon_under_a_ceiling_cites_its_dated_research() {
 #[test]
 fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
     use atomos_config::expectations::{
-        AS_SHIPPED, UNHELD, UNPROFILED, UNPROFILED_SERVICES, ceilings, unprofiled_on,
+        AS_SHIPPED, Excepted, UNHELD, UNPROFILED, UNPROFILED_SERVICES, ceilings, unprofiled_on,
     };
     let session = [
         "user@*.service",
@@ -627,6 +745,15 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
                         || atomos_config::expectations::pattern_matches(pattern, row.unit)
                 }),
             "{pattern} runs as shipped and is no debt row of UNPROFILED"
+        );
+    }
+    // A unit a grant lifts the baseline of whole runs unconfined by
+    // AppArmor too, until its profile comes.
+    for case in Excepted::ALL {
+        assert!(
+            UNPROFILED.iter().any(|debt| debt.unit == case.unit()),
+            "{} is excepted by its grant and is no debt row of UNPROFILED",
+            case.unit()
         );
     }
     for row in UNHELD {

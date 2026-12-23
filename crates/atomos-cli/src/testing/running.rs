@@ -140,14 +140,14 @@ fn asked_and_recorded(
 
     let mut windows = Windows::of(run, carried.wires.len(), capture);
     let (image_said, prober_said, disturbed) =
-        boot.booted(run, false, |image, prober, providers, links| {
+        boot.booted(run, false, |image, prober, beside| {
             asked_by_both(
                 output,
                 (&display, &disturbing, &left),
                 carried,
                 (run, &mut windows),
                 (image, prober),
-                (providers, links),
+                beside,
                 recorder.listening(Phase::First),
             )
         })?;
@@ -338,7 +338,7 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
     let display = boot.display;
     let at = run.join("broken");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
-    let said = boot.booted(&at, true, |image, prober, _, _| {
+    let said = boot.booted(&at, true, |image, prober, _| {
         broken_by(
             output,
             (display, first),

@@ -20,11 +20,17 @@
 //! - [`watching`]: the journal's directory watched for what journald
 //!   writes.
 //! - [`program`]: `atomos-node ship-journal`, the rounds that ship it.
+//! - [`cluster`]: what a member of a site's cluster does before k3s
+//!   starts on it -- the cluster's authorities laid down, and how it joins
+//!   (decision 0148).
 
 #![forbid(unsafe_code)]
 
+pub mod cluster;
 pub mod journal;
+pub mod kubelet;
 pub mod otlp;
+pub mod pods;
 pub mod program;
 pub mod records;
 pub mod selection;

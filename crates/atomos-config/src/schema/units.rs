@@ -830,6 +830,41 @@ pub fn named(
     .at())
 }
 
+/// That `name`, which becomes an interface's, does not begin as a pod's
+/// interface's does ([`crate::project::POD_INTERFACE_PREFIX`]): a cluster
+/// member's firewall holds every interface so named to its own pods'
+/// addresses (decision 0309, amended 2026-12-24), and a network, bond or
+/// link so named would be held as a pod -- on whatever machine, as any can
+/// join a cluster as it is.
+///
+/// # Errors
+///
+/// [`crate::error::Error::Invalid`] where it begins so.
+pub fn not_a_pod_s(
+    path: &str,
+    field: &str,
+    name: &atomos_yaml::Spanned<String>,
+) -> Result<(), crate::error::Error> {
+    let prefix = crate::project::POD_INTERFACE_PREFIX;
+    if !name.value.starts_with(prefix) {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: super::at(name),
+        field: field.to_owned(),
+        problem: format!("begins with {prefix}, as a pod's interface's name does"),
+        expected: format!("a name that does not begin with {prefix}"),
+        found: format!("{:?}", name.value),
+        remedy: format!(
+            "every interface whose name begins with {prefix} is a pod's on a member of a cluster, \
+             and its firewall holds it to the member's own pods (decision 0148); name the \
+             interface by what it is"
+        ),
+    }
+    .at())
+}
+
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroU64;

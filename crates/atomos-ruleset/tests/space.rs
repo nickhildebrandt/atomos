@@ -152,12 +152,78 @@ fn atoms_are_a_set_of_atoms_across_words() {
     let high = Atoms::only(70, 66);
     assert!(low.contains(66) && !low.contains(65));
     assert_eq!(low.and(&high), high);
+    assert_eq!(high.or(&Atoms::only(70, 3)), low);
     assert_eq!(low.without(&high), Atoms::only(70, 3));
     assert!(high.is_within(&low) && !low.is_within(&high));
     assert_eq!(low.complement().iter().count(), 68);
     assert_eq!(Atoms::all(70).iter().count(), 70);
     assert_eq!(low.iter().collect::<Vec<_>>(), vec![3, 66]);
     assert!(Atoms::all(70).complement().is_empty());
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: equivalence classes over the
+/// interfaces' names -- a name, a pattern's name and a name of a longer
+/// pattern within it, a name no pattern begins, the loopback. Oracle:
+/// specification (nft(8): a `*` at a name's end matches every name
+/// beginning with what comes before it).
+#[test]
+fn a_pattern_is_every_interface_its_prefix_begins_and_the_atoms_part_them() {
+    let space = Space::new(&Boundaries {
+        names: vec![
+            "veth*".to_owned(),
+            "eth0".to_owned(),
+            "vethpod*".to_owned(),
+            "vethx".to_owned(),
+        ],
+        intervals: Vec::new(),
+    });
+    // None, unnamed, the loopback, the two names, then the two patterns.
+    assert_eq!(space.size(Dimension::InputInterface), 7);
+    let (eth, vethx, veth, vethpod) = (3, 4, 5, 6);
+    assert_eq!(space.interface("eth0"), eth);
+    assert_eq!(space.interface("vethx"), vethx);
+    // A name of neither, each to the longest pattern it begins with.
+    assert_eq!(space.interface("veth12ab"), veth);
+    assert_eq!(space.interface("vethpod7"), vethpod);
+    assert_eq!(space.interface("wlan0"), UNNAMED_INTERFACE);
+    assert_eq!(space.name(veth), None);
+    assert_eq!(
+        space.interface_at(veth),
+        Interface::Beginning("veth".to_owned())
+    );
+    assert_eq!(
+        space.interface_at(veth).to_string(),
+        "an interface the plan does not name, its name beginning `veth`"
+    );
+    // The pattern holds the names and the longer pattern it begins.
+    assert_eq!(
+        space.matching("veth*").iter().collect::<Vec<_>>(),
+        vec![vethx, veth, vethpod]
+    );
+    assert_eq!(
+        space.matching("vethpod*").iter().collect::<Vec<_>>(),
+        vec![vethpod]
+    );
+    assert_eq!(space.matching("eth0").iter().collect::<Vec<_>>(), vec![eth]);
+    assert_eq!(space.matching("l*").iter().collect::<Vec<_>>(), vec![2]);
+    // Every interface but the loopback, none and the unnamed apart.
+    assert_eq!(
+        space
+            .any_interface_but_the_loopback()
+            .iter()
+            .collect::<Vec<_>>(),
+        vec![UNNAMED_INTERFACE, eth, vethx, veth, vethpod]
+    );
+    assert_eq!(
+        space.named_interfaces().iter().collect::<Vec<_>>(),
+        vec![2, eth, vethx]
+    );
+    // What is no pattern the space models: a bare `*`, one escaped, one
+    // within.
+    for name in ["*", "a\\*", "a*b*", "a*b"] {
+        assert_eq!(atomos_ruleset::space::prefix_of(name), None, "{name}");
+    }
+    assert_eq!(atomos_ruleset::space::prefix_of("veth*"), Some("veth"));
 }
 
 /// The class of the ports `ports` holds, every other dimension whole.
@@ -173,6 +239,45 @@ fn ported(space: &Space, ports: &[usize]) -> Class {
 }
 
 proptest! {
+    /// Verifies: REQ-FIREWALL-2. Technique: property, random sets of names
+    /// and of patterns over a small alphabet, and random interfaces asked
+    /// of them. Oracle: specification (nft(8): a pattern matches every name
+    /// that begins with its prefix, a name itself alone): each interface
+    /// falls in one atom, and a name's or a pattern's atoms hold that atom
+    /// exactly where nftables would match the interface -- no gap, no
+    /// overlap.
+    #[test]
+    fn the_atoms_of_names_and_patterns_part_every_interface_as_nftables_matches_it(
+        named in prop::collection::vec("[ve]{1,4}", 0..5),
+        prefixes in prop::collection::vec("[ve]{1,3}", 0..4),
+        asked in prop::collection::vec("[vex]{0,5}", 1..12),
+    ) {
+        let patterns: Vec<String> = prefixes.iter().map(|prefix| format!("{prefix}*")).collect();
+        let space = Space::new(&Boundaries {
+            names: named.iter().chain(&patterns).cloned().collect(),
+            intervals: Vec::new(),
+        });
+        for interface in asked.iter().filter(|name| !name.is_empty()) {
+            let atom = space.interface(interface);
+            prop_assert!(atom < space.size(Dimension::InputInterface));
+            for pattern in &patterns {
+                let prefix = pattern.trim_end_matches('*');
+                prop_assert_eq!(
+                    space.matching(pattern).contains(atom),
+                    interface.starts_with(prefix),
+                    "{} of {}", interface, pattern
+                );
+            }
+            for name in &named {
+                prop_assert_eq!(
+                    space.matching(name).contains(atom),
+                    interface == name,
+                    "{} of {}", interface, name
+                );
+            }
+        }
+    }
+
     /// Verifies: REQ-FIREWALL-2. Technique: property, random cubes over
     /// two dimensions. Oracle: specification (a cube's difference is a
     /// partition of the packets in the one and not the other: checked atom

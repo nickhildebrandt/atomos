@@ -96,7 +96,11 @@ fn not_opened(way: &str, origin: &dyn Fn() -> Origin, falls_back: bool) -> Vec<E
     }
     claims.push(claim(
         "network_never_waits",
-        dropped_in(KEYRING_UNIT, Section::Unit, "Before=NetworkManager.service\n"),
+        dropped_in(
+            KEYRING_UNIT,
+            Section::Unit,
+            "Before=NetworkManager.service\n",
+        ),
         format!(
             "before=\" $(systemctl show -P Before {KEYRING_UNIT}) \"; for unit in {network}; do \
                  case \"$before\" in *\" $unit \"*) echo \"{KEYRING_UNIT} is ordered before $unit: \

@@ -1087,7 +1087,10 @@ fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
         "{breaks}"
     );
     assert!(
-        mends.contains(" && systemctl start 'atomos-kea@guest.service' && nft flush ruleset"),
+        mends.contains(
+            " && systemctl start 'atomos-kea@guest.service' && { echo 'add table inet atomos'; \
+             echo 'delete table inet atomos'; cat /run/atomos-broken.nft; } | nft -f -"
+        ),
         "{mends}"
     );
 }

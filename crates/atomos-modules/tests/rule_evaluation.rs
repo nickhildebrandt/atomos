@@ -511,10 +511,15 @@ fn evaluated(
         .collect()
 }
 
-/// What the kernel's listings say once every packet is sent through each of
-/// `texts`, the rulesets from `plain` on the SYN proxy's: the rulesets
-/// loaded, in a user, mount and network namespace of the test's own.
-fn sent(texts: &[String], plain: usize) -> String {
+/// What the kernel's listings say once `script` sent every packet through
+/// each of `texts`, the rulesets from `plain` on the SYN proxy's: the
+/// rulesets loaded, in a user, mount and network namespace of the test's
+/// own.
+fn sent(
+    texts: &[String],
+    plain: usize,
+    script: fn(&[(std::path::PathBuf, bool)]) -> String,
+) -> String {
     let scratch = common::oracle::scratch("rule-evaluation");
     let files: Vec<(std::path::PathBuf, bool)> = texts
         .iter()
@@ -560,16 +565,9 @@ fn sent(texts: &[String], plain: usize) -> String {
     said
 }
 
-/// Verifies: REQ-FIREWALL-2. Technique: differential testing against the
-/// kernel, every packet of the domain through every ruleset of the family
-/// in every state of its set. Oracle: the kernel's nftables, its rules'
-/// counters read.
-#[test]
-#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, sleep and python3, and the mechanism stage runs it"]
-fn the_kernel_decides_every_packet_where_the_evaluation_says() {
-    let plain = family();
-    let texts: Vec<String> = plain.iter().cloned().chain(proxies()).collect();
-    let said = sent(&texts, plain.len());
+/// The listings the kernel gave, in the order it gave them, of what a
+/// script of [`sent`]'s said.
+fn listed(said: &str) -> Vec<Listing> {
     let mut listings: Vec<Listing> = Vec::new();
     for part in said.split("%%% ").skip(1) {
         let (head, listing) = part.split_once('\n').expect("a listing");
@@ -583,6 +581,20 @@ fn the_kernel_decides_every_packet_where_the_evaluation_says() {
             counts(listing),
         ));
     }
+    listings
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: differential testing against the
+/// kernel, every packet of the domain through every ruleset of the family
+/// in every state of its set. Oracle: the kernel's nftables, its rules'
+/// counters read.
+#[test]
+#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, sleep and python3, and the mechanism stage runs it"]
+fn the_kernel_decides_every_packet_where_the_evaluation_says() {
+    let plain = family();
+    let texts: Vec<String> = plain.iter().cloned().chain(proxies()).collect();
+    let said = sent(&texts, plain.len(), script);
+    let listings = listed(&said);
     let boundaries = Boundaries {
         names: vec!["a".to_owned(), "b".to_owned(), "x".to_owned()],
         intervals: [
@@ -633,4 +645,177 @@ fn the_kernel_decides_every_packet_where_the_evaluation_says() {
         compared,
         WORLDS.len() * (plain.len() * packets(false).len() + PROXIES.len() * packets(true).len())
     );
+}
+
+/// The interfaces a packet arrives on in the oracle of interfaces'
+/// patterns, the machine's ends of a link each (decision 0309, amended
+/// 2026-12-24): two a pattern `veth*` begins, one its prefix stops short of,
+/// one that holds the prefix but does not begin with it -- and `vethx`,
+/// which the plan names, inside the prefix.
+const PATTERNED: [&str; 5] = ["veth0", "vethabc", "vet", "xveth0", "vethx"];
+
+/// The interfaces the plan names, in the oracle of patterns.
+const PLANNED: [&str; 1] = ["vethx"];
+
+/// The client's address on each link of [`PATTERNED`], and the machine's.
+const PATTERNED_ADDRESSES: [(&str, &str); 5] = [
+    ("10.1.0.1", "10.1.0.254"),
+    ("10.1.1.1", "10.1.1.254"),
+    ("10.1.2.1", "10.1.2.254"),
+    ("10.1.3.1", "10.1.3.254"),
+    ("10.1.4.1", "10.1.4.254"),
+];
+
+/// The rulesets of interfaces' patterns: each chain's rules and the input
+/// chain's policy, a pattern beside a longer one, beside an exact name
+/// inside it, negated, and in the chain before the connection tracker.
+const PATTERNS: &[(&[&str], &[&str], bool)] = &[
+    (&[], &["iifname \"veth*\" counter drop"], true),
+    (&[], &["iifname \"veth*\" counter accept"], false),
+    (
+        &[],
+        &[
+            "iifname \"vetha*\" counter accept",
+            "iifname \"veth*\" counter drop",
+        ],
+        true,
+    ),
+    (
+        &[],
+        &[
+            "iifname \"vethx\" counter accept",
+            "iifname \"veth*\" counter drop",
+        ],
+        true,
+    ),
+    (&[], &["iifname != \"veth*\" counter accept"], false),
+    (
+        &[],
+        &[
+            "iifname \"veth*\" counter drop",
+            "iifname \"vet*\" counter accept",
+        ],
+        false,
+    ),
+    (&["iifname \"vetha*\" counter drop"], &[], true),
+    (
+        &[],
+        &[
+            "iifname \"x*\" counter drop",
+            "iifname \"vet\" counter drop",
+        ],
+        true,
+    ),
+];
+
+/// A datagram from the client of each link of [`PATTERNED`] to the
+/// machine's address on it.
+fn patterned_packets() -> Vec<Packet> {
+    PATTERNED
+        .into_iter()
+        .zip(PATTERNED_ADDRESSES)
+        .map(|(input, (source, target))| Packet {
+            input,
+            source,
+            target,
+            protocol: protocols::UDP,
+            flags: 0,
+            port: 53,
+        })
+        .collect()
+}
+
+/// The script that sends each of [`patterned_packets`] through every
+/// ruleset of `files` and lists the table after each: a client in a
+/// network namespace of its own at the far end of every link, IPv6 off on
+/// both sides so that nothing but the datagrams moves a counter.
+fn patterned_script(files: &[(std::path::PathBuf, bool)]) -> String {
+    let mut out = String::from(
+        "trap 'kill $client 2>/dev/null' EXIT\n\
+         for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; \
+         echo 0 > /proc/sys/net/ipv4/conf/$scope/rp_filter; done\n\
+         ip link set lo up\n\
+         namespaced client unshare --net sleep 600\n\
+         C=\"nsenter --net=/proc/$client/ns/net\"\n\
+         for scope in all default; do echo 1 | $C tee \
+         /proc/sys/net/ipv6/conf/$scope/disable_ipv6 > /dev/null; done\n\
+         $C ip link set lo up\n",
+    );
+    for (index, (name, (client, machine))) in PATTERNED.iter().zip(PATTERNED_ADDRESSES).enumerate()
+    {
+        let _ = writeln!(
+            out,
+            "ip link add name {name} type veth peer name wire{index}\n\
+             ip link set wire{index} netns $client\n\
+             ip addr add {machine}/24 dev {name}\nip link set dev {name} up\n\
+             $C ip addr add {client}/24 dev wire{index}\n$C ip link set wire{index} up"
+        );
+    }
+    out.push_str(
+        "SEND='import socket, sys, time\n\
+         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b\"x\", \
+         (sys.argv[1], int(sys.argv[2])))\n\
+         time.sleep(0.05); s.close()'\n",
+    );
+    for (index, (file, _)) in files.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "nft -f {}\necho '%%% {index} 0 -'\nnft list table inet t",
+            file.display()
+        );
+        for (number, packet) in patterned_packets().iter().enumerate() {
+            let _ = writeln!(
+                out,
+                "$C python3 -c \"$SEND\" {} {}\necho '%%% {index} 0 {number}'\n\
+                 nft list table inet t",
+                packet.target, packet.port
+            );
+        }
+    }
+    out
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: differential testing against the
+/// kernel, a datagram arriving on each interface of [`PATTERNED`] through
+/// every ruleset of [`PATTERNS`]. Oracle: the kernel's nftables, which
+/// matches an interface's name against a pattern itself (nft(8), "INTERFACE
+/// NAMES"), its rules' counters read: the evaluation's verdict on each
+/// interface is the kernel's, the plan's `vethx` inside the prefix and
+/// `vet`, `xveth0` outside it alike.
+#[test]
+#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, tee, sleep and python3, and the mechanism stage runs it"]
+fn the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says() {
+    let texts: Vec<String> = PATTERNS
+        .iter()
+        .map(|(early, input, accept)| ruleset_of(early, input, &[], (*accept, true)))
+        .collect();
+    let said = sent(&texts, texts.len(), patterned_script);
+    let listings = listed(&said);
+    let boundaries = Boundaries {
+        names: PLANNED.map(str::to_owned).to_vec(),
+        intervals: Vec::new(),
+    };
+    let packets = patterned_packets();
+    let mut compared = 0;
+    for pair in listings.windows(2) {
+        let ((_, _, _, before), (index, _, Some(number), after)) = (&pair[0], &pair[1]) else {
+            continue;
+        };
+        let text = &texts[*index];
+        let packet = &packets[*number];
+        let ruleset = rules::read(text).expect("the patterns read");
+        let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &boundaries)
+            .expect("the patterns are modelled");
+        let outcomes = evaluation.arriving(&evaluation.space().everything(), Load::Within);
+        let kernel = kernel(text, true, before, after);
+        let found = evaluated(&evaluation, &outcomes, packet, &[]);
+        assert_eq!(
+            found,
+            BTreeSet::from([kernel]),
+            "a datagram arriving on {} in\n{text}",
+            packet.input
+        );
+        compared += 1;
+    }
+    assert_eq!(compared, PATTERNS.len() * PATTERNED.len());
 }

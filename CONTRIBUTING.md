@@ -1182,7 +1182,7 @@ can test.
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
 | `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers |
-| `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
+| `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-template` | Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config` |
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
@@ -1534,8 +1534,13 @@ inherited from the workspace, each by the crate it is:
 - `atomos-node` depends on `atomos-https`, which it ships over with the
   machine's certificate, on `atomos-cryptography`, whose TLS holds that
   certificate and its key, on `atomos-journal`, whose reader of journald's
-  files it reads the journal with, and on `atomos-version`. It runs on the
-  target, as the unit of the `telemetry` module asks it (roadmap M7.5).
+  files it reads the journal with, on `atomos-version`, on `atomos-vault`,
+  whose reader of the project's vault reads the cluster's entry, and on
+  `atomos-init`'s library, whose arithmetic of the layers' bounds (decision
+  0152) the kubelet's reservation of a cluster member is worked out by. It
+  runs on the target, as the unit of the `telemetry` module asks it
+  (roadmap M7.5) and as k3s's units ask it on a member of a cluster
+  (`cluster-authorities`, `cluster-join`, `cluster-pods`; decision 0148).
   `atomos-modules` reads its writer of the shipper's settings and the name
   of its credential -- pure functions and data -- so that what the build
   writes and what the shipper reads are one format.
@@ -9331,7 +9336,7 @@ templates; the configuration is never rendered.
 
 ## §15 Exceptions
 
-There are exactly **twelve** granted exceptions, and all twelve are named
+There are exactly **thirteen** granted exceptions, and all thirteen are named
 here — under the numbers they were granted with, so that what cites one by
 its number still finds it; the second, the eighth, the tenth and the
 fourteenth places are withdrawn ones. The fourth was withdrawn and is
@@ -9681,6 +9686,29 @@ when apt left:
     make during the steps, which fontconfig deletes again under the
     build's `SOURCE_DATE_EPOCH` and which name the tree as it stood before
     later packages and atomos's own files.
+
+17. **k3s's unit, the container host of a member of a site's cluster, may
+    lift §12's baseline, `NoNewPrivileges` with it** ([Q-550](docs/QUESTIONS.md),
+    granted by the owner on 2026-12-21; roadmap M5.1,
+    [decision 0148](docs/decisions/0148-k3s-the-cluster-of-a-site.md)). It
+    runs as root, keeps running and reaches the network, and it makes each
+    container's namespaces, mounts, control groups, interfaces and rules and
+    runs what the container is: every directive of the baseline is lifted,
+    and it sees the machine's process numbers and the whole of `/proc`.
+    `NoNewPrivileges` goes too, as every process the unit starts inherits
+    it and KubeVirt's components need what it takes away -- a privileged
+    `virt-handler`, `virt-launcher`'s file capabilities; each container is
+    held to it by its admission instead. The scope is one unit, written by
+    one module through the unit builder by one named case
+    (`Exception::ContainerHost` with `Root::ContainerHost`), each refused
+    without the other; the risk is a root process on the network whose
+    confinement is the containers' own, held to Kubernetes's restricted
+    pod security standard in every namespace, none excepted by its name
+    (KubeVirt's and CDI's exception comes with their operators, bound to
+    the installer's identity, roadmap M11); the alternative is no cluster. Granted by the owner by voice, about
+    04:30 on 2026-12-21: k3s as the container-host exception, run as it is
+    properly meant to run -- professional operation first, hardening only
+    where it does not get in the way.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

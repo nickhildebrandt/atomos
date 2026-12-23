@@ -91,6 +91,24 @@ pub enum Error {
         /// The most bytes it may be.
         most: u64,
     },
+    /// The file is not the release its module pins (decision 0148).
+    #[error(
+        "the download {name} of {module}, at {url}, has the SHA-256 {sha256}, where its module \
+         pins the release it names there as {pinned}: the publisher serves another file at that \
+         address than the one reviewed"
+    )]
+    NotTheRelease {
+        /// The download, by its name.
+        name: String,
+        /// The module that wants it.
+        module: &'static str,
+        /// Where it was fetched from.
+        url: String,
+        /// The SHA-256 of what was fetched.
+        sha256: String,
+        /// The SHA-256 its module pins.
+        pinned: &'static str,
+    },
 }
 
 /// What a build gives a step that takes a pinned download, and resolves the
@@ -248,7 +266,7 @@ fn taken(
     let pinned = locking
         .lock
         .download(wanted.name)
-        .filter(|pinned| wanted.admits(&pinned.pin.url));
+        .filter(|pinned| wanted.takes(&pinned.pin));
     let image = &locking.image;
     match (locking.mode, pinned) {
         (Mode::Kept, pinned) => Ok(pinned.map(|pinned| pinned.pin.clone())),
@@ -263,6 +281,10 @@ fn taken(
                         .map(String::as_str)
                         .collect::<Vec<_>>()
                         .join(", ")
+                ),
+                (None, Some(other)) if wanted.admits(&other.pin.url) => format!(
+                    "pins with the SHA-256 {}, which is not the release its module pins",
+                    other.pin.sha256
                 ),
                 (None, Some(other)) => format!(
                     "pins at {}, an address its module does not ask for",
@@ -348,6 +370,15 @@ fn kept(
         sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
         size,
     };
+    if let Some(pinned) = wanted.sha256.filter(|pinned| *pinned != pin.sha256) {
+        return Err(Error::NotTheRelease {
+            name: wanted.name.to_owned(),
+            module,
+            url: pin.url,
+            sha256: pin.sha256,
+            pinned,
+        });
+    }
     if let Err(Refusal(why)) = keep(cache, &pin, bytes) {
         tracing::info!(
             "the download {}, {}: not kept, so fetched again when a step needs it: {why}",
