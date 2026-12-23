@@ -368,7 +368,9 @@ fn ledger(owner: &str) -> Option<(&str, &str)> {
             character.is_ascii_lowercase() || character == '-' || character == '_'
         });
     (list.starts_with(LEDGERS)
-        && list.ends_with(".tsv")
+        && list
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| extension == "tsv")
         && list != TABLE
         && !list.contains(char::is_whitespace)
         && named)
@@ -767,7 +769,23 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             reached.insert(path, covered.named);
         }
     }
-    for (lint, files) in &granted {
+    findings.extend(unlifted(tree, &granted, &named, &origins));
+    findings.extend(unnamed(table, &origins, &reached));
+    findings
+}
+
+/// Every grant, of `granted` -- each lint's files and the row that first
+/// grants each -- whose file is there and lifts the lint nowhere, `named`
+/// holding each lint a file names: found at the ledger's row where a
+/// ledger granted it, of `origins`, and else at the table's.
+fn unlifted(
+    tree: &Tree,
+    granted: &BTreeMap<&str, BTreeMap<&str, usize>>,
+    named: &BTreeSet<(&str, &str)>,
+    origins: &Origins<'_>,
+) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for (lint, files) in granted {
         for (file, line) in files {
             if tree.file(file).is_none() || named.contains(&(*lint, *file)) {
                 continue;
@@ -793,7 +811,6 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             });
         }
     }
-    findings.extend(unnamed(table, &origins, &reached));
     findings
 }
 
