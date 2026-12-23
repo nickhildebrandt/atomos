@@ -231,9 +231,49 @@ the drivers' scenario and fault, and the faults of storage and the journal —
 came with the radio fixture and the kept machine's power lost, and a module
 added now comes with every part.
 
+## The state a module keeps
+
+A module whose work outlives an image declares it through
+`Module::migrations` (roadmap M16.1). It declares four things:
+
+- the **components** it owns, each with the step rules of
+  `atomos_modules::generations` or `Compatibility::OWN`;
+- the **migrations** between their generations, one for each edge and
+  phase;
+- the **applications** it wraps, with what each does when it starts -- an
+  application whose migration on start is switched off names the module's
+  migrations that run its command as a `job.run`;
+- the **isolation** of each role it owns: how a unit holding it leaves
+  service for a migration, and what shows that it may count again.
+
+Like `steps`, the method declares and runs nothing. Almost every module
+returns nothing. Two modules declare a component today: `updates` declares
+atomos's release, the generation of every version a machine takes, and `zfs`
+declares OpenZFS. A migration is declared on the component it migrates, so a
+module cannot migrate a component it does not declare.
+
+A declaration is written once and checked twice. A single declaration that
+breaks a rule, for example an irreversible expand, or an `invisible` claim
+where only one instance serves, is refused as it is declared and kept with
+its line. The registry then refuses the build that holds a refused
+declaration, or whose declarations do not fit together: a gap between
+generations, two migrations of one edge and phase, a contract before its
+expand, a switched-off application with no job that migrates it, or a
+component or role that two modules both own. It names the rule and the line that declared the fault, exactly as
+it names `after` lists that go round in a circle. The rules, the vocabulary
+and the reasons are on [their own page](migrations.md).
+
+A module somebody adds to their own clone of atomos declares its state the
+same way, through the same types and checked by the same rules: atomos has
+no plugin interface beside the module kit (the owner, 2026-12-23).
+`Module::migrations` is where a module declares its state for now; when the
+module kit gathers a module's declarations into one `Declarations` value
+(roadmap M16.1), its migrations move there.
+
 ## Related
 
 - [The plan](plan.md) — what a module's steps become
+- [Migrations](migrations.md) — the state a module keeps, and how it moves
 - [§5a](../../CONTRIBUTING.md) — shared logic is a module, not a copy
 
 ## What a package may not take
