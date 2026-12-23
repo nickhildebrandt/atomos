@@ -2017,11 +2017,32 @@ telemetry:
   to: https://telemetry.lab.example.org:4318
 ```
 
-`to` is the receiver's address, `https://` only: OpenTelemetry's logs over
-HTTP, posted to its `/v1/logs`, with mutual TLS. Each machine shows a
-certificate the project's own CA issues it -- which is why the project needs
-its `domain` -- and checks the receiver against the certificates it trusts,
-the project's root among them. The journal itself is the buffer: a receiver
+`to` is the receiver's address, `https://` only and by its name, never an
+address: OpenTelemetry's logs over HTTP, posted to its `/v1/logs`, with
+mutual TLS. Each machine shows a certificate the project's own CA issues it
+-- which is why the project needs its `domain` -- and takes the receiver by
+one authority alone, never by another the machine trusts besides. A
+receiver under the domain is the project's own service, and its
+certificate the project's CA's: the project's root is that authority. One
+outside the domain names its own, the certificate of the authority that
+certifies it, which the shipper then takes it by for its host alone:
+
+```yaml
+# atomos.project.yaml
+domain: lab.example.org
+telemetry:
+  to: https://logs.example.net:4318
+  authority: |
+    -----BEGIN CERTIFICATE-----
+    ...
+    -----END CERTIFICATE-----
+```
+
+`atomos validate` refuses a receiver named by an address -- no certificate
+the shipper takes names one, as the project's CA certifies names alone --
+one outside the domain without its authority, and an authority beside a
+receiver under the domain, each with what to write instead. The
+journal itself is the buffer: a receiver
 that is away misses nothing journald still keeps. A person's own entries --
 their sessions' programs -- leave the machine only from a warning up; the
 system's leave in full ([the telemetry module](../modules/telemetry.md),

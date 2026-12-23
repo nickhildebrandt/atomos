@@ -9,10 +9,12 @@
 mod common;
 
 use atomos_config::expectations::{self, Check};
-use atomos_config::schema::telemetry::{PROGRAM, UNIT};
+use atomos_config::project::Trust;
+use atomos_config::schema::telemetry::{AUTHORITY, PROGRAM, UNIT};
 use atomos_config::schema::vault::GIVE;
 use atomos_config::state::CURSOR;
 use atomos_modulekit::sources::Sources;
+use atomos_node::program::MEMORY;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
 
 use common::files::{line, text};
@@ -67,6 +69,7 @@ fn what_the_build_writes_is_what_the_program_reads() {
             read,
             Settings {
                 to: "https://telemetry.office.example.com:4318".to_owned(),
+                root: Trust::FILE.to_owned(),
                 journal: journal.to_owned(),
             }
         );
@@ -76,6 +79,37 @@ fn what_the_build_writes_is_what_the_program_reads() {
         assert!(written.starts_with("# Written by atomos: "), "{written}");
         assert!(written.ends_with(&read.written()), "{written}");
     }
+}
+
+#[test]
+fn a_receiver_outside_the_domain_is_taken_by_the_authority_the_project_names() {
+    // Decision 0122, item 7, as the coordinator ruled it (2026-12-23):
+    // a receiver outside the project's domain names its authority, which
+    // the build writes as the project wrote it and the settings name as
+    // the one the shipper takes the receiver by; one under the domain is
+    // taken by the project's root, and no authority of its own is written.
+    let authority =
+        atomos_vault::authority::Root::made("logs", "example.net", std::time::SystemTime::now())
+            .and_then(|root| root.certificate())
+            .expect("an authority");
+    let indented = authority.replace('\n', "\n    ");
+    let indented = format!("    {}\n", indented.trim_end());
+    let project = format!(
+        "domain: office.example.com\ntelemetry:\n  to: https://logs.example.net:4318\n  \
+         authority: |\n{indented}networks:\n  - name: lan\n    internet: outbound\n"
+    );
+    let image = common::build_case((&project, IN_MEMORY.1), &Recording::default());
+    let read = Settings::read(&text(&image, FILE)).unwrap_or_else(|why| {
+        panic!(
+            "the program reads its settings: {}",
+            atomos_error::said(&why)
+        )
+    });
+    assert_eq!(read.to, "https://logs.example.net:4318");
+    assert_eq!(read.root, AUTHORITY);
+    assert_eq!(text(&image, AUTHORITY), authority);
+    let under = common::build_case(IN_MEMORY, &Recording::default());
+    assert!(under.read(AUTHORITY).is_none());
 }
 
 #[test]
@@ -102,6 +136,10 @@ fn the_unit_reads_the_journal_ships_it_and_keeps_its_cursor_beside_it() {
                 .to_owned(),
             "ProtectSystem=strict".to_owned(),
             "CapabilityBoundingSet=".to_owned(),
+            // Its memory held to a round's at its largest, in the
+            // mebibytes systemd's own suffix writes, as every unit's.
+            format!("MemoryMax={}M", MEMORY >> 20),
+            "MemoryMax=336M".to_owned(),
         ] {
             assert!(
                 unit.lines().any(|written| written == expected),
@@ -154,7 +192,7 @@ fn the_keyring_gives_the_unit_the_machine_s_own_entry_and_nothing_else() {
 }
 
 #[test]
-fn the_libraries_the_program_links_and_the_authorities_are_installed() {
+fn the_libraries_the_program_links_are_installed() {
     // Whether the program then starts -- every library it needs in the image
     // -- the build checks of the binary it puts there (`linked.rs` holds
     // the list), and the booted machine runs it; this is the half the
@@ -166,7 +204,7 @@ fn the_libraries_the_program_links_and_the_authorities_are_installed() {
         .iter()
         .find(|step| step.iter().any(|word| word == "libzstd1"))
         .expect("the program's libraries asked for");
-    for package in ["libssl3t64", "libzstd1", "liblzma5", "ca-certificates"] {
+    for package in ["libssl3t64", "libzstd1", "liblzma5"] {
         assert!(step.contains(&package.to_owned()), "{package} in {step:?}");
     }
 }

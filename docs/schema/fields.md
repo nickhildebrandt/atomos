@@ -421,7 +421,8 @@ row of each.
 | `sites.rooms.position.radius` | fact | Refused: how far from the point the room's machines are; a position without it would claim a certainty nobody has |
 | `sites.timezone` | fact | Refused: the site's clock, the one thing a site is for |
 | `telemetry` | feature | none: no machine ships its journal |
-| `telemetry.to` | fact | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain (decision 0122); atomos cannot know where it is |
+| `telemetry.authority` | fact | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |
+| `telemetry.to` | fact | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
 | `tests` | list | none |
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the build tells the shipper, in a file of its own, [`FILE`]: where
-//! the project's telemetry is received, and where the machine's journal
-//! is. Written by the build with [`Settings::written`] and read by the
-//! program with [`Settings::read`] -- one format, both sides.
+//! the project's telemetry is received, the file that holds the one
+//! authority the receiver is checked against -- the project's root, or the
+//! receiver's own authority, as the project names it, where it is outside the
+//! project's domain -- and where the machine's journal is. Written by the build with
+//! [`Settings::written`] and read by the program with [`Settings::read`] --
+//! one format, both sides.
 //!
 //! ```text
 //! # Written by atomos: ...
 //! to https://telemetry.example.org:4318
+//! root /usr/local/share/ca-certificates/atomos-instance.crt
 //! journal /var/log/journal
 //! ```
 //!
@@ -54,6 +58,15 @@ pub struct Settings {
     /// The receiver's address: `https://`, a host, a port where it is not
     /// 443, and a path where the receiver is under one.
     pub to: String,
+    /// The file that holds the one authority whose certificate the
+    /// receiver is taken by, in PEM, and by no authority the machine's
+    /// store holds besides (decision 0122, item 7): the project's root,
+    /// where the receiver is the project's own service under its domain,
+    /// certified by the project's CA (§12f); the file the build puts the
+    /// project's `telemetry.authority` in, where it is
+    /// outside the domain and the project names its authority. An absolute
+    /// path.
+    pub root: String,
     /// The directory journald keeps the journal in, [`PERSISTENT`] or
     /// [`VOLATILE`], the machine's ID's directory under it.
     pub journal: String,
@@ -104,6 +117,12 @@ pub enum Malformed {
         /// What was said.
         to: String,
     },
+    /// A root's file that is named by no absolute path.
+    #[error("{root:?} is no absolute path")]
+    Unrooted {
+        /// What was said.
+        root: String,
+    },
     /// A journal's directory that is neither of journald's.
     #[error("{journal:?} is neither {PERSISTENT} nor {VOLATILE}")]
     Elsewhere {
@@ -120,7 +139,7 @@ impl Settings {
     /// [`Malformed`], at the first line that is not one, or naming what is
     /// missing or not as it must be.
     pub fn read(text: &str) -> Result<Self, Malformed> {
-        let (mut to, mut journal) = (None, None);
+        let (mut to, mut root, mut journal) = (None, None, None);
         // Lines end at a line feed alone, as `written` ends them: `lines`
         // would take a carriage return before it for part of the end.
         for (number, line) in text.split_terminator('\n').enumerate() {
@@ -137,6 +156,7 @@ impl Settings {
                 .ok_or(Malformed::Unpaired { line: line_number })?;
             let place = match key {
                 "to" => &mut to,
+                "root" => &mut root,
                 "journal" => &mut journal,
                 other => {
                     return Err(Malformed::Unknown {
@@ -153,6 +173,7 @@ impl Settings {
             }
         }
         let to = to.ok_or(Malformed::Missing { key: "to" })?;
+        let root = root.ok_or(Malformed::Missing { key: "root" })?;
         let journal = journal.ok_or(Malformed::Missing { key: "journal" })?;
         if !to.starts_with("https://")
             || to.len() == "https://".len()
@@ -160,10 +181,13 @@ impl Settings {
         {
             return Err(Malformed::Unaddressed { to });
         }
+        if !root.starts_with('/') {
+            return Err(Malformed::Unrooted { root });
+        }
         if journal != PERSISTENT && journal != VOLATILE {
             return Err(Malformed::Elsewhere { journal });
         }
-        Ok(Self { to, journal })
+        Ok(Self { to, root, journal })
     }
 
     /// The settings as their file holds them.
@@ -171,6 +195,7 @@ impl Settings {
     pub fn written(&self) -> String {
         let mut text = String::new();
         let _ = writeln!(text, "to {}", self.to);
+        let _ = writeln!(text, "root {}", self.root);
         let _ = writeln!(text, "journal {}", self.journal);
         text
     }
@@ -187,11 +212,16 @@ impl Settings {
 mod tests {
     use super::{Malformed, PERSISTENT, Settings, VOLATILE};
 
+    /// Where a machine of a project keeps the project's root (the `trust`
+    /// module), as the build names it.
+    const ROOT: &str = "/usr/local/share/ca-certificates/atomos-instance.crt";
+
     #[test]
     fn settings_written_are_read_back_as_they_were() {
         for journal in [PERSISTENT, VOLATILE] {
             let settings = Settings {
                 to: "https://telemetry.example.org:4318/insert/opentelemetry/".to_owned(),
+                root: ROOT.to_owned(),
                 journal: journal.to_owned(),
             };
             assert_eq!(Settings::read(&settings.written()), Ok(settings.clone()));
@@ -202,7 +232,7 @@ mod tests {
         }
         let read = Settings::read(
             "# Written by atomos: where atomos-node ships the journal to.\n\n\
-             journal /run/log/journal\nto https://receiver\n",
+             journal /run/log/journal\nto https://receiver\nroot /etc/root.pem\n",
         );
         assert_eq!(
             read.map(|settings| settings.logs()),
@@ -246,6 +276,7 @@ mod tests {
         // read as one fewer.
         let written = Settings {
             to: "https://t.example\r\r".to_owned(),
+            root: ROOT.to_owned(),
             journal: PERSISTENT.to_owned(),
         }
         .written();
@@ -285,33 +316,45 @@ mod tests {
                 "to is not said",
             ),
             (
-                "to https://a",
+                "to https://a\njournal /var/log/journal",
+                Malformed::Missing { key: "root" },
+                "root is not said",
+            ),
+            (
+                "to https://a\nroot /r",
                 Malformed::Missing { key: "journal" },
                 "journal is not said",
             ),
             (
-                "to http://a\njournal /var/log/journal",
+                "to https://a\nroot r.pem\njournal /var/log/journal",
+                Malformed::Unrooted {
+                    root: "r.pem".to_owned(),
+                },
+                "\"r.pem\" is no absolute path",
+            ),
+            (
+                "to http://a\nroot /r\njournal /var/log/journal",
                 Malformed::Unaddressed {
                     to: "http://a".to_owned(),
                 },
                 "\"http://a\" is no https:// address",
             ),
             (
-                "to https://\njournal /var/log/journal",
+                "to https://\nroot /r\njournal /var/log/journal",
                 Malformed::Unaddressed {
                     to: "https://".to_owned(),
                 },
                 "\"https://\" is no https:// address",
             ),
             (
-                "to https://a b\njournal /var/log/journal",
+                "to https://a b\nroot /r\njournal /var/log/journal",
                 Malformed::Unaddressed {
                     to: "https://a b".to_owned(),
                 },
                 "\"https://a b\" is no https:// address",
             ),
             (
-                "to https://a\u{a0}\njournal /var/log/journal",
+                "to https://a\u{a0}\nroot /r\njournal /var/log/journal",
                 Malformed::Unaddressed {
                     to: "https://a\u{a0}".to_owned(),
                 },
@@ -333,7 +376,7 @@ mod tests {
                 "line 2: a control character, which no setting has",
             ),
             (
-                "to https://a\njournal /var/log",
+                "to https://a\nroot /r\njournal /var/log",
                 Malformed::Elsewhere {
                     journal: "/var/log".to_owned(),
                 },

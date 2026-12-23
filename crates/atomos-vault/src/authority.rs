@@ -23,7 +23,13 @@
 //! - **The instance's domain, and nothing else** (name constraints): the root
 //!   and the servers' intermediate may vouch for names under it alone, so that
 //!   trusting the root is trusting it for this instance's names, and a key
-//!   taken from the machine issues nothing for anybody else's.
+//!   taken from the machine issues no name of anybody else's (Q-365). And
+//!   no address at all: the root and every intermediate exclude every IPv4
+//!   and IPv6 address (RFC 5280, 4.2.1.10), so that a certificate an
+//!   intermediate's key taken from a machine signs for an address -- one a
+//!   client asks a server by, the journal's receiver's, say -- verifies
+//!   nowhere; and a leaf is issued for names alone. A server is asked by
+//!   its name.
 //! - **One intermediate below the root, none below an intermediate**
 //!   (`pathLenConstraint` 1 and 0), and each intermediate for one purpose.
 //! - **How long each lives**: [`ROOT_DAYS`] and [`INTERMEDIATE_DAYS`] (Q-162,
@@ -142,15 +148,16 @@ impl Issued {
 
     /// A certificate for a server of the machine's, under `names` -- each a
     /// name under the instance's domain, which is all this intermediate may
-    /// vouch for -- issued by this intermediate at `now`, until it ends: it
-    /// is issued again at every start, as the intermediate is (Q-263). Its
-    /// certificate is the chain a client is handed, the leaf first and this
-    /// intermediate after it.
+    /// vouch for, and never an address -- issued by this intermediate at
+    /// `now`, until it ends: it is issued again at every start, as the
+    /// intermediate is (Q-263). Its certificate is the chain a client is
+    /// handed, the leaf first and this intermediate after it.
     ///
     /// # Errors
     ///
-    /// [`Error`] if there is no name, if this intermediate or its key do not
-    /// read, or if the certificate cannot be made or signed.
+    /// [`Error`] if there is no name or one is an address, if this
+    /// intermediate or its key do not read, or if the certificate cannot be
+    /// made or signed.
     pub fn server(&self, names: &[&str], now: SystemTime) -> Result<Self, Error> {
         self.leaf(names, now, Purpose::Serving)
     }
@@ -192,6 +199,21 @@ impl Issued {
                 why: "it names no server".to_owned(),
             });
         };
+        // Names alone: every address is excluded by the constraints above
+        // it (see the module's documentation), and a leaf for one would
+        // verify nowhere.
+        if let Some(address) = names
+            .iter()
+            .find(|name| name.parse::<std::net::IpAddr>().is_ok())
+        {
+            return Err(Error {
+                what: doing,
+                why: format!(
+                    "{address} is an address, which the instance's CA certifies for nobody: \
+                     a server is asked by its name under the instance's domain"
+                ),
+            });
+        }
         let issuer = Certificate::read_pem(self.certificate.as_bytes()).map_err(failed(reading))?;
         let issuing = PrivateKey::read_pem(self.key.expose_secret().as_bytes())
             .map_err(failed(reading_key))?;
@@ -486,6 +508,49 @@ pub fn ends_of(pem: &[u8]) -> Result<i64, Error> {
         .map_err(failed("reading a certificate"))?
         .not_after()
         .map_err(failed("reading a certificate's lifetime"))
+}
+
+/// Whether `pem` is a root a client may take a server by alone, at `now`:
+/// one certificate in PEM and nothing beside it -- no key, no second
+/// certificate -- which signed itself, as only a root does, so that a
+/// client trusting it alone completes the chain a server shows, and which
+/// has begun and not ended. An intermediate, or a server's own
+/// certificate, is refused: a client given it alone finds no root above
+/// it.
+///
+/// # Errors
+///
+/// [`Error`] saying which of these `pem` is not.
+pub fn a_root_alone(pem: &str, now: SystemTime) -> Result<(), Error> {
+    const DOING: &str = "taking a root alone";
+    let refused = |why: String| Error { what: DOING, why };
+    let blocks = pem.matches("-----BEGIN ").count();
+    if blocks != 1 || pem.matches("-----BEGIN CERTIFICATE-----").count() != 1 {
+        return Err(refused(format!(
+            "it holds {blocks} PEM block(s), not one certificate and nothing beside it"
+        )));
+    }
+    let certificate =
+        Certificate::read_pem(pem.as_bytes()).map_err(failed("reading a certificate"))?;
+    if !certificate
+        .signed_itself()
+        .map_err(failed("checking a certificate's signature"))?
+    {
+        return Err(refused(
+            "it did not sign itself: an intermediate, or a server's own certificate, above \
+             which a client trusting it alone finds no root -- the root above it is the one"
+                .to_owned(),
+        ));
+    }
+    let now = seconds(now)?;
+    let lifetime = failed("reading a certificate's lifetime");
+    if certificate.not_before().map_err(&lifetime)? > now {
+        return Err(refused("it has not begun".to_owned()));
+    }
+    if certificate.not_after().map_err(&lifetime)? < now {
+        return Err(refused("it has ended".to_owned()));
+    }
+    Ok(())
 }
 
 /// A moment in seconds since 1970 as a certificate's times are written --

@@ -1928,13 +1928,13 @@ mod tests {
 
     #[test]
     fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() {
-        // Roadmap M7.5: a test's own receiver stands at the address, and the
-        // shipper is told the world's authority -- where it is built at all,
-        // which a vault opened at boot needs.
+        // Roadmap M7.5: a test's own receiver stands at the receiver's
+        // name -- where the shipper is built at all, which a vault opened
+        // at boot needs.
         let shipping = |vault: &str| {
             on(
                 "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: none\n\
-                 telemetry:\n  to: https://10.0.2.2:4318\n",
+                 telemetry:\n  to: https://telemetry.office.example.com:4318\n",
                 &format!("networks:\n  - network: lan\n{vault}"),
             )
             .expect("parses")
@@ -1943,12 +1943,12 @@ mod tests {
         assert!(
             shipped
                 .lines()
-                .any(|line| line == "telemetry\thttps://10.0.2.2:4318"),
+                .any(|line| line == "telemetry\thttps://telemetry.office.example.com:4318"),
             "{shipped}"
         );
         assert_eq!(
             super::world_read(&shipped).map(|read| read.telemetry),
-            Ok(Some("https://10.0.2.2:4318".to_owned()))
+            Ok(Some("https://telemetry.office.example.com:4318".to_owned()))
         );
         let unshipped = super::world(&shipping(""));
         assert!(!unshipped.contains("telemetry"), "{unshipped}");

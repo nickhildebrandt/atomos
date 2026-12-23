@@ -846,10 +846,11 @@ mod tests {
             why.starts_with("TLS with a client: certificate verify failed: "),
             "{why}"
         );
-        // The machine's client presenting it: it trusts no root of a
-        // test's, and refuses the server before anything is presented.
+        // A client presenting it that trusts another root than the
+        // server's: it refuses the server before anything is presented.
         let (server, _) = asking(&pem(&[&root]));
-        let client = Client::machine_presenting(&certified).expect("a client");
+        let client =
+            Client::trusting_only_presenting(&pem(&[&other]), &certified).expect("a client");
         let (answer, _) = asked_by(server, &client);
         let why = answer.expect_err("refused");
         assert!(

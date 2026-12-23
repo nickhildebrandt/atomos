@@ -18,7 +18,7 @@
 //! issues for one connection, and the key a machine is taken by
 //! ([`Identity`], [`Pin`]). And the certificate and key a client presents
 //! where a server asks it for one ([`Certified`]): the client that presents
-//! it ([`Client::machine_presenting`]), and the server a test stands up
+//! it ([`Client::trusting_only_presenting`]), and the server a test stands up
 //! that asks for it ([`Server::presenting_and_asking`]). And the client of
 //! a device of the local network that certifies itself -- a scanner --
 //! taken by the key a person confirmed it by ([`Device`], [`Fingerprint`],
@@ -202,27 +202,14 @@ impl Client {
     /// [`Error::Untrusted`] where the machine has no store, or it yields no
     /// root; [`Error::Unmade`] where OpenSSL would not make the client.
     pub fn machine() -> Result<Self, Error> {
-        Self::trusting(trust::machine, None)
+        Self::trusting(trust::machine)
     }
 
-    /// [`Client::machine`], presenting `certified` to every server that
-    /// asks for a certificate: the client of a service that admits its
-    /// clients by a certificate an authority of the operator's issued.
-    ///
-    /// # Errors
-    ///
-    /// As [`Client::machine`].
-    pub fn machine_presenting(certified: &Certified) -> Result<Self, Error> {
-        Self::trusting(trust::machine, Some(certified))
-    }
-
-    /// [`Client::machine`], with the machine's store as `machine` finds it,
-    /// presenting what it is given to present.
+    /// [`Client::machine`], with the machine's store as `machine` finds it.
     fn trusting(
         machine: impl FnOnce() -> Result<trust::Store, trust::Error>,
-        presenting: Option<&Certified>,
     ) -> Result<Self, Error> {
-        let mut builder = builder(presenting)?;
+        let mut builder = builder(None)?;
         let store = machine()?;
         loaded(&mut builder, &store)?;
         let connector = builder.build();
@@ -242,7 +229,9 @@ impl Client {
     }
 
     /// A client that trusts the roots `pem` holds, and only them -- not the
-    /// machine's store: for a world a test stands up itself, whose servers
+    /// machine's store: for a server only its own authority may certify --
+    /// the project's telemetry receiver, by the project's root (decision
+    /// 0122, item 7) -- and a world a test stands up itself, whose servers
     /// are certified by an authority of its own and by nothing else.
     ///
     /// # Errors
@@ -255,8 +244,9 @@ impl Client {
     }
 
     /// [`Client::trusting_only`], presenting `certified` to every server
-    /// that asks for a certificate: for a world a test stands up itself,
-    /// whose servers admit a client by a certificate its authority issued.
+    /// that asks for a certificate: for such a server that admits a client
+    /// by a certificate its authority issued -- the telemetry receiver, and
+    /// a test's world.
     ///
     /// # Errors
     ///
@@ -856,14 +846,14 @@ pub(crate) mod tests {
         // bundle -- beside it.
         let temporary = directory("only");
         let mut store = rooted(temporary.path());
-        let client = Client::trusting(|| Ok(store.clone()), None).expect("a client");
+        let client = Client::trusting(|| Ok(store.clone())).expect("a client");
         assert_eq!(held(&client), 1);
         // A directory beside it is looked in, not read.
         store.directories.push(trust::Place {
             path: temporary.path().to_path_buf(),
             named_by: None,
         });
-        let client = Client::trusting(|| Ok(store), None).expect("a client");
+        let client = Client::trusting(|| Ok(store)).expect("a client");
         assert_eq!(held(&client), 1);
     }
 
@@ -880,7 +870,7 @@ pub(crate) mod tests {
                 }),
                 directories: Vec::new(),
             };
-            Client::trusting(|| Ok(store), None)
+            Client::trusting(|| Ok(store))
                 .map(|_| ())
                 .expect_err("refused")
                 .to_string()
@@ -921,14 +911,11 @@ pub(crate) mod tests {
 
     #[test]
     fn a_machine_with_no_store_is_refused_rather_than_trusted_with_nothing() {
-        let error = Client::trusting(
-            || {
-                Err(trust::Error::Nowhere {
-                    read: "neither SSL_CERT_FILE nor SSL_CERT_DIR is set, ",
-                })
-            },
-            None,
-        )
+        let error = Client::trusting(|| {
+            Err(trust::Error::Nowhere {
+                read: "neither SSL_CERT_FILE nor SSL_CERT_DIR is set, ",
+            })
+        })
         .map(|_| ())
         .expect_err("refused");
         assert!(
@@ -978,6 +965,9 @@ pub(crate) mod tests {
     /// Set in a test run again, for the part of it that runs there.
     const AGAIN: &str = "ATOMOS_CRYPTOGRAPHY_TEST_AGAIN";
 
+    /// The root a test run again trusts alone, beside the store's.
+    const OTHER: &str = "ATOMOS_CRYPTOGRAPHY_TEST_OTHER_ROOT";
+
     #[test]
     fn the_machine_s_bundle_is_trusted_wherever_openssl_was_built_to_look() {
         // With neither variable set, the machine's bundle is read into the
@@ -1026,6 +1016,44 @@ pub(crate) mod tests {
             "tls::tests::the_machine_s_client_trusts_the_roots_ssl_cert_file_names_and_no_others",
             &[
                 (AGAIN, port.as_ref()),
+                (trust::FILE_VARIABLE, root.as_os_str()),
+            ],
+            &[trust::DIRECTORY_VARIABLE],
+        );
+    }
+
+    #[test]
+    fn a_client_trusting_only_its_roots_takes_none_the_machine_s_store_holds() {
+        // Breaker (decision 0122, item 7, amended 2026-12-23): a server
+        // certified by a root the machine's store holds -- the client
+        // trusting the store answers it, the control -- is refused by a
+        // client trusting only another root, as the journal's shipper is.
+        if let Some(port) = std::env::var_os(AGAIN) {
+            let port = port.to_string_lossy().parse().expect("a port");
+            assert!(answered(None, "registry.test", port).is_ok());
+            let other = std::env::var_os(OTHER).expect("the other root");
+            let why =
+                answered(Some(Path::new(&other)), "registry.test", port).expect_err("refused");
+            assert!(
+                why.starts_with("TLS with registry.test: certificate verify failed"),
+                "{why}"
+            );
+            return;
+        }
+        let temporary = directory("only");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::start(at, &[]);
+        let port = server.port().to_string();
+        let elsewhere = directory("only-elsewhere");
+        certificates(elsewhere.path(), "registry.test");
+        let root = at.join("root.crt");
+        let other = elsewhere.path().join("root.crt");
+        again(
+            "tls::tests::a_client_trusting_only_its_roots_takes_none_the_machine_s_store_holds",
+            &[
+                (AGAIN, port.as_ref()),
+                (OTHER, other.as_os_str()),
                 (trust::FILE_VARIABLE, root.as_os_str()),
             ],
             &[trust::DIRECTORY_VARIABLE],

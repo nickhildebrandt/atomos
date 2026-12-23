@@ -233,12 +233,3 @@ fn a_receiver_refuses_a_shipper_without_a_certificate_its_project_issued() {
     );
     assert_eq!(taken(&received).len(), 8);
 }
-
-#[test]
-fn a_test_s_receiver_is_reached_by_a_guest_at_the_host_s_address() {
-    let received = Project::made().receiver();
-    assert_eq!(
-        received.for_a_guest(),
-        format!("https://10.0.2.2:{}", received.address().port())
-    );
-}

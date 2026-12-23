@@ -3,8 +3,10 @@
 //! A machine's journal shipped, stage 3 (roadmap M7.5, decision 0122): a
 //! booted machine sends what journald writes to a receiver of the test's
 //! own over mutual TLS -- refused by one that admits another project's
-//! clients alone, taken from its first entry by one that admits the
-//! project's, and taken whole after the receiver went away and came back.
+//! clients alone, refusing one another authority certified though its
+//! store trusts that authority, taken from its first entry by the project's
+//! own receiver, and taken whole after the receiver went away and came
+//! back.
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
@@ -18,8 +20,8 @@ use crate::acceptance::building::{enrolled_firmware, started_from};
 use crate::acceptance::kept::with_ssh_forwarded;
 use crate::acceptance::shipped::{
     RESUMED, WAITED, another_project_s_root, as_the_journal_holds, away_and_back,
-    every_request_names_the_machine, nanoseconds, presented, refused_within, shipped_card,
-    shipper_said, shipping_built, taken_until,
+    certified_by_the_world, every_request_names_the_machine, nanoseconds, refused_within,
+    shipped_card, shipper_said, shipping_built, taken_until,
 };
 
 #[test]
@@ -28,22 +30,26 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     // machine a certificate of its project's internal CA, which the keyring
     // gives atomos-node as it starts; the shipper reads journald's files
     // where they lie and sends their entries over mutual TLS to the
-    // receiver the project names -- the test's own, on the host, certified
-    // by the test world's authority, which the test image's shipper is told
-    // beside the machine's own. A receiver that admits another project's
-    // clients alone refuses it, and nothing is taken; one that admits the
-    // project's takes the journal from its first entry. Away, and the
-    // machine writes on meanwhile, and back on the same port: every entry
-    // arrives, journald's numbers one run from the first to the last in
-    // every sequence.
+    // receiver the project names by its name -- the test's own, on the
+    // host, which the test image names it at for the shipper's unit --
+    // certified by the project's CA, the one authority the shipper takes it by
+    // (decision 0122, item 7, as amended on 2026-12-23). A receiver that
+    // admits another project's clients alone refuses it, and nothing is
+    // taken; one the test world's authority certified -- which the test
+    // image's shipper's store is told, beside the machine's own -- is
+    // refused by the shipper, and nothing reaches it; the project's own,
+    // admitting the project's clients, takes the journal from its first
+    // entry. Away, and the machine writes on meanwhile, and back on the
+    // same port: every entry arrives, journald's numbers one run from the
+    // first to the last in every sequence.
     let at = workspace();
-    let (certificate, key) = presented();
-    let mut received = Received::start(
-        certificate.as_bytes(),
-        key.as_bytes(),
-        another_project_s_root().as_bytes(),
-    );
-    let built = shipping_built(&at, &received.for_a_guest());
+    let (world, world_key) = certified_by_the_world();
+    let elsewhere = another_project_s_root();
+    let mut received =
+        Received::start(world.as_bytes(), world_key.as_bytes(), elsewhere.as_bytes());
+    let built = shipping_built(&at, received.address().port());
+    let (certificate, key) = &built.receiver;
+    received.asking(certificate.as_bytes(), key.as_bytes(), elsewhere.as_bytes());
 
     let booting = std::time::Instant::now();
     let (machine, port) = with_ssh_forwarded(|network| {
@@ -63,11 +69,28 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     // Refused: the machine shows a certificate no root of the receiver's
     // issued, and the receiver takes nothing -- until it asks for one of
     // the project's, on the port the machine was built with.
-    let refused_after = refused_within(&received, &machine, Timeout::Boot.duration());
+    let refused_after = refused_within(&received, &machine, (0, Timeout::Boot.duration()));
     assert_eq!(
         received.bodies(),
         Vec::<(u16, Vec<u8>)>::new(),
         "a receiver that admits another project's clients took a request"
+    );
+    // Refusing: the receiver shows the test world's certificate for its
+    // name, which the shipper's store would take, and admits the
+    // project's clients -- and the shipper ends the handshake, as it takes
+    // the receiver by the project's root alone: twice, as one connection
+    // may have begun its handshake before the receiver changed.
+    let refusals = received.refused() + 1;
+    received.asking(
+        world.as_bytes(),
+        world_key.as_bytes(),
+        built.roots.as_bytes(),
+    );
+    let refusing_after = refused_within(&received, &machine, (refusals, Timeout::Boot.duration()));
+    assert_eq!(
+        received.bodies(),
+        Vec::<(u16, Vec<u8>)>::new(),
+        "the shipper sent its journal to a receiver another authority certified"
     );
     let refusals = received.refused();
     received.asking(
@@ -124,8 +147,9 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     // build made it (Q-178).
     let (taken, kept) = as_the_journal_holds(&received, &machine, port, &at.join("keys/ssh-root"));
     eprintln!(
-        "shipped: refused {refusals} times, the first {refused_after:?} after the start; \
-         booted after {booted_after:?}; taken {taken_after:?} after its summary; away \
+        "shipped: refused {refusals} times, the first {refused_after:?} after the start, \
+         refusing the world's receiver {refusing_after:?} after it stood; booted after \
+         {booted_after:?}; taken {taken_after:?} after its summary; away \
          {away:?}, caught up {caught_up:?} after it was back; {taken} entries taken, \
          {kept} kept on the machine"
     );

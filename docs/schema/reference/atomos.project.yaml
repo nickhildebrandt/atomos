@@ -367,9 +367,28 @@ cache:
 # 0122); each machine shows a certificate the project's CA issues it, so the
 # project needs its domain. Default: none -- no machine ships its journal.
 telemetry:
-  # The receiver: https://, its host, its port where it is not 443, and a
-  # path where it is under one; /v1/logs follows it. Required in the block.
-  to: https://telemetry.reference.example.com:4318
+  # The receiver: https://, its host -- a name, never an address -- its
+  # port where it is not 443, and a path where it is under one; /v1/logs
+  # follows it. Required in the block. Under the project's domain --
+  # https://telemetry.reference.example.com:4318 -- the project's CA
+  # certifies it and the shipper takes it by the project's root alone;
+  # outside it, as here, by the authority below alone.
+  to: https://logs.example.net:4318
+  # The certificate of the authority that certifies a receiver outside the
+  # project's domain, PEM, one certificate and nothing else. Default: none
+  # -- the receiver is under the domain; refused beside one that is.
+  authority: |
+    -----BEGIN CERTIFICATE-----
+    MIIBpDCCAUugAwIBAgIUHMNRgF0GDf5b6xNPVkMth9a5jBowCgYIKoZIzj0EAwIw
+    HzEdMBsGA1UEAwwURXhhbXBsZSBMb2dzIFJvb3QgQ0EwIBcNMjYxMjIzMDgyOTQ2
+    WhgPMjEyNjExMjkwODI5NDZaMB8xHTAbBgNVBAMMFEV4YW1wbGUgTG9ncyBSb290
+    IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEo31wOG2s8FodSP39QK+N6h4d
+    sBSsQXYgI9i5sNCp1xU1cADnjJ0jxBkGgV1nBUsnbHpZMNsldPwCFDZ3Szehn6Nj
+    MGEwHQYDVR0OBBYEFGu8aQ8lmmthE063DktioTDlrPT5MB8GA1UdIwQYMBaAFGu8
+    aQ8lmmthE063DktioTDlrPT5MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQD
+    AgEGMAoGCCqGSM49BAMCA0cAMEQCIGWDRqI92HA0Y8dQRQKBGcj71/bTgOEJXGG+
+    G6GnX7OSAiA3pvOvG964AsMrApy5Mztq/PliMRigPP4+ve4LGhk5QQ==
+    -----END CERTIFICATE-----
 
 # Tests between machines: each a machine's own kind, with the machine it is
 # a test of or the machine that asks it. Default: none.
