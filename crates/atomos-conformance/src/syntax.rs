@@ -22,7 +22,12 @@ pub const DEEPEST: usize = 64;
 /// loop's `in`. After such a group the parser is back at the group's items,
 /// statements or arms, which it reads in a loop, so the items of a file
 /// each start a run anew; an `else if` chain, a cast before an assignment's
-/// `=` and a struct's pattern before `in` recurse on, and run on.
+/// `=` and a struct's pattern before `in` recurse on, and run on. An
+/// attribute's own tokens -- its `#`, an inner one's `!` and its `[..]` --
+/// count for nothing in a run: syn reads consecutive attributes in a loop,
+/// so a crate's or a module's documentation, each of its lines an
+/// attribute, is as long as it needs to be, while what the attributes stand
+/// on -- a unary operator before each, say -- is counted on.
 pub const LONGEST: usize = 512;
 
 /// The stack a check runs on. syn's parser recurses about a frame for each
@@ -239,11 +244,14 @@ impl Past {
 /// Where `tokens` first nest deeper than [`DEEPEST`] or run longer than
 /// [`LONGEST`]; none where they never do.
 fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
-    // Each open group: its tokens still to read, how many in a row, and
-    // whether the last was a `{..}` group.
-    let mut open: Vec<(proc_macro2::token_stream::IntoIter, usize, bool)> =
-        vec![(tokens.into_iter(), 0, false)];
-    while let Some((tokens, run, braced)) = open.last_mut() {
+    let mut open = vec![Open::new(tokens)];
+    while let Some(Open {
+        tokens,
+        run,
+        braced,
+        attribute,
+    }) = open.last_mut()
+    {
         let Some(token) = tokens.next() else {
             open.pop();
             continue;
@@ -252,7 +260,11 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
             *run = 0;
         }
         *braced = matches!(&token, proc_macro2::TokenTree::Group(group) if group.delimiter() == proc_macro2::Delimiter::Brace);
-        *run += 1;
+        let attributes = *attribute;
+        *attribute = of_an_attribute(attributes, &token);
+        if *attribute == Attribute::Outside {
+            *run += 1;
+        }
         let (line, column) = place(token.span());
         if *run > LONGEST {
             return Some(Past {
@@ -273,12 +285,67 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
                         deep: true,
                     });
                 }
-                open.push((group.stream().into_iter(), 0, false));
+                open.push(Open::new(group.stream()));
             }
             _ => {}
         }
     }
     None
+}
+
+/// An open group as [`past_the_bounds`] reads it.
+struct Open {
+    /// Its tokens still to read.
+    tokens: proc_macro2::token_stream::IntoIter,
+    /// How many in a row.
+    run: usize,
+    /// Whether the last was a `{..}` group.
+    braced: bool,
+    /// Where the last stands in an attribute.
+    attribute: Attribute,
+}
+
+impl Open {
+    /// The group of `tokens`, none of them read.
+    fn new(tokens: proc_macro2::TokenStream) -> Self {
+        Self {
+            tokens: tokens.into_iter(),
+            run: 0,
+            braced: false,
+            attribute: Attribute::Outside,
+        }
+    }
+}
+
+/// Where a token stands in an attribute, `#[..]` or `#![..]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Attribute {
+    /// In none, or at its end: its `[..]`.
+    Outside,
+    /// At its `#`.
+    Hash,
+    /// At an inner one's `!`.
+    Bang,
+    /// At its `[..]`, its last.
+    Brackets,
+}
+
+/// Where `token` stands in an attribute, after a token that stood at
+/// `before`: a `#` begins one, a `!` right after it makes it inner, and a
+/// `[..]` group after either ends it. Anything else stands in none.
+fn of_an_attribute(before: Attribute, token: &proc_macro2::TokenTree) -> Attribute {
+    match (before, token) {
+        (_, proc_macro2::TokenTree::Punct(punct)) if punct.as_char() == '#' => Attribute::Hash,
+        (Attribute::Hash, proc_macro2::TokenTree::Punct(punct)) if punct.as_char() == '!' => {
+            Attribute::Bang
+        }
+        (Attribute::Hash | Attribute::Bang, proc_macro2::TokenTree::Group(group))
+            if group.delimiter() == proc_macro2::Delimiter::Bracket =>
+        {
+            Attribute::Brackets
+        }
+        _ => Attribute::Outside,
+    }
 }
 
 /// Whether `token`, after a `{..}` group, starts an item, a statement or
@@ -706,6 +773,32 @@ mod tests {
         // each after an attribute or a word that ends the one before.
         let items = "/// An item.\npub fn f(&self) -> bool { true }\n".repeat(LONGEST / 4);
         assert!(read("a.rs", items.as_bytes(), "§0").is_ok());
+        // Attributes, each after the `[..]` of the one before: a crate's
+        // documentation of more lines than a run holds tokens, and as many
+        // attributes on one item.
+        let documented = format!(
+            "{}#![forbid(unsafe_code)]\n",
+            "//! A line.\n".repeat(LONGEST)
+        );
+        assert!(read("a.rs", documented.as_bytes(), "§0").is_ok());
+        let attributed = format!("{}fn f() {{}}\n", "#[inline] ".repeat(LONGEST));
+        assert!(read("a.rs", attributed.as_bytes(), "§0").is_ok());
+        // What attributes stand on is counted on: a unary operator before
+        // each, which syn recurses on, and an index after another.
+        let prefixed = format!("fn f() {{ let _ = {}0; }}", "-#[a] ".repeat(LONGEST + 1));
+        let indexed = format!("fn f() {{ x {}; }}", "[0] ".repeat(LONGEST + 1));
+        for counted in [prefixed, indexed] {
+            let finding = read("a.rs", counted.as_bytes(), "§0")
+                .err()
+                .expect("too long");
+            assert!(
+                finding
+                    .message
+                    .contains("tokens in a row with no `,` or `;`"),
+                "{}",
+                finding.message
+            );
+        }
         let arms = format!(
             "fn f() {{ match x {{ {} }} }}",
             "S {} => {} ".repeat(LONGEST)
