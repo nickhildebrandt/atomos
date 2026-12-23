@@ -422,7 +422,7 @@ fn built_from_the_list_beside_it(component: &serde_json::Value, name: &str) {
             .as_array()
             .expect("its properties")
             .iter()
-            .any(|property| property["name"] == atomos_engine::sbom::CRATES),
+            .any(|property| property["name"] == atomos_security_documents::cyclonedx::CRATES),
         "{name}: its crates are known"
     );
 }

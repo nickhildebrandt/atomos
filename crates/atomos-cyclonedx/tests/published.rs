@@ -16,7 +16,7 @@
 use std::path::Path;
 
 /// The directory the examples are in.
-const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/examples");
+const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/examples");
 
 /// The SHA-256 of `bytes`, in hexadecimal.
 fn sha256(bytes: &[u8]) -> String {
@@ -192,7 +192,7 @@ const DEFECTS: [(&str, &str, &str); 29] = [
 
 /// Every example, by its name, pinned and read.
 fn examples() -> Vec<(String, serde_json::Value)> {
-    let pinned = sums(include_str!("fixtures/examples/SHA256SUMS"));
+    let pinned = sums(include_str!("../data/examples/SHA256SUMS"));
     let mut names: Vec<String> = std::fs::read_dir(EXAMPLES)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .map(|entry| {

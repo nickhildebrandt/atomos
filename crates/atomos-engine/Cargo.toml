@@ -95,6 +95,9 @@ atomos-recipe = { workspace = true }
 # and the PCR policy's private halves -- in the one box, wiped and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
+# The words of atomos's own namespace in a bill of materials, which the one
+# reader of CycloneDX reads them back by (decision 0281).
+atomos-security-documents = { workspace = true }
 # The build sandbox's namespaces, mounts, capabilities and root, and a
 # file's extended attributes (decision 0125).
 atomos-syscall = { workspace = true }
