@@ -8,3 +8,10 @@ Window AtomosShellPanel [named]
           Group GtkGizmo
             Label GtkLabel "Mar 5\u{2002}09\u{2236}41" [named]
     Generic GtkBox
+      Button GtkMenuButton [named]
+        ToggleButton GtkToggleButton [named]
+          Generic GtkBox
+            Group GtkGizmo
+              Generic GtkBox
+                Generic GtkBox
+                  Img GtkImage
