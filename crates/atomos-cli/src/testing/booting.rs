@@ -35,7 +35,8 @@ use super::{
 /// the disks its mounts and pools look for, `stood_in`; with the memory and
 /// the display adapter its image carries -- something that shows on its
 /// screen shows there beside the image as well -- on the clock under test,
-/// nothing handed to it and no line to the harness.
+/// nothing handed to it and no line to the harness: its lines to the hub
+/// that pulls it, where it is pulled, its caller gives it.
 fn beside_it<'a>(
     (name, carried): (&'a str, &Carried),
     firmware: &'a qemu::Firmware,

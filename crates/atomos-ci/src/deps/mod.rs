@@ -138,7 +138,7 @@ pub fn run(
         Job::Deny { fuzz } => deny(root, cargo, log, fuzz, advisories.is_ok()),
         Job::Audit => audit(root, cargo, log, advisories),
         Job::Machete => machete(root, cargo, log),
-        Job::Features => features(root, log),
+        Job::Features => features(root, cargo, log),
     }
 }
 
@@ -679,18 +679,19 @@ pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
     )
 }
 
-/// The resolved features' job, over the repository at `root`: what Cargo
-/// resolves in each build root of the index's files written out, held byte
-/// for byte to the file the cache epochs read there ([`crate::features`];
-/// decision 0159's amendment of 2026-12-22, §13).
+/// The resolved features' job, over the repository at `root`, `cargo` the
+/// program it asks: what Cargo resolves in each build root of the index's
+/// files written out, held byte for byte to the file the cache epochs read
+/// there ([`crate::features`]; decision 0159's amendment of 2026-12-22,
+/// §13).
 #[must_use]
-pub fn features(root: &Path, log: File) -> Outcome {
+pub fn features(root: &Path, cargo: &Program, log: File) -> Outcome {
     let files = match exported(root) {
         Ok(files) => files,
         Err(error) => return unexported(log, &error),
     };
     let mut said = Said::default();
-    match crate::features::check(files.path()) {
+    match crate::features::check(files.path(), cargo) {
         Ok(held) => said.note(held),
         Err(error) => said.fail(atomos_error::said(&error)),
     }

@@ -603,6 +603,7 @@ mod tests {
                 "deps/deny-fuzz",
                 "deps/audit",
                 "deps/machete",
+                "deps/features",
                 "secrets/scan",
                 "docs/rules",
                 "docs/style"

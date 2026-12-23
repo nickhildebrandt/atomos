@@ -554,6 +554,79 @@ fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
     assert_eq!(repository.locks(), locks, "a job changes no lock");
 }
 
+/// Verifies: REQ-DEP-9. Technique: state transitions of the file the cache
+/// epochs read -- in no index, written beside the index, staged as cargo
+/// resolves it, staged with a row of its own. Oracle: specification
+/// (decision 0159's amendment of 2026-12-22, §13): the job passes on that
+/// file alone, byte for byte as the real cargo resolves the index's files,
+/// and says where it is missing or how it differs.
+#[test]
+fn the_resolved_features_are_held_to_what_cargo_resolves_from_the_index() {
+    let repository = Repository::new();
+    repository.write(
+        "Cargo.toml",
+        &root(
+            "\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\"",
+            "",
+        ),
+    );
+    repository.write(
+        "crates/atomos-epoch/Cargo.toml",
+        &member("atomos-epoch", "The epochs.", ""),
+    );
+    repository.write("crates/atomos-epoch/src/lib.rs", "");
+    repository.lock(".");
+    repository.git(&["add", "."]);
+    let cargo = &Program::new(toolchain_cargo());
+    let features = || judged(&repository, |root, log| deps::features(root, cargo, log));
+    let absent = format!(
+        "{} is not there; `cargo xtask features regenerate` writes it",
+        atomos_cargo::resolved::PATH
+    );
+    let none = features();
+    assert_eq!(
+        none.outcome,
+        Outcome::Failed("1 finding(s) of the resolved features".to_owned()),
+        "{}",
+        none.log
+    );
+    assert_eq!(none.failed, std::slice::from_ref(&absent));
+    let data = repository.root().join(atomos_cargo::resolved::PATH);
+    std::fs::create_dir_all(data.parent().expect("a file in a directory")).expect("made");
+    let written = atomos_ci::features::main(&[
+        "regenerate".to_owned(),
+        "--workspace".to_owned(),
+        repository.root().display().to_string(),
+    ]);
+    assert_eq!(written, std::process::ExitCode::SUCCESS);
+    let beside = features();
+    assert_eq!(beside.failed, [absent], "the working tree is not judged");
+    repository.git(&["add", "."]);
+    let held = features();
+    assert_eq!(held.outcome, Outcome::Passed, "{}", held.log);
+    assert!(
+        held.log.contains(&format!(
+            "{} is what cargo resolves, byte for byte",
+            atomos_cargo::resolved::PATH
+        )),
+        "{}",
+        held.log
+    );
+    let path = repository.root().join(atomos_cargo::resolved::PATH);
+    let mut text = std::fs::read_to_string(&path).expect("written");
+    text.push_str("workspace\tatomos-ghost 0.1.0\t-\n");
+    std::fs::write(&path, text).expect("written");
+    repository.git(&["add", "."]);
+    let differs = features();
+    assert_eq!(differs.failed.len(), 1, "{}", differs.log);
+    assert!(
+        differs.failed[0].contains("is not what cargo resolves")
+            && differs.log.contains("- workspace\tatomos-ghost 0.1.0\t-"),
+        "{}",
+        differs.log
+    );
+}
+
 /// Verifies: REQ-DEP-1, REQ-DEP-7. Technique: fault injection, a member
 /// added and the lock not written again. Oracle: specification -- the
 /// graph's one finding, the shipped job stopping at its first program with

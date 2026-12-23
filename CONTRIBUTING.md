@@ -6702,8 +6702,9 @@ build script may ask cargo nothing (§3), so the driver does -- `cargo xtask
 features regenerate` writes the file from `cargo tree` of the workspace, of
 the workspace with its tests' dependencies and of each program whose build
 works out an epoch, with the hash of the lock and every member's manifest
-it read -- and the `deps` stage's `cargo xtask features check` fails a
-commit whose file is not what cargo resolves, byte for byte: whoever changes
+it read -- and the `deps` stage's `deps/features` job (`cargo xtask
+features check` run by the driver over the index's files) fails a commit
+whose file is not what cargo resolves, byte for byte: whoever changes
 a manifest or the lock runs the regeneration and commits the file with the
 change. A file written from another lock or manifest, a local edit not yet
 regenerated, puts the hash of the lock and the manifests themselves into

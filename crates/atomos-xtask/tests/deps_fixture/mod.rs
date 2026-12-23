@@ -14,9 +14,10 @@ use atomos_testkit::timeout::Timeout;
 /// The cargo that built the tests: the one that says the graph.
 const CARGO: &str = env!("CARGO");
 
-/// The test's cargo: the graph asked of the real one, every tool passing.
+/// The test's cargo: the graph and the resolved features asked of the real
+/// one, every tool passing.
 const PASSING: &str =
-    "#!/bin/bash\n[ \"$1\" = metadata ] && exec @CARGO@ \"$@\"\necho \"$1: ok\"\n";
+    "#!/bin/bash\ncase \"$1\" in metadata | tree) exec @CARGO@ \"$@\" ;; esac\necho \"$1: ok\"\n";
 
 /// A member's manifest: `name`, described by `sentence`, with `more`.
 fn member(name: &str, sentence: &str, more: &str) -> String {
@@ -41,7 +42,7 @@ pub(crate) fn workspace(root: &Path) {
         ("deny.toml", "[licenses]\nallow = [\"Apache-2.0\"]\n"),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n",
         ),
         (
             "docs/decisions/0001-nothing.md",
@@ -49,7 +50,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -60,6 +61,14 @@ pub(crate) fn workspace(root: &Path) {
             "#![forbid(unsafe_code)]\n",
         ),
         ("crates/atomos-cli/Cargo.toml", &cli),
+        (
+            "crates/atomos-epoch/Cargo.toml",
+            &member("atomos-epoch", "The epochs.", ""),
+        ),
+        (
+            "crates/atomos-epoch/src/lib.rs",
+            "#![forbid(unsafe_code)]\n",
+        ),
         (
             "crates/atomos-cli/src/main.rs",
             "#![forbid(unsafe_code)]\n\nfn main() {}\n",
@@ -91,6 +100,15 @@ pub(crate) fn workspace(root: &Path) {
             project.display()
         );
     }
+    // What cargo resolves in it, written where the cache epochs read it,
+    // as `cargo xtask features regenerate` writes it.
+    std::fs::create_dir_all(root.join("crates/atomos-epoch/data")).expect("made");
+    let root = root.to_str().expect("a UTF-8 path").to_owned();
+    assert_eq!(
+        atomos_ci::features::main(&["regenerate".to_owned(), "--workspace".to_owned(), root]),
+        std::process::ExitCode::SUCCESS,
+        "the resolved features written"
+    );
 }
 
 /// The test's cargo written into `directory`, and a current advisory
