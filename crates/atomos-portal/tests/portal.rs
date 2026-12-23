@@ -808,7 +808,9 @@ fn a_caller_in_an_app_s_unit_is_that_app_and_trashes_only_what_it_may_write() {
     let mut bus = Bus::start("portal");
     let home = directory();
     let mut places = places(home.path());
-    places.processes = running_in(home.path(), "app.slice/app-org.x.service");
+    // The unit the image names an app's by, as the image writes it.
+    let app = atomos_peer::unit::app_unit("org.x");
+    places.processes = running_in(home.path(), &format!("app.slice/{app}"));
     let portal = serving(&bus, places);
     let mut client = bus.connect();
     // Opened for reading alone: what the app's sandbox binds read-only.
