@@ -13,7 +13,7 @@ use gstreamer::prelude::{Cast as _, ElementExtManual as _, GstObjectExt as _};
 use super::capture::{Image, discovered, distance, photographed, sent, started};
 use super::common::pipewire::{DESCRIPTION, Daemon};
 use super::{
-    Answers, TESTED, act, closed, files, fresh_settings, opened_with, places, portal, running,
+    Answers, TESTED, act, closed, files, fresh_settings, opened_with, places, portal, recorded_for,
     scratch, streaming, until,
 };
 
@@ -73,7 +73,7 @@ fn through_pipewire() {
         "{unmirrored} against {mirrored} mirrored: the picture is the camera's frame"
     );
     started(&window);
-    running(2);
+    recorded_for(&window, 2);
     act(&window, "win.shutter", None);
     until("the video is finished", || {
         window.state() == atomos_camera_model::capture::State::Viewing

@@ -19,7 +19,6 @@ use std::time::{Duration, Instant};
 use atomos_compositor::input::Devices;
 use atomos_compositor::logind::{self, DeviceNumber, Logind};
 use atomos_compositor::session::{Screen, Seat, Session};
-use atomos_compositor::time::now_us;
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection, PROPERTIES};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
@@ -558,7 +557,7 @@ pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<(Priori
     let started = Instant::now();
     loop {
         session
-            .read_logind(now_us().expect("the clock"))
+            .read_logind(session.now_us().expect("the clock"))
             .expect("logind read");
         let said = session.take_said();
         if !said.is_empty() {

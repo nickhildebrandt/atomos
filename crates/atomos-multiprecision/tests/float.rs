@@ -8,6 +8,7 @@ use std::cmp::Ordering;
 use std::f64::consts::{E, LN_2, PI, SQRT_2};
 
 use atomos_multiprecision::{Error, Float, Integer, Rational};
+use atomos_testkit::floats;
 use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_oneof, proptest};
 use proptest::strategy::{Just, Strategy};
 
@@ -19,9 +20,9 @@ const DOUBLE: u32 = 53;
 /// differ.
 fn normal() -> impl Strategy<Value = f64> {
     prop_oneof![
-        -1.0e100..1.0e100f64,
-        -1.0..1.0f64,
-        (1.0e-100..1.0f64).prop_map(|value| value * 1.0e-50),
+        floats::within(-1.0e100..1.0e100f64),
+        floats::within(-1.0..1.0f64),
+        floats::within(1.0e-100..1.0f64).prop_map(|value| value * 1.0e-50),
         Just(0.0),
         Just(-0.0),
     ]

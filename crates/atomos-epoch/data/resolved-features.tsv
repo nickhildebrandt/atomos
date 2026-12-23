@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	6f4101f025aab290
+inputs	6ddef2dac5abbe5a
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -214,6 +214,7 @@ workspace	cairo-sys-rs 0.22.9	glib-sys,use_glib,v1_16
 workspace	cc 1.4.7	parallel
 workspace	cfg-expr 0.20.11	default,target-lexicon,targets
 workspace	cfg-if 1.0.5	-
+workspace	chacha20 0.10.2	rng
 workspace	clap 4.6.7	color,default,derive,error-context,help,std,suggestions,usage
 workspace	clap_builder 4.6.7	color,error-context,help,std,suggestions,usage
 workspace	clap_complete 4.6.11	default
@@ -222,6 +223,7 @@ workspace	clap_lex 1.1.1	-
 workspace	clap_mangen 0.3.4	default
 workspace	colorchoice 1.0.5	-
 workspace	const-oid 0.10.3	-
+workspace	core_detect 1.0.0	default
 workspace	cpufeatures 0.3.1	-
 workspace	crc32fast 1.5.2	default,std
 workspace	crypto-common 0.2.2	-
@@ -260,7 +262,7 @@ workspace	gdk4 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 workspace	gdk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 workspace	gdk4-wayland 0.11.5	-
 workspace	gdk4-wayland-sys 0.11.5	-
-workspace	getrandom 0.4.3	-
+workspace	getrandom 0.4.3	std,sys_rng
 workspace	gio 0.22.11	v2_58,v2_60,v2_62,v2_64,v2_66,v2_68,v2_70,v2_72,v2_74,v2_76,v2_78,v2_80,v2_82,v2_84
 workspace	gio-sys 0.22.11	v2_58,v2_60,v2_62,v2_64,v2_66,v2_68,v2_70,v2_72,v2_74,v2_76,v2_78,v2_80,v2_82,v2_84
 workspace	gio-unix 0.22.11	default,v2_58,v2_60,v2_66,v2_82,v2_84
@@ -373,6 +375,7 @@ workspace	prettyplease 0.3.0	-
 workspace	proc-macro-crate 3.5.0	-
 workspace	proc-macro2 1.0.107	default,proc-macro,span-locations
 workspace	proc-macro2 1.0.107	proc-macro,span-locations
+workspace	proptest 1.12.0	regex-syntax,std
 workspace	psm 0.1.32	-
 workspace	pulldown-cmark 0.13.6	html,pulldown-cmark-escape
 workspace	pulldown-cmark-escape 0.11.0	-
@@ -380,6 +383,9 @@ workspace	pxfm 0.2.2	default
 workspace	quick-error 2.0.1	-
 workspace	quick-xml 0.41.0	default
 workspace	quote 1.0.47	default,proc-macro
+workspace	rand 0.10.4	alloc,std,sys_rng
+workspace	rand_core 0.10.1	-
+workspace	rand_xorshift 0.5.0	-
 workspace	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 workspace	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
 workspace	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
@@ -435,6 +441,7 @@ workspace	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
 workspace	typenum 1.20.1	const-generics
 workspace	ucd-trie 0.1.8	std
 workspace	udev 0.9.3	-
+workspace	unarray 0.1.4	-
 workspace	unicase 2.10.0	-
 workspace	unicode-ident 1.0.26	-
 workspace	unicode-normalization 0.1.26	std

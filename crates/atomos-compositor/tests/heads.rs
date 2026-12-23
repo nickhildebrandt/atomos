@@ -29,7 +29,7 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{Drawing, Error, Flip, Head, Rendered, Screen, Session};
-use atomos_compositor::time::now_us;
+use atomos_compositor::time::{Monotonic, now_us};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -103,7 +103,7 @@ impl Pair {
                 height: 240,
             },
             60_000,
-            now_us().expect("the clock"),
+            Monotonic,
         )
         .expect("a headless screen");
         let wiring = Wiring {
@@ -135,6 +135,10 @@ fn named(mut head: Head, name: &str, serial: u64) -> Head {
 }
 
 impl Screen for Pair {
+    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
+        self.inner.now_us()
+    }
+
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
         self.inner.renderer()
     }
@@ -849,7 +853,7 @@ fn a_screen_of_one_head_that_cannot_be_plugged_reads_nothing_anew() {
             height: 240,
         },
         60_000,
-        now_us().expect("the clock"),
+        Monotonic,
     )
     .expect("a headless screen");
     let mut session = Session::new(headless, us(), None).expect("a session");

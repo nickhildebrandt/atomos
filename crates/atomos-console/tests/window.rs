@@ -122,6 +122,7 @@ fn main() -> ExitCode {
         ),
     ];
     Harness::new(tests)
+        .language(atomos_console::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()

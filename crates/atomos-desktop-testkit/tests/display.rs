@@ -4,6 +4,7 @@
 //! sees of the machine, a widget held to its reference picture, its
 //! accessibility tree read, and a language compiled for it.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -33,6 +34,18 @@ const OUTCOME: &str = "ATOMOS_DESKTOP_TEST_OUTCOME";
 /// windows the failing one and the one after it, in a run of their own.
 const FAILED: &str = "ATOMOS_DESKTOP_TEST_FAILED";
 
+/// [`FAILED`]'s value for the run of the two whose harness has no language
+/// to bind again, on a machine without the desktop's accessibility schema:
+/// what the harness puts back after a failed test is what it has.
+const BARE: &str = "bare";
+
+/// The schema of the desktop's accessibility settings, which the harness
+/// resets after a failed test where it is installed.
+const ACCESSIBILITY: &str = "org.gnome.desktop.a11y.interface";
+
+/// The data directories of the bare run: none that holds a schema.
+const NO_DATA: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/display-no-data");
+
 /// What the two tests of a failed test's windows share in their names, and
 /// a run of them alone is filtered by.
 const FAILED_TESTS: &str = "a_failed_test_s_window";
@@ -46,6 +59,18 @@ const SYSTEM_SERVICE: &str = "org.atomos.DisplayTest";
 
 /// The cache directory this target names in place of the display's.
 const CACHE: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/display-cache");
+
+thread_local! {
+    /// The directory the harness last bound this target's language from,
+    /// as an app's binding would bind it.
+    static SPOKEN: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+
+/// This target's binding of its language: what an app's
+/// `application::translate_from` is to its harness.
+fn spoken(directory: &Path) {
+    SPOKEN.with_borrow_mut(|spoken| *spoken = Some(directory.to_owned()));
+}
 
 fn main() -> ExitCode {
     let tests = vec![
@@ -108,11 +133,16 @@ fn main() -> ExitCode {
             environment,
         ),
     ];
-    Harness::new(tests)
+    let harness = Harness::new(tests)
         .environment("XDG_CACHE_HOME", CACHE)
-        .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE))
-        .run()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE));
+    if std::env::var_os(FAILED).is_some_and(|mode| mode == BARE) {
+        harness.environment("XDG_DATA_DIRS", NO_DATA)
+    } else {
+        harness.language(spoken)
+    }
+    .run()
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A golden of this target's.
@@ -208,6 +238,35 @@ fn label_changed() {
     assert!(
         difference.pixels > 0 && difference.largest > picture::TOLERANCE,
         "{difference:?}"
+    );
+    // The two labels differ in their third letter alone: the region holds
+    // it, away from the window's edges, and its first pixel is where the
+    // two do.
+    let region = difference
+        .region
+        .unwrap_or_else(|| panic!("a region: {difference:?}"));
+    let (width, height) = (
+        u32::try_from(drawn.width())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        u32::try_from(drawn.height())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+    );
+    assert!(
+        region.left > 0 && region.left <= region.first.0 && region.first.0 <= region.right,
+        "{region:?}"
+    );
+    assert!(
+        region.right < width - 1 && region.top > 0 && region.bottom < height - 1,
+        "{region:?}"
+    );
+    assert_eq!(region.top, region.first.1, "{region:?}");
+    assert!(
+        region
+            .drawn
+            .iter()
+            .zip(region.reference)
+            .any(|(drawn, reference)| drawn.abs_diff(reference) > picture::TOLERANCE),
+        "{region:?}"
     );
     assert_eq!(
         picture::difference(&drawn, &drawn),
@@ -1098,58 +1157,115 @@ fn nothing_left() {
 fn failing_window() {
     let window = shown(&gtk::Label::new(Some("left")));
     assert!(gtk::Window::list_toplevels().contains(window.upcast_ref()));
+    // What a test of a style and a language changes of the process, which
+    // the harness puts back once the test failed before it did.
+    let styles = adw::StyleManager::default();
+    styles.set_color_scheme(adw::ColorScheme::ForceDark);
+    gtk::Widget::set_default_direction(gtk::TextDirection::Rtl);
+    let accessibility = accessibility_settings();
+    if let Some(settings) = &accessibility {
+        settings
+            .set_boolean("high-contrast", true)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    spoken(Path::new("/elsewhere"));
     assert!(
         std::env::var_os(FAILED).is_none(),
         "the test fails as asked"
     );
+    styles.set_color_scheme(adw::ColorScheme::Default);
+    gtk::Widget::set_default_direction(gtk::TextDirection::Ltr);
+    if let Some(settings) = &accessibility {
+        settings.reset("high-contrast");
+    }
     window.destroy();
     assert!(!gtk::Window::list_toplevels().contains(window.upcast_ref()));
 }
 
-/// The windows a test left as it failed are gone before the next test
-/// runs: in a run of the two tests alone, the first fails with its window
-/// presented, and the second, this one, finds no window.
+/// The desktop's accessibility settings, where their schema is installed.
+fn accessibility_settings() -> Option<gtk::gio::Settings> {
+    gtk::gio::SettingsSchemaSource::default()
+        .and_then(|source| source.lookup(ACCESSIBILITY, true))
+        .map(|_| gtk::gio::Settings::new(ACCESSIBILITY))
+}
+
+/// The windows a test left as it failed are gone before the next test runs:
+/// in a run of the two tests alone, the first fails with its window
+/// presented, and the second, this one, finds no window -- and the style,
+/// the high contrast, the text direction and the language put back, the
+/// language where the harness has one to bind again: in the bare run
+/// ([`BARE`]) it has none, and the accessibility schema it resets is not
+/// installed.
 fn failed_windows() {
-    if std::env::var_os(FAILED).is_some() {
+    if let Some(mode) = std::env::var_os(FAILED) {
+        let bare = mode == BARE;
         let left: Vec<String> = gtk::Window::list_toplevels()
             .iter()
             .map(|window| window.type_().name().to_owned())
             .collect();
         assert!(left.is_empty(), "windows left: {left:?}");
+        assert_eq!(
+            adw::StyleManager::default().color_scheme(),
+            adw::ColorScheme::Default
+        );
+        let spoken = if bare {
+            Path::new("/elsewhere")
+        } else {
+            Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY)
+        };
+        assert_eq!(SPOKEN.with_borrow(Clone::clone).as_deref(), Some(spoken));
+        assert_eq!(gtk::Widget::default_direction(), gtk::TextDirection::Ltr);
+        let accessibility = accessibility_settings();
+        assert_eq!(accessibility.is_none(), bare, "the accessibility schema");
+        if let Some(settings) = accessibility {
+            assert!(!settings.boolean("high-contrast"), "high contrast left on");
+        }
         return;
     }
     let binary =
         std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // Under the system's temporary directory (`nothing_left`, above), in a
-    // run of the harness's own that dies with this one.
-    let temporary = tempfile::Builder::new()
-        .prefix("display-")
-        .tempdir()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let output = atomos_testkit::run::cleared(atomos_testkit::run::SETPRIV)
-        .args(["--pdeathsig", "KILL", "--"])
-        .arg(&binary)
-        .arg(FAILED_TESTS)
-        .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
-        .env("TMPDIR", temporary.path())
-        .env(FAILED, "1")
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let written = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(output.status.code(), Some(101), "{written}");
-    let after = written
-        .lines()
-        .find(|line| line.starts_with("test a_failed_test_s_windows_go_with_it "));
-    assert!(
-        written.contains("the test fails as asked")
-            && after.is_some_and(|line| line.ends_with(" ok"))
-            && written.contains("1 passed; 1 failed"),
-        "{written}"
-    );
+    // The run with the harness's language and the machine's schemas, and
+    // the bare one.
+    for mode in ["1", BARE] {
+        // Under the system's temporary directory (`nothing_left`, above), in a
+        // run of the harness's own that dies with this one.
+        let temporary = tempfile::Builder::new()
+            .prefix("display-")
+            .tempdir()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let output = atomos_testkit::run::cleared(atomos_testkit::run::SETPRIV)
+            .args(["--pdeathsig", "KILL", "--"])
+            .arg(&binary)
+            .arg(FAILED_TESTS)
+            .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
+            .env("TMPDIR", temporary.path())
+            .env(FAILED, mode)
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let written = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.code(), Some(101), "{mode}: {written}");
+        let after = written
+            .lines()
+            .find(|line| line.starts_with("test a_failed_test_s_windows_go_with_it "));
+        assert!(
+            written.contains("the test fails as asked")
+                && after.is_some_and(|line| line.ends_with(" ok"))
+                && written.contains("1 passed; 1 failed"),
+            "{written}"
+        );
+        // The run says the failed test by its name as well, in the line the
+        // gate's summary reads.
+        assert!(
+            written
+                .lines()
+                .any(|line| line == "FAILED: a_failed_test_s_window_is_presented"),
+            "{written}"
+        );
+    }
 }
 
 /// A variable the target names is the tests' process's, in place of the

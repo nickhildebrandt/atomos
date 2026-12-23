@@ -7,7 +7,6 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
-use std::time::Instant;
 
 use adw::prelude::*;
 use atomos_activation::Request;
@@ -321,9 +320,23 @@ pub(crate) fn answers_a_launcher() {
         )
         .is_ok_and(|answer| answer.get::<(bool,)>() == Some((true,)))
     };
-    main_loop::ran_until(Instant::now() + Timeout::Start.duration(), || {
-        owned() || !running()
+    // The name taken is told by the bus's own signal, which the watch
+    // dispatches on the main context.
+    let appeared = Rc::new(Cell::new(false));
+    let watch = gio::bus_watch_name_on_connection(
+        &bus,
+        PROGRAM.identifier,
+        gio::BusNameWatcherFlags::NONE,
+        {
+            let appeared = Rc::clone(&appeared);
+            move |_, _, _| appeared.set(true)
+        },
+        |_, _| (),
+    );
+    main_loop::until_within("the program's name taken", Timeout::Start, || {
+        appeared.get()
     });
+    gio::bus_unwatch_name(watch);
     assert!(owned(), "the program took no name; running: {}", running());
     let asked = |request, token| {
         activation::ask(PROGRAM.identifier, request, token).map_err(|error| said(&error))

@@ -63,6 +63,7 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
+        .language(atomos_camera::application::translate_from)
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -228,6 +229,19 @@ pub(crate) fn streaming(window: &Window) {
         &format!("the camera streams (from {:?})", window.state()),
         || window.state() == State::Viewing,
     );
+}
+
+/// Runs the main context until the video `window` records holds
+/// `seconds` seconds of the camera's frames: what a person filming that
+/// long gets, whatever the machine's load (a wait of the clock's seconds
+/// found no frame recorded on a loaded machine, 2026-12-23).
+pub(crate) fn recorded_for(window: &Window, seconds: u64) {
+    until(&format!("{seconds} s of video recorded"), || {
+        window
+            .pipeline()
+            .and_then(|pipeline| pipeline.recorded())
+            .is_some_and(|length| length >= gstreamer::ClockTime::from_seconds(seconds))
+    });
 }
 
 /// Runs the main context for `seconds` seconds, as a recording runs.

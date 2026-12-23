@@ -680,7 +680,8 @@ fn autosaved() {
     document.insert_at_cursor("three");
     window.destroy();
     let closed = Instant::now();
-    until("the pause passing", || closed.elapsed() >= pause + pause);
+    atomos_desktop_testkit::main_loop::ran_for((pause + pause).saturating_sub(closed.elapsed()));
+    settled();
     assert_eq!(bytes(&path), b"one\ntwo \n");
     assert_eq!(saves.get(), 0);
     fresh_settings();
@@ -779,7 +780,8 @@ fn not_autosaved() {
     let document = page.document();
     document.insert_at_cursor("x");
     let edited = Instant::now();
-    until("the pause passing", || edited.elapsed() >= pause + pause);
+    atomos_desktop_testkit::main_loop::ran_for((pause + pause).saturating_sub(edited.elapsed()));
+    settled();
     assert_eq!(bytes(&scratch.path().join("kept.txt")), b"one\n");
     assert!(document.is_modified());
     document.set_modified(false);
@@ -828,9 +830,10 @@ fn autosave_failed() {
     assert_eq!(saves.get(), 1);
     document.insert_at_cursor("y");
     let edited = Instant::now();
-    until("the pause passing", || {
-        edited.elapsed() >= pause() + pause()
-    });
+    atomos_desktop_testkit::main_loop::ran_for(
+        (pause() + pause()).saturating_sub(edited.elapsed()),
+    );
+    settled();
     assert_eq!(saves.get(), 1, "no second save by itself");
     assert_eq!(revealed_banners(&page), vec![title], "said once");
     mode(&directory, 0o755);
@@ -1070,9 +1073,10 @@ fn autosave_not_over_restored() {
     document.place_cursor(&document.end_iter());
     document.insert_at_cursor("!");
     let edited = Instant::now();
-    until("the pause passing", || {
-        edited.elapsed() >= pause() + pause()
-    });
+    atomos_desktop_testkit::main_loop::ran_for(
+        (pause() + pause()).saturating_sub(edited.elapsed()),
+    );
+    settled();
     assert_eq!(
         bytes(&path),
         b"on disk\n",
@@ -1116,9 +1120,10 @@ fn autosave_not_as_administrator() {
     let saves = begun(&administrator);
     administrator.set_text("held");
     let edited = Instant::now();
-    until("the pause passing", || {
-        edited.elapsed() >= pause() + pause()
-    });
+    atomos_desktop_testkit::main_loop::ran_for(
+        (pause() + pause()).saturating_sub(edited.elapsed()),
+    );
+    settled();
     assert_eq!(saves.get(), 0, "saved by itself as the administrator");
     assert!(administrator.is_modified());
     assert!(revealed_banners(&page).is_empty(), "a failure said");
@@ -1176,9 +1181,10 @@ fn autosave_held_by_question() {
             let edited = Instant::now();
             ask(&window, &page);
             let dialog = question(&window);
-            until("the pause passing", || {
-                edited.elapsed() >= pause() + pause()
-            });
+            atomos_desktop_testkit::main_loop::ran_for(
+                (pause() + pause()).saturating_sub(edited.elapsed()),
+            );
+            settled();
             assert_eq!(saves.get(), 0, "{name}: saved while asked");
             assert_eq!(bytes(&path), b"one\n", "{name}: saved while asked");
             respond(&dialog, answer);
@@ -1189,9 +1195,10 @@ fn autosave_held_by_question() {
                 continue;
             }
             let answered = Instant::now();
-            until("the pause passing", || {
-                answered.elapsed() >= pause() + pause()
-            });
+            atomos_desktop_testkit::main_loop::ran_for(
+                (pause() + pause()).saturating_sub(answered.elapsed()),
+            );
+            settled();
             assert_eq!(
                 bytes(&path),
                 b"one\n",

@@ -107,7 +107,11 @@ fn damage_updates_only_what_changed_and_keeps_the_rest() {
 
 #[test]
 fn a_frame_without_damage_is_paced_by_the_display_and_draws_nothing() {
-    let mut world = World::new(60_000);
+    // The pace counted is the session's, not the machine's: on the real
+    // clock a loaded machine answered one frame 50 ms after the last
+    // (coverage, 2026-12-24), so the screen's blanks are on a clock the
+    // test moves to the session's deadlines.
+    let mut world = World::stepped(60_000);
     let window = world.window();
     let handle = world.handle();
     let buffer = world.buffer(10, 10, 0xffff_ffff);

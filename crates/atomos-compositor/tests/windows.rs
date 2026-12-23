@@ -16,6 +16,7 @@ use atomos_compositor::desktop::{
     ANIMATION_US, Direction, MINIMUM_WORKSPACES, Mode, OutOfRange, ShellChange, Side, Snap,
     WindowNumber,
 };
+use atomos_testkit::floats;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCapabilities};
 use gtk::{gdk, glib, prelude::*};
@@ -60,9 +61,12 @@ const BLUE: u32 = 0xff00_00ff;
 const RED_READ: [u8; 4] = [0xff, 0, 0, 0xff];
 const GREEN_READ: [u8; 4] = [0, 0xff, 0, 0xff];
 
-/// A world with its seat bound, so that keys and the pointer reach it.
+/// A world with its seat bound, so that keys and the pointer reach it, on
+/// a clock the test moves: the overview's passages and every frame they
+/// draw are counted at the times the session's deadlines name, whatever
+/// the machine's load.
 fn with_seat() -> (World, WlSeat) {
-    let mut world = World::new(60_000);
+    let mut world = World::stepped(60_000);
     let (seat, _keyboard, _pointer) = world.seat();
     world.told.take_heard();
     (world, seat)
@@ -1264,8 +1268,8 @@ proptest! {
     fn whatever_areas_a_component_asks_are_held_to_the_output(
         windows in any_rect(),
         strip in any_rect(),
-        x in 0.0_f64..320.0,
-        y in 0.0_f64..240.0,
+        x in floats::within(0.0_f64..320.0),
+        y in floats::within(0.0_f64..240.0),
     ) {
         ask_areas(windows, strip, x, y);
     }
@@ -1462,7 +1466,7 @@ fn a_window_minimised_while_it_is_dragged_is_let_go_untiled() {
 const KEY_ENTER: u32 = 28;
 
 /// Drives the session as its own loop does with no client and no input to
-/// wake it -- sleeping until each deadline it names, then doing only the
+/// wake it -- its clock at each deadline it names, then doing only the
 /// work due -- until the overview's progress is `end`, or two seconds
 /// passed; answers each frame that showed a change -- its progress, its
 /// time and whether the window of `pointed` was highlighted at it --, in
@@ -1473,24 +1477,19 @@ fn passage_alone(
     end: f64,
     pointed: Option<&wayland_server::backend::ObjectId>,
 ) -> Vec<Frame> {
-    use atomos_compositor::time::now_us;
-    let start = std::time::Instant::now();
+    let start = world.now_us();
     let mut drawn = Vec::new();
     let mut last = world.session.desktop().overview_progress();
-    while start.elapsed() < std::time::Duration::from_secs(2) {
+    let mut turns = 0;
+    while world.now_us() - start < 2_000_000 {
         let Some(deadline) = world.session.deadline() else {
             break;
         };
-        let wait = u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the session's own deadline slept to: the wait is the session's timer, as its loop's timer would be"
-        )]
-        std::thread::sleep(std::time::Duration::from_micros(wait));
-        world
-            .session
-            .advance(now_us().expect("the clock"))
-            .expect("the session's frame");
+        turns += 1;
+        assert!(turns <= TURNS, "{}", stuck(deadline));
+        world.reach(deadline);
+        let now_us = world.now_us();
+        world.session.advance(now_us).expect("the session's frame");
         let desktop = world.session.desktop();
         let progress = desktop.overview_progress();
         let highlighted = pointed.is_some() && desktop.overview_highlighted() == pointed;
@@ -1537,9 +1536,8 @@ fn progress(drawn: &[Frame]) -> Vec<f64> {
 /// `CLOCK_MONOTONIC`.
 fn super_alone(world: &mut World) -> i64 {
     use atomos_compositor::input::Event;
-    use atomos_compositor::time::now_us;
     for pressed in [true, false] {
-        let time_us = now_us().expect("the clock");
+        let time_us = world.now_us();
         world.session.input(
             Event::Key {
                 time_us,
@@ -1549,20 +1547,33 @@ fn super_alone(world: &mut World) -> i64 {
             time_us,
         );
     }
-    now_us().expect("the clock")
+    world.now_us()
 }
 
 /// The refresh interval of the tests' output at 60 Hz, in microseconds.
 const REFRESH_US: i64 = 16_667;
 
-/// The fewest frames the overview's passage is drawn in, as a passage
-/// and not a jump: a third of the refreshes its duration spans at 60 Hz,
-/// three of the desktop's one 200 ms -- a first, a last and one between.
-/// A test machine under load or under coverage's instrumentation draws as
-/// few as half of them (six of twelve, seen); a passage that stalls draws
-/// one, and one that jumps two.
+/// The turns of the session a test's loop of frames takes at most: some
+/// six times the frames of its two seconds at 60 Hz. On the clock the test
+/// moves, a turn that leaves the session's deadline where the clock already
+/// is moves nothing, and the loop would turn without end (the frame
+/// clock's deadline at a blank equal to now, 2026-12-23).
+const TURNS: usize = 720;
+
+/// What a loop of frames says when it ran out of turns.
+fn stuck(deadline: i64) -> String {
+    format!(
+        "the session turned {TURNS} times without its frames ending, its deadline at {deadline} us"
+    )
+}
+
+/// The frames the overview's passage is drawn in, as a passage and not a
+/// jump: one at each refresh its duration reaches at 60 Hz, twelve of the
+/// desktop's one 200 ms, the last at its end. On the clock the test moves
+/// none is missed, however loaded the machine; a passage that stalls
+/// draws one, and one that jumps two.
 fn passage_frames() -> usize {
-    usize::try_from(ANIMATION_US / REFRESH_US / 3).expect("a count of frames")
+    usize::try_from((ANIMATION_US + REFRESH_US - 1) / REFRESH_US).expect("a count of frames")
 }
 
 #[test]
@@ -1578,20 +1589,15 @@ fn the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session(
     let opening = progress(&frames);
     println!("the overview opening, each frame's progress: {opening:?}");
     // The passage starts at its first frame's presentation, which shows
-    // its start, as a Clutter timeline's first frame does: within two
-    // refreshes of the key let go -- the next vertical blank, and the one
-    // after where the key came late in a refresh. The first frame that
-    // moves comes a refresh later, with one more for a loaded test
-    // machine; a frame clock left idle, or a frame waiting for anything
-    // else, misses it, though the passage counts from its first frame
-    // whenever that comes.
+    // its start, as a Clutter timeline's first frame does: at the next
+    // vertical blank after the key let go, on the refresh's grid. The
+    // first frame that moves comes a refresh later; a frame clock left
+    // idle, or a frame waiting for anything else, misses it, though the
+    // passage counts from its first frame whenever that comes.
     let first = frames.first().expect("a frame drawn");
     let latency_us = first.at_us - let_go_us;
     println!("the overview's first frame that moves, from Super let go: {latency_us} us");
-    assert!(
-        (0..=4 * REFRESH_US).contains(&latency_us),
-        "{latency_us} us"
-    );
+    assert_eq!(latency_us, 2 * REFRESH_US, "{latency_us} us");
     assert_eq!(opening.last().copied(), Some(1.0), "{opening:?}");
     // The first frame that moves shows a refresh of the passage, not more:
     // the passage's time counts from a frame presented, never from before
@@ -1602,7 +1608,7 @@ fn the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session(
         opening.windows(2).all(|pair| pair[0] < pair[1]),
         "{opening:?}"
     );
-    assert!(opening.len() >= passage_frames(), "{opening:?}");
+    assert_eq!(opening.len(), passage_frames(), "{opening:?}");
     assert!(!world.session.desktop().is_animating());
     // Left, it runs back to its end on its own as well.
     super_alone(&mut world);
@@ -1613,7 +1619,7 @@ fn the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session(
         leaving.windows(2).all(|pair| pair[0] > pair[1]),
         "{leaving:?}"
     );
-    assert!(leaving.len() >= passage_frames(), "{leaving:?}");
+    assert_eq!(leaving.len(), passage_frames(), "{leaving:?}");
 }
 
 #[test]
@@ -1922,25 +1928,20 @@ fn with_no_window_focused_the_overview_s_keys_start_from_the_first() {
 /// the desktop's moves or waits to be drawn, or 240 frames were drawn;
 /// answers how many frames that took.
 fn frames_until_still(world: &mut World) -> usize {
-    use atomos_compositor::time::now_us;
     let mut frames = 0;
     let mut last = world.session.desktop().frame_time_us();
+    let mut turns = 0;
     while frames < 240
         && (world.session.desktop().is_animating() || world.session.desktop().is_damaged())
     {
         let Some(deadline) = world.session.deadline() else {
             break;
         };
-        let wait = u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the session's own deadline slept to: the wait is the session's timer, as its loop's timer would be"
-        )]
-        std::thread::sleep(std::time::Duration::from_micros(wait));
-        world
-            .session
-            .advance(now_us().expect("the clock"))
-            .expect("the session's frame");
+        turns += 1;
+        assert!(turns <= TURNS, "{}", stuck(deadline));
+        world.reach(deadline);
+        let now_us = world.now_us();
+        world.session.advance(now_us).expect("the session's frame");
         let at = world.session.desktop().frame_time_us();
         if at != last {
             frames += 1;
@@ -1963,13 +1964,14 @@ fn with_reduced_motion_the_overview_and_its_highlight_take_no_time() {
     settled(&mut world);
     // The window under the pointer is lifted whole in one frame.
     let (x, y) = centre(slot(&world, &window));
+    let now_us = world.now_us();
     world.session.input(
         atomos_compositor::input::Event::Position {
-            time_us: atomos_compositor::time::now_us().expect("the clock"),
+            time_us: now_us,
             x,
             y,
         },
-        atomos_compositor::time::now_us().expect("the clock"),
+        now_us,
     );
     assert_eq!(
         world.session.desktop().overview_highlighted(),
@@ -1980,5 +1982,5 @@ fn with_reduced_motion_the_overview_and_its_highlight_take_no_time() {
     world.session.desktop_mut().set_reduced_motion(false);
     super_alone(&mut world);
     let leaving = progress(&passage_alone(&mut world, 0.0, None));
-    assert!(leaving.len() >= passage_frames(), "{leaving:?}");
+    assert_eq!(leaving.len(), passage_frames(), "{leaving:?}");
 }
