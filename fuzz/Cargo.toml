@@ -127,7 +127,8 @@ atomos-jinja = { path = "../crates/atomos-jinja" }
 # decision 0205).
 atomos-matching = { path = "../crates/atomos-matching" }
 # A journal file's header as the format reads it, which the shipper's reader
-# must refuse exactly where it does (`read_journal_entries`).
+# must refuse exactly where it does, and the shared reader's lookups by its
+# hash tables (`read_journal_entries`).
 atomos-journal = { path = "../crates/atomos-journal" }
 # A reply of the login daemon's, as the greeter reads it for the call it
 # answers (`read_login_reply`).
@@ -230,7 +231,9 @@ atomos-qemu = { path = "../crates/atomos-qemu" }
 # The time service's steering messages (`read_steer_message`), a
 # resolver's answer to its query with checking disabled
 # (`read_server_addresses`) and the file the build writes for it
-# (`read_time_configuration`), decision 0207.
+# (`read_time_configuration`), decision 0207; the steerer's records of the
+# clock as the journal's retention reads them (`read_clock_record`),
+# decision 0295.
 atomos-time = { path = "../crates/atomos-time" }
 # The time service's status record (`read_time_status`), decision 0207.
 atomos-time-record = { path = "../crates/atomos-time-record" }
@@ -1750,6 +1753,10 @@ path = "targets/read_steer_message.rs"
 [[bin]]
 name = "read_time_status"
 path = "targets/read_time_status.rs"
+
+[[bin]]
+name = "read_clock_record"
+path = "targets/read_clock_record.rs"
 
 [[bin]]
 name = "read_server_addresses"

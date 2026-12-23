@@ -2,11 +2,12 @@
 
 //! One journal file, read an entry at a time where it lies -- one journald
 //! may still be writing -- by the journal's one reader of the format
-//! ([`atomos_journal::file`]): the header read as the file is opened, which
-//! the journal does again at every look, each object read at its offset
-//! and held to every check systemd makes before it trusts a byte, and an
-//! entry's fields taken from its data objects, unpacked where journald
-//! compressed them.
+//! ([`atomos_journal::reader`]): the header read as the file is opened,
+//! which the journal does again at every look, each object read at its
+//! offset and held to every check systemd makes before it trusts a byte;
+//! and here, an entry's fields taken from its data objects, unpacked where
+//! journald compressed them, which the shared reader leaves to the one
+//! program that ships every field.
 //!
 //! Nothing is read that the header does not count: an entry is followed
 //! only once the header says it is there (`n_entries`), which journald
@@ -34,16 +35,9 @@
 use std::io::Read as _;
 
 use atomos_journal::file::{
-    Broken, COMPRESSED, HEADER, Header, Kind, OBJECT_HEADER, Object, State, Unreadable, at, entry,
-    entry_array, object_size,
+    Broken, COMPRESSED, Header, Kind, OBJECT_HEADER, Object, State, at, entry,
 };
-
-use super::source::Source;
-
-/// The most bytes one object, or one field unpacked, may take: a field of
-/// 16 MiB is a core dump's, never a line, and nothing larger is read into
-/// memory. journald itself takes a field of up to 768 MiB.
-pub const LARGEST: u64 = 16 << 20;
+use atomos_journal::reader::{Error, LARGEST, Reader, SMALL, Source};
 
 /// The most bytes the fields of one entry are read to: the data objects
 /// read and, where compressed, what they unpack to, and what is said of a
@@ -55,55 +49,12 @@ pub const LARGEST: u64 = 16 << 20;
 /// bytes, which is read of it whatever it holds.
 pub const ENTRY_LARGEST: u64 = 4 * LARGEST;
 
-/// The most bytes a field is read and unpacked to before its entry is
-/// selected: the fields that decide whether it leaves the machine -- an
-/// account, a unit's name, a priority -- are a few bytes each, which
-/// journald never compresses (it compresses from 512 bytes). A larger field
-/// is read only where its entry leaves, so that what nobody ships costs a
-/// few kilobytes of reading, however large it is.
-pub const SMALL: u64 = 4 << 10;
-
-/// An object's header in bytes, as an array is sized: [`OBJECT_HEADER`],
-/// which the format fixes at 16.
-const OBJECT_HEADER_BYTES: usize = 16;
-const _: () = assert!(OBJECT_HEADER == OBJECT_HEADER_BYTES as u64);
-
 /// An object's compression flags (`OBJECT_COMPRESSED_*`).
 const XZ: u8 = 1 << 0;
 const LZ4: u8 = 1 << 1;
 /// Zstandard's flag: the program's tests pack the fields of a round at its
 /// largest with it, to measure what unpacking holds.
 pub(crate) const ZSTD: u8 = 1 << 2;
-
-/// Why an entry of a file could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read where it was asked.
-    #[error("the file could not be read")]
-    Unread(#[source] std::io::Error),
-    /// Its header is no journal file's header.
-    #[error("its header is not one journalctl reads: {0}")]
-    Unreadable(Unreadable),
-    /// An object in it is not as the format says.
-    #[error("an object in it is not as the format says: {0}")]
-    Broken(Broken),
-    /// An object larger than [`LARGEST`], which is not read.
-    #[error("the object at {at:#x} says it is {size} bytes long, more than {LARGEST} are read")]
-    Oversized {
-        /// Where it is.
-        at: u64,
-        /// The size it says.
-        size: u64,
-    },
-    /// An entry beyond those the header counts.
-    #[error("entry {index} was asked of a file whose header counts {entries}")]
-    Beyond {
-        /// The entry asked.
-        index: u64,
-        /// How many the header counts.
-        entries: u64,
-    },
-}
 
 /// Why one field of an entry could not be read, where the entry is read
 /// without it: said in [`Entry::unread`].
@@ -279,34 +230,15 @@ impl Budget {
     }
 }
 
-/// A journal file, read where it lies.
+/// A journal file, read where it lies: the journal's one reader of it,
+/// and what this program knows of it beside.
 #[derive(Debug)]
 pub struct File<S> {
-    /// What it is read from.
-    source: S,
-    /// Its header, as it was last read.
-    header: Header,
-    /// The entry array the last entry was found in: a reader that reads
-    /// one entry after another reads each array once. Every item of an
-    /// entry the header counts was written before it was read, and the
-    /// header is not read again, so what was read of it holds -- and where
-    /// the file is opened again, its place in the chain without its bytes
-    /// ([`File::resume`]).
-    array: Option<Array>,
+    /// The file, read.
+    reader: Reader<S>,
     /// Whether it is known put away whatever its header says: a file
     /// journald put aside as damaged.
     put_away: bool,
-}
-
-/// An entry array, read.
-#[derive(Debug)]
-struct Array {
-    /// Where it is.
-    offset: u64,
-    /// The index of the entry its first item is.
-    first: u64,
-    /// Its bytes, where they were read since the header was.
-    bytes: Option<Vec<u8>>,
 }
 
 impl<S: Source> File<S> {
@@ -317,11 +249,8 @@ impl<S: Source> File<S> {
     /// [`Error::Unread`] where it cannot be read, [`Error::Unreadable`]
     /// where its header is no journal file's.
     pub fn open(source: S) -> Result<Self, Error> {
-        let header = header_of(&source)?;
         Ok(Self {
-            source,
-            header,
-            array: None,
+            reader: Reader::open(source)?,
             put_away: false,
         })
     }
@@ -329,46 +258,33 @@ impl<S: Source> File<S> {
     /// Its header, as it was last read.
     #[must_use]
     pub fn header(&self) -> &Header {
-        &self.header
+        self.reader.header()
     }
 
     /// What it is read from.
     #[must_use]
     pub fn source(&self) -> &S {
-        &self.source
+        self.reader.source()
     }
 
     /// The identity journald gave it when it made it (`file_id`), which
     /// stays with it when it is put away under another name.
     #[must_use]
     pub fn id(&self) -> [u8; 16] {
-        let mut id = [0u8; 16];
-        id.copy_from_slice(self.header.header_bytes(at::FILE_ID, at::FILE_ID + 16));
-        id
+        self.reader.id()
     }
 
     /// Whether journald may still write it: a file put away is not --
     /// archived, or [`File::put_away`].
     #[must_use]
     pub fn written(&self) -> bool {
-        !self.put_away && self.header.state() != State::Archived
+        !self.put_away && self.header().state() != State::Archived
     }
 
-    /// Read on from where `earlier` -- this file opened before, its header
-    /// read then -- last found an entry: the entry array it was in, where
-    /// the chain is the same, so that a file opened again at every look
-    /// is not followed from its head each time. An array linked into the
-    /// chain never moves, nor does the index of its first entry; its bytes
-    /// are read again, as journald may have written items into it since.
+    /// Read on from where `earlier` -- this file opened before -- last
+    /// found an entry ([`Reader::resume`]).
     pub fn resume(&mut self, earlier: Self) {
-        let same = earlier.header.entry_array_offset() == self.header.entry_array_offset()
-            && earlier.entries() <= self.entries();
-        if same {
-            self.array = earlier.array.map(|array| Array {
-                bytes: None,
-                ..array
-            });
-        }
+        self.reader.resume(earlier.reader);
     }
 
     /// Known put away, whatever its header says: a file journald put
@@ -382,7 +298,7 @@ impl<S: Source> File<S> {
     /// How many entries its header counts.
     #[must_use]
     pub fn entries(&self) -> u64 {
-        self.header.entries()
+        self.reader.entries()
     }
 
     /// Entry `index`, from nought, of those its header counts, whole.
@@ -417,11 +333,14 @@ impl<S: Source> File<S> {
         shipped: &dyn Fn(&Entry) -> bool,
     ) -> Result<Selected, Error> {
         let (offset, bytes) = self.entry_object(index)?;
-        let object = self.checked(offset, &bytes, Kind::Entry)?;
+        let object = self.reader.checked(offset, &bytes, Kind::Entry)?;
         let mut boot_id = [0u8; 16];
         boot_id.copy_from_slice(&object.bytes()[entry::BOOT_ID..entry::BOOT_ID + 16]);
         let mut sequence = [0u8; 16];
-        sequence.copy_from_slice(self.header.header_bytes(at::SEQNUM_ID, at::SEQNUM_ID + 16));
+        sequence.copy_from_slice(
+            self.header()
+                .header_bytes(at::SEQNUM_ID, at::SEQNUM_ID + 16),
+        );
         let mut budget = Budget::of_an_entry(bytes.len() as u64);
         // The small fields, each read to SMALL at most, in the entry's
         // order; each larger one kept by the number of small fields before
@@ -540,62 +459,16 @@ impl<S: Source> File<S> {
     ///
     /// As [`File::entry`], but for its fields.
     pub fn received(&mut self, index: u64) -> Result<(u64, u64), Error> {
-        let (offset, bytes) = self.entry_object(index)?;
-        let object = self.checked(offset, &bytes, Kind::Entry)?;
-        Ok((object.field(entry::REALTIME), object.field(entry::SEQNUM)))
+        let offset = self.reader.entry_offset(index)?;
+        let stamp = self.reader.stamp(offset)?;
+        Ok((stamp.realtime, stamp.seqnum))
     }
 
     /// The offset and the bytes of entry `index`'s object, of those the
     /// header counts.
     fn entry_object(&mut self, index: u64) -> Result<(u64, Vec<u8>), Error> {
-        let entries = self.header.entries();
-        if index >= entries {
-            return Err(Error::Beyond { index, entries });
-        }
-        let offset = self.entry_offset(index)?;
-        Ok((offset, self.object_bytes(offset, LARGEST)?))
-    }
-
-    /// The offset of entry `index`, followed along the chain of entry
-    /// arrays from the header's, or from the array the last entry was in
-    /// where `index` is not before it.
-    fn entry_offset(&mut self, index: u64) -> Result<u64, Error> {
-        let (mut offset, mut first, mut read) = match self.array.take() {
-            Some(array) if array.first <= index => (array.offset, array.first, array.bytes),
-            _ => (self.header.entry_array_offset(), 0, None),
-        };
-        loop {
-            let bytes = match read.take() {
-                Some(bytes) => bytes,
-                None => self.object_bytes(offset, LARGEST)?,
-            };
-            let object = self.checked(offset, &bytes, Kind::EntryArray)?;
-            let held = object.entry_array_len();
-            let next = object.field(entry_array::NEXT);
-            if index < first + held {
-                let item = object.entry_array_item(index - first);
-                self.array = Some(Array {
-                    offset,
-                    first,
-                    bytes: Some(bytes),
-                });
-                if item == 0 {
-                    return Err(Error::Broken(Broken {
-                        at: offset,
-                        why: format!("entry {index} is counted and not in its array"),
-                    }));
-                }
-                return Ok(item);
-            }
-            if next == 0 {
-                return Err(Error::Broken(Broken {
-                    at: offset,
-                    why: format!("the arrays end before entry {index}, which is counted"),
-                }));
-            }
-            first += held;
-            offset = next;
-        }
+        let offset = self.reader.entry_offset(index)?;
+        Ok((offset, self.reader.object_bytes(offset, LARGEST)?))
     }
 
     /// The field whose data object is at `offset`: its name and value, or
@@ -607,7 +480,7 @@ impl<S: Source> File<S> {
         offset: u64,
         left: &mut u64,
     ) -> Result<Result<(String, Vec<u8>), Unread>, Error> {
-        let bytes = match self.object_bytes(offset, LARGEST.min(*left)) {
+        let bytes = match self.reader.object_bytes(offset, LARGEST.min(*left)) {
             Ok(bytes) => bytes,
             Err(Error::Oversized { size, .. }) if size > LARGEST => {
                 return Ok(Err(Unread::Oversized { size }));
@@ -617,7 +490,7 @@ impl<S: Source> File<S> {
             Err(error) => return Err(error),
         };
         *left = left.saturating_sub(bytes.len() as u64);
-        let object = match self.header.object(offset, &bytes, Some(Kind::Data)) {
+        let object = match self.header().object(offset, &bytes, Some(Kind::Data)) {
             Ok(object) => object,
             Err(error) => return Ok(Err(Unread::Broken(error))),
         };
@@ -633,70 +506,6 @@ impl<S: Source> File<S> {
         };
         Ok(Ok((name.to_owned(), payload[equals + 1..].to_vec())))
     }
-
-    /// The object at `offset` held to its kind and every check of it.
-    fn checked<'a>(&self, offset: u64, bytes: &'a [u8], kind: Kind) -> Result<Object<'a>, Error> {
-        self.header
-            .object(offset, bytes, Some(kind))
-            .map_err(Error::Broken)
-    }
-
-    /// The bytes of the object at `offset`, as many as its header says it
-    /// holds, or fewer where the file ends before them -- which the format's
-    /// checks then refuse; [`Error::Oversized`] where that is more than
-    /// `most`, at most [`LARGEST`].
-    fn object_bytes(&self, offset: u64, most: u64) -> Result<Vec<u8>, Error> {
-        self.header.placed(offset, None).map_err(Error::Broken)?;
-        // Past the file's length as it was opened, nothing of an entry it
-        // counts lies: no byte, which the format says as beyond its end --
-        // never a read at an offset the kernel refuses.
-        if offset >= self.header.length() {
-            return Ok(Vec::new());
-        }
-        let mut first = [0u8; OBJECT_HEADER_BYTES];
-        let held = read_at(&self.source, &mut first, offset)?;
-        if held < first.len() {
-            return Ok(first[..held].to_vec());
-        }
-        let size = object_size(&first);
-        if size > most {
-            return Err(Error::Oversized { at: offset, size });
-        }
-        // At most `most`, at most LARGEST, so within a usize; its header
-        // read once, so that what is read of an object is its size. One
-        // that says it is shorter than its header is as many of its bytes
-        // as it says, which the format's checks refuse.
-        let mut bytes = first.to_vec();
-        bytes.resize(usize::try_from(size).unwrap_or(0), 0);
-        let rest = bytes.get_mut(first.len()..).unwrap_or_default();
-        let held = read_at(&self.source, rest, offset + OBJECT_HEADER)?;
-        bytes.truncate(first.len() + held);
-        Ok(bytes)
-    }
-}
-
-/// The header of the file `source` holds, read before its length: journald
-/// grows a file before its header says the arena is larger, so the length
-/// read after the header holds all the header counts.
-fn header_of(source: &impl Source) -> Result<Header, Error> {
-    let mut bytes = [0u8; HEADER];
-    let held = read_at(source, &mut bytes, 0)?;
-    let length = source.length().map_err(Error::Unread)?;
-    Header::read(&bytes[..held], length).map_err(Error::Unreadable)
-}
-
-/// As many bytes at `offset` as `buffer` holds, or as the file has there.
-fn read_at(source: &impl Source, buffer: &mut [u8], offset: u64) -> Result<usize, Error> {
-    let mut held = 0;
-    while held < buffer.len() {
-        match source.read_at(&mut buffer[held..], offset + held as u64) {
-            Ok(0) => break,
-            Ok(read) => held += read,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(error) => return Err(Error::Unread(error)),
-        }
-    }
-    Ok(held)
 }
 
 /// A data object's payload, unpacked where journald compressed it; why not,
@@ -735,12 +544,12 @@ mod tests {
     use std::io::Read as _;
 
     use atomos_journal::file::OBJECT_HEADER;
+    use atomos_journal::reader::{Reader, Source, Stamp};
     use proptest::prelude::{ProptestConfig, any, prop_assert, proptest};
 
-    use super::super::source::Source;
     use super::super::tests::forging::{
-        ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE, appended, compact, counting, data, entries,
-        id, items, naming, number, point, put,
+        ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE, appended, compact, data, entries, id, items,
+        naming, number, point, put,
     };
     use super::{ENTRY_LARGEST, Entry, Error, File, LARGEST, LZ4, SMALL, Selected, XZ, ZSTD};
 
@@ -992,11 +801,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("entry {index}: {}", atomos_error::said(&error)))
     }
 
-    /// Why entry `index` of `bytes` cannot be read, said whole.
-    fn refused(bytes: &[u8], index: u64) -> String {
-        atomos_error::said(&opened(bytes).entry(index).expect_err("refused"))
-    }
-
     /// `fields` as an entry holds them.
     fn fields(fields: &[(&str, &str)]) -> Vec<(String, Vec<u8>)> {
         fields
@@ -1079,6 +883,74 @@ mod tests {
     }
 
     #[test]
+    fn the_entries_the_shared_reader_finds_by_a_field_are_those_read_holding_it() {
+        // Every field of every entry looked up by the shared reader's hash
+        // tables: the entries it finds stamped as this file reads those
+        // holding the field, and their fields read alike.
+        let (mut looked_up, mut packed) = (0, 0);
+        for (bytes, _, _) in SAID {
+            let mut file = opened(bytes);
+            let read: Vec<Entry> = (0..file.entries())
+                .map(|index| file.entry(index).expect("an entry"))
+                .collect();
+            let reader = Reader::open(bytes).expect("a journal");
+            for (name, value) in read.iter().flat_map(|entry| entry.fields.iter()) {
+                let field = [name.as_bytes(), b"=", value].concat();
+                let mut holding: Vec<Stamp> = read
+                    .iter()
+                    .filter(|entry| entry.field(name) == Some(value.as_slice()))
+                    .map(|entry| Stamp {
+                        sequence: entry.sequence,
+                        seqnum: entry.seqnum,
+                        realtime: entry.realtime,
+                        monotonic: entry.monotonic,
+                        boot_id: entry.boot_id,
+                    })
+                    .collect();
+                let offsets = match reader.holding(&field) {
+                    // journald compresses only what is long.
+                    Err(Error::Packed { .. }) => {
+                        assert!(field.len() > 512, "{name} packed");
+                        continue;
+                    }
+                    found => found.expect("looked up"),
+                };
+                let mut found: Vec<Stamp> = offsets
+                    .iter()
+                    .map(|offset| reader.stamp(*offset).expect("stamped"))
+                    .collect();
+                holding.sort_by_key(|stamp| stamp.seqnum);
+                found.sort_by_key(|stamp| stamp.seqnum);
+                assert_eq!(found, holding, "{name}");
+                for offset in offsets {
+                    match reader.field(offset, name) {
+                        // A compressed field before it, which may be of
+                        // its name: the entry holds a long one.
+                        Err(Error::Packed { .. }) => {
+                            let seqnum = reader.stamp(offset).expect("stamped").seqnum;
+                            let long = read
+                                .iter()
+                                .filter(|entry| entry.seqnum == seqnum)
+                                .flat_map(|entry| entry.fields.iter())
+                                .any(|(_, value)| value.len() > 512);
+                            assert!(long, "{name} of entry {seqnum} packed");
+                            packed += 1;
+                        }
+                        read_alone => {
+                            assert_eq!(read_alone.expect("read"), Some(value.clone()), "{name}");
+                        }
+                    }
+                }
+                looked_up += 1;
+            }
+        }
+        assert!(looked_up > 300, "{looked_up}");
+        // The archived file's last entry holds a compressed message, which
+        // its fields after it are not read past.
+        assert!(packed > 0);
+    }
+
+    #[test]
     fn an_entry_s_fields_are_those_journalctl_lists_in_its_order() {
         assert_eq!(entry(ARCHIVED, 2).fields, fields(&ARCHIVED_THIRD));
         assert_eq!(entry(WIDE, 2).fields, fields(&WIDE_THIRD));
@@ -1107,139 +979,6 @@ mod tests {
             hex::encode(opened(ACTIVE).id()),
             "3ce75642ab594a20adde176d606950a7"
         );
-    }
-
-    #[test]
-    fn entries_are_found_along_a_chain_of_arrays_read_in_any_order() {
-        // The archived and the wide file each chain two arrays.
-        for (bytes, count) in [(ARCHIVED, 8u64), (WIDE, 5)] {
-            let mut file = opened(bytes);
-            let forward: Vec<u64> = (0..count)
-                .map(|index| file.entry(index).expect("an entry").seqnum)
-                .collect();
-            let backward: Vec<u64> = (0..count)
-                .rev()
-                .map(|index| file.entry(index).expect("an entry").seqnum)
-                .collect();
-            assert_eq!(forward, backward.into_iter().rev().collect::<Vec<_>>());
-            for index in [count - 1, 0, count / 2, count / 2, 1] {
-                assert_eq!(
-                    file.entry(index).expect("an entry"),
-                    entry(bytes, index),
-                    "entry {index} again"
-                );
-            }
-        }
-        // Three arrays, of one, one and two items: the active file's first
-        // array cut to one item, the others put after the tail.
-        let mut chained = ACTIVE.to_vec();
-        let first = number(ACTIVE, 176);
-        let entries = entries(ACTIVE);
-        let array = |items: &[u64], next: u64| {
-            let mut object = vec![0u8; 24];
-            object[0] = 6;
-            for item in items {
-                object.extend_from_slice(&u32::try_from(*item).expect("32 bits").to_le_bytes());
-            }
-            let size = object.len() as u64;
-            put(&mut object, 8, size);
-            put(&mut object, 16, next);
-            object
-        };
-        let at = (chained.len() as u64).next_multiple_of(8);
-        let second = at;
-        let third = at + 32;
-        appended(&mut chained, &array(&[entries[1]], third));
-        assert_eq!(appended(&mut chained, &array(&[entries[2], 0], 0)), third);
-        let cut = array(&[entries[0]], second);
-        let first_at = usize::try_from(first).expect("an offset");
-        chained[first_at..first_at + cut.len()].copy_from_slice(&cut);
-        let mut file = opened(&chained);
-        let numbers: Vec<u64> = [2, 0, 1, 2, 1]
-            .into_iter()
-            .map(|index| file.entry(index).expect("an entry").seqnum)
-            .collect();
-        assert_eq!(numbers, [11, 9, 10, 11, 10]);
-    }
-
-    /// Bytes read, and the offset of every read.
-    #[derive(Debug)]
-    struct Counted<'a> {
-        bytes: &'a [u8],
-        reads: RefCell<Vec<u64>>,
-    }
-
-    impl Source for Counted<'_> {
-        fn length(&self) -> std::io::Result<u64> {
-            Ok(self.bytes.len() as u64)
-        }
-
-        fn read_at(&self, buffer: &mut [u8], offset: u64) -> std::io::Result<usize> {
-            self.reads.borrow_mut().push(offset);
-            Source::read_at(&self.bytes, buffer, offset)
-        }
-    }
-
-    #[test]
-    fn entries_read_one_after_another_read_each_array_once() {
-        let arrays = [number(ARCHIVED, 176), number(ARCHIVED, 256) & 0xffff_ffff];
-        let mut file = File::open(Counted {
-            bytes: ARCHIVED,
-            reads: RefCell::new(Vec::new()),
-        })
-        .expect("opened");
-        for index in 0..8 {
-            file.entry(index).expect("an entry");
-        }
-        let reads = file.source().reads.borrow().clone();
-        for array in arrays {
-            // Its header, then the rest of it: once each.
-            for at in [array, array + 16] {
-                assert_eq!(
-                    reads.iter().filter(|offset| **offset == at).count(),
-                    1,
-                    "the array at {array}, read at {at}"
-                );
-            }
-        }
-        // Back to the first entry: the chain followed again from its head.
-        file.source().reads.borrow_mut().clear();
-        file.entry(0).expect("an entry");
-        assert!(file.source().reads.borrow().contains(&arrays[0]));
-    }
-
-    /// The file `bytes` holds, every read of it counted.
-    fn counted(bytes: &[u8]) -> File<Counted<'_>> {
-        File::open(Counted {
-            bytes,
-            reads: RefCell::new(Vec::new()),
-        })
-        .expect("opened")
-    }
-
-    #[test]
-    fn a_file_opened_again_reads_on_from_the_array_it_was_in() {
-        let arrays = [number(ARCHIVED, 176), number(ARCHIVED, 256) & 0xffff_ffff];
-        let mut earlier = counted(ARCHIVED);
-        earlier.entry(7).expect("the last");
-        // Opened again, as every look opens it: on from the array the last
-        // entry was in, which is read again, and not from the chain's head.
-        let mut again = counted(ARCHIVED);
-        again.resume(earlier);
-        again.entry(7).expect("the last, again");
-        let reads = again.source().reads.borrow().clone();
-        assert!(!reads.contains(&arrays[0]), "from the head: {reads:?}");
-        assert!(
-            reads.contains(&arrays[1]),
-            "its array not read again: {reads:?}"
-        );
-        // Earlier than it was -- counting fewer entries: not the same file,
-        // and followed from the head.
-        let earlier_bytes = counting(ARCHIVED, 4);
-        let mut fewer = counted(&earlier_bytes);
-        fewer.resume(again);
-        fewer.entry(3).expect("an entry");
-        assert!(fewer.source().reads.borrow().contains(&arrays[0]));
     }
 
     #[test]
@@ -1535,9 +1274,9 @@ mod tests {
         })
         .expect("opened");
         file.received(0).expect("its array and its object");
-        file.source.read.set(0);
+        file.source().read.set(0);
         let selected = file.selected(0, &|_| shipped).expect("selected");
-        (selected, file.source.read.get() - first_object(bytes))
+        (selected, file.source().read.get() - first_object(bytes))
     }
 
     #[test]
@@ -1764,27 +1503,21 @@ mod tests {
         }
     }
 
-    /// A file whose reads fail as `failure` says, after `good` of them.
+    /// A file whose reads are refused after `good` of them.
     #[derive(Debug)]
     struct Failing {
         bytes: &'static [u8],
         good: Cell<usize>,
-        failure: std::io::ErrorKind,
-        length: bool,
     }
 
     impl Source for Failing {
         fn length(&self) -> std::io::Result<u64> {
-            if self.length {
-                Ok(self.bytes.len() as u64)
-            } else {
-                Err(std::io::Error::other("no length"))
-            }
+            Ok(self.bytes.len() as u64)
         }
 
         fn read_at(&self, buffer: &mut [u8], offset: u64) -> std::io::Result<usize> {
             match self.good.get() {
-                0 => Err(std::io::Error::from(self.failure)),
+                0 => Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
                 good => {
                     self.good.set(good - 1);
                     Source::read_at(&self.bytes, buffer, offset)
@@ -1794,171 +1527,17 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_cannot_be_read_is_said_as_the_kernel_says_it() {
-        let failing = |good, failure, length| Failing {
+    fn a_field_that_cannot_be_read_is_no_field_left_out_and_the_entry_unread() {
+        // The header, the array's and the entry's reads made, the first
+        // field's not: the entry cannot be read.
+        let mut file = File::open(Failing {
             bytes: ARCHIVED,
-            good: Cell::new(good),
-            failure,
-            length,
-        };
-        let said = |error: Error| atomos_error::said(&error);
-        assert_eq!(
-            said(File::open(failing(1, std::io::ErrorKind::Other, false)).expect_err("no length")),
-            "the file could not be read: no length"
-        );
-        assert_eq!(
-            said(
-                File::open(failing(0, std::io::ErrorKind::PermissionDenied, true))
-                    .expect_err("no header")
-            ),
-            "the file could not be read: permission denied"
-        );
-        let mut file =
-            File::open(failing(1, std::io::ErrorKind::PermissionDenied, true)).expect("opened");
-        assert_eq!(
-            said(file.entry(0).expect_err("no array")),
-            "the file could not be read: permission denied"
-        );
-        // A field that cannot be read is no field left out: the entry
-        // cannot be read.
-        let mut file =
-            File::open(failing(5, std::io::ErrorKind::PermissionDenied, true)).expect("opened");
-        assert!(matches!(file.entry(0), Err(Error::Unread(_))));
-    }
-
-    /// A file whose every read is interrupted once before it is made.
-    #[derive(Debug)]
-    struct Interrupted<'a> {
-        bytes: &'a [u8],
-        interrupted: Cell<bool>,
-    }
-
-    impl Source for Interrupted<'_> {
-        fn length(&self) -> std::io::Result<u64> {
-            Ok(self.bytes.len() as u64)
-        }
-
-        fn read_at(&self, buffer: &mut [u8], offset: u64) -> std::io::Result<usize> {
-            if self.interrupted.replace(!self.interrupted.get()) {
-                Source::read_at(&self.bytes, buffer, offset)
-            } else {
-                Err(std::io::Error::from(std::io::ErrorKind::Interrupted))
-            }
-        }
-    }
-
-    #[test]
-    fn a_read_a_signal_interrupts_is_made_again() {
-        let mut file = File::open(Interrupted {
-            bytes: ARCHIVED,
-            interrupted: Cell::new(false),
+            good: Cell::new(5),
         })
         .expect("opened");
-        assert_eq!(file.entry(2).expect("an entry"), entry(ARCHIVED, 2));
-    }
-
-    #[test]
-    fn an_entry_that_cannot_be_had_says_where_and_why() {
-        // No journal file.
         assert_eq!(
-            atomos_error::said(&File::open(b"LPKSHHRH".as_slice()).expect_err("refused")),
-            "its header is not one journalctl reads: shorter than a header (No data available)"
-        );
-        // Past what the header counts.
-        assert_eq!(
-            refused(ARCHIVED, 8),
-            "entry 8 was asked of a file whose header counts 8"
-        );
-        // Counted, and not in the arrays: the second's first empty item,
-        // and past the last array's end.
-        let second = number(ARCHIVED, 256) & 0xffff_ffff;
-        assert_eq!(
-            refused(&counting(ARCHIVED, 9), 8),
-            format!(
-                "an object in it is not as the format says: {second:06x}: entry 8 is counted \
-                 and not in its array"
-            )
-        );
-        assert_eq!(
-            refused(&counting(ARCHIVED, 13), 12),
-            format!(
-                "an object in it is not as the format says: {second:06x}: the arrays end before \
-                 entry 12, which is counted"
-            )
-        );
-        // An entry counted where the header names no array.
-        let mut headless = ARCHIVED.to_vec();
-        put(&mut headless, 176, 0);
-        put(&mut headless, 256, 0);
-        assert_eq!(
-            refused(&headless, 0),
-            "an object in it is not as the format says: 000000: any object located in the file \
-             header"
-        );
-        // An array's item that names no entry, and an entry too large.
-        let first = number(ARCHIVED, 176);
-        let mut elsewhere = ARCHIVED.to_vec();
-        put(&mut elsewhere, first + 24, first);
-        assert_eq!(
-            refused(&elsewhere, 0),
-            format!(
-                "an object in it is not as the format says: {first:06x}: a entry array object \
-                 where a entry object is expected"
-            )
-        );
-        let entry = entries(ARCHIVED)[0];
-        let mut large = ARCHIVED.to_vec();
-        put(&mut large, entry + 8, LARGEST + 1);
-        assert_eq!(
-            refused(&large, 0),
-            format!(
-                "the object at {entry:#x} says it is {} bytes long, more than {LARGEST} are read",
-                LARGEST + 1
-            )
-        );
-        let mut large = ARCHIVED.to_vec();
-        put(&mut large, first + 8, LARGEST + 8);
-        assert!(matches!(
-            opened(&large).entry(0),
-            Err(Error::Oversized { at, size }) if at == first && size == LARGEST + 8
-        ));
-    }
-
-    #[test]
-    fn a_file_cut_short_after_it_was_opened_reads_as_ending_there() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let path = directory.path().join("system.journal");
-        std::fs::write(&path, ARCHIVED).expect("written");
-        let mut file = File::open(std::fs::File::open(&path).expect("opened")).expect("a journal");
-        assert_eq!(file.entry(0).expect("an entry").seqnum, 1);
-        // Cut inside the archived file's last entry, after its array.
-        let last = entries(ARCHIVED)[7];
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .and_then(|cut| cut.set_len(last + 8))
-            .expect("cut");
-        assert_eq!(
-            atomos_error::said(&file.entry(7).expect_err("cut")),
-            format!(
-                "an object in it is not as the format says: {last:06x}: an object beyond the \
-                 end of the file"
-            )
-        );
-        // Cut before the first array.
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .and_then(|cut| cut.set_len(1000))
-            .expect("cut");
-        let first = number(ARCHIVED, 176);
-        let mut file_again = file;
-        assert_eq!(
-            atomos_error::said(&file_again.entry(0).expect_err("cut")),
-            format!(
-                "an object in it is not as the format says: {first:06x}: an object beyond the \
-                 end of the file"
-            )
+            atomos_error::said(&file.entry(0).expect_err("unread")),
+            "the file could not be read: permission denied"
         );
     }
 

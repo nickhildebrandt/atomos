@@ -5,19 +5,25 @@
 
 #![forbid(unsafe_code)]
 
+use std::num::NonZeroU32;
 use std::os::fd::AsFd as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_time::hypervisor::{self, Device};
 use atomos_time::kernel::{self, Clock};
-use atomos_time::program::{self, Context};
+use atomos_time::program::{self, Context, Directory, Keeper, Retained};
 use atomos_time::serve::Journal;
 
 /// How it is called.
-const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | status | check [FILE] | serve [RECORD]";
+const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | status | check [FILE] \
+                     | serve [RECORD] | retain-journal DAYS steered|unsettable [-]DIRECTORY...";
+
+/// Where the machine's ID is, which journald names the directory of this
+/// machine's journal by, in each of its directories.
+const MACHINE_ID: &str = "/etc/machine-id";
 
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -51,6 +57,30 @@ fn main() -> ExitCode {
             Clock,
             journal,
         ),
+        [program::RETAIN_JOURNAL, days, keeper, directories @ ..] if !directories.is_empty() => {
+            // A day at least: none would remove every file of the journal.
+            match (days.parse::<NonZeroU32>(), Keeper::named(keeper)) {
+                (Ok(days), Some(keeper)) => program::retain_journal(
+                    &Retained {
+                        days: days.get(),
+                        keeper,
+                        directories: directories
+                            .iter()
+                            .map(|word| Directory::named(word))
+                            .collect(),
+                        machine: PathBuf::from(MACHINE_ID),
+                    },
+                    &mut kernel::synchronisation,
+                    SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map_or(0, |since| {
+                            u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
+                        }),
+                    journal,
+                ),
+                _ => usage(),
+            }
+        }
         // Until systemd's word to stop, SIGTERM, read from a signalfd -- its
         // mask set first, before any thread is started -- so that the clock's
         // time is saved as it stops.

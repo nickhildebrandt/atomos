@@ -17,8 +17,17 @@ atomos-error = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Journal files journald wrote (systemd 257.13), which the reader is held
+# to.
+atomos-testkit = { workspace = true }
+# A file's identity and an entry's sequence and boot, as journalctl prints
+# them, in the reader's tests.
+hex = { workspace = true }
+# The reader held to any input and to every truncation of a file (§7).
+proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the socket the notification tests are told on.
+# 0052): the socket the notification tests are told on, and a journal file
+# cut short after it was opened.
 tempfile = { workspace = true }
 
 [lints]
