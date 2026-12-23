@@ -652,6 +652,10 @@ mod tests {
             match self.answers.pop_front() {
                 None => {
                     if let (true, Some(deadline)) = (self.silent, deadline) {
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "a silent device: the fake answers nothing until the caller's deadline, the test's subject"
+                        )]
                         std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
                     }
                     Err(ErrorKind::TimedOut.into())
@@ -849,6 +853,10 @@ mod tests {
             let links = Arc::clone(&links);
             std::thread::spawn(move || links.take(None).map(drop).is_ok())
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the time the waiting take is given to end wrongly: a wait that holds says nothing, so it is read after a span"
+        )]
         std::thread::sleep(Duration::from_millis(50));
         assert!(!waiting.is_finished());
         links.given_back(first, Some(Left::Ready));

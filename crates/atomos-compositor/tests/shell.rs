@@ -358,6 +358,10 @@ fn switcher_fade(world: &mut World, at: Point<Logical>) -> Vec<Option<f32>> {
             break;
         };
         let wait = u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the session's own deadline slept to: the wait is the session's timer, as its loop's timer would be"
+        )]
         std::thread::sleep(std::time::Duration::from_micros(wait));
         world
             .session

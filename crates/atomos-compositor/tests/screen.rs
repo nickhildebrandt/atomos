@@ -302,6 +302,10 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
         if delay {
             // Twelve refreshes of 60 Hz, past the three the clock aims a
             // frame ahead at the most: the blank aimed at is long past.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the frame made late on purpose: twelve refreshes past the blank it was aimed at, the test's subject"
+            )]
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
         let shown = now_us().expect("the clock");

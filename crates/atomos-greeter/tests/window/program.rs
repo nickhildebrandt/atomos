@@ -273,6 +273,10 @@ fn run_started(socket: Option<BorrowedFd<'_>>, displayed: bool) -> (ChildStatus,
             let _ = pidfd_send_signal(&process, Signal::KILL);
             panic!("the greeter did not end in time");
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the greeter's end looked for every 10 ms; the event it should wait on instead: its pidfd readable, polled with the remaining bound"
+        )]
         std::thread::sleep(Duration::from_millis(10));
     };
     let mut said = String::new();

@@ -669,6 +669,10 @@ fn within_step(what: &str, done: impl Fn() -> bool) {
             "{what} took longer than {STEP:?}'s bound"
         );
         if !context.iteration(false) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the main context turned, every 1 ms while idle, until it holds; the event it should wait on instead: iteration(true), its timeout a source of the remaining bound"
+            )]
             std::thread::sleep(Duration::from_millis(1));
         }
     }
