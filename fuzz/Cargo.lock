@@ -338,6 +338,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-kiosk-options",
  "atomos-network-plan",
+ "atomos-oci",
  "atomos-password-policy",
  "atomos-programs",
  "atomos-secret",

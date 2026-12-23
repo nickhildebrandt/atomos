@@ -328,8 +328,22 @@ row of each.
 | `brake.secret_reads` | tuning | `[50/h, 200/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
 | `brake.shell_access` | tuning | `[20/h, 50/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
 | `brake.weakenings` | tuning | `[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
+| `buckets` | list | none |
+| `buckets.backed_up` | standard | backed up, the standard; written only `false`, for content its workload fetches or rebuilds -- the warning `not-backed-up`; `true`, the standard written, is turned away |
+| `buckets.name` | identity | Refused: the bucket's name, and its name in the S3 API; one namespace with the databases, key-value stores and volumes |
 | `cache` | settings | its defaults: no cap |
 | `cache.size` | tuning | none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
+| `database_clusters` | list | none |
+| `database_clusters.databases` | list | Refused: a cluster holds one database at least, and one of none is nothing to run |
+| `database_clusters.databases.connection_limit` | choice | choice-not-written: on each database of a cluster of several, its share of the cluster's connections; refused written on a cluster's one database, whose limit follows (DAS-106) |
+| `database_clusters.databases.extensions` | fact | none: no extension created |
+| `database_clusters.databases.name` | identity | Refused: the database's name, which a workload's `database` names; one namespace with the key-value stores, buckets and volumes |
+| `database_clusters.databases.password_authentication` | standard | a certificate alone, the standard; written `scram-sha-256` for an outside system that cannot present one, beside the networks it reaches from -- the warning `database-password` -- and turned away where a workload refers to the database |
+| `database_clusters.databases.reachable_from` | opening | only the workloads that refer to it |
+| `database_clusters.machines` | choice | choice-not-written: where several single machines that provide no network may hold workloads' data, the machines with an instance each; refused written where one may, which holds them all, and naming a machine that provides a network (F11) |
+| `database_clusters.memory` | choice | choice-not-written: on every cluster, one instance's memory, from which its settings follow; 1GiB is recommended |
+| `database_clusters.name` | identity | Refused: the cluster's name, which its endpoints and objects carry |
+| `database_clusters.postgresql` | removed | none: refused wherever it is written -- atomos releases the newest stable PostgreSQL major, and a new one reaches a cluster only with an atomos release that tested it (the owner's decision of 2026-12-22, 21:39) |
 | `description` | fact | none |
 | `dns` | settings | none: no name let through |
 | `dns.allowances` | list | none |
@@ -343,6 +357,12 @@ row of each.
 | `host_keys` | list | none: no machine is certified, and every client that trusts the project's SSH host authority refuses its key -- the project's machines, and each administrator's computer `atomos ssh trust` wrote for; a client without the authority asks about it, as OpenSSH's default does |
 | `host_keys.key` | fact | Refused: the machine's Ed25519 host key, as the machine made it; `atomos ssh admit` writes it, vouched for by its fingerprint on the machine's console (decision 0268) |
 | `host_keys.machine` | fact | Refused: the single machine, or the pair's member, whose key it is |
+| `key_value_stores` | list | none |
+| `key_value_stores.backed_up` | standard | backed up, the standard, where the store does not evict; written only `false` -- the warning `not-backed-up` -- and turned away on a store that evicts, which keeps nothing; `true`, the standard written, is turned away |
+| `key_value_stores.evicting` | fact | Refused: whether it evicts the least recently used key when full -- a cache -- or keeps every key and persists -- a queue; only what it is for says |
+| `key_value_stores.machines` | choice | choice-not-written: on a store that does not evict, where several single machines that provide no network may hold workloads' data, the one whose pool holds it; refused on one that evicts, where one machine may, and naming a machine that provides a network (F11) |
+| `key_value_stores.memory` | choice | choice-not-written: on every store, its maxmemory; 256MiB is recommended |
+| `key_value_stores.name` | identity | Refused: the store's name, which a workload's `key_value_stores` names; one namespace with the databases, buckets and volumes |
 | `links` | list | none |
 | `links.between` | fact | Refused: the two machines it joins |
 | `links.name` | identity | Refused: the link's own name, its interface's |
@@ -504,3 +524,26 @@ row of each.
 | `variables.timeout` | tuning | 60s |
 | `variables.value` | fact | none; one of `value`, `file` and `command` is written |
 | `variables.working_directory` | fact | the file's own directory |
+| `volumes` | list | none |
+| `volumes.backed_up` | standard | backed up, the standard; written only `false` -- the warning `not-backed-up`; `true`, the standard written, is turned away |
+| `volumes.machines` | choice | choice-not-written: where several single machines that provide no network may hold workloads' data, the ones whose pools hold it, recommended where its workload's other local entries are; refused written where one may, and naming a machine that provides a network (F11) |
+| `volumes.name` | identity | Refused: the volume's name, which a workload's `mounts` names; one namespace with the databases, key-value stores and buckets |
+| `workloads` | list | none |
+| `workloads.buckets` | fact | none: no bucket |
+| `workloads.command` | fact | the image's own program |
+| `workloads.database` | fact | none: no database |
+| `workloads.image` | fact | Refused: the image it runs, pinned by its digest; nothing else says which program it is |
+| `workloads.key_value_stores` | fact | none: no key-value store |
+| `workloads.memory` | choice | choice-not-written: on every workload, the memory one copy is granted; nothing is recommended, as only the application's load says |
+| `workloads.migrations` | feature | none, where the workload has no database; beside `database` refused absent: how its schema changes is a fact only the image's maker knows (§4.3), which its `command` writes -- a block holds others, so the fact is its leaves' kind |
+| `workloads.migrations.at_start` | standard | the migrator's command, the standard; written `true` where the application migrates itself when it starts -- the warning `database-migrates-at-start`; `false`, which does nothing, is turned away |
+| `workloads.migrations.command` | fact | none, where `at_start` is written; beside `database` otherwise refused absent: the program of the image that migrates its schema, a fact only the image's maker knows (§4.3) |
+| `workloads.mounts` | list | none: no volume, and the workload is spread by the scheduler |
+| `workloads.mounts.path` | fact | Refused: where the volume appears in the container, an absolute path, once |
+| `workloads.mounts.volume` | fact | Refused: the volume mounted, by its name |
+| `workloads.name` | identity | Refused: the workload's name, <name>.<domain> and its identity's last part |
+| `workloads.own_access` | fact | assumed that it keeps access rules of its own, the conservative answer |
+| `workloads.replicas` | choice | choice-not-written: on a workload that mounts no volume, how many copies run; 2 is recommended; refused written beside a mount, which makes it one |
+| `workloads.uses` | list | none |
+| `workloads.uses.restore` | choice | choice-not-written: where both workloads keep data that is backed up, whether they come back to one instant; `together` is recommended; refused written elsewhere |
+| `workloads.uses.workload` | fact | Refused: the workload it calls, by its name |
