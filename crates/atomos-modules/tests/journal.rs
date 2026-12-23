@@ -142,7 +142,7 @@ fn a_journal_kept_where_the_keyring_escrows_its_key_is_sealed_from_its_first_fil
     let unit = text(&image, SEALING_UNIT);
     for line in [
         "DefaultDependencies=no\n",
-        "Before=systemd-journal-flush.service\n",
+        "Before=systemd-journal-flush.service shutdown.target\n",
         "RequiresMountsFor=/var/log/journal /var/lib/atomos-journal-sealing\n",
         // This machine's own directory, by its ID: never another's.
         "ConditionPathExists=!/var/log/journal/%m/verification-key.vault\n",

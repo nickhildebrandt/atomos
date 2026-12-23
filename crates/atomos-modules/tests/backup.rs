@@ -432,7 +432,7 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
             "DefaultDependencies=no\n",
             "ExecStart=/usr/lib/atomos/restore-a-pool data\n",
             "After=atomos-pool-import-data.service\n",
-            "Before=atomos-pool-key-data.service\n",
+            "Before=atomos-pool-key-data.service shutdown.target\n",
             "User=root\n",
             "PrivateNetwork=yes\n",
             "WantedBy=local-fs.target\n",

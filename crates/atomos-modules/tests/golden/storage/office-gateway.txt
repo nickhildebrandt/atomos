@@ -76,7 +76,10 @@ WantedBy=timers.target
 [Unit]
 Description=Create the pool system at the machine's first start
 DefaultDependencies=no
+Conflicts=shutdown.target
 After=systemd-modules-load.service systemd-udev-trigger.service
+Before=shutdown.target
+RequiresMountsFor=/efi/EFI/atomos
 
 [Service]
 Type=oneshot
@@ -134,7 +137,10 @@ WantedBy=local-fs.target
 Description=Import the pool system
 DefaultDependencies=no
 Requires=atomos-pool-create-system.service
+Conflicts=shutdown.target
 After=systemd-modules-load.service systemd-udev-trigger.service atomos-pool-create-system.service
+Before=shutdown.target
+RequiresMountsFor=/efi/EFI/atomos
 
 [Service]
 Type=oneshot
@@ -191,7 +197,9 @@ WantedBy=local-fs.target
 Description=Keep room on the pool system for what atomos keeps on it
 DefaultDependencies=no
 Requires=atomos-pool-import-system.service
+Conflicts=shutdown.target
 After=atomos-pool-import-system.service
+Before=shutdown.target
 
 [Service]
 Type=oneshot

@@ -485,8 +485,6 @@ fn raise(settable: bool) -> Service {
         "boot-complete.target".to_owned(),
         "systemd-bless-boot.service".to_owned(),
     ];
-    service.conflicts = vec!["shutdown.target".to_owned()];
-    service.before = vec!["shutdown.target".to_owned()];
     service.run_if = vec![
         shell(MARKED_GOOD).outside(Outside::ReadsTheBootLoader),
         shell(&clock_wait(settable)).outside(Outside::AsksTheClock),

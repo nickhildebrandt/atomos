@@ -340,7 +340,11 @@ maker's):
    unit — the next start finds it `made`, and keeps it.
 
 `TimeoutStartSec=3min` bounds the whole. The unit may write the ESP's
-`EFI/atomos` alone (`ReadWritePaths=-/efi/EFI/atomos`).
+`EFI/atomos` alone (`ReadWritePaths=-/efi/EFI/atomos`), and the ESP is
+unmounted only once it has ended (`RequiresMountsFor=`). A shutdown that
+comes while it runs ends it, as it ends every early unit (`Conflicts=` and
+`Before=shutdown.target`); the next start finds the pool as a crash leaves
+it, below.
 
 **Safe against a crash anywhere** — checked at the next start rather than
 marked: `zpool create` writes its labels and then commits the pool's first
@@ -371,7 +375,12 @@ what the next completes — a test cuts one short at every change it makes
 ### Imported, with a time limit, never forced
 
 `atomos-pool-import-<pool>` runs before the local filesystems are mounted
-(`DefaultDependencies=no`), after `systemd-modules-load` and udev's trigger:
+(`DefaultDependencies=no`), after `systemd-modules-load` and udev's trigger,
+and after the ESP's mount it reads the GUID off (`RequiresMountsFor=`). A
+shutdown cancels it where it is still to start, as it does every early unit
+(`Conflicts=` and `Before=shutdown.target`), so that a reboot asked at the
+first start, while the pool is created, never starts it once the ESP is
+unmounted. It does this:
 
 1. it asks **`atomos-pools <pool> internal|external`** for the GUID kept
    and the devices to take it from — `recorded <guid> /dev/<member>...`, each
@@ -782,6 +791,14 @@ The acceptance tests (QEMU) create real pools:
   Secure Boot, every claim of the pool's, its scrub and its trim among them
   — and **`a_machine_keeps_the_host_key_its_first_boot_made`**, whose first
   start creates the pool its host key is kept on;
+- **`a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start`**
+  asks the pooled machine for a reboot (Ctrl-Alt-Del at its console) once
+  its first start says it creates its pool: nothing fails to start in the
+  shutdown nor after, and the start after imports the pool by the GUID its
+  ESP keeps, every claim holding;
+- **the gateway**'s first start is ended by the test's stand-in for atomos
+  Setup, whose reboot may come while the pool is created: nothing fails to
+  start in either start (`a_configuration_becomes_a_machine_that_starts`);
 - **`an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after`**
   boots twice: the first start makes the early key and every encrypted
   dataset, the second opens the key the pool keeps, the same one;

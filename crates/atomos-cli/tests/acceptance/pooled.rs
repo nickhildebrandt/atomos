@@ -16,7 +16,9 @@ use atomos_testkit::timeout::Timeout;
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::sealing::{self, ESCROW};
 
-use super::booted::{every_claim_it_makes_about_itself, tail};
+use super::booted::{
+    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, tail,
+};
 use super::building::{
     built_answering, created_on_its_member, enrolled_firmware, output, signing_keys, started_from,
 };
@@ -33,37 +35,99 @@ const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 /// every claim it makes about itself held and root logs in: the machine,
 /// the port its SSH is reached at, root's key, and what it said.
 pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
+    let own = pooled_built(at);
+    let (machine, port) = pooled_started(at, at, &own);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    every_claim_it_makes_about_itself(&said, &[], 20);
+    let root = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &root);
+    (machine, port, root, said)
+}
+
+/// The pooled machine built in `at` for a test, signed with the same key
+/// as the signed image's test signs its own: the passphrase of its own
+/// vault, which its hypervisor is handed.
+fn pooled_built(at: &Path) -> String {
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
-    // Built for a test: the image made from it for one is signed with the
-    // same key, as the signed image's test signs its own.
     built_answering(
         at,
         &configuration.display().to_string(),
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_pooled");
-    let (machine, port) = with_ssh_forwarded(|network| {
+    vault_secret(at, "passphrase_pooled")
+}
+
+/// The pooled machine built in `at` ([`pooled_built`]) started under Secure
+/// Boot from its disk, its own passphrase `own` handed to it, with what
+/// QEMU keeps of this start in `workspace`: the machine, and the port its
+/// SSH is reached at.
+fn pooled_started(at: &Path, workspace: &Path, own: &str) -> (Machine, u16) {
+    with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
-            at,
+            workspace,
             &machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
-                credentials: vec![credential("atomos.vault", &own)],
-                ports: vec![asked(at)],
-                ..described(at)
+                credentials: vec![credential("atomos.vault", own)],
+                ports: vec![asked(workspace)],
+                ..described(workspace)
             },
         )
-    });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    })
+}
+
+/// What the unit that creates the pool `data` says just before
+/// `zpool create` runs.
+const CREATING: &str = "creating the pool data on ";
+
+/// What the kernel says as the machine starts again, once systemd has
+/// stopped everything for a reboot.
+const RESTARTING: &str = "reboot: Restarting system";
+
+/// Q-370 against a reboot asked at the first start while the pool is
+/// created: the pooled machine built in `at`, once it says it creates its
+/// pool, told Ctrl-Alt-Del at its console -- which the kernel hands to
+/// systemd, which starts `ctrl-alt-del.target`, the reboot: the way a person
+/// asks for one before anything else runs -- and started again. Nothing fails
+/// to start in the shutdown nor in the start after: the creation is ended
+/// or finished before the ESP its GUID is kept on is unmounted, and the
+/// pool's import, still to start, is cancelled rather than started with the
+/// ESP gone. The pool is this machine's at the start after, imported by the
+/// GUID its ESP keeps (`storage:imported/data`) -- created again where
+/// nothing was committed, or kept as the one it made -- every claim about
+/// it and every other holding.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path) {
+    let own = pooled_built(at);
+    let (machine, _) = pooled_started(at, at, &own);
+    let creating = plain(&machine.until(&[CREATING], Timeout::Boot.duration()));
+    assert!(
+        creating.contains(CREATING),
+        "the first start did not create its pool:\n{}",
+        tail(&creating)
+    );
+    machine
+        .press_together(&["ctrl", "alt", "delete"])
+        .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
+    let said = plain(&machine.until(&[RESTARTING, "TESTD summary"], Timeout::Boot.duration() * 2));
+    assert!(
+        said.contains(RESTARTING),
+        "the reboot asked was not done:\n{}",
+        tail(&said)
+    );
+    it_handed_over(&said);
+    every_pool_claim_holds(&said);
     every_claim_it_makes_about_itself(&said, &[], 20);
-    let root = at.join("keys/ssh-root");
-    root_logs_in(&machine, port, &root);
-    (machine, port, root, said)
+    // Both starts, the shutdown between them included.
+    nothing_failed_to_start(&said);
 }
 
 /// The pooled machine built in `at` and booted under Secure Boot: every claim

@@ -6,8 +6,9 @@ Description=Open this machine's early key, which its vault needs first (Q-399)
 DefaultDependencies=no
 FailureAction=halt
 Requires=atomos-pool-import-data.service
+Conflicts=shutdown.target
 After=atomos-pool-import-data.service
-Before=atomos-early-key.service
+Before=atomos-early-key.service shutdown.target
 
 [Service]
 Type=notify

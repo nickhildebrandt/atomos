@@ -861,6 +861,14 @@ fn loaded(image: &mut Rootfs, share: u8) -> Result<(), Error> {
 /// it; one created whose GUID is not kept is let go again, and fails it too
 /// -- the next start keeps it, as this machine's.
 ///
+/// A shutdown that comes while it runs ends it, as it ends every early
+/// service ([`systemd::Service::early`]), and the ESP is unmounted only once
+/// it has ended: whatever step it was cut at, the next start finds the pool
+/// as a power cut would leave it -- labels of a creation that never
+/// committed, which `atomos-pools` clears and creates again, or a pool of
+/// this machine's whose GUID was not kept, which it keeps (`made`) -- or
+/// its GUID kept whole.
+///
 /// Run as root ([`Root::Storage`]): the pool's root dataset is root's, never
 /// a uid the next service is given. Holding the right to administer alone,
 /// which every ZFS ioctl asks for whoever asks, with `/dev/zfs` and the disks
@@ -886,16 +894,24 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
     service.devices = vec![Device::Zfs, Device::Disks];
     // Where `atomos-init` mounted the ESP; `-`: a machine without it starts
     // the unit, and `atomos-pools` says why it creates nothing.
-    let directory = RECORD
-        .rsplit_once('/')
-        .map_or(RECORD, |(directory, _)| directory);
-    service.writable = vec![format!("-{directory}")];
+    service.writable = vec![format!("-{}", recorded_in())];
+    // And unmounted only once the unit has ended, at a shutdown that comes
+    // while it runs: the GUID it keeps is written whole or not at all.
+    service.mounts = vec![recorded_in().to_owned()];
     service.after = vec![
         "systemd-modules-load.service".to_owned(),
         "systemd-udev-trigger.service".to_owned(),
     ];
     service.limits.time = Some(CREATE_LIMIT.to_owned());
     systemd::install(image, &service)
+}
+
+/// The directory on the ESP the GUIDs of the pools a machine created are
+/// kept in ([`RECORD`]).
+fn recorded_in() -> &'static str {
+    RECORD
+        .rsplit_once('/')
+        .map_or(RECORD, |(directory, _)| directory)
 }
 
 /// `-<flag> <property>=<value>` for each of `properties`, as `zpool create`
@@ -950,7 +966,9 @@ fn create(declared: &Declared<'_>) -> String {
 /// [`UNSEEN_PATIENCE`] seconds or another machine has it. A pool there of
 /// its name with another GUID is never imported, and said; one imported
 /// already with another fails the unit. A pool whose GUID is kept is never
-/// created again: one that is not there stays not there, loudly.
+/// created again: one that is not there stays not there, loudly. A shutdown
+/// that comes before it has started cancels it, rather than starting it
+/// once the ESP it reads the GUID from is unmounted.
 ///
 /// Never `-f`: a pool another host ID imported last is another machine's
 /// until somebody says otherwise. `-N`: nothing of it mounted by ZFS, which
@@ -982,6 +1000,8 @@ fn imported(
     service.devices = vec![Device::Zfs, Device::Disks];
     let create = create_unit(pool);
     service.requires = vec![create.clone()];
+    // The GUID it imports by is read off the ESP.
+    service.mounts = vec![recorded_in().to_owned()];
     service.after = vec![
         "systemd-modules-load.service".to_owned(),
         "systemd-udev-trigger.service".to_owned(),

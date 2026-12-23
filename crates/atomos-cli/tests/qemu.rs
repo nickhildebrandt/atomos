@@ -143,7 +143,8 @@ use acceptance::login::{
 };
 use acceptance::manual::every_page_followed;
 use acceptance::pooled::{
-    loads_the_openzfs_its_build_signed, seals_its_journal_against_a_changed_file,
+    kept_as_its_own_after_a_reboot_asked_while_it_is_created, loads_the_openzfs_its_build_signed,
+    seals_its_journal_against_a_changed_file,
 };
 use acceptance::portal::only_the_portal_takes_a_picture;
 use acceptance::prober::{
@@ -266,7 +267,10 @@ fn a_configuration_becomes_a_machine_that_starts() {
             tail(said)
         );
     }
-    nothing_failed_to_start(said);
+    // Nothing failed to start at either start: the one the stand-in staged
+    // in, whose reboot may come while the pool is created, and the one
+    // after.
+    nothing_failed_to_start(&started);
 }
 
 // --- a desktop session --------------------------------------------------------
@@ -1532,6 +1536,14 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // A machine of a project whose vault its hypervisor opens: its build
     // makes the machine's own passphrase, which the hypervisor is handed.
     loads_the_openzfs_its_build_signed(&workspace());
+}
+
+#[test]
+fn a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start() {
+    // Q-370 against a reboot asked at the first start while the pool is
+    // created: nothing fails to start in the shutdown nor after, and the
+    // start after imports the pool by the GUID its ESP keeps.
+    kept_as_its_own_after_a_reboot_asked_while_it_is_created(&workspace());
 }
 
 #[test]

@@ -243,6 +243,34 @@ fn systemd_is_asked_for_the_directories_rather_than_the_filesystem_opened() {
 }
 
 #[test]
+fn an_early_service_keeps_the_shutdown_s_default_dependencies_and_its_own_order() {
+    // systemd.special(7): a unit without default dependencies that a
+    // shutdown is to end says `Conflicts=` and `Before=shutdown.target`
+    // itself. A shutdown then ends it where it runs and cancels it where it
+    // is still to start -- a pool's import queued at the first start never
+    // starts in a reboot, once the ESP it reads is unmounted. Technique:
+    // specification-based, the early unit with an order of its own and
+    // without.
+    for (before, rendered) in [
+        (Vec::new(), "shutdown.target"),
+        (
+            vec!["local-fs.target".to_owned()],
+            "local-fs.target shutdown.target",
+        ),
+    ] {
+        let unit = unit_of(&Service {
+            early: true,
+            before,
+            ..plain()
+        });
+        let directives = directives(&unit);
+        assert_eq!(directives["DefaultDependencies"], "no", "{unit}");
+        assert_eq!(directives["Conflicts"], "shutdown.target", "{unit}");
+        assert_eq!(directives["Before"], rendered, "{unit}");
+    }
+}
+
+#[test]
 fn everything_a_rich_caller_needs_reaches_the_unit() {
     // §5b: the internal face is the large one, because its callers are very
     // different from one another. This is the shape of the most demanding

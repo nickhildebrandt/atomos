@@ -846,7 +846,7 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
         // measured during its policy session fails the session.
         "\nAfter=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
          systemd-pcrmachine.service systemd-pcrfs-root.service\n",
-        "\nBefore=sysinit.target sshd-keygen.service\n",
+        "\nBefore=sysinit.target sshd-keygen.service shutdown.target\n",
         "\nConditionPathExists=/run/atomos-init/ssh-host-key.tpm\n",
         "\nType=oneshot\n",
         "\nRemainAfterExit=yes\n",

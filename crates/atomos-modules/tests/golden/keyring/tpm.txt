@@ -172,8 +172,9 @@ WantedBy=multi-user.target
 [Unit]
 Description=Open the passphrase of this machine's vault, which its TPM keeps
 DefaultDependencies=no
+Conflicts=shutdown.target
 After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service
-Before=sysinit.target atomos-early-unlock.service atomos-keyring.service
+Before=sysinit.target atomos-early-unlock.service atomos-keyring.service shutdown.target
 ConditionPathExists=/run/atomos-init/vault.tpm
 
 [Service]

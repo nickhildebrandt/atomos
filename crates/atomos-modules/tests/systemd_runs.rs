@@ -684,7 +684,8 @@ fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes(
 }
 
 /// Requirement: a unit started again without end where it asks so, or
-/// recovers, says so once; what it conflicts with is said in its place.
+/// recovers, says so once; what it conflicts with -- an early unit's
+/// `shutdown.target` -- is said in its place.
 /// Technique: equivalence partitioning over the two reasons, alone and
 /// together, and neither. Oracle: systemd.unit(5) -- `StartLimitIntervalSec=0`
 /// turns the start limit off; `Conflicts=` is a dependency among the
@@ -715,12 +716,12 @@ fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_depende
     }
     let unit = unit_of(&Service {
         requires: vec!["r.service".to_owned()],
-        conflicts: vec!["a.service".to_owned(), "b.target".to_owned()],
+        early: true,
         bound_to: vec!["x.service".to_owned()],
         ..plain()
     });
     assert!(
-        unit.contains("\nRequires=r.service\nConflicts=a.service b.target\nBindsTo=x.service\n"),
+        unit.contains("\nRequires=r.service\nConflicts=shutdown.target\nBindsTo=x.service\n"),
         "{unit}"
     );
 }

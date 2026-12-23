@@ -229,6 +229,11 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
         "Requires=atomos-pool-create-system.service\n",
         "After=systemd-modules-load.service systemd-udev-trigger.service \
          atomos-pool-create-system.service\n",
+        // Ended by a shutdown, never started in one: the ESP it reads the
+        // GUID off is unmounted then -- and only once it has ended.
+        "Conflicts=shutdown.target\n",
+        "Before=shutdown.target\n",
+        "RequiresMountsFor=/efi/EFI/atomos\n",
         "Type=oneshot\n",
         "RemainAfterExit=yes\n",
         "Restart=no\n",
@@ -341,6 +346,12 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     for line in [
         "DefaultDependencies=no\n",
         "After=systemd-modules-load.service systemd-udev-trigger.service\n",
+        // Ended by a shutdown that comes while it runs, the ESP its GUID is
+        // kept on unmounted only once it has ended: the next start finds
+        // the pool as a power cut leaves it.
+        "Conflicts=shutdown.target\n",
+        "Before=shutdown.target\n",
+        "RequiresMountsFor=/efi/EFI/atomos\n",
         "Type=oneshot\n",
         "RemainAfterExit=yes\n",
         "Restart=no\n",

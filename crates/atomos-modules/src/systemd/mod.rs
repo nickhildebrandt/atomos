@@ -295,10 +295,6 @@ pub struct Service {
     /// How long its start may take, for one whose start is not its run --
     /// a oneshot's is its [`Limits::time`] (`TimeoutStartSec=`).
     pub start_patience: Option<Patience>,
-    /// Units it stops for, and that are started only once it has stopped
-    /// (`Conflicts=`): for one with no default dependencies, which would say
-    /// `shutdown.target`.
-    pub conflicts: Vec<String>,
     /// How often it may be started ([`Starts`]).
     pub starts: Starts,
     /// The template, by its name without `@.service`, whose instance
@@ -312,7 +308,8 @@ pub struct Service {
     /// Whether it runs before the local filesystems are mounted, as what they
     /// are mounted from has to be -- a pool imported: none of systemd's
     /// default dependencies, which would order it after them, so that it is
-    /// ordered by [`Service::after`] and [`Service::before`] alone.
+    /// ordered by [`Service::after`] and [`Service::before`] -- but the two
+    /// of them that end it at a shutdown ([`SHUTDOWN`]), which it keeps.
     pub early: bool,
     /// What its failing does to the machine.
     pub failing: Failing,
@@ -1234,7 +1231,6 @@ impl Service {
             pids: Pids::Machine,
             refused_status: None,
             start_patience: None,
-            conflicts: Vec::new(),
             starts: Starts::Limited,
             then_starts: None,
             early: false,
@@ -1411,6 +1407,13 @@ impl Network {
     }
 }
 
+/// The target an [`Service::early`] service conflicts with and is ordered
+/// before, as systemd's default dependencies would say it
+/// (`systemd.special(7)`, `shutdown.target`): a shutdown ends it if it runs
+/// and cancels it if it is still to start, so that none starts while the
+/// machine stops -- the filesystems it needs already being unmounted.
+const SHUTDOWN: &str = "shutdown.target";
+
 /// Render a service as a unit file, once [`unsayable`] has found nothing in
 /// it.
 ///
@@ -1457,15 +1460,21 @@ fn what_it_is(out: &mut String, service: &Service) {
         // systemd puts in as it loads it.
         let _ = writeln!(out, "OnSuccess={template}@%p-%i.service");
     }
+    let shutdown: Vec<String> = if service.early {
+        vec![SHUTDOWN.to_owned()]
+    } else {
+        Vec::new()
+    };
+    let before: Vec<String> = service.before.iter().chain(&shutdown).cloned().collect();
     for (directive, units) in [
         ("Requires", &service.requires),
-        ("Conflicts", &service.conflicts),
+        ("Conflicts", &shutdown),
         ("BindsTo", &service.bound_to),
         ("PartOf", &service.part_of),
         ("ReloadPropagatedFrom", &service.reloaded_with),
         ("Wants", &service.wants),
         ("After", &service.after),
-        ("Before", &service.before),
+        ("Before", &before),
         ("RequiresMountsFor", &service.mounts),
     ] {
         if !units.is_empty() {
