@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Rendering a template with a set of values: the pure half, with no process and no filesystem"
 
+[package.metadata.atomos]
+domain = "build"
+
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

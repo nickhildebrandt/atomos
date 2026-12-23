@@ -8,6 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed"
 
+[package.metadata.atomos]
+# It serves the compositor alone (decision 0112), so it is the compositor's
+# part and carries the component's name (the coordinator's 12.7,
+# 2026-12-22).
+domain = "desktop/session/compositor"
+renamed = "atomos-compositor-wayland"
+
 [dependencies]
 # An activation token's 128 bits, from the one place atomos draws
 # randomness (Q-204, decision 0040): a token is a bearer's right to be
