@@ -31,6 +31,7 @@ mod packages;
 pub mod passwords;
 pub mod recovery;
 pub mod removed;
+pub mod retention;
 pub mod secret_floor;
 pub mod services;
 mod ssh;
@@ -198,9 +199,10 @@ pub struct Config {
     /// the one storage a machine without pools has.
     pub mounts: Vec<Mount>,
 
-    /// How long the journal keeps what it is told (Q-136): a choice,
-    /// written.
-    pub journal: Spanned<journal::Journal>,
+    /// How long the project keeps each class of data (decision 0160): its
+    /// `retention` block's periods, the journal's among them -- the
+    /// security evidence's.
+    pub retention: retention::Periods,
 
     /// The share of the memory the file cache, ZFS's, may take of what is
     /// left once what the machine runs has its share: a choice written on a
@@ -666,10 +668,11 @@ impl Config {
             && self.vault.is_some()
     }
 
-    /// How many days the journal keeps an entry, as its file says.
+    /// How many days the journal keeps an entry: the security evidence's
+    /// period, as the project's `retention` says (decision 0160).
     #[must_use]
-    pub fn journal_keeps(&self) -> u32 {
-        self.journal.value.keep_days()
+    pub fn journal_keeps(&self) -> u64 {
+        self.retention.security_evidence.days
     }
 
     /// The administrators who push a version to this machine (decision
@@ -920,7 +923,6 @@ impl Config {
         }
         storage::validate(path, &self.pools)?;
         mounts::validate(path, &self.mounts)?;
-        journal::validate(path, &self.journal.value)?;
         if let Some(ssh) = &self.ssh {
             ssh::validate(path, ssh)?;
         }

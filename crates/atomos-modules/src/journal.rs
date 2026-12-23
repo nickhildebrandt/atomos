@@ -37,16 +37,17 @@
 //!   -- a clock that started a year behind had journald remove the boot's
 //!   beginning the moment the time service stepped it. `atomos-time
 //!   retain-journal` ([`RETENTION`]), hourly from its timer, removes the
-//!   archives whose newest entry was written more than `journal.keep` days
-//!   ago, each dated by the clock as the steerer recorded it set
+//!   archives whose newest entry was written more than the security
+//!   evidence's days ago, each dated by the clock as the steerer recorded it set
 //!   ([`atomos_time::retention`]); journald begins a new file after a tenth
 //!   of the days at most (`MaxFileSec=`), so an entry outlives its days by
 //!   no more than that tenth.
 //!
-//! What a configuration says is how long an entry is kept, `journal.keep`,
-//! which every machine writes (decision 0100). How much of the pool the
-//! journal may take is journald's own share, a tenth of the pool at most
-//! 4 GiB, and no field.
+//! How long an entry is kept is the security evidence's period, which the
+//! project's `retention` writes once for every machine (decision 0160): the
+//! journal is security evidence. How much of the pool the journal may take
+//! is journald's own share, a tenth of the pool at most 4 GiB, and no
+//! field.
 
 use std::fmt::Write as _;
 
@@ -225,17 +226,18 @@ impl Module for Journal {
         contents.push_str("Compress=yes\n");
         // journald's own limit by age judges an entry by the clock as it
         // read when the entry came, and is said to be none: the journal is
-        // kept for journal.keep by the clock as the time service set it, by
+        // kept for the security evidence's period by the clock as the time
+        // service set it, by
         // atomos-time-retain-journal (decision 0295), file by file -- each
         // written for a tenth of the days at most, and as many files as the
         // days need for every journal.
         let (file_for, files) = files_kept(days);
         let _ = write!(
             contents,
-            "# Kept for journal.keep by the clock as the time service set it, by\n\
+            "# Kept for retention.security_evidence by the clock as the time service set it, by\n\
              # atomos-time-retain-journal: never by the clock as it read when an entry came.\n\
              MaxRetentionSec=0\n\
-             # A file spans a tenth of journal.keep at most: no entry outlives its days by more.\n\
+             # A file spans a tenth of those days at most: no entry outlives them by more.\n\
              MaxFileSec={file_for}s\n\
              # Files enough for those days in every journal: a file goes by its days, not count.\n\
              SystemMaxFiles={files}\n\
@@ -247,7 +249,8 @@ impl Module for Journal {
                 path: CONFIGURATION.to_owned(),
                 contents,
                 because: "where the journal is kept, that journald removes nothing by age, and \
-                          how long a file is written for journal.keep"
+                          how long a file is written for the security evidence's period \
+                          (retention.security_evidence)"
                     .to_owned(),
             },
         )?;
@@ -256,8 +259,8 @@ impl Module for Journal {
             build.image,
             &Timer {
                 service: RETENTION,
-                description: "Keep the journal for journal.keep by the clock the time service set, \
-                              every hour",
+                description: "Keep the journal for the security evidence's period by the clock \
+                              the time service set, every hour",
                 calendar: RETAINED_EVERY,
                 spread: RETAINED_SPREAD,
             },
@@ -276,7 +279,8 @@ fn files_kept(days: u64) -> (u64, u64) {
     (file_for, files.saturating_mul(JOURNALS))
 }
 
-/// The unit that keeps the journal for `days` (`journal.keep`) by the
+/// The unit that keeps the journal for `days` (the security evidence's
+/// period, `retention.security_evidence`) by the
 /// clock as the time service set it (decision 0295): `atomos-time
 /// retain-journal`, told what keeps the machine's clock (`keeper`), over
 /// the directory of this machine's journal on the pool -- which must be
@@ -300,7 +304,7 @@ fn retention(days: &str, keeper: &str, pooled: bool) -> Service {
     command.push(&memory);
     let mut service = Service::new(
         RETENTION,
-        "Keep the journal for journal.keep by the clock the time service set",
+        "Keep the journal for the security evidence's period by the clock the time service set",
     )
     .running(&command);
     service.kind = Kind::Oneshot;

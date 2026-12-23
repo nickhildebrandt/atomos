@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The journal kept for `journal.keep` days by the clock as the time
+//! The journal kept for `retention.security_evidence` days by the clock as the time
 //! service set it (decision 0295): `atomos-time retain-journal`, in place
 //! of journald's `MaxRetentionSec=`.
 //!
@@ -53,7 +53,7 @@
 //! ## What is removed
 //!
 //! Every archived file -- journald's archives, and the files it put aside
-//! as damaged -- whose newest entry was written more than `journal.keep`
+//! as damaged -- whose newest entry was written more than `retention.security_evidence`
 //! days ago by that dating, oldest first: an entry goes once its days have
 //! passed and at most its file's span later, which the journal module
 //! bounds to a tenth of the days (`MaxFileSec=`). An active file is
@@ -1118,7 +1118,7 @@ mod tests {
         }
     }
 
-    /// Ninety days, as `journal.keep` recommends.
+    /// Ninety days, as `retention.security_evidence` recommends.
     const KEEP: u64 = 90 * DAY;
 
     #[test]
@@ -1156,7 +1156,7 @@ mod tests {
 
     #[test]
     fn an_archive_is_removed_once_its_newest_entry_is_older_than_the_days_kept() {
-        // Requirement: journal.keep's promise -- gone once the days have
+        // Requirement: the security evidence's promise -- gone once the days have
         // passed. Technique: boundary value analysis at exactly the days
         // kept, a microsecond past them.
         let mut clocks = Clocks::default();

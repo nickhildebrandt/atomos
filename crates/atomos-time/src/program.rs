@@ -433,7 +433,7 @@ impl Directory {
 /// [-]DIRECTORY...` is told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Retained {
-    /// How many days an entry is kept: `journal.keep`.
+    /// How many days an entry is kept: `retention.security_evidence`.
     pub days: u32,
     /// What keeps the machine's clock.
     pub keeper: Keeper,
@@ -626,7 +626,7 @@ pub fn retain_journal(
 struct Judged {
     /// The clocks, read once the wall clock was known set.
     at: Reading,
-    /// `journal.keep`.
+    /// `retention.security_evidence`.
     days: u32,
     /// The boot that writes the journal.
     running: Option<[u8; 16]>,
@@ -844,7 +844,7 @@ fn removed(expired: &retention::Expired, days: u32, journal: &mut dyn Write) -> 
             Priority::Info,
             format_args!(
                 "removed {}: its newest entry was written {moment} s since 1970 ({how}), more \
-                 than journal.keep's {days} days ago",
+                 than the security evidence's {days} days ago",
                 expired.path.display(),
             ),
         ),
@@ -900,7 +900,7 @@ fn said_held(
         journal,
         Priority::Warning,
         format_args!(
-            "{} {what} of the journal, {bytes} bytes, are past journal.keep's {days} days by \
+            "{} {what} of the journal, {bytes} bytes, are past the security evidence's {days} days by \
              their stamps and kept: {why}. journald removes the oldest of its files \
              itself once all of them take its share, {JOURNALD_SHARE}, so they never fill it. \
              What to do: {what_to_do}. Kept: {}",
@@ -1220,7 +1220,7 @@ mod tests {
                 "<6>atomos-time: removed {}: its newest entry was written 1700000000 s since 1970 \
                  (stamped 1000000 s since 1970 by a clock the time service never set, and \
                  written before the record of a later boot's that follows it), more than \
-                 journal.keep's 7 days ago\n",
+                 the security evidence's 7 days ago\n",
                 path.display()
             )
         );
@@ -1251,7 +1251,7 @@ mod tests {
                 "<6>atomos-time: removed {}: its newest entry was written 1700000000 s since 1970 \
                  (it is damaged, and named 1000000 s since 1970 by the clock journald had then: \
                  dated by the record of the time service that follows it in its sequence), more \
-                 than journal.keep's 7 days ago\n",
+                 than the security evidence's 7 days ago\n",
                 path.display()
             )
         );

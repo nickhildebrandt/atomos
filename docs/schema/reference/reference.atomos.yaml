@@ -289,13 +289,6 @@ mounts:
     # A btrfs subvolume of it. Default: its top.
     subvolume: data/builds
 
-# How long the journal keeps what it is told. Its room is a tenth of the
-# pool that holds the state, at most 4 GiB, and no field.
-journal:
-  # Whole days, 1d to 3650d. A choice, written on every machine; 90d is
-  # recommended.
-  keep: 365d
-
 # Programs run as services of the operator's own, confined: each writes its
 # runtime and state directories alone, as intranet.conf has nginx do.
 # Default: none.
