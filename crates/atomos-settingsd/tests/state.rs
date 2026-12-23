@@ -40,6 +40,14 @@ fn on_battery(percent: u8) -> Power {
     }
 }
 
+/// `power`, the power service powering the machine off.
+fn powering_off(power: Power) -> Power {
+    Power {
+        powering_off: true,
+        ..power
+    }
+}
+
 /// The same laptop on mains, charging.
 fn on_mains(percent: u8) -> Power {
     Power {
@@ -196,15 +204,50 @@ fn the_battery_warns_at_each_lower_level_and_is_withdrawn_on_mains() {
         state.power_changed(on_battery(5)),
         [Effect::Notify(Notice::Critical)]
     );
+    // Empty by the charge, and nothing powering off: critical still.
+    assert_eq!(state.power_changed(on_battery(2)), []);
     assert_eq!(
-        state.power_changed(on_battery(2)),
+        state.power_changed(powering_off(on_battery(2))),
         [Effect::Notify(Notice::Empty)]
     );
+    assert_eq!(state.warning(), Warning::Action);
     assert_eq!(
         state.power_changed(on_mains(2)),
         [Effect::Withdraw(Slot::Battery)]
     );
     assert_eq!(state.power_changed(on_mains(3)), []);
+}
+
+#[test]
+fn a_power_off_called_off_is_no_longer_announced() {
+    let mut state = laptop(800);
+    let _ = state.power_changed(on_battery(5));
+    assert_eq!(
+        state.power_changed(powering_off(on_battery(2))),
+        [Effect::Notify(Notice::Empty)]
+    );
+    // The gauge says 3 % for a moment, and the power service calls the
+    // power-off off: the notice says the level again, in its place.
+    assert_eq!(
+        state.power_changed(on_battery(3)),
+        [Effect::Notify(Notice::Critical)]
+    );
+    assert_eq!(state.warning(), Warning::Critical);
+    assert_eq!(state.power_changed(on_battery(3)), []);
+    // Held again: the power-off announced again.
+    assert_eq!(
+        state.power_changed(powering_off(on_battery(2))),
+        [Effect::Notify(Notice::Empty)]
+    );
+    // Called off by a reading far above: the low battery's, with its
+    // charge.
+    assert_eq!(
+        state.power_changed(on_battery(20)),
+        [Effect::Notify(Notice::Low {
+            percent: 20,
+            saver: false
+        })]
+    );
 }
 
 #[test]
@@ -280,7 +323,7 @@ fn a_level_another_moved_is_the_person_s_and_a_dim_never_brightens_it() {
 fn a_battery_already_empty_at_the_start_says_so_at_once() {
     let mut state = laptop(800);
     assert_eq!(
-        state.power_changed(on_battery(1)),
+        state.power_changed(powering_off(on_battery(1))),
         [Effect::Notify(Notice::Empty)]
     );
     assert_eq!(Notice::Empty.slot(), Slot::Battery);

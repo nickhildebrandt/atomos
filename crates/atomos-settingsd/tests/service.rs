@@ -5,9 +5,11 @@
 //! own program served on a test's machine -- its supplies a sysfs tree in
 //! the machine's directory -- and the daemon subscribed to it, as on the
 //! target. What the service says reaches the daemon's notices and its
-//! interface: the low battery, and mains plugged in. The test's machine
-//! has supplies and no processor's knobs -- those are the service's alone
-//! to name (decision 0202) -- so the service offers no profile and places
+//! interface: the low battery, the empty one the service powers the
+//! machine off for, and mains plugged in, which calls that off. The test's
+//! machine has supplies and no processor's knobs -- those are the
+//! service's alone to name (decision 0202) -- so the service offers no
+//! profile and places
 //! no power-saver for the battery, though it says the battery is low: the
 //! notice must then not say power-saver is on. Power-saver chosen, held and
 //! placed is read from the service's own code in `tests/power.rs`.
@@ -95,6 +97,9 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         socket: root.join("power"),
         seat: root.join("seat0"),
         remembered: root.join("state/profile"),
+        // No systemd manager: the empty battery is held longer than the
+        // test waits, and nothing is powered off.
+        manager: "unix:path=/nonexistent/systemd/private".to_owned(),
     };
     let (announcing, heard) = UnixStream::pair().expect("the kernel's announcements");
     let (sender, told) = mpsc::channel();
@@ -104,10 +109,13 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         look: Duration::from_millis(50),
         retry: Timeout::Answer.duration(),
         patience: Timeout::Answer.duration(),
+        hold: Timeout::Answer.duration(),
+        again: Timeout::Answer.duration(),
     };
     let service = std::thread::spawn(move || {
         let mut journal = Vec::new();
-        let kernel = Kernel::over(OwnedFd::from(heard));
+        let kernel = Kernel::over(OwnedFd::from(heard))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let code = serve(&places, &mut Told(sender), Ok(kernel), &mut journal, pace);
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
@@ -133,14 +141,33 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
     awaited("the battery's dim", || {
         machine.compositor.asked().first() == Some(&150_000)
     });
-    // Plugged in: the warning withdrawn, the battery charging.
-    supplies(&sysfs, true, 7_500_000);
-    awaited("the warning withdrawn", || {
-        machine.notified("CloseNotification") == [vec![Value::from(1_u32)]]
+    // Empty: the service holds it to power the machine off, and the notice
+    // says so in GNOME's words, in the battery's slot.
+    supplies(&sysfs, false, 500_000);
+    awaited("the empty battery", || {
+        machine.notified("Notify").iter().any(|notice| {
+            (&notice[3], &notice[4])
+                == (
+                    &Value::from("Battery is Empty"),
+                    &Value::from("This device is about to shutdown"),
+                )
+        })
     });
     assert_eq!(
         read(&mut machine),
-        [Value::Int32(15), true.into(), false.into(), "none".into()]
+        [Value::Int32(1), false.into(), true.into(), "action".into()]
+    );
+    // Plugged in: the power-off called off, the warning withdrawn, the
+    // battery charging.
+    supplies(&sysfs, true, 500_000);
+    // The played server answers each notification with an id of its own:
+    // the empty battery's, which replaced the low one's, is the second.
+    awaited("the warning withdrawn", || {
+        machine.notified("CloseNotification") == [vec![Value::from(2_u32)]]
+    });
+    assert_eq!(
+        read(&mut machine),
+        [Value::Int32(1), true.into(), false.into(), "none".into()]
     );
     // The kernel's announcements ended, the service ends, failed, as it
     // does without them.
