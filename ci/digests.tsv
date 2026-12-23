@@ -63,6 +63,7 @@ crates/atomos-pools/src/labels.rs	standard	OpenZFS's label checksum: the block w
 crates/atomos-recipe/src/value.rs	content	a source's bytes, one value, held to the SHA-256 its recipe pins it by
 crates/atomos-scan/src/fetch/arrival.rs	content	a feed's bytes as they arrive, held to the SHA-256 its metadata names
 crates/atomos-scand/src/found.rs	content	a device's instance name, whose digest is its id where it has no UUID
+crates/atomos-security-documents/src/evidence.rs	content	a security document's own bytes, or the artefact it names, by which a statement is bound to what it is about (decision 0281)
 crates/atomos-testd/src/ingress/kernel.rs	content	the XDP object's bytes, compared with the one the image holds
 crates/atomos-testkit/src/executable.rs	content	a test program's bytes, whose digest names its copy
 crates/atomos-testkit/src/tpm.rs	standard	a measurement extended into a software TPM's PCR as the TPM extends one (TPM 2.0 Part 1): the SHA-256 of the event, handed to tpm2_pcrextend
