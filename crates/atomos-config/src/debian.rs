@@ -11,8 +11,32 @@
 //! [`WARNED_DAYS`] before each, a build says so -- a pin with no end said
 //! would be a trap nobody sees close.
 
-/// The release, as its `os-release` says it in `VERSION_CODENAME`.
+/// The release, by its codename: what the archive's suites are named after.
 pub const RELEASE: &str = "trixie";
+
+/// The release's number: what `base-files` writes into [`VERSION_FILE`],
+/// with the point release after a dot (`13.8`).
+pub const NUMBER: &str = "13";
+
+/// Where `base-files` says which Debian release its packages are. Not
+/// `os-release`, which says what the system is: atomos (the identity
+/// module, M24.56).
+pub const VERSION_FILE: &str = "/etc/debian_version";
+
+/// Whether `said`, what [`VERSION_FILE`] holds, is this release: its
+/// [`NUMBER`], alone or with a point release after it, which is no other
+/// Debian. Testing and unstable say a codename there (`forky/sid`), and
+/// are another.
+#[must_use]
+pub fn is_this_release(said: &str) -> bool {
+    let said = said.trim();
+    said.strip_prefix(NUMBER).is_some_and(|point| {
+        point.is_empty()
+            || point
+                .strip_prefix('.')
+                .is_some_and(|point| !point.is_empty() && point.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
 
 /// A day its support changes on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,7 +106,44 @@ fn past(what: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ENDS, HANDED_OVER, RELEASE, WARNED_DAYS, support_said};
+    use proptest::prelude::*;
+
+    use super::{ENDS, HANDED_OVER, NUMBER, RELEASE, WARNED_DAYS, is_this_release, support_said};
+
+    proptest! {
+        /// Requirement: decision 0044, one Debian, its point releases none
+        /// other. Technique: property over every point release and every
+        /// other number. Oracle: Debian's `debian_version` form, `13.<n>`.
+        #[test]
+        fn every_point_release_is_this_release_and_no_other_number_is(
+            point in 0u32..1000,
+            other in (0u32..100).prop_filter("another release", |n| n.to_string() != NUMBER),
+        ) {
+            let this = format!("{NUMBER}.{point}\n");
+            let another = format!("{other}.{point}\n");
+            let run_on = format!("{NUMBER}{point}");
+            prop_assert!(is_this_release(&this));
+            prop_assert!(!is_this_release(&another));
+            prop_assert!(!is_this_release(&run_on));
+        }
+    }
+
+    #[test]
+    fn the_release_alone_is_it_and_a_codename_or_nothing_is_another() {
+        assert!(is_this_release("13"));
+        for another in [
+            "",
+            "\n",
+            "forky/sid",
+            "trixie/sid",
+            "13.",
+            "13.x",
+            "13.8.1a",
+            "113.1",
+        ] {
+            assert!(!is_this_release(another), "{another:?}");
+        }
+    }
 
     /// The seconds since 1970 a date begins at, by the civil calendar.
     fn at(year: i64, month: i64, day: i64) -> i64 {

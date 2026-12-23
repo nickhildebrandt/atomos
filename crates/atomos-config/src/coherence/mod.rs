@@ -1018,6 +1018,10 @@ pub(super) fn generated_by(config: &Config, path: &str) -> Option<(&'static str,
         "/usr/lib/os-release" | "/etc/os-release" | "/etc/machine-id" => {
             Some(("name", Some(config.name.defined.line())))
         }
+        "/etc/machine-info" => config
+            .description
+            .as_ref()
+            .map(|description| ("description", Some(description.defined.line()))),
         // What every image has whatever the configuration says. The build
         // refuses any other path two steps both write; these are the ones worth
         // refusing before anything is built. What lives where the hardening
