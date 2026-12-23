@@ -980,3 +980,52 @@ fn every_unit_an_example_s_modules_write_is_ordered_after_what_gives_it_a_creden
             .unwrap_or_else(|error| panic!("{machine}: {}", atomos_error::said(&error)));
     }
 }
+
+#[test]
+fn no_person_is_granted_a_graphics_card_and_udev_reads_the_rule() {
+    // The text the claim holds the machine to, as it is laid (decision
+    // 0293, rule 1).
+    let laid = text(
+        &build("", &Nothing),
+        atomos_config::expectations::GRAPHICS_DEVICE_RULES,
+    );
+    assert_eq!(laid, atomos_config::expectations::graphics_device_rules());
+    // One rule: the primary nodes' tag taken back, the render nodes' left
+    // as Debian's 70-uaccess.rules sets it.
+    let rules: Vec<&str> = laid
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.is_empty())
+        .collect();
+    assert_eq!(
+        rules,
+        [r#"SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess""#]
+    );
+    // Read between the rule that tags the cards and the one that grants
+    // the tag: udev reads its rules in the order of their names.
+    let name = std::path::Path::new(atomos_config::expectations::GRAPHICS_DEVICE_RULES)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("a file name");
+    assert!(
+        "70-uaccess.rules" < name && name < "73-seat-late.rules",
+        "{name}"
+    );
+    // And udev's own reader takes it whole.
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-udev-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let file = directory.path().join(name);
+    std::fs::write(&file, &laid).expect("the rule for udev to read");
+    let verified = atomos_testkit::run::command("/usr/bin/udevadm")
+        .args(["verify", "--resolve-names=never"])
+        .arg(&file)
+        .output()
+        .expect("udevadm runs");
+    assert!(
+        verified.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&verified.stdout),
+        String::from_utf8_lossy(&verified.stderr)
+    );
+}
