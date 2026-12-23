@@ -992,12 +992,12 @@ fn the_record(
             .plan
             .steps
             .iter()
-            .zip(&assembled.report.from_cache)
-            .map(|(planned, from_cache)| manifest::Step {
+            .zip(&assembled.report.outcomes)
+            .map(|(planned, outcome)| manifest::Step {
                 module: planned.module.word(),
                 summary: planned.step.summary.clone(),
                 key: planned.key.to_string(),
-                from_cache: *from_cache,
+                outcome: outcome.clone(),
             })
             .collect(),
         packages,
@@ -1305,8 +1305,8 @@ fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Optio
     let served = plan
         .steps
         .iter()
-        .zip(&report.from_cache)
-        .any(|(planned, from_cache)| planned.installs && *from_cache);
+        .zip(&report.outcomes)
+        .any(|(planned, outcome)| planned.installs && outcome.from_the_cache());
     (served && *upstream == Asked::Nothing).then(|| {
         Warning::new(
             &warnings::PACKAGES_NOT_CHECKED,
@@ -1393,8 +1393,8 @@ pub fn recipes(
         });
     let assembled = overran.map_or(assembled, |overran| Err(Error::Overran(Box::new(overran))))?;
     let kept = (assembled.plan.steps.iter())
-        .zip(&assembled.report.from_cache)
-        .filter(|(planned, from_cache)| **from_cache && from_source(planned))
+        .zip(&assembled.report.outcomes)
+        .filter(|(planned, outcome)| outcome.from_the_cache() && from_source(planned))
         .map(|(planned, _)| (planned.module, planned.step.summary.clone()))
         .collect();
     Ok(Prebuilt {
@@ -2093,6 +2093,7 @@ mod tests {
 
         use crate::build::unchecked;
         use crate::keys::Key;
+        use crate::miss::{Miss, Outcome};
         use crate::plan::{Plan, Planned};
         use crate::run::Report;
         use crate::upstream::Asked;
@@ -2117,7 +2118,16 @@ mod tests {
 
         fn report(from_cache: &[bool]) -> Report {
             Report {
-                from_cache: from_cache.to_vec(),
+                outcomes: from_cache
+                    .iter()
+                    .map(|&cached| {
+                        if cached {
+                            Outcome::FromTheCache
+                        } else {
+                            Outcome::Ran(Miss::Absent)
+                        }
+                    })
+                    .collect(),
                 ..Report::default()
             }
         }

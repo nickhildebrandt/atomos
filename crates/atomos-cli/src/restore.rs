@@ -407,6 +407,10 @@ mod tests {
                 "is not a moment as a backup's snapshot names one",
             ),
             (
+                (Vec::new(), Some("00000101T000000Z"), false),
+                "is not a moment as a backup's snapshot names one",
+            ),
+            (
                 (Vec::new(), Some("20261214T020000Z"), true),
                 "--confirm orders none",
             ),
