@@ -1,0 +1,4 @@
+bin/bash
+users:
+{%- for(F,): 4
+ 0 *' * 30  }}"

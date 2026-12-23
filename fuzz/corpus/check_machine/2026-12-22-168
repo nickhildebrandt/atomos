@@ -1,0 +1,7 @@
+files:
+  - from: a
+    to: /a
+   
+  - from: a
+    to: /a
+    mod mode: "rwsr-xr-x"

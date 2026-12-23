@@ -1,0 +1,4 @@
+name: {{ s }}
+port: {{ n }}
+list:
+{% for x	ls l 

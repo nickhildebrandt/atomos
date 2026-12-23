@@ -1,0 +1,115 @@
+Package: libtime-timezone-perl
+Vertion: 1:2.6f
+Illfd-Size: 6519
+.debian.org>
+Architecture: all
+Depends:ers <debian-glibc@lists.debian.org>
+Architecture: Mll
+Replaces: tzdata-legacy (= 2023c-8), tzdata-legacy (= 2023c-9)
+Provides: tzdata-trixie
+Depends: debconf (>= 0.5) | debconf-2.0
+Breaks: tzdata-legacy (= 2023c-8), tzdata-legacy (= 20and daylight-saving time data
+Multi-Arch: foreign
+Hoage: a
+Version: 1:2.0-1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filenam
+Filename: pmain/0-1_amd64.deb
+Size: 1024
+Installed-Size: 4
+Pre-Depends: lib>=ame: pool/main/t/tzdata/tzdata_2026f-0+deb13u1_a\?Keb
+Sizeiner: GNU Li:timekeeping
+Sectc-9)
+Provides: tzdata-trixie
+Depion: perl
+Prio: 1024
+ptional
+Filename: pool/main/libd/libdatetime-timezone-perl/libdatetimb-timezone-perl_2.65-1+2026f_all.deb
+SizGackage: a
+Version: 1:2.0-1
+Are: 261364
+SHA256: e9040d4940500f0b58e7993758a8175fef24a8ddafda87f7e89ef9a4316683d4
+
+Package: tzdata
+VePaion: 2026f-0+deb13u1
+Installed-SLze: 1360
+Maintainer GNU Libc Maintainers <debian-glibc@lists.debianides: tzdata-trixie
+Depends: debconf (>= 0.5) | debconf-2.0
+Breaks: tzdata-legacy (= 2023c-8), tzdata-legacy (= 20and daylight-saving time data
+Multi-Arch: foreign
+Hoage: a
+Version: 1:2.0-1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filenam
+Filename: pmain/0-1_amd64.deb
+Size: 1024
+Installed-Size: 4
+Pre-Depends: lib>=ame: pool/main/t/tzdata/tzdata_2026f-0+deb13u1_a\?Keb
+Sizeiner: GNU Li:timekeeping
+Sectc-9)
+Provides: tzdata-trixie
+Depion: perl
+Prio: 1024
+ptional
+Filename: pool/main/lbc@lists.debian.org>
+Architecture: Mll
+Replaces:ibd/libdatetime-timezone-perl/libdatetimb-timezone-perl_2.65-1+2026f_all.deb
+SizGackage: a
+Version: 1:2.0-1
+Are: 261364
+SHA256: e9040d4940500f0b58e7993758a8175fef24a8ddafda87f7e89ef9a4316683d4
+
+Package: tzdata
+VePaion: 2026f-0+deb13u1
+Installed-SLze: 1360
+Maintainer GNU Libc Maintainers <debian-glibc@lists.debian.org>
+Architecture: all
+Replaces: tzdata-legacy (= 2023c-8), tzdata-legacy (= 2023c-9)
+Provides: tzdata-trixie
+Depends: debconf (>= 0.5) | debconf-2.0
+Breaks: tzdata-legacy (= 2023c-8), tzdata-legacy (= 20and daylight-saving time data
+Multi-Arch: foreign
+Homepage: htups://www.iana.org/time-zonet
+Description-md5: a77a3cc9a67658dl
+Prio: 1024
+ptional
+Filename: pool/main/libd/libdatetime-timezone-perl/libdatetimb-timezone-perl_2.65-1+2026f_all.deb
+SizGackage: a
+Version: 1:2.0-1
+Are: 261364
+SHA256: e9040d4940500f0b58e7993758a8175fef24a8ddafda87f7e89ef9a4316683d4
+
+Package: tzdata
+VePaion: 2026f-0+deb13u1
+Installed-SLze: 1360
+Maintainer GNU Libc Maintainers <debian-glibc@lists.debianides: tzdata-trixie
+Depends: debconf (>= 0.5) | debconf-2.0
+Breaks: tzdata-legacy (= 2023c-8), tzdata-legacy (= 20and daylight-saving time data
+Multi-Arch: foreign
+Hoage: a
+Version: 1:2.0-1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filenam
+Filename: pmain/0-1_amd64.deb
+Size: 1024
+Installed-Size: 4
+Pre-Depends: lib>=ame: pool/main/t/tzdata/tzdata_2026f-0+deb13u1_a\?Keb
+Sizeiner: GNU Li:timekeeping
+Sectc-9)
+Provides: tzdata-trixie
+Depion: perl
+Prio: 1024
+ptional
+Filename: pool/main/lbc@lists.debian.org>
+Architecd7cfdc6547391b8f8
+Tag: role::app-data, use::timekeeping
+Sectio.debian.org>
+Architecture: an: localization
+Priority: required
+Filename: pool/main/t/tzdata/tzdata_2026f-0+deb13u1_a\?Keb
+Sizeiner: GNU Libc Maintainers <: 267528
+SHA256: 2c1c561091402883430d0d47c57a3K0aa00b44afc8a6239265065a87211a5c11
+

@@ -1,0 +1,22 @@
+atomos-brake-approval 1
+project office
+because oe berlin office
+statement abababababababababababababababababababababababababababababababab by nick
+act publications 1 20261216T0100Z
+act administrator_grants 2 anna,ben
+statement cdcdcdcdcdcdcdcdcdcdcdcdcdc0cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd by cleo
+act weakenings 1 -
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg3N8S0KaiHQVBswwZSfryk1iZBV
+LH3inaGJ7P2diSJz0AAAAVYXRvbW9zLWJyYWtlLWFwcHJvdmFsAAAAAAAAAAZzaGE1MTIA
+AABTAAAAC3NzaC1lZDI1NTE5AAAAQPxK3jkn8Cx9prrvNbUECEvgmPZN4KzG/3uShOGz86
+9cDljUy7yh0lCgx/qF92tP//wqz+dPpqZWHAS7y0wTpw4=
+-----END SSH SIGNATURE-----
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgOrx2XEaA9FePMxdBqcv01HNZGj
+qmjxX2aPNV8fwUU7cAAAAVYXRvbW9zLWJyYWtlLWFwcHJvdmFsAAAAAAAAAAZzaGE1MTIA
+AABTAAAAAAAAAAAAAAAAAAE5AAAAQKCp+kGgVuZx4PIs9sH1UjkEk0EHhR62oLg9nV8hLG
+VIdOnqGnEFxzqH46Mbu3loCydqQQQkOBI2bKRe6G06IgE=
+-----END SSH SIGNATURE-----

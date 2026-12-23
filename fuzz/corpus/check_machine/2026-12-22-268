@@ -1,0 +1,5 @@
+keyboard: de
+locale: dddddddddddddddddddddddddddddddde.UTF-                #                   service: true
+kiosk:
+  user: kiosk
+  command:                         8

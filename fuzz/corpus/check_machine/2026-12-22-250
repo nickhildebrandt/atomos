@@ -1,0 +1,6 @@
+files:
+  - from: a
+    to: /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   #  ie:s:
+  - from: a
+    to: /a*   "swsr------------dn------xn-x"

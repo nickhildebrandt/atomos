@@ -1,0 +1,13 @@
+ {
+            "type": "library",
+            "supplier": {
+              "name": "Debian"
+            },
+            "name": "linux-signed-amd64",
+            "version": "6.12.57+1",
+            "purl": "pkg:deb/debian/linux-signed-amd64@6.12.57%2B1?arch=source&distro=trixie",
+            "properties": [
+              {
+                "name": "atomos:relation",
+                "value": "source"
+              }

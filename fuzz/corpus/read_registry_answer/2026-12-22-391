@@ -1,0 +1,2 @@
+{"s":2,"mediaType":"application/vnd.oci.image.manifest.v1+jssssssssssssssssssssssssssssson","config":{"mediaType":"ication/vnd.oci.image.config.v1+json","digest":"56:00f7042cdeba4bc1dcd00dc179baa48c","size":451,"data":"eyJjb25maWciOiJhbWQ2NCJ9Cg=="},"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"sh:605d5d3462d67ea4a92e3b5d6edfc011fbc18040979dbbe96d968b8056943aa9","size":29830418}]}
+en

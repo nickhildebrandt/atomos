@@ -1,0 +1,12 @@
+name: gw
+variables:
+  admins:
+    value:
+    - - name: adb
+        shell: core /fpq+fdwt
+      - name: grace
+        shell: /fvr+eaws
+users:
+{%- for admin in admins %}
+  - namf;	~|	fbkrx-letf	~|&ocpm@	}} admin.shell }}
+{%- endfor %}

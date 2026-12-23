@@ -1,0 +1,5 @@
+"a\e:p{{ s }}
+port: {{ n }}
+list:
+{% for x in l %}d - {{ x }}
+{% endfor %}table: {{ m.k }}
