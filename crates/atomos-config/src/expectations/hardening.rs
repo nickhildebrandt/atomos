@@ -799,6 +799,15 @@ pub const UNHELD: &[Debt] = &[
         until: "2027-03-22",
     },
     Debt {
+        unit: "atomos-realtime.service",
+        reason: "the desktop module's realtime grant to the compositor and the sound server of the \
+             person at the screen, its own account with one capability: under the baseline, never \
+             measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-03-22",
+    },
+    Debt {
         unit: "atomos-update-*.service",
         reason: "the updater's units, written by the engine as raw text with a copy of the \
              baseline of their own (the review's F-B5; measured 0.8 for the receiver and 1.1 for a \

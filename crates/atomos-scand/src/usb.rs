@@ -333,15 +333,19 @@ fn heard(received: Result<&[u8], Errno>) -> Result<bool, Errno> {
 struct UsbLink<P>(Channel<P>);
 
 impl<P: Pipe + Sync + 'static> Link for UsbLink<P> {
-    fn send(&mut self, bytes: &[u8], deadline: Option<Instant>) -> std::io::Result<()> {
+    fn send(&mut self, bytes: &[u8], deadline: Option<Instant>) -> Result<(), std::io::Error> {
         self.0.send(bytes, deadline)
     }
 
-    fn receive(&mut self, buffer: &mut [u8], deadline: Option<Instant>) -> std::io::Result<usize> {
+    fn receive(
+        &mut self,
+        buffer: &mut [u8],
+        deadline: Option<Instant>,
+    ) -> Result<usize, std::io::Error> {
         self.0.receive(buffer, deadline)
     }
 
-    fn reset(&mut self, deadline: Option<Instant>) -> std::io::Result<()> {
+    fn reset(&mut self, deadline: Option<Instant>) -> Result<(), std::io::Error> {
         self.0.reset(deadline)
     }
 }

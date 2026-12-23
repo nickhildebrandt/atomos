@@ -150,7 +150,7 @@ pub(crate) fn sched_setscheduler(
 
 /// `sched_getscheduler(2)`: a thread's policy, its flags or-ed in.
 pub(crate) fn sched_getscheduler(thread: i32) -> Result<libc::c_int, Errno> {
-    // SAFETY: a number alone; the kernel looks the thread up.
+    // SAFETY: SC-16 -- a number alone; the kernel looks the thread up.
     checked(unsafe { libc::sched_getscheduler(thread) })
 }
 
@@ -165,7 +165,7 @@ pub(crate) fn sched_getparam(thread: i32) -> Result<libc::c_int, Errno> {
 
 /// `setpriority(2)` of `PRIO_PROCESS`: a thread's nice value.
 pub(crate) fn setpriority(thread: u32, nice: libc::c_int) -> Result<(), Errno> {
-    // SAFETY: numbers alone; the kernel looks the thread up.
+    // SAFETY: SC-16 -- numbers alone; the kernel looks the thread up.
     checked(unsafe { libc::setpriority(libc::PRIO_PROCESS, thread, nice) }).map(drop)
 }
 

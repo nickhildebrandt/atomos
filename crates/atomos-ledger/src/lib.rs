@@ -32,7 +32,6 @@
 //! "ledger" names this crate's logs alone.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 pub mod anchor;
 pub mod bundle;

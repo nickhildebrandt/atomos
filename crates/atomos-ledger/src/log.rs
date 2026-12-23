@@ -601,7 +601,7 @@ impl<S: Store, G: Signer> Log<S, G> {
 
     /// The partial forms of the tiles the last append filled taken away:
     /// needed no more, as the full tile holds what each held.
-    fn tidied(&mut self) -> io::Result<()> {
+    fn tidied(&mut self) -> Result<(), io::Error> {
         while let Some(&tile) = self.untidied.last() {
             removed(&self.reader.store, tile, false)?;
             self.untidied.pop();
@@ -719,7 +719,7 @@ fn named(origin: &str) -> Result<(), Error> {
 /// Everything of `tile` in `store` taken away: its partial forms and their
 /// directory, and -- `whole` -- the tile itself, last, as a reader of an
 /// older head reads a partial form from it.
-fn removed<S: Store>(store: &S, tile: Tile, whole: bool) -> io::Result<()> {
+fn removed<S: Store>(store: &S, tile: Tile, whole: bool) -> Result<(), io::Error> {
     let partials = tile.partials();
     for name in store.list(&partials)? {
         store.remove(&format!("{partials}/{name}"))?;
