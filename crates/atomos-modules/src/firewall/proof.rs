@@ -38,7 +38,7 @@ use atomos_ruleset::evaluation::Included;
 use atomos_ruleset::proof::{self, Carried, Crossing, Intent, WayIn};
 use atomos_ruleset::rules::{self, Interval, protocols};
 
-use super::{Carriage, ID, administrators, devices, once, pairs};
+use super::{Carriage, ID, PODS_BRIDGE, administrators, devices, once, pairs, pods_crossings};
 
 /// Prove the ruleset `step` writes for `config`.
 ///
@@ -80,13 +80,22 @@ fn held(config: &Config, step: &Step, text: &str) -> Result<(), Error> {
         .iter()
         .map(|countries| atomos_config::threats::country_set(countries))
         .collect();
-    let included = [
+    // A member's pods' own addresses, which k3s's unit writes as the one
+    // element of their set after the table (decision 0148).
+    let pods = format!("{}/*.nft", atomos_node::pods::DIRECTORY);
+    let mut included = vec![
         (
             filtering::HANDSHAKE_LIMITS,
             Included::Declarations(handshakes),
         ),
         (atomos_feeds::floor::SETS, Included::Elements(countries)),
     ];
+    if config.cluster.is_some() {
+        included.push((
+            pods.as_str(),
+            Included::Elements(vec![atomos_node::pods::SET.to_owned()]),
+        ));
+    }
     proof::prove(&ruleset, &included, &intent(config))
         .map(|_| ())
         .map_err(|error| refused("the ruleset this configuration makes is refused", &error))
@@ -199,6 +208,7 @@ fn crossings(config: &Config) -> Vec<Crossing> {
         }
     }
     crossings.extend(hairpinned(config));
+    crossings.extend(clustered(config));
     for network in &config.networks {
         if network.role.value != Role::Provider
             || network.isolation_or_default() == Isolation::Clients
@@ -218,6 +228,56 @@ fn crossings(config: &Config) -> Vec<Crossing> {
                 });
             }
         }
+    }
+    crossings
+}
+
+/// What crosses a member of a cluster for its pods (decision 0148): a pod's
+/// packet to another pod, across the pods' interfaces alone, and to the
+/// other members' API servers from their bridge out on the cluster's
+/// network. Nothing for any other machine.
+fn clustered(config: &Config) -> Vec<Crossing> {
+    let Some(cluster) = &config.cluster else {
+        return Vec::new();
+    };
+    let pods: Vec<Interval> = prefix(atomos_config::project::POD_RANGE, false)
+        .into_iter()
+        .collect();
+    let mut crossings = Vec::new();
+    for (from, to) in pods_crossings() {
+        for (from, to) in from
+            .iter()
+            .flat_map(|from| to.iter().map(move |to| (from, to)))
+        {
+            crossings.push(Crossing {
+                from: from.clone(),
+                to: to.clone(),
+                carried: Carried::Everything,
+                sources: Some(pods.clone()),
+                destinations: Some(pods.clone()),
+                because: format!("the cluster {}'s pods, to each other", cluster.name),
+            });
+        }
+    }
+    let others: Vec<Interval> = cluster
+        .others(&config.name.value)
+        .filter_map(|member| host(&member.address))
+        .collect();
+    if !others.is_empty() {
+        crossings.push(Crossing {
+            from: PODS_BRIDGE.to_owned(),
+            to: cluster.network.clone(),
+            carried: Carried::Ports {
+                tcp: vec![atomos_config::project::API_PORT],
+                udp: Vec::new(),
+            },
+            sources: Some(pods),
+            destinations: Some(others),
+            because: format!(
+                "the cluster {}'s pods, to the other members' API servers",
+                cluster.name
+            ),
+        });
     }
     crossings
 }

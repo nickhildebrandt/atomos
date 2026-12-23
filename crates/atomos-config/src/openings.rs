@@ -52,6 +52,10 @@ pub enum Of {
     /// ([`crate::reflection::networks`]), and the answers to the searches it
     /// sends into an announcing one ([`REFLECTOR_SEARCH_PORT`]).
     Reflector,
+    /// What another member of the cluster asks of this one -- its API
+    /// server, etcd, the kubelet and the pods' tunnel (decision 0148) --
+    /// from that member's address alone: the address.
+    Cluster(String),
 }
 
 /// One port, on one network, for one reason, and how much of it one source
@@ -134,7 +138,8 @@ impl Opening {
     ///
     /// - one that answers its one peer alone, never a scanner's address --
     ///   a `WireGuard` access or link, which answers no packet without the
-    ///   peer's key, the backup's endpoint and a pair's failover;
+    ///   peer's key, the backup's endpoint, a pair's failover and a cluster's
+    ///   ports, which answer its other members alone (decision 0148);
     /// - the DHCP of a router pair's standby, which answers no client while
     ///   its partner serves (hot standby, decision 0128);
     /// - a service of the operator's over UDP, which answers in its own
@@ -150,7 +155,7 @@ impl Opening {
     pub fn answers_a_scanner(&self, config: &Config) -> bool {
         let one_peer = matches!(
             self.of,
-            Of::WireGuard(_) | Of::Link(_) | Of::Backup(_) | Of::Failover(_)
+            Of::WireGuard(_) | Of::Link(_) | Of::Backup(_) | Of::Failover(_) | Of::Cluster(_)
         );
         let reflector = self.of == Of::Reflector;
         let standby = self.of == Of::Dhcp && standby(config);
@@ -323,6 +328,10 @@ impl Limit {
                 Protocol::Udp => SERVICE_OVER_UDP,
             },
             Of::Reflector => REFLECTOR,
+            Of::Cluster(_) => match protocol {
+                Protocol::Tcp => CLUSTER_OVER_TCP,
+                Protocol::Udp => CLUSTER_OVER_UDP,
+            },
         }
     }
 
@@ -617,6 +626,8 @@ pub fn kinds() -> Vec<(Of, Protocol)> {
         (Of::Service(String::new()), Protocol::Tcp),
         (Of::Service(String::new()), Protocol::Udp),
         (Of::Reflector, Protocol::Udp),
+        (Of::Cluster(String::new()), Protocol::Tcp),
+        (Of::Cluster(String::new()), Protocol::Udp),
     ]
 }
 
@@ -640,9 +651,37 @@ impl Of {
             (Self::Service(_), Protocol::Tcp) => "An operator's service over TCP",
             (Self::Service(_), Protocol::Udp) => "An operator's service over UDP",
             (Self::Reflector, _) => "The reflector of multicast DNS and SSDP",
+            (Self::Cluster(_), Protocol::Tcp) => "Another member of the cluster over TCP",
+            (Self::Cluster(_), Protocol::Udp) => "The pods' tunnel from another member",
         }
     }
 }
+
+/// How often another member of the cluster may begin a connection to one
+/// of its ports (decision 0148), the one address each admits.
+///
+/// etcd's peers and the API servers keep their connections open; what
+/// begins many at once is a member that started again, whose kubelet,
+/// controllers and watches connect anew together -- a few dozen. Ten a
+/// second, and two hundred at once, lets that through many times over and
+/// still holds a member that was taken over to a rate no flood is.
+pub const CLUSTER_OVER_TCP: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::NewConnection,
+    rate: count(600),
+    per: Interval::Minute,
+    burst: count(200),
+    counts: "connections from one member",
+    reason: "a member that started again connects anew at once many times over, and one taken \
+             over is held to a rate no flood is",
+};
+
+/// The same for the pods' tunnel, over UDP: each flow a member starts,
+/// counted as [`CLUSTER_OVER_TCP`]'s connections are.
+pub const CLUSTER_OVER_UDP: Limit = Limit {
+    counts: "flows started from one member",
+    ..CLUSTER_OVER_TCP
+};
 
 /// Every limit a machine can have, with what it guards as a person names
 /// it, in the order the manual lists them: one row for each kind of opening
@@ -901,6 +940,8 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         }
     }
 
+    cluster(config, &mut out);
+
     // Each WireGuard access, from the network the internet reaches into and
     // nowhere else: its port is what the outside reaches it on (Q-132) --
     // from each, where the machine goes out by several (Q-272), as the one
@@ -1103,6 +1144,48 @@ pub fn internet_reachable(config: &Config) -> Vec<Opening> {
         .collect()
 }
 
+/// What each other member of its cluster asks of it, on the cluster's
+/// network and from that member's address alone (decision 0148): the API
+/// server, etcd's clients and peers, the kubelet and the pods' tunnel. The
+/// cluster's authorities say the rest, and nothing else on the network
+/// reaches any of them.
+fn cluster(config: &Config, out: &mut Vec<Opening>) {
+    if let Some(cluster) = &config.cluster {
+        for member in cluster.others(&config.name.value) {
+            for (protocol, port, what) in [
+                (Protocol::Tcp, crate::project::API_PORT, "the API server"),
+                (
+                    Protocol::Tcp,
+                    crate::project::ETCD_CLIENT_PORT,
+                    "etcd's clients",
+                ),
+                (
+                    Protocol::Tcp,
+                    crate::project::ETCD_PEER_PORT,
+                    "etcd's peers",
+                ),
+                (Protocol::Tcp, crate::project::KUBELET_PORT, "the kubelet"),
+                (
+                    Protocol::Udp,
+                    crate::project::POD_TUNNEL_PORT,
+                    "the pods' tunnel",
+                ),
+            ] {
+                out.push(Opening::new(
+                    cluster.network.clone(),
+                    protocol,
+                    port,
+                    format!(
+                        "{what} of the cluster {}, for {} at {} alone",
+                        cluster.name, member.name, member.address
+                    ),
+                    Of::Cluster(member.address.clone()),
+                ));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Counting, Limit, Of, Protocol, carried, kinds, table, table_markdown};
@@ -1145,6 +1228,7 @@ mod tests {
             Of::Backup(_) => 10,
             Of::Failover(_) => 11,
             Of::Reflector => 12,
+            Of::Cluster(_) => 13,
         }
     }
 
@@ -1158,7 +1242,10 @@ mod tests {
         let mut seen: Vec<usize> = kinds().iter().map(|(of, _)| ordinal(of)).collect();
         seen.sort_unstable();
         seen.dedup();
-        assert_eq!(seen, (0..=ordinal(&Of::Reflector)).collect::<Vec<_>>());
+        assert_eq!(
+            seen,
+            (0..=ordinal(&Of::Cluster(String::new()))).collect::<Vec<_>>()
+        );
         // A service opened on both protocols is walked on both.
         for protocol in [Protocol::Tcp, Protocol::Udp] {
             assert!(

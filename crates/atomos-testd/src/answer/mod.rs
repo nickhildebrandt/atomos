@@ -192,6 +192,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::hardware::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::memory::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = crate::desktop::about(kind, &fields) {
         return answer;
     }
@@ -298,7 +301,7 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
             Some((_, gid)) => named(gid, Database::Group, group, path, "in group"),
         },
 
-        ("no-private-keys", [root]) => match private_key_under(Path::new(root)) {
+        ("no-private-keys", [root, own @ ..]) => match private_key_under(Path::new(root), own) {
             Ok(Some(found)) => Answer::Failed(format!("{found} looks like a private key")),
             Ok(None) => Answer::Ok,
             // What could not be looked at is not something that was seen to
@@ -1200,7 +1203,7 @@ fn the_machines_own(root: &Path, path: &Path) -> bool {
 /// [`holds_a_private_key`]). A directory or a file that cannot be read is an
 /// answer of its own: what could not be looked at was not seen to hold no
 /// key, and a claim about it is not a pass.
-fn private_key_under(root: &Path) -> Result<Option<String>, String> {
+fn private_key_under(root: &Path, own: &[&str]) -> Result<Option<String>, String> {
     let unreadable = |path: &Path, error: std::io::Error| {
         format!(
             "{} could not be looked at: {}",
@@ -1212,6 +1215,7 @@ fn private_key_under(root: &Path) -> Result<Option<String>, String> {
     while let Some(directory) = left.pop() {
         if NOT_THE_IMAGE
             .iter()
+            .chain(own)
             .any(|skipped| directory == Path::new(skipped))
         {
             continue;
@@ -2212,6 +2216,15 @@ mod tests {
         };
         assert!(why.contains("id_ed25519"), "and it says which file: {why}");
 
+        // Under a tree the claim names as a service's own, passed over --
+        // that tree alone.
+        let own = deeper.display().to_string();
+        assert_eq!(about(&claim("no-private-keys", &[&root, &own])), Answer::Ok);
+        let Answer::Failed(_) = about(&claim("no-private-keys", &[&root, &format!("{own}er")]))
+        else {
+            panic!("another tree passed over, and the key found");
+        };
+
         std::fs::remove_file(&key).expect("it goes again");
         assert_eq!(about(&claim("no-private-keys", &[&root])), Answer::Ok);
 
@@ -2325,7 +2338,7 @@ mod tests {
             .expect("a writable file");
 
         assert_eq!(
-            super::private_key_under(&root),
+            super::private_key_under(&root, &[]),
             Ok(None),
             "a host key in /etc/ssh is what a machine that works looks like"
         );
@@ -2335,7 +2348,7 @@ mod tests {
         let other = ssh.join("service.key");
         std::fs::write(&other, "-----BEGIN PRIVATE KEY-----\nsomething else\n")
             .expect("a writable file");
-        let found = super::private_key_under(&root)
+        let found = super::private_key_under(&root, &[])
             .expect("readable")
             .expect("the other key is found");
         assert!(found.ends_with("service.key"), "{found}");
@@ -2354,7 +2367,7 @@ mod tests {
             "-----BEGIN PRIVATE KEY-----\nmade here\n",
         )
         .expect("a writable file");
-        let found = super::private_key_under(&root)
+        let found = super::private_key_under(&root, &[])
             .expect("readable")
             .expect("the snakeoil key is found");
         assert!(found.ends_with("ssl-cert-snakeoil.key"), "{found}");
@@ -2385,7 +2398,7 @@ mod tests {
             "-----BEGIN OPENSSH PRIVATE KEY-----\nshipped\n",
         )
         .expect("a writable file");
-        let found = super::private_key_under(scratch.directory.path())
+        let found = super::private_key_under(scratch.directory.path(), &[])
             .expect("readable")
             .expect("a key that is not this machine's");
         assert!(found.contains("var/lib/machines"), "{found}");
@@ -2401,7 +2414,10 @@ mod tests {
             .status()
             .expect("mkfifo runs");
         assert!(made.success());
-        assert_eq!(super::private_key_under(scratch.directory.path()), Ok(None));
+        assert_eq!(
+            super::private_key_under(scratch.directory.path(), &[]),
+            Ok(None)
+        );
     }
 
     #[test]
@@ -2459,7 +2475,7 @@ mod tests {
             "#!/bin/sh\ngrep -q -- '-----BEGIN PRIVATE KEY-----' \"$1\"\n",
         )
         .expect("written");
-        assert_eq!(super::private_key_under(root), Ok(None));
+        assert_eq!(super::private_key_under(root, &[]), Ok(None));
 
         let certificate = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
         std::fs::write(
@@ -2470,7 +2486,7 @@ mod tests {
             ),
         )
         .expect("written");
-        let found = super::private_key_under(root)
+        let found = super::private_key_under(root, &[])
             .expect("readable")
             .expect("the bundle's key is found");
         assert!(found.ends_with("site.pem"), "{found}");

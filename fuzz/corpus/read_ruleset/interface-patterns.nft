@@ -1,0 +1,10 @@
+flush ruleset
+
+table inet t {
+	chain c {
+		type filter hook input priority 0; policy accept;
+		iifname "vethx" accept
+		iifname "veth*" ip saddr 10.42.0.0/24 drop
+		iifname != "veth*" iifname { "eth0", "vethpod*" } counter accept
+	}
+}

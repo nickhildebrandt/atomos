@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away"
+description = "The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
@@ -22,6 +22,9 @@ atomos-error = { workspace = true }
 # The records sent over HTTPS as every atomos program sends: OpenSSL, the
 # machine's own trust store, the hybrid key exchange (Q-237, decision 0066).
 atomos-https = { workspace = true }
+# Decision 0152's arithmetic of the workload's bounds, the one implementation
+# atomos-init lays them by: the kubelet reserves what is not the workload's.
+atomos-init = { workspace = true }
 # A line for the journal, and the journal's files read by the one reader of
 # their format (decision 0095).
 atomos-journal = { workspace = true }
@@ -34,6 +37,9 @@ atomos-secret = { workspace = true }
 # 0125), as atomos-ingress watches Kea's.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The cluster's entry of the project's vault, read as the build wrote it
+# before k3s's first start on a member of a site's cluster (decision 0148).
+atomos-vault = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # A file's identity in the cursor, as hexadecimal (decision 0053).
@@ -50,9 +56,6 @@ zstd = { workspace = true }
 # Journal files journald wrote, the tests' timeouts, and a receiver of
 # OpenTelemetry's logs a test stands up.
 atomos-testkit = { workspace = true }
-# The project's internal CA, which issues the certificates the tests' shipper
-# shows and their receiver presents, as a build issues a machine's.
-atomos-vault = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_otlp_*.rs and fuzz/targets/read_journal_entries.rs.
 proptest = { workspace = true }

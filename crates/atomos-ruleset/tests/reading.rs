@@ -1015,8 +1015,12 @@ fn a_departure_in_a_value_is_refused_at_its_line() {
             "line 3: `}` where an interface's name belongs",
         ),
         (
-            "iifname \"pri*\" drop",
-            "line 3: the interfaces' pattern `pri*`, which the proof does not model",
+            "iifname \"p*i\" drop",
+            "line 3: the interfaces' pattern `p*i`, which the proof does not model",
+        ),
+        (
+            "iifname \"*\" drop",
+            "line 3: the interfaces' pattern `*`, which the proof does not model",
         ),
         (
             "oifname { \"a\", \"b\\\\*\" } drop",

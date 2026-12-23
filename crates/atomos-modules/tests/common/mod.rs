@@ -638,6 +638,53 @@ pub(crate) fn pair() -> (atomos_config::schema::Config, atomos_config::schema::C
     (a, b)
 }
 
+/// A site's cluster of three servers (decision 0148): `node1`, `node2` and
+/// `node3` on `lab`, nobody providing it, each a virtual machine with a
+/// pool and a vault its hypervisor opens.
+pub(crate) const CLUSTERED: &str = "\
+name: clustered
+sites:
+  - name: lab
+    timezone: UTC
+    cluster:
+      machines: [node1, node2, node3]
+networks:
+  - name: lab
+    range: 10.9.1.0/24
+    internet: none
+machines:
+  - name: node1
+    instances: one
+  - name: node2
+    instances: one
+  - name: node3
+    instances: one
+";
+
+/// A member of [`CLUSTERED`] at `address` on `lab`.
+pub(crate) fn member(address: &str) -> String {
+    format!(
+        "target: vm\nnetworks:\n  - network: lab\n    address: {address}\n\
+         pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    mirrored: false\n    \
+         encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+         pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the disk on redundant storage\n"
+    )
+}
+
+/// [`CLUSTERED`]'s members, assembled, in the block's order.
+pub(crate) fn cluster() -> Vec<atomos_config::schema::Config> {
+    let files = [
+        member("10.9.1.11"),
+        member("10.9.1.12"),
+        member("10.9.1.13"),
+    ];
+    projects::every(
+        CLUSTERED,
+        &[files[0].as_str(), files[1].as_str(), files[2].as_str()],
+    )
+    .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)))
+}
+
 /// The router of a project whose `desk` leases an address on both networks
 /// the router runs, `lan` and `guests` -- each under a subdomain of its own
 /// where `named`, or both under the domain alone -- on a socket the router
@@ -712,13 +759,15 @@ pub(crate) fn built_assembled(config: atomos_config::schema::Config) -> Built {
 /// what it copies read from `sources`.
 pub(crate) fn built_config(config: atomos_config::schema::Config, sources: &Sources) -> Built {
     let registry = atomos_modules::registry().expect("it registers");
-    let auxiliary = atomos_engine::plan::gather(
+    let mut auxiliary = atomos_engine::plan::gather(
         &config,
         &registry,
         sources,
         &atomos_modulekit::material::Generated::default(),
     )
     .expect("what the steps read");
+    // k3s's stand-in, pinned as the engine would pin the release.
+    auxiliary.pin(atomos_modules::k3s::BINARY_NAME, sandboxes::k3s_pinned());
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
     let mut image = image();
     let sandbox = Recording::default();

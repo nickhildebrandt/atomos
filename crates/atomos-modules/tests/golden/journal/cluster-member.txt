@@ -1,0 +1,27 @@
+== /etc/systemd/journald.conf.d/atomos.conf  file, 0644, 0:0
+# Written by atomos: where the journal is kept, that journald removes nothing by age, and how long a file is written for journal.keep.
+# Changes here are replaced on the next build; change the configuration instead.
+[Journal]
+# Kept on the pool data, in the dataset mounted here.
+Storage=persistent
+# Kept on a disk, each person's entries are a file they read; administrators read all.
+SplitMode=uid
+# Not sealed: not tamper-evident until atomos seals the journal itself.
+Seal=no
+RuntimeMaxUse=64M
+Compress=yes
+# Kept for journal.keep by the clock as the time service set it, by
+# atomos-time-retain-journal: never by the clock as it read when an entry came.
+MaxRetentionSec=0
+# A file spans a tenth of journal.keep at most: no entry outlives its days by more.
+MaxFileSec=777600s
+# Files enough for those days in every journal: a file goes by its days, not count.
+SystemMaxFiles=1100
+RuntimeMaxFiles=1100
+== /etc/systemd/journald.conf.d/syslog.conf  file, 0644, 0:0
+# Written by atomos: an atomos machine has no syslog daemon.
+# Changes here are replaced on the next build; change the configuration instead.
+[Journal]
+# No syslog daemon to hand a line to: everything stays in the journal.
+# This file takes the place of Debian's of the same name.
+ForwardToSyslog=no

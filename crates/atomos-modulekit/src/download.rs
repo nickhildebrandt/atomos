@@ -50,6 +50,13 @@ pub struct Wanted {
     pub template: &'static str,
     /// The most bytes it may be: what is read of an answer, and no more.
     pub most: u64,
+    /// The SHA-256 its module pins itself, in lower-case hexadecimal, for a
+    /// release the module names by its address and has been reviewed as
+    /// (decision 0148): what is fetched, and what the lock list pins, are
+    /// held to it, so that a lock list kept anew never pins another file
+    /// at that address. None for a file its publisher replaces -- a list
+    /// posted each month -- which the lock list alone pins.
+    pub sha256: Option<&'static str>,
 }
 
 /// Why a [`Wanted`] can be no download.
@@ -67,6 +74,10 @@ pub enum Flaw {
     /// No byte may be read of it.
     #[error("a file of at most no bytes")]
     Nothing,
+    /// A SHA-256 of its module's that is not 64 lower-case hexadecimal
+    /// digits, or one beside an address that names the month.
+    #[error("a SHA-256 that is not 64 lower-case hexadecimal digits of one file at one address")]
+    Digest,
 }
 
 impl Wanted {
@@ -105,9 +116,18 @@ impl Wanted {
         }
     }
 
+    /// Whether `pin` pins a file it takes: at an address it can be
+    /// published at ([`Self::admits`]), and of the SHA-256 its module pins,
+    /// where it pins one.
+    #[must_use]
+    pub fn takes(&self, pin: &Pin) -> bool {
+        self.admits(&pin.url) && self.sha256.is_none_or(|sha256| sha256 == pin.sha256)
+    }
+
     /// Whether it can be a download at all: a name that is a word, an
-    /// address over HTTPS whose braces are the placeholder once, and room
-    /// for a byte.
+    /// address over HTTPS whose braces are the placeholder once, room for
+    /// a byte, and a SHA-256 of its module's that is one, of a file at one
+    /// address.
     ///
     /// # Errors
     ///
@@ -125,6 +145,15 @@ impl Wanted {
         }
         if self.most == 0 {
             return Err(Flaw::Nothing);
+        }
+        if let Some(sha256) = self.sha256 {
+            let hexadecimal = sha256.len() == 64
+                && sha256
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+            if !hexadecimal || months > 0 {
+                return Err(Flaw::Digest);
+            }
         }
         Ok(())
     }
@@ -221,6 +250,7 @@ mod tests {
         name: "dbip-country-lite",
         template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
         most: 64 << 20,
+        sha256: None,
     };
 
     #[test]
@@ -271,6 +301,7 @@ mod tests {
                 name,
                 template,
                 most,
+                sha256: None,
             }
             .checked()
         };
@@ -299,6 +330,46 @@ mod tests {
         assert_eq!(
             Flaw::Placeholder.to_string(),
             "an address whose braces are not {month} once"
+        );
+    }
+
+    #[test]
+    fn a_release_its_module_pins_is_taken_only_at_that_sha_256() {
+        let digest = "a1".repeat(32);
+        let release = Wanted {
+            name: "k3s",
+            template: "https://example.org/v1/k3s",
+            most: 1 << 20,
+            sha256: Some(Box::leak(digest.clone().into_boxed_str())),
+        };
+        assert_eq!(release.checked(), Ok(()));
+        let pin = |url: &str, sha256: &str| Pin {
+            url: url.to_owned(),
+            sha256: sha256.to_owned(),
+            size: 1,
+        };
+        assert!(release.takes(&pin(release.template, &digest)));
+        assert!(!release.takes(&pin(release.template, &"f".repeat(64))));
+        assert!(!release.takes(&pin("https://example.org/v2/k3s", &digest)));
+        // One the module does not pin is taken at any SHA-256.
+        assert!(COUNTRIES.takes(&pin(&COUNTRIES.address("2026-11"), &"f".repeat(64))));
+        // A SHA-256 that is none, or one beside a monthly address.
+        for (sha256, template) in [
+            ("0123", release.template),
+            (&*"A1".repeat(32), release.template),
+            (&*"g".repeat(64), release.template),
+            (&*digest, COUNTRIES.template),
+        ] {
+            let flawed = Wanted {
+                sha256: Some(Box::leak(sha256.to_owned().into_boxed_str())),
+                template,
+                ..release
+            };
+            assert_eq!(flawed.checked(), Err(Flaw::Digest), "{sha256} {template}");
+        }
+        assert_eq!(
+            Flaw::Digest.to_string(),
+            "a SHA-256 that is not 64 lower-case hexadecimal digits of one file at one address"
         );
     }
 

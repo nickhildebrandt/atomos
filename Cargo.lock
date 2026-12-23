@@ -1768,6 +1768,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
+ "atomos-init",
  "atomos-journal",
  "atomos-secret",
  "atomos-syscall",

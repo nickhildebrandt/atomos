@@ -48,6 +48,8 @@ const PROGRAMS: &[(&str, &str)] = &[
     // A command run as another, to be refused as that other is.
     ("setpriv", "util-linux"),
     ("sh", "dash"),
+    // A binary held to the release it was built from (decision 0148).
+    ("sha256sum", "coreutils"),
     ("su", "util-linux"),
     ("sysctl", "procps"),
     ("systemctl", "systemd"),

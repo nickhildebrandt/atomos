@@ -74,6 +74,9 @@ enum Form {
     /// The project's SSH host authority (decision 0268): an Ed25519 key that
     /// certifies the machines' host keys, and never leaves the vault.
     SshHostAuthority,
+    /// A site's cluster's token and authorities (roadmap M5.1, decision
+    /// 0148): roots of the cluster's own, never the internal CA's.
+    Cluster,
 }
 
 /// One key the project derives: its entry in the vault, the file its public
@@ -164,6 +167,20 @@ impl Key {
         }
     }
 
+    /// The token and authorities of the cluster of the site `site`
+    /// (decision 0148).
+    fn cluster(site: &str) -> Self {
+        Self {
+            entry: vault::cluster_entry(site),
+            file: vault::cluster_file(site),
+            by: vault::cluster_entry(site),
+            what: format!(
+                "the authorities of {site}'s cluster and the token its members join with"
+            ),
+            form: Form::Cluster,
+        }
+    }
+
     /// The certificate `machine` proves who it is with to the project's
     /// telemetry receiver (roadmap M7.5).
     fn telemetry(machine: &str) -> Self {
@@ -188,6 +205,29 @@ impl Key {
             what: "the project's SSH host authority, which certifies its machines' host keys"
                 .to_owned(),
             form: Form::SshHostAuthority,
+        }
+    }
+
+    /// Whether `atomos vault rotate` makes it anew. A cluster's authorities
+    /// are not: its members' etcd holds its data encrypted under the token,
+    /// every certificate k3s issued is signed by them, and a member that
+    /// finds another authority than its own refuses to start -- the whole
+    /// cluster would stop. Rotating them is a procedure of its own, of
+    /// roadmap M18.13.
+    ///
+    /// # Errors
+    ///
+    /// Where one of `keys` is a cluster's authorities.
+    pub(crate) fn rotatable(keys: &[Self]) -> Result<(), Error> {
+        match keys.iter().find(|key| key.form == Form::Cluster) {
+            Some(key) => anyhow::bail!(
+                "{} is {}: kept for the cluster's life. Made anew, every member would refuse it \
+                 and the cluster stop; rotating a cluster's authorities is not built yet \
+                 (roadmap M18.13)",
+                key.entry,
+                key.what
+            ),
+            None => Ok(()),
         }
     }
 
@@ -222,6 +262,15 @@ impl Key {
                     std::time::SystemTime::now(),
                 )?;
                 Ok((authority.entry()?, authority.certificate()?))
+            }
+            Form::Cluster => {
+                let site = self
+                    .entry
+                    .strip_prefix(atomos_vault::authority::CLUSTER_ENTRY)
+                    .context("a cluster's entry names its site")?;
+                let cluster =
+                    atomos_vault::authority::Cluster::made(site, std::time::SystemTime::now())?;
+                Ok((cluster.entry(), cluster.servers().to_owned()))
             }
             Form::WireGuard => {
                 let pair =
@@ -319,6 +368,11 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
     // no authority, and so needs none.
     if config.ssh.is_some() && !config.ssh_hosts.patterns.is_empty() {
         out.push(Key::ssh_host_authority());
+    }
+    // Its cluster's token and authorities, which every member's vault
+    // carries (decision 0148).
+    if let Some(cluster) = &config.cluster {
+        out.push(Key::cluster(&cluster.name));
     }
     // The key its receiver answers with, where versions are pushed to it
     // and its vault carries it (decision 0098).
@@ -792,6 +846,20 @@ mod tests {
     }
 
     #[test]
+    fn a_cluster_s_authorities_are_never_rotated_and_everything_else_is() {
+        let refused = Key::rotatable(&[Key::pair_authority("edge"), Key::cluster("berlin")])
+            .expect_err("refused");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with("k3s_berlin is the authorities of berlin's cluster")
+                && said.contains("every member would refuse it")
+                && said.contains("roadmap M18.13"),
+            "{said}"
+        );
+        Key::rotatable(&[Key::pair_authority("edge")]).expect("rotated");
+    }
+
+    #[test]
     fn an_image_tested_alone_derives_nothing() {
         let image = crate::reading::Place::File("gw.img".into());
         super::for_the_project(
@@ -1003,6 +1071,75 @@ mod tests {
         assert_eq!(
             entries(needed(&telemetry_of(false, ""))),
             Vec::<String>::new()
+        );
+    }
+
+    /// The member `name` of the cluster of three servers `atomos test`'s
+    /// acceptance boots (decision 0148), assembled from its files.
+    fn a_member(name: &str) -> atomos_config::schema::Config {
+        let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/machines/cluster");
+        // The fixture's machines name where pushed versions reach them from;
+        // this project admits no administrator who pushes, so that is left
+        // out here.
+        let text = |file: &str| {
+            std::fs::read_to_string(at.join(file))
+                .expect("the fixture")
+                .replace("updates:\n  reachable_from: [lab]\n", "")
+        };
+        let mut project =
+            atomos_config::project::read("atomos.project.yaml", &text("atomos.project.yaml"))
+                .expect("reads");
+        let mut files = Vec::new();
+        for (index, entry) in project.machines.iter().enumerate() {
+            let file = entry.file();
+            let machine =
+                atomos_config::project::machine(&file, &text(&file)).expect("the machine");
+            files.push((index, file, machine));
+        }
+        atomos_config::recommended::fill(&mut project, "atomos.project.yaml", &mut files)
+            .expect("filled");
+        let read = files
+            .into_iter()
+            .map(|(index, path, file)| (&project.machines[index], path, file))
+            .collect();
+        atomos_config::project::assemble_every(&project, "atomos.project.yaml", read)
+            .expect("assembles")
+            .into_iter()
+            .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
+            .expect("there")
+    }
+
+    #[test]
+    fn a_member_of_a_cluster_needs_its_cluster_s_authorities_made_once_for_every_member() {
+        // Every member carries the one entry of its site's cluster.
+        for member in ["node1", "node3"] {
+            assert!(
+                entries(needed(&a_member(member))).contains(&"k3s_lab".to_owned()),
+                "{member}"
+            );
+        }
+        // Made into the vault, its servers' authority beside the keys, and
+        // read back as the authorities it is.
+        let (_at, project, passphrase, key) = a_project();
+        let keys = crate::material::beside(&project);
+        let files = renewed(&project, &[Key::cluster("berlin")], &passphrase).expect("made");
+        assert_eq!(files, [keys.join("k3s-berlin-ca.crt")]);
+        let servers = std::fs::read_to_string(&files[0]).expect("the authority");
+        let opened = opened(&crate::vault::beside(&project), &key);
+        let entry = opened.get("k3s_berlin").expect("held");
+        let cluster =
+            atomos_vault::authority::Cluster::read(entry.expose_secret()).expect("the authorities");
+        assert_eq!(cluster.servers(), servers);
+        // An entry that names no site is no cluster's.
+        let nameless = Key {
+            entry: "nothing".to_owned(),
+            ..Key::cluster("berlin")
+        };
+        let refused = renewed(&project, &[nameless], &passphrase).expect_err("no site");
+        assert!(
+            atomos_error::said(refused.as_ref()).contains("a cluster's entry names its site"),
+            "{}",
+            atomos_error::said(refused.as_ref())
         );
     }
 

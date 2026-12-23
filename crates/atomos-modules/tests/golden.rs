@@ -476,6 +476,17 @@ fn the_office_gateway() {
 }
 
 #[test]
+fn a_member_of_a_site_s_cluster() {
+    // The founder of a cluster of three (decision 0148): k3s, its units and
+    // its settings, the openings to the other two, the kernel's settings
+    // the kubelet needs, and k3s's dataset on its pool.
+    every_writer(
+        &built_assembled(common::cluster().swap_remove(0)),
+        "cluster-member",
+    );
+}
+
+#[test]
 fn a_router_answers_the_other_machines_of_its_project() {
     // One with an address of its own, one that takes its address by DHCP:
     // answered as its address, and by its lease.

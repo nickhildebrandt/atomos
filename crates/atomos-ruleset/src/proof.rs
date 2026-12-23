@@ -32,8 +32,7 @@ use std::fmt;
 use crate::evaluation::{Assumption, Evaluation, Fate, Included, Load, Outcome, Place, Unmodelled};
 use crate::rules::{Interval, Ruleset, families, protocols, states};
 use crate::space::{
-    Atoms, Boundaries, Class, Dimension, Interface, NO_INTERFACE, Space, UNNAMED_INTERFACE,
-    destination, reverse_path,
+    Atoms, Boundaries, Class, Dimension, Interface, NO_INTERFACE, Space, destination, reverse_path,
 };
 
 /// Addresses no packet that arrives at a machine or crosses it has as
@@ -330,18 +329,17 @@ impl Prover<'_> {
         self.space.covering(dimension, intervals)
     }
 
-    /// The atom of the interface `name`.
+    /// The atoms of the interface `name`.
     fn interface(&self, dimension: Dimension, name: &str) -> Atoms {
-        Atoms::only(self.space.size(dimension), self.space.interface(name))
+        debug_assert!(dimension.is_named(), "{dimension:?}");
+        self.space.matching(name)
     }
 
     /// Every interface a packet may arrive on or leave by but the
     /// loopback: each the plan names, and every one it does not.
     fn interfaces(&self, dimension: Dimension) -> Atoms {
-        let mut atoms = self.space.named_interfaces();
-        atoms = atoms.without(&self.interface(dimension, "lo"));
-        atoms.insert(UNNAMED_INTERFACE);
-        atoms
+        debug_assert!(dimension.is_named(), "{dimension:?}");
+        self.space.any_interface_but_the_loopback()
     }
 
     /// The addresses of `dimension` that are no martian.

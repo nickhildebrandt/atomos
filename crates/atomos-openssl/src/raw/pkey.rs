@@ -327,6 +327,37 @@ where
         ffi::PEM_write_bio_PKCS8PrivateKey
     }
 
+    /// The private key as PEM in its kind's traditional structure, which
+    /// names the kind in its header: SEC 1's `ECPrivateKey` with its
+    /// curve named, under `-----BEGIN EC PRIVATE KEY-----`, for an EC key
+    /// (`PEM_write_bio_PrivateKey_traditional`). What a reader that takes
+    /// no PKCS#8 reads.
+    ///
+    /// # Errors
+    ///
+    /// If the key's kind has no traditional structure, or OpenSSL cannot
+    /// encode the key.
+    pub fn private_key_to_pem_traditional(&self) -> Result<Vec<u8>, ErrorStack> {
+        let bio = MemBio::new()?;
+        // SAFETY: OS-3: `bio` and the key `self` borrows live for the call.
+        // With no cipher, no passphrase and no callback (all null, the
+        // passphrase's length unset), OpenSSL writes the key as it is into
+        // the memory BIO, which grows as it is written: no buffer of ours is
+        // written (OS-6 does not arise).
+        unsafe {
+            cvt(ffi::PEM_write_bio_PrivateKey_traditional(
+                bio.as_ptr(),
+                self.as_ptr(),
+                ptr::null(),
+                ptr::null(),
+                -1,
+                None,
+                ptr::null_mut(),
+            ))?;
+        }
+        Ok(bio.bytes().to_owned())
+    }
+
     /// The private key's raw bytes, for a kind that has them: HMAC,
     /// X25519, Ed25519, X448, Ed448.
     ///
@@ -854,6 +885,17 @@ mod tests {
             assert_eq!(*shown, format!("PKey {{ algorithm: {name:?}, .. }}"));
         }
         assert!(!format!("{hmac:?}").contains("secret"));
+    }
+
+    #[test]
+    fn an_ec_key_is_written_in_sec_1_s_form_with_its_curve_and_reads_back() {
+        let key = p256();
+        let pem = key.private_key_to_pem_traditional().expect("PEM");
+        assert!(pem.starts_with(b"-----BEGIN EC PRIVATE KEY-----"));
+        let read = PKey::private_key_from_pem(&pem).expect("read");
+        assert!(read.public_eq(&key));
+        let curve = read.ec_key().expect("the EC key").group().curve_name();
+        assert_eq!(curve, Some(Nid::X9_62_PRIME256V1));
     }
 
     #[test]

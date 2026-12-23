@@ -38,6 +38,9 @@ pub(crate) const BACKED_UP: &str = "data/machines/backup";
 /// A machine whose own test imports the files it places on a pool's dataset
 /// (roadmap M3.151, decision 0277 section 4), each read from the project.
 pub(crate) const PLACED: &str = "data/machines/placed";
+/// A site's cluster of three servers, each a member of its embedded etcd
+/// (decision 0148): tested as the first, the other two booted beside it.
+pub(crate) const CLUSTER: &str = "data/machines/cluster";
 
 /// A router that goes out by two ways, fibre before LTE (Q-272, multi-WAN).
 pub(crate) const UPLINKS: &str = "data/machines/uplinks";

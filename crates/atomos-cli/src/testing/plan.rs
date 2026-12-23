@@ -340,6 +340,9 @@ pub(crate) struct World {
     /// It is on a wire: a segment whose link the test can degrade
     /// (M3.175).
     pub(crate) wired: bool,
+    /// Another member of its cluster is booted beside it, which can be
+    /// taken away a while (decision 0148).
+    pub(crate) member: bool,
 }
 
 /// What the test fails of a machine with several ways out (Q-272), and how
@@ -450,6 +453,16 @@ pub(crate) fn memory(uki: u64) -> std::num::NonZeroU64 {
         .saturating_add((atomos_config::requirements::memory(uki) >> 20).saturating_sub(1))
 }
 
+/// How many mebibytes an image of a UKI of `uki` bytes gets whose build
+/// recorded that it needs `recorded` bytes at the least: the more of that
+/// and [`memory`] -- a record of another atomos, or none, the system's.
+pub(crate) fn memory_recorded(uki: u64, recorded: Option<u64>) -> std::num::NonZeroU64 {
+    let system = memory(uki);
+    recorded
+        .and_then(|bytes| std::num::NonZeroU64::new(bytes >> 20))
+        .map_or(system, |recorded| recorded.max(system))
+}
+
 /// A hardware address as the settings write one, and the machine's
 /// description takes one: [`atomos_qemu::machine::HardwareAddress`].
 fn hardware(socket: &str) -> bool {
@@ -486,8 +499,8 @@ mod tests {
     use atomos_config::expectations::wire::Binding;
 
     use super::{
-        Placed, World, for_the_prober, memory, networks, radios, segments, wires, wires_beside,
-        world,
+        Placed, World, for_the_prober, memory, memory_recorded, networks, radios, segments, wires,
+        wires_beside, world,
     };
 
     #[test]
@@ -726,6 +739,7 @@ mod tests {
                 resolves: true,
                 ways_out: false,
                 wired: true,
+                member: false,
             }
         );
         let dialling = "uplink\tconsumer\tpppoe\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n";
@@ -738,6 +752,7 @@ mod tests {
                 resolves: true,
                 ways_out: false,
                 wired: true,
+                member: false,
             }
         );
         // The DHCP network on no wire is nobody's to take away.
@@ -841,6 +856,16 @@ mod tests {
         assert_eq!(memory(1), 1280, "anything at all is another quarter");
         assert_eq!(memory(40_100_000), 1280, "a UKI as measured: 40.1 MB");
         assert_eq!(memory(150_000_000), 1536, "at the plausible worst");
+        // What a build recorded, where it needs more than the system.
+        let recorded = |uki, bytes| memory_recorded(uki, bytes).get();
+        assert_eq!(recorded(1, None), 1280);
+        assert_eq!(recorded(1, Some(3 << 30)), 3072, "a member of a cluster");
+        assert_eq!(
+            recorded(1, Some(512 << 20)),
+            1280,
+            "never below the system's"
+        );
+        assert_eq!(recorded(1, Some(0)), 1280);
         assert_eq!(
             memory(u64::MAX),
             (1 << 44) - 1,

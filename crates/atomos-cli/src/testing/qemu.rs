@@ -189,6 +189,8 @@ pub(crate) struct Machine<'a> {
     pub(crate) sector: atomos_image::sector::Size,
     /// How much memory it gets, in mebibytes.
     pub(crate) memory: NonZeroU64,
+    /// How many processors it gets.
+    pub(crate) processors: NonZeroU32,
     /// The clock it keeps.
     pub(crate) clock: Clock,
     /// The firmware it starts in.
@@ -464,7 +466,7 @@ impl Machine<'_> {
             accelerator: self.clock.accelerator(),
             processor: Processor::Newest,
             withheld: Vec::new(),
-            processors: NonZeroU32::MIN,
+            processors: self.processors,
             memory: self.memory,
             identity: Identity::Virtual,
             // Until the start after the stand-in for atomos Setup's, where
@@ -576,6 +578,16 @@ impl Running {
     /// When its hypervisor cannot be asked.
     pub(crate) fn reset(&self) -> Result<(), Error> {
         self.hypervisor(monitor::reset)
+    }
+
+    /// Stop it where it is, or let it run on from there: to the machines
+    /// beside it, stopped, a machine gone.
+    ///
+    /// # Errors
+    ///
+    /// When its hypervisor cannot be asked.
+    pub(crate) fn paused(&self, paused: bool) -> Result<(), Error> {
+        self.hypervisor(|qmp| monitor::paused(qmp, paused))
     }
 
     /// Have a reboot it asks for start it again in place, or end it, as it
@@ -1091,7 +1103,7 @@ fn said_last(said: &str, label: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::num::NonZeroU32;
     use std::path::{Path, PathBuf};
 
@@ -1197,6 +1209,7 @@ mod tests {
             disk: Path::new("/run/gw,1.disk.qcow2"),
             sector: atomos_image::sector::Size::Bytes512,
             memory: mebibytes(1536),
+            processors: NonZeroU32::MIN,
             clock: super::Clock::Real,
             firmware,
             cards: Vec::new(),
@@ -1400,16 +1413,25 @@ mod tests {
         );
     }
 
+    /// A machine running in `at` as [`running_on_a_stand_in`] has it, its
+    /// hypervisor's socket outside the directory it was started in: one
+    /// whose hypervisor is never asked.
+    pub(in crate::testing) fn unaskable(at: &Path) -> Running {
+        let mut running = running_on_a_stand_in(at, at.join("serial.log"));
+        running.qmp = PathBuf::from("/elsewhere/qmp.sock");
+        running
+    }
+
     #[test]
     fn a_hypervisor_whose_socket_has_no_address_is_not_asked_saying_whose() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
-        let mut running = running_on_a_stand_in(at, at.join("serial.log"));
         // Its QMP socket outside the directory it was started in.
-        running.qmp = PathBuf::from("/elsewhere/qmp.sock");
+        let running = unaskable(at);
         for refused in [
             running.cable(0, false),
             running.reset(),
+            running.paused(true),
             running.reboots_in_place(true),
         ] {
             let said = atomos_error::said(refused.expect_err("no address").as_ref());

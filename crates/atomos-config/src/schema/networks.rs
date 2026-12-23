@@ -758,7 +758,8 @@ fn validate_pppoe_authentication(path: &str, pppoe: &Pppoe) -> Result<(), Error>
 }
 
 /// A name by the one grammar, at most fifteen characters: it becomes an
-/// interface's alias, which the kernel holds to fifteen. Not one ending in
+/// interface's alias, which the kernel holds to fifteen. Not one beginning
+/// as a pod's interface's ([`super::units::not_a_pod_s`]), nor one ending in
 /// `-wg`, which is the name another network's `WireGuard` interface takes
 /// ([`beside_the_wire`]).
 fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
@@ -770,6 +771,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
         "becomes an interface's name; name the network by what it is -- private, \
          external, guests -- not by the socket it will end up on",
     )?;
+    super::units::not_a_pod_s(path, "networks.name", name)?;
     if !name.value.ends_with("-wg") {
         return Ok(());
     }

@@ -325,6 +325,7 @@ PEM_read_bio_PrivateKey
 PEM_read_bio_X509
 PEM_write_bio_PKCS8PrivateKey
 PEM_write_bio_PUBKEY
+PEM_write_bio_PrivateKey_traditional
 PEM_write_bio_X509
 RAND_bytes
 RAND_priv_bytes
