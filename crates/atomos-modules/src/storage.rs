@@ -178,6 +178,7 @@ fn runtime_vault_mounted(image: &mut Rootfs, kept: &str) -> Result<(), Error> {
     }
     systemd::dataset(
         image,
+        ID,
         &systemd::Dataset {
             name: dataset(pool, RUNTIME_DATASET),
             path: RUNTIME_MOUNT.to_owned(),
@@ -252,6 +253,12 @@ const CREATE_LIMIT: &str = "3min";
 /// state, which the baseline holds `/run` read-only around.
 const ZED_RUNTIME: &str = "zfs-zed";
 
+/// What starts zed, as OpenZFS's units say: the target it is wanted by.
+const ZFS_TARGET: &str = "zfs.target";
+
+/// The other name zed's unit gives it.
+const ZED_ALIAS: &str = "zed.service";
+
 /// The module.
 #[derive(Debug)]
 pub struct Storage;
@@ -264,9 +271,9 @@ impl Module for Storage {
     /// OpenZFS's event daemon, which this module enables and confines
     /// itself. OpenZFS's own import, mount and share units are not this
     /// module's: atomos imports each pool by a unit of its own, so a
-    /// package that enabled them would see them taken back (Q-398).
+    /// package that enabled them would see the preset disable them (Q-398).
     fn package_units(&self) -> &'static [&'static str] {
-        &["zfs-zed.service"]
+        &[ZED, ZFS_TARGET]
     }
 
     fn after(&self) -> &'static [&'static str] {
@@ -342,9 +349,18 @@ fn pools(config: &Config) -> Option<Step> {
     for written in [
         format!("{ZED}.d/20-atomos.conf"),
         format!("{ZED}.d/{HARDENING_DROP_IN}"),
-        format!("multi-user.target.wants/{ZED}"),
+        format!("{ZFS_TARGET}.wants/{ZED}"),
+        format!("multi-user.target.wants/{ZFS_TARGET}"),
+        ZED_ALIAS.to_owned(),
     ] {
         step = step.writes(unit(&written));
+    }
+    step = step.writes(Place::path(systemd::presets::PRESET));
+    for read in [ZED, ZFS_TARGET]
+        .iter()
+        .flat_map(|unit| systemd::presets::read_to_enable(unit))
+    {
+        step = step.reads(read);
     }
     for pool in &config.pools {
         step = with_pool(step, pool);
@@ -483,6 +499,8 @@ fn found(config: &Config) -> Option<Step> {
     )
     .reads_nothing()
     .declared("mounts.path", at(&first.path));
+    // Each mount unit's line in the preset, added to it.
+    step = systemd::presets::deciding(step);
     for mount in &config.mounts {
         let Some(device) = mount.device() else {
             continue;
@@ -546,6 +564,7 @@ fn mount_what_is_found(step: &Step, build: &mut Build<'_>) -> Result<(), Error> 
         };
         systemd::mount(
             build.image,
+            ID,
             &Mount {
                 what: device.to_owned(),
                 path: path.to_owned(),
@@ -674,6 +693,7 @@ fn each_mounted(image: &mut Rootfs, datasets: &[Mounted<'_>]) -> Result<(), Erro
         }
         systemd::dataset(
             image,
+            ID,
             &systemd::Dataset {
                 name: dataset(one.pool, one.name),
                 path: one.path.to_owned(),
@@ -908,7 +928,7 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
         "systemd-udev-trigger.service".to_owned(),
     ];
     service.limits.time = Some(CREATE_LIMIT.to_owned());
-    systemd::install(image, &service)
+    systemd::install(image, ID, &service)
 }
 
 /// The directory on the ESP the GUIDs of the pools a machine created are
@@ -1013,7 +1033,7 @@ fn imported(
         create,
     ];
     service.limits.time = Some(IMPORT_LIMIT.to_owned());
-    systemd::install(image, &service)
+    systemd::install(image, ID, &service)
 }
 
 /// What imports `pool` and makes its datasets `plain`, as `sh` runs it: see
@@ -1127,7 +1147,7 @@ fn reserving(
         service.after.push(EARLY_KEY_UNIT.to_owned());
     }
     service.limits.time = Some(RESERVE_LIMIT.to_owned());
-    systemd::install(image, &service)
+    systemd::install(image, ID, &service)
 }
 
 /// What sets the reservations of [`reserving`], as `sh` runs it.
@@ -1234,7 +1254,7 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
         service.failing = systemd::Failing::Halts;
     }
     service.limits.time = Some(KEY_LIMIT.to_owned());
-    systemd::install(image, &service)
+    systemd::install(image, ID, &service)
 }
 
 /// What loads the key of [`key_loaded`], or makes a dataset with it, as
@@ -1376,9 +1396,10 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
         service.leaves_nothing =
             Some("it scrubs, trims or reads the state of a pool, and makes nothing".to_owned());
         service.after = vec![import_unit(pool)];
-        systemd::install(image, &service)?;
+        systemd::install(image, ID, &service)?;
         systemd::timer(
             image,
+            ID,
             &Timer {
                 service: &name,
                 description: &format!("{description}, now and then"),
@@ -1446,7 +1467,11 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             lifted: &[],
         },
     )?;
-    systemd::enable(image, ZED, "multi-user.target")
+    // As OpenZFS's units say: zed wanted by `zfs.target`, and the target by
+    // `multi-user.target` -- the two decided here and nothing else of
+    // OpenZFS's (Q-398).
+    systemd::presets::enable(image, ID, ZFS_TARGET)?;
+    systemd::presets::enable(image, ID, ZED)
 }
 
 #[cfg(test)]
