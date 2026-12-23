@@ -1192,16 +1192,23 @@ was marked good; publishing a version stays
 own**, not the project's: the build asks the passphrase of your administrator
 key, which opens the project's vault —
 before anything takes minutes — and brings the machine's vault, `vault` in
-its key directory, up to date from it: the entries its configuration refers
+its keys directory, up to date from it: the entries its configuration refers
 to and no other, under the machine's own passphrase, which the project's vault
 keeps as `passphrase_<machine>`, made by the first build. A note after the
 summary says what it holds. It is kept rather than made anew, as the
 machine's runtime vault opens by a key derived from it
 ([projects](planning/projects.md#vaults)), and sealed again only where what
 it holds changed: sealing draws fresh randomness. So the keys directory is an
-input of the image like its configuration and its sources: the keys a build
-signs with and this vault are in its bytes, and the same configuration,
-sources and keys directory give the same image, bit for bit (§13).
+input of the image like its configuration, its sources and its packages:
+what its keys sign, and this vault, are in the image's bytes, and the same
+configuration, sources, packages and keys directory give the same image, bit
+for bit (§13). The vault and its passphrase are one pair, made together by
+the machine's first build, which says so in a note at once, and both there
+afterwards; either one alone stops the build before anything is written. A build on another computer, whose keys directory lacks the
+vault, says to bring the machine's keys directory from the computer that
+built it, whole; only for a machine set up anew, `atomos vault remove
+<project> passphrase_<machine>` lets the next build make both, and what an
+installed machine keeps on its pool can then not be opened.
 `atomos vault show <project> passphrase_<machine> --reveal` is what to type
 at a machine that asks for it.
 

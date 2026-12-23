@@ -331,12 +331,12 @@ both members. A router built now is `instances: one`.
 - **The project's vault**, `atomos.project.vault`, beside the project file on the build
   machine: every secret of the project — the CA's root and key, every
   WireGuard key, backup credentials, a WLAN's passphrase. **Never shipped.**
-- **A machine's vault**, made by every build of it from the project's: only
-  the entries its configuration gives a reason for, the other side of a
-  relationship by its public half alone, the CA's key only on the machine
-  that issues; sealed anew under the machine's own passphrase, which the
-  project's vault keeps, so that one machine's vault opens nothing of
-  another's.
+- **A machine's vault**, made by its first build from the project's and
+  brought up to date by every later one: only the entries its configuration
+  gives a reason for, the other side of a relationship by its public half
+  alone, the CA's key only on the machine that issues; sealed under the
+  machine's own passphrase, which the project's vault keeps, so that one
+  machine's vault opens nothing of another's.
 - **Every entry has a reason**, and the build says each: an entry it would
   put in without one is a build error; an entry of the project's vault no
   machine uses is a warning.
@@ -347,7 +347,7 @@ both members. A router built now is `instances: one`.
 - **The runtime vault** on the pool stays the machine's alone (Q-128).
 
 Built so far: a machine of a project whose vault opens at boot carries a
-vault of its own. It is **kept**, as `vault` in the machine's key directory
+vault of its own. It is **kept**, as `vault` in the machine's keys directory
 (`atomos.project.keys/<machine>/`), and brought up to date at every build
 rather than made anew: the key its runtime vault is wrapped with is derived
 from its master key, and a new one at every build would be a machine that
@@ -361,8 +361,16 @@ in the project's vault; `atomos vault show <project> passphrase_<machine>
 the passphrase of the administrator's key, which opens the project's vault
 (decision 0057), before anything takes minutes, and
 `build --test` and `atomos test` open the test's copy by the passphrase the
-build had, asking nothing twice. A kept vault whose passphrase the project's
-vault lost is refused, naming both, and nothing is made in its place.
+build had, asking nothing twice. The vault and its passphrase are one pair,
+made together under the project vault's lock -- the vault written first, so
+that a build stopped between the two leaves a vault on that computer alone,
+which nothing opens -- and afterwards both there: either one alone is refused
+before anything is written, and nothing is made in its place. A kept vault
+whose passphrase the project's vault lacks is refused naming both; a
+passphrase whose vault the keys directory lacks -- a build on another
+computer -- is refused naming the keys directory to bring, whole, and only
+then `atomos vault remove <project> passphrase_<machine>` for a machine set
+up anew, with what that loses.
 Booted: the kept machine's host key, made at its first boot and kept in its
 runtime vault, is the same at the second, its hypervisor handed the
 machine's own passphrase; and `atomos test` of it, by hypervisor and by

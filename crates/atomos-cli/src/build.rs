@@ -368,6 +368,24 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), E
     })
 }
 
+/// The machine's vault in `kept_in` and its passphrase in its project's
+/// vault one pair ([`crate::vault::paired_as_kept`]), for a machine of a
+/// project with a vault, held before the build writes anything. A project
+/// without its vault is [`own_vault`]'s to say.
+fn whole_pair(
+    place: &Place,
+    config: &atomos_config::schema::Config,
+    kept_in: &Path,
+) -> Result<(), Error> {
+    let (Place::Machine { name, .. }, Some(_)) = (place, &config.vault) else {
+        return Ok(());
+    };
+    if !crate::vault::beside(place.home()).is_file() {
+        return Ok(());
+    }
+    crate::vault::paired_as_kept(place.home(), name, kept_in)
+}
+
 /// How the machine's vault opens, where it opens at boot -- and, for a
 /// machine of a project, the vault of its own it carries, made from the
 /// project's, whose passphrase is asked before anything takes minutes.
@@ -509,6 +527,11 @@ fn ready(
     // The programs an image whose vault opens at boot carries, read before
     // anybody is asked for a passphrase.
     let programs = Carried::programs(&read.config, asked)?;
+    // Where the build keeps what is the machine's own.
+    let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
+    // The machine's vault and its passphrase one pair before anything is
+    // written: a build on another computer, without the vault, stops here.
+    whole_pair(place, &read.config, &kept_in)?;
     // What the project derives and its vault lacks, made before anything of
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).
@@ -533,7 +556,6 @@ fn ready(
     // every client trusts is an update that breaks them all (§13). Made
     // before the configuration is bound, as a generated peer's public half
     // is in the profiles that binding writes (Q-158).
-    let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
     // The project's SSH host authority's public half, and the machine's
     // certificate of it -- issued where none that holds is kept (decision
     // 0268).
@@ -552,6 +574,9 @@ fn ready(
     bound_where_asked(route, &display, &mut read, asked.settings)?;
     let config = &read.config;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
+    if let Some(made) = own.as_ref().and_then(|own| own.pair_made(place.home())) {
+        output.note(&made);
+    }
     // The administrator's key a machine that takes updates has its version
     // proven with, opened before anything takes minutes (decision 0078).
     let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());

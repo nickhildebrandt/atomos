@@ -1927,6 +1927,74 @@ fn built_to_its_init(at: &Path) -> String {
 }
 
 #[test]
+fn a_build_without_the_machine_s_vault_its_passphrase_names_stops_before_it_writes_anything() {
+    // The first build makes the machine's vault and its passphrase, and says
+    // so at once. Built again where the keys directory lacks the vault -- as
+    // on another computer, whose keys directory was not brought -- it stops
+    // before it derives, issues or makes a thing, naming the directory to
+    // bring; brought, the build goes on past it as the first did.
+    let at = vaulted_gw("another-computer");
+    founded(&at);
+    let said = built_to_its_init(&at);
+    assert!(
+        said.contains("and its passphrase in")
+            && said.contains("were made by this build: every later build of the machine"),
+        "{said}"
+    );
+    let keys = at.join("atomos.project.keys/gw");
+    assert!(keys.join("vault").is_file(), "{said}");
+    let brought = at.join("brought");
+    std::fs::rename(&keys, &brought).expect("taken away");
+    let project_s = std::fs::read(at.join("atomos.project.vault")).expect("the project's vault");
+
+    let said = built_to_its_init(&at);
+    assert!(
+        said.contains("holds passphrase_gw, so the machine gw was built before")
+            && said.contains("Nothing has been written. Bring the machine's keys directory")
+            && !said.contains("not-there"),
+        "{said}"
+    );
+    assert!(!keys.exists(), "nothing made where the keys were: {said}");
+    assert_eq!(
+        std::fs::read(at.join("atomos.project.vault")).expect("the project's vault"),
+        project_s,
+        "the project's vault as it was"
+    );
+    // Held by the vault's names, which need no key: a build without an
+    // administrator's key -- an automatic one -- is held to it as well.
+    let (ok, said) = run_as(
+        &at,
+        &at.join("no-administrator-key"),
+        &[
+            "--yes",
+            "build",
+            "gw.atomos.yaml",
+            "--init",
+            "not-there",
+            "--keyring",
+            "program",
+            "--cache",
+            "cache",
+        ],
+        &[],
+    );
+    assert!(
+        !ok && said.contains("holds passphrase_gw, so the machine gw was built before"),
+        "{said}"
+    );
+    assert!(!keys.exists(), "nothing made where the keys were: {said}");
+
+    std::fs::rename(&brought, &keys).expect("brought");
+    let said = built_to_its_init(&at);
+    assert!(
+        said.contains("Bring the machine's vault")
+            && said.contains("not-there")
+            && !said.contains("were made by this build"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
     let at = vaulted_gw("anchor-rollback");
     founded(&at);
