@@ -1,73 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The administrators' rights on a running machine (decision 0096): who
-//! reaches it as its diagnostics principal, and who does not.
+//! The administrators' rights on a running machine (decision 0096): a right
+//! admits an administrator to what reads the machine from afar, and makes
+//! no account at it -- the machine's logins are its declared people's.
 
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use atomos_testkit::timeout::Timeout;
 
 use super::vaulted::{PASSPHRASE, atomos_typed};
-use crate::common::fixtures::{bounded_updated_by_stick, edited};
+use crate::common::fixtures::bounded_updated_by_stick;
 
-/// The account an administrator who holds `diagnostics` logs in to.
-pub(crate) const DIAGNOSTICS: &str = "atomos-diagnostics";
-
-/// The claims a machine on which an administrator holds `diagnostics`
-/// answers of its principal: the keys exactly those in scope, `sshd` reading
-/// them for that account alone and without a terminal, and its one program.
-pub(crate) const PRINCIPAL_CLAIMS: &[&str] = &[
-    "ssh:principal_keys/atomos-diagnostics",
-    "ssh:principal/atomos-diagnostics",
-    "ssh:principal_program/atomos-diagnostics",
-];
-
-/// The keys of the two administrators [`admitted_to_diagnose`] admits.
-pub(crate) struct Diagnosing {
-    /// dora's private key: `diagnostics` on `bounded`, the machine booted.
-    pub(crate) here: PathBuf,
-    /// erin's: `diagnostics` on `elsewhere`, a machine of the same project
-    /// that is not booted -- whose scope does not reach `bounded`.
-    pub(crate) elsewhere: PathBuf,
-}
+/// The account name decision 0096's diagnostics right was once served by,
+/// before 2026-12-23: the name an administrator's key is offered for to
+/// show that the right makes no account at the machine.
+pub(crate) const RETIRED_PRINCIPAL: &str = "atomos-diagnostics";
 
 /// The project of the machine `bounded` in `at`, told what decision 0096
-/// is tested with: a second machine, `elsewhere`, of the same file; the
-/// project's first administrator, `tester`, who holds `full`; dora, admitted
-/// to `diagnostics` on `bounded`; and erin, to `diagnostics` on `elsewhere`
-/// alone -- each by a key made here, with no passphrase, that `ssh` logs in
-/// with. Answers their keys.
-pub(crate) fn admitted_to_diagnose(at: &Path) -> Diagnosing {
+/// is tested with: the project's first administrator, `tester`, who holds
+/// `full`, and dora, admitted to `diagnostics` on `bounded`, by a key made
+/// here, with no passphrase, that `ssh` offers. Answers dora's private key.
+pub(crate) fn admitted_to_diagnose(at: &Path) -> PathBuf {
     let project = at.join(atomos_config::project::FILE);
-    let text = std::fs::read_to_string(&project).expect("the project");
-    std::fs::write(
-        &project,
-        edited(
-            &text,
-            "  - name: bounded\n    instances: one\n",
-            "  - name: bounded\n    instances: one\n  - name: elsewhere\n    instances: one\n",
-        ),
-    )
-    .expect("a writable project");
     // A project with an administrator signs versions (decision 0098): the
     // form of bounded such a project builds.
     let machine = at.join("bounded.atomos.yaml");
     let text = std::fs::read_to_string(&machine).expect("the machine");
     std::fs::write(&machine, bounded_updated_by_stick(&text)).expect("a writable machine");
-    std::fs::copy(&machine, at.join("elsewhere.atomos.yaml")).expect("the machine beside");
     // One owner, whatever rights the others are given: the lone
     // administrator a machine that weighs warns of (decision 0097).
     super::vaulted::admitted(at.as_os_str());
-    let diagnosing = Diagnosing {
-        here: admitted_holding_diagnostics(at, "dora", "bounded"),
-        elsewhere: admitted_holding_diagnostics(at, "erin", "elsewhere"),
-    };
+    let dora = admitted_holding_diagnostics(at, "dora", "bounded");
     let listed = std::fs::read_to_string(&project).expect("the project");
     assert!(
-        listed.contains("      - right: diagnostics\n        machines:\n          - bounded\n")
-            && listed
-                .contains("      - right: diagnostics\n        machines:\n          - elsewhere\n"),
+        listed.contains("      - right: diagnostics\n        machines:\n          - bounded\n"),
         "{listed}"
     );
-    diagnosing
+    dora
 }
 
 /// `name`, admitted by `tester` to `diagnostics` on the machine `machine`
@@ -101,11 +74,10 @@ fn admitted_holding_diagnostics(at: &Path, name: &str, machine: &str) -> PathBuf
     key
 }
 
-/// Whether `sshd` behind `port` refuses `user` the key `key` -- the login
-/// ended by `ssh` itself, `Permission denied (publickey)`, and never by a
-/// command's own failure.
-pub(crate) fn refused_by_key(user: &str, port: u16, key: &Path) -> bool {
-    let out = atomos_testkit::run::command("ssh")
+/// What `ssh` said, and how it ended, offering `key` alone as `user` to
+/// the server at `port` on this host.
+fn offered(user: &str, port: u16, key: &Path) -> std::process::Output {
+    atomos_testkit::run::command("ssh")
         .args(["-n", "-i"])
         .arg(key)
         .args([
@@ -125,7 +97,107 @@ pub(crate) fn refused_by_key(user: &str, port: u16, key: &Path) -> bool {
             "true",
         ])
         .output()
-        .expect("ssh runs; the effect stage checks that it is installed");
+        .expect("ssh runs; the effect stage checks that it is installed")
+}
+
+/// Whether `ssh`'s `out` is `sshd` refusing the key it offered: the login
+/// ended by `ssh` itself, exit 255, `Permission denied (publickey)`, and
+/// never by a command's own failure.
+fn refused_by_sshd(out: &std::process::Output) -> bool {
     out.status.code() == Some(255)
         && String::from_utf8_lossy(&out.stderr).contains("Permission denied (publickey)")
+}
+
+/// Whether `sshd` behind `port` refuses `user` the key `key`
+/// ([`refused_by_sshd`]).
+pub(crate) fn refused_by_key(user: &str, port: u16, key: &Path) -> bool {
+    refused_by_sshd(&offered(user, port, key))
+}
+
+/// One connection to `sshd` behind `port`, relayed from a port of this
+/// host's own so that the connection's source port is known: what QEMU's
+/// user network keeps as it hands the connection to the guest (libslirp
+/// puts its own address, 10.0.2.2, in place of the loopback's and keeps
+/// the port), and what `sshd` names in its journal (`from 10.0.2.2 port N`).
+struct Relayed {
+    /// The port `ssh` is pointed at.
+    port: u16,
+    /// The source port of the connection the guest's `sshd` is handed.
+    source: u16,
+    relaying: JoinHandle<()>,
+}
+
+/// A listener on a free port of the loopback for one connection, and the
+/// connection to `port` it relays it to, opened at once. The wait for `ssh`
+/// to connect is bounded by [`Timeout::Start`]; the relay's reads end with
+/// the connection, which `ssh` ends as it exits (`BatchMode`, a command of
+/// its own) and `sshd` ends once the login fails or its grace time, 20 s,
+/// is out.
+fn relayed(port: u16) -> Relayed {
+    let listener =
+        TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a free port on the loopback");
+    listener
+        .set_nonblocking(true)
+        .expect("a listener that does not wait");
+    let listening = listener.local_addr().expect("its address").port();
+    let onward = TcpStream::connect(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
+        .expect("the forwarded port answers");
+    let source = onward.local_addr().expect("its address").port();
+    let relaying = std::thread::spawn(move || {
+        let deadline = Instant::now() + Timeout::Start.duration();
+        let inward = loop {
+            match listener.accept() {
+                Ok((inward, _)) => break inward,
+                Err(error)
+                    if error.kind() == ErrorKind::WouldBlock && Instant::now() < deadline =>
+                {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(error) => panic!(
+                    "ssh did not connect to the relay: {}",
+                    atomos_error::said(&error)
+                ),
+            }
+        };
+        inward
+            .set_nonblocking(false)
+            .expect("a connection that waits");
+        let (inward_back, onward_back) = (
+            inward.try_clone().expect("a second handle"),
+            onward.try_clone().expect("a second handle"),
+        );
+        let back = std::thread::spawn(move || copy(onward_back, inward_back));
+        copy(inward, onward);
+        back.join().expect("the way back ends without a panic");
+    });
+    Relayed {
+        port: listening,
+        source,
+        relaying,
+    }
+}
+
+/// What `from` says copied to `to` until `from` ends -- or is reset, as
+/// `sshd` may end a refused connection -- and then `to`'s writing half
+/// shut, as the end is passed on.
+fn copy(mut from: TcpStream, mut to: TcpStream) {
+    let _ = std::io::copy(&mut from, &mut to);
+    let _ = to.shutdown(Shutdown::Write);
+}
+
+/// The administrator's key `key`, offered as `user` through a connection
+/// [`relayed`] to `port`: whether `sshd` refused it, what `ssh` said, and
+/// the connection's source port as the guest saw it.
+pub(crate) fn refused_through_a_relay(user: &str, port: u16, key: &Path) -> (bool, String, u16) {
+    let relay = relayed(port);
+    let out = offered(user, relay.port, key);
+    relay
+        .relaying
+        .join()
+        .expect("the relay ends without a panic");
+    (
+        refused_by_sshd(&out),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+        relay.source,
+    )
 }
