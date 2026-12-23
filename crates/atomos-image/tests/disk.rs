@@ -16,7 +16,7 @@ use atomos_image::gpt::Kind;
 use atomos_image::sector::Size;
 use atomos_image::verity;
 
-use common::{guid, ran};
+use common::{guid, ran, resealed};
 
 fn two_pools() -> Vec<Data> {
     vec![
@@ -493,8 +493,8 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
             .map(|(held, kind)| atomos_image::gpt::Partition {
                 kind,
                 guid: held.guid,
-                first: held.first,
-                sectors: held.sectors,
+                first: held.extent.first(),
+                sectors: held.extent.sectors(),
                 name: held.name.clone(),
             })
             .collect(),
@@ -1008,6 +1008,93 @@ fn a_real_disk_larger_than_its_layout_has_its_backup_table_at_its_end() {
     ));
 }
 
+/// The sectors a table written whole for a disk of `sectors` of `size`
+/// lets a partition use, as its header says them.
+fn usable(sectors: u64, size: Size) -> std::ops::RangeInclusive<u64> {
+    atomos_image::gpt::first_usable(size)
+        ..=sectors - 1 - atomos_image::gpt::Written::reserved_at_the_end(size)
+}
+
+/// Another system's disk of 64 GiB: an ESP of a gibibyte from sector
+/// `esp`, and nothing else -- its table as `gpt::write` lays it, with the
+/// header's first and last usable sector then set to `first` and `last`.
+fn another_with_usable(esp: u64, first: u64, last: u64) -> atomos_image::gpt::Found {
+    let sectors = 64 * (1 << 30) / 512;
+    let table = atomos_image::gpt::write(&atomos_image::gpt::Table {
+        guid: guid(0),
+        sector: Size::Bytes512,
+        sectors,
+        partitions: vec![atomos_image::gpt::Partition {
+            kind: Kind::EfiSystem,
+            guid: guid(1),
+            first: esp,
+            sectors: ESP / 512,
+            name: "EFI system partition".to_owned(),
+        }],
+    })
+    .expect("a table");
+    let front = resealed(&table.front, Size::Bytes512, |front| {
+        front[512 + 40..512 + 48].copy_from_slice(&first.to_le_bytes());
+        front[512 + 48..512 + 56].copy_from_slice(&last.to_le_bytes());
+    });
+    atomos_image::gpt::read(&front, Size::Bytes512).expect("a table")
+}
+
+/// The slots `disk::beside` plans on `found`, added to it as `install
+/// --beside` adds them -- or why the plan or the addition refused, said
+/// whole.
+fn planned_and_added(found: &atomos_image::gpt::Found) -> Result<[(u64, u64); 4], String> {
+    let present: Vec<disk::Present> = found
+        .held()
+        .iter()
+        .map(|held| disk::Present {
+            first: held.extent.first(),
+            sectors: held.extent.sectors(),
+            owner: disk::Owner::Esp,
+        })
+        .collect();
+    let beside = disk::beside(&present, found.usable(), Size::Bytes512)
+        .map_err(|refused| atomos_error::said(&refused))?;
+    found
+        .with(&disk::slot_partitions(found.guid(), beside.slots))
+        .map_err(|refused| atomos_error::said(&refused))?;
+    Ok(beside.slots)
+}
+
+#[test]
+fn the_slots_are_planned_inside_the_sectors_the_table_lets_a_partition_use() {
+    // Boundary values of the header's FirstUsableLBA and LastUsableLBA
+    // (the UEFI Specification 2.10, 5.3.2): the plan of `install --beside`
+    // and the one check `Found::with` holds it to agree, so a plan is never
+    // refused after it was written (gptbound's review, finding 1).
+    let sectors = 64 * (1 << 30) / 512;
+    let last = sectors - 34;
+    // FirstUsableLBA 2048, a mebibyte: the free stretch before the ESP
+    // holds no slots; they go after it, from the first mebibyte there.
+    let after_esp = 8192 + ESP / 512;
+    assert_eq!(
+        planned_and_added(&another_with_usable(8192, 2048, last)).map(|slots| slots[0].0),
+        Ok(after_esp)
+    );
+    // FirstUsableLBA 4096 and 4097 on a disk whose ESP lies further on, with
+    // room before it: the first mebibyte the table lets a partition use.
+    let early = |first| {
+        planned_and_added(&another_with_usable(last - ESP / 512 + 1, first, last))
+            .map(|slots| slots[0].0)
+    };
+    assert_eq!(early(4096), Ok(4096));
+    assert_eq!(early(4097), Ok(6144), "the next mebibyte");
+    // A LastUsableLBA that leaves exactly the slots after the ESP's
+    // mebibyte, and one sector less: the slots, then no room -- never a
+    // plan the table refuses.
+    let needs = 2 * (SYSTEM + VERITY) / 512;
+    let exactly = after_esp + needs - 1;
+    let slots = planned_and_added(&another_with_usable(8192, 34, exactly)).expect("they fit");
+    assert_eq!(slots[3].0 + slots[3].1 - 1, exactly);
+    let why = planned_and_added(&another_with_usable(8192, 34, exactly - 1)).expect_err("no room");
+    assert!(why.starts_with("the slots need"), "{why}");
+}
+
 /// The laptop QA installs atomos on, as QA read it: a USB disk of 931.5 GiB,
 /// a 2 GiB ESP, and atomos's own btrfs of 929.5 GiB to the disk's end, 121
 /// GiB of it used.
@@ -1030,7 +1117,7 @@ fn a_disk_atomos_already_works_on() -> (Vec<disk::Present>, u64) {
 #[test]
 fn on_a_disk_atomos_works_on_the_slots_take_the_end_of_its_own_partition() {
     let (present, sectors) = a_disk_atomos_already_works_on();
-    let placed = disk::beside(&present, sectors, Size::Bytes512)
+    let placed = disk::beside(&present, usable(sectors, Size::Bytes512), Size::Bytes512)
         .expect("room at the end of the work partition");
     assert_eq!(placed.esp, 0, "the ESP found is kept");
     let (index, keeps) = placed.shrunk.expect("the work partition gives the room up");
@@ -1061,8 +1148,8 @@ fn free_space_is_taken_before_anything_is_shrunk() {
     let (mut present, sectors) = a_disk_atomos_already_works_on();
     // The work partition ends 20 GiB before the disk does.
     present[1].sectors -= 20 * GIB / 512;
-    let placed =
-        disk::beside(&present, sectors, Size::Bytes512).expect("the free stretch holds the slots");
+    let placed = disk::beside(&present, usable(sectors, Size::Bytes512), Size::Bytes512)
+        .expect("the free stretch holds the slots");
     assert_eq!(placed.shrunk, None);
     assert_eq!(
         placed.slots[0].0,
@@ -1076,7 +1163,7 @@ fn a_foreign_partition_is_never_shrunk_and_one_of_atomos_s_keeps_its_margin() {
     let (mut present, sectors) = a_disk_atomos_already_works_on();
     present[1].owner = disk::Owner::Foreign;
     assert_eq!(
-        disk::beside(&present, sectors, Size::Bytes512),
+        disk::beside(&present, usable(sectors, Size::Bytes512), Size::Bytes512),
         Err(disk::NoRoom::Slots {
             needs: 2 * (SYSTEM + VERITY),
             free: 0
@@ -1087,8 +1174,12 @@ fn a_foreign_partition_is_never_shrunk_and_one_of_atomos_s_keeps_its_margin() {
         sectors: present[1].sectors - 10 * GIB / 512,
         ..present[1].clone()
     };
-    let refused =
-        disk::beside(&[present[0].clone(), short], sectors, Size::Bytes512).expect_err("too short");
+    let refused = disk::beside(
+        &[present[0].clone(), short],
+        usable(sectors, Size::Bytes512),
+        Size::Bytes512,
+    )
+    .expect_err("too short");
     assert!(
         refused.to_string().starts_with(
             "the slots need 16896 MiB in one piece, and the disk's largest free stretch is 10239 \
@@ -1103,13 +1194,13 @@ fn a_foreign_partition_is_never_shrunk_and_one_of_atomos_s_keeps_its_margin() {
     let used = (size - 2 * (SYSTEM + VERITY)) * 10 / 11 + GIB;
     present[1].owner = disk::Owner::Atomos { used };
     assert!(
-        disk::beside(&present, sectors, Size::Bytes512).is_err(),
+        disk::beside(&present, usable(sectors, Size::Bytes512), Size::Bytes512).is_err(),
         "{used} used"
     );
     let used = (size - 2 * (SYSTEM + VERITY)) * 10 / 11 - GIB;
     present[1].owner = disk::Owner::Atomos { used };
     assert!(
-        disk::beside(&present, sectors, Size::Bytes512).is_ok(),
+        disk::beside(&present, usable(sectors, Size::Bytes512), Size::Bytes512).is_ok(),
         "{used} used"
     );
     // A partition of atomos's own smaller than the slots gives nothing up,
@@ -1127,7 +1218,7 @@ fn a_foreign_partition_is_never_shrunk_and_one_of_atomos_s_keeps_its_margin() {
     assert!(
         disk::beside(
             &[present[0].clone(), small, foreign],
-            sectors,
+            usable(sectors, Size::Bytes512),
             Size::Bytes512
         )
         .is_err()
@@ -1148,7 +1239,8 @@ fn a_foreign_partition_is_never_shrunk_and_one_of_atomos_s_keeps_its_margin() {
 fn a_disk_without_an_esp_of_a_gibibyte_is_refused_and_none_is_made() {
     let (mut present, sectors) = a_disk_atomos_already_works_on();
     present[0].sectors = (ESP - 512) / 512;
-    let refused = disk::beside(&present, sectors, Size::Bytes512).expect_err("an ESP too small");
+    let refused = disk::beside(&present, usable(sectors, Size::Bytes512), Size::Bytes512)
+        .expect_err("an ESP too small");
     assert_eq!(refused, disk::NoRoom::Esp);
     assert!(
         refused.to_string().contains("1024 MiB or more"),
@@ -1157,7 +1249,7 @@ fn a_disk_without_an_esp_of_a_gibibyte_is_refused_and_none_is_made() {
     );
     present.remove(0);
     assert_eq!(
-        disk::beside(&present, sectors, Size::Bytes512),
+        disk::beside(&present, usable(sectors, Size::Bytes512), Size::Bytes512),
         Err(disk::NoRoom::Esp)
     );
 }
@@ -1266,13 +1358,19 @@ fn a_boot_disk_laid_out_in_4096_byte_sectors_puts_its_slots_where_one_of_512_doe
     // 512, in sectors of 4096; the ESP from sector 256.
     let found = atomos_image::gpt::read(&front.1, Size::Bytes4096).expect("a table");
     let held = found.held();
-    assert_eq!((held[0].first, held[0].sectors), (256, ESP / 4096));
+    assert_eq!(
+        (held[0].extent.first(), held[0].extent.sectors()),
+        (256, ESP / 4096)
+    );
     let [a, b] = disk::slots(&found).expect("two slots");
     assert_eq!((a.system.number, a.verity.number), (2, 3));
     assert_eq!((b.system.number, b.verity.number), (4, 5));
-    assert_eq!(a.system.first * 4096, at(&large, &image).expect("there"));
-    assert_eq!(a.system.sectors * 4096, SYSTEM);
-    assert_eq!(a.verity.sectors * 4096, VERITY);
+    assert_eq!(
+        a.system.extent.first() * 4096,
+        at(&large, &image).expect("there")
+    );
+    assert_eq!(a.system.extent.sectors() * 4096, SYSTEM);
+    assert_eq!(a.verity.extent.sectors() * 4096, VERITY);
     assert!(found.backed_by(&back.1));
     // The ESP's FAT in 4096-byte sectors, from the first mebibyte.
     let boot = large
@@ -1293,7 +1391,7 @@ fn a_member_disk_and_room_beside_another_system_count_in_4096_byte_sectors() {
     let found = atomos_image::gpt::read(&written.front, Size::Bytes4096).expect("read");
     let held = found.held();
     assert_eq!(
-        (held[0].first, held[0].first + held[0].sectors - 1),
+        (held[0].extent.first(), held[0].extent.last()),
         (256, sectors - 6)
     );
     assert_eq!(written.back.len(), 5 * 4096);
@@ -1308,8 +1406,14 @@ fn a_member_disk_and_room_beside_another_system_count_in_4096_byte_sectors() {
         ..found.clone()
     };
     let large: Vec<disk::Present> = present.iter().map(in_large).collect();
-    let small = disk::beside(&present, sectors, Size::Bytes512).expect("room");
-    let placed = disk::beside(&large, sectors / 8, Size::Bytes4096).expect("room");
+    let small =
+        disk::beside(&present, usable(sectors, Size::Bytes512), Size::Bytes512).expect("room");
+    let placed = disk::beside(
+        &large,
+        usable(sectors / 8, Size::Bytes4096),
+        Size::Bytes4096,
+    )
+    .expect("room");
     assert_eq!(
         placed.shrunk.map(|(index, _)| index),
         small.shrunk.map(|(index, _)| index)
@@ -1321,7 +1425,11 @@ fn a_member_disk_and_room_beside_another_system_count_in_4096_byte_sectors() {
     let mut short = large.clone();
     short[0].sectors = ESP / 4096 - 1;
     assert_eq!(
-        disk::beside(&short, sectors / 8, Size::Bytes4096),
+        disk::beside(
+            &short,
+            usable(sectors / 8, Size::Bytes4096),
+            Size::Bytes4096
+        ),
         Err(disk::NoRoom::Esp)
     );
 }
