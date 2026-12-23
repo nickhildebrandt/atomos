@@ -304,9 +304,9 @@ impl atomos_modulekit::sandbox::Sandbox for RefusingTheFirewall {
     fn run(
         &self,
         _: &mut atomos_modulekit::rootfs::Rootfs,
-        commands: &[Vec<String>],
-        _: &std::collections::BTreeMap<String, String>,
+        grant: &atomos_modulekit::sandbox::Grant,
     ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        let commands = grant.commands();
         if commands
             .iter()
             .flatten()

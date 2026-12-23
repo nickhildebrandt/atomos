@@ -12,7 +12,6 @@
 //! measurement shows it pays; a build that is hard to follow is a build nobody
 //! can debug, and that cost comes first.
 
-use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -23,7 +22,7 @@ use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
 use atomos_modulekit::packages::{Built, Chosen, Packages, Root};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 use atomos_modulekit::sources::Sources;
 use atomos_modulekit::step::{Declared, Step};
 use atomos_modulekit::written::Written;
@@ -282,26 +281,6 @@ pub struct Supplies<'a> {
     pub usage: &'a atomos_cache::usage::Usage,
 }
 
-/// The variable a program reads the moment to stamp from, as the
-/// reproducible-builds specification names it.
-pub const SOURCE_DATE_EPOCH: &str = "SOURCE_DATE_EPOCH";
-
-/// `environment` with [`SOURCE_DATE_EPOCH`] at `epoch`, where there is one
-/// and the step gave none of its own.
-fn stamped(
-    environment: &BTreeMap<String, String>,
-    epoch: Option<u64>,
-) -> std::borrow::Cow<'_, BTreeMap<String, String>> {
-    match epoch {
-        Some(epoch) if !environment.contains_key(SOURCE_DATE_EPOCH) => {
-            let mut stamped = environment.clone();
-            stamped.insert(SOURCE_DATE_EPOCH.to_owned(), epoch.to_string());
-            std::borrow::Cow::Owned(stamped)
-        }
-        _ => std::borrow::Cow::Borrowed(environment),
-    }
-}
-
 /// Fetching a file given where it is and how large it is at most, whose
 /// consumer reads it whole -- a pinned download, a recipe's source: its
 /// bytes, or why not.
@@ -375,22 +354,12 @@ impl Unadmitted<'_> {
 }
 
 impl Sandbox for Unadmitted<'_> {
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        commands: &[Vec<String>],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        self.supplied().run(image, commands, environment)
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        self.supplied().run(image, grant)
     }
 
-    fn ask(
-        &self,
-        image: &mut Rootfs,
-        command: &[String],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<Vec<u8>, Refusal> {
-        self.supplied().ask(image, command, environment)
+    fn ask(&self, image: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
+        self.supplied().ask(image, grant)
     }
 
     fn kept_packages(&self) -> Option<std::path::PathBuf> {
@@ -432,11 +401,10 @@ impl Packages for Unadmitted<'_> {
     }
 }
 
-impl Watched<'_> {
+impl Supplied<'_> {
     /// What the build gives a recipe, where it gives anything.
     fn recipes(&self) -> Result<(&Catalogue, &crate::facility::Recipes<'_>), Refusal> {
-        self.supplied
-            .supplies
+        self.supplies
             .and_then(|supplies| Some((supplies.catalogue, supplies.recipes?)))
             .ok_or_else(|| {
                 Refusal("this build gives no step anything to build from source with".to_owned())
@@ -444,10 +412,14 @@ impl Watched<'_> {
     }
 }
 
-impl Facility for Watched<'_> {
+/// The build facility its programs run in: what the build gives a recipe,
+/// and itself as the environment's sandbox -- the facility atomos's own
+/// programs are built in ([`crate::programs`]), and the one a step that
+/// builds from source is given, through the step's watched sandbox.
+impl Facility for Supplied<'_> {
     fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {
         self.recipes()?;
-        let supplies = self.supplied.supplied()?;
+        let supplies = self.supplied()?;
         crate::facility::packages(supplies.catalogue, supplies.universe, names)
     }
 
@@ -474,6 +446,39 @@ impl Facility for Watched<'_> {
         // The signing's phase on a command's timeline (roadmap M15.49).
         let _signing = tracing::info_span!("sign").entered();
         self.recipes()?.1.sign_module(module)
+    }
+
+    fn environment(&self) -> &dyn Sandbox {
+        self
+    }
+}
+
+/// The supplied sandbox's facility, but for the environment: built and used
+/// in the sandbox that admits what the lock list does not pin for the image,
+/// where the build has one.
+impl Facility for Watched<'_> {
+    fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {
+        Facility::packages(&self.supplied, names)
+    }
+
+    fn holds_only(&self, environment: &Rootfs, named: &[Package]) -> Result<(), Refusal> {
+        self.supplied.holds_only(environment, named)
+    }
+
+    fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+        self.supplied.source(pinned)
+    }
+
+    fn recipe(
+        &self,
+        recipe: (&str, &[u8; 32]),
+        build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
+    ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
+        self.supplied.recipe(recipe, build)
+    }
+
+    fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
+        self.supplied.sign_module(module)
     }
 
     fn environment(&self) -> &dyn Sandbox {
@@ -530,24 +535,9 @@ impl Downloads for Watched<'_> {
 }
 
 impl Sandbox for Watched<'_> {
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        commands: &[Vec<String>],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         self.used.store(true, Ordering::Relaxed);
-        self.supplied.run(image, commands, environment)
-    }
-
-    fn ask(
-        &self,
-        image: &mut Rootfs,
-        command: &[String],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<Vec<u8>, Refusal> {
-        self.used.store(true, Ordering::Relaxed);
-        self.supplied.ask(image, command, environment)
+        self.supplied.run(image, grant)
     }
 
     fn fetch(&self, wanted: &[Wanted]) -> Result<(), Refusal> {
@@ -561,13 +551,13 @@ impl Sandbox for Watched<'_> {
     /// Its own, where the build gave what one is made of; else the one the
     /// sandbox gives, if any -- a test's that builds nothing.
     fn facility(&self) -> Option<&dyn Facility> {
-        match self.recipes() {
+        match self.supplied.recipes() {
             Ok(_) => Some(self),
-            Err(_) => self.supplied.facility(),
+            Err(_) => Sandbox::facility(&self.supplied),
         }
     }
     fn packages(&self) -> Option<&dyn Packages> {
-        self.supplied.packages()
+        Sandbox::packages(&self.supplied)
     }
 
     /// Its own: the step's downloads, as the plan pinned them.
@@ -581,24 +571,21 @@ impl Sandbox for Watched<'_> {
 }
 
 impl Sandbox for Supplied<'_> {
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        commands: &[Vec<String>],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        self.sandbox
-            .run(image, commands, &stamped(environment, self.epoch()))
+    /// The step's programs, dated by the archive's state where the build
+    /// has one ([`Grant::dated`]).
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        match self.epoch() {
+            Some(epoch) => self.sandbox.run(image, &grant.dated(epoch)),
+            None => self.sandbox.run(image, grant),
+        }
     }
 
-    fn ask(
-        &self,
-        image: &mut Rootfs,
-        command: &[String],
-        environment: &BTreeMap<String, String>,
-    ) -> Result<Vec<u8>, Refusal> {
-        self.sandbox
-            .ask(image, command, &stamped(environment, self.epoch()))
+    /// As [`Supplied::run`].
+    fn ask(&self, image: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
+        match self.epoch() {
+            Some(epoch) => self.sandbox.ask(image, &grant.dated(epoch)),
+            None => self.sandbox.ask(image, grant),
+        }
     }
 
     /// The sandbox's own, which holds the pool [`Supplied::fetch`] keeps
@@ -1254,44 +1241,42 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    use atomos_modulekit::facility::Facility;
     use atomos_modulekit::rootfs::Rootfs;
-    use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
+    use atomos_modulekit::sandbox::{
+        Dpkg, Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox, Wanted,
+    };
 
-    use super::{SOURCE_DATE_EPOCH, Supplied, Supplies, Watched, unquoted};
+    use super::{Supplied, Supplies, Watched, unquoted};
     use crate::index::Catalogue;
     use crate::manifest::digest;
 
     /// A sandbox that answers every question with the question, and keeps
-    /// the programs it was asked to run.
+    /// the programs it was asked to run, and under whose grant.
     #[derive(Default)]
     struct Answering {
-        ran: Mutex<Vec<Vec<String>>>,
+        ran: Mutex<Vec<(Holder, Vec<String>)>>,
         given: Mutex<Vec<BTreeMap<String, String>>>,
     }
 
     impl Sandbox for Answering {
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            commands: &[Vec<String>],
-            environment: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
-            self.ran
-                .lock()
-                .expect("held by nobody")
-                .extend(commands.iter().cloned());
+        fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+            let commands = grant.commands();
+            let environment = grant.variables();
+            self.ran.lock().expect("held by nobody").extend(
+                commands
+                    .iter()
+                    .map(|command| (grant.holder(), command.clone())),
+            );
             self.given
                 .lock()
                 .expect("held by nobody")
                 .push(environment.clone());
             Ok(())
         }
-        fn ask(
-            &self,
-            _: &mut Rootfs,
-            command: &[String],
-            environment: &BTreeMap<String, String>,
-        ) -> Result<Vec<u8>, Refusal> {
+        fn ask(&self, _: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
+            let command = grant.asked();
+            let environment = grant.variables();
             self.given
                 .lock()
                 .expect("held by nobody")
@@ -1328,22 +1313,23 @@ mod tests {
         };
         let mut image = Rootfs::new();
         let own = BTreeMap::from([("DEBIAN_FRONTEND".to_owned(), "noninteractive".to_owned())]);
-        supplied
-            .run(&mut image, &[vec!["useradd".to_owned()]], &own)
-            .expect("ran");
-        supplied
+        let sandbox: &dyn Sandbox = &supplied;
+        sandbox.dpkg(&mut image, &[Dpkg::Audit], &own).expect("ran");
+        let facility: &dyn Facility = &supplied;
+        facility
             .ask(&mut image, &["date".to_owned()], &BTreeMap::new())
             .expect("asked");
         let its = BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "0".to_owned())]);
-        supplied
+        facility
             .run(&mut image, &[vec!["touch".to_owned()]], &its)
             .expect("ran");
-        Supplied {
+        let undated: &dyn Facility = &Supplied {
             sandbox: &answering,
             supplies: None,
-        }
-        .run(&mut image, &[vec!["true".to_owned()]], &BTreeMap::new())
-        .expect("ran");
+        };
+        undated
+            .run(&mut image, &[vec!["true".to_owned()]], &BTreeMap::new())
+            .expect("ran");
         let given = answering.given.lock().expect("held by nobody");
         assert_eq!(
             given.as_slice(),
@@ -1357,6 +1343,19 @@ mod tests {
                 BTreeMap::new(),
             ]
         );
+        // Each under the grant of the door it came through, passed on as
+        // it was given.
+        assert_eq!(
+            answering.ran.lock().expect("held by nobody").as_slice(),
+            [
+                (
+                    Holder::PackageModule,
+                    vec!["/usr/bin/dpkg".to_owned(), "--audit".to_owned()]
+                ),
+                (Holder::BuildFacility, vec!["touch".to_owned()]),
+                (Holder::BuildFacility, vec!["true".to_owned()]),
+            ]
+        );
     }
 
     /// A sandbox that stands for a build of a known moment, and runs
@@ -1364,12 +1363,7 @@ mod tests {
     struct Dated;
 
     impl Sandbox for Dated {
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            _: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             Ok(())
         }
         fn moment(&self) -> Option<u64> {
@@ -1428,10 +1422,10 @@ mod tests {
     }
 
     #[test]
-    fn a_step_s_programs_and_questions_reach_the_sandbox_and_mark_the_step() {
-        // A step that ran a program or asked one can have written anywhere,
-        // and is held to having said so: both mark it, and both reach the
-        // sandbox as they were given -- the answer back as it was said.
+    fn a_step_s_programs_reach_the_sandbox_and_mark_the_step() {
+        // A step that ran a program in the image can have written
+        // anywhere, and is held to having said so: it marks the step, and
+        // reaches the sandbox as it was given.
         let answering = Answering::default();
         let watched = || Watched {
             supplied: Supplied {
@@ -1443,24 +1437,32 @@ mod tests {
             downloads: &[],
         };
         let mut image = Rootfs::new();
-        let asking = watched();
-        let asked = ["dpkg".to_owned(), "--print-architecture".to_owned()];
-        assert_eq!(
-            asking
-                .ask(&mut image, &asked, &BTreeMap::new())
-                .expect("answered"),
-            b"asked dpkg --print-architecture"
-        );
-        assert!(asking.used.load(Ordering::Relaxed));
         let running = watched();
-        running
-            .run(&mut image, &[vec!["true".to_owned()]], &BTreeMap::new())
+        let sandbox: &dyn Sandbox = &running;
+        sandbox
+            .dpkg(&mut image, &[Dpkg::Audit], &BTreeMap::new())
             .expect("ran");
         assert!(running.used.load(Ordering::Relaxed));
         assert_eq!(
             answering.ran.lock().expect("held by nobody").as_slice(),
-            [vec!["true".to_owned()]]
+            [(
+                Holder::PackageModule,
+                vec!["/usr/bin/dpkg".to_owned(), "--audit".to_owned()]
+            )]
         );
+        // What a recipe asks of its environment is asked there, of the
+        // facility's sandbox -- not of the image's, so the step is not
+        // marked for it -- and answered as it was said.
+        let asking = watched();
+        let facility: &dyn Facility = &asking;
+        let asked = ["dpkg".to_owned(), "--print-architecture".to_owned()];
+        assert_eq!(
+            facility
+                .ask(&mut image, &asked, &BTreeMap::new())
+                .expect("answered"),
+            b"asked dpkg --print-architecture"
+        );
+        assert!(!asking.used.load(Ordering::Relaxed));
         // What the programs want fetched is the build's to fetch, and this
         // one read no index: refused, and nothing ran for it.
         let fetching = watched();
@@ -1517,12 +1519,7 @@ mod tests {
     struct Keeping(std::path::PathBuf);
 
     impl Sandbox for Keeping {
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            _: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             Ok(())
         }
         fn kept_packages(&self) -> Option<std::path::PathBuf> {
@@ -1538,12 +1535,7 @@ mod tests {
     struct Archiveless(std::path::PathBuf);
 
     impl Sandbox for Archiveless {
-        fn run(
-            &self,
-            _: &mut Rootfs,
-            _: &[Vec<String>],
-            _: &BTreeMap<String, String>,
-        ) -> Result<(), Refusal> {
+        fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             Ok(())
         }
         fn kept_packages(&self) -> Option<std::path::PathBuf> {

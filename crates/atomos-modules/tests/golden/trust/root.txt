@@ -1,4 +1,26 @@
+== /etc/ssl/certs/atomos-instance.pem  link to /usr/local/share/ca-certificates/atomos-instance.crt, 0777, 0:0
+== /etc/ssl/certs/ca-certificates.crt  file, 0644, 0:0
+-----BEGIN CERTIFICATE-----
+MIIBkDCCATegAwIBAgIUBkHiFsu3mIKTU/5zwzR0HQBGvVgwCgYIKoZIzj0EAwIw
+HTEbMBkGA1UEAwwSYXRvbW9zIG9mZmljZSByb290MCAXDTI2MTIyMzA3MjY1MVoY
+DzIxMjYxMTI5MDcyNjUxWjAdMRswGQYDVQQDDBJhdG9tb3Mgb2ZmaWNlIHJvb3Qw
+WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARvK3HgnKY0qdHx++xTVyPUQAI8TPgG
+x0JIRnTj1hMhEm0Ss/mHJ3st7IowoyYtrlox4GKfiIfjpSfaPayOku++o1MwUTAd
+BgNVHQ4EFgQUT0rpSCZoYGJ03AOdbz2rKlqoktUwHwYDVR0jBBgwFoAUT0rpSCZo
+YGJ03AOdbz2rKlqoktUwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNHADBE
+AiAYTGgeGo2/IFg3rdSyVBvyRQr0vi6yNEWJR0qQSNAytwIgfWKDSs5MEWLvOxqF
+wfX6BwWRq6EUeoRMVVZlech7gAc=
+-----END CERTIFICATE-----
+== /etc/ssl/certs/e960e2a7.0  link to atomos-instance.pem, 0777, 0:0
 == /usr/local/share/ca-certificates/atomos-instance.crt  file, 0644, 0:0
 -----BEGIN CERTIFICATE-----
-MIIBroot
+MIIBkDCCATegAwIBAgIUBkHiFsu3mIKTU/5zwzR0HQBGvVgwCgYIKoZIzj0EAwIw
+HTEbMBkGA1UEAwwSYXRvbW9zIG9mZmljZSByb290MCAXDTI2MTIyMzA3MjY1MVoY
+DzIxMjYxMTI5MDcyNjUxWjAdMRswGQYDVQQDDBJhdG9tb3Mgb2ZmaWNlIHJvb3Qw
+WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARvK3HgnKY0qdHx++xTVyPUQAI8TPgG
+x0JIRnTj1hMhEm0Ss/mHJ3st7IowoyYtrlox4GKfiIfjpSfaPayOku++o1MwUTAd
+BgNVHQ4EFgQUT0rpSCZoYGJ03AOdbz2rKlqoktUwHwYDVR0jBBgwFoAUT0rpSCZo
+YGJ03AOdbz2rKlqoktUwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNHADBE
+AiAYTGgeGo2/IFg3rdSyVBvyRQr0vi6yNEWJR0qQSNAytwIgfWKDSs5MEWLvOxqF
+wfX6BwWRq6EUeoRMVVZlech7gAc=
 -----END CERTIFICATE-----
