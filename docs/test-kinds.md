@@ -169,6 +169,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-dns | yes | yes | yes | yes |
 | atomos-budget | no -- every item of a budget, a generation and the store is public and held through its interface by the crate's tests | yes | yes | yes |
 | atomos-pdf-syntax | yes | yes | yes | yes |
+| atomos-unbound-control | yes | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
 | atomos-network-pppoe | yes | yes | yes | yes |
