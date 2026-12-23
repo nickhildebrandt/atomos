@@ -109,6 +109,7 @@ unescaped is part of the field it is in.
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
+| `command-refused` | needle, then the argument vector; the claim is that it fails and what it complained of -- its standard error, never its output -- holds the needle: a refusal, as the system bus's `Access denied` is said by `busctl`. A command that worked was refused nothing, and one that failed with other words, a program missing among them, is no answer about the refusal |
 | `port-open` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `port-closed` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `echo-answered`, `echo-unanswered` | network; the claim is that an echo (ICMP) sent from a host on it to the machine's address there is answered -- or, `echo-unanswered`, is not (Q-255) |

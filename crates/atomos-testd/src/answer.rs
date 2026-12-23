@@ -246,6 +246,11 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
             Err(why) => Answer::Failed(why),
         });
     }
+    if let ("command-refused", [needle, argv @ ..]) = (kind, fields)
+        && !argv.is_empty()
+    {
+        return Some(refused(needle, argv));
+    }
     let (needle, argv) = match (kind, fields) {
         ("command-contains" | "command-excludes", [needle, argv @ ..]) if !argv.is_empty() => {
             (needle, argv)
@@ -293,6 +298,28 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
             argv.join(" ")
         )),
     })
+}
+
+/// A command that is to be refused: it fails, and what it complained of --
+/// not what it printed -- holds `needle`, the refusal's own words. One that
+/// worked was refused nothing; one that failed otherwise -- a program
+/// missing, a service gone -- is no answer about the refusal, and says so.
+fn refused(needle: &str, argv: &[&str]) -> Answer {
+    match output_of(argv) {
+        Ok(ran) if ran.worked => Answer::Failed(format!(
+            "{} was not refused: {}",
+            argv.join(" "),
+            heard(&ran.said)
+        )),
+        Ok(ran) if ran.complained().contains(needle) => Answer::Ok,
+        Ok(ran) => Answer::Failed(format!(
+            "{} exited with {}, and its complaint does not say {needle:?}: {}",
+            argv.join(" "),
+            ran.status,
+            heard(&ran.said)
+        )),
+        Err(why) => Answer::Failed(why),
+    }
 }
 
 /// The claim about the clock as a server: asked for the time the way a client
@@ -1756,6 +1783,58 @@ mod tests {
             ),
             "even where the command itself ends well"
         );
+    }
+
+    #[test]
+    fn a_refusal_is_answered_by_what_the_command_complained_of() {
+        // The bus refuses a caller as `busctl` says it: on its standard
+        // error, and with a status that is not 0.
+        assert_eq!(
+            about(&claim(
+                "command-refused",
+                &[
+                    "Access denied",
+                    "sh",
+                    "-c",
+                    "echo 'Call failed: Access denied' >&2; exit 1",
+                ],
+            )),
+            Answer::Ok
+        );
+        // A command that worked was refused nothing, whatever it printed.
+        assert_eq!(
+            about(&claim(
+                "command-refused",
+                &["Access denied", "echo", "Access denied"]
+            )),
+            Answer::Failed("echo Access denied was not refused: Access denied".to_owned())
+        );
+        // And one that failed for another reason is no answer about the
+        // refusal -- nor are the refusal's words on its output.
+        assert_eq!(
+            about(&claim(
+                "command-refused",
+                &[
+                    "Access denied",
+                    "sh",
+                    "-c",
+                    "echo Access denied; echo 'Unknown object' >&2; exit 1",
+                ],
+            )),
+            Answer::Failed(
+                "sh -c echo Access denied; echo 'Unknown object' >&2; exit 1 exited with exit \
+                 status: 1, and its complaint does not say \"Access denied\": Access denied\n\
+                 Unknown object"
+                    .to_owned()
+            )
+        );
+        let Answer::Failed(why) = about(&claim(
+            "command-refused",
+            &["Access denied", "/nonexistent/program"],
+        )) else {
+            panic!("a program that is not there refused nothing");
+        };
+        assert!(why.contains("could not be run"), "{why}");
     }
 
     #[test]
