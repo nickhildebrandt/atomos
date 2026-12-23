@@ -10,6 +10,7 @@ description = "The service that decides which interface of a USB device gets its
 
 [package.metadata.atomos]
 carried = false
+domain = "machine"
 role = "service"
 
 [dependencies]

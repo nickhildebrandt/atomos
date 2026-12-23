@@ -8,11 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 data = ["entry", "icons", "schema", "catalogue"]
+domain = "desktop/apps/clocks"
 identifier = "de.ts13.atomos.Clocks"
 needs = ["atomos-clocks-alarms", "atomos-wake"]
 role = "app"

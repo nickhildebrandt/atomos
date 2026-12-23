@@ -8,6 +8,11 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204)"
 
+[package.metadata.atomos]
+# The Calculator's algebra, linked by its helper process alone (decision
+# 0204).
+domain = "desktop/apps/calculator"
+
 [dependencies]
 thiserror = { workspace = true }
 
