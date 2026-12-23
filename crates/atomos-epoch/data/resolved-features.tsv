@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	a9e3ca7035119ae1
+inputs	e771d1c1ad707ace
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -88,6 +88,7 @@ workspace	atomos-image 0.1.0	-
 workspace	atomos-image-viewer-model 0.1.0	-
 workspace	atomos-ingress 0.1.0	-
 workspace	atomos-init 0.1.0	-
+workspace	atomos-ipp 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
@@ -135,6 +136,7 @@ workspace	atomos-pools 0.1.0	-
 workspace	atomos-portal 0.1.0	-
 workspace	atomos-power 0.1.0	-
 workspace	atomos-pppoe 0.1.0	-
+workspace	atomos-printd 0.1.0	-
 workspace	atomos-programs 0.1.0	-
 workspace	atomos-provider-simulator 0.1.0	-
 workspace	atomos-publicsuffix 0.1.0	-
@@ -543,6 +545,7 @@ workspace-tests	atomos-image 0.1.0	-
 workspace-tests	atomos-image-viewer-model 0.1.0	-
 workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
+workspace-tests	atomos-ipp 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
@@ -590,6 +593,7 @@ workspace-tests	atomos-pools 0.1.0	-
 workspace-tests	atomos-portal 0.1.0	-
 workspace-tests	atomos-power 0.1.0	-
 workspace-tests	atomos-pppoe 0.1.0	-
+workspace-tests	atomos-printd 0.1.0	-
 workspace-tests	atomos-programs 0.1.0	-
 workspace-tests	atomos-provider-simulator 0.1.0	-
 workspace-tests	atomos-publicsuffix 0.1.0	-

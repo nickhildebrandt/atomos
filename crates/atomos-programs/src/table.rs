@@ -412,6 +412,20 @@ pub const POWER: Program = Program {
     profile: "release",
 };
 
+/// `atomos-printd`, built by `crates/atomos-printd`.
+pub const PRINTD: Program = Program {
+    name: "atomos-printd",
+    package: "atomos-printd",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-printd",
+    identifier: None,
+    data: &[],
+    session: false,
+    needs: &[],
+    carried: false,
+    profile: "release",
+};
+
 /// `atomos-realtime`, built by `crates/atomos-realtime`.
 pub const REALTIME: Program = Program {
     name: "atomos-realtime",
@@ -667,6 +681,7 @@ pub const PROGRAMS: &[Program] = &[
     POOLS,
     PORTAL,
     POWER,
+    PRINTD,
     REALTIME,
     REFLECT,
     SCAND,

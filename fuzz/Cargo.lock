@@ -614,7 +614,6 @@ dependencies = [
 name = "atomos-forecasts"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-error",
  "atomos-https",
  "atomos-journal",
@@ -696,6 +695,7 @@ dependencies = [
  "atomos-image-viewer-model",
  "atomos-ingress",
  "atomos-init",
+ "atomos-ipp",
  "atomos-jinja",
  "atomos-journal",
  "atomos-jsonpath",
@@ -734,6 +734,7 @@ dependencies = [
  "atomos-portal",
  "atomos-power",
  "atomos-pppoe",
+ "atomos-printd",
  "atomos-publicsuffix",
  "atomos-pulseaudio",
  "atomos-qemu",
@@ -911,6 +912,17 @@ dependencies = [
  "atomos-version",
  "hex",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-ipp"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-https",
+ "atomos-mdns",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]
@@ -1243,6 +1255,7 @@ dependencies = [
 name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -1379,6 +1392,26 @@ name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "atomos-printd"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-https",
+ "atomos-ipp",
+ "atomos-journal",
+ "atomos-mdns",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
+ "hex",
+ "thiserror",
+ "ureq",
 ]
 
 [[package]]
