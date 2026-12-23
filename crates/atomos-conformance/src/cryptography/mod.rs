@@ -52,12 +52,19 @@
 //!   which read those columns; a row that matches nothing is a finding of
 //!   this audit's.
 //!
+//! The two fences around the policy are not this audit's but the `deps`
+//! stage's rules ([`fences`]): C-CRYPTO-1, the dependents of
+//! `atomos-openssl`, OpenSSL's binding, are exactly `atomos-cryptography`;
+//! and C-CRYPTO-2, `atomos-testd` alone enables and names the TLS checker's
+//! handshake.
+//!
 //! Ported from `ci/cryptography.py` (decision 0200, slice CI-5c), finding
 //! for finding: what it found is said in its words, in its order -- but its
 //! own comparison with the `affected` stage's base, a second rule on the
 //! list's base beside C-LISTS-2, which the port ended by making the rows of
 //! atomos's own code debts and grants (roadmap M0.86).
 
+pub(crate) mod fences;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,21 +86,6 @@ pub const EXCEPTIONS: &str = "crates/atomos-cryptography/src/policy.rs";
 
 /// The crate that is the policy.
 pub const POLICY: &str = "atomos-cryptography";
-
-/// The one crate that binds OpenSSL (decision 0261): rust-openssl adopted,
-/// where every `unsafe` that touches the library is. It is cryptographic by
-/// its manifest's category, as every crate is, and no member but the policy
-/// may depend on it at all -- not by a row of the list, which admits
-/// nothing here: a crate asks the policy.
-pub const BOUNDARY: &str = "atomos-openssl";
-
-/// The policy's feature that compiles the TLS checker's handshake, which
-/// offers what the policy refuses (Q-249, decisions 0074 and 0261).
-const AUDIT_FEATURE: &str = "audit";
-
-/// The one member that may enable [`AUDIT_FEATURE`] and name the policy's
-/// `tls::audit`.
-const AUDITOR: &str = "atomos-testd";
 
 /// Packages that are development throughout -- built for the fuzzer,
 /// shipped nowhere: their edges are held as `dev`, their files as test
@@ -308,21 +300,6 @@ pub struct Package {
     pub links: Option<String>,
     /// Its directory, from the repository's root: where its manifest is.
     pub directory: String,
-    /// Its dependencies as its manifest declares them.
-    pub dependencies: Vec<Declaration>,
-    /// Its features, each with what it turns on.
-    pub features: BTreeMap<String, Vec<String>>,
-}
-
-/// A dependency as a package's manifest declares it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Declaration {
-    /// The package depended on, by its name.
-    pub name: String,
-    /// The name the manifest gives it, where it renames it.
-    pub rename: Option<String>,
-    /// The features the declaration turns on.
-    pub features: Vec<String>,
 }
 
 /// An edge of a resolved graph: the package depended on, the name the
@@ -883,20 +860,8 @@ impl Audit {
                 ));
             }
         }
-        self.said.extend(audit_enabled(graph));
         let mut policy = BTreeSet::new();
         for edge in edges(graph)? {
-            if edge.package == BOUNDARY && edge.dependent != POLICY {
-                self.said.push(Said::at(
-                    format!("{}/{}", edge.dependent, edge.package),
-                    format!(
-                        "depends on {BOUNDARY} ({}): {POLICY} alone binds OpenSSL (decision \
-                         0261); ask it for what the crate needs",
-                        edge.kind.word()
-                    ),
-                ));
-                continue;
-            }
             if !packages
                 .get(edge.package)
                 .is_some_and(|package| cryptographic(package))
@@ -937,10 +902,9 @@ impl Audit {
     }
 
     /// The places of the index whose Rust files the audit reads: the
-    /// directory of each member -- whose Rust may name the policy's
-    /// `tls::audit` -- but the auditor's where it depends on no
-    /// cryptography, and the policy's `src/`, each ending in `/` -- or the
-    /// empty place, every file, for a member at the root.
+    /// directory of each member that depends on cryptography, and the
+    /// policy's `src/`, each ending in `/` -- or the empty place, every
+    /// file, for a member at the root.
     #[must_use]
     pub fn places(&self) -> Vec<String> {
         let mut places: Vec<String> = self
@@ -956,7 +920,7 @@ impl Audit {
                 if name == POLICY {
                     Some(format!("{under}src/"))
                 } else {
-                    (name != AUDITOR || self.holding.contains_key(name)).then_some(under)
+                    self.holding.contains_key(name).then_some(under)
                 }
             })
             .collect();
@@ -1048,28 +1012,13 @@ impl Audit {
                     said.extend(policy_api(sources, directory, policy));
                     continue;
                 }
-                let names = self.holding.get(crate_name);
-                if crate_name == AUDITOR && names.is_none() {
+                let Some(names) = self.holding.get(crate_name) else {
                     continue;
-                }
+                };
                 for found in read(sources, directory, crate_name) {
                     match found {
                         Ok(file) => {
-                            if crate_name != AUDITOR {
-                                said.extend(audit_paths(&file.words.words).into_iter().map(|at| {
-                                    Said::at(
-                                        format!("{}:{}", file.shown, file.words.lines[at]),
-                                        format!(
-                                            "names {POLICY}'s tls::audit, the TLS checker's \
-                                             handshake: {AUDITOR} alone may (decisions 0074 \
-                                             and 0261)"
-                                        ),
-                                    )
-                                }));
-                            }
-                            for (scope, line) in
-                                names.map_or_else(Vec::new, |names| file.namings(names))
-                            {
+                            for (scope, line) in file.namings(names) {
                                 files
                                     .entry(file.shown.clone())
                                     .or_default()
@@ -1156,92 +1105,6 @@ impl Audit {
         }
         said
     }
-}
-
-/// Each package of `graph` but the auditor that enables the policy's
-/// feature `audit`: by a dependency of its on the policy, or by a feature of
-/// its own that names it (`atomos-cryptography/audit`, `?/audit`, under the
-/// name the dependency is given).
-fn audit_enabled(graph: &Graph) -> Vec<Said> {
-    let mut said = Vec::new();
-    for package in &graph.packages {
-        if package.name == AUDITOR {
-            continue;
-        }
-        let declared: Vec<&Declaration> = package
-            .dependencies
-            .iter()
-            .filter(|dependency| dependency.name == POLICY)
-            .collect();
-        let mut enabling = declared.iter().any(|dependency| {
-            dependency
-                .features
-                .iter()
-                .any(|feature| feature == AUDIT_FEATURE)
-        });
-        let wanted: BTreeSet<String> = declared
-            .iter()
-            .map(|dependency| dependency.rename.as_deref().unwrap_or(POLICY))
-            .flat_map(|name| ["", "?"].map(|mark| format!("{name}{mark}/{AUDIT_FEATURE}")))
-            .collect();
-        enabling = enabling
-            || package
-                .features
-                .values()
-                .flatten()
-                .any(|value| wanted.contains(value));
-        if enabling {
-            said.push(Said::at(
-                format!("{}/{POLICY}", package.name),
-                format!(
-                    "enables `{AUDIT_FEATURE}`, the TLS checker's handshake that offers what \
-                     the policy refuses: {AUDITOR} alone may (decisions 0074 and 0261)"
-                ),
-            ));
-        }
-    }
-    said
-}
-
-/// The indices of `audit` named under `tls` in `words`: `tls::audit`, or
-/// inside a `tls::{..}` group -- and of every way `tls` could be named so
-/// that this reading would not see it: `tls` imported under another name
-/// (`tls as t`, `tls::{self as t}`) or by a glob (`tls::*`).
-fn audit_paths(words: &[String]) -> Vec<usize> {
-    let word = |at: usize| words.get(at).map_or("", String::as_str);
-    let mut found = Vec::new();
-    for (at, current) in words.iter().enumerate() {
-        if current == "tls" && word(at + 1) == "as" {
-            found.push(at);
-        }
-        if current != "tls" || word(at + 1) != "::" {
-            continue;
-        }
-        match word(at + 2) {
-            "audit" | "*" => found.push(at + 2),
-            "{" => {
-                let mut depth = 0_usize;
-                let mut inner = at + 2;
-                while inner < words.len() {
-                    match word(inner) {
-                        "{" => depth += 1,
-                        "}" => {
-                            depth -= 1;
-                            if depth == 0 {
-                                break;
-                            }
-                        }
-                        "audit" | "*" if matches!(word(inner - 1), "{" | ",") => found.push(inner),
-                        "self" if word(inner + 1) == "as" => found.push(inner),
-                        _ => {}
-                    }
-                    inner += 1;
-                }
-            }
-            _ => {}
-        }
-    }
-    found
 }
 
 /// A Rust file of a member, read.
@@ -1428,9 +1291,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        Audit, BOUNDARY, CRATES, DEPENDENTS, Declaration, Dependency, EXCEPTIONS, Graph, Kind,
-        Node, POLICY, Package, Said, Unread, audit_paths, cryptographic, edges, exceptions, items,
-        quoted, unended,
+        Audit, CRATES, DEPENDENTS, Dependency, EXCEPTIONS, Graph, Kind, Node, POLICY, Package,
+        Said, Unread, cryptographic, edges, exceptions, items, quoted, unended,
     };
     use crate::Tree;
 
@@ -1477,7 +1339,6 @@ mod tests {
                 .collect(),
             links: links.map(str::to_owned),
             directory: directory.to_owned(),
-            ..Package::default()
         }
     }
 
@@ -1936,145 +1797,6 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-39. Technique: partition. Oracle: specification
-    /// (decision 0261; `ci/cryptography.py`'s breakers, ported).
-    /// The binding is the policy's alone, whatever a row says; the TLS
-    /// checker's handshake is the auditor's alone: its feature enabled by a
-    /// dependency's features or by a feature of the member's own under the
-    /// name it gives the policy, and its module named, are each found.
-    #[test]
-    fn the_binding_and_the_checker_s_handshake_are_the_policy_s_and_the_auditor_s_alone() {
-        let bound = Scenario {
-            name: "a dependency on the binding",
-            files: &[("crates/atomos-x/src/lib.rs", "")],
-            policy: "pub fn f() {}\n",
-            crates: &[
-                "openssl\tpolicy\tOpenSSL",
-                "atomos-openssl\tpolicy\tthe binding",
-            ],
-            rows: &["dependency\tatomos-x/atomos-openssl\tnormal\taudit\twhy"],
-            edges: &[("atomos-x", BOUNDARY, "atomos_openssl", None)],
-            packages: &[(BOUNDARY, &["cryptography"], None)],
-            fuzz: None,
-            said: Ok(&[]),
-        };
-        let said = audited(&bound).expect("read");
-        assert_eq!(
-            said[0],
-            "atomos-x/atomos-openssl: depends on atomos-openssl (normal): atomos-cryptography \
-             alone binds OpenSSL (decision 0261); ask it for what the crate needs"
-        );
-        assert!(
-            !said.iter().any(|line| line.contains("in neither lock")),
-            "the binding is cryptographic by its category: {said:?}"
-        );
-        // Its category is what makes it so, as for every crate: without it,
-        // its row is one of no cryptography's.
-        let uncategorised = Scenario {
-            packages: &[(BOUNDARY, &[], None)],
-            ..bound
-        };
-        assert!(
-            audited(&uncategorised).expect("read").contains(
-                &"ci/cryptography-crates.tsv:2: atomos-openssl is in neither lock, or does no \
-                  cryptography: strike the row"
-                    .to_owned()
-            ),
-            "{:?}",
-            audited(&uncategorised)
-        );
-        let plain = naming(&[("crates/atomos-x/src/lib.rs", "")], &[]);
-        let enabled = |shaped: &dyn Fn(&mut Package)| {
-            audited_shaped(&plain, shaped)
-                .expect("read")
-                .iter()
-                .any(|line| {
-                    line.starts_with(
-                        "atomos-x/atomos-cryptography: enables `audit`, the TLS \
-                                      checker's handshake",
-                    )
-                })
-        };
-        assert!(!enabled(&|_| {}));
-        assert!(enabled(&|package| {
-            package.dependencies = vec![Declaration {
-                name: POLICY.to_owned(),
-                rename: None,
-                features: vec!["audit".to_owned()],
-            }];
-        }));
-        assert!(enabled(&|package| {
-            package.dependencies = vec![Declaration {
-                name: POLICY.to_owned(),
-                rename: Some("c".to_owned()),
-                features: Vec::new(),
-            }];
-            package
-                .features
-                .insert("checks".to_owned(), vec!["c?/audit".to_owned()]);
-        }));
-        // A feature of its own that names another crate's `audit`.
-        assert!(!enabled(&|package| {
-            package.dependencies = vec![Declaration {
-                name: POLICY.to_owned(),
-                rename: Some("c".to_owned()),
-                features: Vec::new(),
-            }];
-            package
-                .features
-                .insert("checks".to_owned(), vec!["other/audit".to_owned()]);
-        }));
-        let named = naming(
-            &[(
-                "crates/atomos-x/src/lib.rs",
-                "use atomos_cryptography::tls::{self, audit};\n",
-            )],
-            &[],
-        );
-        assert!(
-            audited(&named).expect("read").contains(
-                &"crates/atomos-x/src/lib.rs:1: names atomos-cryptography's tls::audit, the TLS \
-                  checker's handshake: atomos-testd alone may (decisions 0074 and 0261)"
-                    .to_owned()
-            )
-        );
-    }
-
-    /// Verifies: REQ-CI-39. Technique: partition. Oracle: specification
-    /// (`ci/cryptography.py`'s own cases, ported).
-    /// `audit` is found under `tls` by a path, in a group, and every way
-    /// `tls` could be named past this reading -- renamed or by a glob --
-    /// and nowhere else: a binding, a string or a comment is no naming.
-    #[test]
-    fn the_checker_s_module_is_found_however_tls_is_named() {
-        let words = |text: &str| -> Vec<String> {
-            let (_, tokens) =
-                crate::syntax::lexed("a.rs", text.as_bytes(), "\u{a7}4").expect("lexed");
-            super::Words::of(tokens).words
-        };
-        for (text, named) in [
-            ("use atomos_cryptography::tls::audit::Met;", true),
-            (
-                "let met = atomos_cryptography::tls::audit::handshake(x);",
-                true,
-            ),
-            ("use atomos_cryptography::tls::{self, audit};", true),
-            ("use atomos_cryptography::tls::{Client, audit::Met};", true),
-            ("use atomos_cryptography::tls::{Client, Server};", false),
-            ("use atomos_cryptography::tls as t;", true),
-            ("use atomos_cryptography::tls::{self as t, Client};", true),
-            ("use atomos_cryptography::tls::*;", true),
-            ("use atomos_cryptography::tls::{Client, *};", true),
-            ("use atomos_cryptography::tls::{self, Client};", false),
-            ("fn f() { let tls = 1; }", false),
-            ("fn f() { let audit = tls::Client::machine(); }", false),
-            ("const W: &str = \"tls::audit\";", false),
-            ("// tls::audit in a comment", false),
-        ] {
-            assert_eq!(!audit_paths(&words(text)).is_empty(), named, "{text}");
-        }
-    }
-
     /// A scenario of `atomos-x` naming `openssl` in `files`, its edge a
     /// normal one, with the rows `rows`.
     fn naming(
@@ -2204,10 +1926,10 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-39. Technique: partition. Oracle: specification.
-    /// The audit asks for the directory of every member -- any may name the
-    /// TLS checker's handshake -- but the auditor's, which may, unless it
-    /// depends on cryptography itself; for the policy's `src/`; each once,
-    /// and for every file where a member is the repository's root.
+    /// The audit asks for the directory of every member that depends on
+    /// cryptography and for the policy's `src/`, each once, and for every
+    /// file where a member is the repository's root; a member that depends
+    /// on none is not read.
     #[test]
     fn the_audit_asks_for_the_members_directories_and_the_policy_s_source() {
         let mut tree = Tree::new();
@@ -2257,10 +1979,7 @@ mod tests {
             }],
         };
         let audit = Audit::read(&tree, &[graph.clone(), graph]).expect("read");
-        assert_eq!(
-            audit.places(),
-            ["", "crates/atomos-cryptography/src/", "crates/quiet/"]
-        );
+        assert_eq!(audit.places(), ["", "crates/atomos-cryptography/src/"]);
         // A member at the root is read from the root: its file's naming,
         // listed nowhere, is a finding at its path from the root.
         let mut sources = Tree::new();

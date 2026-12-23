@@ -23,7 +23,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use atomos_conformance::cryptography::{
-    Audit, CRATES, DEPENDENTS, Declaration, Dependency, EXCEPTIONS, Graph, Kind, Node, Package,
+    Audit, CRATES, DEPENDENTS, Dependency, EXCEPTIONS, Graph, Kind, Node, Package,
 };
 
 use crate::deps::metadata::{self, Metadata};
@@ -215,16 +215,6 @@ pub fn graph(metadata: &Metadata, root: &Path) -> Result<Graph, Error> {
             categories: described.categories.clone(),
             links: described.links.clone(),
             directory: directory.unwrap_or_default(),
-            dependencies: described
-                .dependencies
-                .iter()
-                .map(|declared| Declaration {
-                    name: declared.name.clone(),
-                    rename: declared.rename.clone(),
-                    features: declared.features.clone(),
-                })
-                .collect(),
-            features: described.features.clone(),
         });
     }
     let mut nodes = Vec::new();
@@ -585,13 +575,6 @@ mod tests {
             [Kind::Normal, Kind::Dev]
         );
         assert_eq!(read.nodes[0].dependencies[0].name, "openssl");
-        // What the manifest declares, for the audit's feature `audit`.
-        assert_eq!(read.packages[0].dependencies.len(), 1);
-        assert_eq!(read.packages[0].dependencies[0].name, "openssl");
-        assert_eq!(read.packages[0].dependencies[0].rename, None);
-        assert_eq!(read.packages[0].dependencies[0].features, ["v3"]);
-        assert_eq!(read.packages[0].features["default"], ["openssl/v3"]);
-        assert!(read.packages[1].dependencies.is_empty() && read.packages[1].features.is_empty());
         let fuzz = of(&document(root, true)).expect("read");
         assert_eq!(fuzz.packages[0].directory, "fuzz");
         assert_eq!(fuzz.packages[0].categories, Vec::<String>::new());

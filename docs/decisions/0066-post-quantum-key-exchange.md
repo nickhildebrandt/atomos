@@ -100,25 +100,31 @@ Debian 13's, and neither library can be told to.
    cannot, its server is **held to the group it agrees instead**, named
    here with why, so that the day it can is seen rather than missed.
 4. **What is agreed is verified, not assumed -- and the handshake is
-   OpenSSL's to agree alone.** The `openssl` crate has no safe accessor for
-   the group a handshake agreed, and its C function is out of reach
-   without `unsafe` (§3). So the group is read from the wire:
-   [`atomos_cryptography::tls::hello::read`](../../crates/atomos-cryptography/src/tls/hello.rs)
-   reads the records a server sends before its first encrypted one, the
-   handshake across them, a `HelloRetryRequest` passed over -- one only
-   where its random is the retry's and it selects TLS 1.3 (RFC 8446 section
-   4.1.4) -- and the hello's `key_share`. It passes over what OpenSSL's
-   client passes over, and no more: an alert of the level `warning` before
-   the hello (OpenSSL holds a client to TLS 1.3's stricter rule only once a
-   hello has chosen it, so it takes one under 1.3 as under 1.2) and an
-   empty `HelloRequest`. It is read only where TLS 1.3 was agreed, and what
-   it cannot read is said beside the handshake (`Met::group`, a `Result`),
-   never as no handshake: a server that sends something unusual before its
-   hello must not make an older version it agrees look refused. Fuzzed as
-   `read_server_hello`, property-tested for any cut of the records with
-   what OpenSSL passes over between them, and tested against `s_server`
-   behind a relay that sends a warning, a `HelloRequest`, or 80 KiB of
-   them before its hello.
+   OpenSSL's to agree alone.** (**Amended 2026-12-23**: the group is
+   OpenSSL's own `SSL_get0_group_name` now, through the binding atomos
+   holds since decision
+   [0261](0261-atomos-openssl-the-one-openssl-boundary.md); the reader
+   below, its recording and its fuzz target are gone -- 0261's second
+   amendment.) Until then the `openssl` crate had no safe accessor for the
+   group a handshake agreed, and its C function was out of reach without
+   `unsafe` (§3), so the group was read from the wire:
+   `atomos_cryptography::tls::hello::read` read the records a server sends
+   before its first encrypted one, the handshake across them, a
+   `HelloRetryRequest` passed over -- one only where its random is the
+   retry's and it selects TLS 1.3 (RFC 8446 section 4.1.4) -- and the
+   hello's `key_share`. It passed over what OpenSSL's client passes over,
+   and no more: an alert of the level `warning` before the hello (OpenSSL
+   holds a client to TLS 1.3's stricter rule only once a hello has chosen
+   it, so it takes one under 1.3 as under 1.2) and an empty
+   `HelloRequest`. It was read only where TLS 1.3 was agreed, and what it
+   could not read was said beside the handshake (`Met::group`, a
+   `Result`), never as no handshake: a server that sends something unusual
+   before its hello must not make an older version it agrees look refused.
+   It was fuzzed as `read_server_hello`, property-tested for any cut of
+   the records with what OpenSSL passes over between them, and tested
+   against `s_server` behind a relay that sends a warning, a
+   `HelloRequest`, or 80 KiB of them before its hello -- the relay's tests
+   stand, now of OpenSSL's reading.
 5. **Every TLS server's claim holds its group** (`tls-audited`, every NTS
    port and every PostgreSQL): asked as a hybrid client asks, the key is
    agreed in X25519MLKEM768; a client that lists the hybrid but shares
