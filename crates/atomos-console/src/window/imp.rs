@@ -27,9 +27,6 @@ pub struct Window {
     /// The title and the directory.
     #[template_child]
     pub(super) heading: TemplateChild<adw::WindowTitle>,
-    /// The primary menu.
-    #[template_child]
-    pub(super) primary_menu: TemplateChild<gtk::MenuButton>,
     /// The primary menu's popover, which holds the zoom's row.
     #[template_child]
     pub(super) primary_popover: TemplateChild<gtk::PopoverMenu>,
