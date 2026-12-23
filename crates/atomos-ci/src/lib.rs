@@ -108,6 +108,7 @@ pub mod frametrace;
 pub mod generate;
 pub mod hardware;
 pub mod history;
+pub mod inputs;
 pub mod json;
 pub mod judge;
 pub mod listing;

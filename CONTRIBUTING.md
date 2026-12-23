@@ -6496,6 +6496,18 @@ tool and its version, a program and its version, a device, a setting of
 the kernel -- and stops at once on any missing, naming each and `cargo
 xtask setup`.
 
+**A gate's verdict depends on no switch of its caller's.** A job is handed
+of the caller's variables of the project's own (`ATOMOS_*`) only the inputs
+`atomos_ci::inputs` lists, each with why a caller sets it and what it
+changes, and the plan says each the caller set but the driver's own -- an
+input by its value and its effect, any other as handed to no job
+([docs/ci.md](docs/ci.md#the-callers-variables)).
+A writer's mode is no input: `ATOMOS_BLESS` would make a test write its
+golden and pass (§5d rule 32), `ATOMOS_COVERAGE_GAPS=write` the coverage
+stage write the list it judges by. Writing either is a person's command of
+its own -- `cargo xtask bless`, `cargo xtask ci coverage --write-gaps` --
+never a gate's.
+
 The stages, cheap and fast first, so a typo fails in seconds rather
 than after a QEMU boot, and the tiers that run each:
 

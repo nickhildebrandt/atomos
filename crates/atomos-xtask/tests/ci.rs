@@ -32,32 +32,37 @@ const SIGTERM: u32 = 15;
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 
 /// The pipeline of the tests' repositories: each stage says what it was
-/// handed, then does what the test asked of it by its environment.
+/// handed, then does what the test asked of it in `ci/told`
+/// ([`Fixture::told`]).
 const LEGACY: &str = r#"#!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 if [ -z "$ATOMOS_CI_DRIVER" ]; then echo "legacy: run through cargo xtask ci" >&2; exit 3; fi
+# What the test asks of its stages, in a file of the repository's: a job
+# is handed none of the caller's ATOMOS_* variables but the run's inputs.
+told="$(dirname "${BASH_SOURCE[0]}")/told"
+if [ -f "$told" ]; then . "$told"; fi
 stage=$1; shift
 echo "== $stage$([ $# -gt 0 ] && printf ' %s' "$@") tier=$ATOMOS_CI_TIER kept=$ATOMOS_CI_KEPT strict=$ATOMOS_CI_STRICT revision=${ATOMOS_FIXTURE_REVISION:-none}"
 printf 'a line not ended yet'; sleep 0.1; echo ', and ended'
-case " $ATOMOS_FIXTURE_SLEEP " in *" $stage "*)
-    [ -n "$ATOMOS_FIXTURE_DEAF" ] && trap '' TERM
+case " $FIXTURE_SLEEP " in *" $stage "*)
+    [ -n "$FIXTURE_DEAF" ] && trap '' TERM
     sleep 600 &
     # The mask the job's program runs with, read once it is sleep: the
     # forked shell before its exec holds bash's own for a moment.
     for _ in $(seq 1000); do [ "$(cat "/proc/$!/comm")" = sleep ] && break; sleep 0.01; done
-    grep '^SigBlk:' "/proc/$!/status" > "$ATOMOS_FIXTURE_PIDS.blocked"
+    grep '^SigBlk:' "/proc/$!/status" > "$FIXTURE_PIDS.blocked"
     # Told through the named pipe the test made, which waits for its read.
-    echo "$$ $!" > "$ATOMOS_FIXTURE_PIDS"
+    echo "$$ $!" > "$FIXTURE_PIDS"
     wait; wait; exit 0 ;;
 esac
-case " $ATOMOS_FIXTURE_LEAK " in *" $stage "*)
+case " $FIXTURE_LEAK " in *" $stage "*)
     # A daemon: a session of its own, which the job's group does not hold
     # -- once setsid made it, which the job waits for: sleep runs then.
     setsid sleep 600 </dev/null >/dev/null 2>&1 &
     for _ in $(seq 1000); do [ "$(cat "/proc/$!/comm")" = sleep ] && break; sleep 0.01; done
-    echo "$!" > "$ATOMOS_FIXTURE_PIDS" ;;
+    echo "$!" > "$FIXTURE_PIDS" ;;
 esac
-case " $ATOMOS_FIXTURE_BUS " in *" $stage "*)
+case " $FIXTURE_BUS " in *" $stage "*)
     # Both buses asked as libdbus asks them: a connection to the socket
     # each variable names.
     python3 -c 'import os, socket
@@ -73,27 +78,40 @@ for name, variable in (("system", "DBUS_SYSTEM_BUS_ADDRESS"), ("session", "DBUS_
     # upgrade to journald's socket.
     echo "journal stream: [${JOURNAL_STREAM-unset}]" ;;
 esac
-case " $ATOMOS_FIXTURE_KEEPS " in *" $stage "*)
+case " $FIXTURE_KEEPS " in *" $stage "*)
     # Times of its own kept as ci/legacy.sh keeps an acceptance test's,
     # its directory made at the mask the job runs with where it is not yet.
     mkdir -p "$ATOMOS_CI_HISTORY" && printf '1\tcommit\ta\t1.0\tok\t%s\n' "$stage" >> "$ATOMOS_CI_HISTORY/acceptance-commit.tsv" ;;
 esac
-if [ "$stage" = clippy ] && [ -n "$ATOMOS_FIXTURE_FAIL_AFTER" ]; then
+if [ "$stage" = clippy ] && [ -n "$FIXTURE_FAIL_AFTER" ]; then
     # Failed once the file named is there, within a minute: 3000 looks of
     # 20 ms, and 3 where it never came.
     for _ in $(seq 3000); do
-        [ -e "$ATOMOS_FIXTURE_FAIL_AFTER" ] && { echo "  FAIL  clippy: as the test asked"; exit 1; }
+        [ -e "$FIXTURE_FAIL_AFTER" ] && { echo "  FAIL  clippy: as the test asked"; exit 1; }
         sleep 0.02
     done
     exit 3
 fi
-case " $ATOMOS_FIXTURE_RUN " in *" $stage "*)
+case " $FIXTURE_RUN " in *" $stage "*)
     # What a job keeps in its run's directory, as a window test keeps the
     # pictures of a failed comparison there.
     mkdir -p "$ATOMOS_CI_RUN/atomos-pictures" && echo "$stage" > "$ATOMOS_CI_RUN/atomos-pictures/$stage" ;;
 esac
-case " $ATOMOS_FIXTURE_FAIL " in *" $stage "*) echo "  FAIL  $stage: as the test asked"; exit 1 ;; esac
-case " $ATOMOS_FIXTURE_SKIP " in *" $stage "*) echo "no tool for $stage" >> "$ATOMOS_CI_SKIPS"; exit 2 ;; esac
+case " $FIXTURE_JUDGES " in *" $stage "*)
+    # A test held to its golden, blessing as the most lenient of the
+    # workspace's readers of ATOMOS_BLESS did: on any value, the empty one
+    # too; and the coverage stage's writer of its list.
+    golden="$(dirname "${BASH_SOURCE[0]}")/golden.txt"
+    if [ -n "${ATOMOS_BLESS+set}" ] || [ "${ATOMOS_COVERAGE_GAPS:-}" = write ]; then
+        echo made > "$golden"; echo "wrote $golden"; exit 0
+    fi
+    [ "$(cat "$golden")" = made ] || { echo "  FAIL  $stage: the golden differs"; exit 1; } ;;
+esac
+case " $FIXTURE_LISTS " in *" $stage "*)
+    echo "the job's own: $(env | sed -n 's/^\(ATOMOS_[A-Z0-9_]*\)=.*/\1/p' | sort | tr '\n' ' ')" ;;
+esac
+case " $FIXTURE_FAIL " in *" $stage "*) echo "  FAIL  $stage: as the test asked"; exit 1 ;; esac
+case " $FIXTURE_SKIP " in *" $stage "*) echo "no tool for $stage" >> "$ATOMOS_CI_SKIPS"; exit 2 ;; esac
 exit 0
 "#;
 
@@ -102,9 +120,20 @@ const DECISIONS: &str = "# Decisions\n\n## Shape\n\n**Status:** proposed | accep
                          superseded in part | superseded | absorbed | withdrawn\n\n## Index\n\n\
                          | Document | Decision |\n| --- | --- |\n";
 
+/// What the test asks of its stand-ins written in Python, read from
+/// `ci/told` beside them ([`Fixture::told`]): the driver hands no program
+/// of the caller's `ATOMOS_*` variables but the run's inputs.
+const TOLD: &str = r#"import os, sys, time
+told = {}
+path = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "told")
+if os.path.exists(path):
+    for line in open(path):
+        name, _, value = line.rstrip("\n").partition("=")
+        told[name] = value.strip("'")
+"#;
+
 /// The revision a run builds, stated as two variables.
-const REVISION: &str = r#"import os, sys
-if os.environ.get("ATOMOS_FIXTURE_NO_REVISION"):
+const REVISION: &str = r#"if told.get("FIXTURE_NO_REVISION"):
     print("no commit to state", file=sys.stderr)
     sys.exit(1)
 print("ATOMOS_FIXTURE_REVISION=0123abc")
@@ -418,7 +447,7 @@ impl Fixture {
         let fixture = Self { directory };
         for (path, text) in [
             ("ci/legacy.sh", LEGACY),
-            ("ci/revision.py", REVISION),
+            ("ci/revision.py", &format!("{TOLD}{REVISION}")),
             ("ci/tools.tsv", tools),
             (
                 "ci/stage-one.tsv",
@@ -629,6 +658,18 @@ impl Fixture {
         ]
     }
 
+    /// What the test asks of its stand-ins -- the pipeline's stages and
+    /// its sweep, the holder and the revision's statement: each variable
+    /// `FIXTURE_<name>` set as `told` says, in `ci/told`, which each reads.
+    fn told(&self, told: &[(&str, &str)]) {
+        let mut written = String::new();
+        for (name, value) in told {
+            assert!(!value.contains('\''), "{value}");
+            let _ = writeln!(written, "FIXTURE_{name}='{value}'");
+        }
+        self.write("ci/told", &written);
+    }
+
     /// The driver run in the repository with `arguments` and `environment`.
     fn xtask(&self, arguments: &[&str], environment: &[(&str, &str)]) -> Said {
         let mut run = self.command(arguments).current_dir(self.root());
@@ -638,15 +679,23 @@ impl Fixture {
         Said::from(run.output().expect("the driver ran"))
     }
 
-    /// The driver's command, told where to keep what it keeps, and given no
-    /// base to compare with unless a test names one: the base of the test's
-    /// own run, a commit of the gate's tree, is not in the fixture's
-    /// repository.
+    /// The driver's command, told where to keep what it keeps, and handed
+    /// none of the test's own variables of the project's -- a driver started
+    /// by a gate's job finds the gate's, which its plan would say, and the
+    /// base of the test's own run, a commit of the gate's tree, is not in
+    /// the fixture's repository -- nor the testkit's mark of the buses it
+    /// gave ([`atomos_testkit::bus::GIVEN`]): the driver closes its jobs'
+    /// buses itself. A test names a variable of its own over it.
     fn command(&self, arguments: &[&str]) -> Run {
         let [(home, rustup), (compiler, rustc)] = self.toolchain();
-        Run::new(PROGRAM)
+        std::env::vars_os()
+            .map(|(name, _)| name)
+            .filter(|name| name.as_encoded_bytes().starts_with(b"ATOMOS_"))
+            .fold(
+                Run::new(PROGRAM).env_remove(atomos_testkit::bus::GIVEN),
+                Run::env_remove,
+            )
             .args(arguments)
-            .env_remove(atomos_ci::repository::BASE)
             .env(home, rustup)
             .env(compiler, rustc)
             .env("ATOMOS_CI_HISTORY", self.history())
@@ -695,6 +744,7 @@ fn a_job_reaches_no_bus_and_no_journal_of_the_machine_or_the_person() {
     };
     let (system, system_address) = listening("system");
     let (session, session_address) = listening("session");
+    fixture.told(&[("BUS", "clippy")]);
     let said = fixture.xtask(
         &["ci", "clippy"],
         &[
@@ -703,7 +753,6 @@ fn a_job_reaches_no_bus_and_no_journal_of_the_machine_or_the_person() {
             // A stream the shell's standard error would be, were it the
             // journal's.
             ("JOURNAL_STREAM", "8:1234"),
-            ("ATOMOS_FIXTURE_BUS", "clippy"),
         ],
     );
     assert_eq!(said.code, Some(0), "{said:?}");
@@ -796,7 +845,8 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
 #[test]
 fn a_job_keeps_what_it_leaves_in_its_run_s_directory() {
     let fixture = Fixture::new(TOOLS);
-    let said = fixture.xtask(&["ci", "clippy"], &[("ATOMOS_FIXTURE_RUN", "clippy")]);
+    fixture.told(&[("RUN", "clippy")]);
+    let said = fixture.xtask(&["ci", "clippy"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     let runs: Vec<PathBuf> = std::fs::read_dir(fixture.directory.path().join("target/ci"))
         .expect("the runs' directory")
@@ -816,6 +866,7 @@ fn on_a_fresh_home_the_times_are_kept_in_the_ci_s_own_state_directory_and_never_
     let fixture = Fixture::new(TOOLS);
     let home = fixture.directory.path().join("home");
     std::fs::create_dir(&home).expect("a fresh home");
+    fixture.told(&[("KEEPS", "clippy")]);
     let said = Said::from(
         fixture
             .command(&["ci", "clippy"])
@@ -823,7 +874,6 @@ fn on_a_fresh_home_the_times_are_kept_in_the_ci_s_own_state_directory_and_never_
             .env_remove("ATOMOS_CI_HISTORY")
             .env_remove("XDG_STATE_HOME")
             .env("HOME", &home)
-            .env("ATOMOS_FIXTURE_KEEPS", "clippy")
             .output()
             .expect("ran"),
     );
@@ -1074,9 +1124,8 @@ fn the_replay_is_a_program_of_the_driver_s_own_that_another_job_s_failure_ends()
     // An input it waits on, and a stage that fails once it waits.
     fixture.write("fuzz/corpus/waits/forever", "wait");
     fixture.git(&["add", "."]);
-    let mut failing = environment.to_vec();
-    failing.push(("ATOMOS_FIXTURE_FAIL_AFTER", waiting_said.as_str()));
-    let said = fixture.xtask(&["ci", "clippy", "replay"], &failing);
+    fixture.told(&[("FAIL_AFTER", waiting_said.as_str())]);
+    let said = fixture.xtask(&["ci", "clippy", "replay"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
@@ -1258,14 +1307,14 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
 fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
     let fixture = Fixture::new(TOOLS);
     fixture.audited();
-    let skipping = [("ATOMOS_FIXTURE_SKIP", "contract")];
-    let said = fixture.xtask(&["ci", "clippy", "contract"], &skipping);
+    fixture.told(&[("SKIP", "contract")]);
+    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(2), "{said:?}");
     let all = said.all();
     assert!(all.contains("1 check(s) did not run"), "{all}");
     assert!(all.contains("contract: no tool for contract"), "{all}");
     assert!(all.contains("rerun with --strict"), "{all}");
-    let said = fixture.xtask(&["ci", "--strict", "clippy", "contract"], &skipping);
+    let said = fixture.xtask(&["ci", "--strict", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("strict=1"), "{said:?}");
     assert!(
@@ -1275,14 +1324,141 @@ fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
     );
 }
 
+/// Verifies: REQ-CI-601. Technique: partition (each writer mode, the empty
+/// value at its boundary). Oracle: specification (CONTRIBUTING §5d rule 32:
+/// a golden is blessed by a person's command, never by a gate).
+/// A stage that would write what it judges under a caller's writer mode
+/// still fails on a planted difference, and the golden stays as planted.
+#[test]
+fn a_writer_mode_of_the_caller_s_reaches_no_job_and_a_planted_difference_still_fails() {
+    for (name, value) in [
+        ("ATOMOS_BLESS", "1"),
+        ("ATOMOS_BLESS", ""),
+        ("ATOMOS_COVERAGE_GAPS", "write"),
+    ] {
+        let fixture = Fixture::new(TOOLS);
+        fixture.write("ci/golden.txt", "kept\n");
+        fixture.told(&[("JUDGES", "clippy")]);
+        let said = fixture.xtask(&["ci", "clippy"], &[(name, value)]);
+        assert_eq!(said.code, Some(1), "{name}={value:?}: {said:?}");
+        let all = said.all();
+        assert!(all.contains("FAIL  clippy: the golden differs"), "{all}");
+        assert!(
+            all.contains(&format!("{name}  handed to no job: ")),
+            "{all}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(fixture.root().join("ci/golden.txt")).expect("read"),
+            "kept\n",
+            "{name}={value:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-601. Technique: partition (an input, a writer mode,
+/// another variable of the project's own). Oracle: specification (the
+/// driver's list of inputs, `atomos_ci::inputs::INPUTS`).
+/// A job's variables of the project's own are exactly the caller's inputs
+/// and what the driver hands every job itself; the plan says each of the
+/// caller's.
+#[test]
+fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.told(&[("LISTS", "clippy")]);
+    let said = fixture.xtask(
+        &["ci", "clippy"],
+        &[
+            ("ATOMOS_PROPTEST_CASES", "16"),
+            ("ATOMOS_CACHE_SIZE", "80GB"),
+            ("ATOMOS_BLESS", "1"),
+        ],
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let all = said.all();
+    // The advisories' copy is the driver's own too, handed where the
+    // machine holds a current one (`atomos_ci::snapshot`, whose own tests
+    // hold it): left out here, as a machine has it or not.
+    let own: Vec<&str> = all
+        .lines()
+        .find_map(|line| line.strip_prefix("the job's own: "))
+        .unwrap_or_else(|| panic!("the job's own variables said: {all}"))
+        .split_whitespace()
+        .filter(|name| *name != "ATOMOS_CI_ADVISORY_DB")
+        .collect();
+    assert_eq!(
+        own,
+        [
+            "ATOMOS_CI_DRIVER",
+            "ATOMOS_CI_HISTORY",
+            "ATOMOS_CI_JOB_CORES",
+            "ATOMOS_CI_KEPT",
+            "ATOMOS_CI_RUN",
+            "ATOMOS_CI_SKIPS",
+            "ATOMOS_CI_STRICT",
+            "ATOMOS_CI_TIER",
+            "ATOMOS_FIXTURE_DIRTY",
+            "ATOMOS_FIXTURE_REVISION",
+            "ATOMOS_PROPTEST_CASES"
+        ],
+        "{all}"
+    );
+    for line in [
+        "ATOMOS_PROPTEST_CASES=16  how many cases each property test tries in a stage of \
+         ci/legacy.sh (default: 256)",
+        "set for a machine given more time, or less, for the property tests",
+        "ATOMOS_BLESS  handed to no job: a test it reaches would write its golden and pass",
+        "ATOMOS_CACHE_SIZE  handed to no job: no input of a run's",
+    ] {
+        assert!(all.contains(line), "{line}: {all}");
+    }
+}
+
+/// Verifies: REQ-CI-601. Technique: state transition (the list of gaps
+/// written by the one command that writes it, refused with anything a gate
+/// runs). Oracle: specification (the brief's "a person's explicit command
+/// outside the gate").
+#[test]
+fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_by_no_gate() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.write("ci/golden.txt", "kept\n");
+    fixture.told(&[("JUDGES", "coverage")]);
+    let plan = fixture.xtask(&["ci", "--plan", "coverage", "--write-gaps"], &[]);
+    assert_eq!(plan.code, Some(0), "{plan:?}");
+    assert!(
+        plan.output
+            .contains("ATOMOS_COVERAGE_GAPS=write bash ci/legacy.sh coverage"),
+        "{plan:?}"
+    );
+    let said = fixture.xtask(&["ci", "coverage", "--write-gaps"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(
+        std::fs::read_to_string(fixture.root().join("ci/golden.txt")).expect("read"),
+        "made\n"
+    );
+    for refused in [
+        &["ci", "--write-gaps", "--tier", "feature"][..],
+        &["ci", "--write-gaps", "--tier", "feature", "coverage"],
+        &["ci", "--write-gaps", "coverage", "deps"],
+        &["ci", "--write-gaps"],
+        &["ci", "commit", "message", "--write-gaps"],
+    ] {
+        let said = fixture.xtask(refused, &[]);
+        assert_eq!(said.code, Some(3), "{refused:?}: {said:?}");
+        assert!(
+            said.errors.contains(
+                "--write-gaps writes the list of gaps from the coverage stage named alone"
+            ),
+            "{said:?}"
+        );
+    }
+}
+
 #[test]
 fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
     let fixture = Fixture::new(TOOLS);
     fixture.audited();
-    let said = fixture.xtask(
-        &["ci", "clippy", "contract"],
-        &[("ATOMOS_FIXTURE_FAIL", "clippy")],
-    );
+    fixture.told(&[("FAIL", "clippy")]);
+    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(all.contains("FAIL  clippy: as the test asked"), "{all}");
@@ -1304,12 +1480,12 @@ fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
 #[test]
 fn the_commit_hook_s_message_is_the_commit_stage_s_and_no_revision_is_stated() {
     let fixture = Fixture::new(TOOLS);
-    let unstated = [("ATOMOS_FIXTURE_NO_REVISION", "1")];
+    fixture.told(&[("NO_REVISION", "1")]);
     fixture.write("message", "feat(ci): a message in form\n\nWhy it is.\n");
-    let said = fixture.xtask(&["ci", "commit", "message"], &unstated);
+    let said = fixture.xtask(&["ci", "commit", "message"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     fixture.write("message", "Added a thing\n");
-    let said = fixture.xtask(&["ci", "commit", "message"], &unstated);
+    let said = fixture.xtask(&["ci", "commit", "message"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
@@ -1475,28 +1651,37 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     }
 }
 
+/// A case of a run that cannot start: what the stand-ins are told, what
+/// the driver's environment says, and why the run ends before any job.
+type Unstarted<'a> = (&'a [(&'a str, &'a str)], &'a [(&'a str, &'a str)], &'a str);
+
 #[test]
 fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     let fixture = Fixture::new(TOOLS);
-    let cases: [(&[(&str, &str)], &str); 4] = [
+    let cases: [Unstarted<'_>; 4] = [
         (
-            &[("ATOMOS_FIXTURE_NO_REVISION", "1")],
+            &[("NO_REVISION", "1")],
+            &[],
             "could not be stated (decision 0068): no commit to state",
         ),
         (
+            &[],
             &[("ATOMOS_CI_CORES", "none")],
             "ATOMOS_CI_CORES=none is no number of cores",
         ),
         (
+            &[],
             &[("ATOMOS_CI_CORES", "0")],
             "ATOMOS_CI_CORES=0 is no number of cores",
         ),
         (
+            &[],
             &[("ATOMOS_CI_HISTORY", "/dev/null/history")],
             "the history /dev/null/history could not be written",
         ),
     ];
-    for (environment, why) in cases {
+    for (told, environment, why) in cases {
+        fixture.told(told);
         let said = fixture.xtask(&["ci", "clippy"], environment);
         assert_eq!(said.code, Some(1), "{environment:?}: {said:?}");
         assert!(said.errors.contains(why), "{environment:?}: {said:?}");
@@ -1907,12 +2092,14 @@ fn sleeping(
     let mut environment: Vec<(&str, &std::ffi::OsStr)> = vec![
         ("ATOMOS_CI_HISTORY", history.as_os_str()),
         ("ATOMOS_CI_CORES", "4".as_ref()),
-        ("ATOMOS_FIXTURE_SLEEP", "contract".as_ref()),
-        ("ATOMOS_FIXTURE_PIDS", pids.as_os_str()),
     ];
-    if deaf {
-        environment.push(("ATOMOS_FIXTURE_DEAF", "1".as_ref()));
-    }
+    let pids_said = pids.display().to_string();
+    let deafness = if deaf { "1" } else { "" };
+    fixture.told(&[
+        ("SLEEP", "contract"),
+        ("PIDS", &pids_said),
+        ("DEAF", deafness),
+    ]);
     let unmeasured = fixture.directory.path().join("unmeasured-%p-%m%c.profraw");
     if reaper == Reaper::KilledOutright && std::env::var_os("LLVM_PROFILE_FILE").is_some() {
         environment.push(("LLVM_PROFILE_FILE", unmeasured.as_os_str()));
@@ -2067,13 +2254,8 @@ fn what_a_passing_run_left_is_ended_and_said() {
     let fixture = Fixture::new(TOOLS);
     let pids = fixture.directory.path().join("pids");
     let pids_said = pids.display().to_string();
-    let said = fixture.xtask(
-        &["ci", "clippy"],
-        &[
-            ("ATOMOS_FIXTURE_LEAK", "clippy"),
-            ("ATOMOS_FIXTURE_PIDS", &pids_said),
-        ],
-    );
+    fixture.told(&[("LEAK", "clippy"), ("PIDS", &pids_said)]);
+    let said = fixture.xtask(&["ci", "clippy"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.errors
