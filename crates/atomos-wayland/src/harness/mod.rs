@@ -34,6 +34,7 @@ use wayland_server::{DisplayHandle, Resource};
 use crate::activation::{ActivationHandler, ActivationState, TokenData};
 use crate::compositor::{CompositorHandler, CompositorState};
 use crate::data_device::{DataDeviceHandler, DataDeviceState};
+use crate::descriptors::{DescriptorHandler, Descriptors};
 use crate::geometry::{Point, Size, Transform};
 use crate::output::{Identity, Mode, Output, Scale, State};
 use crate::primary_selection::PrimarySelectionState;
@@ -96,6 +97,8 @@ pub struct Harness {
     pub compositor: CompositorState,
     /// `wl_shm`.
     pub shm: ShmState,
+    /// The descriptors its clients have it keep, counted.
+    pub descriptors: Descriptors,
     /// xdg-shell.
     pub xdg: XdgShellState,
     /// `wl_data_device_manager`.
@@ -169,6 +172,7 @@ impl Harness {
         Ok(Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
+            descriptors: Descriptors::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
             primary_selection: PrimarySelectionState::new::<Self>(handle),
@@ -376,6 +380,12 @@ impl DataDeviceHandler for Harness {
     fn drag_started(&mut self) {}
 
     fn drag_ended(&mut self) {}
+}
+
+impl DescriptorHandler for Harness {
+    fn descriptors(&self) -> &Descriptors {
+        &self.descriptors
+    }
 }
 
 crate::delegate_compositor!(Harness);
