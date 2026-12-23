@@ -1,0 +1,123 @@
+# OpenSSL 3.5, the long-term support line (until 2030-04-08): the one
+# cryptography and TLS library of the base (CONTRIBUTING §4). Switches as
+# read in Configure at the tag; what stays compiled on purpose: TLS 1.0 and
+# 1.1, which atomos's TLS checker offers to find servers that accept them
+# (decision 0261), MD4 and DES of the legacy provider, which WPA-Enterprise's
+# MSCHAPv2 needs (debianexit's owner question Q7), and the deprecated API,
+# which OpenSSH 10.6 still calls.
+name: openssl
+version: 3.5.10
+tag: openssl-3.5.10
+licence:
+  expression: Apache-2.0
+  verified_in: [LICENSE.txt:2-3]
+source:
+  url: https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+  sha256: 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+  size: 53337293
+  signature:
+    url: https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz.asc
+    over: file
+    key:
+      file: openssl.asc
+      sha256: 3de6a2b365b2f880cb26e7aed326eb5e4607e46a2738c3fb4aa49ecd73bc4b23
+watch:
+  github: openssl/openssl
+  fixes_in: point
+build:
+  make:
+    configure: Configure
+    platform:
+      name: linux-x86_64
+      verified_in: [Configurations/10-main.conf:888-897]
+    install:
+      targets: [install_sw, install_ssldirs]
+      verified_in: ["Configurations/unix-Makefile.tmpl:669,707"]
+    switches:
+      - set: openssldir
+        value: /etc/ssl
+        verified_in: [INSTALL.md:357]
+      - enable: ktls
+        verified_in: ["Configure:495,612"]
+      - enable: ec_nistp_64_gcc_128
+        verified_in: ["Configure:475,605"]
+      - disable: aria
+        verified_in: [Configure:433]
+      - disable: bf
+        verified_in: [Configure:441]
+      - disable: camellia
+        verified_in: [Configure:448]
+      - disable: cast
+        verified_in: [Configure:451]
+      - disable: comp
+        verified_in: [Configure:456]
+      - disable: docs
+        verified_in: [Configure:468]
+      - disable: ec2m
+        verified_in: [Configure:474]
+      - disable: engine
+        verified_in: [Configure:480]
+      - disable: gost
+        verified_in: [Configure:490]
+      - disable: idea
+        verified_in: [Configure:492]
+      - disable: mdc2
+        verified_in: [Configure:501]
+      - disable: psk
+        verified_in: [Configure:516]
+      - disable: quic
+        verified_in: [Configure:517]
+      - disable: rc2
+        verified_in: [Configure:519]
+      - disable: rc4
+        verified_in: [Configure:520]
+      - disable: rc5
+        verified_in: [Configure:521]
+      - disable: seed
+        verified_in: [Configure:528]
+      - disable: sm2
+        verified_in: [Configure:533]
+      - disable: sm3
+        verified_in: [Configure:535]
+      - disable: sm4
+        verified_in: [Configure:536]
+      - disable: srp
+        verified_in: [Configure:538]
+      - disable: weak-ssl-ciphers
+        verified_in: [Configure:558]
+      - disable: whirlpool
+        verified_in: [Configure:559]
+      - disable: ssl3
+        verified_in: ["Configure:421,565-569"]
+      - disable: ssl3-method
+        verified_in: ["Configure:421,565-569"]
+      - disable: dtls1
+        verified_in: ["Configure:422,565-569"]
+      - disable: dtls1-method
+        verified_in: ["Configure:422,565-569"]
+check:
+  command: [make, test]
+outputs:
+  runtime:
+    - file: /usr/bin/openssl
+      mode: "0755"
+    - file: /usr/lib/libcrypto.so.3
+      mode: "0644"
+    - file: /usr/lib/libssl.so.3
+      mode: "0644"
+    - file: /usr/lib/ossl-modules/legacy.so
+      mode: "0644"
+    - file: /etc/ssl/openssl.cnf
+      mode: "0644"
+  development:
+    - directory: /usr/include/openssl
+    - link: /usr/lib/libcrypto.so
+      target: libcrypto.so.3
+    - link: /usr/lib/libssl.so
+      target: libssl.so.3
+    - file: /usr/lib/pkgconfig/libcrypto.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libssl.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/openssl.pc
+      mode: "0644"
