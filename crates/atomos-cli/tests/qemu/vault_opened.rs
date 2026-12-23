@@ -185,6 +185,10 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let asking = "Starting password query on /dev/ttyS0";
     let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
     assert!(said.contains(question), "it did not ask:\n{}", tail(&said));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the console's password agent reading, a second after its `Starting password query` line and before a line is typed; the event it should wait on instead: the agent's own prompt for the passphrase, which it writes on the serial line once it reads, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+    )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line("not the passphrase");
     let said = said_times(&machine, asking, 2, Timeout::Boot.duration());
@@ -194,6 +198,10 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         "a wrong passphrase was not asked again:\n{}",
         tail(&said)
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/pauses.tsv): the console's password agent reading, a second after its `Starting password query` line and before a line is typed; the event it should wait on instead: the agent's own prompt for the passphrase, which it writes on the serial line once it reads, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+    )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
     let said = plain(&machine.until(

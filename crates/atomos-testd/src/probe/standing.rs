@@ -366,6 +366,12 @@ impl Prober {
             self.running.push(start(&listener)?);
         }
         // A listener that is not listening yet is a route that looks closed.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of the listeners' readiness, by one fixed pause; the event would be \
+                      each listener's word that it listens, or the kernel accepting a connection \
+                      to each of its ports"
+        )]
         std::thread::sleep(Duration::from_secs(1));
         Ok(())
     }

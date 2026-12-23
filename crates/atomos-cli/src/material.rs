@@ -645,6 +645,11 @@ pub(crate) fn locked(
                     wait.as_secs()
                 );
                 file = again;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/polls.tsv): a poll of the lock; the event would be flock(2) waiting for it, \
+                              ended at the deadline by a timer's signal"
+                )]
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
             Err(atomos_syscall_process::locked::Untaken::Failed(error)) => {

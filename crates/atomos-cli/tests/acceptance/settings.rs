@@ -55,6 +55,10 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
             "the person's sound server lists no card of the machine's:\n{said}\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the person's sound server listing the machine's card, asked over ssh every second; the event it should wait on instead: PipeWire's own word of the change, `pw-mon` over one ssh session, each event read as it comes"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     };
     println!("the person's sound server:\n{listed}");
@@ -75,6 +79,10 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
             "the Settings drew no window\n{}",
             tail(&plain(&machine.said()))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the Settings' window drawn, the screen settled again every second until it is not the background; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
+        )]
         std::thread::sleep(Duration::from_secs(1));
     }
     // A second launch hands its command line to the Settings running, which

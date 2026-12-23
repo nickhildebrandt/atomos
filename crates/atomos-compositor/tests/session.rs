@@ -154,6 +154,10 @@ fn a_destroyed_window_leaves_the_background() {
     // The next frame shows the background again.
     for _ in 0..20 {
         world.until(|_| true, "a pump");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the frame after the window's end let be drawn, 20 pumps 5 ms apart; the event would be that frame drawn, which the session says to no client, none being left to show"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert!(world.session.desktop().windows().is_empty());

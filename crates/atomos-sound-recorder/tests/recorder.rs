@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use atomos_desktop_testkit::main_loop::ran_on;
 use atomos_microphones::choice::Unavailable;
 use atomos_microphones::{Captured, Microphones, RETRY};
 use atomos_sound_recorder::devices::Devices;
@@ -71,6 +72,10 @@ fn polled(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) -> u
         assert!(Instant::now() < deadline, "{what} did not happen in time");
         looked += 1;
         if !context.iteration(false) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): what the provider's thread does, which wakes no context; the event would be that thread waking the context, which the tests' provider does not"
+            )]
             std::thread::sleep(POLL);
         }
     }
@@ -83,6 +88,10 @@ fn a_wait_for_the_provider_s_thread_leaves_the_processor_between_looks() {
         let told = Arc::new(AtomicBool::new(false));
         let telling = Arc::clone(&told);
         let teller = std::thread::spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): a thread that tells late, which the poll of a thread that wakes no context is held to; the event would be that thread waking the context, which makes the poll and this test go"
+            )]
             std::thread::sleep(Duration::from_millis(50));
             telling.store(true, Ordering::SeqCst);
         });
@@ -878,6 +887,10 @@ fn followed(
     // The worker's start comes back, and is stopped again.
     for _ in 0..100 {
         context.iteration(false);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the worker's start to come back and be stopped again; the event would be the microphones' word that a start came back, which they do not give"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert_eq!(early.found(), Vec::new());
@@ -891,6 +904,10 @@ fn followed(
     awaited(context, "the sources", || again.found().len() == 2);
     for _ in 0..100 {
         context.iteration(false);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the worker's start to come back and be stopped again; the event would be the microphones' word that a start came back, which they do not give"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     again.stop();
@@ -966,15 +983,6 @@ fn nothing_listed(context: &glib::MainContext) {
     late_sound_server(context);
 }
 
-/// Runs `context` for `long`, whatever happens meanwhile.
-fn ran_for(context: &glib::MainContext, long: std::time::Duration) {
-    let until = Instant::now() + long;
-    while Instant::now() < until {
-        context.iteration(false);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-}
-
 /// A sound server that answers late -- the session's app started before
 /// it, or the server starting again: the provider is asked again until it
 /// starts, and the microphones are found, the refusal no longer the
@@ -994,7 +1002,7 @@ fn late_sound_server(context: &glib::MainContext) {
         late.unavailable() == Some(Unavailable::NoSoundServer)
     });
     // Asked again and refused again: nothing said anew.
-    ran_for(context, RETRY + RETRY / 2);
+    ran_on(context, RETRY + RETRY / 2);
     assert_eq!(late.unavailable(), Some(Unavailable::NoSoundServer));
     assert_eq!(changes.get(), 1, "the refusal said once");
     provider::refuse(false);
@@ -1017,14 +1025,14 @@ fn late_sound_server(context: &glib::MainContext) {
     });
     given_up.stop();
     provider::refuse(false);
-    ran_for(context, RETRY + RETRY / 2);
+    ran_on(context, RETRY + RETRY / 2);
     assert!(!given_up.listed(), "nothing asked after the stop");
     // Stopped before the refusal came back: the refusal is not theirs.
     provider::refuse(true);
     let stopped = Microphones::new();
     stopped.start(provider::NAME);
     stopped.stop();
-    ran_for(context, RETRY / 2);
+    ran_on(context, RETRY / 2);
     provider::refuse(false);
     assert_eq!(stopped.unavailable(), None, "the stopped start's refusal");
 }

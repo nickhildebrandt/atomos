@@ -113,7 +113,15 @@ fn listened(
         match UnixStream::connect(&address) {
             Ok(stream) => return Ok(stream),
             Err(error) if Instant::now() >= until => return Err(error),
-            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+            Err(_) => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/polls.tsv): a poll of the port until the prober's QEMU listens on it; the event \
+                              would be QEMU's own word that it is up, its parent's exit under \
+                              -daemonize once its character devices listen"
+                )]
+                std::thread::sleep(Duration::from_millis(100));
+            }
         }
     }
 }
@@ -125,6 +133,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime};
 
+    use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_test_world::clock;
 
     use super::{listened, world};
@@ -163,6 +172,12 @@ mod tests {
         let listening = {
             let later = later.clone();
             std::thread::spawn(move || {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "debt (ci/pauses.tsv): a first refused try of `listened` before the \
+                              port listens; the event would be that refused try, which `listened` \
+                              reports to no one"
+                )]
                 std::thread::sleep(Duration::from_millis(250));
                 UnixListener::bind(&later).expect("bound")
             })
@@ -301,15 +316,20 @@ mod tests {
             .expect("answering on the port");
         let (stream, _) = listener.accept().expect("connected");
         (&stream).write_all(b"\xff\xfe\n").expect("said");
+        // Looked at again each time a file of the directory is closed,
+        // written: the log is the one written there.
         let log = directory.path().join("prober.clock.log");
-        let until = Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-        let written = loop {
-            match std::fs::read_to_string(&log) {
-                Ok(written) if !written.is_empty() => break written,
-                _ if Instant::now() < until => std::thread::sleep(Duration::from_millis(10)),
-                _ => panic!("nothing written at {}", log.display()),
-            }
+        let said = |log: &std::path::Path| {
+            std::fs::read_to_string(log)
+                .is_ok_and(|written| written.starts_with("the world's clock is not answered: "))
         };
+        let _ = atomos_testkit::watched::until(
+            directory.path(),
+            WatchFlags::CLOSE_WRITE,
+            atomos_testkit::timeout::Timeout::Answer.duration(),
+            || said(&log),
+        );
+        let written = std::fs::read_to_string(&log).expect("written");
         assert!(
             written.starts_with("the world's clock is not answered: "),
             "{written}"

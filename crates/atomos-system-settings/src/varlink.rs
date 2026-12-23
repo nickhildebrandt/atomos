@@ -255,6 +255,8 @@ pub async fn follow(
 mod tests {
     use std::io::{BufRead, Write};
     use std::os::unix::net::UnixListener;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use atomos_testkit::timeout::Timeout;
 
@@ -414,15 +416,31 @@ mod tests {
                         Flow::Continue
                     },
                 ));
-                let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+                // Each turn blocks in the context's own poll, woken by the dispatch
+                // that counts a reply -- or by the bound's timeout source, which
+                // marks it passed.
+                let passed = Arc::new(AtomicBool::new(false));
+                let bound = glib::timeout_source_new(
+                    Timeout::Answer.duration(),
+                    None,
+                    glib::Priority::DEFAULT,
+                    {
+                        let passed = Arc::clone(&passed);
+                        move || {
+                            passed.store(true, Ordering::SeqCst);
+                            glib::ControlFlow::Break
+                        }
+                    },
+                );
+                bound.attach(Some(&context));
                 while taken.get() < 2 {
                     assert!(
-                        std::time::Instant::now() < deadline,
+                        !passed.load(Ordering::SeqCst),
                         "the stream was not followed again after its final reply"
                     );
-                    context.iteration(false);
-                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    context.iteration(true);
                 }
+                bound.destroy();
                 following.abort();
             })
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

@@ -222,6 +222,11 @@ impl Patience {
             "{what}: asked again in {pause:.0?}, {spent:.0?} of at most {:.0?} waited",
             self.most
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a retry's backoff: snapshot.debian.org says of no import that it is being \
+                      made, nor when it is done, so it is asked again later"
+        )]
         std::thread::sleep(pause);
         true
     }

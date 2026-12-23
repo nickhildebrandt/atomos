@@ -51,6 +51,12 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> 
                 let listener = std::net::TcpListener::bind((address, number)).map_err(held)?;
                 let socket = format!("{address}:{written}");
                 answering.push(std::thread::spawn(move || {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the accept loop's backoff (atomos_journal::accepting): a \
+                                  process out of descriptors is let time pass before it accepts \
+                                  again, and nothing says when a descriptor is closed"
+                    )]
                     taken(listener.incoming(), &socket, std::thread::sleep);
                 }));
             }
@@ -508,6 +514,11 @@ mod tests {
         let mut waiting =
             atomos_cryptography::tls::Uninterrupted::new(&asking, Duration::from_millis(200));
         let mut answer = [0_u8; 16];
+        // Each datagram waits up to 200 ms for its echo, the event: one sent
+        // before the listener bound its port is lost, and the socket, not
+        // connected, is told no refusal (Linux reports a port unreachable
+        // to a connected datagram socket alone), so the next is sent once
+        // the wait for the echo is over, never at once.
         while started.elapsed() < Duration::from_secs(5) {
             if heard.try_recv().is_ok() {
                 return None;
@@ -518,9 +529,6 @@ mod tests {
                     .ok()
                     .map(|_| answer[..length].to_vec());
             }
-            // Refused at once where nothing is bound yet: not asked again at
-            // once.
-            std::thread::sleep(Duration::from_millis(20));
         }
         None
     }
