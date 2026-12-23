@@ -12,14 +12,13 @@
 
 mod common;
 
-use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
 
 use common::files::text;
@@ -39,12 +38,8 @@ impl Sandbox for Watching {
         Some(&common::sandboxes::Chooses)
     }
 
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        let commands = grant.commands();
         if common::sandboxes::handed(commands)
             .iter()
             .any(|name| name == "libpam-systemd")

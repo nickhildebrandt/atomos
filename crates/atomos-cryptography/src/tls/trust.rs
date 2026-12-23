@@ -33,9 +33,11 @@
 //! distribution's. The client's own floor, TLS 1.2, is set in code either
 //! way. No root is compiled in (Q-237).
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
+
+use atomos_openssl::x509::X509;
 
 /// The variable naming the file of roots, as OpenSSL reads it.
 pub(crate) const FILE_VARIABLE: &str = "SSL_CERT_FILE";
@@ -221,20 +223,90 @@ pub(crate) fn hashed(directory: &Path) -> bool {
     std::fs::read_dir(directory).is_ok_and(|entries| {
         entries
             .filter_map(Result::ok)
-            .any(|entry| looked_up_as(&entry.file_name()))
+            .any(|entry| entry.file_name().to_str().is_some_and(looked_up_by))
     })
 }
 
-/// Whether `name` is a name OpenSSL looks a certificate up by.
-fn looked_up_as(name: &OsStr) -> bool {
-    name.to_str()
-        .and_then(|name| name.split_once('.'))
-        .is_some_and(|(hash, number)| {
-            hash.len() == 8
-                && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
-                && !number.is_empty()
-                && number.bytes().all(|byte| byte.is_ascii_digit())
+/// One certificate as a directory of hashed roots holds it: what OpenSSL
+/// looks it up by there -- the hash of its subject, which `openssl rehash`
+/// and `update-ca-certificates` name its link after -- and the certificate
+/// itself, by which two links that hold one certificate are told apart.
+///
+/// The hash is OpenSSL's `X509_NAME_hash`: the first four bytes of the
+/// SHA-1 of the subject in its canonical form, read as a little-endian
+/// number. SHA-1 because the format names a certificate so, not as a
+/// security boundary: the directory is looked in by name, and what is found
+/// there is verified as any certificate is (standing exception EX-5,
+/// [`crate::policy::Exception::Ex5`], whose places name OpenSSL's hashed
+/// certificate directory).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hashed {
+    /// The hash of its subject.
+    subject: u32,
+    /// The certificate, DER.
+    der: Vec<u8>,
+}
+
+/// Why a file is not one certificate a hashed directory can hold.
+#[derive(Debug, thiserror::Error)]
+pub enum Unhashable {
+    /// It holds no certificate, or more than one: `openssl rehash` links
+    /// only a file that holds exactly one.
+    #[error("it holds {found} certificates, and a root in a directory of hashed roots is one")]
+    NotOne {
+        /// How many it holds.
+        found: usize,
+    },
+    /// OpenSSL could not read it.
+    #[error("OpenSSL could not read it")]
+    Unread(#[from] crate::Refused),
+}
+
+impl Hashed {
+    /// The one certificate `pem` holds, as PEM writes it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unhashable`] where `pem` holds no certificate or more than one, or
+    /// one OpenSSL cannot read.
+    pub fn read(pem: &[u8]) -> Result<Self, Unhashable> {
+        let mut certificates = X509::stack_from_pem(pem).map_err(crate::Refused::from)?;
+        let found = certificates.len();
+        let (Some(certificate), 1) = (certificates.pop(), found) else {
+            return Err(Unhashable::NotOne { found });
+        };
+        Ok(Self {
+            subject: certificate.subject_name_hash(),
+            der: certificate.to_der().map_err(crate::Refused::from)?,
         })
+    }
+
+    /// The hash of its subject.
+    #[must_use]
+    pub fn subject_hash(&self) -> u32 {
+        self.subject
+    }
+
+    /// The name OpenSSL looks it up by as the `nth` of the certificates
+    /// whose subjects share its hash, counted from nought:
+    /// `<eight hexadecimal digits>.<nth>`.
+    #[must_use]
+    pub fn name(&self, nth: usize) -> String {
+        format!("{:08x}.{nth}", self.subject)
+    }
+}
+
+/// Whether `name` is a name OpenSSL looks a certificate up by in a
+/// directory of hashed roots: `<eight hexadecimal digits>.<number>`, as
+/// [`Hashed::name`] makes them.
+#[must_use]
+pub fn looked_up_by(name: &str) -> bool {
+    name.split_once('.').is_some_and(|(hash, number)| {
+        hash.len() == 8
+            && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+            && !number.is_empty()
+            && number.bytes().all(|byte| byte.is_ascii_digit())
+    })
 }
 
 /// The store `variable`, `exists` and `hashed` say -- the variables unread
@@ -309,8 +381,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        AT_SECURE, BUNDLES, DIRECTORY, DIRECTORY_VARIABLE, FILE_VARIABLE, Place, Store, found,
-        hashed, raised,
+        AT_SECURE, BUNDLES, DIRECTORY, DIRECTORY_VARIABLE, FILE_VARIABLE, Hashed, Place, Store,
+        Unhashable, found, hashed, raised,
     };
 
     /// The store found where `set` are the variables, `there` the files
@@ -557,5 +629,109 @@ mod tests {
     #[test]
     fn this_machine_has_one() {
         assert!(super::machine().is_ok());
+    }
+
+    /// ISRG Root X1, as Mozilla's list and Debian's `ca-certificates` ship
+    /// it.
+    const ISRG_ROOT_X1: &str = include_str!("../../tests/fixtures/trust/isrg-root-x1.pem");
+
+    /// Verifies: the hashed directory's naming. Technique: specification-
+    /// based. Oracle: the name every distribution's `/etc/ssl/certs` links
+    /// ISRG Root X1 by, `4042bcee.0` -- what `openssl rehash` wrote from
+    /// the same certificate.
+    #[test]
+    fn a_root_is_named_by_the_hash_of_its_subject_as_openssl_looks_it_up() {
+        let root = Hashed::read(ISRG_ROOT_X1.as_bytes()).expect("one certificate");
+        assert_eq!(root.subject_hash(), 0x4042_bcee);
+        assert_eq!(root.name(0), "4042bcee.0");
+        assert_eq!(root.name(1), "4042bcee.1");
+        // Read from the same certificate it is the same one; PEM's own
+        // framing -- a line ending of the other kind -- changes nothing.
+        let crlf = ISRG_ROOT_X1.replace('\n', "\r\n");
+        assert_eq!(Hashed::read(crlf.as_bytes()).expect("read"), root);
+    }
+
+    /// The certificate `openssl` makes of `subject`, self-signed, in `at`
+    /// under `file`, and the hash `openssl x509 -subject_hash` gives it.
+    fn made(at: &Path, file: &str, subject: &str) -> (Vec<u8>, u32) {
+        crate::tls::tests::openssl(
+            at,
+            &[
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-keyout",
+                "/dev/null",
+                "-out",
+                file,
+                "-days",
+                "2",
+                "-subj",
+                subject,
+            ],
+        );
+        let said = atomos_testkit::run::command("openssl")
+            .args(["x509", "-noout", "-subject_hash", "-in", file])
+            .current_dir(at)
+            .output()
+            .expect("openssl runs");
+        assert!(said.status.success(), "{said:?}");
+        let hash = String::from_utf8(said.stdout).expect("text");
+        (
+            std::fs::read(at.join(file)).expect("made"),
+            u32::from_str_radix(hash.trim(), 16).expect("eight hexadecimal digits"),
+        )
+    }
+
+    /// Verifies: the hash is of the subject's canonical form. Technique:
+    /// specification-based (OpenSSL's `x509_name_canon`: case and runs of
+    /// white space folded). Oracle: `openssl x509 -subject_hash`.
+    #[test]
+    fn subjects_that_differ_in_case_and_spacing_alone_share_a_hash_and_stay_two_roots() {
+        let temporary = crate::tls::tests::directory("subject-hash");
+        let at = temporary.path();
+        let (spaced, said) = made(at, "spaced.crt", "/CN=Office  Root/O=Example");
+        let (folded, _) = made(at, "folded.crt", "/CN=office root/O=EXAMPLE");
+        let (other, other_said) = made(at, "other.crt", "/CN=another root");
+        let spaced = Hashed::read(&spaced).expect("one certificate");
+        let folded = Hashed::read(&folded).expect("one certificate");
+        let other = Hashed::read(&other).expect("one certificate");
+        assert_eq!(spaced.subject_hash(), said);
+        assert_eq!(folded.subject_hash(), said);
+        assert_eq!(other.subject_hash(), other_said);
+        assert_ne!(other_said, said, "two subjects, two hashes");
+        assert_ne!(spaced, folded, "one hash, two certificates");
+    }
+
+    /// Verifies: a hashed directory links a file of exactly one
+    /// certificate. Technique: boundary values -- none, one, two. Oracle:
+    /// `openssl rehash`'s rule, which skips any other file.
+    #[test]
+    fn a_file_of_none_or_two_certificates_or_of_what_is_none_is_no_root_and_says_why() {
+        let not_one = |pem: &[u8]| match Hashed::read(pem) {
+            Err(Unhashable::NotOne { found }) => found,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(not_one(b""), 0);
+        assert_eq!(not_one(b"no certificate here\n"), 0);
+        assert_eq!(
+            not_one(format!("{ISRG_ROOT_X1}{ISRG_ROOT_X1}").as_bytes()),
+            2
+        );
+        let said = atomos_error::said(&Hashed::read(b"").expect_err("none"));
+        assert_eq!(
+            said,
+            "it holds 0 certificates, and a root in a directory of hashed roots is one"
+        );
+        let unread =
+            Hashed::read(b"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")
+                .expect_err("no certificate's DER");
+        assert!(matches!(unread, Unhashable::Unread(_)), "{unread:?}");
+        let said = atomos_error::said(&unread);
+        assert!(said.starts_with("OpenSSL could not read it: "), "{said}");
     }
 }

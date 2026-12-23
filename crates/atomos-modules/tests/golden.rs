@@ -12,6 +12,8 @@
 
 mod common;
 
+use atomos_config::project::Trust;
+
 use common::{built, built_assembled, built_example, built_on};
 
 /// Every module that writes something for `built`, each held to its golden
@@ -464,16 +466,16 @@ fn a_machine_of_a_project_trusts_the_instance_s_root() {
     gw.trust
         .as_mut()
         .expect("the router's clock is of the internal CA")
-        .root =
-        Some("-----BEGIN CERTIFICATE-----\nMIIBroot\n-----END CERTIFICATE-----\n".to_owned());
+        .root = Some(include_str!("fixtures/trust/office-root.pem").to_owned());
     let built = built_assembled(gw);
+    // The root, and the bundle and its links written with it: by the
+    // module, and no program the sandbox ran but the package module's.
     built.golden("trust", "trust/root");
-    // And the bundle made again with it, by Debian's own program.
     assert!(
         built
             .asked
             .iter()
-            .any(|command| command == &["/usr/sbin/update-ca-certificates"]),
+            .all(|command| command.first().map(String::as_str) == Some("/usr/bin/dpkg")),
         "{:?}",
         built.asked
     );
@@ -481,15 +483,28 @@ fn a_machine_of_a_project_trusts_the_instance_s_root() {
 }
 
 #[test]
+fn a_root_without_a_last_line_break_is_written_with_one_and_is_the_bundle_s_member_whole() {
+    // The claim's breaker takes the root's member off the bundle's end by
+    // the root file's size: the file and the member are one, byte for
+    // byte, however the root came.
+    let root = include_str!("fixtures/trust/office-root.pem");
+    let mut gw = common::neighbouring_router();
+    gw.trust.as_mut().expect("trusted").root = Some(root.trim_end().to_owned());
+    let built = built_assembled(gw);
+    let file = built.image.read(Trust::FILE).expect("the root");
+    assert_eq!(file, root.as_bytes());
+    let bundle = built.image.read(Trust::BUNDLE).expect("the bundle");
+    assert!(
+        bundle.ends_with(file),
+        "{}",
+        String::from_utf8_lossy(bundle)
+    );
+}
+
+#[test]
 fn a_machine_whose_root_is_not_made_trusts_nothing_of_the_instance_s() {
     let built = built_assembled(common::neighbouring_router());
     assert_eq!(built.written_by("trust"), "");
-    assert!(
-        !built
-            .asked
-            .iter()
-            .any(|command| command == &["/usr/sbin/update-ca-certificates"])
-    );
 }
 
 #[test]

@@ -858,9 +858,9 @@ impl atomos_modulekit::module::Module for Recipe {
         // A program run in the image, as a step that installs runs one.
         build
             .sandbox
-            .run(
+            .dpkg(
                 build.image,
-                &[vec!["true".to_owned()]],
+                &[atomos_modulekit::sandbox::Dpkg::Audit],
                 &std::collections::BTreeMap::new(),
             )
             .expect("ran");
@@ -927,14 +927,14 @@ impl atomos_modulekit::module::Module for Recipe {
                 .sign_module(b"\x7fELF")
                 .map(|module| module.ends_with(b"~Module signature appended~\n"))
         ));
-        let environment = facility.environment();
         let quiet = std::collections::BTreeMap::new();
-        environment
+        facility
             .run(&mut tree, &[vec!["true".to_owned()]], &quiet)
             .expect("ran");
-        environment
+        facility
             .ask(&mut tree, &["true".to_owned()], &quiet)
             .expect("asked");
+        let environment = facility.environment();
         environment.fetch(&[]).expect("nothing to fetch");
         environment.running(&mut |_| {});
         say(format!(
@@ -947,19 +947,22 @@ impl atomos_modulekit::module::Module for Recipe {
     }
 }
 
-/// A sandbox that runs nothing, and says what it was asked to run.
+/// A sandbox that runs nothing, and says what it was asked to run, and
+/// under whose grant.
 struct Asked;
 
 impl atomos_modulekit::sandbox::Sandbox for Asked {
     fn run(
         &self,
         _: &mut Rootfs,
-        commands: &[Vec<String>],
-        environment: &std::collections::BTreeMap<String, String>,
+        grant: &atomos_modulekit::sandbox::Grant,
     ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        let commands = grant.commands();
+        let environment = grant.variables();
         say(format!(
-            "ran {} dated {:?}",
+            "ran {} under {:?} dated {:?}",
             commands.concat().join(" "),
+            grant.holder(),
             environment.get("SOURCE_DATE_EPOCH")
         ));
         Ok(())
@@ -1065,14 +1068,14 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
     assert_eq!(
         said(),
         [
-            "ran true dated Some(\"1796256000\")",
+            "ran /usr/bin/dpkg --audit under PackageModule dated Some(\"1796256000\")",
             "3 packages",
             "held: true",
             "release",
             "first: Built",
             "again: Kept, the same: true",
             "signed: Ok(true)",
-            "ran true dated Some(\"1796256000\")",
+            "ran true under BuildFacility dated Some(\"1796256000\")",
             "environment: None None true",
         ]
     );
@@ -1089,9 +1092,9 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
     assert_eq!(
         said(),
         [
-            "ran true dated Some(\"1796256000\")",
+            "ran /usr/bin/dpkg --audit under PackageModule dated Some(\"1796256000\")",
             "no facility",
-            "ran true dated None",
+            "ran /usr/bin/dpkg --audit under PackageModule dated None",
             "no facility"
         ]
     );
