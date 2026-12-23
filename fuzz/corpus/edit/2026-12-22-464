@@ -1,0 +1,7 @@
+	# a file
+name: gw
+list: [a, b]
+map: {}
+kept:p: {}
+kept: |+
+  

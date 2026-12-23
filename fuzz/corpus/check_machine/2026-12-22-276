@@ -1,0 +1,12 @@
+users:
+  - name: kiosk
+    service: true
+kiosk:
+  user: kiosk
+  url: https:/s on an unt.
+ssh:
+  reachable_from: [private]
+  users:
+    - user: nick
+      keys:
+        - s]

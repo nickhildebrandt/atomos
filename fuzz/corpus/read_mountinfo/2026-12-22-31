@@ -1,0 +1,3 @@
+22 1 259:2 / /a\0T0stick rw,nosud:1 - btrfs 3
+23 22 0:21 / / rw,nosuid,n,noexec,relatime sha12 - p/a\0T0 rw
+30 22 8:17 / /media/a\0T0stick rw,nosuid,nodev master:2 - vfat /de

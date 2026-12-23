@@ -1,0 +1,7 @@
+
+bonds:
+  - name: tpqqk
+    mode: active-backup
+    sockets: [pci-1110:03:P0.1. a4:bb:6d:00:1f:14]
+dns:
+  

@@ -1,0 +1,13 @@
+atomos-proof 1
+project zecqea
+machine vp
+version 91531414T0611Z
+requires none
+root-hash 5d92d061243e8b693b8eeff0a22db014b9ee9d1e9f0d382ad15a3e13d0d01d17
+system 87201 7f72e45b99feb47bc94c675d1b20615715357b408835cad0d28a7e376368c9ee
+verity 7648812 bcec5c2cfed73de509701ee691cb8a4b498d10ad598be09eaf9711e84efc7dc5
+uki 31646040 ada6b0696c5870daf0c6d448120539a4819bf49ff7ff0482054402f243336033
+hardware-minimum boot 157633707 memory 1789044551 cores 1 disks 4111111 ports 1 capabilities uefi
+tggl
+swv
+bgomzaz	6184,10,07

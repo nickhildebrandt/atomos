@@ -1,0 +1,43 @@
+Package: basles
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000100000000000000000000000000000000000000
+Filename: pob
+Size: 1
+es
+Priority: required
+Pre-Depends: libc6 (>= 1)
+
+Package: libc6
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pool/libeb
+Size: 1
+Priority: required
+
+Package: mawk
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000000000000000000000000000000000000000000000000
+Filename: pool/md64.deb
+Size: 1
+Priority: rr: 1
+Essential: yes
+ed
+Pdbw;bgbve: gawk
+ 1
+Atecture: amd64
+SHA2500000000000
+name: pool/g1_amd64.deb
+Size: 1
+Priority: optional
+Provides: akk (=========================== 1)
+
+Package: tool
+Version: 1
+Architecture: amd64
+SHA256: 0000000000000000000011111111111111111111111111111100000000000000
+Filename: poolb
+Size: 1
+Depends: awk, missing | libc6 (<< 2)

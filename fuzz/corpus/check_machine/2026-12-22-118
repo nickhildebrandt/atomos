@@ -1,0 +1,4 @@
+files:
+  - from: |
+#   tm: /a
+    mode: "rwsr-xr-x"

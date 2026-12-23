@@ -1,0 +1,5 @@
+files:
+  - from: xa
+    to: /aw,cpfyuvd-fsq/txfdv
+
+    mode: "rwsr-xr-x"

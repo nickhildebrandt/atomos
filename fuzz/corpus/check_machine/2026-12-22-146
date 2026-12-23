@@ -1,0 +1,4 @@
+files:
+  - from: acte/
+    to: /a
+    mode: "r;++nrhqdgwsr-x`-x"

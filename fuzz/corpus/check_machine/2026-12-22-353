@@ -1,0 +1,14 @@
+target: vm
+mounts:
+  - path: /gok+edard
+    uuid: 0a7d1e8f-3a3b-5c75-6e0a-9e6a6f3c9b3b
+  - path: /usr+digndv/uhf/bqwuap
+    label: vbgfjai
+    subvolume: abpb/atxnbs
+users:
+  - name: thhiy
+    service: true
+kiosk:
+  user: nnlmv
+  command: [/rmu/dlk/uqo, -e]
+  display: text

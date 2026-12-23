@@ -1,0 +1,11 @@
+)# a file
+dame: gw
+list: [a, b]
+ma:
+  - x
+  # t
+
+nextp: {}
+kept: |+
+  te
+  - y

@@ -1,0 +1,26 @@
+{
+  "bomFormat": "CycloneDX",
+  "spe": "1.7",
+  "serialNumber": "urn:uuid:abababab-abab-8bab-abab-abababababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-1ies2-13T12:00:00Z",
+    "laifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component": {
+      "type": "operatŠng-system",
+      "bom-ref": "image",
+      "name": "gw",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "abababababababababababababababababababababababababababababababab"
+        }
+      ]
+    }
+  },    "type": "file",
+      "bom-ref": "output-qcow2",
+   "metadata":

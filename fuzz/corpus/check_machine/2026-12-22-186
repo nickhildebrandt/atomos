@@ -1,0 +1,7 @@
+
+bonds:
+  - name: trunk
+    mode: active-backup
+    sockets: [pci-1111;16>11-1. a4:bb:6d:00:1f:02]
+dns:
+  

@@ -1,0 +1,1 @@
+SET work_mem = '8MB'; PREPARE q AS SELECT $&; EXECUTE q(1)

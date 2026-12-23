@@ -1,0 +1,11 @@
+hostname: gw01
+bonds:
+  - name: nk
+    mode: actbackup
+   !ports[ ##: passphrase
+:01, a4:bb:6d:00:1fV03]
+networks:
+  - n
+   : true
+v:
+  tpm

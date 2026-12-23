@@ -1,0 +1,13 @@
+name: {{ s }}
+po{{ n }}
+jlst:
+{% for x in l %}  - {{ x }}
+{% 
+
+
+
+
+
+
+
+for x in l am ee: {

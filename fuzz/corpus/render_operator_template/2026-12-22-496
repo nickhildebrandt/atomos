@@ -1,0 +1,1 @@
+{{ m|dict|dap('join', '=')|join(';' '=')|join(';'
