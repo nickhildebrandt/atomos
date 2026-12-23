@@ -161,6 +161,7 @@ use acceptance::desktop::{
     every_app_draws, her_settings_for_the_pictures, hostile_clients_end_alone, its_hardware,
     served, spread, timed_by_fences,
 };
+use acceptance::graphics_device::the_graphics_device_is_the_compositor_s_alone;
 use acceptance::help::the_manual_and_its_browser_answered;
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -491,13 +492,15 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     text_passes_between_two_apps(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
-    only_the_portal_takes_a_picture(&machine, port, (&key, &at.join("keys/ssh-root")), &pictures);
+    let root = at.join("keys/ssh-root");
+    only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
     the_settings_show_the_sound_card(&machine, port, &key);
+    the_graphics_device_is_the_compositor_s_alone(&machine, port, (&key, &root));
     // The session's work thrashed nothing out of memory (measurement 0193).
     acceptance::desktop_memory::nothing_was_killed_for_memory(
         &machine,
         port,
-        &at.join("keys/ssh-root"),
+        &root,
         "after the session's work",
     );
     nothing_failed_to_start(&plain(&machine.said()));
@@ -717,8 +720,8 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     // both run on -- started from its disk with a screen. It shows the
     // program from edge to edge with nothing of the shell running and no
     // socket another client could reach the screen by; no chord that leaves
-    // a desktop leaves it; the administrator's chord switches to the second
-    // console; the program killed comes back, started again by its unit;
+    // a desktop leaves it; the administrator's chord, refused by logind until
+    // atomos's authority answers, leaves the screen alone; the program killed comes back, started again by its unit;
     // the program, an account of its own in a PID namespace of its own,
     // can neither stop the compositor nor end its session; the compositor
     // killed comes back with its program, and so does a compositor stopped,
@@ -729,7 +732,8 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     use acceptance::kiosk_session::{
         a_compositor_killed_comes_back, a_kiosk_of_one_program, a_program_killed_comes_back,
         a_stalled_compositor_comes_back, first_frame, it_came_up, no_key_leads_out,
-        nothing_but_the_program, reachable, running, the_administrator_s_key_leads_to_the_console,
+        nothing_but_the_program, reachable, running,
+        the_administrator_s_refused_key_leaves_the_screen_alone,
         the_program_cannot_reach_the_compositor, the_program_fills_the_screen,
         the_screen_blanks_and_wakes,
     };
@@ -747,7 +751,7 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     assert_eq!(now.console, "tty1", "{now:?}");
     nothing_but_the_program(&kiosk, &now);
     no_key_leads_out(&kiosk, &now);
-    the_administrator_s_key_leads_to_the_console(&kiosk, &now);
+    the_administrator_s_refused_key_leaves_the_screen_alone(&kiosk, &now);
     a_program_killed_comes_back(&kiosk, &now);
     let now = running(&kiosk);
     the_program_cannot_reach_the_compositor(&kiosk, &now);

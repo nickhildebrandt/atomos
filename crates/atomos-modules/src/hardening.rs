@@ -37,6 +37,17 @@
 //!   refused by its own name; the names are the Debian kernel's own, and an
 //!   oracle holds them to a real one's `modules.dep`.
 //!
+//! ## No person holds a graphics card
+//!
+//! A graphics card's primary node, `/dev/dri/card*`, is granted to nobody
+//! but its owner and group (decision 0293, rule 1): Debian tags it for the
+//! person in front of the seat, and whoever opens a card while no session
+//! holds DRM's master becomes its master, which is handed every
+//! framebuffer of the card -- every other session's picture among them. A
+//! udev rule takes the tag back ([`graphics_device_rules`]); a session's
+//! compositor is handed its card by logind, which opens it as root, and
+//! the render nodes, on which every app draws, keep the person's grant.
+//!
 //! ## UDF, loaded and mounted read-only
 //!
 //! UDF is not blocked (Q-636): DVDs, Blu-ray discs and Windows' installation
@@ -52,7 +63,9 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{UDISKS_MOUNT_OPTIONS, udisks_mount_options};
+use atomos_config::expectations::{
+    GRAPHICS_DEVICE_RULES, UDISKS_MOUNT_OPTIONS, graphics_device_rules, udisks_mount_options,
+};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -227,7 +240,8 @@ impl Module for Hardening {
         )
         .reads_nothing()
         .writes(Place::path(SYSCTL))
-        .writes(Place::path(UDISKS_MOUNT_OPTIONS));
+        .writes(Place::path(UDISKS_MOUNT_OPTIONS))
+        .writes(Place::path(GRAPHICS_DEVICE_RULES));
         Ok(vec![
             masked()
                 .fold(step, |step, (link, _)| step.writes(Place::path(link)))
@@ -276,6 +290,17 @@ impl Module for Hardening {
                 path: UDISKS_MOUNT_OPTIONS.to_owned(),
                 contents: udisks_mount_options(),
                 because: "§12 and Q-636: UDF is mounted read-only alone".to_owned(),
+            },
+        )?;
+
+        // The text the claim holds the machine to, its header in it.
+        systemfile::install_value(
+            image,
+            &SystemFile {
+                path: GRAPHICS_DEVICE_RULES.to_owned(),
+                contents: graphics_device_rules(),
+                because: "decision 0293: no person is granted a graphics card's primary node"
+                    .to_owned(),
             },
         )?;
 

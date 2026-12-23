@@ -78,6 +78,7 @@ pub(crate) const NULL: DeviceNumber = DeviceNumber { major: 1, minor: 3 };
 #[derive(Debug, Clone)]
 pub(crate) struct Keeping {
     pub(crate) seat: (&'static str, &'static str),
+    pub(crate) terminal: u32,
     pub(crate) refuses_control: bool,
     /// Whether the session is in front when the compositor starts.
     pub(crate) active: bool,
@@ -119,6 +120,7 @@ impl Default for Keeping {
     fn default() -> Self {
         Self {
             seat: ("seat0", SEAT),
+            terminal: 2,
             refuses_control: false,
             active: true,
             floods_before: None,
@@ -183,6 +185,22 @@ struct Logged {
     inhibitors: Mutex<Vec<UnixStream>>,
 }
 
+/// The calls made of a test's logind ([`FakeLogind::record`]).
+pub(crate) struct Calls(Arc<Logged>);
+
+impl Calls {
+    /// Every call made so far.
+    pub(crate) fn read(&self) -> Vec<String> {
+        self.0.calls.lock().expect("the calls' lock").clone()
+    }
+}
+
+impl std::fmt::Debug for Calls {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_tuple("Calls").field(&self.read()).finish()
+    }
+}
+
 /// The test's logind, on a thread of its own.
 pub(crate) struct FakeLogind {
     logged: Arc<Logged>,
@@ -209,6 +227,13 @@ impl FakeLogind {
     /// Every call made so far.
     pub(crate) fn calls(&self) -> Vec<String> {
         self.logged.calls.lock().expect("the calls' lock").clone()
+    }
+
+    /// Every call made of it, read where the test's logind is not at hand:
+    /// a screen of the test's own reads what logind was asked by the time
+    /// it is told something.
+    pub(crate) fn record(&self) -> Calls {
+        Calls(Arc::clone(&self.logged))
     }
 
     /// How many inhibitors were handed out, and how many of them the
@@ -592,6 +617,7 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, logged: &Logged) -> M
         (SESSION, "Get") => {
             let value = match arguments[1].as_str() {
                 "Seat" => Value::Struct(vec![keeping.seat.0.into(), path_of(keeping.seat.1)]),
+                "VTNr" => keeping.terminal.into(),
                 _ => active.into(),
             };
             reply(call, vec![Value::Variant(Box::new(value))])
@@ -628,6 +654,11 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, logged: &Logged) -> M
                 .push(far);
             reply(call, vec![Value::UnixFd(0)]).with_fds(vec![OwnedFd::from(near)])
         }
+        (SEAT, "SwitchTo") if arguments != ["3"] => error(
+            call,
+            "org.freedesktop.DBus.Error.InvalidArgs",
+            "Invalid virtual terminal",
+        ),
         _ => reply(call, Vec::new()),
     }
 }
