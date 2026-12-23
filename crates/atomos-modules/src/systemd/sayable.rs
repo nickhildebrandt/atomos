@@ -167,12 +167,22 @@ pub(super) fn unlisted_makeshift(service: &Service) -> Option<String> {
                  list of makeshifts admits"
             ));
         }
-        if runs_an_interpreter(words) && !admitted(&file, Made::Interpreted) {
-            return Some(format!(
-                "it runs {program}, which runs an interpreter, and no member of the closed list \
-                 of makeshifts admits one in /{file}: start the program itself, with its \
-                 arguments -- a makeshift is never landed (the owner, 2026-12-23)"
-            ));
+        match runs_an_interpreter(words) {
+            Ok(true) if !admitted(&file, Made::Interpreted) => {
+                return Some(format!(
+                    "it runs {program}, which runs an interpreter, and no member of the closed \
+                     list of makeshifts admits one in /{file}: start the program itself, with \
+                     its arguments -- a makeshift is never landed (the owner, 2026-12-23)"
+                ));
+            }
+            Err(error) => {
+                return Some(format!(
+                    "the command {words:?} cannot be read: {} -- what cannot be read is never \
+                     taken for a command that runs no interpreter (the owner, 2026-12-23)",
+                    atomos_error::said(&error)
+                ));
+            }
+            Ok(_) => {}
         }
     }
     let outside = service

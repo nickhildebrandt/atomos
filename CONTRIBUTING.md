@@ -480,21 +480,29 @@ PAM, kmod's `install` lines, a hook, a forced command, an activation file, or a 
 whose first line is `#!` (the owner, 2026-12-23). Whoever sees no proper way
 stops and asks the owner before anything is written; nobody else grants an
 exception. What the image still carries is one closed list,
-`atomos_config::makeshift`, each member naming its places, its kinds and the
-lane that removes it, and it only shrinks. It is a security invariant (class
+`atomos_config::makeshift`, each member naming its places, its kinds, the
+roadmap rows that remove it, and the last day it may ship -- a short time
+only, never past the list's bound of 2027-01-15 (the owner,
+D-20261223-0809-8 and D-20261223-0824) -- and it only shrinks. It is a security invariant (class
 S): what a shell line does is whatever its string says when it runs. It is
 held in Rust (decision 0200) at four places: the unit builder refuses a
-command without its path, and an unlisted interpreter its words name --
-itself, or after `env`, `timeout` and the other programs that run a
-command (what a link makes of a name is the audit's); the build's audit reads
+command without its path, an unlisted interpreter its words name -- itself,
+or as the command of `env`, `timeout`, `setpriv` or another wrapper, each
+read by its own grammar (`atomos_config::wrapped`) -- and words it cannot
+read (what a link makes of a name is the audit's); the build's audit reads
 the finished tree as each file's reader does and refuses what no member
 covers ([what the finished image may not
-carry](docs/build/modules.md#what-the-finished-image-may-not-carry)); the
-lint set fails a member, place or kind the base did not have; and atomos's
-own release is held while the list is not empty ([the
+carry](docs/build/modules.md#what-the-finished-image-may-not-carry)) --
+what it cannot read is a finding of its own, never skipped; the lint set
+fails a member, place or kind the base did not have, a day or a bound
+later than the base's, a day past on the day of the run, a carrier that is
+no row of the roadmap's milestones, a list that is not literal, and a base
+it cannot resolve; and atomos's own release is held
+while the list is not empty ([the
 CI](docs/ci.md#a-release-signed-only-where-an-independent-rebuild-agrees)).
-A service the project declares itself is the person's: what it runs is
-said as a warning, not refused.
+A service the project declares itself is the person's -- its unit by the
+path the configuration gives it, never by what a file says -- and what it
+runs is said as a warning, not refused.
 
 ## §4 Dependencies
 

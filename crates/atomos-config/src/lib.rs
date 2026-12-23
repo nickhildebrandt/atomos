@@ -47,6 +47,7 @@ pub mod state;
 pub mod threats;
 pub mod unbuilt;
 pub mod warnings;
+pub mod wrapped;
 
 use crate::error::{Error, Location};
 

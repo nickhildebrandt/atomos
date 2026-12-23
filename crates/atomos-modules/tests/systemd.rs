@@ -1876,6 +1876,19 @@ fn a_change_that_runs_an_interpreter_over_a_package_s_unit_is_refused() {
         );
         assert!(rootfs.entries().is_empty(), "{said}");
     }
+    // A command its wrapper's grammar does not read is refused unread.
+    let mut rootfs = Rootfs::new();
+    let said = systemd::change(
+        &mut rootfs,
+        &Changed {
+            start: &["/usr/bin/env", "--frobnicate", "true"],
+            ..keygen_changed()
+        },
+    )
+    .expect_err("refused")
+    .to_string();
+    assert!(said.contains("cannot be read"), "{said}");
+    assert!(rootfs.entries().is_empty(), "{said}");
 }
 
 #[test]

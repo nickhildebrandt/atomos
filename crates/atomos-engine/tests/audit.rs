@@ -735,10 +735,10 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
     for line in ["ExecStart=|cd /srv && busybox httpd", "ExecStart=-|cd /srv"] {
         assert!(
             matches!(
-                audit::every_makeshift_is_listed(&starting(&[(
-                    "site.service",
-                    &format!("[Service]\n{line}\n")
-                )])),
+                audit::every_makeshift_is_listed(
+                    &starting(&[("site.service", &format!("[Service]\n{line}\n"))]),
+                    &std::collections::BTreeSet::new()
+                ),
                 Err(audit::Carries::Makeshift { count: 1, .. })
             ),
             "{line}"

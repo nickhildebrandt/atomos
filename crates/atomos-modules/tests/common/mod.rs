@@ -50,9 +50,10 @@ const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
                       _apt:x:42:65534::/nonexistent:/usr/sbin/nologin\n\
                       nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\n";
 
-/// The groups an account is likely to be asked to join.
+/// The groups an account is likely to be asked to join. `kvm` is udev's, which every image installs: Debian's udev makes it a
+/// system group when it is installed, so an example's account may join it.
 const GROUP: &str = "root:x:0:\nadm:x:4:\nsudo:x:27:\naudio:x:29:\nshadow:x:42:\nvideo:x:44:\n\
-                     nogroup:x:65534:\n";
+                     kvm:x:993:\nnogroup:x:65534:\n";
 
 /// `*` rather than `!`: a distribution's own accounts are not locked, they
 /// have no password at all, and the two are written differently. A line for
@@ -63,7 +64,7 @@ const SHADOW: &str = "root:*:20714:0:99999:7:::\ndaemon:*:20714:0:99999:7:::\n\
 
 /// The group half of the same, a line for every group.
 const GSHADOW: &str =
-    "root:*::\nadm:*::\nsudo:*::\naudio:*::\nshadow:*::\nvideo:*::\nnogroup:*::\n";
+    "root:*::\nadm:*::\nsudo:*::\naudio:*::\nshadow:*::\nvideo:*::\nkvm:*::\nnogroup:*::\n";
 
 /// The zones a test is likely to ask for. The real image has a few hundred.
 const ZONES: &[&str] = &[

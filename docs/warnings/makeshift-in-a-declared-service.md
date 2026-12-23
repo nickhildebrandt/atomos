@@ -7,16 +7,18 @@ found rather than refusing it.
 
 ## What it says
 
-A unit of a service the project declares (`services:`) starts a command
-through a shell or another interpreter, runs a command past the unit's
-confinement with the prefix `+`, `!` or `!!`, or starts a script, and the
-warning names the unit's file and its lines.
+A unit of a service the project declares (`services:`) -- the one the build
+writes at `/etc/systemd/system/<name>.service` -- starts a command through a
+shell or another interpreter, runs a command past the unit's confinement
+with the prefix `+`, `!` or `!!`, starts a script, or holds a command line
+the audit cannot read, and the warning names the unit's file and its lines.
 
 ## Why it warns
 
 atomos ships no such start of its own, and no package's start it has not
-listed with the lane that removes it (the owner's hard rule of 2026-12-23,
-[CONTRIBUTING §3](../../CONTRIBUTING.md)): a shell line hides what is run
+listed with the roadmap rows that remove it and the day it goes (the
+owner's hard rule of 2026-12-23, [CONTRIBUTING
+§3](../../CONTRIBUTING.md)): a shell line hides what is run
 from every reader of the unit, a script is a program no test of atomos's
 reads, and a prefix lifts the confinement the unit says it has. A service
 the project declares is the person's own, so the build names it instead of

@@ -381,7 +381,8 @@ fn a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_b
 
 #[test]
 fn a_commit_that_still_ships_a_makeshift_is_held_though_both_agree() {
-    // Partition of the list: a member, a list that does not read, none.
+    // Partition of the list: a member, a list that does not read, a list
+    // the commit does not hold.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let listed = entries(&[(PACKAGE, A)]);
     let (_, keys) = key(directory.path(), "release");
@@ -395,11 +396,16 @@ fn a_commit_that_still_ships_a_makeshift_is_held_though_both_agree() {
              &[\"01-a\"],\n};\n",
         ),
         ("unread", "pub enum Other {}\n"),
+        ("missing", ""),
     ] {
         let place = directory.path().join(name);
         fs::create_dir_all(&place).expect("made");
         let (root, _) = repository(&place, Some(ROOTED));
-        listed_makeshifts(&root, list);
+        if list.is_empty() {
+            succeeded("git", &["rm", "--quiet", MAKESHIFTS], &root);
+        } else {
+            listed_makeshifts(&root, list);
+        }
         succeeded(
             "git",
             &["commit", "--quiet", "--all", "--message", "a list"],
@@ -410,22 +416,23 @@ fn a_commit_that_still_ships_a_makeshift_is_held_though_both_agree() {
         let second = builder(&place, "router", &commit, &listed);
         let exchange = place.join("exchange");
         let outcome = requested(&root, &commit, (&first, &second), (None, &keys), &exchange);
-        let expected = if name == "member" {
-            Held::Makeshifts {
+        let held = match name {
+            "member" => matches!(&outcome, Outcome::Held(held) if *held == Held::Makeshifts {
                 commit: commit.clone(),
                 count: 1,
                 names: "Pools".to_owned(),
-            }
-        } else {
-            Held::NoList {
+            }),
+            "unread" => matches!(&outcome, Outcome::Held(held) if *held == Held::NoList {
                 commit: commit.clone(),
                 why: "it holds no `enum Makeshift`".to_owned(),
-            }
+            }),
+            _ => matches!(
+                &outcome,
+                Outcome::Held(Held::NoList { commit: held, why }) if *held == commit
+                    && why.contains(MAKESHIFTS)
+            ),
         };
-        assert!(
-            matches!(&outcome, Outcome::Held(held) if *held == expected),
-            "{outcome:?}"
-        );
+        assert!(held, "{outcome:?}");
         assert!(!exchange.join(REQUEST).exists());
     }
 }

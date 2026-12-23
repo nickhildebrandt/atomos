@@ -13,15 +13,31 @@
 //! is built. A base without the list is the list's own introduction, and
 //! a tree without `Outside` is the case its carrier lands.
 //!
-//! A rule over a change ([`RULE`]): the driver reads the base's tree and
-//! the change's and hands them in ([`grown`]).
+//! Each member ships for a short time only (the owner, D-20261223-0809-8
+//! and D-20261223-0824: "not months and really not several weeks"): its
+//! `until` is a day no later than the list's `LATEST`, and the day after
+//! it the lint set fails ([`held`]). A day later than the base's, or a
+//! `LATEST` later than the base's, is a finding: a day is moved only by
+//! the owner. Each member's carriers are rows of the roadmap's milestones,
+//! read in the same tree: a carrier that names no row removes nothing.
+//!
+//! A rule over a change (`RULE`, one of [`crate::CHANGE_RULES`]): the
+//! driver reads the base's tree and the change's and hands them in with
+//! the run's day: what the change adds against the base ([`grown`]), and
+//! what the change's list says of its days and carriers ([`held`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Change, ChangeRule, Class, Finding, Pair, Tree};
+use crate::records::ids::ROADMAP;
+use crate::{Change, ChangeRule, Class, Day, Finding, Pair, Tree};
 
 /// The paragraph.
 pub const PARAGRAPH: &str = "\u{a7}3 makeshifts";
+
+/// What the rule holds, as the lint job says it.
+pub const HOLDS: &str = "the makeshifts' list and the unit builder's `+` only shrink against the \
+                         base; each member ships until its day, no later than the list's bound, \
+                         carried by rows of the roadmap";
 
 /// The list, as the repository holds it.
 pub const LIST: &str = "crates/atomos-config/src/makeshift.rs";
@@ -29,8 +45,9 @@ pub const LIST: &str = "crates/atomos-config/src/makeshift.rs";
 /// The unit builder's commands, whose `Outside` is the `+`.
 pub const OUTSIDE: &str = "crates/atomos-modules/src/systemd/commands.rs";
 
-/// The places the rule reads, in the base and in the change.
-pub const PLACES: &[&str] = &[LIST, OUTSIDE];
+/// The places the rule reads, in the base and in the change: the list,
+/// `Outside`, and the roadmap whose rows the carriers name.
+pub const PLACES: &[&str] = &[LIST, OUTSIDE, ROADMAP];
 
 /// A member of the list, as its source says it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -41,6 +58,10 @@ pub struct Member {
     pub places: BTreeSet<String>,
     /// Its kinds, by their names.
     pub kinds: BTreeSet<String>,
+    /// The last day it may ship, where its record says one.
+    pub until: Option<Day>,
+    /// Its carriers, as written.
+    pub carriers: BTreeSet<String>,
 }
 
 /// The members of the list `text` holds, by their names: the variants of
@@ -49,7 +70,10 @@ pub struct Member {
 /// # Errors
 ///
 /// The finding, at the list, where the text is no Rust, holds no `enum
-/// Makeshift`, or a member's places or kinds are not read from its arm.
+/// Makeshift`, or a member's places or kinds are not read from its arm:
+/// each must be a literal list, `&[...]` of string literals and of the
+/// kinds' paths, in a record that takes nothing from another (`..base`) --
+/// anything else could widen the list unseen.
 pub fn members(text: &str) -> Result<BTreeMap<String, Member>, Finding> {
     let unread = |message: String| Finding {
         path: LIST.to_owned(),
@@ -59,6 +83,7 @@ pub fn members(text: &str) -> Result<BTreeMap<String, Member>, Finding> {
         message,
     };
     let file = crate::syntax::read(LIST, text.as_bytes(), PARAGRAPH)?;
+    let mut unread_arms = Vec::new();
     let mut members: BTreeMap<String, Member> = variants(&file, "Makeshift")
         .ok_or_else(|| unread("it holds no `enum Makeshift`".to_owned()))?
         .into_iter()
@@ -72,18 +97,20 @@ pub fn members(text: &str) -> Result<BTreeMap<String, Member>, Finding> {
             )
         })
         .collect();
-    let records: BTreeMap<String, &syn::Expr> = file
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            syn::Item::Const(record) => Some((record.ident.to_string(), &*record.expr)),
-            _ => None,
-        })
-        .collect();
+    let records = constants(&file, &mut unread_arms);
+    // The one `record` the list's members are read from is the inherent
+    // method of `impl Makeshift`, the same in every build: a second inherent
+    // one anywhere in the crate does not compile, and a trait's would yield
+    // to it.
+    let mut read = 0;
     for item in &file.items {
         let syn::Item::Impl(implementation) = item else {
             continue;
         };
+        let inherent = implementation.trait_.is_none()
+            && !implementation.attrs.iter().any(conditional)
+            && matches!(&*implementation.self_ty, syn::Type::Path(named)
+                if named.qself.is_none() && named.path.is_ident("Makeshift"));
         for item in &implementation.items {
             let syn::ImplItem::Fn(function) = item else {
                 continue;
@@ -91,12 +118,46 @@ pub fn members(text: &str) -> Result<BTreeMap<String, Member>, Finding> {
             if function.sig.ident != "record" {
                 continue;
             }
+            if !inherent || function.attrs.iter().any(conditional) {
+                unread_arms.push(
+                    "a `record` of a trait's, of a type other than `Makeshift` or compiled only \
+                     sometimes: the list's is the inherent method of `impl Makeshift` alone"
+                        .to_owned(),
+                );
+                continue;
+            }
+            read += 1;
             let mut arms = Arms {
                 members: &mut members,
                 records: &records,
+                unread: &mut unread_arms,
             };
             syn::visit::Visit::visit_block(&mut arms, &function.block);
+            // `record` is its match alone: a statement before it, or an
+            // `if` around it, could return a record no arm says.
+            let matched = matches!(
+                function.block.stmts.as_slice(),
+                [syn::Stmt::Expr(syn::Expr::Match(matched), None)]
+                    if matches!(&*matched.expr, syn::Expr::Path(path) if path.path.is_ident("self"))
+            );
+            if !matched {
+                unread_arms.push(
+                    "`record` is not one `match self` alone: what else it returns, the reading \
+                     does not see"
+                        .to_owned(),
+                );
+            }
         }
+    }
+    // An emptied list needs no `record`; a list with members, one.
+    if read > 1 || (read == 0 && !members.is_empty()) {
+        unread_arms.push(format!(
+            "`impl Makeshift` declares `record` {read} time(s): the list's members are read from \
+             one"
+        ));
+    }
+    if let Some(why) = unread_arms.into_iter().next() {
+        return Err(unread(why));
     }
     // A record this reading does not reach would read as one narrowed to
     // nothing, and any place it gained would pass unseen.
@@ -110,6 +171,38 @@ pub fn members(text: &str) -> Result<BTreeMap<String, Member>, Finding> {
         )));
     }
     Ok(members)
+}
+
+/// The constants of `file` by their names, each a record an arm may name;
+/// one compiled only sometimes or declared twice said in `unread`.
+fn constants<'a>(file: &'a syn::File, unread: &mut Vec<String>) -> BTreeMap<String, &'a syn::Expr> {
+    let mut records: BTreeMap<String, &syn::Expr> = BTreeMap::new();
+    for item in &file.items {
+        let syn::Item::Const(record) = item else {
+            continue;
+        };
+        let name = record.ident.to_string();
+        // A constant compiled only sometimes, or named twice, is a record
+        // the reading could take for another.
+        if !record
+            .attrs
+            .iter()
+            .all(|attribute| attribute.path().is_ident("doc"))
+        {
+            unread.push(format!(
+                "the constant {name} carries an attribute: a record is the same in every build"
+            ));
+        }
+        if records.insert(name.clone(), &*record.expr).is_some() {
+            unread.push(format!("the constant {name} is declared twice"));
+        }
+    }
+    records
+}
+
+/// Whether `attribute` compiles what it is on only sometimes.
+fn conditional(attribute: &syn::Attribute) -> bool {
+    attribute.path().is_ident("cfg") || attribute.path().is_ident("cfg_attr")
 }
 
 /// The variants of `enum name` in `file`, each with its line; none where
@@ -133,21 +226,54 @@ fn variants(file: &syn::File, name: &str) -> Option<Vec<(String, usize)>> {
 }
 
 /// The arms of `record`'s match, read into the members they name: each
-/// arm's record written in it, or the constant of the file it names.
+/// arm's record written in it, or the constant of the file it names. What
+/// is not a literal list, or a record that takes fields from another, is
+/// said in `unread`.
 struct Arms<'a, 'b> {
     members: &'a mut BTreeMap<String, Member>,
     records: &'a BTreeMap<String, &'b syn::Expr>,
+    unread: &'a mut Vec<String>,
 }
 
 impl<'ast> syn::visit::Visit<'ast> for Arms<'_, '_> {
+    // `record` names the file's constants and declares nothing of its own,
+    // which could shadow one of them.
+    fn visit_item(&mut self, _: &'ast syn::Item) {
+        self.unread.push(
+            "`record` declares an item of its own: its records are the file's constants".to_owned(),
+        );
+    }
+
+    fn visit_local(&mut self, _: &'ast syn::Local) {
+        self.unread
+            .push("`record` binds a name of its own, which could shadow a record".to_owned());
+    }
+
+    fn visit_macro(&mut self, _: &'ast syn::Macro) {
+        self.unread
+            .push("`record` calls a macro, whose expansion the reading does not see".to_owned());
+    }
+
     fn visit_arm(&mut self, arm: &'ast syn::Arm) {
+        if !arm.attrs.is_empty() {
+            self.unread.push(
+                "an arm of `record` carries an attribute: a record is the same in every build"
+                    .to_owned(),
+            );
+        }
+        // An arm of another pattern (`_`) names no member: the members it
+        // stands for are found as not read.
         let syn::Pat::Path(pattern) = &arm.pat else {
             return;
         };
-        let Some(name) = pattern.path.segments.last() else {
-            return;
-        };
-        let Some(member) = self.members.get_mut(&name.ident.to_string()) else {
+        let name = pattern
+            .path
+            .segments
+            .iter()
+            .map(|segment| segment.ident.to_string())
+            .next_back()
+            .unwrap_or_default();
+        let Some(member) = self.members.get_mut(&name) else {
             return;
         };
         let named = match &*arm.body {
@@ -160,45 +286,140 @@ impl<'ast> syn::visit::Visit<'ast> for Arms<'_, '_> {
         let syn::Expr::Struct(record) = named.unwrap_or(&*arm.body) else {
             return;
         };
+        if record.rest.is_some() {
+            self.unread.push(format!(
+                "the record of Makeshift::{name} takes fields from another (`..`): each record \
+                 says its places and kinds itself"
+            ));
+            return;
+        }
         for field in &record.fields {
             let syn::Member::Named(named) = &field.member else {
+                self.unread.push(format!(
+                    "the record of Makeshift::{name} names a field by its number: each record \
+                     names its fields"
+                ));
                 continue;
             };
-            if named == "places" {
-                member.places.extend(strings(&field.expr));
+            let read: Result<(), String> = if named == "places" {
+                literal_list(&field.expr, string_literal)
+                    .map(|places| member.places.extend(places))
+                    .map_err(said)
             } else if named == "kinds" {
-                member.kinds.extend(paths(&field.expr));
+                literal_list(&field.expr, kind_path)
+                    .map(|kinds| member.kinds.extend(kinds))
+                    .map_err(said)
+            } else if named == "carriers" {
+                literal_list(&field.expr, string_literal)
+                    .map(|carriers| member.carriers.extend(carriers))
+                    .map_err(said)
+            } else if named == "until" {
+                match string_literal(&field.expr).as_deref().map(Day::written) {
+                    Some(Some(day)) => {
+                        member.until = Some(day);
+                        Ok(())
+                    }
+                    Some(None) => Err("a text that is no day".to_owned()),
+                    None => Err(said(&field.expr)),
+                }
+            } else {
+                Ok(())
+            };
+            if let Err(why) = read {
+                self.unread.push(if named == "until" {
+                    format!(
+                        "the until of Makeshift::{name} is not a day written as a literal: \
+                         {why} -- it is written \"YYYY-MM-DD\""
+                    )
+                } else {
+                    format!(
+                        "the {named} of Makeshift::{name} are not a literal list: {why} -- \
+                         each is written `&[...]`, its elements {}",
+                        if named == "kinds" {
+                            "kinds by their paths"
+                        } else {
+                            "string literals"
+                        }
+                    )
+                });
             }
         }
     }
 }
 
-/// The string literals of an expression, in any depth.
-fn strings(expression: &syn::Expr) -> Vec<String> {
-    struct Strings(Vec<String>);
-    impl<'ast> syn::visit::Visit<'ast> for Strings {
-        fn visit_lit_str(&mut self, literal: &'ast syn::LitStr) {
-            self.0.push(literal.value());
-        }
-    }
-    let mut found = Strings(Vec::new());
-    syn::visit::Visit::visit_expr(&mut found, expression);
-    found.0
+/// The elements of the literal list `expression`, `&[...]`, each read by
+/// `element`.
+///
+/// # Errors
+///
+/// The expression, or its first element, that is not read.
+fn literal_list(
+    expression: &syn::Expr,
+    element: fn(&syn::Expr) -> Option<String>,
+) -> Result<Vec<String>, &syn::Expr> {
+    let syn::Expr::Reference(reference) = expression else {
+        return Err(expression);
+    };
+    let syn::Expr::Array(array) = &*reference.expr else {
+        return Err(expression);
+    };
+    array
+        .elems
+        .iter()
+        .map(|item| element(item).ok_or(item))
+        .collect()
 }
 
-/// The last segments of the paths of an expression, in any depth.
-fn paths(expression: &syn::Expr) -> Vec<String> {
-    struct Paths(Vec<String>);
-    impl<'ast> syn::visit::Visit<'ast> for Paths {
-        fn visit_expr_path(&mut self, path: &'ast syn::ExprPath) {
-            if let Some(last) = path.path.segments.last() {
-                self.0.push(last.ident.to_string());
+/// What `expression` is, as a finding says it.
+fn said(expression: &syn::Expr) -> String {
+    let path = |path: &syn::Path| {
+        path.segments
+            .iter()
+            .map(|segment| segment.ident.to_string())
+            .collect::<Vec<_>>()
+            .join("::")
+    };
+    match expression {
+        syn::Expr::Path(named) => format!("`{}`", path(&named.path)),
+        syn::Expr::Macro(called) => format!("the macro `{}!`", path(&called.mac.path)),
+        syn::Expr::MethodCall(called) => format!("a call of `.{}()`", called.method),
+        syn::Expr::Call(_) => "a call".to_owned(),
+        syn::Expr::Index(_) => "an index".to_owned(),
+        syn::Expr::Reference(_) => "a reference".to_owned(),
+        syn::Expr::Array(_) => "a list".to_owned(),
+        syn::Expr::Lit(_) => "a literal of another type".to_owned(),
+        _ => "an expression of another form".to_owned(),
+    }
+}
+
+/// A string literal's value.
+fn string_literal(expression: &syn::Expr) -> Option<String> {
+    match expression {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(literal),
+            attrs,
+        }) if attrs.is_empty() => Some(literal.value()),
+        _ => None,
+    }
+}
+
+/// A kind by its path, `Kind::Name`: its name.
+fn kind_path(expression: &syn::Expr) -> Option<String> {
+    match expression {
+        syn::Expr::Path(path) if path.attrs.is_empty() && path.qself.is_none() => {
+            let segments: Vec<String> = path
+                .path
+                .segments
+                .iter()
+                .map(|segment| segment.ident.to_string())
+                .collect();
+            match segments.as_slice() {
+                [kind, name] if kind == "Kind" => Some(name.clone()),
+                _ => None,
             }
         }
+        _ => None,
     }
-    let mut found = Paths(Vec::new());
-    syn::visit::Visit::visit_expr(&mut found, expression);
-    found.0
 }
 
 /// The text of `path` in `tree`, where it holds it.
@@ -207,8 +428,21 @@ fn read(tree: &Tree, path: &str) -> Option<String> {
         .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
 }
 
+/// The list's `LATEST`, the last day any member may ship, where `text`
+/// says it as a string literal that is a day.
+fn latest(text: &str) -> Option<Day> {
+    let file = syn::parse_file(text).ok()?;
+    file.items.iter().find_map(|item| match item {
+        syn::Item::Const(constant) if constant.ident == "LATEST" => string_literal(&constant.expr)
+            .as_deref()
+            .and_then(Day::written),
+        _ => None,
+    })
+}
+
 /// What the change `tree` adds to the list and to `Outside` against its
-/// `base`: every member, place, kind and case the base does not have.
+/// `base`: every member, place, kind and case the base does not have, and
+/// every day it moves later than the base's.
 #[must_use]
 pub fn grown(base: &Tree, tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
@@ -223,7 +457,27 @@ pub fn grown(base: &Tree, tree: &Tree) -> Vec<Finding> {
         match members(&now) {
             Err(unread) => findings.push(unread),
             Ok(now) => {
-                let before = read(base, LIST).map(|text| members(&text));
+                let was = read(base, LIST);
+                if let (Some(before), Some(after)) = (
+                    was.as_deref().and_then(latest),
+                    latest(&read(tree, LIST).unwrap_or_default()),
+                ) && after > before
+                {
+                    findings.push(finding(
+                        LIST,
+                        0,
+                        format!(
+                            "LATEST is {after}, later than the base's {before}: the bound of \
+                             every makeshift is the owner's, and only he moves it"
+                        ),
+                    ));
+                }
+                findings.extend(
+                    moved(was.as_deref(), &now)
+                        .into_iter()
+                        .map(|(line, what)| finding(LIST, line, what)),
+                );
+                let before = was.map(|text| members(&text));
                 if let Some(Ok(before)) = before {
                     findings.extend(widened(&before, &now).into_iter().map(|(line, what)| {
                         finding(
@@ -263,6 +517,104 @@ pub fn grown(base: &Tree, tree: &Tree) -> Vec<Finding> {
     findings
 }
 
+/// Each member of `now` whose day is later than the base's list `was`
+/// gives it, with the member's line.
+fn moved(was: Option<&str>, now: &BTreeMap<String, Member>) -> Vec<(usize, String)> {
+    let Some(Ok(before)) = was.map(members) else {
+        return Vec::new();
+    };
+    now.iter()
+        .filter_map(|(name, member)| {
+            let (Some(after), Some(earlier)) = (member.until, before.get(name)?.until) else {
+                return None;
+            };
+            (after > earlier).then(|| {
+                (
+                    member.line,
+                    format!(
+                        "Makeshift::{name} ships until {after}, later than the base's \
+                         {earlier}: a makeshift's day is moved only by the owner"
+                    ),
+                )
+            })
+        })
+        .collect()
+}
+
+/// What keeps the list of `tree` short-lived and carried on `today`: each
+/// member's day said, no later than the list's `LATEST` and not past, and
+/// each of its carriers a row of the roadmap's milestones in `tree`. A list
+/// that does not read is [`grown`]'s finding, said once.
+#[must_use]
+pub fn held(tree: &Tree, today: Day) -> Vec<Finding> {
+    let Some(text) = read(tree, LIST) else {
+        return Vec::new();
+    };
+    let Ok(members) = members(&text) else {
+        return Vec::new();
+    };
+    let finding = |line: usize, message: String| Finding {
+        path: LIST.to_owned(),
+        line,
+        column: 0,
+        rule: PARAGRAPH,
+        message,
+    };
+    let Some(bound) = latest(&text) else {
+        return vec![finding(
+            0,
+            "the list says no `LATEST`, the last day any member may ship, as a string literal \
+             \"YYYY-MM-DD\""
+                .to_owned(),
+        )];
+    };
+    let rows = read(tree, ROADMAP).map(|text| crate::records::ids::roadmap_rows(&text));
+    let mut findings = Vec::new();
+    for (name, member) in &members {
+        let mut say = |message: String| findings.push(finding(member.line, message));
+        match member.until {
+            None => say(format!(
+                "Makeshift::{name} says no `until`: every makeshift ships a short time only, \
+                 no later than {bound} (the owner, D-20261223-0809-8, D-20261223-0824)"
+            )),
+            Some(until) if until > bound => say(format!(
+                "Makeshift::{name} ships until {until}, past the bound {bound}: a later day is \
+                 the owner's alone"
+            )),
+            Some(until) if today > until => say(format!(
+                "Makeshift::{name}'s time ran out on {until}: remove it, as its carriers \
+                 say ({}), or ask the owner",
+                member
+                    .carriers
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+            Some(_) => {}
+        }
+        if member.carriers.is_empty() {
+            say(format!(
+                "Makeshift::{name} names no carrier: each is a row of {ROADMAP} that removes it"
+            ));
+        }
+        for carrier in &member.carriers {
+            match &rows {
+                Some(rows) if rows.contains(carrier) => {}
+                Some(_) => say(format!(
+                    "Makeshift::{name}'s carrier {carrier} is no row of {ROADMAP}'s milestones: \
+                     a carrier is a row that exists, `M<milestone>.<row>`"
+                )),
+                None => say(format!(
+                    "Makeshift::{name}'s carrier {carrier} cannot be held: {ROADMAP} is not in \
+                     the tree"
+                )),
+            }
+        }
+    }
+    findings
+}
+
 /// What `now` has beyond `before`: each member, place and kind, with the
 /// member's line.
 fn widened(
@@ -294,7 +646,7 @@ fn widened(
 /// The rule over a change that holds the list and `Outside` to the base.
 pub(crate) const RULE: ChangeRule = ChangeRule {
     paragraph: PARAGRAPH,
-    holds: "the makeshifts' list and the unit builder's `+` only shrink against the base",
+    holds: HOLDS,
     class: Class::Security,
     places: PLACES,
     check: grown_in,
@@ -302,17 +654,21 @@ pub(crate) const RULE: ChangeRule = ChangeRule {
     passers: PASSERS,
 };
 
-/// [`grown`] over `change`.
+/// [`grown`] and [`held`] over `change`.
 fn grown_in(change: &Change) -> Vec<Finding> {
-    grown(&change.base, &change.tree)
+    let mut findings = grown(&change.base, &change.tree);
+    findings.extend(held(&change.tree, change.today));
+    findings
 }
 
-/// A list of one member, `A`.
+/// A list of one member, `A`, carried by the roadmap's row M9.2 until
+/// 2027-01-15.
 const ONE: (&str, &str) = (
     LIST,
     "pub enum Makeshift {\n    /// A.\n    A,\n}\nimpl Makeshift {\n    pub const fn record(self) \
      -> Record {\n        match self {\n            Self::A => Record { places: &[\"etc/a\"], \
-     kinds: &[Kind::Script] },\n        }\n    }\n}\n",
+     kinds: &[Kind::Script], until: \"2027-01-15\", carriers: &[\"M9.2\"] },\n        }\n    \
+     }\n}\npub const LATEST: &str = \"2027-01-15\";\n",
 );
 
 /// [`ONE`] with a second member, `B`.
@@ -320,40 +676,54 @@ const TWO: (&str, &str) = (
     LIST,
     "pub enum Makeshift {\n    /// A.\n    A,\n    /// B.\n    B,\n}\nimpl Makeshift {\n    pub \
      const fn record(self) -> Record {\n        match self {\n            Self::A => Record { \
-     places: &[\"etc/a\"], kinds: &[Kind::Script] },\n            Self::B => Record { places: \
-     &[\"etc/b\"], kinds: &[Kind::Script] },\n        }\n    }\n}\n",
+     places: &[\"etc/a\"], kinds: &[Kind::Script], until: \"2027-01-15\", carriers: \
+     &[\"M9.2\"] },\n            Self::B => Record { places: &[\"etc/b\"], kinds: \
+     &[Kind::Script], until: \"2027-01-15\", carriers: &[\"M9.2\"] },\n        }\n    }\n}\n\
+     pub const LATEST: &str = \"2027-01-15\";\n",
 );
 
+/// The roadmap with the row the lists' members are carried by.
+const ROWS: (&str, &str) = (ROADMAP, "| ID | Item |\n| --- | --- |\n| M9.2 | a |\n");
+
 /// What the rule must find.
-const BREAKERS: &[Pair] = &[Pair {
-    name: "a member the base's list lacks",
-    says: "Makeshift::B, a member",
-    base: &[ONE],
-    tree: &[TWO],
-    today: "2026-12-23",
-}];
+const BREAKERS: &[Pair] = &[
+    Pair {
+        name: "a member the base's list lacks",
+        says: "Makeshift::B, a member",
+        base: &[ONE, ROWS],
+        tree: &[TWO, ROWS],
+        today: "2026-12-23",
+    },
+    Pair {
+        name: "a member past its day",
+        says: "Makeshift::A's time ran out on 2027-01-15",
+        base: &[ONE, ROWS],
+        tree: &[ONE, ROWS],
+        today: "2027-01-16",
+    },
+];
 
 /// What the rule must pass.
 const PASSERS: &[Pair] = &[
     Pair {
-        name: "the list as the base has it",
+        name: "the list as the base has it, on its last day",
         says: "",
-        base: &[ONE],
-        tree: &[ONE],
-        today: "2026-12-23",
+        base: &[ONE, ROWS],
+        tree: &[ONE, ROWS],
+        today: "2027-01-15",
     },
     Pair {
         name: "a list narrowed",
         says: "",
-        base: &[TWO],
-        tree: &[ONE],
+        base: &[TWO, ROWS],
+        tree: &[ONE, ROWS],
         today: "2026-12-23",
     },
     Pair {
         name: "a base without the list, which the change introduces",
         says: "",
         base: &[],
-        tree: &[TWO],
+        tree: &[TWO, ROWS],
         today: "2026-12-23",
     },
 ];
@@ -365,7 +735,9 @@ mod tests {
     //! removes -- and to `Outside`; oracle: the rule's statement, that the
     //! list and the `+` only shrink).
 
-    use super::{LIST, OUTSIDE, grown, members};
+    use super::{LIST, OUTSIDE, grown, held, members, moved};
+    use crate::Day;
+    use crate::records::ids::ROADMAP;
     use crate::{Finding, Tree};
 
     const BASE: &str = r#"
@@ -382,7 +754,8 @@ impl Makeshift {
                 places: &["etc/systemd/system/a.service"],
                 kinds: &[Kind::Interpreted, Kind::Privileged],
                 what: "a",
-                carriers: &["03-clockjudge"],
+                until: "2027-01-10",
+                carriers: &["M9.2"],
             },
             Self::Pools => POOLS,
         }
@@ -392,8 +765,10 @@ const POOLS: Record = Record {
     places: &["etc/systemd/system/atomos-pool-*.service"],
     kinds: &[Kind::Interpreted],
     what: "b",
-    carriers: &[],
+    until: "2027-01-15",
+    carriers: &["M9.2", "M19.49"],
 };
+pub const LATEST: &str = "2027-01-15";
 "#;
 
     const OUTSIDE_BASE: &str = "pub enum Outside { AsksTheManager, AsksTheClock }\n";
@@ -513,9 +888,367 @@ const POOLS: Record = Record {
             said[0].contains("the record of Makeshift::Pools is not read"),
             "{said:?}"
         );
+        // An arm of any member (`_`), or a macro beside the match, says no
+        // record the reading sees.
+        let any = BASE.replace("Self::Pools => POOLS,", "_ => POOLS,");
+        let said = messages(&any, OUTSIDE_BASE);
+        assert!(
+            said.iter()
+                .any(|said| said.contains("the record of Makeshift::Pools is not read")),
+            "{said:?}"
+        );
+        let called = BASE.replace(
+            "        match self {",
+            "        pools!();\n        match self {",
+        );
+        let said = messages(&called, OUTSIDE_BASE);
+        assert!(
+            said.iter()
+                .any(|said| said.contains("`record` calls a macro")),
+            "{said:?}"
+        );
+        // Another item of `impl Makeshift`, a constant or a method of
+        // another name, is no record and reads as nothing.
+        let beside = BASE.replace(
+            "impl Makeshift {\n",
+            "impl Makeshift {\n    const WIDE: bool = true;\n    fn wide(self) -> bool { WIDE }\n",
+        );
+        assert_eq!(messages(&beside, OUTSIDE_BASE), Vec::<String>::new());
 
         let mut tree = Tree::new();
         tree.insert(LIST, BASE);
         assert_eq!(grown(&Tree::new(), &tree), Vec::<Finding>::new());
+    }
+
+    #[test]
+    fn places_and_kinds_are_literal_lists_of_literals_alone() {
+        // Technique: equivalence partitioning over what a field's
+        // expression can be besides a literal list -- a constant, a call, a
+        // macro, a nested list, a bare kind, an element of another type, a
+        // reference, an operation; oracle: the rule's statement, that
+        // whatever could widen the list unseen is found.
+        for (from, to, said) in [
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: A_PLACES,",
+                "the places of Makeshift::Reboot are not a literal list: `A_PLACES`",
+            ),
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: &[\"etc/systemd/system/a.service\", MORE],",
+                "the places of Makeshift::Reboot are not a literal list: `MORE`",
+            ),
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: &[concat!(\"etc/\", \"a\")],",
+                "the places of Makeshift::Reboot are not a literal list: the macro `concat!`",
+            ),
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: &[\"etc/a\", [\"etc/b\"][0]],",
+                "the places of Makeshift::Reboot are not a literal list: an index",
+            ),
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: &[\"etc/a\", &\"etc/b\"],",
+                "the places of Makeshift::Reboot are not a literal list: a reference",
+            ),
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: PLACES.as_slice(),",
+                "the places of Makeshift::Reboot are not a literal list: a call of `.as_slice()`",
+            ),
+            (
+                "kinds: &[Kind::Interpreted, Kind::Privileged],",
+                "kinds: &[Kind::Interpreted, EVERY[1]],",
+                "the kinds of Makeshift::Reboot are not a literal list: an index",
+            ),
+            (
+                "kinds: &[Kind::Interpreted, Kind::Privileged],",
+                "kinds: &[Interpreted],",
+                "the kinds of Makeshift::Reboot are not a literal list: `Interpreted`",
+            ),
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: &[1],",
+                "the places of Makeshift::Reboot are not a literal list: a literal of another type",
+            ),
+            (
+                "kinds: &[Kind::Interpreted],",
+                "kinds: KINDS,",
+                "the kinds of Makeshift::Pools are not a literal list: `KINDS`",
+            ),
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: &PLACES,",
+                "the places of Makeshift::Reboot are not a literal list: a reference",
+            ),
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: &[place()],",
+                "the places of Makeshift::Reboot are not a literal list: a call",
+            ),
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: &[[\"etc/a\"]],",
+                "the places of Makeshift::Reboot are not a literal list: a list",
+            ),
+            (
+                "places: &[\"etc/systemd/system/a.service\"],",
+                "places: &[\"etc/\" + \"a\"],",
+                "the places of Makeshift::Reboot are not a literal list: an expression of another \
+                 form",
+            ),
+        ] {
+            found_alone(from, to, said);
+        }
+    }
+
+    #[test]
+    fn a_record_is_the_one_match_of_the_inherent_method_and_names_its_fields() {
+        // Technique: equivalence partitioning over what could say a record
+        // the reading does not see -- another `record`, a conditional one,
+        // a statement beside the match, an attribute on an arm or a
+        // constant, a constant twice, a field by number, a rest; oracle:
+        // the rule's statement.
+        for (from, to, said) in [
+            (
+                "    what: \"b\",",
+                "    0: \"b\",",
+                "the record of Makeshift::Pools names a field by its number",
+            ),
+            (
+                "impl Makeshift {",
+                "#[cfg(test)]\nimpl Makeshift {",
+                "a `record` of a trait's, of a type other than `Makeshift` or compiled only",
+            ),
+            (
+                "    pub const fn record",
+                "    #[cfg_attr(test, inline)]\n    pub const fn record",
+                "a `record` of a trait's, of a type other than `Makeshift` or compiled only",
+            ),
+            (
+                "    what: \"b\",\n    until: \"2027-01-15\",\n    carriers: &[\"M9.2\", \"M19.49\"],\n};",
+                "    ..OTHER\n};",
+                "the record of Makeshift::Pools takes fields from another (`..`)",
+            ),
+            (
+                "        match self {",
+                "        const POOLS: Record = Record { places: &[\"x\"], kinds: &[Kind::Script], \
+                 what: \"\", carriers: &[] };\n        match self {",
+                "`record` declares an item of its own",
+            ),
+            (
+                "        match self {",
+                "        let POOLS = 1;\n        match self {",
+                "`record` binds a name of its own",
+            ),
+            (
+                "        match self {",
+                "        if WIDE {\n            return OTHER;\n        }\n        match self {",
+                "`record` is not one `match self` alone",
+            ),
+            (
+                "impl Makeshift {",
+                "impl Listed for Makeshift {",
+                "a `record` of a trait's",
+            ),
+            (
+                "            Self::Pools => POOLS,",
+                "            #[cfg(test)]\n            Self::Pools => POOLS,",
+                "an arm of `record` carries an attribute",
+            ),
+            (
+                "const POOLS: Record = Record {",
+                "#[cfg(test)]\nconst POOLS: Record = Record {",
+                "the constant POOLS carries an attribute",
+            ),
+            (
+                "const POOLS: Record = Record {",
+                "const POOLS: Record = Record { places: &[\"x\"], kinds: &[Kind::Script], what: \
+                 \"\", carriers: &[] };\nconst POOLS: Record = Record {",
+                "the constant POOLS is declared twice",
+            ),
+        ] {
+            found_alone(from, to, said);
+        }
+    }
+
+    /// The base with `from` written `to` is found, `said` alone.
+    fn found_alone(from: &str, to: &str, said: &str) {
+        assert!(BASE.contains(from), "{from}");
+        let said_now = messages(&BASE.replacen(from, to, 1), OUTSIDE_BASE);
+        assert_eq!(said_now.len(), 1, "{to}: {said_now:?}");
+        assert!(said_now[0].contains(said), "{to}: {said_now:?}");
+    }
+
+    #[test]
+    fn carriers_are_a_literal_list_and_a_day_a_literal_day() {
+        // Technique: equivalence partitioning as above, over the carriers
+        // and the day; oracle: the rule's statement.
+        for (from, to, said) in [
+            (
+                "carriers: &[\"M9.2\"],",
+                "carriers: ROWS,",
+                "the carriers of Makeshift::Reboot are not a literal list: `ROWS`",
+            ),
+            (
+                "until: \"2027-01-15\",",
+                "until: DAY,",
+                "the until of Makeshift::Pools is not a day written as a literal: `DAY`",
+            ),
+            (
+                "until: \"2027-01-15\",",
+                "until: \"2027-02-30\",",
+                "the until of Makeshift::Pools is not a day written as a literal: a text that is \
+                 no day",
+            ),
+        ] {
+            found_alone(from, to, said);
+        }
+    }
+
+    /// What [`held`] says of `list` beside `roadmap` on `today`.
+    fn held_on(list: &str, roadmap: Option<&str>, today: Day) -> Vec<String> {
+        let mut tree = Tree::new();
+        tree.insert(LIST, list);
+        if let Some(roadmap) = roadmap {
+            tree.insert(ROADMAP, roadmap);
+        }
+        held(&tree, today)
+            .into_iter()
+            .map(|finding| format!("{}:{} {}", finding.path, finding.line, finding.message))
+            .collect()
+    }
+
+    const ROWS: &str = "| ID | Item |\n| --- | --- |\n| M9.2 | a |\n| M19.49 | b |\n\
+                        ## Dropped or changed\n| M4.11 | merged |\n";
+
+    fn day(year: i32, month: u32, of_month: u32) -> Day {
+        Day::written(&format!("{year:04}-{month:02}-{of_month:02}")).expect("a day of the calendar")
+    }
+
+    #[test]
+    fn a_member_ships_until_its_day_and_no_later_than_the_bound() {
+        // Technique: boundary values around each member's day and the
+        // bound (the day itself, the day after), and equivalence partitions
+        // of the day's form (said, missing, past the bound); oracle: the
+        // owner's words (D-20261223-0809-8, D-20261223-0824), that the list
+        // goes red the day after a member's day and no day passes the bound.
+        assert_eq!(
+            held_on(BASE, Some(ROWS), day(2027, 1, 10)),
+            Vec::<String>::new()
+        );
+        let said = held_on(BASE, Some(ROWS), day(2027, 1, 11));
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with(&format!(
+                "{LIST}:4 Makeshift::Reboot's time ran out on 2027-01-10: remove it, as its \
+                 carriers say (M9.2)"
+            )),
+            "{said:?}"
+        );
+        assert_eq!(held_on(BASE, Some(ROWS), day(2027, 1, 16)).len(), 2);
+
+        let later = BASE.replace("until: \"2027-01-15\",", "until: \"2027-01-16\",");
+        let said = held_on(&later, Some(ROWS), day(2026, 12, 23));
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].contains("Makeshift::Pools ships until 2027-01-16, past the bound 2027-01-15"),
+            "{said:?}"
+        );
+
+        let unsaid = BASE.replace("    until: \"2027-01-15\",\n", "");
+        let said = held_on(&unsaid, Some(ROWS), day(2026, 12, 23));
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].contains("Makeshift::Pools says no `until`"),
+            "{said:?}"
+        );
+
+        let boundless = BASE.replace("pub const LATEST: &str = \"2027-01-15\";\n", "");
+        let said = held_on(&boundless, Some(ROWS), day(2026, 12, 23));
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains("the list says no `LATEST`"), "{said:?}");
+
+        // A list that does not read is grown's to say, once.
+        assert_eq!(
+            held_on("pub enum Other {}", Some(ROWS), day(2026, 12, 23)),
+            Vec::<String>::new()
+        );
+        assert_eq!(held(&Tree::new(), day(2026, 12, 23)), Vec::<Finding>::new());
+    }
+
+    #[test]
+    fn a_member_is_carried_by_rows_of_the_roadmap_s_milestones() {
+        // Technique: equivalence partitioning over a carrier -- a row of a
+        // milestone, a row only the table of what changed names, no row, a
+        // brief's name, none at all, no roadmap; oracle: the coordinator's
+        // ruling (archreview-r32 R32-9), that a carrier is a row that exists.
+        let today = day(2026, 12, 23);
+        for (carriers, said) in [
+            ("&[\"M4.11\"]", "carrier M4.11 is no row of"),
+            ("&[\"M9.3\"]", "carrier M9.3 is no row of"),
+            ("&[\"03-clockjudge\"]", "carrier 03-clockjudge is no row of"),
+            ("&[]", "Makeshift::Reboot names no carrier"),
+        ] {
+            let list = BASE.replace("carriers: &[\"M9.2\"],", &format!("carriers: {carriers},"));
+            let found = held_on(&list, Some(ROWS), today);
+            assert_eq!(found.len(), 1, "{carriers}: {found:?}");
+            assert!(found[0].contains(said), "{carriers}: {found:?}");
+        }
+        let found = held_on(BASE, None, today);
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(
+            found
+                .iter()
+                .all(|said| said.contains(&format!("{ROADMAP} is not in the tree"))),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn a_base_without_a_list_or_a_day_moves_no_day() {
+        let now = members(BASE).expect("the list reads");
+        assert_eq!(moved(None, &now), []);
+        assert_eq!(moved(Some("fn ("), &now), []);
+        // A member without a day, in the base or in the change, moves none.
+        let dayless = BASE.replace("                until: \"2027-01-10\",\n", "");
+        let later = BASE.replace("2027-01-10", "2027-01-12");
+        assert_eq!(moved(Some(&dayless), &members(&later).expect("reads")), []);
+        assert_eq!(moved(Some(BASE), &members(&dayless).expect("reads")), []);
+        // And one with a later day than the base's is said.
+        assert_eq!(moved(Some(BASE), &members(&later).expect("reads")).len(), 1);
+    }
+
+    #[test]
+    fn a_day_or_the_bound_moved_later_than_the_base_s_is_found() {
+        // Technique: equivalence partitioning over a change of a day --
+        // earlier, the same, later -- for a member and for the bound;
+        // oracle: the owner's rule, that only he moves a day.
+        let earlier = BASE.replace("until: \"2027-01-15\",", "until: \"2027-01-01\",");
+        assert_eq!(messages(&earlier, OUTSIDE_BASE), Vec::<String>::new());
+
+        let later = BASE.replace("until: \"2027-01-10\",", "until: \"2027-01-12\",");
+        let said = messages(&later, OUTSIDE_BASE);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with(&format!(
+                "{LIST}:4 Makeshift::Reboot ships until 2027-01-12, later than the base's \
+                 2027-01-10"
+            )),
+            "{said:?}"
+        );
+
+        let raised = BASE.replace(
+            "pub const LATEST: &str = \"2027-01-15\";",
+            "pub const LATEST: &str = \"2027-02-15\";",
+        );
+        let said = messages(&raised, OUTSIDE_BASE);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].contains("LATEST is 2027-02-15, later than the base's 2027-01-15"),
+            "{said:?}"
+        );
     }
 }

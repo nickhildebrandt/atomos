@@ -277,6 +277,14 @@ pub enum Unread {
         "the base {0} is no commit to compare with: name one that exists in ATOMOS_AFFECTED_BASE"
     )]
     NoCommit(String),
+    /// The base Git's history gave is no commit of the repository, whose
+    /// `HEAD` has a parent: a shallow clone's, or a history gone.
+    #[error(
+        "the base {0} is no commit of the repository, while HEAD has a parent: a shallow clone, \
+         or a history that is gone -- fetch the history, or name the base in \
+         ATOMOS_AFFECTED_BASE"
+    )]
+    Baseless(String),
     /// The base's tree could not be read.
     #[error("the base {base} could not be read")]
     BaseTree {
@@ -307,8 +315,17 @@ fn changed(root: &Path, named: Option<&str>, today: Day) -> Result<(String, Chan
     let base_tree = match repository::commit(root, &base, &places) {
         Ok(Some(tree)) => tree,
         // A base Git's history gave that names no commit is the start of
-        // the history: no commit yet, or the first one's parent.
-        Ok(None) if named.is_none_or(str::is_empty) => atomos_conformance::Tree::new(),
+        // the history only where the repository has none before HEAD -- no
+        // commit yet, or its first. Anywhere else -- a shallow clone, a
+        // history gone -- the rules have nothing to hold the change to, and
+        // it fails, never counting as "nothing before".
+        Ok(None) if named.is_none_or(str::is_empty) => {
+            if repository::parentless(root).map_err(Unread::Base)? {
+                atomos_conformance::Tree::new()
+            } else {
+                return Err(Unread::Baseless(base));
+            }
+        }
         Ok(None) => return Err(Unread::NoCommit(base)),
         Err(source) => return Err(Unread::BaseTree { base, source }),
     };
@@ -871,6 +888,67 @@ mod tests {
         );
     }
 
+    /// State transition over the history: a base Git's history gave that
+    /// is no commit is "nothing before" in a repository with no commit yet
+    /// and after its first, and fails in a shallow clone, whose HEAD records
+    /// a parent it does not hold; a replacement grafting HEAD onto nothing
+    /// does not make it the first. The oracle is the base's rule of
+    /// CONTRIBUTING §10 and gap 8 of the noshellrule review.
+    /// Verifies: C-LISTS-2, §3 makeshifts
+    #[test]
+    fn a_base_that_is_no_commit_is_nothing_before_only_at_the_history_s_start() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let commit = |message: &str| {
+            git(
+                root,
+                &[
+                    "-c",
+                    "user.name=test",
+                    "-c",
+                    "user.email=",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-q",
+                    "-m",
+                    message,
+                ],
+            );
+        };
+        git(root, &["init", "-q"]);
+        staged(root, "ci/a.tsv", LIST);
+        let base_of = |root: &Path| changed(root, None, day()).map(|(_, change)| change.base.len());
+        assert_eq!(base_of(root).expect("no commit yet"), 0);
+        commit("one");
+        assert_eq!(base_of(root).expect("the first commit"), 0);
+        staged(root, "ci/b.tsv", LIST);
+        commit("two");
+        let cloned = tempfile::tempdir().expect("a directory of the test's own");
+        git(
+            cloned.path(),
+            &[
+                "clone",
+                "-q",
+                "--depth",
+                "1",
+                &format!("file://{}", root.display()),
+                "shallow",
+            ],
+        );
+        let shallow = cloned.path().join("shallow");
+        match changed(&shallow, None, day()) {
+            Err(error @ super::Unread::Baseless(_)) => {
+                let said = atomos_error::said(&error);
+                assert!(said.contains("is no commit of the repository"), "{said}");
+            }
+            other => panic!("a shallow clone's base read as {other:?}"),
+        }
+        assert!(crate::repository::parentless(root).is_ok_and(|none| !none));
+        git(root, &["replace", "--graft", "HEAD"]);
+        assert!(crate::repository::parentless(root).is_ok_and(|none| !none));
+    }
+
     /// State transition over a change: develop's list, a debt said in its
     /// last days, the list grown on a branch stacked on develop and found
     /// against develop, and a base named that is no commit; the oracle is
@@ -920,8 +998,10 @@ mod tests {
             "{said:?}"
         );
         assert!(
-            said.iter()
-                .any(|line| line.starts_with("        2 rule(s) over the change: ")),
+            said.iter().any(|line| line.starts_with(&format!(
+                "        {} rule(s) over the change: ",
+                atomos_conformance::CHANGE_RULES.len()
+            ))),
             "{said:?}"
         );
         assert!(

@@ -8,6 +8,7 @@ sudo:x:27:nick
 audio:x:29:
 shadow:x:42:
 video:x:44:
+kvm:x:993:
 nogroup:x:65534:
 atomos-feeds:x:149:
 atomos-feeds-sets:x:215:
@@ -20,6 +21,7 @@ sudo:*::nick
 audio:*::
 shadow:*::
 video:*::
+kvm:*::
 nogroup:*::
 atomos-feeds:!::
 atomos-feeds-sets:!::

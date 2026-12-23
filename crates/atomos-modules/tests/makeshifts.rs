@@ -84,14 +84,21 @@ fn keyed(mut config: atomos_config::schema::Config) -> atomos_config::schema::Co
 fn tree_of(from: &str, config: &atomos_config::schema::Config) -> Result<Rootfs, String> {
     let said = |error: &dyn std::error::Error| atomos_error::said(error);
     let registry = atomos_modules::registry().map_err(|error| said(&error))?;
-    let mut auxiliary = atomos_engine::plan::Auxiliary::new();
-    auxiliary.pin(atomos_feeds::floor::NAME, common::sandboxes::month_pinned());
-    let plan =
-        atomos_engine::plan::derive(config, &registry, &auxiliary).map_err(|error| said(&error))?;
     let sources = Path::new(from)
         .parent()
         .filter(|directory| directory.is_dir())
         .map_or_else(common::nothing_to_read, Sources::new);
+    // What the steps read, gathered as a build gathers it before planning.
+    let mut auxiliary = atomos_engine::plan::gather(
+        config,
+        &registry,
+        &sources,
+        &atomos_modulekit::material::Generated::default(),
+    )
+    .map_err(|error| said(&error))?;
+    auxiliary.pin(atomos_feeds::floor::NAME, common::sandboxes::month_pinned());
+    let plan =
+        atomos_engine::plan::derive(config, &registry, &auxiliary).map_err(|error| said(&error))?;
     let mut image = common::image();
     atomos_engine::run::run(
         &plan,
@@ -121,6 +128,7 @@ fn what_atomos_writes_is_all_listed_and_every_member_of_its_own_is_written() {
         .into_iter()
         .chain(pair)
     {
+        let declared = atomos_engine::makeshift::declared_units(&config.services);
         let image = match tree_of(&from, &keyed(config)) {
             Ok(image) => image,
             Err(why) => {
@@ -131,7 +139,7 @@ fn what_atomos_writes_is_all_listed_and_every_member_of_its_own_is_written() {
         if let Some(reference) = REFERENCE.iter().find(|file| from.ends_with(*file)) {
             references.insert(*reference);
         }
-        let audited = atomos_engine::makeshift::audited(&image);
+        let audited = atomos_engine::makeshift::audited(&image, &declared);
         held.extend(audited.members());
         unlisted.extend(audited.unlisted.into_iter().map(|finding| {
             format!(
@@ -224,6 +232,11 @@ fn the_unit_builder_writes_no_makeshift_the_list_does_not_admit_in_the_unit() {
             "{field}: {said}"
         );
     }
+    // A command whose wrapper's words its grammar does not read is never
+    // taken for one that runs no interpreter.
+    let said = refusal_of(&unlisted().running(&["/usr/bin/env", "--frobnicate", "true"]))
+        .expect("refused");
+    assert!(said.contains("cannot be read"), "{said}");
     // A prefix as the program's first character is no path, whoever runs
     // the unit.
     for first in ["+/usr/bin/true", "!!/usr/bin/true", "|true", "true"] {

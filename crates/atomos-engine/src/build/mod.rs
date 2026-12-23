@@ -756,7 +756,7 @@ fn held(
     // tooling goes, and the list of what the image carries is written in its
     // place (Q-402).
     let tooling = without_tooling(&mut assembled, &packages, watching, at)?;
-    let makeshifts = makeshifts(&mut assembled)?;
+    let makeshifts = makeshifts(config, &mut assembled)?;
     // Whether the indexes were read, not whether the archive answered: an
     // archive that answered and indexes that could not be fetched are already
     // a warning of their own, and every package would otherwise be said to
@@ -1191,25 +1191,16 @@ type Inventory = (
 /// The makeshifts the tree that ships holds, once the package tooling is
 /// out: each a member of the closed list, or the build is refused
 /// ([`audit::every_makeshift_is_listed`]). A service the project declares
-/// is the person's own: what it starts through a shell is said, never
-/// refused.
+/// is the person's own: what its unit -- the one at the path the build
+/// writes it at, by the configuration -- starts through a shell is said,
+/// never refused.
 fn makeshifts(
+    config: &Config,
     assembled: &mut Assembled,
 ) -> Result<Vec<atomos_config::makeshift::Makeshift>, Error> {
-    let audited = audit::every_makeshift_is_listed(&assembled.rootfs)?;
-    assembled
-        .warnings
-        .extend(audited.declared.iter().map(|finding| {
-            Warning::new(
-                &warnings::MAKESHIFT_IN_A_DECLARED_SERVICE,
-                format!(
-                    "/{} holds {}: {}",
-                    finding.path,
-                    finding.kind.said(),
-                    finding.lines.join(" | ")
-                ),
-            )
-        }));
+    let declared = crate::makeshift::declared_units(&config.services);
+    let audited = audit::every_makeshift_is_listed(&assembled.rootfs, &declared)?;
+    assembled.warnings.extend(audited.warnings());
     Ok(audited.members())
 }
 

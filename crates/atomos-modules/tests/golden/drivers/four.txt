@@ -13,6 +13,7 @@ sudo:x:27:
 audio:x:29:
 shadow:x:42:
 video:x:44:
+kvm:x:993:
 nogroup:x:65534:
 atomos-wpa-supplicant:x:843:
 == /etc/gshadow  file, 0640, 0:42
@@ -22,6 +23,7 @@ sudo:*::
 audio:*::
 shadow:*::
 video:*::
+kvm:*::
 nogroup:*::
 atomos-wpa-supplicant:!::
 == /etc/modprobe.d/90-atomos-wireless.conf  file, 0644, 0:0

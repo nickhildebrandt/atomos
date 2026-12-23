@@ -4,7 +4,8 @@
 //! list that only shrinks (the owner, 2026-12-23).
 //!
 //! An atomos image starts its programs as typed, confined processes. Three
-//! things depart from that, and each is a makeshift whoever wrote it:
+//! things depart from that, and a fourth hides whether they do; each is a
+//! makeshift whoever wrote it:
 //!
 //! - **a command a command interpreter runs** ([`Kind::Interpreted`]): a
 //!   unit's, a udev rule's, a PAM stack's or a bus file's command whose
@@ -20,19 +21,27 @@
 //!   with an interpreter line (`#!`) -- wherever a program of the system,
 //!   not a person at a prompt, runs it: anywhere outside the directories of
 //!   the commands a person types, and there too where a unit, a rule, a PAM
-//!   stack or a forced command starts it.
+//!   stack or a forced command starts it;
+//! - **a start that cannot be read** ([`Kind::Unreadable`]): a line whose
+//!   program the audit cannot determine as systemd, udev or the wrapper
+//!   determines it. What the audit cannot read is a finding, never skipped.
 //!
 //! Every such finding in a finished image is a member of [`Makeshift`], or
 //! the image is not built (`atomos_engine::audit`). The list is closed: a
 //! member is a variant, each naming the places it covers, its kinds, what
-//! it is, and the lane that removes it. It only shrinks: a member of
+//! it is, the last day it may ship -- no later than [`LATEST`] -- and the
+//! roadmap's rows that remove it. It only shrinks: a member of
 //! atomos's own writing that no configuration writes fails its test, and a member,
 //! a place or a kind the base commit's list does not have fails the
-//! contract (`atomos_conformance::makeshift`). Nobody adds one but the
-//! owner. A person's own services, those a project declares (`services:`),
+//! contract (`atomos_conformance::makeshift`), as does a day later than
+//! the base's, a day past, or a row the roadmap does not have. Nobody adds
+//! one, or moves its day, but the owner. A person's own services, those a project declares (`services:`),
 //! are the person's: their findings are said, not refused.
 
-/// The three ways a start departs from a typed, confined one.
+use crate::wrapped::Wrapped;
+
+/// The three ways a start departs from a typed, confined one, and the
+/// fourth finding: a start the audit cannot read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     /// A command a command interpreter runs.
@@ -41,6 +50,11 @@ pub enum Kind {
     Privileged,
     /// An executable whose content is a script.
     Script,
+    /// A start whose program the audit cannot determine: an escape its
+    /// reader does not decode, a token of a rule it does not understand, a
+    /// program a variable or a specifier names, a wrapper's words its
+    /// grammar does not read. What cannot be read is never taken for clean.
+    Unreadable,
 }
 
 impl Kind {
@@ -51,6 +65,7 @@ impl Kind {
             Self::Interpreted => "a command a command interpreter runs",
             Self::Privileged => "a command run past its unit's confinement (+, ! or !!)",
             Self::Script => "a script a program of the system runs",
+            Self::Unreadable => "a start whose program cannot be read",
         }
     }
 }
@@ -80,97 +95,178 @@ pub struct Record {
     pub kinds: &'static [Kind],
     /// What it is, in a line.
     pub what: &'static str,
-    /// The lanes that remove it, each by its brief's name in the queue:
-    /// none where no lane does yet, which is said, never hidden, so that
-    /// one is briefed.
+    /// The last day it may ship, `YYYY-MM-DD`: a makeshift is tolerated a
+    /// short time only, never months nor several weeks (the owner,
+    /// D-20261223-0809-8 and D-20261223-0824), so no later than
+    /// [`LATEST`]. The day after, the lint set fails; a date is never
+    /// moved later but by the owner (`atomos_conformance::makeshift`).
+    pub until: &'static str,
+    /// The roadmap's rows that remove it, each `M<milestone>.<row>`, a row
+    /// of `docs/planning/roadmap.md` above its table of what was dropped
+    /// or changed: at least one, each held to exist by the lint set.
     pub carriers: &'static [&'static str],
 }
 
+/// The latest day any member may ship (the owner, D-20261223-0824: "not
+/// months and really not several weeks"); a later one is the owner's.
+pub const LATEST: &str = "2027-01-15";
+
 impl Record {
-    /// Who removes it, as the build and the status say it.
+    /// Who removes it, as the build and the status say it: its rows.
     #[must_use]
     pub fn carried_by(&self) -> String {
-        if self.carriers.is_empty() {
-            "no carrier yet".to_owned()
-        } else {
-            self.carriers.join(", ")
-        }
+        self.carriers.join(", ")
     }
 }
 
 /// The programs that run a script handed to them: the shells, and the
 /// interpreters of the languages a line or a file is written in.
 pub const INTERPRETERS: &[&str] = &[
-    "sh", "bash", "rbash", "dash", "ash", "ksh", "mksh", "zsh", "yash", "csh", "tcsh", "fish",
-    "busybox", "awk", "gawk", "mawk", "nawk", "perl", "python", "ruby", "lua", "luajit", "tclsh",
-    "node", "nodejs", "php", "pwsh",
+    "sh",
+    "bash",
+    "bash-static",
+    "rbash",
+    "dash",
+    "ash",
+    "ksh",
+    "lksh",
+    "mksh",
+    "mksh-static",
+    "loksh",
+    "posh",
+    "sash",
+    "zsh",
+    "zsh-static",
+    "yash",
+    "csh",
+    "bsd-csh",
+    "tcsh",
+    "fish",
+    "busybox",
+    "toybox",
+    "awk",
+    "gawk",
+    "mawk",
+    "nawk",
+    "perl",
+    "python",
+    "pypy",
+    "ruby",
+    "lua",
+    "luajit",
+    "tclsh",
+    "wish",
+    "expect",
+    "node",
+    "nodejs",
+    "php",
+    "pwsh",
 ];
-
-/// The programs that run a command they are given -- in its words, after
-/// their own options -- each of which may hand it to an interpreter.
-pub const WRAPPERS: &[&str] = &[
-    "env",
-    "nice",
-    "ionice",
-    "nohup",
-    "setsid",
-    "setpriv",
-    "timeout",
-    "stdbuf",
-    "chrt",
-    "taskset",
-    "flock",
-    "chroot",
-    "unshare",
-    "nsenter",
-    "xargs",
-    "su",
-    "runuser",
-    "sudo",
-    "doas",
-    "watch",
-    "systemd-run",
-    "systemd-inhibit",
-];
-
-/// Of [`WRAPPERS`], those that hand a line to a shell: `su`, `runuser` and
-/// `flock` given `-c`, and `watch` unless given `-x`.
-fn hands_a_line_to_a_shell<W: AsRef<str>>(name: &str, rest: &[W]) -> bool {
-    let given = |options: &[&str]| {
-        rest.iter().map(AsRef::as_ref).any(|word| {
-            options
-                .iter()
-                .any(|option| word == *option || word.starts_with(&format!("{option}=")))
-        })
-    };
-    match name {
-        "su" | "runuser" | "flock" => given(&["-c", "--command"]),
-        "watch" => !given(&["-x", "--exec"]),
-        _ => false,
-    }
-}
 
 /// Whether the command `words` runs an interpreter by its words alone: its
-/// program is one, or its program runs a command it is given and a word
-/// after it names one (`env -S 'sh -c x'`, `timeout 5 /bin/sh`), or hands
-/// a line to a shell (`su -c`). What a link makes of a name is the audit's,
-/// which reads the tree.
-#[must_use]
-pub fn runs_an_interpreter<W: AsRef<str>>(words: &[W]) -> bool {
+/// program is one, or its program is a wrapper ([`crate::wrapped`]) whose
+/// command, read by the wrapper's own grammar, runs one or is a line a
+/// shell runs (`su -c`, `env -S 'sh -c x'`, `timeout 5 /bin/sh`). What a
+/// link makes of a name is the audit's, which reads the tree.
+///
+/// # Errors
+///
+/// Why the words cannot be read: a wrapper's option its grammar does not
+/// know, a value missing, a split string that quotes or substitutes, an
+/// interpreter handed to a program no grammar reads. What cannot be read is
+/// never taken for what it seems.
+pub fn runs_an_interpreter<W: AsRef<str>>(words: &[W]) -> Result<bool, Error> {
     let named = |word: &str| word.rsplit('/').next().unwrap_or(word).to_owned();
-    let Some((program, rest)) = words.split_first() else {
-        return false;
-    };
-    let program = named(program.as_ref());
-    if an_interpreter(&program) {
-        return true;
+    let mut words: Vec<String> = words.iter().map(|word| word.as_ref().to_owned()).collect();
+    // Each turn takes a wrapper's program off the words, so the words run
+    // out; the bound says so to the reader.
+    for _ in 0..=crate::wrapped::DEPTH {
+        let Some((program, rest)) = words.split_first() else {
+            return Ok(false);
+        };
+        if program.contains(crate::wrapped::UNKNOWN) {
+            return Err(Error::FilledIn {
+                program: program.clone(),
+            });
+        }
+        let program = named(program);
+        if an_interpreter(&program) {
+            return Ok(true);
+        }
+        match crate::wrapped::wrapped(&program, rest) {
+            // A program no grammar reads, handed an interpreter among its
+            // words: whether it runs it, its words do not say.
+            Wrapped::Not
+                if rest.iter().flat_map(|word| handed(word)).any(|word| {
+                    (word.starts_with('/') || !word.contains('/')) && an_interpreter(&named(word))
+                }) =>
+            {
+                return Err(Error::HandedAnInterpreter { program });
+            }
+            Wrapped::Not | Wrapped::Nothing => return Ok(false),
+            Wrapped::Shell => return Ok(true),
+            Wrapped::Unread(why) => return Err(Error::Unread { why }),
+            Wrapped::Command(inner) => words = inner,
+        }
     }
-    WRAPPERS.contains(&program.as_str())
-        && (hands_a_line_to_a_shell(&program, rest)
-            || rest
-                .iter()
-                .flat_map(|word| word.as_ref().split_whitespace())
-                .any(|word| !word.starts_with('-') && an_interpreter(&named(word))))
+    Err(Error::TooDeep)
+}
+
+/// What an argument `word` may hand a program as a program of its own:
+/// itself, a value written in it (`--exec=/bin/sh`, `EXEC:/bin/sh`), the
+/// first word of a line written as one, and a path attached to a short
+/// option (`-e/bin/sh`).
+#[must_use]
+pub fn handed(word: &str) -> Vec<&str> {
+    let mut said = vec![word];
+    // Each part a `=`, a `:` or a `,` begins, and its first word: an
+    // option's value (`--exec=/bin/sh`), an address's (`EXEC:/bin/sh`), a
+    // line in one word (`--run=/bin/sh -c x`).
+    for (at, _) in word.match_indices(['=', ':', ',']) {
+        if let Some(part) = word[at + 1..].split_whitespace().next() {
+            said.push(part);
+        }
+    }
+    if let Some(first) = word
+        .split_whitespace()
+        .next()
+        .filter(|first| *first != word)
+    {
+        said.push(first);
+    }
+    // A path attached to a short option (`-e/bin/sh`).
+    if word.starts_with('-')
+        && let Some(at) = word.find('/')
+    {
+        said.push(word[at..].split_whitespace().next().unwrap_or_default());
+    }
+    said
+}
+
+/// Why the words of a command do not say whether it runs an interpreter.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// A program a wrapper fills in from its input.
+    #[error("its program {program:?} is filled in from a wrapper's input")]
+    FilledIn {
+        /// The program's word.
+        program: String,
+    },
+    /// A program no grammar reads, handed an interpreter among its words.
+    #[error("{program} is no wrapper whose grammar is read, and it is handed an interpreter")]
+    HandedAnInterpreter {
+        /// The program's name.
+        program: String,
+    },
+    /// A wrapper's words its grammar does not read.
+    #[error("{why}")]
+    Unread {
+        /// Why, as the grammar says it.
+        why: String,
+    },
+    /// More wrappers around the command than are read.
+    #[error("it wraps a command in more than {} wrappers", crate::wrapped::DEPTH)]
+    TooDeep,
 }
 
 /// Whether a program of the file name `name` is an interpreter: one of
@@ -281,7 +377,8 @@ pub enum Makeshift {
     /// The helper `systemctl enable` hands a System V init script to, systemd's.
     SysvInstall,
     /// The packages' maintainer scripts in dpkg's database, which ships only where the package
-    /// tooling stays (Q-402); none of the four reference images carries it.
+    /// tooling stays (Q-402), and dpkg's, apt's and debconf's own scripts: of the images the
+    /// tests build, the prober alone carries them.
     MaintainerScripts,
     /// console-setup's cached font, keyboard and terminal scripts, run by its units and udev rules
     /// (B2-06).
@@ -317,27 +414,29 @@ pub enum Makeshift {
     Networkd,
     /// wg-quick's reload, a bash line.
     WireguardQuick,
-    /// systemd's and NetworkManager's udev rules that run a shell line.
+    /// systemd's and NetworkManager's udev rules that run a shell line, and
+    /// systemd's default rule that runs the program a device's
+    /// environment names (`RUN+="$env{REMOVE_CMD}"`).
     UdevShells,
     /// A router pair member's Kea, started by a shell line that picks its configuration by
     /// whether the keyring gave its certificate (F13); pairs are refused at build until M5.5.
     KeaPair,
-    /// The modules atomos keeps from loading, each by an `install` line whose command kmod hands
-    /// to a shell.
-    ModuleBlocklist,
-    /// OpenSSH's session clean-up, a shell script its unit runs at a session's end.
+    /// OpenSSH's session clean-up, a shell script its unit runs at a session's end, and the SFTP
+    /// subsystem Debian's `sshd_config` starts through the account's shell.
     OpenSsh,
-    /// The example scripts of nftables', shadow's and util-linux's documentation, executable as
-    /// shipped.
+    /// The example scripts of nftables', shadow's, util-linux's and adduser's documentation,
+    /// executable as shipped.
     DocumentationExamples,
     /// The modules of Python's standard library that are scripts of their own, which Debian's
-    /// Unbound brings: it links libpython3.13, which depends on libpython3.13-stdlib.
+    /// Unbound brings: it links libpython3.13, which depends on libpython3.13-stdlib; and the
+    /// prober's Python, which ssh-audit brings: its helpers and its desktop entry.
     Python,
     /// Debian's launcher of Chromium, a shell script its desktop entry starts.
     ChromiumLauncher,
     /// OpenSSL's certificate authority and timestamp helpers, Perl scripts.
     OpenSslMisc,
-    /// groff's font generator and mysql-common's maintainer helper.
+    /// groff's font generator, mysql-common's maintainer helper, and the packages' reportbug
+    /// hooks the prober carries.
     PackageHelpers,
     /// libgcrypt's maintainer helper.
     LibgcryptHelper,
@@ -388,7 +487,6 @@ impl Makeshift {
         Self::WireguardQuick,
         Self::UdevShells,
         Self::KeaPair,
-        Self::ModuleBlocklist,
         Self::OpenSsh,
         Self::DocumentationExamples,
         Self::Python,
@@ -440,7 +538,6 @@ impl Makeshift {
             Self::WireguardQuick => WIREGUARD_QUICK,
             Self::UdevShells => UDEV_SHELLS,
             Self::KeaPair => KEA_PAIR,
-            Self::ModuleBlocklist => MODULE_BLOCKLIST,
             Self::OpenSsh => OPEN_SSH,
             Self::DocumentationExamples => DOCUMENTATION_EXAMPLES,
             Self::Python => PYTHON,
@@ -460,7 +557,8 @@ const UPDATE_REBOOT: Record = Record {
     places: &["etc/systemd/system/atomos-update-reboot@.service"],
     kinds: &[Kind::Interpreted, Kind::Privileged],
     what: "the reboot of a failed trial, a shell run as root past the unit",
-    carriers: &["03-clockjudge"],
+    until: "2027-01-15",
+    carriers: &["M4.145", "M9.2", "M9.22"],
 };
 
 /// The record of [`Makeshift::UpdateClock`].
@@ -468,7 +566,8 @@ const UPDATE_CLOCK: Record = Record {
     places: &["etc/systemd/system/atomos-update-clock.service"],
     kinds: &[Kind::Interpreted, Kind::Privileged],
     what: "the wait for the clock, a shell run as root past the unit",
-    carriers: &["00-clockwait"],
+    until: "2027-01-15",
+    carriers: &["M9.75"],
 };
 
 /// The record of [`Makeshift::UpdateFallback`].
@@ -476,7 +575,8 @@ const UPDATE_FALLBACK: Record = Record {
     places: &["etc/systemd/system/atomos-update-fallback.service"],
     kinds: &[Kind::Privileged],
     what: "the fallback, its condition and its reboot run as root past the unit",
-    carriers: &["03-clockjudge"],
+    until: "2027-01-15",
+    carriers: &["M4.145", "M9.2", "M9.22"],
 };
 
 /// The record of [`Makeshift::UpdateFloor`].
@@ -484,7 +584,8 @@ const UPDATE_FLOOR: Record = Record {
     places: &["etc/systemd/system/atomos-update-floor.service"],
     kinds: &[Kind::Interpreted, Kind::Privileged],
     what: "the TPM-held minimum version, kept by tpm2-tools in a shell",
-    carriers: &["01-tpmnv", "00-clockwait"],
+    until: "2027-01-15",
+    carriers: &["M18.4", "M4.64", "M9.75"],
 };
 
 /// The record of [`Makeshift::UpdateRaise`].
@@ -492,7 +593,8 @@ const UPDATE_RAISE: Record = Record {
     places: &["etc/systemd/system/atomos-update-raise.service"],
     kinds: &[Kind::Interpreted, Kind::Privileged],
     what: "the raise of the minimum version, in shells, two run as root past the unit",
-    carriers: &["01-tpmnv", "00-clockwait", "03-clockjudge"],
+    until: "2027-01-15",
+    carriers: &["M18.4", "M9.75", "M9.22"],
 };
 
 /// The record of [`Makeshift::UpdateBrakeClock`].
@@ -500,7 +602,8 @@ const UPDATE_BRAKE_CLOCK: Record = Record {
     places: &["etc/systemd/system/atomos-update-brake-clock.service"],
     kinds: &[Kind::Interpreted],
     what: "the brake's anchor in the TPM's clock, kept in a shell",
-    carriers: &["01-tpmnv"],
+    until: "2027-01-15",
+    carriers: &["M18.4"],
 };
 
 /// The record of [`Makeshift::MemoryErrors`].
@@ -508,7 +611,8 @@ const MEMORY_ERRORS: Record = Record {
     places: &["etc/systemd/system/atomos-memory-errors.service"],
     kinds: &[Kind::Interpreted],
     what: "the memory's corrected errors, counted in a shell",
-    carriers: &["05-hardwarewatch"],
+    until: "2027-01-15",
+    carriers: &["M7.16"],
 };
 
 /// The record of [`Makeshift::Sensors`].
@@ -516,7 +620,8 @@ const SENSORS: Record = Record {
     places: &["etc/systemd/system/atomos-sensors.service"],
     kinds: &[Kind::Interpreted],
     what: "the sensors' alarms, polled by a shell",
-    carriers: &["05-hardwarewatch"],
+    until: "2027-01-15",
+    carriers: &["M7.16"],
 };
 
 /// The record of [`Makeshift::PtpKvm`].
@@ -524,7 +629,8 @@ const PTP_KVM: Record = Record {
     places: &["etc/systemd/system/atomos-ptp-kvm.service"],
     kinds: &[Kind::Interpreted],
     what: "the wait for the hypervisor's clock, polled by a shell",
-    carriers: &["00-timeserver"],
+    until: "2027-01-15",
+    carriers: &["M4.73"],
 };
 
 /// The record of [`Makeshift::SshHostKey`].
@@ -535,7 +641,8 @@ const SSH_HOST_KEY: Record = Record {
     ],
     kinds: &[Kind::Interpreted],
     what: "the SSH host key kept and sealed in shells",
-    carriers: &["04-hostkeytpm1"],
+    until: "2027-01-15",
+    carriers: &["M4.54"],
 };
 
 /// The record of [`Makeshift::Vault`].
@@ -549,7 +656,8 @@ const VAULT: Record = Record {
     ],
     kinds: &[Kind::Interpreted],
     what: "the vault's seal, mark and early key, in shells",
-    carriers: &["01-tpmnv", "06-setupseals", "04-earlykeyhkdf"],
+    until: "2027-01-15",
+    carriers: &["M8.30", "M8.20", "M8.39", "M18.4"],
 };
 
 /// The record of [`Makeshift::Pools`].
@@ -565,7 +673,8 @@ const POOLS: Record = Record {
     ],
     kinds: &[Kind::Interpreted],
     what: "the pools kept by zpool and zfs in shells",
-    carriers: &["03-zfslibrary", "04-poolsinsetup", "04-poolhealth"],
+    until: "2027-01-15",
+    carriers: &["M19.49", "M19.34", "M8.24", "M7.16"],
 };
 
 /// The record of [`Makeshift::Backup`].
@@ -585,7 +694,8 @@ const BACKUP: Record = Record {
     ],
     kinds: &[Kind::Interpreted, Kind::Script],
     what: "the backup's programs, shell scripts",
-    carriers: &["03-zfslibrary", "09-backupendpoint", "04-backupgrammar"],
+    until: "2027-01-15",
+    carriers: &["M10.24", "M19.49", "M10.46"],
 };
 
 /// The record of [`Makeshift::LeaseNames`].
@@ -593,7 +703,8 @@ const LEASE_NAMES: Record = Record {
     places: &["usr/lib/atomos/lease-names"],
     kinds: &[Kind::Script],
     what: "the leases' names, a shell daemon",
-    carriers: &["31-kealeases"],
+    until: "2027-01-15",
+    carriers: &["M4.73"],
 };
 
 /// The record of [`Makeshift::Diagnose`].
@@ -601,7 +712,8 @@ const DIAGNOSE: Record = Record {
     places: &["usr/lib/atomos/diagnose"],
     kinds: &[Kind::Script],
     what: "the diagnostics account's login shell, a script",
-    carriers: &["06-statuscheck"],
+    until: "2027-01-15",
+    carriers: &["M17.53"],
 };
 
 /// The record of [`Makeshift::OpenZfs`].
@@ -618,7 +730,8 @@ const OPEN_ZFS: Record = Record {
     ],
     kinds: &[Kind::Interpreted, Kind::Script],
     what: "OpenZFS's own shell units, helper, event and `zpool -c` scripts",
-    carriers: &["04-poolhealth", "03-zfslibrary", "12-unitpresets"],
+    until: "2027-01-15",
+    carriers: &["M7.16", "M19.44", "M19.49", "M4.149"],
 };
 
 /// The record of [`Makeshift::SysvScripts`].
@@ -626,7 +739,8 @@ const SYSV_SCRIPTS: Record = Record {
     places: &["etc/init.d/*", "usr/lib/init/init-d-script"],
     kinds: &[Kind::Script],
     what: "Debian's SysV init scripts",
-    carriers: &["02-unusedshell (pending queue)"],
+    until: "2027-01-15",
+    carriers: &["M4.148"],
 };
 
 /// The record of [`Makeshift::SysvInstall`].
@@ -634,15 +748,34 @@ const SYSV_INSTALL: Record = Record {
     places: &["usr/lib/systemd/systemd-sysv-install"],
     kinds: &[Kind::Script],
     what: "systemd's helper that enables a SysV script",
-    carriers: &["01-systemdrecipe"],
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::MaintainerScripts`].
+///
+/// The places of dpkg, apt and debconf are no new grant but debt the audit sees from the day it reads
+/// the prober, the image `atomos test` builds and no machine runs
+/// (`crates/atomos-cli/data/prober.atomos.yaml`): they complete the first
+/// list by the coordinator's ruling of 2026-12-23. Their end is the prober
+/// leaving apt, dpkg and debconf out as every other image does, a block of its own; the
+/// row carries the rest.
 const MAINTAINER_SCRIPTS: Record = Record {
-    places: &["var/lib/dpkg/info/*"],
+    places: &[
+        "var/lib/dpkg/info/*",
+        "etc/cron.daily/apt-compat",
+        "etc/cron.daily/dpkg",
+        "usr/lib/apt/apt.systemd.daily",
+        "usr/lib/dpkg/methods/apt/*",
+        "usr/libexec/dpkg/dpkg-db-backup",
+        "usr/libexec/dpkg/dpkg-db-keeper",
+        "usr/share/debconf/fix_db.pl",
+        "usr/share/debconf/frontend",
+    ],
     kinds: &[Kind::Script],
-    what: "the packages' maintainer scripts, where dpkg's database stays; no reference image has it",
-    carriers: &["02-baselayer"],
+    what: "the packages' maintainer scripts, where dpkg's database stays, and dpkg's, apt's and debconf's own scripts, which the prober keeps",
+    until: "2027-01-15",
+    carriers: &["M24.3"],
 };
 
 /// The record of [`Makeshift::ConsoleSetup`].
@@ -654,7 +787,8 @@ const CONSOLE_SETUP: Record = Record {
     ],
     kinds: &[Kind::Script],
     what: "console-setup's scripts",
-    carriers: &["00-systemd263"],
+    until: "2027-01-15",
+    carriers: &["M24.21"],
 };
 
 /// The record of [`Makeshift::ManDb`].
@@ -666,7 +800,8 @@ const MAN_DB: Record = Record {
     ],
     kinds: &[Kind::Script, Kind::Privileged],
     what: "man-db's cache upkeep",
-    carriers: &["12-unitpresets"],
+    until: "2027-01-15",
+    carriers: &["M4.149"],
 };
 
 /// The record of [`Makeshift::KernelHooks`].
@@ -682,7 +817,8 @@ const KERNEL_HOOKS: Record = Record {
     ],
     kinds: &[Kind::Script],
     what: "the kernel's installation hooks, and initramfs-tools' hooks and scripts",
-    carriers: &["01-systemdrecipe", "01-kernelline"],
+    until: "2027-01-15",
+    carriers: &["M24.19", "M24.13"],
 };
 
 /// The record of [`Makeshift::Chrony`].
@@ -699,7 +835,8 @@ const CHRONY: Record = Record {
     ],
     kinds: &[Kind::Script, Kind::Privileged],
     what: "chrony's hooks, helper and privileged start",
-    carriers: &["00-timeserver"],
+    until: "2027-01-15",
+    carriers: &["M5.133", "M5.155"],
 };
 
 /// The record of [`Makeshift::Ppp`].
@@ -718,7 +855,8 @@ const PPP: Record = Record {
     ],
     kinds: &[Kind::Script],
     what: "pppd's hooks and its documentation's examples",
-    carriers: &["12-netswitch"],
+    until: "2027-01-15",
+    carriers: &["M21.10"],
 };
 
 /// The record of [`Makeshift::Unbound`].
@@ -732,7 +870,8 @@ const UNBOUND: Record = Record {
     ],
     kinds: &[Kind::Script, Kind::Privileged],
     what: "Unbound's helper, hook and privileged reload",
-    carriers: &["02-unboundunit (pending queue; else 23-unitexposure)"],
+    until: "2027-01-15",
+    carriers: &["M4.141"],
 };
 
 /// The record of [`Makeshift::PamNamespace`].
@@ -743,7 +882,8 @@ const PAM_NAMESPACE: Record = Record {
     ],
     kinds: &[Kind::Script],
     what: "pam_namespace's scripts",
-    carriers: &["02-systembase"],
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::Smartmontools`].
@@ -756,7 +896,8 @@ const SMARTMONTOOLS: Record = Record {
     ],
     kinds: &[Kind::Script],
     what: "smartd's warning scripts and its documentation's examples",
-    carriers: &["02-systembase"],
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::Runit`].
@@ -768,7 +909,8 @@ const RUNIT: Record = Record {
     ],
     kinds: &[Kind::Script],
     what: "runit's service directory for sshd",
-    carriers: &["02-systembase"],
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::Motd`].
@@ -776,7 +918,8 @@ const MOTD: Record = Record {
     places: &["etc/update-motd.d/*"],
     kinds: &[Kind::Script],
     what: "the message of the day's scripts",
-    carriers: &["02-unusedshell (pending queue)"],
+    until: "2027-01-15",
+    carriers: &["M4.148"],
 };
 
 /// The record of [`Makeshift::X11`].
@@ -789,7 +932,8 @@ const X11: Record = Record {
     ],
     kinds: &[Kind::Script],
     what: "the X session's scripts",
-    carriers: &["02-unusedshell (pending queue)"],
+    until: "2027-01-15",
+    carriers: &["M4.148"],
 };
 
 /// The record of [`Makeshift::DebugShell`].
@@ -797,7 +941,8 @@ const DEBUG_SHELL: Record = Record {
     places: &["usr/lib/systemd/system/debug-shell.service"],
     kinds: &[Kind::Interpreted],
     what: "systemd's debug shell",
-    carriers: &["01-systemdrecipe"],
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::Networkd`].
@@ -805,7 +950,8 @@ const NETWORKD: Record = Record {
     places: &["usr/lib/systemd/system/systemd-networkd.service"],
     kinds: &[Kind::Privileged],
     what: "networkd's start past its unit",
-    carriers: &["01-systemdrecipe"],
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::WireguardQuick`].
@@ -817,18 +963,30 @@ const WIREGUARD_QUICK: Record = Record {
     ],
     kinds: &[Kind::Interpreted, Kind::Script],
     what: "wg-quick, a bash script, its unit's reload, a bash line, and its documentation's examples",
-    carriers: &["03-servertranche"],
+    until: "2027-01-15",
+    carriers: &["M21.10"],
 };
 
 /// The record of [`Makeshift::UdevShells`].
+///
+/// `50-udev-default.rules` and the kind [`Kind::Unreadable`] are no new
+/// makeshift: every image has shipped the rule since the first, and the
+/// audit sees it from the day it reads a udev rule's environment programs
+/// as udev reads them. They complete the first list, which lands whole
+/// (the coordinator's ruling of 2026-12-23): no growth, and no precedent.
+/// Its carrier takes the rule out without patching systemd: by atomos's
+/// own rules or by not taking the file into the image, proven meanwhile
+/// that nothing sets `REMOVE_CMD`.
 const UDEV_SHELLS: Record = Record {
     places: &[
         "usr/lib/udev/rules.d/73-special-net-names.rules",
         "usr/lib/udev/rules.d/84-nm-drivers.rules",
+        "usr/lib/udev/rules.d/50-udev-default.rules",
     ],
-    kinds: &[Kind::Interpreted],
-    what: "udev rules that run shell lines",
-    carriers: &["01-systemdrecipe", "02-unusedshell (pending queue)"],
+    kinds: &[Kind::Interpreted, Kind::Unreadable],
+    what: "udev rules that run shell lines, and one whose program a device's environment names",
+    until: "2027-01-15",
+    carriers: &["M24.19", "M4.148"],
 };
 
 /// The record of [`Makeshift::KeaPair`].
@@ -836,43 +994,63 @@ const KEA_PAIR: Record = Record {
     places: &["etc/systemd/system/atomos-kea@*.service"],
     kinds: &[Kind::Interpreted],
     what: "a pair member's Kea start, a shell line choosing its configuration",
-    carriers: &["48-dhcppair"],
-};
-
-/// The record of [`Makeshift::ModuleBlocklist`].
-const MODULE_BLOCKLIST: Record = Record {
-    places: &["etc/modprobe.d/90-atomos-blocklist.conf"],
-    kinds: &[Kind::Interpreted],
-    what: "the module blocklist's `install <module> /bin/false`, which kmod runs through a shell",
-    carriers: &["01-moduleblocklist"],
+    until: "2027-01-15",
+    carriers: &["M5.5", "M21.11"],
 };
 
 /// The record of [`Makeshift::OpenSsh`].
+///
+/// `etc/ssh/sshd_config` is no new grant but an old start the audit sees
+/// from the day it reads sshd's `Subsystem`: Debian's file starts
+/// `sftp-server` through the account's shell. It completes the first list
+/// by the coordinator's ruling of 2026-12-23. Its simplest end needs no
+/// OpenSSH of atomos's own: atomos writes `sshd_config` whole, with
+/// `internal-sftp`, or without SFTP where nobody needs it.
 const OPEN_SSH: Record = Record {
-    places: &["usr/lib/openssh/ssh-session-cleanup"],
-    kinds: &[Kind::Script],
-    what: "OpenSSH's session clean-up script",
-    carriers: &["02-systembase"],
+    places: &["usr/lib/openssh/ssh-session-cleanup", "etc/ssh/sshd_config"],
+    kinds: &[Kind::Script, Kind::Interpreted],
+    what: "OpenSSH's session clean-up script, and the SFTP subsystem Debian's sshd_config starts through the account's shell",
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::DocumentationExamples`].
+///
+/// `usr/share/doc/adduser` is no new grant but debt the audit sees from the
+/// day it reads the prober, the image `atomos test` builds and no machine
+/// runs: it completes the first list by the coordinator's ruling of
+/// 2026-12-23.
 const DOCUMENTATION_EXAMPLES: Record = Record {
     places: &[
         "usr/share/doc/nftables/**",
         "usr/share/doc/passwd/**",
         "usr/share/doc/util-linux/**",
+        "usr/share/doc/adduser/**",
     ],
     kinds: &[Kind::Script],
-    what: "the example scripts of nftables', shadow's and util-linux's documentation",
-    carriers: &["02-systembase"],
+    what: "the example scripts of nftables', shadow's, util-linux's and adduser's documentation",
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::Python`].
+///
+/// `usr/share/python3` and Python's desktop entry are no new grant but debt the audit sees from the day it reads
+/// the prober, the image `atomos test` builds and no machine runs
+/// (`crates/atomos-cli/data/prober.atomos.yaml`): they complete the first
+/// list by the coordinator's ruling of 2026-12-23. Their end is the prober
+/// leaving Python out as every other image does, a block of its own; the
+/// row carries the rest.
 const PYTHON: Record = Record {
-    places: &["usr/lib/python3*/**"],
-    kinds: &[Kind::Script],
-    what: "Python's standard library's runnable modules, which Debian's Unbound brings by its Python module (unbound, libpython3.13, libpython3.13-stdlib)",
-    carriers: &["02-systembase"],
+    places: &[
+        "usr/lib/python3*/**",
+        "usr/share/python3/**",
+        "usr/share/applications/python3*.desktop",
+    ],
+    kinds: &[Kind::Script, Kind::Interpreted],
+    what: "Python's standard library's runnable modules, which Debian's Unbound brings by its Python module (unbound, libpython3.13, libpython3.13-stdlib), and the prober's Python for ssh-audit: its helpers and its desktop entry",
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::ChromiumLauncher`].
@@ -880,7 +1058,8 @@ const CHROMIUM_LAUNCHER: Record = Record {
     places: &["usr/bin/chromium"],
     kinds: &[Kind::Script],
     what: "Debian's Chromium launcher script",
-    carriers: &["03-chromiumbuild"],
+    until: "2027-01-15",
+    carriers: &["M12.3", "M24.24"],
 };
 
 /// The record of [`Makeshift::OpenSslMisc`].
@@ -888,18 +1067,28 @@ const OPEN_SSL_MISC: Record = Record {
     places: &["usr/lib/ssl/misc/*"],
     kinds: &[Kind::Script],
     what: "OpenSSL's Perl helpers",
-    carriers: &["01-corelibs"],
+    until: "2027-01-15",
+    carriers: &["M24.18"],
 };
 
 /// The record of [`Makeshift::PackageHelpers`].
+///
+/// reportbug's hooks (`usr/share/bug`) are no new grant but debt the audit sees from the day it reads
+/// the prober, the image `atomos test` builds and no machine runs
+/// (`crates/atomos-cli/data/prober.atomos.yaml`): they complete the first
+/// list by the coordinator's ruling of 2026-12-23. Their end is the prober
+/// leaving reportbug's hooks out as every other image does, a block of its own; the
+/// row carries the rest.
 const PACKAGE_HELPERS: Record = Record {
     places: &[
         "usr/share/groff/**",
         "usr/share/mysql-common/configure-symlinks",
+        "usr/share/bug/*/script",
     ],
     kinds: &[Kind::Script],
-    what: "groff's font generator and mysql-common's maintainer helper",
-    carriers: &["02-systembase (names every package no recipe lists, and what pulls it in)"],
+    what: "groff's font generator, mysql-common's maintainer helper, and the packages' reportbug hooks, which the prober keeps",
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::LibgcryptHelper`].
@@ -907,7 +1096,8 @@ const LIBGCRYPT_HELPER: Record = Record {
     places: &["usr/share/libgcrypt20/clean-up-unmanaged-libraries"],
     kinds: &[Kind::Script],
     what: "libgcrypt's maintainer helper",
-    carriers: &["01-corelibs"],
+    until: "2027-01-15",
+    carriers: &["M24.18"],
 };
 
 /// The record of [`Makeshift::UnrecipedExamples`].
@@ -915,7 +1105,8 @@ const UNRECIPED_EXAMPLES: Record = Record {
     places: &["usr/share/doc/mawk/**", "usr/share/doc/socat/**"],
     kinds: &[Kind::Script],
     what: "the example scripts of mawk's and socat's documentation, packages no recipe names yet",
-    carriers: &["02-systembase (names every package no recipe lists, and what pulls it in)"],
+    until: "2027-01-15",
+    carriers: &["M24.19"],
 };
 
 /// The record of [`Makeshift::RootStoreExamples`].
@@ -923,7 +1114,8 @@ const ROOT_STORE_EXAMPLES: Record = Record {
     places: &["usr/share/doc/ca-certificates/**"],
     kinds: &[Kind::Script],
     what: "the example scripts of ca-certificates' documentation",
-    carriers: &["04-rootstore"],
+    until: "2027-01-15",
+    carriers: &["M24.21"],
 };
 
 /// The record of [`Makeshift::ZfsTestSuite`].
@@ -931,7 +1123,8 @@ const ZFS_TEST_SUITE: Record = Record {
     places: &["usr/share/zfs/zfs-tests/**", "usr/share/zfs/test-runner/**"],
     kinds: &[Kind::Script],
     what: "OpenZFS's test suite, of atomos's own build, decided out of the images (2026-12-20)",
-    carriers: &["03-zfslibrary"],
+    until: "2027-01-15",
+    carriers: &["M19.44"],
 };
 
 #[cfg(test)]
@@ -942,7 +1135,8 @@ mod tests {
     //! patterns' definition on [`Record::places`]).
 
     use super::{
-        Finding, Kind, Makeshift, Record, admitted, an_interpreter, matches, runs_an_interpreter,
+        Error, Finding, Kind, LATEST, Makeshift, admitted, an_interpreter, matches,
+        runs_an_interpreter,
     };
 
     #[test]
@@ -1000,22 +1194,55 @@ mod tests {
             &["/usr/bin/timeout", "5", "/bin/dash", "-c", "x"],
             &["nice", "-n", "5", "python3", "x.py"],
             &["/usr/bin/su", "-c", "true", "root"],
+            &["/usr/bin/su", "root"],
             &["/usr/sbin/runuser", "--command=true"],
             &["/usr/bin/flock", "/run/x", "-c", "true"],
             &["/usr/bin/watch", "true"],
+            &["/usr/bin/setpriv", "--nnp", "/usr/bin/nice", "/bin/sh"],
+            &[
+                "/usr/bin/systemd-run",
+                "--wait",
+                "-p",
+                "A=b",
+                "/usr/bin/bash",
+            ],
+            &["/usr/sbin/chroot", "/srv"],
         ] {
-            assert!(runs_an_interpreter(words), "{words:?}");
+            assert_eq!(runs_an_interpreter(words), Ok(true), "{words:?}");
         }
         for words in [
             &[][..],
             &["/usr/bin/true"],
             &["/usr/bin/env", "SHELL=sh", "/usr/bin/true"],
             &["/usr/bin/timeout", "--signal=sh", "5", "/usr/bin/true"],
-            &["/usr/bin/su", "root"],
             &["/usr/bin/watch", "-x", "true"],
-            &["/usr/bin/tool", "sh"],
+            &["/usr/bin/tool", "./sh"],
+            &["/usr/bin/ionice", "-p", "1"],
+            &["/usr/bin/tool", "--exec="],
         ] {
-            assert!(!runs_an_interpreter(words), "{words:?}");
+            assert_eq!(runs_an_interpreter(words), Ok(false), "{words:?}");
+        }
+        // One wrapper more than are read: the bound, not a guess.
+        let mut deep = vec!["/usr/bin/env"; crate::wrapped::DEPTH + 1];
+        deep.push("/usr/bin/true");
+        assert_eq!(runs_an_interpreter(&deep), Err(Error::TooDeep));
+        deep.remove(0);
+        assert_eq!(runs_an_interpreter(&deep), Ok(false));
+        for words in [
+            &["/usr/bin/tool", "sh"][..],
+            &["/usr/bin/tool", "--with", "/bin/bash"],
+            &["/usr/bin/tool", "--exec=/bin/sh"],
+            &["/usr/bin/tool", "--shell=bash"],
+            &["/usr/bin/tool", "-e/bin/sh"],
+            &["/usr/bin/socat", "-", "EXEC:/bin/sh"],
+            &["/usr/bin/tool", "--run=/bin/sh -c x"],
+            &["/usr/bin/tool", "key=lksh"],
+            &["/usr/bin/timeout", "--frobnicate", "5", "/usr/bin/true"],
+            &["/usr/bin/env", "-S", "'sh' -c x"],
+            &["/usr/bin/nice", "-n"],
+            &["/usr/bin/xargs", "env"],
+        ] {
+            assert!(runs_an_interpreter(words).is_err(), "{words:?}");
         }
     }
 
@@ -1045,13 +1272,16 @@ mod tests {
             assert!(!record.what.is_empty(), "{member:?}");
             assert!(!record.carriers.is_empty(), "{member:?} has no carrier");
             assert_eq!(record.carried_by(), record.carriers.join(", "));
+            // ISO 8601's calendar dates order as their text does.
+            assert_eq!(record.until.len(), LATEST.len(), "{member:?}");
+            assert!(record.until <= LATEST, "{member:?} ships past {LATEST}");
         }
-        let unborne = Record {
-            carriers: &[],
-            ..Makeshift::Motd.record()
-        };
-        assert_eq!(unborne.carried_by(), "no carrier yet");
-        for kind in [Kind::Interpreted, Kind::Privileged, Kind::Script] {
+        for kind in [
+            Kind::Interpreted,
+            Kind::Privileged,
+            Kind::Script,
+            Kind::Unreadable,
+        ] {
             assert_ne!(kind.said(), "");
         }
     }

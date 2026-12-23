@@ -788,7 +788,8 @@ fn verified_shapes() -> [Service; 3] {
         ..program("path-thing")
     };
     let update = Service {
-        name: "steps".to_owned(),
+        // A unit the closed list of makeshifts still admits `+` in.
+        name: "atomos-update-raise".to_owned(),
         network: Network::None,
         run_if: vec![Command::of(&["/usr/bin/true", "if"]).outside(Outside::ReadsTheBootLoader)],
         own_run: Some(vec![
@@ -840,7 +841,7 @@ fn systemd_verifies_sockets_that_accept_steps_outside_the_sandbox_and_a_deadline
     systemd::deadline(
         &mut rootfs,
         &Deadline {
-            service: "steps",
+            service: "atomos-update-raise",
             description: "Run the steps by now",
             after: &["port-thing.socket"],
             span: "15min",
@@ -852,8 +853,8 @@ fn systemd_verifies_sockets_that_accept_steps_outside_the_sandbox_and_a_deadline
         "port-thing.socket",
         "path-thing@.service",
         "path-thing.socket",
-        "steps.service",
-        "steps.timer",
+        "atomos-update-raise.service",
+        "atomos-update-raise.timer",
     ];
     for name in names {
         let unit = rootfs

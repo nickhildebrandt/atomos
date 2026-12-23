@@ -668,6 +668,53 @@ pub fn batch(answer: &[u8]) -> Result<Vec<Vec<u8>>, Malformed> {
     Ok(objects)
 }
 
+/// Whether `revision` names a commit of the repository at `root`: in a
+/// repository whose first commit is still being made, `HEAD` names none,
+/// and after its first commit `HEAD~1` none -- nor in a shallow clone.
+#[must_use]
+pub fn resolves(root: &Path, revision: &str) -> bool {
+    asked(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{revision}^{{commit}}"),
+        ],
+        None,
+    )
+    .is_ok()
+}
+
+/// Whether the repository at `root` has no history before its `HEAD`: no
+/// commit at all, or a `HEAD` whose commit records no parent -- its first.
+/// A shallow clone has history it does not hold, and its `HEAD` records the
+/// parents; the commit is read as written, never as a replacement or a
+/// graft makes it.
+///
+/// # Errors
+///
+/// Git could not be asked, or refused to show a `HEAD` it resolves.
+pub fn parentless(root: &Path) -> Result<bool, Error> {
+    if !resolves(root, "HEAD") {
+        return Ok(true);
+    }
+    let shallow = asked(root, &["rev-parse", "--is-shallow-repository"], None)?;
+    if String::from_utf8_lossy(&shallow).trim() != "false" {
+        return Ok(false);
+    }
+    let commit = asked(
+        root,
+        &["--no-replace-objects", "cat-file", "commit", "HEAD"],
+        None,
+    )?;
+    // The header ends at the first empty line; a parent is a line of it.
+    Ok(!commit
+        .split(|byte| *byte == b'\n')
+        .take_while(|line| !line.is_empty())
+        .any(|line| line.starts_with(b"parent ")))
+}
+
 /// The variable that names where a block's scope begins.
 pub const BASE: &str = "ATOMOS_AFFECTED_BASE";
 

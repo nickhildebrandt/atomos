@@ -975,7 +975,16 @@ signer compares what they made before it signs.
   2, naming how many members are left and which, as it does where the list
   cannot be read. The lint set holds the list to the base: a member, a
   place or a kind the base did not have fails it, and so does a new
-  command the unit builder runs past a unit's sandbox.
+  command the unit builder runs past a unit's sandbox, a member whose
+  places or kinds are not literal lists (or that takes fields from another
+  record), and a base it cannot resolve -- a shallow clone's -- unless the
+  repository has no commit before `HEAD`, where the list is introduced.
+  Against the base it fails a day (`until`) or a `LATEST` later than the
+  base's -- only the owner moves one; on the index alone, a member whose
+  day is past on the day of the run, later than the list's `LATEST` or
+  missing, a carrier that is no row of `docs/planning/roadmap.md`'s
+  milestones, and a `record` other than the inherent method of `impl
+  Makeshift`.
 
 `release compare` and `release request` end with 0 where the builders
 agree (and the request was signed), 1 where they do not or a step failed,

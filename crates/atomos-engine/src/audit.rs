@@ -576,7 +576,8 @@ pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
 }
 
 /// The twelfth rule: every makeshift `image` holds is a member of the
-/// closed list, or a service's the project declares. The build asks it of
+/// closed list, or a service's the project declares, whose units are
+/// `declared` ([`crate::makeshift::declared_units`]). The build asks it of
 /// the tree the package tooling left, after dpkg's database and the
 /// maintainer scripts in it went: the tree that ships. Unlike the others,
 /// it names every one at once, being one list's.
@@ -584,8 +585,11 @@ pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
 /// # Errors
 ///
 /// [`Carries::Makeshift`], naming every one no member covers.
-pub fn every_makeshift_is_listed(image: &Rootfs) -> Result<Audited, Carries> {
-    let audited = crate::makeshift::audited(image);
+pub fn every_makeshift_is_listed(
+    image: &Rootfs,
+    declared: &std::collections::BTreeSet<String>,
+) -> Result<Audited, Carries> {
+    let audited = crate::makeshift::audited(image, declared);
     if audited.unlisted.is_empty() {
         return Ok(audited);
     }
