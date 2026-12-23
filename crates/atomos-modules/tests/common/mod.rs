@@ -341,7 +341,8 @@ pub(crate) fn of_a_project(project: &str, machine: &str) -> atomos_config::schem
         .first()
         .expect("a machine of the project")
         .name
-        .value;
+        .value
+        .host_name();
     projects::machine(project, name, machine)
         .unwrap_or_else(|error| panic!("the machine assembles: {}", atomos_error::said(&error)))
 }

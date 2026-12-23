@@ -74,7 +74,7 @@ fn a_pair_is_read_as_its_two_members() {
         .iter()
         .map(|entry| {
             (
-                entry.name.value.as_str(),
+                entry.name.value.host_name(),
                 entry
                     .pair
                     .as_ref()
@@ -106,10 +106,8 @@ fn a_pair_is_read_as_its_two_members() {
 fn each_member_is_told_the_virtual_address_its_own_and_its_partner_s() {
     let machines = paired(PAIR).expect("the pair assembles");
     let (a, b) = (&machines[0], &machines[1]);
-    assert_eq!(
-        (a.name.value.as_str(), b.name.value.as_str()),
-        ("gw-a", "gw-b")
-    );
+    assert_eq!(a.name.value, "gw-a");
+    assert_eq!(b.name.value, "gw-b");
     let pair = a.pair.as_ref().expect("a member");
     assert_eq!(
         (

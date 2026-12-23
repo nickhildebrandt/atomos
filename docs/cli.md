@@ -973,7 +973,7 @@ What it says, in this order, and where it stops:
    DNS, at its address on each network it serves until one answers, and
    then for the version of each feed it keeps -- since when, how many
    entries -- a TXT record of `<feed>.versions.threats.atomos.ts13.de`. A
-   workstation that is no client of the machine is answered REFUSED, and
+   computer that is no client of the machine is answered REFUSED, and
    is said to be.
 5. **A resolver the machine asks upstream** is asked the name too, in the
    order the configuration names them, for the answer without the feeds;

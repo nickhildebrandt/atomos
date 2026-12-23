@@ -35,7 +35,7 @@ impl Named {
     pub(crate) fn new(output: Option<&Path>, config: &Config) -> Self {
         let Some(output) = output else {
             return Self {
-                stem: PathBuf::from(&config.name.value),
+                stem: PathBuf::from(config.name.value.path_component()),
             };
         };
         let text = output.as_os_str().to_string_lossy();

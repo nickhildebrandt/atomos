@@ -142,7 +142,7 @@
   definition: A choice atomos makes from the configuration where the configuration says nothing, printed with its reason by `atomos validate` and `atomos build`.
 
 - term: atomos Desktop
-  definition: The desktop of atomos's graphical images, whose apps are GNOME's apps rewritten in Rust on GTK 4 and libadwaita.
+  definition: The desktop atomos starts on a machine whose configuration has a `desktop` block, whose apps are GNOME's apps rewritten in Rust on GTK 4 and libadwaita.
   exact: true
 
 - term: Sound Recorder
@@ -662,7 +662,7 @@
   explained: foundations/availability/availability-and-failure-domains.md
 
 - term: failure domain
-  definition: A set of parts that one fault can take down together, such as a server, a rack, a power feed or a site.
+  definition: A set of parts that one fault can take down together, such as a machine, a rack, a power feed or a site.
   explained: foundations/availability/availability-and-failure-domains.md
 
 - term: virtual address
@@ -782,7 +782,7 @@
   explained: concepts/leases-and-self-fencing.md
 
 - term: holder
-  definition: The server whose workload uses a volume that atomos replicates, the one its Kubernetes Lease names and the only one that may write it.
+  definition: The machine whose workload uses a volume that atomos replicates, the one its Kubernetes Lease names and the only one that may write it.
   explained: concepts/leases-and-self-fencing.md
 
 - term: self-fencing
@@ -791,7 +791,7 @@
   explained: concepts/leases-and-self-fencing.md
 
 - term: data class
-  definition: One of the six kinds of data a project keeps, which decides the one way the data is copied between servers.
+  definition: One of the six kinds of data a project keeps, which decides the one way the data is copied between machines.
   explained: concepts/data-classes.md
 
 - term: scratch
@@ -807,5 +807,5 @@
   explained: concepts/replication-and-failover.md
 
 - term: drain
-  definition: The planned emptying of a server before it stops, its workloads moved elsewhere one at a time under their disruption budgets.
+  definition: The planned emptying of a machine before it stops, its workloads moved elsewhere one at a time under their disruption budgets.
   explained: concepts/planned-operations-and-outages.md

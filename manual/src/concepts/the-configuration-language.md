@@ -9,7 +9,8 @@ A project is a few files a person writes and reads, and atomos builds
 exactly what they say. This page explains the rules those files follow:
 fields that name what is meant rather than how a program does it, one
 spelling for each thing, a kind for every field that decides what leaving
-it out means, the part of YAML atomos reads and what it makes of each value
+it out means, what atomos knows of a machine and what it never asks, the
+part of YAML atomos reads and what it makes of each value
 -- and why a file that breaks one of these rules is refused at its line
 rather than read as atomos guesses it was meant. The rules themselves, each
 with its identifier, its reason and the check that holds it, are written
@@ -131,6 +132,37 @@ versions arrive by an installer stick alone; and the project's
 Each word is of one kind wherever a file writes it: `reachable_from` is an
 opening on SSH as on a service, `address` is a fact, and `users` is a list
 wherever it appears.
+
+## atomos knows no kind of machine
+
+Whether a machine is a server or a desktop, where it stands and what it is
+for cannot be known. A server is a role somebody gives a machine, not a
+property of its hardware, and the same computer can stand in a rack, on a
+desk, in a bag or on a wall. So atomos never asks for any of it, never
+guesses it from the hardware and builds nothing on it (Q-465;
+D-20261223-0828).
+
+What atomos follows instead is what the configuration says the machine
+contains, and the hardware that is really there:
+
+- the components it names: a desktop session, a kiosk, a pool, a backup
+  hub, a cluster, containers;
+- the networks it serves and the networks it joins;
+- the services that listen on it, and from where each is reached;
+- who may log in: persons' accounts and service accounts;
+- the protection against physical access declared for it, which is still
+  to come;
+- whether it may sleep, `sleep`;
+- the hardware really present, for that hardware's own rules alone: a
+  battery's charge limit, a lid.
+
+Every rule, every warning and the risk analysis rest on these facts. The
+name of a machine or an image is free text and is never read: a machine
+called `laptop` gets nothing that one called `m7` would not. A machine
+whose configuration has a desktop session and serves a network gets the
+rules of both, never a choice between them: its apps are confined as on
+any machine with a desktop session, and, as every machine that serves a
+network, it never sleeps.
 
 ## The YAML atomos reads
 

@@ -353,8 +353,7 @@ pub(crate) fn holds_backups(config: &Config) -> bool {
 /// Why other machines, or people beyond the machine's own, depend on it:
 /// the internet reaching a service of it (`WireGuard` alone answers nobody
 /// without a key, and weighs nothing here), the traffic it carries for
-/// others, the services it hosts. Empty where nobody does -- a single
-/// office machine.
+/// others, the services it hosts. Empty where nobody depends on it.
 pub(crate) fn depended_on(config: &Config) -> Vec<String> {
     let mut why = Vec::new();
     let reach = reach(config);
@@ -374,9 +373,10 @@ pub(crate) fn depended_on(config: &Config) -> Vec<String> {
 /// Why the machine's pools are to be redundant -- two copies of every
 /// block, so that a checksum error is repaired and a failed disk takes
 /// nothing down -- where the analysis requires it: a machine others depend
-/// on, or one that holds its site's backups (Q-337: a single office machine
-/// needs no mirror, a server providing services does; the owner's rule of
-/// 2026-12-20). Empty where it is not required.
+/// on, or one that holds its site's backups (Q-337: a machine nobody depends
+/// on needs no mirror; one others depend on, or that holds its site's
+/// backups, does; the owner's rule of 2026-12-20). Empty where it is not
+/// required.
 #[must_use]
 pub fn redundancy(config: &Config) -> Vec<String> {
     let mut why = depended_on(config);

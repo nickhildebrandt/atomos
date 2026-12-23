@@ -44,8 +44,9 @@ use crate::schema::{Sleep, Target, at};
 /// computer `init` runs on, which `init` does not read yet.
 pub const KEYBOARD: &str = "us";
 
-/// The locale atomos recommends for a machine nobody sits at: C with
-/// UTF-8, the same on every machine and in every log.
+/// The locale atomos recommends: C with UTF-8, the same on every machine and
+/// in every log; where a desktop session is configured, its person's
+/// language is the one to write instead.
 pub const LOCALE: &str = "C.UTF-8";
 
 /// The share of the memory left once what the machine runs has its share
@@ -419,8 +420,8 @@ impl Asked<'_> {
                     ),
                     LOCALE.to_owned(),
                 ),
-                "the same messages and formats on every machine nobody sits at; a person's \
-                 language where people use it",
+                "the same messages and formats on every machine and in every log; a \
+                 person's language where a desktop session is configured",
                 Fill::Locale(index, LOCALE.to_owned()),
             )
         });
@@ -461,11 +462,23 @@ impl Asked<'_> {
     /// for: the project's plane -- where `plane` counts it, which it does
     /// not where it is only recommended and a line of the machine's stands
     /// against it --, a network, a service of its own, a link's end, its
-    /// site's backups -- as its file and its project say it before it is
-    /// assembled.
+    /// site's backups, an SSH listener it serves to others -- as its file and
+    /// its project say it before it is assembled.
+    ///
+    /// SSH is served to others where it lets in an account that is neither
+    /// root nor a person of the machine's own desktop session: files over
+    /// SFTP, a shell somebody works in (the coordinator, 2026-12-23, on
+    /// roleout's review: a known fact, the listener others reach, never a
+    /// role). The person's own SSH into their machine, and root's, which
+    /// administers it, serve nobody else, so a machine reached by them alone
+    /// still sleeps as its person chooses.
     fn provides(&self, plane: bool) -> Option<String> {
         let machine = self.machine;
-        if plane && self.plane == Some(self.entry.name.value.as_str()) {
+        if plane
+            && self
+                .plane
+                .is_some_and(|plane| self.entry.name.value == plane)
+        {
             return Some("it runs the project's Management Plane".to_owned());
         }
         if let Some(network) = machine
@@ -485,6 +498,9 @@ impl Asked<'_> {
         {
             return Some("a pool of it holds its site's backups".to_owned());
         }
+        if let Some(served) = self.ssh_served() {
+            return Some(format!("its SSH lets {served} in, a person it serves"));
+        }
         self.project
             .links
             .iter()
@@ -495,6 +511,22 @@ impl Asked<'_> {
                     .any(|end| end.value == self.entry.name.value)
             })
             .map(|link| format!("it ends the link {}", link.name.value))
+    }
+
+    /// The first account the machine's SSH lets in that is neither root
+    /// nor a person of its own desktop session: the one it serves SSH to.
+    fn ssh_served(&self) -> Option<&str> {
+        let ssh = self.machine.ssh.as_ref()?;
+        let own = self
+            .machine
+            .desktop
+            .as_ref()
+            .map_or(&[][..], |desktop| desktop.value.users.as_slice());
+        ssh.users
+            .value
+            .iter()
+            .map(|user| user.user.value.as_str())
+            .find(|user| *user != "root" && !own.iter().any(|person| person.value == *user))
     }
 
     /// `sleep`: a choice where the machine provides nothing; where it
@@ -522,13 +554,13 @@ impl Asked<'_> {
                 missing.push(self.top(
                     "sleep",
                     (
-                        "sleep: allowed  # lid, keys and idle time may suspend it; never for one \
-                         that must stay up"
+                        "sleep: allowed  # lid, keys and idle time may suspend it; a machine \
+                         that provides anything never sleeps (derived)"
                             .to_owned(),
                         "allowed".to_owned(),
                     ),
                     "nothing depends on the machine being up: a lid closed, a sleep key or idle \
-                     time may suspend it; `never` keeps one up that works through the night",
+                     time may suspend it; one that provides anything never sleeps (derived)",
                     Fill::Sleep(self.index, Sleep::Allowed),
                 ));
                 Ok(None)
@@ -577,8 +609,8 @@ impl Asked<'_> {
                         format!("{FILE_CACHE}%"),
                     ),
                     "half of what is left caches the pools, and half is headroom for what the \
-                     machine runs to grow into; a file server takes more, a machine whose \
-                     services grow unpredictably less",
+                     machine runs to grow into; a machine that serves files from its pools \
+                     takes more, one whose services grow unpredictably less",
                     Fill::FileCache(self.index, FILE_CACHE),
                 ));
                 Ok(None)

@@ -32,12 +32,12 @@
 //!
 //! ## Why it is a crate of its own
 //!
-//! The node agent on every server holds the Lease and decides the pulls;
-//! the build derives a volume's interval and prints its recovery point; the
-//! model check proves the rules together. §5 lets no crate both sides reach
+//! The node agent on every machine with a copy holds the Lease and decides the
+//! pulls; the build derives a volume's interval and prints its recovery point;
+//! the model check proves the rules together. §5 lets no crate both sides reach
 //! hold that (§5d rule 28), as with the velocity brake. It does no I/O and
-//! reads no clock: the agent hands it what it read and does what it
-//! answers, so that every rule is tested without a cluster.
+//! reads no clock: the agent hands it what it read and does what it answers, so
+//! that every rule is tested without a cluster.
 
 #![forbid(unsafe_code)]
 

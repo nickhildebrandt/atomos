@@ -4,8 +4,8 @@
 //!
 //! §12c in one module: **take the minimal standard and only add.** Nothing here
 //! removes anything, nothing here is on by default, and a configuration that
-//! names no category gets a machine with exactly what Debian ships. A server
-//! image has no Mesa stack in it because nobody asked for one.
+//! names no category gets a machine with exactly what Debian ships. An image
+//! that names no category has no Mesa stack in it, because nobody asked for one.
 //!
 //! What a category is for is in [the schema](atomos_config::schema::hardware).
 //!

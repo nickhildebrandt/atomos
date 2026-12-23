@@ -38,9 +38,10 @@
 //! it differs from the row in force, each value read back.
 //!
 //! **A machine's defaults stand until someone acts.** Where no profile was
-//! kept and the machine has no battery -- a server, a desktop never
-//! switched -- nothing is written: the kernel's and the firmware's
-//! defaults stay (Q-631), and the state says so. A hold makes the service
+//! kept, no program holds one and the machine runs on mains -- with a
+//! battery or without one -- nothing is written, on every machine: the
+//! kernel's and the firmware's defaults stay (Q-631), and the state says
+//! so. A hold, or the machine running on its battery, makes the service
 //! write while it lasts, and the settings it found at its start are written
 //! back once it ends; a choice is kept, for the next boot too.
 //!
@@ -609,13 +610,12 @@ impl<'a> Service<'a> {
     }
 
     /// Whether the service writes the policy's rows: where a profile is
-    /// kept, the machine has a battery, or a program holds one. Otherwise
-    /// the machine keeps its kernel's and firmware's settings (Q-631:
-    /// servers keep them).
+    /// kept, a program holds one, or the machine runs on its battery now.
+    /// Otherwise -- on mains, nothing chosen and nothing held -- the machine
+    /// keeps its kernel's and firmware's settings (Q-631), whether it has a
+    /// battery or not.
     fn acting(&self) -> bool {
-        self.kept.is_some()
-            || self.policy.supply().battery.is_some()
-            || !self.policy.holds().is_empty()
+        self.kept.is_some() || !self.policy.holds().is_empty() || self.policy.supply().on_battery()
     }
 
     /// The state the interface says.
@@ -765,7 +765,7 @@ impl<'a> Service<'a> {
         } else if self.written.is_some() {
             (
                 self.own.clone(),
-                "nothing is kept or held: the machine's own settings are back".to_owned(),
+                "on mains, nothing kept or held: the machine's own settings are back".to_owned(),
             )
         } else {
             return;

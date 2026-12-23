@@ -1151,7 +1151,7 @@ pub fn internet_reachable(config: &Config) -> Vec<Opening> {
 /// reaches any of them.
 fn cluster(config: &Config, out: &mut Vec<Opening>) {
     if let Some(cluster) = &config.cluster {
-        for member in cluster.others(&config.name.value) {
+        for member in cluster.others(config.name.value.as_reference()) {
             for (protocol, port, what) in [
                 (Protocol::Tcp, crate::project::API_PORT, "the API server"),
                 (

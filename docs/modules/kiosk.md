@@ -189,7 +189,7 @@ The session:
   the console or the input.
 - **What it may hold of the memory is a seat session's**
   ([`memory`](memory.md), Q-229, measurement 0193 as amended 2026-12-24): the
-  kiosk is the machine's work, as a desktop session is, with one memory model
+  kiosk runs as logins do, as a desktop session does, with one memory model
   for both. The program's unit -- the page's browser, or the application --
   runs in its account's slice, `Slice=user-<uid>.slice` by the id the plan
   gives the account, under `user.slice`, as a person's programs live in the

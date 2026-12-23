@@ -113,7 +113,7 @@ const STALL_EXCUSES: u64 = QUANTUM as u64 * 1_000_000 / RATE as u64;
 /// What `pw-record` is told to write: one channel of 16-bit samples.
 const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
 
-/// A desktop session for `ada` on the desktop machine's own hardware -- a
+/// A desktop session for `ada` on the test machine's own hardware -- a
 /// screen, so that her session runs on the seat, and its sound card.
 pub(crate) fn a_desktop_with_a_sound_card(at: &std::path::Path) -> Desktop {
     a_desktop_to_log_in_to(at)

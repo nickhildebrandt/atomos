@@ -76,7 +76,7 @@ fn record_at(project: &Path, machine: &str) -> PathBuf {
 }
 
 /// Now, as the record measures it: this computer's wall clock, taken as
-/// set -- the one clock a workstation's record has, and advice, never a
+/// set -- the one clock this computer's record has, and advice, never a
 /// machine's count.
 pub(crate) fn now() -> Reading {
     let wall = std::time::SystemTime::now()
@@ -440,8 +440,8 @@ pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String, Error> {
     }
     let mut held = Vec::new();
     for entry in &crate::admin::read(project)?.machines {
-        let machine = &entry.name.value;
-        let directory = store_of(project, machine, None);
+        let machine = entry.name.value.to_string();
+        let directory = store_of(project, &machine, None);
         for (file, what) in [
             (PLANNED, "held back, until approved"),
             (MANIFEST, "published"),

@@ -618,7 +618,7 @@ fn machine_file(name: &str) -> String {
     format!(
         "# {name} -- one machine of the project. Its choices are written as atomos\n\
          # recommends them, and every other block is commented out: take the `#` off\n\
-         # one to say what this machine is. `atomos validate` checks what is written;\n\
+         # one to say what this machine runs. `atomos validate` checks what is written;\n\
          # the blocks are in docs/schema/README.md.\n\
          \n\
          # How the image reaches its machine: installed on its own disks, or vm for a\n\
@@ -629,8 +629,8 @@ fn machine_file(name: &str) -> String {
          keyboard: us\n\
          locale: C.UTF-8\n\
          \n\
-         # Whether a lid, a sleep key or idle time may suspend it; never for one\n\
-         # that must stay up.\n\
+         # Whether a lid, a sleep key or idle time may suspend it; a machine that\n\
+         # provides anything never sleeps (derived).\n\
          sleep: allowed\n\
          \n\
          # The project's networks this machine is on, and what it is on each.\n\

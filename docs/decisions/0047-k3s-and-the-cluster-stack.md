@@ -33,6 +33,9 @@ trimmed to what atomos needs, hardened and shipped with atomos; the part
 that sets the clock is a small process confined apart (the owner,
 2026-12-12), which also ends chrony's dependency on the keyring.
 
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "one
+server" became "one machine".
+
 ## Context
 
 Round 16 makes clusters and high availability a core idea of atomos, and adds
@@ -70,6 +73,6 @@ have one-machine designs.
 
 - The modules for containers, the reverse proxy, PostgreSQL and DHCP/DNS are
   rewritten; their earlier decisions and questions are superseded.
-- A small site gets an automatic light tier (one server: local storage, one
+- A small site gets an automatic light tier (one machine: local storage, one
   database instance); see round 16.
 - Upgrade paths of this software are built into atomos and tested.

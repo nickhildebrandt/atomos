@@ -539,7 +539,11 @@ fn as_recorded(
         format!("Hold the plan to the record {}", path.display()),
         || {
             prepared
-                .from_record(recorded, &read.config.name.value, &read.variables)
+                .from_record(
+                    recorded,
+                    &read.config.name.value.to_string(),
+                    &read.variables,
+                )
                 .with_context(|| format!("{display}: building from {}", path.display()))
         },
     )
@@ -779,7 +783,10 @@ pub(crate) fn build(
         (config, &registry, &sources),
         &sandbox,
         cache.store(),
-        prepared.locked(crate::lock::locking(taking.as_ref(), &config.name.value)),
+        prepared.locked(crate::lock::locking(
+            taking.as_ref(),
+            &config.name.value.to_string(),
+        )),
         delivery(
             (&read, &display),
             (&booted, &programs, vaulted.as_ref(), &crates),

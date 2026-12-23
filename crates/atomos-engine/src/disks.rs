@@ -151,13 +151,13 @@ pub fn drawn() -> Result<atomos_image::gpt::Guid, Error> {
 /// name, so that one disk written twice is one disk.
 #[must_use]
 pub fn around_the_uki<'a>(
-    machine: &str,
+    machine: impl std::fmt::Display,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
     system: disk::System<'a>,
     data: Vec<disk::Data>,
     sector: atomos_image::sector::Size,
 ) -> disk::Layout<'a> {
-    let named = Named(vec![machine.to_owned()]);
+    let named = Named(vec![machine.to_string()]);
     disk::Layout {
         sector,
         guid: named.guid("disk"),
