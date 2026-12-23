@@ -1703,7 +1703,7 @@ fn rescue_shell(
 ) -> (
     Option<crate::rescue::Shell>,
     Option<Warning>,
-    Option<crate::store::Unstored>,
+    Vec<crate::store::Unstored>,
 ) {
     match crate::rescue::shell(catalogue, cache, fetch) {
         Ok((shell, unkept)) => (Some(shell), None, unkept),
@@ -1717,7 +1717,7 @@ fn rescue_shell(
                     atomos_error::said(&error)
                 ),
             )),
-            None,
+            Vec::new(),
         ),
     }
 }
