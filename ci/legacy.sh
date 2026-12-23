@@ -9510,14 +9510,17 @@ oracle_groups() {
         # held in a namespace of the test's own and failed outside it; /run
         # a directory of the test's own, bound over the machine's.
         "atomos-config:bash grep find sort tr unshare mount:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
-        # And a writer's start, as a claim makes it: the clock asked first, the
-        # start bounded, and the claim's drop-in taken away whatever came of
-        # it -- under a directory of the test's own, systemctl and the time
-        # service stood in for.
+        # And a writer's start, as a claim makes it: the start bounded, and
+        # the claim's drop-in taken away whatever came of it -- under a
+        # directory of the test's own, systemctl stood in for.
         "atomos-config:bash timeout sleep mkdir printf rm:a_writer_s_start_is_waited_for"
-        # And what the writer's sandbox is asked where nothing can set the
-        # clock: the clock's unit's answer there, and no clock set in it.
-        "atomos-config:bash:the_writer_sees_no_clock_set_where_the_clock_s_unit_answered_none"
+        # And what the writer's sandbox asks the kernel of the clock, the
+        # time service's command stood in for by a script of the test's own.
+        "atomos-config:bash sh:the_writer_s_question_of_the_clock_holds_"
+        # And the wait for the clock held to no capability, the clock's
+        # keeper, the clock, systemd and the units' processes stood in for.
+        "atomos-config:bash sh awk cat tr sleep mkdir printf rm:a_wait_with_no_capability_holds_"
+        "atomos-config:bash sh awk cat tr sleep mkdir printf rm:a_claim_that_finds_no_wait_holds_"
         "atomos-modules:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
         "atomos-config:bash sed awk head cat:the_hash_driver_claim_holds_where_dm_verity_took"
