@@ -105,7 +105,7 @@ const REVISION: u32 = 0x0001_0000;
 const HEADER: u32 = 92;
 
 /// A GUID, in the byte order a table holds it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Guid([u8; 16]);
 
 impl Guid {
@@ -130,10 +130,11 @@ impl Guid {
         Self(bytes)
     }
 
-    /// From sixteen bytes as another's table or a boot entry stored them,
-    /// kept as they are: what was read, written back unchanged.
+    /// From sixteen bytes as another's table, a boot entry or a firmware's
+    /// event log stored them, kept as they are: what was read, written back
+    /// unchanged.
     #[must_use]
-    pub(crate) const fn stored(bytes: [u8; 16]) -> Self {
+    pub const fn stored(bytes: [u8; 16]) -> Self {
         Self(bytes)
     }
 

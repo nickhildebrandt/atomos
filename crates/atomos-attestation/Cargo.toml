@@ -1,0 +1,37 @@
+[package]
+name = "atomos-attestation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks"
+
+[package.metadata.atomos]
+domain = "build"
+
+[dependencies]
+# SHA-256, the digest of the bank replayed and of an event's data (decision
+# 0074).
+atomos-cryptography = { workspace = true }
+# The one extend of a PCR and the SHA-256 bank's identifier (`pcr`), the
+# firmware's signature databases a prediction reads (`signature_list`) and
+# the GUIDs they and the log hold (`gpt::Guid`).
+atomos-image = { workspace = true }
+# A PCR's value said as the kernel says it, in an error (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Logs built from random events replayed against a fold computed apart, and
+# any bytes read without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
