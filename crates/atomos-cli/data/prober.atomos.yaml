@@ -12,7 +12,6 @@ target: vm
 # and its journal is the boot's alone.
 keyboard: us
 locale: C.UTF-8
-journal: { keep: 90d }
 sleep: never
 
 packages:

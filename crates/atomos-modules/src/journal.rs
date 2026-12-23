@@ -32,10 +32,11 @@
 //!   command says so of a machine that keeps it on a pool
 //!   (`unbuilt-journal-sealing`).
 //!
-//! What a configuration says is how long an entry is kept, `journal.keep`,
-//! which every machine writes (decision 0100). How much of the pool the
-//! journal may take is journald's own share, a tenth of the pool at most
-//! 4 GiB, and no field.
+//! How long an entry is kept is the security evidence's period, which the
+//! project's `retention` writes once for every machine (decision 0160): the
+//! journal is security evidence. How much of the pool the journal may take
+//! is journald's own share, a tenth of the pool at most 4 GiB, and no
+//! field.
 
 use std::fmt::Write as _;
 
@@ -157,7 +158,9 @@ impl Module for Journal {
             &SystemFile {
                 path: CONFIGURATION.to_owned(),
                 contents,
-                because: "journal.keep, and where the journal is kept".to_owned(),
+                because: "the security evidence's period (retention.security_evidence), and \
+                          where the journal is kept"
+                    .to_owned(),
             },
         )
     }

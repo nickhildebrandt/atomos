@@ -291,12 +291,19 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
 fn the_journal_says_where_it_is_kept_and_how_long() {
     // Q-136: on the pool that holds the state where there is one, in memory
     // where there is not -- a bound of atomos's standard either way, and
-    // the days `journal.keep` says.
-    let said = about(&decided("journal:\n  keep: 30d\n"), "journal").clone();
+    // the security evidence's days the project's `retention` says, at its
+    // line there (decision 0160).
+    let said = about(
+        &decided_on("retention:\n  security_evidence: 30d\n", ""),
+        "journal",
+    )
+    .clone();
     assert_eq!(said.decided, "in memory, at most 64 MiB, 30 days");
     assert!(said.because.contains("no pool"), "{said:?}");
     assert!(
-        said.because.contains("`journal.keep` says 30 days, line 2"),
+        said.because.contains(
+            "the project's `retention.security_evidence` says 30 days, line 2 of its file"
+        ),
         "{said:?}"
     );
 
