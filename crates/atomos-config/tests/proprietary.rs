@@ -332,7 +332,7 @@ fn a_machine_alone_takes_what_atomos_recommends() {
     let config = atomos_config::project::alone(
         "prober.atomos.yaml",
         "prober",
-        "target: vm\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n",
+        "target: vm\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n",
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(config.proprietary.value);

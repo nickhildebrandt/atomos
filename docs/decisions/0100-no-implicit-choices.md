@@ -224,3 +224,11 @@ becomes "What follows from a configuration".
   refused, naming each.
 - Reversing it is the old rulebook and `*_or_default` again; nothing
   outside `atomos-config` and the files would change.
+
+> **Amended 2026-12-23** (roadmap M7.51; [decision 0160](0160-three-retention-classes.md)
+> as built): `journal.keep` is no machine's choice any more. The journal is
+> security evidence, and its days are the project's
+> `retention.security_evidence`, a choice whose home is the project, written
+> in every project (the owner's answer of 2026-12-22 to evening item 15.3:
+> what is global stands in the project). The machine's `journal` block is
+> removed and refused at its line.

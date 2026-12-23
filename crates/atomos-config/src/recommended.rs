@@ -23,7 +23,7 @@ use crate::error::Error;
 use crate::project::{Entry, MachineFile, Project};
 use crate::schema::Config;
 use crate::schema::backup::Holds;
-use crate::schema::journal::Journal;
+use crate::schema::retention::Retention;
 use crate::schema::units::{Duration, Share};
 use crate::schema::update::Updates;
 
@@ -172,12 +172,6 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
         Fill::Sleep(index, sleep) => changed(files, index, |file| {
             file.sleep = Some(nowhere(sleep));
         }),
-        Fill::Journal(index, kept) => changed(files, index, |file| {
-            file.journal = Some(nowhere(Journal {
-                keep: nowhere(Duration::of_days(u64::from(kept))),
-                size: crate::schema::removed::Removed::default(),
-            }));
-        }),
         Fill::FileCache(index, percent) => changed(files, index, |file| {
             file.file_cache = Share::of(percent).map(nowhere);
         }),
@@ -234,6 +228,15 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
         Fill::BackupKeep(keep) => {
             if let Some(settings) = project.backup.as_mut() {
                 settings.value.keep = days(keep);
+            }
+        }
+        Fill::Retention(periods) => {
+            let block = &mut project
+                .retention
+                .get_or_insert_with(|| nowhere(Retention::default()))
+                .value;
+            for (class, kept) in periods {
+                *block.written_mut(class) = days(kept);
             }
         }
         Fill::Tunnel(network, peer, tunnel) => {
@@ -485,7 +488,6 @@ mod tests {
             Fill::Keyboard(0, "us".to_owned()),
             Fill::Locale(0, "C.UTF-8".to_owned()),
             Fill::Sleep(0, Sleep::Allowed),
-            Fill::Journal(0, 90),
             Fill::FileCache(0, 50),
             Fill::State(0, 0),
             Fill::Updates(0, Vec::new()),

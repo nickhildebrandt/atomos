@@ -15,6 +15,8 @@ sites:
 # under patent pools (H.264, HEVC, AAC). false keeps them out, but for
 # the decoders Mesa carries: a weakening, proprietary-left-out.
 proprietary: true
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
 machines:
   - name: desk
