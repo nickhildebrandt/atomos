@@ -50,6 +50,12 @@
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
 //!   one Git or a fold leaves where it could not resolve
 //!   ([`markers`](self));
+//! - **§13**, the program behaviour catalogue is of the lock's archive
+//!   state and of its generator's measurement: `program-behaviour.tab`
+//!   names the archive state of `ci/oracles/packages.lock` in the lock's
+//!   own lines, every run of it is of the `MEASUREMENT` its generator
+//!   says, and `program-controls.tab` is held to its attempts both ways
+//!   ([`catalogue`](self)).
 //! - **§15.15**, one place starts a program: in the workspace's own tasks --
 //!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
 //!   `atomos-manual-build` -- no code outside the tests names a way to start
@@ -82,6 +88,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod catalogue;
 pub mod commits;
 pub mod documents;
 mod gtk;
@@ -302,6 +309,7 @@ pub const RULES: &[Rule] = &[
     motion::RULE,
     markers::RULE,
     ids::RULE,
+    catalogue::RULE,
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
@@ -405,7 +413,8 @@ mod tests {
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
                 "\u{a7}9",
-                "\u{a7}8 index ids"
+                "\u{a7}8 index ids",
+                "\u{a7}13"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5"]);
