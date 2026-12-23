@@ -39,6 +39,26 @@ const NTPV4: u16 = 0;
 /// The algorithms a client offers, the strongest first.
 pub const ALGORITHMS: [Algorithm; 2] = [Algorithm::SivCmac512, Algorithm::SivCmac256];
 
+/// Whether `name` is a host name (RFC 1123 section 2.1): dot-separated
+/// labels of one to 63 ASCII letters, digits and hyphens, none beginning or
+/// ending with a hyphen, 253 bytes at most in all. A name an NTS key
+/// exchange answer gives a server by is one of these or an IP address;
+/// the configuration names its servers by the same rule.
+#[must_use]
+pub fn host_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 253
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
+}
+
 /// Why the key exchange's answer is none to take.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -51,8 +71,10 @@ pub enum Error {
         /// The record's type.
         record_type: u16,
     },
-    /// A server name that is not ASCII (RFC 8915 section 4.1.7).
-    #[error("an NTS key exchange answer naming a server in more than ASCII")]
+    /// A server named neither by an IP address nor by a [`host_name`]
+    /// (RFC 8915 section 4.1.7): nothing the answer says reaches the
+    /// journal or the resolver unchecked.
+    #[error("an NTS key exchange answer naming a server by neither a host name nor an IP address")]
     Server,
     /// A record that may appear once, twice.
     #[error("an NTS key exchange answer with its {record} twice")]
