@@ -17,16 +17,15 @@ use crate::schema::vault::{
 };
 
 /// What `vault:not_opened_halts` asks: the keyring's unit stops the machine
-/// where it fails -- or, on a boot `atomos-init` was told is counted and
-/// laid the trial's drop-in over it for, starts it again; anything else
-/// said.
+/// where it fails -- or, on a counted boot `atomos-trial-generator` laid
+/// the trial's drop-in over it for, starts it again; anything else said.
 fn halts_or_tries_again() -> String {
     use crate::schema::update::ON_TRIAL_NAMED;
     format!(
         "action=$(systemctl show --property=FailureAction {KEYRING_UNIT}); \
          case \"$action\" in \
          FailureAction=halt) ;; \
-         FailureAction=reboot) [ -e /run/systemd/system/{KEYRING_UNIT}.d/{ON_TRIAL_NAMED} ] || \
+         FailureAction=reboot) [ -e /run/systemd/generator/{KEYRING_UNIT}.d/{ON_TRIAL_NAMED} ] || \
          {{ echo \"{KEYRING_UNIT} starts the machine again where the vault does not open, and the \
          version is not on trial\"; exit 1; }};; \
          *) echo \"{KEYRING_UNIT} says $action: a vault that does not open does not stop the \

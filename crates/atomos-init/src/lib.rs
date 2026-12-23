@@ -11,9 +11,7 @@
 
 #![forbid(unsafe_code)]
 
-pub mod arc;
 pub mod boot;
-pub mod connections;
 pub mod esp;
 pub mod host;
 pub mod peripherals;

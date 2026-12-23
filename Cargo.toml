@@ -19,6 +19,8 @@ members = [
     "crates/atomos-testkit",
     "crates/atomos-init",
     "crates/atomos-pools",
+    "crates/atomos-connection-table",
+    "crates/atomos-trial-generator",
     "crates/atomos-testd",
     "crates/atomos-vault",
     "crates/atomos-keyring",
@@ -448,6 +450,7 @@ atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
 atomos-greeter-model = { path = "crates/atomos-greeter-model", version = "0.1.0" }
 atomos-graph = { path = "crates/atomos-graph", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
+atomos-connection-table = { path = "crates/atomos-connection-table", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
 atomos-xml = { path = "crates/atomos-xml", version = "0.1.0" }
 atomos-pulseaudio = { path = "crates/atomos-pulseaudio", version = "0.1.0" }

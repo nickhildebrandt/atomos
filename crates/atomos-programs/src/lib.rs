@@ -22,8 +22,9 @@
 //!
 //! **Where a program lives is its role's** ([`Role::path`]), atomos's rule
 //! (the coordinator's ruling of 2026-12-22, archreview-r16 A-3): a program a
-//! unit, D-Bus activation or the session's supervisor starts is a service,
-//! in `/usr/lib/atomos`; one only another program of atomos's starts is a
+//! unit, D-Bus activation, the session's supervisor or systemd as a
+//! generator (systemd.generator(7)) starts is a service, in
+//! `/usr/lib/atomos`; one only another program of atomos's starts is a
 //! helper, in `/usr/libexec/atomos` -- the Filesystem Hierarchy Standard 3.0
 //! (§4.7) gives `/usr/libexec` to "internal binaries that are not intended
 //! to be executed directly by users or shell scripts", and the split between
@@ -53,8 +54,8 @@ pub use table::*;
 /// Who starts a program, which decides where it lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Role {
-    /// Started by a unit, by D-Bus activation or by the session's
-    /// supervisor: `/usr/lib/atomos`, with the command line that lays it
+    /// Started by a unit, by D-Bus activation, by the session's supervisor
+    /// or by systemd as a generator: `/usr/lib/atomos`, with the command line that lays it
     /// (decision 0069).
     Service,
     /// Started only by another program of atomos's, never by a person or a

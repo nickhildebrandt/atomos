@@ -644,6 +644,11 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
     let console = shipped(&origin);
     let share = file_cache.value.percent();
     let arc = "/sys/module/zfs/parameters/zfs_arc_max";
+    // What OpenZFS holds the ARC to, its target's most, `c_max`: the
+    // parameter it was given says what was asked, and a most OpenZFS takes
+    // no notice of would still say it.
+    let target = "sed -n 's/^c_max  *[0-9][0-9]*  *\\([0-9][0-9]*\\)$/\\1/p' \
+                  /proc/spl/kstat/zfs/arcstats";
     let wanted = format!(
         "$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * {share} / 100 ))"
     );
@@ -677,20 +682,24 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             },
         },
         Expectation {
+            // Another most, 64 MiB below it, which OpenZFS takes at once: a
+            // nought it takes no notice of, as it reads one as no most
+            // asked for, and `c_max` would still hold the share.
             breaker: Breaker::Commands {
-                breaks: format!("echo 0 > {arc}"),
+                breaks: format!("echo $(( {wanted} - 67108864 )) > {arc}"),
                 mends: format!("echo {wanted} > {arc}"),
             },
             id: "storage:arc".to_owned(),
             level: Level::Three,
             origin: Origin::declared("file_cache", file_cache.defined.line()),
-            // What the module was loaded with: the share of what the kernel
-            // says the machine has, worked out as the load worked it out.
+            // What OpenZFS holds the ARC to: the share of what the kernel
+            // says the machine has, worked out as the ARC's unit works it
+            // out at every start.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
-                    format!("test \"$(cat {arc})\" = \"{wanted}\""),
+                    format!("test \"$({target})\" = \"{wanted}\""),
                 ],
             },
         },
