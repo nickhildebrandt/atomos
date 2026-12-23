@@ -9309,11 +9309,11 @@ oracle_groups() {
         # Whether the version a machine booted is marked good or clean, asked
         # as the claim asks it, of a stand-in systemd-bless-boot and an ESP of
         # the test's own.
-        "atomos-config:bash timeout sh head wc sed ls tr:the_blessed_claim_"
+        "atomos-config:bash timeout sh head wc sed ls tr sleep:the_blessed_claim_"
         # The claim that the TPM's counter is the day of the version that runs
         # (decision 0078), as the claim asks it, of a stand-in counter and a
         # stand-in systemd and journal.
-        "atomos-config:timeout bash sh date od tr cat grep tail:the_floor_claim_"
+        "atomos-config:timeout bash sh date od tr cat grep tail sleep:the_floor_claim_"
         # And where nothing can set the machine's clock: the half as it was
         # read at boot, stood in for, whatever the raise said.
         "atomos-config:timeout bash sh date od tr cat grep tail:a_minimum_nothing_could_raise_"
