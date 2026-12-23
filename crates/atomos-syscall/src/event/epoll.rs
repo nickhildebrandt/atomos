@@ -434,6 +434,11 @@ mod tests {
                 let started = Instant::now();
                 for moment in moments {
                     // The waits' own schedule: microseconds from the first.
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "the case's subject: signals at the moments the case drew, \
+                                  which no event marks"
+                    )]
                     std::thread::sleep(
                         Duration::from_micros(moment).saturating_sub(started.elapsed()),
                     );
