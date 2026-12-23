@@ -14,15 +14,17 @@
 #![forbid(unsafe_code)]
 
 pub mod arguments;
+pub mod examples;
 pub mod man;
 
 use clap::Command;
 
 /// The whole command line as clap describes it: every command, its
-/// arguments and options, and the help each one gives.
+/// arguments and options, and the help each one gives, its examples after
+/// its options ([`examples`]).
 #[must_use]
 pub fn command() -> Command {
-    <arguments::Cli as clap::CommandFactory>::command()
+    examples::attached(<arguments::Cli as clap::CommandFactory>::command())
 }
 
 /// Every command people run, the top one first, each with its words from

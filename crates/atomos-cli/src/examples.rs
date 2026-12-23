@@ -1,0 +1,596 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The examples of every command people run (STD-DOC-10): declared once,
+//! here, by the command's words, and derived everywhere a command is
+//! described -- its `--help`, where [`attached`] puts them after the
+//! options; its manual page's EXAMPLES section (`crate::man`); and its page
+//! of the manual's command reference, which `cargo xtask manual` renders
+//! from the grammar. Each is a command line as a person types it in the
+//! directory of a project made by `atomos init` -- the manual's first
+//! project, `first-image` -- with what it does in one sentence.
+//!
+//! `tests/examples.rs` holds the table to the grammar, both ways: every
+//! command people see -- a group of commands as well as each command in it
+//! -- has an example, and every example's words are a command people see;
+//! every example's line is parsed by the grammar to that command, or a
+//! group's to a command in it, each value by its parser; and every example
+//! that works on the project alone is run, in a project made as a reader
+//! makes one (decision 0072) -- one that makes or changes the project in
+//! the order a person runs them, what it asks answered on its standard
+//! input ([`Runs::InOrder`]). One that builds, boots, writes a disk, reaches
+//! another machine, needs what a reader's project does not hold yet or asks
+//! the person at the terminal to vouch says where it runs instead ([`Runs::Elsewhere`]).
+
+use std::fmt::Write as _;
+
+use clap::Command;
+
+/// One example of a command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Example {
+    /// What it does, a sentence.
+    pub does: &'static str,
+    /// The command line, as a person types it in the project's directory.
+    pub line: &'static str,
+    /// Where it runs as a test.
+    pub runs: Runs,
+}
+
+/// Where an example runs as a test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Runs {
+    /// In the directory of a project made as a reader of the manual makes
+    /// one: it reads only what the project holds.
+    InTheProject,
+    /// As [`Runs::InTheProject`], in the order a person runs them, what it
+    /// asks -- a passphrase, a secret, a consent -- answered on its standard
+    /// input, as a script answers it: it makes the project, or changes it,
+    /// its administrators or its vault.
+    InOrder,
+    /// Not in stage 2, and why: it builds, boots, writes a disk, reaches
+    /// another machine, needs what a reader's project does not hold yet or
+    /// asks the person at a terminal to vouch. Its line is parsed; roadmap
+    /// M0.173 runs it where it can run.
+    Elsewhere(&'static str),
+}
+
+/// Why an example that builds an image is not run in stage 2.
+const BUILDS: &str = "it builds an image";
+
+/// Why an example that writes or reads a machine's disk is not run.
+const DISKS: &str = "it writes or reads a machine's disks";
+
+/// Why an example that reaches another machine or the network is not run.
+const REACHES: &str = "it reaches another machine or the network";
+
+/// Why an example that asks the person at a terminal to vouch is not
+/// run: a terminal's answer, never standard input's.
+const ATTENDED: &str = "it asks the person at a terminal to vouch, which no script answers";
+
+/// Why an example that needs what the project's builds made is not run.
+const AFTER_BUILDS: &str =
+    "it needs what a build made: its record, the SSH host authority, a key the project derives";
+
+/// Why an example that works on a machine's own hardware, or on what an
+/// installed machine wrote, is not run.
+const MACHINE: &str = "it works on the hardware it runs on, or on what an installed machine wrote";
+
+/// Why an example that restores a machine's pools is not run.
+const BACKED_UP: &str = "it needs a machine whose pools a hub backs up";
+
+/// Why an example that reads a machine's settings file is not run.
+const SETTINGS: &str = "it reads a machine's settings file, which a person writes for its wiring";
+
+/// Every command's examples, by the command's words.
+pub const EXAMPLES: &[(&str, &[Example])] = &[
+    (
+        "atomos",
+        &[
+            Example {
+                does: "Make a project in this directory, for one person.",
+                line: "atomos init --mail you@example.org --people 1",
+                runs: Runs::InOrder,
+            },
+            Example {
+                does: "Check every machine of the project in this directory.",
+                line: "atomos validate",
+                runs: Runs::InTheProject,
+            },
+            Example {
+                does: "Build the image of the project's one machine.",
+                line: "atomos build",
+                runs: Runs::Elsewhere(BUILDS),
+            },
+        ],
+    ),
+    (
+        "atomos admin",
+        &[Example {
+            does: "List the project's administrators and their rights.",
+            line: "atomos admin list",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos admin add",
+        &[Example {
+            does: "Admit bert by the public key they sent you, to read the diagnostics of \
+                   every machine.",
+            line: "atomos admin add bert --right diagnostics --mail bert@example.org --key \
+                   \"ssh-ed25519 \
+                   AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk\"",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos admin init",
+        &[Example {
+            does: "Ask to be an administrator of the project, under your name and mail: an \
+                   administrator admits you.",
+            line: "atomos admin init anna --mail anna@example.org",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos admin list",
+        &[Example {
+            does: "List the project's administrators and their rights.",
+            line: "atomos admin list",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos admin recovery-key",
+        &[Example {
+            does: "Make the project's recovery key anew and write it to a file.",
+            line: "atomos admin recovery-key --rotate --recovery-key-file ../recovery.txt",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos admin remove",
+        &[Example {
+            does: "Take bert off the project's administrators.",
+            line: "atomos admin remove bert",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos admin renew",
+        &[Example {
+            does: "Renew your administrator key before it expires.",
+            line: "atomos admin renew",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos admin rights",
+        &[Example {
+            does: "Give bert every right.",
+            line: "atomos admin rights bert --right full",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos approve",
+        &[Example {
+            does: "Approve the acts a statement names, saying why.",
+            line: "atomos approve 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff \
+                   --because \"bert joins the team\"",
+            runs: Runs::Elsewhere(ATTENDED),
+        }],
+    ),
+    (
+        "atomos brake",
+        &[Example {
+            does: "Show each machine's count of what was published, and what is blocked.",
+            line: "atomos brake show",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos brake show",
+        &[Example {
+            does: "Show each machine's count of what was published, and what is blocked.",
+            line: "atomos brake show",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos build",
+        &[
+            Example {
+                does: "Build the image of the project's one machine, in its directory.",
+                line: "atomos build",
+                runs: Runs::Elsewhere(BUILDS),
+            },
+            Example {
+                does: "Build it into a file of your choice.",
+                line: "atomos build first-image.atomos.yaml --output first-image.efi",
+                runs: Runs::Elsewhere(BUILDS),
+            },
+        ],
+    ),
+    (
+        "atomos cache",
+        &[Example {
+            does: "Show what the build machine's cache holds.",
+            line: "atomos cache show",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos cache clean",
+        &[Example {
+            does: "Empty the build machine's cache.",
+            line: "atomos cache clean",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos cache collect",
+        &[Example {
+            does: "Collect the cache now, keeping at most 20 GiB.",
+            line: "atomos cache collect --cache-size 20GiB",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos cache keep",
+        &[Example {
+            does: "Keep what a record moved elsewhere was built from.",
+            line: "atomos cache keep archive/first-image.manifest.json",
+            runs: Runs::Elsewhere(AFTER_BUILDS),
+        }],
+    ),
+    (
+        "atomos cache show",
+        &[Example {
+            does: "Show what the cache holds, and what the next collection takes.",
+            line: "atomos cache show",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos completions",
+        &[Example {
+            does: "Print what bash needs to complete atomos's commands.",
+            line: "atomos completions bash",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos dns",
+        &[Example {
+            does: "Say why the machine's resolver answers a name as it does.",
+            line: "atomos dns why www.example.com first-image.atomos.yaml",
+            runs: Runs::Elsewhere(REACHES),
+        }],
+    ),
+    (
+        "atomos dns why",
+        &[Example {
+            does: "Say why the machine's resolver answers a name as it does.",
+            line: "atomos dns why www.example.com first-image.atomos.yaml",
+            runs: Runs::Elsewhere(REACHES),
+        }],
+    ),
+    (
+        "atomos doctor",
+        &[Example {
+            does: "Hold this machine's hardware to what an image needs.",
+            line: "atomos doctor --image first-image.efi",
+            runs: Runs::Elsewhere(MACHINE),
+        }],
+    ),
+    (
+        "atomos init",
+        &[Example {
+            does: "Make a project in this directory, for one person.",
+            line: "atomos init --mail you@example.org --people 1",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos install",
+        &[Example {
+            does: "Install the machine first-image onto the disk its settings name.",
+            line: "atomos install first-image.atomos.yaml --settings first-image.settings.yaml",
+            runs: Runs::Elsewhere(DISKS),
+        }],
+    ),
+    (
+        "atomos installer",
+        &[Example {
+            does: "Write the project's installer medium onto a stick.",
+            line: "atomos installer write /dev/sdb",
+            runs: Runs::Elsewhere(DISKS),
+        }],
+    ),
+    (
+        "atomos installer write",
+        &[Example {
+            does: "Write the project's installer medium onto a stick.",
+            line: "atomos installer write /dev/sdb",
+            runs: Runs::Elsewhere(DISKS),
+        }],
+    ),
+    (
+        "atomos journal",
+        &[Example {
+            does: "Verify the seals of a copy of the machine's journal.",
+            line: "atomos journal verify first-image.atomos.yaml --from copy --escrow-sha256 \
+                   SHA256:9zfaHbZ5vzm3WcOF01Y3VqHaN0g5lwYWwC4bQoLbMh8",
+            runs: Runs::Elsewhere(MACHINE),
+        }],
+    ),
+    (
+        "atomos journal verify",
+        &[Example {
+            does: "Verify the seals of a copy of the machine's journal.",
+            line: "atomos journal verify first-image.atomos.yaml --from copy --escrow-sha256 \
+                   SHA256:9zfaHbZ5vzm3WcOF01Y3VqHaN0g5lwYWwC4bQoLbMh8",
+            runs: Runs::Elsewhere(MACHINE),
+        }],
+    ),
+    (
+        "atomos lock",
+        &[Example {
+            does: "Raise the project's lock list to Debian's archive as it is now.",
+            line: "atomos lock update",
+            runs: Runs::Elsewhere(REACHES),
+        }],
+    ),
+    (
+        "atomos lock update",
+        &[Example {
+            does: "Raise the project's lock list to Debian's archive as it is now.",
+            line: "atomos lock update",
+            runs: Runs::Elsewhere(REACHES),
+        }],
+    ),
+    (
+        "atomos publish",
+        &[Example {
+            does: "Push a finished build to the machine at its address.",
+            line: "atomos publish first-image.atomos.yaml --image first-image.efi \
+                   --at first-image.example.com",
+            runs: Runs::Elsewhere(REACHES),
+        }],
+    ),
+    (
+        "atomos render",
+        &[Example {
+            does: "Print the machine's configuration with its variables resolved.",
+            line: "atomos render first-image.atomos.yaml",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos restore",
+        &[Example {
+            does: "Order the restore of the machine's pools as the hub's snapshots of that \
+                   moment, in UTC, hold them.",
+            line: "atomos restore first-image.atomos.yaml --at 20261221T030000Z",
+            runs: Runs::Elsewhere(BACKED_UP),
+        }],
+    ),
+    (
+        "atomos scan",
+        &[Example {
+            does: "Scan an image's bill of materials for known vulnerabilities.",
+            line: "atomos scan --bill-of-materials first-image.cdx.json",
+            runs: Runs::Elsewhere(REACHES),
+        }],
+    ),
+    (
+        "atomos settings",
+        &[Example {
+            does: "Check a machine's settings file and say what it binds.",
+            line: "atomos settings check first-image.settings.yaml",
+            runs: Runs::Elsewhere(SETTINGS),
+        }],
+    ),
+    (
+        "atomos settings check",
+        &[Example {
+            does: "Check a machine's settings file and say what it binds.",
+            line: "atomos settings check first-image.settings.yaml",
+            runs: Runs::Elsewhere(SETTINGS),
+        }],
+    ),
+    (
+        "atomos ssh",
+        &[Example {
+            does: "Trust the project's machines from this computer, by their certificates.",
+            line: "atomos ssh trust",
+            runs: Runs::Elsewhere(AFTER_BUILDS),
+        }],
+    ),
+    (
+        "atomos ssh admit",
+        &[Example {
+            does: "Record the host key of the machine first-image, vouched for by the \
+                   fingerprint its console says.",
+            line: "atomos ssh admit first-image --key \"ssh-ed25519 \
+                   AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp\" --fingerprint \
+                   SHA256:ffwZ+Cf9gOyestVVF5z1r9GZPmehemGDY6vuk5tcBp4",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos ssh retire",
+        &[Example {
+            does: "End the transition the last rotation of the SSH host authority began.",
+            line: "atomos ssh retire",
+            runs: Runs::Elsewhere(AFTER_BUILDS),
+        }],
+    ),
+    (
+        "atomos ssh revoke",
+        &[Example {
+            does: "Revoke the recorded host key of the machine first-image.",
+            line: "atomos ssh revoke first-image",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos ssh trust",
+        &[Example {
+            does: "Trust the project's machines from this computer, by their certificates.",
+            line: "atomos ssh trust",
+            runs: Runs::Elsewhere(AFTER_BUILDS),
+        }],
+    ),
+    (
+        "atomos test",
+        &[Example {
+            does: "Boot the machine's disk in a virtual machine and run its claims.",
+            line: "atomos test first-image.qcow2 --keys atomos.project.keys/first-image",
+            runs: Runs::Elsewhere(BUILDS),
+        }],
+    ),
+    (
+        "atomos validate",
+        &[
+            Example {
+                does: "Check every machine of the project in this directory.",
+                line: "atomos validate",
+                runs: Runs::InTheProject,
+            },
+            Example {
+                does: "Check one machine, and list the steps a build would take.",
+                line: "atomos validate first-image.atomos.yaml --plan",
+                runs: Runs::InTheProject,
+            },
+        ],
+    ),
+    (
+        "atomos vault",
+        &[Example {
+            does: "List the names of the secrets the vault holds.",
+            line: "atomos vault list",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos vault check",
+        &[Example {
+            does: "Open the vault and every secret in it, and say whether each opens.",
+            line: "atomos vault check",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos vault generate",
+        &[Example {
+            does: "Put a random secret of 48 characters in the vault.",
+            line: "atomos vault generate database-password --length 48",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos vault init",
+        &[Example {
+            does: "Make the project's vault anew, where it was lost: you vouch for each \
+                   administrator's key it is encrypted to.",
+            line: "atomos vault init",
+            runs: Runs::Elsewhere(ATTENDED),
+        }],
+    ),
+    (
+        "atomos vault list",
+        &[Example {
+            does: "List the names of the secrets the vault holds.",
+            line: "atomos vault list",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos vault remove",
+        &[Example {
+            does: "Take a secret out of the vault.",
+            line: "atomos vault remove pppoe-provider",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos vault rename",
+        &[Example {
+            does: "Give a secret another name.",
+            line: "atomos vault rename pppoe-isp pppoe-provider",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos vault rotate",
+        &[Example {
+            does: "Make the internal CA's root anew, and say which machines to build again.",
+            line: "atomos vault rotate ca_root",
+            runs: Runs::Elsewhere(AFTER_BUILDS),
+        }],
+    ),
+    (
+        "atomos vault set",
+        &[Example {
+            does: "Put a secret in the vault, typed when it asks.",
+            line: "atomos vault set pppoe-isp",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos vault show",
+        &[Example {
+            does: "Print a secret on this terminal, whose scrollback keeps it.",
+            line: "atomos vault show pppoe-isp --reveal",
+            runs: Runs::InOrder,
+        }],
+    ),
+];
+
+/// The examples of the command `words` names, from the top: none for one
+/// that has none.
+#[must_use]
+pub fn of(words: &[String]) -> &'static [Example] {
+    let named = words.join(" ");
+    EXAMPLES
+        .iter()
+        .find(|(command, _)| *command == named)
+        .map_or(&[], |&(_, examples)| examples)
+}
+
+/// `examples` as a command's help says them, after its options.
+#[must_use]
+pub fn said(examples: &[Example]) -> String {
+    let mut text = String::from("Examples:\n");
+    for example in examples {
+        let _ = writeln!(text, "  {}\n    $ {}", example.does, example.line);
+    }
+    text
+}
+
+/// `command`, the top of the grammar, with every command's examples after
+/// its options in its `--help`.
+#[must_use]
+pub fn attached(command: Command) -> Command {
+    attached_under(command, &[])
+}
+
+/// `command`, whose words from the top are `above` and its own name, and
+/// every command beneath it, each with its examples.
+fn attached_under(command: Command, above: &[String]) -> Command {
+    let mut words = above.to_vec();
+    words.push(command.get_name().to_owned());
+    let names: Vec<String> = command
+        .get_subcommands()
+        .map(|sub| sub.get_name().to_owned())
+        .collect();
+    let mut command = names.iter().fold(command, |command, name| {
+        command.mut_subcommand(name, |sub| attached_under(sub, &words))
+    });
+    let examples = of(&words);
+    if !examples.is_empty() {
+        command = command.after_long_help(said(examples));
+    }
+    command
+}

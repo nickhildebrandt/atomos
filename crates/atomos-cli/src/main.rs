@@ -17,7 +17,7 @@ use atomos_cli::arguments::{
 };
 use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
-use clap::Parser as _;
+use clap::FromArgMatches as _;
 
 mod admin;
 mod approve;
@@ -51,8 +51,18 @@ mod testing;
 mod validate;
 mod vault;
 
+/// The command line, parsed by the library's grammar, whose help says every
+/// command's examples (`atomos_cli::examples`): as clap's own parsing, a
+/// usage error, `--help` and `--version` said and exited on.
+fn parsed() -> Cli {
+    let mut grammar = atomos_cli::command();
+    let mut matches = grammar.get_matches_mut();
+    Cli::from_arg_matches_mut(&mut matches)
+        .unwrap_or_else(|error| error.format(&mut grammar).exit())
+}
+
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = parsed();
     let output = Output::new(cli.verbose);
     // The inside of a sandbox is this program too, and logs nothing: its
     // standard error is how it speaks to the build that started it -- a
