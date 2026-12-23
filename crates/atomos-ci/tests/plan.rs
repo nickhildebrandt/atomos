@@ -10,6 +10,7 @@
 
 use std::path::PathBuf;
 
+use atomos_ci::inputs::{self, Inputs};
 use atomos_ci::machine::Machine;
 use atomos_ci::model::Tier;
 use atomos_ci::plan::{self, Asked, GIB};
@@ -46,8 +47,8 @@ fn each_tier_is_planned_to_the_machine_it_runs_on() {
             tier: Some(tier),
             ..Asked::default()
         };
-        let laptop = plan::plan(&asked, &machine(8, 16));
-        let server = plan::plan(&asked, &machine(64, 128));
+        let laptop = plan::plan(&asked, &machine(8, 16), Inputs::default());
+        let server = plan::plan(&asked, &machine(64, 128), Inputs::default());
         golden(
             &format!("{}-8-cores-16-gib.txt", tier.word()),
             &laptop.said(),
@@ -73,30 +74,36 @@ const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/ci.md");
 /// `page` with the block of its section "The stages" -- the first `text`
 /// block after the heading -- holding `list`; none where it has no such
 /// block.
-fn with_list(page: &str, list: &str) -> Option<String> {
-    let section = page.find("\n## The stages\n")?;
+fn with_list(page: &str, heading: &str, list: &str) -> Option<String> {
+    let section = page.find(&format!("\n## {heading}\n"))?;
     let opened = section + page[section..].find("```text\n")? + "```text\n".len();
     let closed = opened + page[opened..].find("```")?;
     Some(format!("{}{list}{}", &page[..opened], &page[closed..]))
 }
 
-/// Verifies: REQ-CI-14. Technique: golden comparison of the page's block
-/// with `cargo xtask ci --list`'s text. Oracle: the model's stages and
-/// tiers (§8: every shown command output is the command's).
+/// Verifies: REQ-CI-14, REQ-CI-601. Technique: golden comparison of the
+/// page's blocks with `cargo xtask ci --list`'s text and the driver's list
+/// of inputs. Oracle: the model's stages and tiers, and
+/// `atomos_ci::inputs` (§8: every shown command output is the command's).
 #[test]
-fn the_page_shows_the_stages_as_the_driver_lists_them() {
+fn the_page_shows_the_stages_and_the_caller_s_variables_as_the_driver_lists_them() {
     let page = std::fs::read_to_string(PAGE).expect("docs/ci.md read");
     let listed = plan::listed();
-    let written =
-        with_list(&page, &listed).expect("docs/ci.md has a text block under \"The stages\"");
+    let written = with_list(&page, "The stages", &listed)
+        .and_then(|page| with_list(&page, "The caller's variables", &inputs::listed()))
+        .expect("docs/ci.md has a text block under \"The stages\" and \"The caller's variables\"");
     if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(PAGE, &written).expect("docs/ci.md written");
     }
     assert!(
         std::fs::read_to_string(PAGE).expect("docs/ci.md read") == written,
-        "docs/ci.md does not show the stages as `cargo xtask ci --list` says them; write it with \
-         ATOMOS_BLESS=1 cargo test -p atomos-ci --test plan"
+        "docs/ci.md does not show the stages as `cargo xtask ci --list` says them, or the \
+         caller's variables as the driver lists them; write it with ATOMOS_BLESS=1 cargo test -p \
+         atomos-ci --test plan"
     );
     assert!(listed.contains("  replay       feature release\n"));
-    assert_eq!(with_list("## Another\n```text\nx```\n", "y"), None);
+    assert_eq!(
+        with_list("## Another\n```text\nx```\n", "The stages", "y"),
+        None
+    );
 }

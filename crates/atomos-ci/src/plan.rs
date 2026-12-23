@@ -25,6 +25,7 @@ use std::fmt::Write as _;
 use atomos_conformance::Set;
 
 use crate::deps;
+use crate::inputs::Inputs;
 use crate::machine::Machine;
 use crate::model::{Stage, Tier, kept_under, kept_word};
 
@@ -55,6 +56,11 @@ pub struct Asked {
     /// The arguments the one stage named was given: `commit <file>`.
     pub arguments: Vec<String>,
 }
+
+/// What the coverage job of [`gaps_written`]'s plan is handed by the driver
+/// itself: the writer's mode, which no job takes from the caller
+/// ([`crate::inputs`]).
+pub const GAPS_WRITTEN: &[(&str, &str)] = &[("ATOMOS_COVERAGE_GAPS", "write")];
 
 /// What a job does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,6 +201,9 @@ pub struct Job {
     pub need: Need,
     /// Why it is in the run.
     pub why: String,
+    /// The variables the driver hands it itself, over the run's: a writer
+    /// a person asked for by name ([`GAPS_WRITTEN`]); none for a judge.
+    pub handed: &'static [(&'static str, &'static str)],
 }
 
 impl Job {
@@ -204,9 +213,19 @@ impl Job {
         format!("{}/{}", self.stage, self.name)
     }
 
-    /// What the job does, as a person reads it in the plan.
+    /// What the job does, as a person reads it in the plan: the variables
+    /// the driver hands it itself before it.
     #[must_use]
     pub fn does(&self) -> String {
+        let mut does = String::new();
+        for (name, value) in self.handed {
+            let _ = write!(does, "{name}={value} ");
+        }
+        does + &self.work_done()
+    }
+
+    /// What [`Job::work`] does, as a person reads it.
+    fn work_done(&self) -> String {
         let what = match &self.work {
             Work::Legacy { arguments } if arguments.is_empty() => {
                 return format!("bash ci/legacy.sh {}", self.stage);
@@ -275,6 +294,10 @@ pub struct Plan {
     /// The stages a whole run of the tier does not run, each with the
     /// tiers that do.
     pub left_out: Vec<Stage>,
+    /// The caller's variables of the project's own, as its jobs take them.
+    pub inputs: Inputs,
+    /// Whether the jobs not started yet still run once one has failed.
+    pub keep_going: bool,
 }
 
 /// What a stage of the shell script needs of the machine in `tier`.
@@ -427,6 +450,7 @@ fn jobs_of(
         work,
         need,
         why: why.to_owned(),
+        handed: &[],
     };
     match stage {
         // Stage 1, the driver's own since CI-3 (decision 0200).
@@ -515,9 +539,9 @@ fn jobs_of(
     }
 }
 
-/// The plan of what was `asked`, on `machine`.
+/// The plan of what was `asked`, on `machine`, its jobs handed `inputs`.
 #[must_use]
-pub fn plan(asked: &Asked, machine: &Machine) -> Plan {
+pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
     let tier = asked.tier.unwrap_or(Tier::Commit);
     let whole = asked.stages.is_empty();
     let (stages, left_out): (Vec<Stage>, Vec<Stage>) = if whole {
@@ -556,7 +580,32 @@ pub fn plan(asked: &Asked, machine: &Machine) -> Plan {
         machine: machine.clone(),
         jobs,
         left_out,
+        inputs,
+        keep_going: asked.keep_going,
     }
+}
+
+/// The plan of `cargo xtask ci coverage --write-gaps`, on `machine`: the
+/// coverage stage alone, in no tier, its one job handed the writer's mode
+/// of the list of gaps it judges by ([`GAPS_WRITTEN`]) -- a person's
+/// command. The only plan whose job the driver hands a writer: [`plan`],
+/// which plans every gate, hands none.
+#[must_use]
+pub fn gaps_written(strict: bool, machine: &Machine, inputs: Inputs) -> Plan {
+    let mut written = plan(
+        &Asked {
+            strict,
+            stages: vec![Stage::Coverage],
+            ..Asked::default()
+        },
+        machine,
+        inputs,
+    );
+    for job in &mut written.jobs {
+        job.handed = GAPS_WRITTEN;
+        "named, to write the list of gaps it judges by (--write-gaps)".clone_into(&mut job.why);
+    }
+    written
 }
 
 impl Plan {
@@ -629,6 +678,7 @@ impl Plan {
                 );
             }
         }
+        said.push_str(&self.inputs.said());
         said
     }
 }
@@ -672,9 +722,11 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, GIB, Job, OWN, Set, TARGET, Work, deps, gibibytes, jobs_of, listed, need_of, plan,
+        Asked, GIB, Job, OWN, Set, TARGET, Work, deps, gaps_written, gibibytes, jobs_of, listed,
+        need_of, plan,
     };
     use crate::allotment::Allotment;
+    use crate::inputs::Inputs;
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
 
@@ -688,7 +740,7 @@ mod tests {
 
     #[test]
     fn a_whole_run_plans_its_tier_s_stages_and_names_the_rest() {
-        let planned = plan(&Asked::default(), &machine(16, 64));
+        let planned = plan(&Asked::default(), &machine(16, 64), Inputs::default());
         let ids: Vec<String> = planned.jobs.iter().map(super::Job::id).collect();
         assert_eq!(
             ids,
@@ -731,6 +783,7 @@ mod tests {
                     ..Asked::default()
                 },
                 &large,
+                Inputs::default(),
             );
             let job = |id: &str| {
                 planned
@@ -775,7 +828,7 @@ mod tests {
                 .collect();
             assert_eq!(replays, ["replay/corpus"]);
         }
-        let commit = plan(&Asked::default(), &large);
+        let commit = plan(&Asked::default(), &large, Inputs::default());
         assert!(commit.left_out.contains(&Stage::Replay));
     }
 
@@ -785,12 +838,39 @@ mod tests {
             stages: vec![Stage::Docs, Stage::Format, Stage::Docs],
             ..Asked::default()
         };
-        let ids: Vec<String> = plan(&asked, &machine(8, 16))
+        let ids: Vec<String> = plan(&asked, &machine(8, 16), Inputs::default())
             .jobs
             .iter()
             .map(super::Job::id)
             .collect();
         assert_eq!(ids, ["docs/rules", "docs/style", "format/rustfmt"]);
+    }
+
+    /// Verifies: REQ-CI-601. Technique: partition (strict or not).
+    /// Oracle: specification (the list of gaps is written by the coverage
+    /// stage alone, in no tier, its job handed the writer's mode by the
+    /// driver itself).
+    #[test]
+    fn the_plan_that_writes_the_gaps_is_the_coverage_stage_alone_handed_the_writer_s_mode() {
+        for strict in [false, true] {
+            let writing = gaps_written(strict, &machine(16, 64), Inputs::default());
+            assert_eq!(writing.tier, Tier::Commit);
+            assert_eq!((writing.strict, writing.whole), (strict, false));
+            assert_eq!(writing.jobs.len(), 1);
+            assert_eq!(writing.jobs[0].stage, Stage::Coverage);
+            assert_eq!(writing.jobs[0].handed, [("ATOMOS_COVERAGE_GAPS", "write")]);
+            assert_eq!(
+                writing.jobs[0].does(),
+                "ATOMOS_COVERAGE_GAPS=write bash ci/legacy.sh coverage"
+            );
+            assert!(
+                writing
+                    .said()
+                    .contains("named, to write the list of gaps it judges by (--write-gaps)"),
+                "{}",
+                writing.said()
+            );
+        }
     }
 
     #[test]
@@ -802,7 +882,7 @@ mod tests {
             stages: vec![Stage::Commit, Stage::Deps],
             arguments: vec!["message".to_owned()],
         };
-        let planned = plan(&asked, &machine(8, 16));
+        let planned = plan(&asked, &machine(8, 16), Inputs::default());
         assert_eq!(
             planned.jobs[0].work,
             Work::Commits {
@@ -833,6 +913,7 @@ mod tests {
                     ..Asked::default()
                 },
                 &large,
+                Inputs::default(),
             );
             let suites = planned
                 .jobs
@@ -887,6 +968,7 @@ mod tests {
             work,
             need: OWN,
             why: "named".to_owned(),
+            handed: &[],
         };
         let said = [
             job(
@@ -1009,7 +1091,7 @@ mod tests {
             tier: Some(Tier::Release),
             ..Asked::default()
         };
-        for job in &plan(&asked, &machine(16, 64)).jobs {
+        for job in &plan(&asked, &machine(16, 64), Inputs::default()).jobs {
             let light = matches!(
                 job.work,
                 Work::Rules(_)
@@ -1105,6 +1187,7 @@ mod tests {
                 ..Asked::default()
             },
             &large,
+            Inputs::default(),
         )
         .said();
         assert!(
@@ -1152,9 +1235,9 @@ mod tests {
             cores in 1usize..128,
             memory in 1u64..512,
         ) {
-            let asked = Asked { strict, keep_going: false, tier, stages: stages.clone(), arguments: Vec::new() };
-            let first = plan(&asked, &machine(cores, memory));
-            let second = plan(&asked, &machine(cores, memory));
+            let asked = Asked { strict, tier, stages: stages.clone(), ..Asked::default() };
+            let first = plan(&asked, &machine(cores, memory), Inputs::default());
+            let second = plan(&asked, &machine(cores, memory), Inputs::default());
             prop_assert_eq!(first.said(), second.said());
             prop_assert_eq!(&first, &second);
             // Every stage named, or every stage of the tier, has a job, in
@@ -1214,6 +1297,7 @@ mod tests {
                 ..Asked::default()
             },
             &machine(8, 16),
+            Inputs::default(),
         );
         for job in planned.jobs.iter().filter(|job| job.work.is_own()) {
             assert_eq!(

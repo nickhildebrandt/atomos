@@ -21,20 +21,20 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 /// from the configuration it is handed and makes one copy there, two where
 /// the test asks, or fails as the network does.
 const FETCH: &str = r#"#!/bin/bash
-printf 'cargo-deny %s\n' "$*" >> "$ATOMOS_FIXTURE_CALLS"
+printf 'cargo-deny %s\n' "$*" >> "$FIXTURE_CALLS"
 config=""
 while [ $# -gt 0 ]; do [ "$1" = --config ] && config="$2"; shift; done
 place=$(sed -n 's/^db-path = "\(.*\)"$/\1/p' "$config")
-[ -n "$ATOMOS_FIXTURE_FETCH_FAILS" ] && { echo "error: the network is down" >&2; exit 1; }
+[ -n "$FIXTURE_FETCH_FAILS" ] && { echo "error: the network is down" >&2; exit 1; }
 mkdir -p "$place/advisory-db-0123/crates"
-[ -n "$ATOMOS_FIXTURE_TWO" ] && mkdir -p "$place/advisory-db-4567/crates"
+[ -n "$FIXTURE_TWO" ] && mkdir -p "$place/advisory-db-4567/crates"
 exit 0
 "#;
 
 /// curl as the tests' own: the channel's manifest, or what the test asks.
 const CURL: &str = r#"#!/bin/bash
-printf 'curl %s\n' "$*" >> "$ATOMOS_FIXTURE_CALLS"
-case "$ATOMOS_FIXTURE_CHANNEL" in
+printf 'curl %s\n' "$*" >> "$FIXTURE_CALLS"
+case "$FIXTURE_CHANNEL" in
     down) echo "curl: (6) Could not resolve host" >&2; exit 6 ;;
     junk) echo "<html>moved</html>" ;;
     *) printf '[pkg.rust]\nversion = "1.92.0 (ded5c06cf 2025-12-08)"\n' ;;
@@ -44,8 +44,8 @@ esac
 /// systemctl as the tests' own: every call noted, the enabling refused
 /// where the test asks.
 const SYSTEMCTL: &str = r#"#!/bin/bash
-printf 'systemctl %s\n' "$*" >> "$ATOMOS_FIXTURE_CALLS"
-if [ "$2" = enable ] && [ -n "$ATOMOS_FIXTURE_REFUSE" ]; then
+printf 'systemctl %s\n' "$*" >> "$FIXTURE_CALLS"
+if [ "$2" = enable ] && [ -n "$FIXTURE_REFUSE" ]; then
     echo "Failed to connect to bus: No medium found" >&2; exit 1
 fi
 exit 0
@@ -53,7 +53,7 @@ exit 0
 
 /// The pipeline of the stage job's repository: it says the stage it was
 /// handed, and fails where the test asks.
-const LEGACY: &str = "#!/bin/bash\n[ -n \"$ATOMOS_CI_DRIVER\" ] || exit 3\necho \"== $1\"\n[ -z \"$ATOMOS_FIXTURE_FAIL\" ]\n";
+const LEGACY: &str = "#!/bin/bash\n[ -n \"$ATOMOS_CI_DRIVER\" ] || exit 3\necho \"== $1\"\n[ -z \"$FIXTURE_FAIL\" ]\n";
 
 /// The revision a run builds, stated as two variables.
 const REVISION: &str =
@@ -103,7 +103,7 @@ impl Home {
         );
         let within = environment
             .iter()
-            .find(|(name, _)| *name == "ATOMOS_FIXTURE_IN")
+            .find(|(name, _)| *name == "FIXTURE_IN")
             .map_or_else(
                 || self.directory.path().to_owned(),
                 |(_, value)| PathBuf::from(value),
@@ -113,7 +113,7 @@ impl Home {
             .current_dir(within)
             .env("PATH", path)
             .env("HOME", self.path("home"))
-            .env("ATOMOS_FIXTURE_CALLS", self.path("calls"))
+            .env("FIXTURE_CALLS", self.path("calls"))
             .env_remove("CARGO_HOME")
             .env_remove("XDG_STATE_HOME")
             // rustup hands the tests its own home: a refresh here must
@@ -275,7 +275,7 @@ fn a_refresh_that_fails_or_leaves_two_copies_is_refused_and_stamps_nothing() {
     let stamp = home.path("home/.cargo/advisory-dbs/atomos-refreshed");
     let said = home.run(
         &["schedule", "run", "advisory-snapshot"],
-        &[("ATOMOS_FIXTURE_FETCH_FAILS", "1")],
+        &[("FIXTURE_FETCH_FAILS", "1")],
         &[],
     );
     assert_eq!(said.code, Some(1), "{}", said.all);
@@ -288,7 +288,7 @@ fn a_refresh_that_fails_or_leaves_two_copies_is_refused_and_stamps_nothing() {
     assert!(!stamp.exists());
     let said = home.run(
         &["schedule", "run", "advisory-snapshot"],
-        &[("ATOMOS_FIXTURE_TWO", "1")],
+        &[("FIXTURE_TWO", "1")],
         &[],
     );
     assert_eq!(said.code, Some(1), "{}", said.all);
@@ -353,7 +353,7 @@ fn the_toolchain_s_stable_release_is_kept_as_its_version_and_refused_unread() {
     ] {
         let said = home.run(
             &["schedule", "run", "toolchain-snapshot"],
-            &[environment[0], ("ATOMOS_FIXTURE_CHANNEL", channel)],
+            &[environment[0], ("FIXTURE_CHANNEL", channel)],
             &[],
         );
         assert_eq!(said.code, Some(1), "{}", said.all);
@@ -393,11 +393,7 @@ fn the_jobs_are_installed_as_timers_of_a_copy_of_the_program() {
         home.calls(),
         "systemctl --user daemon-reload\nsystemctl --user enable --now atomos-advisory-snapshot.timer atomos-toolchain-snapshot.timer\n"
     );
-    let said = home.run(
-        &["schedule", "install"],
-        &[("ATOMOS_FIXTURE_REFUSE", "1")],
-        &[],
-    );
+    let said = home.run(&["schedule", "install"], &[("FIXTURE_REFUSE", "1")], &[]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all.contains("systemctl --user enable --now atomos-advisory-snapshot.timer atomos-toolchain-snapshot.timer failed: Failed to connect to bus: No medium found"),
@@ -499,10 +495,7 @@ fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
     let target = home.path("target");
     let history = home.path("history");
     let environment = [
-        (
-            "ATOMOS_FIXTURE_IN",
-            repository.to_str().expect("a UTF-8 path"),
-        ),
+        ("FIXTURE_IN", repository.to_str().expect("a UTF-8 path")),
         ("CARGO_TARGET_DIR", target.to_str().expect("a UTF-8 path")),
         ("ATOMOS_CI_HISTORY", history.to_str().expect("a UTF-8 path")),
         ("ATOMOS_CI_CORES", "4"),
@@ -517,7 +510,7 @@ fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
             environment[1],
             environment[2],
             environment[3],
-            ("ATOMOS_FIXTURE_FAIL", "1"),
+            ("FIXTURE_FAIL", "1"),
         ],
         &[],
     );
@@ -558,10 +551,7 @@ fn the_release_tier_refreshes_its_snapshots_first_and_stops_where_it_cannot() {
     let target = home.path("target");
     let history = home.path("history");
     let environment = [
-        (
-            "ATOMOS_FIXTURE_IN",
-            repository.to_str().expect("a UTF-8 path"),
-        ),
+        ("FIXTURE_IN", repository.to_str().expect("a UTF-8 path")),
         ("CARGO_TARGET_DIR", target.to_str().expect("a UTF-8 path")),
         ("ATOMOS_CI_HISTORY", history.to_str().expect("a UTF-8 path")),
         ("ATOMOS_CI_CORES", "4"),
@@ -580,7 +570,7 @@ fn the_release_tier_refreshes_its_snapshots_first_and_stops_where_it_cannot() {
             environment[1],
             environment[2],
             environment[3],
-            ("ATOMOS_FIXTURE_FETCH_FAILS", "1"),
+            ("FIXTURE_FETCH_FAILS", "1"),
         ],
         &[],
     );

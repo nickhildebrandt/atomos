@@ -16,7 +16,11 @@
 //!   of the CI research) and no time is said in another zone, and without
 //!   what `cargo run` set for the driver alone -- its package's variables
 //!   and its libraries' path; the run's mask of permissions is `022`
-//!   ([`fixed_mask`]);
+//!   ([`fixed_mask`]); and of the caller's variables of the project's own
+//!   only the inputs [`crate::inputs`] names, so that no switch of the
+//!   caller's makes a job write what it judges -- every program but the two
+//!   of the driver's own that read them whole
+//!   ([`Program::with_the_caller_s_variables`]);
 //! - **a process group of its own**, its standard input closed, so that a
 //!   job and everything it starts is ended as one ([`Started::end`]), and
 //!   nothing waits for a person;
@@ -146,6 +150,7 @@ pub struct Program {
     removed: Vec<OsString>,
     input: Option<Vec<u8>>,
     stop: Option<Arc<AtomicBool>>,
+    callers: bool,
 }
 
 /// Why a program could not be started or waited for.
@@ -273,7 +278,21 @@ impl Program {
             removed: Vec::new(),
             input: None,
             stop: None,
+            callers: false,
         }
+    }
+
+    /// Handed the caller's variables of the project's own (`ATOMOS_*`)
+    /// whole, where every other program is handed of them only the inputs
+    /// [`crate::inputs::INPUTS`] names: a program of the driver's own that
+    /// reads them -- the driver the reaper starts, which takes its inputs
+    /// from them ([`crate::reaper`]), and `ci/revision.py`, which refuses a
+    /// revision the caller stated otherwise (decision 0068). What the
+    /// driver sets itself ([`Program::env`]) every program is handed.
+    #[must_use]
+    pub fn with_the_caller_s_variables(mut self) -> Self {
+        self.callers = true;
+        self
     }
 
     /// Cargo: the one that runs the driver, as it names itself to what it
@@ -384,7 +403,9 @@ impl Program {
         {
             command.env_remove(name);
         }
-        for (name, _) in std::env::vars_os().filter(|(name, _)| of_the_runner(name)) {
+        for (name, _) in std::env::vars_os().filter(|(name, _)| {
+            of_the_runner(name) || (!self.callers && crate::inputs::withheld(name))
+        }) {
             command.env_remove(name);
         }
         for (name, value) in FIXED {
@@ -1261,6 +1282,67 @@ mod tests {
             )]
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// The name the test of the caller's variables runs under.
+    const HANDED: &str =
+        "process::tests::a_program_is_handed_of_the_caller_s_variables_only_the_inputs_by_default";
+
+    /// The names of the project's own variables `program` finds set, in
+    /// order.
+    fn project_s_own(program: &Program) -> Vec<String> {
+        let said = program.output(Timeout::Start.duration()).expect("env ran");
+        let mut names: Vec<String> = String::from_utf8_lossy(&said.output)
+            .lines()
+            .filter_map(|line| line.split_once('=').map(|(name, _)| name.to_owned()))
+            .filter(|name| name.starts_with("ATOMOS_"))
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Verifies: REQ-CI-601. Technique: partition (a program as every
+    /// starter starts one, one of the driver's own that reads the caller's
+    /// variables whole, a variable the driver sets itself). Oracle:
+    /// specification (`crate::inputs`: a writer's mode reaches no program
+    /// by default).
+    #[test]
+    fn a_program_is_handed_of_the_caller_s_variables_only_the_inputs_by_default() {
+        if std::env::var_os("ATOMOS_CI_HANDED_CHILD").is_some() {
+            assert_eq!(
+                project_s_own(&Program::new("/usr/bin/env")),
+                ["ATOMOS_PROPTEST_CASES"]
+            );
+            assert_eq!(
+                project_s_own(&Program::new("/usr/bin/env").env("ATOMOS_BLESS", "1")),
+                ["ATOMOS_BLESS", "ATOMOS_PROPTEST_CASES"]
+            );
+            assert_eq!(
+                project_s_own(&Program::new("/usr/bin/env").with_the_caller_s_variables()),
+                [
+                    "ATOMOS_BLESS",
+                    "ATOMOS_CI_HANDED_CHILD",
+                    "ATOMOS_COVERAGE_GAPS",
+                    "ATOMOS_PROPTEST_CASES"
+                ]
+            );
+            return;
+        }
+        // The test again, in a process whose caller set two writers' modes
+        // and an input, and nothing else of the project's.
+        let program = std::env::current_exe().expect("the test's own program");
+        let mut child = atomos_testkit::run::cleared(program);
+        child
+            .args(["--exact", HANDED, "--test-threads", "1"])
+            .env("ATOMOS_CI_HANDED_CHILD", "1")
+            .env("ATOMOS_BLESS", "")
+            .env("ATOMOS_COVERAGE_GAPS", "write")
+            .env("ATOMOS_PROPTEST_CASES", "16");
+        if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+            child.env("LLVM_PROFILE_FILE", profile);
+        }
+        let status = child.status().expect("run");
+        assert!(status.success(), "{status:?}");
     }
 
     /// The name this module's tests run under.
