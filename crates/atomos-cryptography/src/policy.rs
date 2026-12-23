@@ -1010,7 +1010,8 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
                 backup target's SSH host key, the Secret Service API's transfer of a secret \
                 (dh-ietf1024-sha256-aes128-cbc-pkcs7: DH in RFC 2409's 1024-bit group, \
                 HKDF-SHA-256, AES-128-CBC), NTS's time packets (AES-SIV-CMAC-512 and -256, keyed by TLS \
-                1.3's exporter)",
+                1.3's exporter), OpenSSL's hashed certificate directory (`X509_NAME_hash`, SHA-1 as \
+                the format's name for a certificate's subject)",
         algorithm: "as the peer, never below the policy's floor per format",
         constraint: "the RFCs and the peers' deployments",
         ends: "per protocol",
@@ -1051,7 +1052,26 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
 
 #[cfg(test)]
 mod tests {
-    use super::Digest;
+    use super::{Digest, Exception};
+
+    /// Verifies: the SHA-1 that names a root in OpenSSL's hashed directory
+    /// (`tls::trust::Hashed`) has its row among the standing exceptions.
+    /// Technique: specification-based. Oracle: the standard's rule that
+    /// every algorithm below the policy is one of the exception table's
+    /// places.
+    #[test]
+    fn the_hashed_directory_s_sha_1_is_a_place_of_ex_5() {
+        let row = Exception::Ex5.row();
+        assert_eq!(row.exception, Exception::Ex5);
+        assert!(
+            row.place.contains(
+                "OpenSSL's hashed certificate directory (`X509_NAME_hash`, SHA-1 as the \
+                 format's name for a certificate's subject)"
+            ),
+            "{}",
+            row.place
+        );
+    }
 
     #[test]
     fn the_nts_server_prefers_the_tls_server_s_hybrids_and_serves_a_classical_client_after() {

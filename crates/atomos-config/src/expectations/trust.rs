@@ -24,7 +24,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // From the project's entry of the first machine that serves its clock
     // over NTS by the internal CA: a line of the project file.
     let origin = || Origin::in_the_project("machines.name", Some(trust.entered.line));
-    let aside = "/run/atomos-instance.crt";
     let ending = "/run/atomos-ending.crt";
     vec![
         Expectation {
@@ -42,7 +41,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin(),
             // A self-signed root verifies against a bundle only where the
-            // bundle holds it.
+            // bundle holds it, or the directory OpenSSL looks in by default
+            // links it by its hash.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "/usr/bin/openssl".to_owned(),
@@ -52,16 +52,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     Trust::FILE.to_owned(),
                 ],
             },
-            breaker: Breaker::Commands {
-                breaks: format!(
-                    "mv {} {aside} && /usr/sbin/update-ca-certificates --fresh",
-                    Trust::FILE
-                ),
-                mends: format!(
-                    "mv {aside} {} && /usr/sbin/update-ca-certificates --fresh",
-                    Trust::FILE
-                ),
-            },
+            breaker: set_aside(),
         },
         // That the root lasts longer than the issuing machine's keyring
         // begins to say it ends (Q-162): what fails from that day on every
@@ -94,4 +85,48 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
     ]
+}
+
+/// Where [`set_aside`] keeps the bundle as it was, the name of the root's
+/// link, and the bundle's members while it takes the root's out.
+const ASIDE: &str = "/run/atomos-trust-aside";
+
+/// The breaker of `trust:root_trusted`: the root set aside from where every
+/// client finds it -- each member of the bundle that is the root's file,
+/// byte for byte, as the trust module writes the root ended by a line break
+/// and the bundle of the roots' files; and its link by the hash of its
+/// subject, the one that names the root's own link -- and both put back.
+/// The root's file stays: what fails is the trust, not the reading of it.
+/// A bundle with no such member, or a root linked by no hash, is no
+/// breaking: the script fails, and says where.
+fn set_aside() -> Breaker {
+    let named = Trust::FILE
+        .rsplit('/')
+        .next()
+        .and_then(|name| name.strip_suffix(".crt"))
+        .unwrap_or(Trust::FILE);
+    Breaker::Commands {
+        breaks: format!(
+            "set -e; mkdir {ASIDE}; cp -p {held} {ASIDE}/bundle; \
+             link=$(find /etc/ssl/certs -maxdepth 1 -lname {named}.pem); \
+             [ -n \"$link\" ] || {{ echo 'no link by a hash names {named}.pem'; exit 1; }}; \
+             printf '%s' \"$link\" > {ASIDE}/link; rm \"$link\"; \
+             csplit --quiet --elide-empty-files --digits=4 --prefix={ASIDE}/member- \
+             {ASIDE}/bundle '/^-----BEGIN CERTIFICATE-----$/' '{{*}}'; \
+             root=$(sha256sum < {root}); \
+             for member in {ASIDE}/member-*; do \
+             [ \"$(sha256sum < \"$member\")\" = \"$root\" ] || cat \"$member\"; \
+             done > {ASIDE}/rest; \
+             [ $(stat -c %s {ASIDE}/rest) -lt $(stat -c %s {held}) ] || \
+             {{ echo 'no member of the bundle is the root'; exit 1; }}; \
+             cat {ASIDE}/rest > {held}; rm {ASIDE}/member-* {ASIDE}/rest",
+            held = Trust::BUNDLE,
+            root = Trust::FILE,
+        ),
+        mends: format!(
+            "set -e; ln -s {named}.pem \"$(cat {ASIDE}/link)\"; cp -p {ASIDE}/bundle {held}; \
+             rm -r {ASIDE}",
+            held = Trust::BUNDLE,
+        ),
+    }
 }
