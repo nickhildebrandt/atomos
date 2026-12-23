@@ -1,0 +1,6 @@
+memory 4294967296
+cores 2
+capabilities secure-boot
+secure-boot on
+disk vda 
+enp0s3

@@ -1,0 +1,3 @@
+files:
+  - from: a
+    to machmoe inde: "rwsr-xr-x"

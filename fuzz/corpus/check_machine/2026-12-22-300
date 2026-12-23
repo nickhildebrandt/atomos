@@ -1,0 +1,12 @@
+networks:
+  - network: tmb
+
+    tagged: true
+  - network: ut
+    socket: xbs,
+  - network: px
+    role: provider
+    socket: wnxou
+    tagged: true
+  - network: utljtw
+    socket: xbs,:01:11,b00-0, a8@ba@4c@00:1b:03\

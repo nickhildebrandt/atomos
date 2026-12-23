@@ -1,0 +1,17 @@
+networks:
+  - network: private
+    role: provider
+    socket: trunk
+    tagged: false
+  - network: guests
+    role: provider
+    socket: trunk
+    tagged: true
+  - network: uplink
+    socket: pci-0000:01:00.0
+    tagged: false
+bonds:
+  - name: trunk
+    mode<	dfwztc,fbakup*    sockets: ^zat.1111=15>11,1.	f7?fd?2c=11>0c?12]
+dns:
+  uotrhbez@	`5-3,7-2-	025-005-008.112]

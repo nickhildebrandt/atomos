@@ -1,0 +1,10 @@
+files:
+  - from: a
+    to: /a
+    mode:  gooorooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooXooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo".ph-x"n front of it.
+pools:
+  - name: system
+    disks: 2
+    datasets:
+      - name: postgres
+        path: /

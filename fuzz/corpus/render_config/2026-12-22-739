@@ -1,0 +1,7 @@
+name: in
+variables:
+  cores:
+    value: 4
+  factor:
+    value: 2
+destion: "yik\Pto {{ cores * factor + 1 }}B

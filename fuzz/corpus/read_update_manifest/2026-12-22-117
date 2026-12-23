@@ -1,0 +1,12 @@
+atomos-proof 1
+project scdrdb
+machine gp
+version 91450806T0511Z
+requires none
+root-hash 8e22f140649d2c375c3bbcd1b43ef107b2ec5b0c7c1e296fe02c7f08a1c11b16
+system 85911 4e93f58c59aad53db77a344a0e41707708753b913664eab1c24f8f729358a4ec
+verity 8874302 deeb4d9fcee75da613410ea880dd7f6d593a01bd642dd19bfb4700c46ded9dd8
+uki 50769191 def9e1527c7451cee1a8e664031249d5904be62ee6df1722198218f885683142
+hardware-minimum boot 145527916 memory 1328098421 cores 1 disks 811,111 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 195872916 memory 1465062441 cores 1 disks 9111,11,111 ports 1 capabilities x86-64-v3,tpm-2.0,uefi,secure-boot
+brhotcl	5Y53,10.05

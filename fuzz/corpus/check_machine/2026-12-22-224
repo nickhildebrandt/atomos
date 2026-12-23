@@ -1,0 +1,7 @@
+users:
+  - name: kiosk
+    service: true
+''''''''kio -sk:
+  user: kiosk
+  url: httpps://cs://intranet.exaiple.com/lobby
+  allow:ample.co

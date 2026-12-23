@@ -1,0 +1,13 @@
+{
+  "bomFormat": "CyclonTDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuib5abababababab",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-13T12:00:00Z",
+    "lifecycles": [
+      {
+        "phase": "build"
+      }
+    ],
+    "component":

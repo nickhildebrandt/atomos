@@ -1,0 +1,8 @@
+target: vm
+mounts:
+  - path: /srv/cachs
+    label: s.....................,---,,---,-,--,-,,,,-,,-,.................1b-2c3d4e5true
+kiosk:
+  user: kiosk
+  command: [/usr/bin/top, -b]
+  display: text

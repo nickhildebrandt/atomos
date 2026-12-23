@@ -1,0 +1,13 @@
+files:
+  - from: a
+    to: /aw,cpfyuvaw,cpfyuvd-fsq/txfdv
+
+    mode: 0rwsr-xr-x"
+  - from: a
+    to: /awfsq/txfdv
+
+    mode: 0rwsr-xr-x"
+  - from: a
+    to: /aw,v
+
+    mode: 0rwsr-xr-x"
