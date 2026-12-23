@@ -2,11 +2,8 @@
 
 //! What the build tells the updater, in the file it writes beside it: a line
 //! for each setting, its name, a space, its value -- the project and the
-//! machine an update must be signed for, and, for a machine a Management
-//! Server feeds, the address its fetcher asks (decision 0098: not built
-//! before the Management Server, M9.2; without one, an administrator pushes
-//! each version, and the machine fetches nothing). Lines beginning with `#`
-//! are the header every file atomos writes carries.
+//! machine an update must be signed for. Lines beginning with `#` are the
+//! header every file atomos writes carries.
 
 /// Where the build writes it.
 pub const FILE: &str = "etc/atomos/update";
@@ -19,21 +16,6 @@ pub struct Settings {
     /// The machine, as the project names it: the class's name for each of a
     /// class's devices, which run one image.
     pub machine: String,
-    /// The Management Server's update address, `https://`, ending in `/`:
-    /// the machine's files are under `<from><machine>/`. None without one,
-    /// and the fetcher has nothing to ask.
-    pub from: Option<String>,
-}
-
-impl Settings {
-    /// The address of the machine's file `name`: none where there is no
-    /// address to ask.
-    #[must_use]
-    pub fn url(&self, name: &str) -> Option<String> {
-        self.from
-            .as_ref()
-            .map(|from| format!("{from}{}/{name}", self.machine))
-    }
 }
 
 /// Why the settings do not read.
@@ -61,11 +43,10 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// [`Error`] for a line that is none of the three, one said twice, an
-/// address that is not `https://` and does not end in `/`, or a project or
-/// machine left out.
+/// [`Error`] for a line that is neither of the two, one said twice, or a
+/// project or machine left out.
 pub fn read(text: &str) -> Result<Settings, Error> {
-    let (mut project, mut machine, mut from) = (None, None, None);
+    let (mut project, mut machine) = (None, None);
     for (index, line) in text.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -82,12 +63,6 @@ pub fn read(text: &str) -> Result<Settings, Error> {
         let slot = match name {
             "project" => &mut project,
             "machine" => &mut machine,
-            "from" => {
-                if !value.starts_with("https://") || !value.ends_with('/') {
-                    return Err(refused("not an address of https:// that ends in /"));
-                }
-                &mut from
-            }
             _ => return Err(refused("no setting of an update")),
         };
         if slot.replace(value.to_owned()).is_some() {
@@ -97,7 +72,6 @@ pub fn read(text: &str) -> Result<Settings, Error> {
     Ok(Settings {
         project: project.ok_or(Error::Missing { setting: "project" })?,
         machine: machine.ok_or(Error::Missing { setting: "machine" })?,
-        from,
     })
 }
 
@@ -117,15 +91,7 @@ machine gw\n";
             Settings {
                 project: "office".to_owned(),
                 machine: "gw".to_owned(),
-                from: None,
             }
-        );
-        // Without a Management Server, nothing to fetch from.
-        assert_eq!(settings.url("manifest"), None);
-        let fed = read(&format!("{WRITTEN}from https://ms.example.net/office/\n")).expect("read");
-        assert_eq!(
-            fed.url("manifest").as_deref(),
-            Some("https://ms.example.net/office/gw/manifest")
         );
         // A blank line is nothing.
         assert_eq!(read(&format!("\n{WRITTEN}")).expect("read"), settings);
@@ -141,15 +107,9 @@ machine gw\n";
         assert!(refused("project of fice\n").contains("not a name, a space and a value"));
         assert!(refused("colour blue\n").contains("no setting of an update"));
         assert!(refused("project a\nproject b\n").contains("a setting said before"));
-        assert!(refused("from http://images.example.net/\n").contains("not an address"));
-        assert!(refused("from https://images.example.net\n").contains("not an address"));
         assert_eq!(
-            read("machine gw\nfrom https://a.example/\n"),
+            read("machine gw\n"),
             Err(Error::Missing { setting: "project" })
-        );
-        assert_eq!(
-            read("project p\nfrom https://a.example/\n"),
-            Err(Error::Missing { setting: "machine" })
         );
         assert_eq!(
             read("project p\n").expect_err("no machine").to_string(),
