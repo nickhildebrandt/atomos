@@ -52,7 +52,8 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use atomos_desktop_testkit::translations::{Catalogues, Error, Mode, Template};
+use atomos_desktop_testkit::translations::{Catalogues, Error, Template};
+use atomos_testkit::golden::Mode;
 use atomos_text_editor::application::PROGRAM;
 use atomos_text_editor::messages;
 
@@ -106,5 +107,5 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         .kit_messages()?
         .messages("the program's messages", messages::all(), messages::note)?
         .descriptions(&data, PROGRAM.identifier)?;
-    Catalogues::load(&directory.join("po"), &template, Mode::from_environment())
+    Catalogues::load(&directory.join("po"), &template, Mode::asked())
 }

@@ -1418,7 +1418,7 @@ fn seed(target: &str, name: &str, made: &[u8]) {
         "{}/../../fuzz/corpus/{target}/{name}",
         env!("CARGO_MANIFEST_DIR")
     );
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(&path, made).expect("the seed written");
     }
     assert_eq!(
