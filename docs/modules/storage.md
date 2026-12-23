@@ -310,8 +310,8 @@ a boot and is open before any pool is: the root is the image's and forgets,
 `/etc/hostid` is made of the machine's ID at every start, and a pool cannot
 keep what says which pool it is. The machine's ID is kept there already
 ([Q-130](../planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp));
-`atomos-init` mounts the ESP at `/efi` for a machine whose image carries
-`atomos-pools`, root's alone (`umask=0077`), once that ID is kept
+`atomos-init` mounts the ESP at `/efi` for the running machine, root's alone
+(`umask=0077`), and keeps that ID there
 ([atomos-init](../boot/atomos-init.md#the-machines-id)). A GUID kept is never
 kept over with another, and a line a crash cut short — no line's end — is read
 as never written; any other line binds no pool, and fails the units.
