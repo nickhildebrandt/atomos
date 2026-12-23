@@ -24,7 +24,7 @@ use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use atomos_confinement::launch::{Helper, Program};
+use atomos_confinement::launch::{Ending, Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, Limits, UNCONFINED, forbid_privileges, limit_resources, restrict_access,
     restrict_system_calls,
@@ -1328,6 +1328,12 @@ fn a_helper_that_computes_ends_at_its_processor_time_and_without_the_limit_goes_
         .expect("waited");
     if said.is_some() || ended != Some(ChildStatus::Killed(Signal::KILL)) {
         return Err(format!("a helper beyond its time: {said:?}, {ended:?}").into());
+    }
+    // Soft and hard alike, the limit ends it by SIGKILL with no SIGXCPU
+    // before, and its parent says it as that.
+    let said_ended = ended.map(|ended| Ending(ended).to_string());
+    if said_ended.as_deref() != Some("SIGKILL ended it") {
+        return Err(format!("a helper beyond its time said as {said_ended:?}").into());
     }
     let (said, _) = run(&["privileges", "spin", "3"], &[]);
     if said.as_deref() != Some("ok") {

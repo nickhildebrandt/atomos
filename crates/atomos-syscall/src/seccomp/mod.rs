@@ -593,31 +593,32 @@ mod tests {
 
     #[test]
     fn a_call_is_told_by_the_low_half_of_its_second_argument() {
-        // `fcntl` by its command: `F_DUPFD_CLOEXEC`, which `io::dup`
-        // copies a descriptor by, fails as a call the kernel does not have;
-        // `F_GETFL` runs.
+        // `fcntl` runs to read a descriptor's own flags (`F_GETFD`) and
+        // with no other command: reading its status flags (`F_GETFL`) or
+        // copying it (`F_DUPFD_CLOEXEC`) fails as a call the kernel does
+        // not have.
+        use linux_raw_sys::general as kernel;
         let fcntl: SystemCall = "fcntl".parse().expect("known");
-        let duplicate = u32::try_from(libc::F_DUPFD_CLOEXEC).expect("positive");
         let filter = [
             Instruction::load_system_call(),
             Instruction::jump_if_equal(fcntl.number(), 0, 3),
             Instruction::load_argument(Argument::Second, Half::Low),
-            Instruction::jump_if_equal(duplicate, 0, 1),
+            Instruction::jump_if_equal(kernel::F_GETFD, 1, 0),
             Instruction::give(Action::Unsupported),
             Instruction::give(Action::Allow),
         ];
-        // A descriptor of the test's own, opened before the filter is laid.
-        let null = std::fs::File::open("/dev/null").expect("/dev/null");
+        let (descriptor, _writer) = std::io::pipe().expect("a pipe");
         let answers = std::thread::spawn(move || {
             crate::thread::set_no_new_privs(true).expect("set");
             seccomp_set_mode_filter(&filter).expect("installed");
-            let copied = crate::io::dup(&null).map(drop);
-            let flags = crate::fs::fcntl_getfl(&null).map(drop);
-            (copied, flags)
+            let flags = crate::io::fcntl_getfd(&descriptor).map(drop);
+            let status = crate::fs::fcntl_getfl(&descriptor).map(drop);
+            let copy = crate::io::dup(&descriptor).map(drop);
+            (flags, status, copy)
         })
         .join()
         .expect("the thread ended");
-        assert_eq!(answers, (Err(Errno::NOSYS), Ok(())));
+        assert_eq!(answers, (Ok(()), Err(Errno::NOSYS), Err(Errno::NOSYS)));
     }
 
     #[test]

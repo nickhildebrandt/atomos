@@ -299,6 +299,20 @@ fn laid(confinement: &Confinement<'_>) -> Result<(), Error> {
     restrict_system_calls(confinement.system_calls)
 }
 
+/// Says to the journal, at priority error, why a confined helper's work
+/// ended before its parent ended it: `what` -- its work ended, its
+/// descriptors could not be taken -- and the `error` under it, with every
+/// cause. Its end follows by its filter, at its exit, which tells its
+/// parent no more than that (`launch::Ending`); this line tells why.
+/// Formatting it and writing it make no call a helper's list lacks:
+/// memory and `write`.
+pub fn ended(what: &str, error: &dyn std::error::Error) {
+    say(
+        Priority::Error,
+        &format!("{what}: {}", atomos_error::said(error)),
+    );
+}
+
 /// Says `text` to the journal at `priority`, on standard error, as every
 /// atomos program inside an image says a line (§5d rule 27). Where standard
 /// error is gone, there is nobody to tell.

@@ -31,9 +31,16 @@ pub const PROGRESS_EVERY: u64 = 1 << 20;
 pub(crate) const DECODED_EVERY: u64 = 8 << 20;
 
 /// The engine has closed its end, or the channel failed: there is nobody
-/// to answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Gone;
+/// to answer. What the channel said: the kernel's error where it failed,
+/// an unexpected end of file where the engine closed it.
+#[derive(Debug)]
+pub(crate) struct Gone(pub(crate) io::Error);
+
+impl From<Gone> for io::Error {
+    fn from(Gone(error): Gone) -> Self {
+        error
+    }
+}
 
 /// The reader's end of its channel.
 #[derive(Debug)]
@@ -90,10 +97,10 @@ impl<'a> Channel<'a> {
     /// [`Gone`] where the engine closed its end.
     pub(crate) fn request(&self, buffer: &mut [u8]) -> Result<Result<Request, Malformed>, Gone> {
         self.flushed()?;
-        let (put, came) =
-            retry_on_intr(|| recv(self.socket, buffer, RecvFlags::TRUNC)).map_err(|_| Gone)?;
+        let (put, came) = retry_on_intr(|| recv(self.socket, buffer, RecvFlags::TRUNC))
+            .map_err(|errno| Gone(errno.into()))?;
         if came == 0 {
-            return Err(Gone);
+            return Err(Gone(io::ErrorKind::UnexpectedEof.into()));
         }
         if came > put {
             return Ok(Err(Malformed::Length { length: came }));
@@ -140,7 +147,7 @@ impl<'a> Channel<'a> {
         loop {
             if MAXIMUM_MESSAGE - self.filled.get() < 3 + SMALLEST_PIECE {
                 self.flushed()
-                    .map_err(|Gone| io::Error::from(io::ErrorKind::BrokenPipe))?;
+                    .map_err(|Gone(error)| io::Error::new(io::ErrorKind::BrokenPipe, error))?;
             }
             let filled = self.filled.get();
             let mut pending = self.pending.borrow_mut();
@@ -177,7 +184,7 @@ impl<'a> Channel<'a> {
     fn sent(&self, message: &[u8]) -> Result<(), Gone> {
         retry_on_intr(|| sendmsg(self.socket, message, &[], SendFlags::NOSIGNAL))
             .map(drop)
-            .map_err(|_| Gone)
+            .map_err(|errno| Gone(errno.into()))
     }
 
     /// `bytes` more of the archive read: an [`Answer::Progress`] written
@@ -242,7 +249,7 @@ impl<R: Read> Read for Counted<'_, R> {
         let read = self.inner.read(buffer)?;
         self.channel
             .counted(u64::try_from(read).unwrap_or(u64::MAX))
-            .map_err(|Gone| io::Error::from(io::ErrorKind::BrokenPipe))?;
+            .map_err(|Gone(error)| io::Error::new(io::ErrorKind::BrokenPipe, error))?;
         Ok(read)
     }
 }
@@ -269,7 +276,7 @@ impl<R: Read> Read for Decoded<'_, R> {
         let read = self.inner.read(buffer)?;
         self.channel
             .decoded(u64::try_from(read).unwrap_or(u64::MAX))
-            .map_err(|Gone| io::Error::from(io::ErrorKind::BrokenPipe))?;
+            .map_err(|Gone(error)| io::Error::new(io::ErrorKind::BrokenPipe, error))?;
         Ok(read)
     }
 }

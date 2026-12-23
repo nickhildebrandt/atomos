@@ -26,24 +26,26 @@ use crate::{identify, single, tar, zip};
 pub(crate) enum Step {
     /// What the reader answers: the request failed.
     Failed(Failure),
-    /// The engine is gone: nothing is answered, and the work ends.
-    Gone,
+    /// The engine is gone, as the error says: nothing is answered, and the
+    /// work ends.
+    Gone(io::Error),
 }
 
 impl From<Gone> for Step {
-    fn from(Gone: Gone) -> Self {
-        Self::Gone
+    fn from(gone: Gone) -> Self {
+        Self::Gone(gone.into())
     }
 }
 
 impl Step {
     /// The step of a read of the archive that failed: the engine gone
-    /// where the channel broke under it, a damaged archive otherwise.
-    pub(crate) fn of_io(error: &io::Error) -> Self {
+    /// where the channel broke under it -- the channel's own error kept
+    /// under the broken pipe -- a damaged archive otherwise.
+    pub(crate) fn of_io(error: io::Error) -> Self {
         if error.kind() == io::ErrorKind::BrokenPipe {
-            Self::Gone
+            Self::Gone(error)
         } else {
-            Self::Failed(Failure::damaged(&atomos_error::said(error)))
+            Self::Failed(Failure::damaged(&atomos_error::said(&error)))
         }
     }
 }
@@ -61,9 +63,12 @@ struct State<'a> {
 }
 
 /// The reader's work on `archive`, `length` bytes long, and its channel
-/// `socket`: each request answered until the engine is gone. Neither is
-/// closed: a confined reader closes nothing.
-pub fn serve(archive: &File, length: u64, socket: &OwnedFd) {
+/// `socket`: each request answered until the engine is gone, and why it
+/// is gone returned -- the channel's error, or an unexpected end of file
+/// where the engine closed its end. Neither is closed: a confined reader
+/// closes nothing.
+#[must_use]
+pub fn serve(archive: &File, length: u64, socket: &OwnedFd) -> io::Error {
     let channel = Channel::new(socket.as_fd());
     let mut buffer = vec![0; MAXIMUM_MESSAGE];
     let mut state = State {
@@ -71,8 +76,9 @@ pub fn serve(archive: &File, length: u64, socket: &OwnedFd) {
         chosen: Vec::new(),
     };
     loop {
-        let Ok(request) = channel.request(&mut buffer) else {
-            return;
+        let request = match channel.request(&mut buffer) {
+            Ok(request) => request,
+            Err(gone) => return gone.into(),
         };
         let answered = match request {
             Err(_) => Err(Step::Failed(Failure::Request)),
@@ -82,11 +88,11 @@ pub fn serve(archive: &File, length: u64, socket: &OwnedFd) {
         };
         match answered {
             Ok(()) => {}
-            Err(Step::Gone) => return,
+            Err(Step::Gone(error)) => return error,
             Err(Step::Failed(failure)) => {
                 state.chosen.clear();
-                if channel.answer(&Answer::Failed(failure)).is_err() {
-                    return;
+                if let Err(gone) = channel.answer(&Answer::Failed(failure)) {
+                    return gone.into();
                 }
             }
         }
@@ -109,7 +115,7 @@ impl State<'_> {
             channel,
         };
         let format = identify::identified(&mut source, named)
-            .map_err(|error| Step::of_io(&error))?
+            .map_err(Step::of_io)?
             .ok_or(Step::Failed(Failure::Unsupported))?;
         channel.answer(&Answer::Format(format))?;
         let count = match format.container {
@@ -185,15 +191,13 @@ impl Read<'_> {
         }
         self.channel.answer(&Answer::Begin { position })?;
         if self.mode == Mode::Decoded {
-            self.channel
-                .data(data)
-                .map_err(|error| Step::of_io(&error))?;
+            self.channel.data(data).map_err(Step::of_io)?;
         } else {
             let mut counted = Decoded {
                 inner: data,
                 channel: self.channel,
             };
-            io::copy(&mut counted, &mut io::sink()).map_err(|error| Step::of_io(&error))?;
+            io::copy(&mut counted, &mut io::sink()).map_err(Step::of_io)?;
         }
         self.channel.answer(&Answer::End { position })?;
         Ok(())

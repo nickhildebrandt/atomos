@@ -2,10 +2,12 @@
 
 //! The helper's work in the test's own process: what it makes of each
 //! format, size and colour description, what it refuses, the record it
-//! hands over, and its answers on a channel -- the frames' memory sealed.
+//! hands over, and its answers on a channel -- the frames' pixels in the
+//! memory each request brought.
 
 mod common;
 
+use std::fs::File;
 use std::io::{self, Cursor, Read};
 use std::os::unix::fs::FileExt as _;
 use std::os::unix::net::UnixDatagram;
@@ -21,12 +23,12 @@ use atomos_picture_loader::{
     Answer, Given, LARGEST_FRAME, LIMITS, SYSTEM_CALLS, answer, memory, resize, serve,
     system_calls, work,
 };
-use atomos_syscall::fs::SealFlags;
+use atomos_syscall::fs::{SealFlags, fcntl_add_seals};
 use atomos_syscall::net::{RecvFlags, recvmsg};
 use moxcms::{ColorProfile, DataColorSpace};
 use proptest::prelude::{Just, Strategy, TestCaseError, any, prop_assert_eq, prop_oneof, proptest};
 
-use common::{difference, images};
+use common::{difference, frames, images};
 
 /// A request for a frame fitted into `width` by `height`, in the picture's
 /// own space.
@@ -761,26 +763,42 @@ fn the_limits_hold_the_largest_frame_and_the_list_reads() {
         "the list reads"
     );
     assert_ne!(system_calls().entries(), []);
+    // fcntl runs with F_GETFD, 1, alone: the restriction the helper lays.
+    let fcntl = "fcntl".parse().expect("a call");
+    assert_eq!(
+        system_calls().restriction(fcntl),
+        Some(
+            &[atomos_confinement::system_calls::Condition {
+                argument: atomos_syscall::seccomp::Argument::Second,
+                values: [1].into(),
+            }][..]
+        )
+    );
 }
 
 #[test]
-fn a_frames_memory_is_sealed_against_every_change() {
-    let memory = memory::sealed(&[1, 2, 3, 4]).expect("sealed");
-    let seals = atomos_syscall::fs::fcntl_get_seals(&memory).expect("its seals");
-    assert!(
-        seals.contains(SealFlags::WRITE | SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL)
-    );
+fn a_frames_pixels_are_written_from_the_start_of_the_memory_its_request_brought() {
+    let frame = frames::memory();
+    memory::written(&frame, &[1, 2, 3, 4]).expect("written");
     let mut read = [0; 4];
-    memory.read_exact_at(&mut read, 0).expect("read");
+    frame.read_exact_at(&mut read, 0).expect("read");
     assert_eq!(read, [1, 2, 3, 4]);
-    assert!(memory.write_at(&[9], 0).is_err(), "a sealed byte written");
-    assert!(memory.set_len(8).is_err(), "a sealed memory grown");
+    assert_eq!(frame.metadata().expect("its length").len(), 4);
+    // A memory the helper may not grow takes no frame: the helper refuses
+    // the request ([`Refusal::Memory`]) rather than end.
+    let held = frames::memory();
+    fcntl_add_seals(&held, SealFlags::GROW).expect("sealed");
+    let refused = memory::written(&held, &[1, 2, 3, 4]).expect_err("refused");
+    assert_eq!(
+        refused.raw_os_error(),
+        Some(atomos_syscall_process::Errno::PERM.raw_os_error())
+    );
 }
 
-/// The messages `serve` answers `request` with on `ours`, and the
-/// descriptors beside each.
-fn answered(ours: &UnixDatagram, request: &[u8]) -> Vec<(Message, usize)> {
-    ours.send(request).expect("sent");
+/// The messages `serve` answers `request` with on `ours`, `memories` beside
+/// it, and the descriptors beside each message.
+fn answered_to(ours: &UnixDatagram, request: &[u8], memories: &[&File]) -> Vec<(Message, usize)> {
+    frames::asked(ours, request, memories);
     let mut messages = Vec::new();
     loop {
         let mut buffer = vec![0; LONGEST_MESSAGE + 1];
@@ -794,23 +812,53 @@ fn answered(ours: &UnixDatagram, request: &[u8]) -> Vec<(Message, usize)> {
     }
 }
 
+/// The messages `serve` answers `request` with, a memory of the program's
+/// beside it, and the memory.
+fn answered(ours: &UnixDatagram, request: &[u8]) -> (Vec<(Message, usize)>, File) {
+    let frame = frames::memory();
+    (answered_to(ours, request, &[&frame]), frame)
+}
+
 #[test]
 fn the_helper_answers_each_request_on_its_channel_until_the_channel_fails() {
     let (ours, theirs) = UnixDatagram::pair().expect("a channel");
     let jpeg = images::photo_jpeg(64, 48);
     let ending = theirs.try_clone().expect("a copy");
     let server = std::thread::spawn(move || serve(&mut Cursor::new(jpeg), &theirs));
-    let messages = answered(&ours, &fitted(32, 32).bytes());
+    let (messages, frame) = answered(&ours, &fitted(32, 32).bytes());
     assert!(matches!(messages[0], (Message::Metadata(_), 0)));
-    assert!(
-        matches!(messages[1], (Message::Frame(header), 1) if (header.width, header.height) == (32, 24))
-    );
-    let messages = answered(&ours, &[0; REQUEST_LENGTH]);
+    let (Message::Frame(header), 0) = messages[1] else {
+        panic!("no frame without descriptors: {messages:?}");
+    };
+    assert_eq!((header.width, header.height), (32, 24));
+    // The pixels are in the program's memory, exactly the frame's bytes.
+    assert_eq!(frame.metadata().expect("its length").len(), header.length());
+    let (messages, _) = answered(&ours, &[0; REQUEST_LENGTH]);
     assert_eq!(messages, [(Message::Refused(Refusal::Request), 0)]);
+    // A request without its memory, or with two, is no request.
+    let request = fitted(32, 32).bytes();
+    assert_eq!(
+        answered_to(&ours, &request, &[]),
+        [(Message::Refused(Refusal::Request), 0)]
+    );
+    assert_eq!(
+        answered_to(&ours, &request, &[&frames::memory(), &frames::memory()]),
+        [(Message::Refused(Refusal::Request), 0)]
+    );
+    // A memory that takes no frame is refused as such.
+    let held = frames::memory();
+    fcntl_add_seals(&held, SealFlags::GROW).expect("sealed");
+    assert_eq!(
+        answered_to(&ours, &request, &[&held]),
+        [(Message::Refused(Refusal::Memory), 0)]
+    );
     // The helper goes on serving after a refusal: the whole picture, in
     // sRGB.
     let wide = Request::whole(Colour::Into(Space::Srgb)).bytes();
-    assert!(matches!(answered(&ours, &wide)[1], (Message::Frame(_), 1)));
+    assert!(matches!(
+        answered(&ours, &wide).0[1],
+        (Message::Frame(_), 0)
+    ));
     ending.shutdown(std::net::Shutdown::Both).expect("shut");
     server.join().expect("the helper's work ended");
 }
@@ -831,7 +879,7 @@ fn a_picture_that_cannot_be_read_or_is_too_long_is_refused_for_every_request() {
     let server = std::thread::spawn(move || serve(&mut Unreadable, &theirs));
     let request = fitted(32, 32).bytes();
     assert_eq!(
-        answered(&ours, &request),
+        answered(&ours, &request).0,
         [(Message::Refused(Refusal::Unreadable), 0)]
     );
     ending.shutdown(std::net::Shutdown::Both).expect("shut");
@@ -842,7 +890,7 @@ fn a_picture_that_cannot_be_read_or_is_too_long_is_refused_for_every_request() {
         serve(&mut io::repeat(0).take(MAXIMUM_IMAGE_BYTES + 1), &theirs);
     });
     assert_eq!(
-        answered(&ours, &request),
+        answered(&ours, &request).0,
         [(Message::Refused(Refusal::TooLarge), 0)]
     );
     ending.shutdown(std::net::Shutdown::Both).expect("shut");

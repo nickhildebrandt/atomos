@@ -11,7 +11,7 @@ What it takes from upstream is behaviour, read and rewritten, not code:
 
 | Upstream file | What is followed | atomos file |
 | --- | --- | --- |
-| `glycin-utils/src/memory/shared.rs` | the frame written into a memory file and sealed before it is handed over | `src/memory.rs` |
+| `glycin-utils/src/memory/shared.rs` | the frame written into a memory file; here the program makes and seals it (`atomos-picture`'s `src/client.rs`), and the helper only writes into it | `src/memory.rs` |
 | `glycin-core/src/icc.rs` | the ICC profile a picture embeds applied with `moxcms`, a profile that does not read ignored | `src/colour.rs` |
 | glycin's loader for JPEG and PNG (`glycin-loaders/glycin-image-rs`) | the decoders, `zune-jpeg` and `png`, the memory-safe Rust ones (decision 0235) | `src/decode/` |
 
@@ -23,8 +23,10 @@ filter; the first frame is the whole picture decoded and resized, not a
 reduced decode, which `zune-jpeg` makes no faster (measurement 0173); the colours are managed in the
 helper by the image editor's policy (research §7.4) -- sRGB and Display P3
 kept, any other profile converted into BT.2020's primaries at sixteen bits
--- not converted to sRGB in the client; and the metadata is read by the one
-reader (decision 0233). Its own code, its list of system calls
+-- not converted to sRGB in the client; the metadata is read by the one
+reader (decision 0233); and the helper writes the frame into a memory file
+the program made and seals, and hands over no descriptor (decision 0247,
+§3 as amended 2026-12-23). Its own code, its list of system calls
 (`data/system-calls`) and its tests are atomos's.
 
 ## Licence

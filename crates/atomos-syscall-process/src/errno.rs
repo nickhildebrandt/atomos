@@ -33,6 +33,9 @@ impl Errno {
     pub const CHILD: Self = Self(libc::ECHILD);
     /// `ECONNABORTED`: a connection ended before it was accepted.
     pub const CONNABORTED: Self = Self(libc::ECONNABORTED);
+    /// `ECONNREFUSED`: nobody receives at the address -- a datagram
+    /// socket's peer closed, said to the first send after.
+    pub const CONNREFUSED: Self = Self(libc::ECONNREFUSED);
     /// `ECONNRESET`: the other end closed the connection with what was
     /// sent to it unread.
     pub const CONNRESET: Self = Self(libc::ECONNRESET);
@@ -72,6 +75,9 @@ impl Errno {
     pub const NOSPC: Self = Self(libc::ENOSPC);
     /// `ENOSYS`: the kernel has no such call.
     pub const NOSYS: Self = Self(libc::ENOSYS);
+    /// `ENOTCONN`: the socket is not connected -- a datagram socket whose
+    /// peer closed, to every send after the first.
+    pub const NOTCONN: Self = Self(libc::ENOTCONN);
     /// `ENOTDIR`: not a directory.
     pub const NOTDIR: Self = Self(libc::ENOTDIR);
     /// `ENOTEMPTY`: the directory is not empty.
@@ -103,6 +109,9 @@ impl Errno {
     pub const SRCH: Self = Self(libc::ESRCH);
     /// `ETIMEDOUT`: what was waited for did not come in time.
     pub const TIMEDOUT: Self = Self(libc::ETIMEDOUT);
+    /// `ETOOMANYREFS`: a descriptor's send refused while its sender's user
+    /// has more descriptors in flight than the sender may open.
+    pub const TOOMANYREFS: Self = Self(libc::ETOOMANYREFS);
     /// `EXDEV`: across file systems.
     pub const XDEV: Self = Self(libc::EXDEV);
 
@@ -181,6 +190,7 @@ mod tests {
             (Errno::CANCELED, kernel::ECANCELED),
             (Errno::CHILD, kernel::ECHILD),
             (Errno::CONNABORTED, kernel::ECONNABORTED),
+            (Errno::CONNREFUSED, kernel::ECONNREFUSED),
             (Errno::CONNRESET, kernel::ECONNRESET),
             (Errno::IO, kernel::EIO),
             (Errno::EXIST, kernel::EEXIST),
@@ -199,6 +209,7 @@ mod tests {
             (Errno::NOMEM, kernel::ENOMEM),
             (Errno::NOSPC, kernel::ENOSPC),
             (Errno::NOSYS, kernel::ENOSYS),
+            (Errno::NOTCONN, kernel::ENOTCONN),
             (Errno::NOTDIR, kernel::ENOTDIR),
             (Errno::NOTEMPTY, kernel::ENOTEMPTY),
             (Errno::NOTSOCK, kernel::ENOTSOCK),
@@ -213,6 +224,7 @@ mod tests {
             (Errno::SHUTDOWN, kernel::ESHUTDOWN),
             (Errno::SRCH, kernel::ESRCH),
             (Errno::TIMEDOUT, kernel::ETIMEDOUT),
+            (Errno::TOOMANYREFS, kernel::ETOOMANYREFS),
             (Errno::XDEV, kernel::EXDEV),
         ] {
             assert_eq!(

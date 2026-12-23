@@ -111,12 +111,15 @@ pub fn confine() {
 /// `given` is borrowed and never dropped: closing a descriptor is a call
 /// off the reader's list.
 pub fn work(given: &Result<Given, io::Error>) {
-    if let Ok(Given {
-        archive,
-        length,
-        channel,
-    }) = given
-    {
-        serve(archive, *length, channel);
+    match given {
+        Ok(Given {
+            archive,
+            length,
+            channel,
+        }) => {
+            let failed = serve(archive, *length, channel);
+            layers::ended("the archive reader's work ended", &failed);
+        }
+        Err(error) => layers::ended("the archive reader's descriptors could not be taken", error),
     }
 }
