@@ -681,7 +681,8 @@ mod tests {
         let first = atomos_image::gpt::read(&front, sector::Size::Bytes512)
             .expect("a table")
             .held()[1]
-            .first;
+            .extent
+            .first();
         let mut held = vec![0; system.len()];
         std::os::unix::fs::FileExt::read_exact_at(&opened, &mut held, first * 512).expect("read");
         assert_eq!(held, system, "the system that was verified");
@@ -757,7 +758,7 @@ mod tests {
             let held = found.held();
             for (number, bytes) in [(1, &system), (2, &verity), (3, &system), (4, &verity)] {
                 assert_eq!(
-                    &read(held[number].first * one, bytes.len()),
+                    &read(held[number].extent.first() * one, bytes.len()),
                     bytes,
                     "partition {number} in {sector} sectors"
                 );
