@@ -292,8 +292,9 @@ pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> 
     assert!(
         manual.join("index.html").is_file(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         ci/manual-diagrams.sh && cargo xtask manual build --into target/release/manual",
-        manual.display()
+         {}",
+        manual.display(),
+        released::LAY
     );
     let desktop = the_desktop();
     let build = atomos_build(at, configuration, None).args([
@@ -339,9 +340,9 @@ pub(crate) fn the_desktop() -> PathBuf {
     assert!(
         desktop.join("usr/lib/atomos/atomos-compositor").is_file(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         cargo build --release --workspace --bins && . ci/release-flags.sh && release_desktop \
-         target",
-        desktop.display()
+         {}",
+        desktop.display(),
+        released::LAY
     );
     desktop
 }
