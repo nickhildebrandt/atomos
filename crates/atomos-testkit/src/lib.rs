@@ -58,6 +58,9 @@
 //! the write the event the test waits for; and a state of the file system
 //! [`watched`] for, looked at again as the kernel says its directory
 //! changed.
+//! And the deterministic [`simulation`] of atomos's own distributed parts:
+//! a tick clock, faults on a schedule a seed draws, and every failure
+//! replayed from its seed.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -95,6 +98,7 @@ pub mod run;
 pub mod screen;
 pub mod served;
 pub mod shallow;
+pub mod simulation;
 pub mod sockets;
 pub mod stepped;
 pub mod systemd;
