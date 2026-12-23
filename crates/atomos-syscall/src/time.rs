@@ -380,6 +380,33 @@ fn stepped_by(step: Timespec) -> Result<libc::timeval, Errno> {
     })
 }
 
+/// The largest maximum error, in microseconds as the kernel keeps it
+/// ([`Timex::maxerror`]), at which the clock counts as set: a second, what
+/// was left to correct when `chronyc waitsync` was asked before. One bound
+/// for every program that asks whether the clock is set -- the time
+/// service's wait and the updater, which judges a version's day by the
+/// clock (§5d rule 28).
+pub const MOST_ERROR: i64 = 1_000_000;
+
+/// Whether a reading of the clock's discipline says it is set: not marked
+/// unsynchronised (`STA_UNSYNC`), and its maximum error, in microseconds,
+/// within [`MOST_ERROR`]. The kernel's standard word, which `timedatectl`
+/// and `systemd-time-wait-sync` read too; in atomos the time service's
+/// steerer and chrony each mark it only from a source that proved who it
+/// is.
+#[must_use]
+pub const fn synchronised(unsynchronised: bool, maximum_error: i64) -> bool {
+    !unsynchronised && maximum_error >= 0 && maximum_error <= MOST_ERROR
+}
+
+impl Timex {
+    /// Whether this reading says the clock is set ([`synchronised`]).
+    #[must_use]
+    pub const fn synchronised(&self) -> bool {
+        synchronised(self.status.contains(TimexStatus::UNSYNC), self.maxerror)
+    }
+}
+
 /// The clock's state, as `clock_adjtime(2)` returns it: whether a leap
 /// second is due, and whether the clock is synchronised at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -527,6 +554,28 @@ mod tests {
             tv_sec: seconds,
             tv_nsec: nanoseconds,
         }
+    }
+
+    /// Requirement: decision 0207 -- the clock counts as set where the
+    /// kernel does not mark it unsynchronised and its maximum error is a
+    /// second at most. Technique: boundary values of the error, and each
+    /// status. Oracle: the decision's rule.
+    #[test]
+    fn the_clock_is_set_where_it_is_not_marked_unsynchronised_within_a_second() {
+        use super::{MOST_ERROR, synchronised};
+        assert!(synchronised(false, 0));
+        assert!(synchronised(false, MOST_ERROR));
+        assert!(!synchronised(false, MOST_ERROR + 1));
+        assert!(!synchronised(false, -1));
+        assert!(!synchronised(true, 0));
+        let read = |status, maxerror| Timex {
+            maxerror,
+            status,
+            ..Timex::READ
+        };
+        assert!(read(TimexStatus::PLL, MOST_ERROR).synchronised());
+        assert!(!read(TimexStatus::PLL | TimexStatus::UNSYNC, 0).synchronised());
+        assert!(!read(TimexStatus::empty(), MOST_ERROR + 1).synchronised());
     }
 
     #[test]

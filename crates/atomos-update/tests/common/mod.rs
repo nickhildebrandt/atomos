@@ -100,12 +100,38 @@ impl std::io::Write for Closed {
 }
 
 /// The clocks the program reads itself on [`today`]: noon by the wall
-/// clock, an hour into the boot.
+/// clock, an hour into the boot, the kernel not saying the clock is set.
 pub(crate) fn now() -> atomos_update::braked::Clocks {
     atomos_update::braked::Clocks {
         wall: 1_797_163_200_000,
         boottime: 3_600_000,
+        synchronised: false,
     }
+}
+
+/// The clocks read as a machine reads them, the kernel saying the clock is
+/// set -- a [`atomos_update::program::Context`]'s reader of the clocks.
+pub(crate) fn clock_set() -> Result<atomos_update::braked::Clocks, atomos_syscall_process::Errno> {
+    atomos_update::braked::Clocks::read().map(|now| atomos_update::braked::Clocks {
+        synchronised: true,
+        ..now
+    })
+}
+
+/// The same, the kernel saying the clock is not set.
+pub(crate) fn clock_unset() -> Result<atomos_update::braked::Clocks, atomos_syscall_process::Errno>
+{
+    atomos_update::braked::Clocks::read().map(|now| atomos_update::braked::Clocks {
+        synchronised: false,
+        ..now
+    })
+}
+
+/// [`clock_set`] where `set`, [`clock_unset`] where not.
+pub(crate) fn clocks(
+    set: bool,
+) -> fn() -> Result<atomos_update::braked::Clocks, atomos_syscall_process::Errno> {
+    if set { clock_set } else { clock_unset }
 }
 
 /// A pass of the writer's on [`today`], the clocks reading [`now`], the
@@ -459,9 +485,6 @@ impl Machine {
             sector,
         };
         machine.lay_out(b);
-        // the clock's keeper set the clock, as the unit a push's writer starts after
-        // says (decision 0098).
-        machine.write("run/atomos-update-clock/synchronised", "");
         machine
     }
 
@@ -637,17 +660,6 @@ impl Machine {
                 "proven\nERROR: Esys_NV_Read(0x923) - tpm:warn(2.0): the TPM was not ready\n",
             ),
             Left::Nothing => {}
-        }
-    }
-
-    /// Whether the clock's keeper set the clock, as the floor's unit leaves it.
-    pub(crate) fn clock_set(&self, set: bool) {
-        use atomos_image::floor::{DIRECTORY, SYNCHRONISED};
-        let mark = format!("{}/{SYNCHRONISED}", DIRECTORY.trim_start_matches('/'));
-        if set {
-            self.write(&mark, b"");
-        } else {
-            let _ = std::fs::remove_file(self.path(&mark));
         }
     }
 

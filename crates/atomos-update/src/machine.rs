@@ -423,14 +423,19 @@ impl Machine {
 
     /// The clocks now, as the brake reads them
     /// ([`atomos_brake::clock::Reading`]): the wall clock and the boot's
-    /// monotonic clock, `wall` and `boottime` in milliseconds, whether
-    /// the clock's keeper set the clock ([`Machine::synchronised`]), and what the
+    /// monotonic clock, in milliseconds, and whether the kernel says the
+    /// clock is set, as the program read them (`clocks`), and what the
     /// brake's clock unit read of the boot and the TPM's clock
     /// ([`atomos_brake::clock::SENSED`]) -- with whether the TPM said its
     /// clock was safe -- none where it left nothing that reads, and why,
     /// said.
     #[must_use]
-    pub fn reading(&self, wall: i64, boottime: u64) -> Sensing {
+    pub fn reading(&self, clocks: crate::braked::Clocks) -> Sensing {
+        let crate::braked::Clocks {
+            wall,
+            boottime,
+            synchronised,
+        } = clocks;
         let path = self.path(atomos_brake::clock::SENSED.trim_start_matches('/'));
         let sensed = std::fs::read_to_string(&path)
             .map_err(|source| {
@@ -442,7 +447,6 @@ impl Machine {
             .and_then(|text| {
                 atomos_brake::clock::read(&text).map_err(|error| atomos_error::said(&error))
             });
-        let synchronised = self.synchronised();
         match sensed {
             Ok(sensed) => Sensing {
                 now: atomos_brake::clock::Reading::taken(
@@ -544,32 +548,6 @@ impl Machine {
             anchored,
         );
         Ok(Runs { version, proof })
-    }
-
-    /// Whether the clock's keeper set the clock, as the unit each push's writer starts
-    /// after asked it just before, and recorded under
-    /// [`atomos_image::floor::PUSH_CLOCK`] (decision 0098): what says the
-    /// day the clock gives is today, by which a manifest's thirty days and
-    /// an administrator's key's are judged.
-    #[must_use]
-    pub fn clock_set(&self) -> bool {
-        use atomos_image::floor::{PUSH_CLOCK, SYNCHRONISED};
-        self.path(PUSH_CLOCK.trim_start_matches('/'))
-            .join(SYNCHRONISED)
-            .is_file()
-    }
-
-    /// Whether the clock's keeper set the clock this start, as the unit that reads the
-    /// minimum asked it and recorded under
-    /// [`atomos_image::floor::DIRECTORY`] ([`atomos_image::floor::SYNCHRONISED`]):
-    /// what says the day the clock gives is today, and no firmware's clock
-    /// set back (decision 0078).
-    #[must_use]
-    pub fn synchronised(&self) -> bool {
-        use atomos_image::floor::{DIRECTORY, SYNCHRONISED};
-        self.path(DIRECTORY.trim_start_matches('/'))
-            .join(SYNCHRONISED)
-            .is_file()
     }
 
     /// The last version a manifest proved and the machine marked good, as

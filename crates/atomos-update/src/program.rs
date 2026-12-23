@@ -33,6 +33,7 @@ use atomos_journal::Priority;
 use atomos_ledger::anchor::{self, Anchor as _};
 use atomos_vault::administrator::Day;
 
+use crate::braked::Clocks;
 use crate::fetch::{self, Request};
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
 use crate::machine::{Machine, Runs, Sensing, SlotName};
@@ -71,6 +72,9 @@ pub struct Context {
     /// The unit's credentials, where systemd gave it any
     /// (`$CREDENTIALS_DIRECTORY`): the receiver's key.
     pub credentials: Option<PathBuf>,
+    /// How the clocks are read, and whether the kernel says the wall clock
+    /// is set: [`Clocks::read`] on a machine.
+    pub clocks: fn() -> Result<Clocks, atomos_syscall_process::Errno>,
 }
 
 /// The name the receiver's key is given under, among its credentials:
@@ -86,6 +90,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         today: Day::of(std::time::SystemTime::now()),
         idle: source::IDLE,
         credentials: atomos_secret::credential::directory(),
+        clocks: Clocks::read,
     };
     run_with(
         arguments,
@@ -111,19 +116,19 @@ pub fn run_with(
         .collect::<Vec<_>>()[..]
     {
         [Some("free"), Some(slot)] => free(&machine, slot),
-        [Some("newer")] => newer(&machine, &fetcher, context.today),
-        [Some("write"), Some(slot)] => write(&machine, &fetcher, context.today, slot),
+        [Some("newer")] => newer(&machine, &fetcher, context),
+        [Some("write"), Some(slot)] => write(&machine, &fetcher, context, slot),
         [Some("take"), Some(slot)] => {
             connection().map_or_else(unconnected, |stream| take(&machine, context, slot, stream))
         }
         [Some("report")] => report(&machine, output),
         [Some("receive")] => receive(&machine, context),
-        [Some("brake")] => brake(&machine, Shown::Plainly, output),
-        [Some("brake"), Some("metrics")] => brake(&machine, Shown::AsMetrics, output),
-        [Some("brake"), Some("anchor")] => brake(&machine, Shown::Anchor, output),
+        [Some("brake")] => brake(&machine, context, Shown::Plainly, output),
+        [Some("brake"), Some("metrics")] => brake(&machine, context, Shown::AsMetrics, output),
+        [Some("brake"), Some("anchor")] => brake(&machine, context, Shown::Anchor, output),
         [Some("fetch")] => fetched(&machine, &context.agent, input, output),
         [Some("slot-of"), Some(device)] => slot_of(&machine, device, output),
-        [Some("floor"), Some("held")] => floor_held(&machine, context.today),
+        [Some("floor"), Some("held")] => floor_held(&machine, context),
         [Some("trial")] => trial(&machine),
         [Some("floor"), Some("record")] => floor_record(&machine, context.today),
         [Some("floor"), Some("raise")] => floor_raise(&machine, context.today, output),
@@ -239,9 +244,9 @@ fn minimum_said(machine: &Machine, today: Day) {
 /// `newer`: whether a newer version is signed for the machine -- a minimum
 /// version ahead of the clock said first, at the highest priority, as the
 /// writer then holds a version to the one that runs alone.
-fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
-    minimum_said(machine, today);
-    match fetching(today).and_then(|pass| written::newest(machine, fetcher, pass)) {
+fn newer(machine: &Machine, fetcher: &Fetcher, context: &Context) -> u8 {
+    minimum_said(machine, context.today);
+    match fetching(context).and_then(|pass| written::newest(machine, fetcher, pass)) {
         Ok(Newest::Newer {
             manifest,
             signer,
@@ -525,7 +530,7 @@ fn passed(version: &str, running: &str, tried: bool) {
 }
 
 /// `write <slot>`: the newest version written into `slot`, the free one.
-fn write(machine: &Machine, fetcher: &Fetcher, today: Day, slot: &str) -> u8 {
+fn write(machine: &Machine, fetcher: &Fetcher, context: &Context, slot: &str) -> u8 {
     let Some(slot) = SlotName::read(slot) else {
         say(
             Priority::Error,
@@ -533,7 +538,7 @@ fn write(machine: &Machine, fetcher: &Fetcher, today: Day, slot: &str) -> u8 {
         );
         return 1;
     };
-    match fetching(today).and_then(|pass| written::written(machine, fetcher, pass, slot)) {
+    match fetching(context).and_then(|pass| written::written(machine, fetcher, pass, slot)) {
         Ok(written) => {
             said_written(&written, Delivery::Fetched);
             0
@@ -545,33 +550,14 @@ fn write(machine: &Machine, fetcher: &Fetcher, today: Day, slot: &str) -> u8 {
     }
 }
 
-/// How a pass of the fetcher's way judges what it is offered, `today`.
-fn fetching(today: Day) -> Result<written::Pass, written::Error> {
+/// How a pass of the fetcher's way judges what it is offered: by
+/// `context`'s day, and its clocks read now.
+fn fetching(context: &Context) -> Result<written::Pass, written::Error> {
     Ok(written::Pass {
-        today,
-        now: now()?,
+        today: context.today,
+        now: (context.clocks)()?,
         delivery: Delivery::Fetched,
     })
-}
-
-/// The two clocks the program reads itself, now: the wall clock and
-/// `CLOCK_BOOTTIME`, in milliseconds.
-///
-/// # Errors
-///
-/// Where the kernel would not say `CLOCK_BOOTTIME`.
-fn now() -> Result<crate::braked::Clocks, atomos_syscall_process::Errno> {
-    let wall = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
-        });
-    let boottime = atomos_syscall::time::clock_gettime(atomos_syscall::time::ClockId::Boottime)?;
-    let boottime = u64::try_from(boottime.tv_sec)
-        .unwrap_or(0)
-        .saturating_mul(1_000)
-        .saturating_add(u64::try_from(boottime.tv_nsec / 1_000_000).unwrap_or(0));
-    Ok(crate::braked::Clocks { wall, boottime })
 }
 
 /// What is said where the boot's clock, which the velocity brake counts
@@ -754,9 +740,9 @@ enum Shown {
 /// `brake`, `brake metrics` and `brake anchor`: what the velocity brake
 /// counts on this machine, onto `output` -- read, never written: a ledger
 /// that does not read is said, and put aside only by the writer.
-fn brake(machine: &Machine, shown: Shown, output: &mut dyn Write) -> u8 {
+fn brake(machine: &Machine, context: &Context, shown: Shown, output: &mut dyn Write) -> u8 {
     let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
-    let sensing = now().map(|clocks| machine.reading(clocks.wall, clocks.boottime));
+    let sensing = (context.clocks)().map(|clocks| machine.reading(clocks));
     if let (
         Ok(Sensing {
             unsensed: Some(why),
@@ -873,10 +859,30 @@ fn slot_of(machine: &Machine, device: &str, output: &mut dyn Write) -> u8 {
     0
 }
 
+/// The clock a version is held to the minimum by: `context`'s day, where
+/// the kernel says the clock is set as the clocks are read now; not set
+/// where it does not, or where the clocks would not read, said.
+fn clock_of(context: &Context) -> Clock {
+    match (context.clocks)() {
+        Ok(Clocks {
+            synchronised: true, ..
+        }) => Clock::Synchronised(context.today),
+        Ok(_) => Clock::Unsynchronised,
+        Err(error) => {
+            say(
+                Priority::Warning,
+                format_args!("{}, and the clock is taken as not set", unclocked(error)),
+            );
+            Clock::Unsynchronised
+        }
+    }
+}
+
 /// `floor held`: the minimum version the TPM holds, said, and the version
 /// that runs held to it -- the check `boot-complete.target` waits for
-/// (decision 0078) -- by the clock, `today`, where its keeper set it
-/// ([`Machine::synchronised`]). A minimum ahead of the clock is said at the
+/// (decision 0078) -- by the clock, `context`'s day, where the kernel says
+/// it is set ([`Clocks::synchronised`]), as the unit's wait before asked it
+/// two minutes at most. A minimum ahead of the clock is said at the
 /// highest priority, and never fails the check; a version below the
 /// minimum with no clock its keeper set fails it, said at the highest priority.
 /// The version that runs is the one the manifest beside its UKI proves
@@ -885,7 +891,7 @@ fn slot_of(machine: &Machine, device: &str, output: &mut dyn Write) -> u8 {
 /// where none is there and the minimum is not anchored -- a disk an older
 /// build laid -- the name it was started under is held to the minimum
 /// instead, said at the highest priority.
-fn floor_held(machine: &Machine, today: Day) -> u8 {
+fn floor_held(machine: &Machine, context: &Context) -> u8 {
     let held = || -> Result<(atomos_image::floor::Floor, Runs), crate::machine::Error> {
         Ok((machine.floor()?, machine.runs()?))
     };
@@ -919,11 +925,7 @@ fn floor_held(machine: &Machine, today: Day) -> u8 {
             return 1;
         }
     };
-    let clock = if machine.synchronised() {
-        Clock::Synchronised(today)
-    } else {
-        Clock::Unsynchronised
-    };
+    let clock = clock_of(context);
     // What a version is held to beside the minimum, and in its place while
     // it is ahead of the clock: a record not read is no record, and never
     // taken for one taken away.
@@ -1252,6 +1254,9 @@ pub fn take(
     stream: std::os::unix::net::UnixStream,
 ) -> u8 {
     let pushed = Pushed::over(stream, context.idle);
+    // Read as the push arrives: today's word on the clock, however long
+    // after the boot.
+    let clocks = (context.clocks)();
     let (verdict, status) = match SlotName::read(slot) {
         None => (
             Verdict::Failed {
@@ -1261,13 +1266,13 @@ pub fn take(
         ),
         // Nothing judged by a clock nobody set: the manifest's thirty days
         // and the administrator's key's are days of the clock.
-        Some(_) if !machine.clock_set() => {
+        Some(_) if clocks.as_ref().is_ok_and(|clocks| !clocks.synchronised) => {
             let said = UNSET_CLOCK.to_owned();
             say(Priority::Notice, &said);
             (Verdict::Refused { said }, REFUSED)
         }
         Some(slot) => {
-            let written = now().map_err(written::Error::from).and_then(|now| {
+            let written = clocks.map_err(written::Error::from).and_then(|now| {
                 let pass = written::Pass {
                     today: context.today,
                     now,
@@ -1325,14 +1330,11 @@ pub fn take(
     status
 }
 
-/// What a push is refused with where the clock was not set when the clock's
-/// unit asked the kernel -- for five minutes, or once where nothing the
-/// machine reaches can set it (decision 0098).
-pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who it is -- it was \
-                               waited for five minutes after the push arrived, or asked once where \
-                               nothing this machine reaches can set its clock -- and a version's \
-                               days and its signer's are judged by it: nothing is judged before \
-                               it is -- `atomos-time status` says why";
+/// What a push is refused with where the kernel does not say the clock is
+/// set as the push arrives ([`Clocks::synchronised`], decision 0098).
+pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who it is, and a \
+                               version's days and its signer's are judged by it: nothing is \
+                               judged before it is -- `atomos-time status` says why";
 
 /// Whether `error` is a refusal of what was pushed -- nothing written, and
 /// nothing wrong with the machine: what was pushed is not taken, or the

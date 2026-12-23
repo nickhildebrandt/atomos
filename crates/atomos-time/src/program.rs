@@ -24,6 +24,7 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
+use atomos_syscall::time;
 use atomos_syscall_process::Errno;
 use atomos_time_record::Status;
 
@@ -258,7 +259,7 @@ pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Write) -
 
 /// `atomos-time wait SECONDS`: the kernel asked by `read` -- whether the
 /// clock is marked unsynchronised, and its maximum error -- every quarter
-/// of a second until it is synchronised ([`waiting::synchronised`]), or
+/// of a second until it is synchronised ([`time::synchronised`]), or
 /// `within` is up, which it ends with [`waiting::NOT_YET`].
 pub fn wait(
     within: Duration,
@@ -269,7 +270,7 @@ pub fn wait(
     loop {
         match read() {
             Ok((unsynchronised, maximum_error))
-                if waiting::synchronised(unsynchronised, maximum_error) =>
+                if time::synchronised(unsynchronised, maximum_error) =>
             {
                 say(
                     journal,
