@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 [dependencies]
 # The one HTTPS client (Q-237), whose agents the client is handed: every
 # agent is its (§5d rule 38), the tests' as the scan service's; and its

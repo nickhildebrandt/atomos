@@ -13,6 +13,7 @@ description = "The atomos Desktop's session manager (decision 0209): the subset 
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 desktop = true
+domain = "desktop/session/session-manager"
 role = "service"
 
 [dependencies]

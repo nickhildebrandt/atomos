@@ -12,6 +12,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261)"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # The flag sets OpenSSL takes and answers -- a context's options and
 # modes, a verification's flags -- as rust-openssl declares them.

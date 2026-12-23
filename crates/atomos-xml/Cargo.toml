@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # The place of what is refused and of each element, as a line and a column:
 # atomos-yaml's Location and Lines, the one place type of every text format

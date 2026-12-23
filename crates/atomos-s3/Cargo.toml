@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The S3 protocol as atomos serves it, adopted from s3s (decision 0348): a request read and verified without input or output -- SigV4 in its header or its query, an aws-chunked body pushed through a bounded decoder, every header and body read by a fuzzed parser -- and the operations generated from AWS's model, each one atomos does not serve refused"
 
+[package.metadata.atomos]
+domain = "network"
+
 [dependencies]
 # SigV4's HMAC-SHA-256 and SHA-256, a signature compared in constant time,
 # and the protocol's checksums: the one cryptography crate (decision 0074).

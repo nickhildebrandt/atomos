@@ -8,11 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 carried = false
+domain = "desktop/session/location"
 role = "service"
 
 [dependencies]

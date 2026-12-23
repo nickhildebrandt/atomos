@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 # The harness on its own display: GTK on one thread, the harness's.
 [[test]]
 harness = false

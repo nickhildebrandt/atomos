@@ -8,10 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else"
 
+[package.metadata.atomos]
+# A system service: it grants the desktop's compositor and sound server
+# realtime, and is no part of the desktop itself.
+domain = "machine"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 role = "service"
 
 [dependencies]

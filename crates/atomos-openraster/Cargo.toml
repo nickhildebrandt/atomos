@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 [dependencies]
 # The ZIP container, read and written by atomos's one ZIP reader and
 # writer (decision 0135), under its bounds.

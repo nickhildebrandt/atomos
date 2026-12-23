@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 [dependencies]
 # The refusal of a string the wire cannot carry (the wire module).
 thiserror = { workspace = true }

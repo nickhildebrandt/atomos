@@ -686,6 +686,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/desktop.rs | critical | CONTRIBUTING §5d; REQ-CI-48 | the desktop's rules over the index; a false pass lets the gate pass an app without its parts |
 | crates/atomos-conformance/src/digests.rs | critical | CONTRIBUTING §13; REQ-CI-55 | the rule of one framing of a name; a false pass lets two framings of one name through |
 | crates/atomos-conformance/src/direction.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the rule of the direction between the crates; a false pass lets the gate pass a dependency against it |
+| crates/atomos-conformance/src/domains.rs | critical | CONTRIBUTING §5d; M3.79; M3.82 | the domain table and every member's declared place in it, the map the move reads; a false pass lets a crate go unplaced or moved to a wrong folder |
 | crates/atomos-conformance/src/documents/ | critical | CONTRIBUTING §8; REQ-CI-24 | the rules of the documents; a false pass lets the gate pass a broken link or page |
 | crates/atomos-conformance/src/errors/ | critical | CONTRIBUTING §5d; CONTRIBUTING §6; REQ-CI-42 | the rules of an error's form, its making and its cause; a false pass lets the gate pass an error that hides its cause |
 | crates/atomos-conformance/src/float_ranges.rs | critical | CONTRIBUTING §5d | the rule that no range of floats is a property test's strategy; a false pass lets proptest's failing sampler through |

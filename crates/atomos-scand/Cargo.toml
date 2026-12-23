@@ -8,6 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
@@ -20,8 +21,10 @@ description = "The atomos scan service (decision 0224): the one owner of every s
 # coordinator, 2026-12-24). Carried, it is one the Desktop root takes
 # whatever app is chosen (`desktop = true`), which only a carried program
 # can be.
-[package.metadata.atomos]
 carried = false
+# The scan service's component (decision 0224); its folder says the product,
+# its crate keeps the name the decision gave it.
+domain = "desktop/session/scan-service"
 role = "service"
 
 [dependencies]

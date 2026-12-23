@@ -8,16 +8,17 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Console's host service: the person's shell started outside the app's sandbox as a user service of their own, on a pseudo-terminal whose controlling side it passes to the Console over the session bus"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 # Not carried yet: the host service enters the image with its user unit
 # once M22.3's sandbox exists (roadmap M22.24); until then no image holds
 # it, its activation file or a unit of it, and the Console says it cannot
 # start a shell.
 carried = false
 data = ["activation"]
+domain = "desktop/apps/console"
 identifier = "de.ts13.atomos.ConsoleHost"
 role = "service"
 

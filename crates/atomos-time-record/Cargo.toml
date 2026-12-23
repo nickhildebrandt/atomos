@@ -8,6 +8,10 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers"
 
+[package.metadata.atomos]
+# Written by the time service (machine) and by the prober (test).
+domain = "foundation"
+
 [dependencies]
 # The record replaced whole, the one way (atomos_syscall_process::replacement,
 # CONTRIBUTING.md §5d rule 52).

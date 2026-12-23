@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Settings' model, without a screen: GNOME Settings' panels, their search and what each page shows, made of the state the service that owns each setting reports"
 
+[package.metadata.atomos]
+domain = "desktop/apps/system-settings"
+
 [dependencies]
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named and GNOME Shell's authentication conversation"
 
+[package.metadata.atomos]
+domain = "desktop/session/polkit-agent"
+
 [dependencies]
 # An account's line of passwd(5), read by the one reader of it (decision
 # 0290).

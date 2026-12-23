@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "CBOR (RFC 8949), read and written once (decision 0322): definite-length items read strictly, within the bounds, tags and floats their caller admits and with no key twice, and written by one writer in RFC 8949's deterministic form or CTAP2's canonical form, with no input or output"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 thiserror = { workspace = true }
 

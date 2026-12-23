@@ -10,6 +10,7 @@ description = "The atomos Desktop's central search: every name of a person's hom
 
 [package.metadata.atomos]
 desktop = true
+domain = "desktop/session/search"
 needs = ["atomos-search-feed"]
 role = "service"
 

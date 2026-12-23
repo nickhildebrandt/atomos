@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe`"
 
+[package.metadata.atomos]
+domain = "network"
+
 [dependencies]
 # The box a password is wiped in, and CHAP's MD5 (RFC 1994), which the
 # provider dictates (A-7, EX-5): the policy's (decision 0074).

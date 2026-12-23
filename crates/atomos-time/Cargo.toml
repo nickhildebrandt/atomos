@@ -8,15 +8,18 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295)"
 
-# The word to stop, SIGTERM, sent to the process while `synchronise` waits:
-# its `main` blocks the signal before anything else, as the program does,
-# which a libtest harness, starting its threads first, could not.
+[package.metadata.atomos]
+# A system service, the machine's clock: no service of the network
+# stack, though it speaks NTS.
+domain = "machine"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 role = "service"
 
+# The word to stop, SIGTERM, sent to the process while `synchronise` waits:
+# its `main` blocks the signal before anything else, as the program does,
+# which a libtest harness, starting its threads first, could not.
 [[test]]
 harness = false
 name = "stopped"

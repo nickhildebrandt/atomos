@@ -10,6 +10,7 @@ description = "The atomos print service (decision 0249): an IPP printer on one l
 
 [package.metadata.atomos]
 carried = false
+domain = "machine"
 role = "service"
 
 [dependencies]

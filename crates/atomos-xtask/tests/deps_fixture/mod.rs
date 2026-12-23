@@ -30,10 +30,11 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 const PASSING: &str =
     "#!/bin/bash\ncase \"$1\" in metadata|tree) exec @CARGO@ \"$@\" ;; esac\necho \"$1: ok\"\n";
 
-/// A member's manifest: `name`, described by `sentence`, with `more`.
-fn member(name: &str, sentence: &str, more: &str) -> String {
+/// A member's manifest: `name`, at `place` of the domain table (§5d rule
+/// 2), described by `sentence`, with `more` after its declaration.
+fn member(name: &str, place: &str, sentence: &str, more: &str) -> String {
     format!(
-        "[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\ndescription = \"{sentence}\"\n{more}"
+        "[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\ndescription = \"{sentence}\"\n\n[package.metadata.atomos]\ndomain = \"{place}\"\n{more}"
     )
 }
 
@@ -79,6 +80,7 @@ fn test_kinds(root: &Path) {
 pub(crate) fn workspace(root: &Path) {
     let cli = member(
         "atomos-cli",
+        "cli",
         "The program.",
         "\n[package.metadata.deb]\nassets = [[\"target/release/atomos-cli\", \"usr/bin/\", \"755\"]]\n",
     );
@@ -107,7 +109,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
-            &member("atomos-alpha", "The library.", ""),
+            &member("atomos-alpha", "foundation", "The library.", ""),
         ),
         (
             "crates/atomos-alpha/src/lib.rs",
@@ -116,7 +118,7 @@ pub(crate) fn workspace(root: &Path) {
         ("crates/atomos-cli/Cargo.toml", &cli),
         (
             "crates/atomos-epoch/Cargo.toml",
-            &member("atomos-epoch", "The epochs.", ""),
+            &member("atomos-epoch", "build", "The epochs.", ""),
         ),
         (
             "crates/atomos-epoch/src/lib.rs",
@@ -125,7 +127,7 @@ pub(crate) fn workspace(root: &Path) {
         // The crate a secret passes through, which \u{a7}6 secret causes reads.
         (
             "crates/atomos-secret/Cargo.toml",
-            &member("atomos-secret", "The secrets.", ""),
+            &member("atomos-secret", "foundation", "The secrets.", ""),
         ),
         (
             "crates/atomos-secret/src/lib.rs",
@@ -137,7 +139,7 @@ pub(crate) fn workspace(root: &Path) {
         ),
         (
             "crates/atomos-xtask/Cargo.toml",
-            &member("atomos-xtask", "The tasks.", ""),
+            &member("atomos-xtask", "tools", "The tasks.", ""),
         ),
         (
             "fuzz/Cargo.toml",

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Console's model, without a screen: GNOME Console's titles, working directories, links, process status, zoom, paste, search and command line ported, each read as the untrusted text it is, and the host service's interface named"
 
+[package.metadata.atomos]
+domain = "desktop/apps/console"
+
 [dependencies]
 # The console host's name on the bus, built from atomos's namespace
 # (decision 0319).

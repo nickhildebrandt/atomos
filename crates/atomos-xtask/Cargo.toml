@@ -8,9 +8,10 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles' and the Wayland protocols' code's tasks handed to their own program; never shipped"
 
+[package.metadata.atomos]
+domain = "tools"
 # What this crate's program is to atomos's one table of programs
 # (crates/atomos-programs): a program of the build host, in no image.
-[package.metadata.atomos]
 host = "tool"
 
 [[bin]]

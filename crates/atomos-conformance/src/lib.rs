@@ -48,6 +48,7 @@ mod desktop;
 mod digests;
 mod direction;
 pub mod documents;
+pub mod domains;
 mod errors;
 mod float_ranges;
 mod form;
@@ -414,6 +415,7 @@ pub const RULES: &[Rule] = &[
     direction::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
+    domains::DECLARED,
     licences::RULE,
     form::MANIFESTS,
     form::ROOTS,
@@ -687,6 +689,7 @@ mod tests {
                 "C-CRATES-2",
                 "C-DEPS-2",
                 "C-MANIFEST-1",
+                "C-CRATES-3",
                 "C-LICENCE-1",
                 "C-CRYPTO-1",
                 "C-CRYPTO-2",

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "An eSCL scanner simulated, as real devices answer and fail, on the one simulated device's server: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped"
 
+[package.metadata.atomos]
+domain = "test"
+
 [dependencies]
 # The fingerprint of the key a scanner presents, as a person confirms it
 # (decision 0224).

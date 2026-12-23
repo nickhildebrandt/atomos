@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41)"
 
+[package.metadata.atomos]
+domain = "foundation"
+
 [dependencies]
 # The one move (CONTRIBUTING.md §5d rule 52): the directory taken out of
 # its name; beneath atomos-syscall, which the CI's driver links as well

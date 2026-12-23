@@ -8,11 +8,14 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, and Bluetooth hosted for Settings and the shell"
 
+[package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-[package.metadata.atomos]
 carried = false
+# The settings daemon's component (decision 0215); its folder says the
+# product, its crate keeps the name the decision gave it.
+domain = "desktop/session/settings-daemon"
 role = "service"
 
 [dependencies]

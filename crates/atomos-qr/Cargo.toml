@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr)"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
 [dependencies]
 thiserror = { workspace = true }
 
