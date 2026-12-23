@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The quick settings menu's subclass.
+
+use std::cell::{Cell, RefCell};
+
+use atomos_shell_model::quick_settings::{Action, Item};
+use glib::prelude::*;
+use glib::subclass::prelude::*;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+use crate::quick_menu_toggle::QuickMenuToggle;
+use crate::quick_settings::QuickSettings;
+use crate::state::State;
+
+/// The quick settings menu's subclass.
+#[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
+#[template(file = "../../data/ui/quick_settings_menu.ui")]
+#[properties(wrapper_type = super::QuickSettingsMenu)]
+pub struct QuickSettingsMenu {
+    /// What it shows.
+    #[property(get, construct_only)]
+    pub(super) quick_settings: RefCell<QuickSettings>,
+    /// The shell's state, which apps are started through.
+    #[property(get, construct_only)]
+    pub(super) state: RefCell<State>,
+    /// Do Not Disturb, bound both ways to the `ViewModel`'s.
+    #[property(get, set)]
+    pub(super) do_not_disturb: Cell<bool>,
+    /// The grid.
+    #[template_child]
+    pub(super) grid: gtk::TemplateChild<gtk::Box>,
+    /// The system row.
+    #[template_child]
+    pub(super) system: gtk::TemplateChild<gtk::Box>,
+    /// The spacer that keeps the power menu's item at the right on a
+    /// machine without a battery.
+    #[template_child]
+    pub(super) desktop_spacer: gtk::TemplateChild<gtk::Box>,
+    /// The Settings' button.
+    #[template_child]
+    pub(super) settings: gtk::TemplateChild<gtk::Button>,
+    /// The Settings' icon.
+    #[template_child]
+    pub(super) settings_icon: gtk::TemplateChild<gtk::Image>,
+    /// The power menu's item, which opens it.
+    #[template_child]
+    pub(super) power: gtk::TemplateChild<QuickMenuToggle>,
+    /// The power menu.
+    #[template_child]
+    pub(super) power_menu: gtk::TemplateChild<gtk::Revealer>,
+    /// The brightness slider's row.
+    #[template_child]
+    pub(super) brightness: gtk::TemplateChild<gtk::Box>,
+    /// The brightness slider.
+    #[template_child]
+    pub(super) brightness_scale: gtk::TemplateChild<gtk::Scale>,
+    /// Do Not Disturb's toggle.
+    #[template_child(id = "do_not_disturb")]
+    pub(super) do_not_disturb_toggle: gtk::TemplateChild<gtk::ToggleButton>,
+    /// The submenu open, of the item that opened it: one at a time.
+    pub(super) open: Cell<Option<Item>>,
+    /// Each item's widget and each submenu, held while out of the grid.
+    pub(super) held: RefCell<Vec<gtk::Widget>>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for QuickSettingsMenu {
+    const NAME: &'static str = "AtomosShellQuickSettingsMenu";
+    type Type = super::QuickSettingsMenu;
+    type ParentType = gtk::Box;
+
+    fn class_init(class: &mut Self::Class) {
+        QuickSettings::ensure_type();
+        QuickMenuToggle::ensure_type();
+        State::ensure_type();
+        class.bind_template();
+        class.install_property_action(super::DO_NOT_DISTURB, "do-not-disturb");
+        class.install_action(super::SETTINGS, None, |menu, _, _| {
+            menu.open_settings();
+            menu.done();
+        });
+        for (name, action) in [
+            (super::SUSPEND, Action::Suspend),
+            (super::RESTART, Action::Restart),
+            (super::POWER_OFF, Action::PowerOff),
+            (super::LOG_OUT, Action::LogOut),
+        ] {
+            class.install_action(name, None, move |menu, _, _| {
+                menu.quick_settings().act(action);
+                menu.done();
+            });
+        }
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for QuickSettingsMenu {
+    fn constructed(&self) {
+        self.parent_constructed();
+        let obj = self.obj();
+        let model = obj.quick_settings();
+        model
+            .bind_property("do-not-disturb", &*obj, "do-not-disturb")
+            .bidirectional()
+            .sync_create()
+            .build();
+        model
+            .bind_property(
+                "notifications-reached",
+                &*self.do_not_disturb_toggle,
+                "sensitive",
+            )
+            .sync_create()
+            .build();
+        model
+            .bind_property("battery-shown", &*self.desktop_spacer, "visible")
+            .invert_boolean()
+            .sync_create()
+            .build();
+        model
+            .bind_property("brightness", &self.brightness_scale.adjustment(), "value")
+            .transform_to(|_, brightness: i32| Some(f64::from(brightness.max(0))))
+            .sync_create()
+            .build();
+        match model.settings() {
+            Some(info) => {
+                // An entry without an icon: the button named, no icon drawn.
+                let icon = info.icon().map(|icon| super::symbolic(&icon));
+                self.settings_icon.set_property("gicon", icon);
+                self.settings
+                    .update_property(&[gtk::accessible::Property::Label(&info.name())]);
+            }
+            None => self.settings.set_visible(false),
+        }
+        self.brightness_scale.connect_change_value(glib::clone!(
+            #[weak]
+            model,
+            #[upgrade_or]
+            glib::Propagation::Stop,
+            move |_, scroll, value| super::slid(&model, scroll, value)
+        ));
+        let mut held: Vec<gtk::Widget> = Item::ALL
+            .into_iter()
+            .map(|item| obj.widget_of(item))
+            .collect();
+        for item in Item::ALL {
+            if let Some((toggle, menu)) = obj.submenu_of(item) {
+                held.push(menu.upcast());
+                toggle.connect_menu_open_notify(glib::clone!(
+                    #[weak]
+                    obj,
+                    move |toggle| obj.set_submenu(item, toggle.menu_open())
+                ));
+            }
+        }
+        self.held.replace(held);
+        model.connect_backlight_notify(glib::clone!(
+            #[weak]
+            obj,
+            move |_| obj.laid_out()
+        ));
+        obj.laid_out();
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(glib::clone!(
+            #[weak]
+            obj,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| obj.key_pressed(key)
+        ));
+        obj.add_controller(keys);
+    }
+}
+
+impl WidgetImpl for QuickSettingsMenu {}
+
+impl BoxImpl for QuickSettingsMenu {}
