@@ -22,6 +22,7 @@ use atomos_syscall::thread;
 use atomos_syscall::time::{self, ClockId};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
+use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{Clients, Dropped, Error, Judged, RECOUNT};
 use atomos_wayland::quota;
@@ -33,7 +34,7 @@ use atomos_wayland_protocols::wayland::server::wl_data_source::{self, WlDataSour
 use atomos_wayland_protocols::wayland::server::wl_output::{self, WlOutput};
 use atomos_wayland_protocols::wayland::server::wl_region::{self, WlRegion};
 use wayland_server::backend::protocol::{Argument, Message};
-use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
+use wayland_server::backend::{ClientId, DisconnectReason};
 use wayland_server::{
     Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource as _,
 };
@@ -214,11 +215,6 @@ fn used(clock: ClockId) -> Duration {
         u32::try_from(read.tv_nsec).expect("below a second"),
     )
 }
-
-/// A client's data: nothing.
-struct Plain;
-
-impl ClientData for Plain {}
 
 impl GlobalDispatch<WlCompositor, ()> for Hostile {
     fn bind(
@@ -411,7 +407,11 @@ impl Served {
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
         let client = self
             .clients
-            .insert(&mut self.display.handle(), ours, Arc::new(Plain))
+            .insert(
+                &mut self.display.handle(),
+                ours,
+                Arc::new(ClientAccess::public()),
+            )
             .expect("served");
         (theirs, client.id())
     }

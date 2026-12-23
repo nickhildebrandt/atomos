@@ -88,6 +88,7 @@ use atomos_wayland::compositor::{
     layers, role, surface_tree, with_state,
 };
 use atomos_wayland::data_device::DataDeviceState;
+use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
@@ -335,6 +336,10 @@ pub struct Desktop {
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
+    /// The descriptors the clients have the compositor keep -- their
+    /// pools' files and their DMA-BUF planes --, counted in one against
+    /// each client's bound (`atomos_wayland::descriptors`).
+    descriptors: Descriptors,
     /// `zwp_linux_dmabuf_v1`, once served, and the importer of clients'
     /// DMA-BUFs it is served with: the one never without the other, so a
     /// client's buffer is only ever made while the importer is held.
@@ -519,6 +524,7 @@ impl Desktop {
             flash: None,
             handover: handover::Screen::default(),
             dispatched_us: 0,
+            descriptors: Descriptors::new(),
             dmabuf: None,
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
@@ -1931,6 +1937,12 @@ impl DmabufHandler for Desktop {
         // A surface showing it keeps its texture until a later buffer
         // takes its place.
         self.imported.remove(&dmabuf.id());
+    }
+}
+
+impl DescriptorHandler for Desktop {
+    fn descriptors(&self) -> &Descriptors {
+        &self.descriptors
     }
 }
 
