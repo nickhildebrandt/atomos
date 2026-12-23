@@ -225,6 +225,8 @@ dependencies = [
  "atomos-feeds",
  "atomos-hardware",
  "atomos-ingress",
+ "atomos-journal",
+ "atomos-jsonpath",
  "atomos-kiosk-options",
  "atomos-password-policy",
  "atomos-secret",
@@ -566,6 +568,7 @@ dependencies = [
  "atomos-init",
  "atomos-jinja",
  "atomos-journal",
+ "atomos-jsonpath",
  "atomos-keyring",
  "atomos-kiosk-options",
  "atomos-location",
@@ -769,6 +772,15 @@ name = "atomos-journal"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-jsonpath"
+version = "0.1.0"
+dependencies = [
+ "atomos-matching",
+ "serde_json",
  "thiserror",
 ]
 
@@ -1466,6 +1478,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-ingress",
  "atomos-journal",
+ "atomos-jsonpath",
  "atomos-mounts",
  "atomos-peer",
  "atomos-secret",
@@ -1475,6 +1488,7 @@ dependencies = [
  "atomos-version",
  "hex",
  "openssl",
+ "serde_json",
  "socket2",
  "thiserror",
 ]

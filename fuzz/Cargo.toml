@@ -120,6 +120,9 @@ atomos-journal = { path = "../crates/atomos-journal" }
 # A reply of the login daemon's, as the greeter reads it for the call it
 # answers (`read_login_reply`).
 atomos-greeter-model = { path = "../crates/atomos-greeter-model" }
+# An RFC 9535 JSONPath query and an RFC 9485 I-Regexp as they are read and
+# run over a JSON document (`read_jsonpath`, `read_iregexp`).
+atomos-jsonpath = { path = "../crates/atomos-jsonpath" }
 # A call to the login daemon, as the greeter and a lock screen send it
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
@@ -1578,3 +1581,11 @@ path = "targets/read_accounts_line.rs"
 [[bin]]
 name = "read_gitignore"
 path = "targets/read_gitignore.rs"
+
+[[bin]]
+name = "read_jsonpath"
+path = "targets/read_jsonpath.rs"
+
+[[bin]]
+name = "read_iregexp"
+path = "targets/read_iregexp.rs"
