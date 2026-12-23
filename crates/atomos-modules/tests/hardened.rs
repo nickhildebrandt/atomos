@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Debian's own daemons, run under the baseline every unit of atomos's
-//! carries (Q-091): a drop-in over the package's unit, and systemd's own
-//! measure of what the unit may then do held under a ceiling.
+//! carries (Q-091): a drop-in over the package's unit, or a unit of
+//! atomos's own in its place, and systemd's own measure of what the unit
+//! may then do held under a ceiling.
 
 mod common;
 
+use atomos_config::expectations::RESOLVER_UNIT;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -41,32 +43,64 @@ networks:
     dhcp: 192.168.10.100-192.168.10.200
 ";
 
-const DROP_IN: &str = "/etc/systemd/system/unbound.service.d/90-atomos-hardening.conf";
-
 /// The unit of the network's Kea, atomos's own.
 const DHCP_UNIT: &str = "/etc/systemd/system/atomos-kea@private.service";
 
+/// Requirement: the resolver runs as its own account from its first
+/// instruction, under the baseline, with binding port 53 and nothing more,
+/// and is reloaded through its own control program (Q-091, the owner,
+/// 2026-12-23 07:20). Technique: equivalence partitioning over what a unit
+/// grants -- its account, its capabilities, its families, its devices and
+/// its commands. Oracle: the unit as systemd reads it, the last value of
+/// each directive winning, against the record the module declares.
 #[test]
-fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
-    let written = text(&common::build_on(PROJECT, GATEWAY, &Nothing), DROP_IN);
-    for line in [
-        "[Service]\n",
-        "NoNewPrivileges=yes\n",
-        "ProtectSystem=strict\n",
-        "MemoryDenyWriteExecute=yes\n",
-        "SystemCallFilter=@system-service\n",
-        "PrivateDevices=yes\n",
-        "RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK\n",
-        "CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_CHOWN CAP_SETUID CAP_SETGID\n",
-        "RuntimeDirectory=unbound\n",
+fn the_resolver_runs_as_its_own_account_and_keeps_only_what_answering_needs() {
+    let written = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER_UNIT);
+    let said = common::units::directives(&written);
+    for (directive, value) in [
+        ("Type", "notify"),
+        ("User", "unbound"),
+        ("Group", "unbound"),
+        ("NoNewPrivileges", "yes"),
+        ("ProtectSystem", "strict"),
+        ("MemoryDenyWriteExecute", "yes"),
+        ("SystemCallFilter", "@system-service"),
+        ("PrivateDevices", "yes"),
+        ("RestrictAddressFamilies", "AF_UNIX AF_INET AF_NETLINK"),
+        ("CapabilityBoundingSet", "CAP_NET_BIND_SERVICE"),
+        ("AmbientCapabilities", "CAP_NET_BIND_SERVICE"),
+        ("RuntimeDirectory", "unbound"),
+        ("RuntimeDirectoryMode", "0750"),
+        ("UMask", "0077"),
+        // Started again after every failure, for as long as it fails, a
+        // second and then up to a minute apart, never given up: a passing
+        // fault must not leave the machine's names unanswered for good.
+        ("Restart", "on-failure"),
+        ("RestartSec", "1s"),
+        ("RestartSteps", "6"),
+        ("RestartMaxDelaySec", "1min"),
+        ("StartLimitIntervalSec", "0"),
+        ("WantedBy", "multi-user.target"),
     ] {
-        assert!(written.contains(line), "{line:?} in:\n{written}");
+        assert_eq!(
+            said.get(directive).map(String::as_str),
+            Some(value),
+            "{directive} in:\n{written}"
+        );
     }
-    // It writes nothing that outlives its start.
-    assert!(!written.contains("ReadWritePaths=/"), "{written}");
-    assert!(
-        written.contains("# Unbound answers DNS"),
-        "why, in the drop-in:\n{written}"
+    // Its commands, exactly: the resolver in the foreground with no file of
+    // its process's, and a reload asked through its control program.
+    let commands: Vec<&str> = written
+        .lines()
+        .filter(|line| line.starts_with("Exec"))
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            "ExecStart=/usr/sbin/unbound -d -p",
+            "ExecReload=/usr/sbin/unbound-control reload",
+        ],
+        "{written}"
     );
 }
 
@@ -103,7 +137,7 @@ fn the_resolver_and_its_control_program_list_the_machine_s_addresses_where_their
             .collect::<Vec<_>>()
     };
     for (directive, unit) in [
-        ("interface:", DROP_IN),
+        ("interface:", RESOLVER_UNIT),
         (
             "control-interface:",
             "/etc/systemd/system/atomos-lease-names.service",
@@ -165,7 +199,7 @@ fn a_machine_that_runs_no_resolver_hardens_none() {
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(image.read(DROP_IN).is_none());
+    assert!(image.read(RESOLVER_UNIT).is_none());
     assert!(image.read(DHCP_UNIT).is_none());
 }
 
@@ -244,7 +278,6 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         .expect("text")
     };
     for (unit, ceiling) in [
-        ("unbound.service", RESOLVER_EXPOSURE),
         ("NetworkManager.service", BACKEND_EXPOSURE),
         ("wpa_supplicant.service", SUPPLICANT_EXPOSURE),
         ("bluetooth.service", BLUETOOTH_EXPOSURE),
@@ -267,29 +300,38 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         assert!(passes, "{unit} is over its ceiling of {ceiling}: {score}");
         eprintln!("{unit}: {bare_score} / {score}");
     }
-    // Each network's Kea, in a unit of atomos's own, beside Debian's, which
-    // is far over the ceiling.
-    let debian = "kea-dhcp4-server.service";
-    let own = tree(debian, None);
-    let (bare_passes, bare_score, _) = analysed(own.path(), debian, DHCP_EXPOSURE);
-    assert!(
-        !bare_passes,
-        "Debian's {debian} alone is under the ceiling: {bare_score}"
-    );
-    let unit = "atomos-kea@private.service";
-    let path = own.path().join(format!("etc/systemd/system/{unit}"));
-    std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
-    std::fs::write(&path, text(&image, &format!("/etc/systemd/system/{unit}"))).expect("written");
-    let (passes, score, said) = analysed(own.path(), unit, DHCP_EXPOSURE);
-    assert!(
-        !said.contains("System call deny list defined"),
-        "{unit} runs on a deny list:\n{said}"
-    );
-    assert!(
-        passes,
-        "{unit} is over its ceiling of {DHCP_EXPOSURE}: {score}"
-    );
-    eprintln!("{unit}: {bare_score} / {score}");
+    // Each network's Kea, and the resolver, in a unit of atomos's own in
+    // place of Debian's, which is far over the ceiling.
+    for (debian, unit, ceiling) in [
+        (
+            "kea-dhcp4-server.service",
+            "atomos-kea@private.service",
+            DHCP_EXPOSURE,
+        ),
+        ("unbound.service", "unbound.service", RESOLVER_EXPOSURE),
+    ] {
+        let shipped = tree(debian, None);
+        let (bare_passes, bare_score, _) = analysed(shipped.path(), debian, ceiling);
+        assert!(
+            !bare_passes,
+            "Debian's {debian} alone is under the ceiling: {bare_score}"
+        );
+        let own = tempfile::Builder::new()
+            .prefix("atomos-hardened-own-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let path = own.path().join(format!("etc/systemd/system/{unit}"));
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        std::fs::write(&path, text(&image, &format!("/etc/systemd/system/{unit}")))
+            .expect("written");
+        let (passes, score, said) = analysed(own.path(), unit, ceiling);
+        assert!(
+            !said.contains("System call deny list defined"),
+            "{unit} runs on a deny list:\n{said}"
+        );
+        assert!(passes, "{unit} is over its ceiling of {ceiling}: {score}");
+        eprintln!("{unit}: {bare_score} / {score}");
+    }
 }
 
 #[test]
@@ -647,4 +689,233 @@ fn systemd_analyze_scores_the_service_that_fills_the_firewall_s_sets_under_its_c
         "{unit} is over its ceiling of {THREATS_SETS_EXPOSURE}: {score}\n{said}"
     );
     eprintln!("{unit}: {score}");
+}
+
+/// The units of `image` whose supplementary groups name `group`, by their
+/// paths: the services that reach what its members may.
+fn members_of(image: &Rootfs, group: &str) -> Vec<String> {
+    use atomos_modulekit::rootfs::Content;
+    image
+        .entries()
+        .iter()
+        .filter(|(path, _)| path.starts_with("etc/systemd/system/") && path.ends_with(".service"))
+        // The units' files, not the links that enable them.
+        .filter_map(|(path, entry)| match &entry.content {
+            Content::File(unit) => Some((path, String::from_utf8_lossy(unit))),
+            _ => None,
+        })
+        .filter(|(_, unit)| {
+            unit.lines()
+                .filter_map(|line| line.strip_prefix("SupplementaryGroups="))
+                .any(|groups| groups.split(' ').any(|named| named == group))
+        })
+        .map(|(path, _)| path.clone())
+        .collect()
+}
+
+/// The accounts of an oracle's namespace laid in `at`'s `etc`: `account`,
+/// as Debian's package makes it, a member of its group and a stranger,
+/// each beside the machine's own -- an entry of the machine's of the same
+/// name or number left out, so that none shadows them; and `at` open to
+/// each of them.
+fn accounts_beside_the_machine_s(at: &std::path::Path, account: &str) {
+    let ours = [account, "member", "stranger", "4101", "4102", "4103"];
+    for (file, added) in [
+        (
+            "passwd",
+            format!(
+                "{account}:x:4101:4101::/nonexistent:/usr/sbin/nologin\n\
+                 member:x:4102:4102::/nonexistent:/usr/sbin/nologin\n\
+                 stranger:x:4103:4103::/nonexistent:/usr/sbin/nologin\n"
+            ),
+        ),
+        (
+            "group",
+            format!("{account}:x:4101:\nmember:x:4102:\nstranger:x:4103:\n"),
+        ),
+    ] {
+        let machine = std::fs::read_to_string(format!("/etc/{file}"))
+            .expect("the machine's")
+            .lines()
+            .filter(|entry| {
+                let mut fields = entry.split(':');
+                let (name, number) = (fields.next(), fields.nth(1));
+                ![name, number]
+                    .into_iter()
+                    .flatten()
+                    .any(|field| ours.contains(&field))
+            })
+            .fold(String::new(), |mut kept, entry| {
+                kept.push_str(entry);
+                kept.push('\n');
+                kept
+            });
+        std::fs::write(at.join("etc").join(file), format!("{machine}{added}")).expect("written");
+    }
+    std::fs::set_permissions(
+        at,
+        <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755),
+    )
+    .expect("its mode");
+}
+
+/// Requirement: the units that drive the resolver reach its control socket
+/// as members of its group, and nobody else does, however often it is
+/// reloaded -- with Unbound run as its unit says: its own account from its
+/// first instruction, its capabilities, no new privileges, its address
+/// families, its mask and its runtime directory (Q-091, the owner,
+/// 2026-12-23 07:20). Technique: state transition -- started, asked, reloaded as its unit reloads it,
+/// asked again -- with a stranger beside each member. Oracle: Unbound's
+/// own control protocol answering, and the socket's owner and mode as
+/// the kernel says them (measurement 0225).
+#[test]
+#[ignore = "an oracle: needs the pinned unbound and unbound-control, bwrap, setpriv and unshare with subordinate IDs, and the mechanism stage runs it"]
+fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_reloads_it() {
+    use common::oracle::{contained_with_accounts, laid_out, scratch};
+    let built = common::built_assembled(common::router_of(false));
+    let unit = text(&built.image, RESOLVER_UNIT);
+    let said = common::units::directives(&unit);
+    let directive = |name: &str| {
+        said.get(name)
+            .unwrap_or_else(|| panic!("{name} in:\n{unit}"))
+            .clone()
+    };
+    // The members, as the units that drive it say them: each one's
+    // supplementary groups name the resolver's account.
+    let account = directive("User");
+    assert_eq!(
+        members_of(&built.image, &account),
+        [format!(
+            "etc/systemd/system/{}.service",
+            atomos_modules::kea::NAMING
+        )],
+        "the units in the resolver's group"
+    );
+    let capabilities = |name: &str| {
+        directive(name)
+            .split(' ')
+            .map(|capability| format!("+{}", capability.trim_start_matches("CAP_").to_lowercase()))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let (ambient, bounding) = (
+        capabilities("AmbientCapabilities"),
+        capabilities("CapabilityBoundingSet"),
+    );
+    assert_eq!(
+        [ambient.as_str(), bounding.as_str()],
+        ["+net_bind_service"; 2],
+        "binding port 53, and nothing more"
+    );
+    assert_eq!(directive("NoNewPrivileges"), "yes", "{unit}");
+
+    let temporary = scratch("atomos-resolver-group-");
+    let at = temporary.path();
+    laid_out(&built.image, &["etc/"], at);
+    accounts_beside_the_machine_s(at, &account);
+    let confined = common::units::confined(&built.image, RESOLVER_UNIT, &at.join("unbound.bpf"));
+    // As its unit says: its account, its capabilities ambient and its
+    // bounding set, no new privileges, its address families, its mask, and
+    // its runtime directory made as systemd makes it. The rest of its
+    // sandbox -- the file system read-only, its own /dev, no namespaces --
+    // is the running machine's to show (stage 3).
+    let as_its_unit = format!(
+        "{confined} setpriv --reuid={account} --regid={account} --init-groups \
+         --inh-caps={ambient} --ambient-caps={ambient} \
+         --bounding-set=-all,{bounding} --no-new-privs"
+    );
+    let script = format!(
+        "mount -t tmpfs tmpfs /run && ip link set lo up\n\
+         install -d -o {account} -g {account} -m {mode} /run/{runtime}\n\
+         umask {umask}\n\
+         {as_its_unit} {start} > /run/resolver.log 2>&1 & resolver=$!\n\
+         i=0; until [ -S /run/unbound/control ]; do i=$((i + 1)); [ $i -lt 100 ] || \
+         {{ cat /run/resolver.log; exit 1; }}; sleep 0.1; done\n\
+         asked() {{ for who in 'member --groups={account}' 'stranger --clear-groups'; do set -- $who; \
+         if setpriv --reuid=$1 --regid=$1 $2 unbound-control status > /dev/null 2>&1; then echo \
+         \"$state $1=answered\"; else echo \"$state $1=refused\"; fi; done; echo \"$state \
+         socket=$(stat -c '%a %U:%G' /run/unbound/control)\"; }}\n\
+         state=started; asked\n\
+         echo \"reload=$({as_its_unit} {reload})\"\n\
+         state=reloaded; asked\n\
+         kill $resolver; wait $resolver || :\n\
+         cat /run/resolver.log",
+        mode = directive("RuntimeDirectoryMode"),
+        runtime = directive("RuntimeDirectory"),
+        umask = directive("UMask"),
+        start = directive("ExecStart"),
+        reload = directive("ExecReload"),
+    );
+    let (ran, out) = contained_with_accounts(&[at], &script);
+    assert!(ran, "{out}");
+    let states: Vec<&str> = out
+        .lines()
+        .filter(|line| {
+            line.starts_with("started ")
+                || line.starts_with("reloaded ")
+                || line.starts_with("reload=")
+        })
+        .collect();
+    assert_eq!(
+        states,
+        [
+            "started member=answered",
+            "started stranger=refused",
+            "started socket=660 unbound:unbound",
+            "reload=ok",
+            "reloaded member=answered",
+            "reloaded stranger=refused",
+            "reloaded socket=660 unbound:unbound",
+        ],
+        "{out}"
+    );
+}
+
+/// Requirement: the resolver's unit is one systemd reads whole -- every
+/// directive known, every value read, its programs there (§7). Technique:
+/// one representative per shape, the resolver over TLS, whose unit says the
+/// most. Oracle: `systemd-analyze verify`, the programs the build machine's
+/// `env`, as Unbound is not on it and verify asks that they are there.
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_the_resolver_s_unit() {
+    let image = common::build_on(
+        &format!("{PROJECT}  - name: uplink\n    internet: exposed\n"),
+        &format!(
+            "{GATEWAY}  - network: uplink\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\nfirewall:\n  routes:\n    - from: private\n      to: uplink\n"
+        )
+        .replace("hardware: [wifi]\n", ""),
+        &Nothing,
+    );
+    let unit = text(&image, RESOLVER_UNIT);
+    assert!(
+        unit.contains("\nEnvironment=OPENSSL_CONF="),
+        "over TLS:\n{unit}"
+    );
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-hardened-verify-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let file = temporary.path().join("unbound.service");
+    std::fs::write(
+        &file,
+        unit.replace("=/usr/sbin/unbound -d", "=/usr/bin/env -d")
+            .replace("=/usr/sbin/unbound-control reload", "=/usr/bin/env reload"),
+    )
+    .expect("the unit");
+    let argv = atomos_testkit::systemd::verify(&[&file]);
+    let out = atomos_testkit::run::command(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .expect("systemd-analyze runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success() && said.trim().is_empty(),
+        "systemd-analyze verify:\n{said}"
+    );
 }
