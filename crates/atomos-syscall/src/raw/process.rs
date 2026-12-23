@@ -135,6 +135,10 @@ pub(crate) fn prlimit(
 
 /// `execv(3)`: this process becomes the program at `path`, its arguments
 /// `arguments`; returns only on failure.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the handover's one exec, by its absolute path (CONTRIBUTING.md \u{a7}3, decision 0009; ci/owners.tsv)"
+)]
 pub(crate) fn execv(path: &CStr, arguments: &[&CStr]) -> Errno {
     let vector: Vec<*const libc::c_char> = arguments
         .iter()
@@ -192,6 +196,10 @@ pub(crate) fn sigwait(set: &libc::sigset_t) -> Result<i32, Errno> {
 /// waited for [`FORKED_WITHIN`] at most, then killed, and the test fails
 /// saying so.
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests' child, which runs a closure and ends, and becomes no program (ci/owners.tsv)"
+)]
 pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
     // SAFETY: fork(2) takes nothing; in the child only this thread runs,
     // and it runs `child` and exits without returning into the test.
@@ -230,3 +238,106 @@ pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
 /// a namespace made and a file system mounted -- takes milliseconds.
 #[cfg(test)]
 const FORKED_WITHIN: std::time::Duration = std::time::Duration::from_secs(120);
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    /// Verifies: REQ-CI-57. Technique: exhaustive. Oracle: specification.
+    /// Each of the C library's ways to start a program that ci/owners.tsv
+    /// refuses is a function of the C library's the row names: each
+    /// `expect` below is fulfilled only where Clippy's row resolves to the
+    /// function it is written beside -- a row misspelt would pass over every
+    /// crate, as `allow-invalid` lets it, and fails here instead -- and no two
+    /// rows name one function.
+    #[test]
+    fn each_starter_of_the_c_library_is_a_function_its_row_refuses() {
+        let mut starters: BTreeSet<*const ()> = BTreeSet::new();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of system resolves"
+        )]
+        starters.insert(libc::system as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of popen resolves"
+        )]
+        starters.insert(libc::popen as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of execv resolves"
+        )]
+        starters.insert(libc::execv as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of execve resolves"
+        )]
+        starters.insert(libc::execve as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of execveat resolves"
+        )]
+        starters.insert(libc::execveat as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of execvp resolves"
+        )]
+        starters.insert(libc::execvp as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of execvpe resolves"
+        )]
+        starters.insert(libc::execvpe as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of execl resolves"
+        )]
+        starters.insert(libc::execl as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of execle resolves"
+        )]
+        starters.insert(libc::execle as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of execlp resolves"
+        )]
+        starters.insert(libc::execlp as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of fexecve resolves"
+        )]
+        starters.insert(libc::fexecve as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of posix_spawn resolves"
+        )]
+        starters.insert(libc::posix_spawn as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of posix_spawnp resolves"
+        )]
+        starters.insert(libc::posix_spawnp as *const ());
+        #[expect(clippy::disallowed_methods, reason = "proves the row of fork resolves")]
+        starters.insert(libc::fork as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            deprecated,
+            reason = "proves the row of vfork resolves, which the C library's crate exports deprecated"
+        )]
+        starters.insert(libc::vfork as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of forkpty resolves"
+        )]
+        starters.insert(libc::forkpty as *const ());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "proves the row of clone resolves"
+        )]
+        starters.insert(libc::clone as *const ());
+        // No two rows name one function, and each is one.
+        assert_eq!(starters.len(), 17);
+        assert!(starters.iter().all(|starter| !starter.is_null()));
+    }
+}

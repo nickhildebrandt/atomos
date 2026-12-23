@@ -216,21 +216,35 @@ mod tests {
             "{why}"
         );
         // A file where some rules read and others do not: the others fail,
-        // as they would with no file at all.
+        // as they would with no file at all -- each rule whose places, as it
+        // declares them, hold no README.md, in the order of the list.
         staged(root, "README.md", "# a page\n");
         let (lines, outcome) = judged(root, Set::Lint, false, today());
-        assert_eq!(
-            lines,
-            [
-                "  FAIL  the rule of \u{a7}15.15 read no file: none of crates/atomos-ci/, \
-                 crates/atomos-conformance/, crates/atomos-manual-build/, crates/atomos-xtask/ is \
-                 in the index",
-                "  FAIL  the rule of \u{a7}5d.48 read no file: none of crates/ is in the index",
-                "  FAIL  the rule of \u{a7}5d.49 read no file: none of crates/ is in the index",
-                "  FAIL  the rule of \u{a7}8 index ids read no file: none of docs/QUESTIONS.md, \
-                 docs/decisions/README.md, docs/measurements/README.md, \
-                 docs/planning/roadmap.md is in the index",
-            ],
+        let expected: Vec<String> = atomos_conformance::of(Set::Lint)
+            .iter()
+            .filter(|rule| {
+                !rule
+                    .places
+                    .iter()
+                    .any(|place| "README.md".starts_with(place))
+            })
+            .map(|rule| {
+                format!(
+                    "  FAIL  the rule of {} read no file: none of {} is in the index",
+                    rule.paragraph,
+                    rule.places.join(", ")
+                )
+            })
+            .collect();
+        assert_eq!(lines, expected);
+        assert!(
+            lines.contains(
+                &"  FAIL  the rule of \u{a7}8 index ids read no file: none of docs/QUESTIONS.md, \
+                  docs/decisions/README.md, docs/measurements/README.md, \
+                  docs/planning/roadmap.md is in the index"
+                    .to_owned()
+            ),
+            "{lines:?}"
         );
         assert!(matches!(outcome, Outcome::Failed(_)));
     }
@@ -244,8 +258,9 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         git(root, &["init", "-q"]);
-        staged(root, "crates/atomos-ci/src/plan.rs", "fn f() {}\n");
-        staged(root, "docs/QUESTIONS.md", "| Q-1 | a question |\n");
+        for (path, text) in clean() {
+            staged(root, &path, &text);
+        }
         let log = root.join("clean.log");
         assert_eq!(
             run(
@@ -258,14 +273,18 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("7 rule(s) over 2 file(s) of the index: 0 finding(s)"),
+            said.contains(&format!(
+                "{} rule(s) over {} file(s) of the index: 0 finding(s)",
+                atomos_conformance::of(Set::Lint).len(),
+                clean().len()
+            )),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");
         staged(
             root,
             "crates/atomos-ci/src/plan.rs",
-            "fn f() { std::process::Command::new(\"git\"); }\n",
+            &format!("{PLAN}#[expect(clippy::disallowed_methods, reason = \"r\")]\nfn g() {{}}\n"),
         );
         let log = root.join("broken.log");
         assert_eq!(
@@ -280,10 +299,91 @@ mod tests {
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
             said.starts_with(
-                "  FAIL  crates/atomos-ci/src/plan.rs:1:10: names std::process::Command::new"
+                "  FAIL  crates/atomos-ci/src/plan.rs:6:10: lifts clippy::disallowed_methods"
             ),
             "{said}"
         );
+    }
+
+    /// A file of a crate's source every lint rule passes: its SPDX line and
+    /// its `//!` (\u{a7}5d rule 5) above one function.
+    const PLAN: &str = "// SPDX-License-Identifier: Apache-2.0\n\n//! A plan.\n\nfn f() {}\n";
+
+    /// The unit module, writing a baseline of one directive (\u{a7}12).
+    const UNITS: &str =
+        "//! The units.\n\nconst BASELINE: &[(&str, &str)] = &[(\"NoNewPrivileges\", \"yes\")];\n";
+
+    /// What each excepted unit writer writes: a unit's section (\u{a7}12).
+    const WRITER: &str = "const UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n";
+
+    /// The unit module's page, stating the baseline [`UNITS`] writes.
+    const BASELINE: &str = "Every unit gets these:\n\n| Directive | Value | Why |\n| --- | --- | --- \
+                            |\n| `NoNewPrivileges` | `yes` | |\n";
+
+    /// An index every lint rule passes: a crate's root and one file of its
+    /// source, the questions' index, the lists the rules read, the
+    /// protocols' generated code, the programs that write the journal, the
+    /// unit module with its page and the unit writers it excepts, and an
+    /// owner table of no rows with the entries it generates.
+    fn clean() -> Vec<(String, String)> {
+        let none = atomos_conformance::owners::Table::default();
+        [
+            (
+                "crates/atomos-ci/src/lib.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n\nmod plan;\n".to_owned(),
+            ),
+            ("crates/atomos-ci/src/plan.rs", PLAN.to_owned()),
+            ("docs/QUESTIONS.md", "| Q-1 | a question |\n".to_owned()),
+            ("ci/macros.tsv", "# none\n".to_owned()),
+            ("ci/long-files.tsv", String::new()),
+            ("ci/own-binaries.tsv", String::new()),
+            ("ci/foreign-words.tsv", "# None.\n".to_owned()),
+            ("ci/parser-names.tsv", "# None.\n".to_owned()),
+            ("ci/cross-block-modules.tsv", "# None.\n".to_owned()),
+            (
+                "crates/atomos-config/src/schema/users.rs",
+                "//! Users.\n".to_owned(),
+            ),
+            (
+                "crates/atomos-config/src/coherence/users.rs",
+                "//! Users.\n".to_owned(),
+            ),
+            (
+                "crates/atomos-wayland-protocols/src/generated/mod.rs",
+                "//! Generated.\n".to_owned(),
+            ),
+            (
+                "crates/atomos-dyndns/src/say.rs",
+                "//! Saying.\n".to_owned(),
+            ),
+            (
+                "crates/atomos-keyring/src/say.rs",
+                "//! Saying.\n".to_owned(),
+            ),
+            ("crates/atomos-login/src/say.rs", "//! Saying.\n".to_owned()),
+            ("crates/atomos-modules/src/systemd/mod.rs", UNITS.to_owned()),
+            ("docs/modules/systemd-unit.md", BASELINE.to_owned()),
+            (
+                "crates/atomos-config/src/expectations/mod.rs",
+                format!("//! The expectations.\n\n{WRITER}"),
+            ),
+            (
+                "crates/atomos-engine/src/deliver.rs",
+                format!("//! The delivery.\n\n{WRITER}"),
+            ),
+            (atomos_conformance::owners::TABLE, String::new()),
+            (
+                atomos_conformance::owners::CLIPPY,
+                atomos_conformance::owners::clippy_entries(&none),
+            ),
+            (
+                atomos_conformance::owners::DENY,
+                atomos_conformance::owners::deny_entries(&none),
+            ),
+        ]
+        .into_iter()
+        .map(|(path, text)| (path.to_owned(), text))
+        .collect()
     }
 
     /// A tree every docs rule passes, its one module page in scope last

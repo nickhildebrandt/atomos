@@ -5,9 +5,10 @@
 //!
 //! §3 forbids starting a program, and the CI's driver cannot do its work
 //! without starting cargo, Git and the tools of the stages. So it does it
-//! here and nowhere else -- `atomos-conformance`'s rule §15.15 fails a way
-//! to start one named anywhere else in the four crates -- and always the
-//! same way:
+//! here and nowhere else -- Clippy refuses `std::process::Command::new` in
+//! every crate by its resolved path, and `ci/owners.tsv` grants this file
+//! alone of the four crates to lift the refusal (CONTRIBUTING §7a rule 17)
+//! -- and always the same way:
 //!
 //! - **a fixed environment**: the caller's, but its locale `C.UTF-8` and
 //!   its time zone UTC whatever the person's are, so that no check reads

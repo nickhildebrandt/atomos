@@ -3,11 +3,13 @@
 //! A file as the repository's rules read it (`atomos-conformance`, decision
 //! 0200): a Rust source of the CI's own crates -- its bytes parsed as Rust,
 //! its syntax tree visited by every rule, and a file that is no Rust the
-//! rules can read a finding of its own -- the gtk-rs macros' list, and a
-//! module's page, read as CommonMark by the docs rules. Whoever changes the
-//! checkout writes them. Whatever they are, the rules answer with findings,
-//! each in a file of the tree or at a place of the docs rules it does not
-//! hold (D8), and never stop.
+//! rules can read a finding of its own -- the gtk-rs macros' list, the
+//! macros' list, the lists of exceptions and names of §5d rules 10 to 19 and
+//! §10, the owner table and the two files it generates (§7a rule 17), and a
+//! module's page, read as CommonMark by the docs rules. Whoever
+//! changes the checkout writes them. Whatever they are, the rules answer
+//! with findings, each in a file of the tree or at a place a rule reads that
+//! the tree does not hold (D8), and never stop.
 //!
 //! Under AFL, which builds with `--cfg fuzzing`, proc-macro2 places every
 //! token at the start of the file, so what the order rules make of a
@@ -15,12 +17,21 @@
 //! is not what they make of it in a run; their unit tests and properties
 //! hold that, and this target that no input ends a rule.
 
-use atomos_conformance::{RULES, Set, Tree, check};
+use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 3] = [
+const PATHS: [&str; 12] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "ci/gtk-macros.tsv",
+    "ci/macros.tsv",
+    "ci/long-files.tsv",
+    "ci/own-binaries.tsv",
+    "ci/foreign-words.tsv",
+    "ci/parser-names.tsv",
+    "ci/cross-block-modules.tsv",
+    "ci/owners.tsv",
+    "clippy.toml",
+    "deny.toml",
     "docs/modules/fuzzed.md",
 ];
 
@@ -33,7 +44,6 @@ fn exercise(data: &[u8]) {
     for finding in check(RULES, &tree) {
         let absent = RULES
             .iter()
-            .filter(|rule| rule.set == Set::Docs)
             .any(|rule| {
                 rule.places
                     .iter()

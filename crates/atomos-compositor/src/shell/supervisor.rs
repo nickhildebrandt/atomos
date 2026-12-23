@@ -341,6 +341,10 @@ impl Supervisor {
     /// child's alone -- `pidfd_spawn` places them at their numbers in the
     /// child, and they are close-on-exec here, so that no other program
     /// started meanwhile inherits them -- and are closed here once it runs.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the shell's supervisor starts its components by pidfd_spawn (CONTRIBUTING.md \u{a7}3, \u{a7}15.16; ci/owners.tsv)"
+    )]
     fn spawn(&self, index: usize) -> io::Result<(OwnedFd, [UnixStream; 2])> {
         let (shell_near, shell_far) = UnixStream::pair()?;
         let (wayland_near, wayland_far) = UnixStream::pair()?;

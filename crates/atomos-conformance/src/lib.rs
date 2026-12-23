@@ -29,6 +29,13 @@
 //! - **§5d rule 24**, a derive's order: std's traits in std's order, then
 //!   serde's, then any other crate's by name, then the error derive
 //!   ([`order::DERIVES`]).
+//! - **§5d rule 10**, no Rust file longer than 3,000 lines but those
+//!   `ci/long-files.tsv` names with their reasons, the list naming no other
+//!   ([`lengths`](self)).
+//! - **§5d rule 11**, an item has one public path: no re-export of an item
+//!   public by its own module's path, of another workspace crate's item,
+//!   or of a foreign one but at the root under its comment
+//!   ([`surfaces`](self)).
 //! - **§5d rule 25**, a scope's imports: one run of four groups -- std;
 //!   external and workspace crates; crate, super and what the file
 //!   declares; re-exports -- a blank line between two groups and none
@@ -47,15 +54,48 @@
 //! - **§8 index ids**, an index's id names one row: no two rows of the questions,
 //!   the decisions' and the measurements' indices or the roadmap's
 //!   milestones begin with one id ([`ids`](self));
+//! - **§10 own binaries**, a test starts its own crate's binaries by
+//!   `CARGO_BIN_EXE_<name>` alone: no source names a path of the test
+//!   build's directory but those `ci/own-binaries.tsv` names with their
+//!   reasons ([`binaries`](self)).
+//! - **§5d rules 14 and 15**, an identifier's words written out and in
+//!   British English, but the names `ci/foreign-words.tsv` says another API
+//!   or a program fixes; **§5d rule 17**, no parser named `parse` or
+//!   `from_text` visible beyond its module, and every fuzz target `read_*`
+//!   calling a `read`, but those `ci/parser-names.tsv` names; **§5d rule
+//!   18**, a variant's word `word` and a value's text its `Display` or
+//!   `said`, under no other name; **§5d rule 19**, a module of one
+//!   configuration block named for it, one of none on
+//!   `ci/cross-block-modules.tsv`, and no two sibling modules apart only by
+//!   inflection ([`names`](self)).
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
 //!   one Git or a fold leaves where it could not resolve
 //!   ([`markers`](self));
-//! - **§15.15**, one place starts a program: in the workspace's own tasks --
-//!   `atomos-xtask`, `atomos-ci`, `atomos-conformance` and
-//!   `atomos-manual-build` -- no code outside the tests names a way to start
-//!   one but `atomos_ci::process`, the exception's one module; and their
-//!   tests make a program's command only through `atomos_testkit::run`
-//!   (§7, as Clippy holds the workspace) ([`programs`](self)).
+//! - **§7a rule 17**, one owner table: `clippy.toml`'s refusals by resolved
+//!   path and `deny.toml`'s refused crates are what `ci/owners.tsv`
+//!   generates, every lift of a refusal stands in a file the table grants,
+//!   and every granted file lifts one ([`owners`]) -- the construction that
+//!   holds §3's and §15.15's one place to start a program, the one lock, the
+//!   one temporary directory and the crates no crate brings;
+//! - **§3 starters**, no program started a way the owner table cannot
+//!   refuse: a transient unit asked for outside `atomos-console-host`'s
+//!   `shell.rs`, a starter's system-call number, or a starter of the C
+//!   library's declared again ([`starters`](self)).
+//! - **§5d rule 44 macros**, a macro for generated code and clear
+//!   repetition alone: every file that defines `macro_rules!` a row of
+//!   `ci/macros.tsv`, its count met and its reason given, and no crate of
+//!   procedural macros ([`macros`](self));
+//! - **M22.74**, generated code in `atomos-wayland-protocols`'s
+//!   `src/generated/` alone, and there ([`generated`](self));
+//! - **§5d rule 23**, a suppressed lint says why: every `allow` and
+//!   `expect` its reason, §3's `allow(unsafe_code)` its comment
+//!   ([`attributes`](self)).
+//! - **§5d rule 26**, no `#[non_exhaustive]` and no `#[macro_use]`, and
+//!   every `unreachable!` says why ([`attributes`](self)).
+//! - **§5d rule 5**, every file of a crate's `src/` opens with its `//!`,
+//!   or, included, with a plain comment ([`rustdoc`](self)).
+//! - **§5d rule 13**, every item of a crate's `src/` visible beyond its
+//!   module carries a doc ([`rustdoc`](self)).
 //! - **§8**, every internal link, anchor, reference and reference definition
 //!   of every page resolves ([`documents`]).
 //! - **§6a**, every entry of the warnings' catalogue has its page, listed in
@@ -67,6 +107,18 @@
 //! - **§12e**, every module page in scope says how it is cut to atomos: its
 //!   sources, its measurement and the day it was checked; the days since are
 //!   the driver's to count ([`documents::due_again`]).
+//! - **§5d rules 8, 27, 28 and 32**, and **§7**'s one verifier of units, a
+//!   helper two places need written once: no `fn` or `const` two build
+//!   scripts define; no journal priority as its digits, and no `eprint!`
+//!   outside the `say` of the three programs that write the journal on
+//!   their standard error; no byte as hexadecimal by hand, and the mount
+//!   table named by atomos-mounts alone; no build record's key written by
+//!   hand; and systemd's verifier started by the testkit alone
+//!   ([`helpers`](self)).
+//! - **§12**, the hardening maxim: the unit module's baseline is its page's
+//!   table, no other source writes a unit's section but two named
+//!   exceptions, and no name or string switches hardening off
+//!   ([`hardening`](self)).
 //!
 //! Beside the rules, two checks the driver calls itself, being no rule over
 //! one tree:
@@ -82,16 +134,28 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod attributes;
+mod binaries;
 pub mod commits;
 pub mod documents;
+mod exceptions;
+mod generated;
 mod gtk;
+mod hardening;
+mod helpers;
 mod ids;
+mod lengths;
+mod macros;
 mod markers;
 mod motion;
+mod names;
 pub mod order;
-mod programs;
+pub mod owners;
+mod rustdoc;
 pub mod secret_scan;
 mod secrets;
+mod starters;
+mod surfaces;
 pub mod syntax;
 mod unsafety;
 
@@ -252,7 +316,7 @@ impl Class {
 #[derive(Debug, Clone, Copy)]
 pub struct Rule {
     /// The paragraph of CONTRIBUTING.md it holds, or the rulebook's rule,
-    /// which names it: `§15.15`, `R6.5`.
+    /// which names it: `§3 starters`, `R6.5`.
     pub paragraph: &'static str,
     /// What it holds, as a sentence.
     pub holds: &'static str,
@@ -278,7 +342,13 @@ pub struct Rule {
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, no secret printed, the desktop's one motion, no
-    /// conflict's marker and an index's id naming one row.
+    /// conflict's marker, an index's id naming one row, one public path an
+    /// item, no file longer than the limit and no path of the test build's
+    /// directory but those listed, the macros held to their list,
+    /// generated code in its one directory, the suppressions' reasons, the
+    /// attributes and macros that hide nothing, the modules' and items'
+    /// docs, the names of §5d rules 14 to 19, the helpers written once
+    /// and the hardening of the units atomos writes.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -292,11 +362,33 @@ pub enum Set {
 pub const RULES: &[Rule] = &[
     order::DERIVES,
     order::IMPORTS,
-    programs::RULE,
+    owners::RULE,
+    starters::RULE,
     secrets::PRINTED,
     motion::RULE,
     markers::RULE,
     ids::RULE,
+    surfaces::RULE,
+    lengths::RULE,
+    binaries::RULE,
+    macros::RULE,
+    generated::RULE,
+    attributes::SUPPRESSIONS,
+    attributes::EXPLICIT,
+    rustdoc::MODULE_DOCS,
+    rustdoc::ITEM_DOCS,
+    names::WORDS,
+    names::PARSERS,
+    names::TEXT,
+    names::MODULES,
+    helpers::BUILD_SCRIPTS,
+    helpers::JOURNAL,
+    helpers::WRITTEN_ONCE,
+    helpers::RECORD,
+    helpers::VERIFIER,
+    hardening::BASELINE,
+    hardening::UNIT_WRITERS,
+    hardening::SWITCHES,
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
@@ -319,7 +411,8 @@ pub fn of(set: Set) -> Vec<Rule> {
 
 /// Every place in `tree` that breaks a rule of `rules`, in the order of
 /// their paths and places. The rules run on a thread of their own, whose
-/// stack holds the deepest file a rule reads ([`syntax::STACK`]).
+/// stack holds the deepest file a rule reads ([`syntax::STACK`]), and parse
+/// each Rust file once between them (`syntax::shared`).
 ///
 /// # Panics
 ///
@@ -333,7 +426,8 @@ pub fn check(rules: &[Rule], tree: &Tree) -> Vec<Finding> {
 /// will not give one so large, on the caller's, as deep as that goes.
 fn checked(rules: &[Rule], tree: &Tree, stack: usize) -> Vec<Finding> {
     let all = || {
-        let mut findings: Vec<Finding> = rules.iter().flat_map(|rule| (rule.check)(tree)).collect();
+        let mut findings: Vec<Finding> =
+            syntax::shared(|| rules.iter().flat_map(|rule| (rule.check)(tree)).collect());
         findings.sort();
         findings.dedup();
         findings
@@ -371,7 +465,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Case, Class, Finding, RULES, Rule, Set, Tree};
+    use super::{Case, Class, Finding, RULES, Rule, Set, Tree, owners};
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
     /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
@@ -391,11 +485,33 @@ mod tests {
             [
                 "\u{a7}5d rule 24",
                 "\u{a7}5d rule 25",
-                "\u{a7}15.15",
+                "\u{a7}7a rule 17",
+                "\u{a7}3 starters",
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
                 "\u{a7}9",
-                "\u{a7}8 index ids"
+                "\u{a7}8 index ids",
+                "\u{a7}5d rule 11",
+                "\u{a7}5d rule 10",
+                "\u{a7}10 own binaries",
+                "\u{a7}5d rule 44 macros",
+                "M22.74",
+                "\u{a7}5d rule 23",
+                "\u{a7}5d rule 26",
+                "\u{a7}5d rule 5",
+                "\u{a7}5d rule 13",
+                "\u{a7}5d rules 14 and 15",
+                "\u{a7}5d rule 17",
+                "\u{a7}5d rule 18",
+                "\u{a7}5d rule 19",
+                "\u{a7}5d rule 8",
+                "\u{a7}5d rule 27",
+                "\u{a7}5d rule 28",
+                "\u{a7}5d rule 32 build record",
+                "\u{a7}7 unit verifier",
+                "\u{a7}12 baseline",
+                "\u{a7}12 one unit writer",
+                "\u{a7}12 not switchable"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5"]);
@@ -578,7 +694,7 @@ mod tests {
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(places, sorted);
-        assert!(places.contains(&"crates/atomos-ci/"));
+        assert!(places.contains(&"crates/"));
     }
 
     proptest! {
@@ -591,14 +707,31 @@ mod tests {
             tree.insert("crates/atomos-ci/src/any.rs", text.as_bytes());
             tree.insert("crates/atomos-ci/src/bytes.rs", bytes);
             tree.insert("docs/modules/any.md", text.as_bytes());
-            // The gtk-rs macros' list, which R6.5 finds absent otherwise.
+            // The gtk-rs macros' list, which R6.5 finds absent otherwise,
+            // and the macros' list, which rule 44 does.
             tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+            // The long files' and the own binaries' lists of exceptions,
+            // which their rules find absent otherwise.
+            tree.insert("ci/long-files.tsv", "");
+            tree.insert("ci/own-binaries.tsv", "");
+            tree.insert("ci/macros.tsv", "# none\n");
+            // The names' lists, which \u{a7}5d rules 14 to 19 find absent
+            // otherwise.
+            for list in [
+                "ci/foreign-words.tsv",
+                "ci/parser-names.tsv",
+                "ci/cross-block-modules.tsv",
+            ] {
+                tree.insert(list, "# None.\n");
+            }
             // A finding is in a file read, or names a place of the docs
-            // rules this tree does not hold (D8).
+            // rules or the owner table's this tree does not hold (D8).
             for finding in super::check(RULES, &tree) {
                 prop_assert!(
                     finding.path.starts_with("crates/")
-                        || finding.path.starts_with("docs/"),
+                        || finding.path.starts_with("docs/")
+                        || [owners::TABLE, owners::CLIPPY, owners::DENY]
+                            .contains(&finding.path.as_str()),
                     "{}",
                     finding
                 );

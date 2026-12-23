@@ -39,7 +39,11 @@ const ADDED: &[(&str, &str)] = &[
 /// driver's own jobs, each with its stage, its name in the shell, the job
 /// that runs it now and the rule of `atomos-conformance` that holds it --
 /// empty for a job of the driver's that is no rule. Slice CI-3 (M0.82):
-/// stage 1.
+/// stage 1. Slice CI-5b (M0.85): the `contract` stage's rules of structure,
+/// into `lint`; and a check a construction replaced (decision 0259 §14) by
+/// the rule that holds the construction to its table -- §3's ways to start
+/// a program and §14's executors, refused by Clippy and cargo-deny as rows
+/// of `ci/owners.tsv` (§7a rule 17).
 const PORTED: &[(&str, &str, &str, &str)] = &[
     ("commit", "check_block_commits", "messages", ""),
     ("commit", "check_dropped_languages", "messages", ""),
@@ -50,8 +54,73 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ("docs", "check_links", "rules", "\u{a7}8"),
     ("docs", "check_manual_style", "style", ""),
     ("docs", "check_warnings_catalogue", "rules", "\u{a7}6a"),
+    ("lint", "check_allow_comments", "rules", "\u{a7}5d rule 23"),
+    ("lint", "check_attributes", "rules", "\u{a7}5d rule 26"),
     ("lint", "check_derive_order", "rules", "\u{a7}5d rule 24"),
+    ("lint", "check_hardening", "rules", "\u{a7}12 baseline"),
+    (
+        "lint",
+        "check_hardening",
+        "rules",
+        "\u{a7}12 one unit writer",
+    ),
+    (
+        "lint",
+        "check_hardening",
+        "rules",
+        "\u{a7}12 not switchable",
+    ),
+    (
+        "lint",
+        "check_identifier_words",
+        "rules",
+        "\u{a7}5d rules 14 and 15",
+    ),
     ("lint", "check_import_groups", "rules", "\u{a7}5d rule 25"),
+    ("lint", "check_long_files", "rules", "\u{a7}5d rule 10"),
+    ("lint", "check_macros", "rules", "\u{a7}5d rule 44 macros"),
+    ("lint", "check_no_async", "rules", "\u{a7}7a rule 17"),
+    (
+        "lint",
+        "check_no_external_commands",
+        "rules",
+        "\u{a7}7a rule 17",
+    ),
+    (
+        "lint",
+        "check_own_binaries",
+        "rules",
+        "\u{a7}10 own binaries",
+    ),
+    ("lint", "check_public_surfaces", "rules", "\u{a7}5d rule 11"),
+    ("lint", "check_item_docs", "rules", "\u{a7}5d rule 13"),
+    ("lint", "check_module_docs", "rules", "\u{a7}5d rule 5"),
+    ("lint", "check_module_names", "rules", "\u{a7}5d rule 19"),
+    ("lint", "check_parser_names", "rules", "\u{a7}5d rule 17"),
+    (
+        "lint",
+        "check_protocol_code_checked_in",
+        "rules",
+        "\u{a7}7a rule 17",
+    ),
+    ("lint", "check_protocol_code_checked_in", "rules", "M22.74"),
+    ("lint", "check_protocol_code_generated", "rules", "M22.74"),
+    ("lint", "check_text_methods", "rules", "\u{a7}5d rule 18"),
+    ("lint", "check_shared_helpers", "rules", "\u{a7}5d rule 8"),
+    ("lint", "check_shared_helpers", "rules", "\u{a7}5d rule 27"),
+    ("lint", "check_shared_helpers", "rules", "\u{a7}5d rule 28"),
+    (
+        "lint",
+        "check_shared_helpers",
+        "rules",
+        "\u{a7}5d rule 32 build record",
+    ),
+    (
+        "lint",
+        "check_shared_helpers",
+        "rules",
+        "\u{a7}7 unit verifier",
+    ),
     ("unsafe", "check_gtk_macros", "rules", "R6.5"),
 ];
 

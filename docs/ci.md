@@ -311,17 +311,25 @@ been judged then.
 - **Every rule can fail.** Each conformance rule carries breakers -- trees
   that break it -- and passers; a registry test fails a rule with none, a
   breaker that passes, or a passer that fails.
-- **No code the rule does not read.** §15.15's rule counts every file
-  under a crate's `src/` as its code -- a module under `src/tests/` too;
-  only `tests/`, `benches/` and `examples/` beside `src/` are tests -- and
-  refuses what the compiler would take unread: a symbolic link in the
-  index, an `include!` or a `#[path]` module of anything but the crates'
-  own Rust it reads, a path a macro assembles from its variable after
-  `std::`, a `process` module or a system-call crate, and every exec,
-  fork, spawn and raw `syscall` of `libc`, `nix` and atomos's own
-  system-call crates.
+- **Refused by construction, not looked for.** What one place alone may
+  call, name or depend on -- a way to start a program (§3, §15.15), a lock
+  on a file, the system's temporary directory, an executor beside GLib's,
+  a crate a decision took out -- is refused by its resolved path in
+  `clippy.toml` or over the dependency graph in `deny.toml`, each a row of
+  the one owner table `ci/owners.tsv`, which `cargo xtask ci --fix` writes
+  them from; the `lint` stage holds the two files to the table, every
+  `#[expect]` that lifts a refusal to a file the table grants, and what
+  each lift names to the functions its file is granted, since Clippy lifts
+  a lint for all an attribute stands on ([decision
+  0259](decisions/0259-the-test-strategy-requirements-traced-designed-judged.md)
+  §14, CONTRIBUTING §7a rule 17). A renamed import, a glob, a macro's
+  expansion and a function pointer are all the same call to Clippy.
+- **Each Rust file parsed once.** The rules that read a file's syntax
+  tree share one parse of it for the run (`syntax::shared`), which halves
+  the time the rules take over the repository for about 1.3 GiB more at
+  its peak (roadmap M0.259).
 - **Every parser is fuzzed.** The history, the tool list, git's answers,
-  the rules' reading of Rust, the command lines, a fold's sides and locks,
+  the rules' reading of Rust and of the owner table, the command lines, a fold's sides and locks,
   and a bless's list each have a fuzz target.
 
 ## Folding a batch

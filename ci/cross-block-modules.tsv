@@ -2,8 +2,9 @@
 # no one configuration block's logic, and so are named for what they hold
 # rather than for a module of schema/ (CONTRIBUTING.md 5d rule 19). Each line:
 # <path>, a tab, then what the module holds that is no block's. Held by the
-# contract stage, which fails a module there that is neither named as one of
-# schema/ is nor listed here, and an entry whose file is gone.
+# lint stage's rule of 5d rule 19 (atomos-conformance), which fails a module
+# there that is neither named as one of schema/ is nor listed here, and an
+# entry whose file is gone.
 crates/atomos-config/src/expectations/asks.rs	the tests a machine asks of the project's others: the project's derivation, Config::asks, which no block of a machine's file writes
 crates/atomos-config/src/expectations/base.rs	what every image carries for the hardware, whether or not anybody asked
 crates/atomos-config/src/expectations/bus.rs	the system bus every image has (Q-165)

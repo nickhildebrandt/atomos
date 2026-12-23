@@ -519,7 +519,51 @@ pub fn fixed(root: &Path) -> Result<(Vec<String>, Vec<atomos_conformance::Findin
             written.push(path);
         }
     }
+    let owned = owned(root)?;
+    written.extend(owned.0);
+    unmended.extend(owned.1);
     Ok((written, unmended))
+}
+
+/// The entries the owner table generates (§7a rule 17) written into
+/// `clippy.toml` and `deny.toml` of the working tree at `root`, where they
+/// are not the table's: the paths written, and what stops one. A
+/// repository without the table has nothing of it to write.
+fn owned(root: &Path) -> Result<(Vec<String>, Vec<atomos_conformance::Finding>), Error> {
+    use atomos_conformance::owners;
+    let read = |path: &str| {
+        let place = root.join(path);
+        match std::fs::read_to_string(&place) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(Error::Unread {
+                path: place,
+                source,
+            }),
+        }
+    };
+    let Some(table) = read(owners::TABLE)? else {
+        return Ok((Vec::new(), Vec::new()));
+    };
+    let mut files = Vec::new();
+    for path in [owners::CLIPPY, owners::DENY] {
+        // A generated file that is not there is the rule's to say.
+        if let Some(text) = read(path)? {
+            files.push((path, text));
+        }
+    }
+    let borrowed: Vec<(&'static str, &str)> = files
+        .iter()
+        .map(|(path, text)| (*path, text.as_str()))
+        .collect();
+    let fixed = owners::fixed(&table, &borrowed);
+    let mut written = Vec::new();
+    for (path, text) in fixed.written {
+        let place = root.join(path);
+        std::fs::write(&place, text).map_err(unmade(&place))?;
+        written.push(path.to_owned());
+    }
+    Ok((written, fixed.unmended))
 }
 
 /// The run's ending signals noted rather than ending the driver, so that
@@ -1625,6 +1669,43 @@ mod tests {
         // Fixed once, nothing is left to write.
         std::fs::remove_file(root.join("src/broken.rs")).expect("removed");
         assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
+        // The owner table's entries are written where they are not the
+        // table's, and the rest of the file is left as it was (§7a rule 17).
+        let begin = atomos_conformance::owners::BEGIN;
+        let end = atomos_conformance::owners::END;
+        write("ci/owners.tsv", b"crate\tzbus\t-\t-\tits own client\n");
+        write(
+            "deny.toml",
+            format!("[bans]\n{begin}\ndeny = []\n{end}\n").as_bytes(),
+        );
+        let (written, unmended) = fixed(root).expect("fixed");
+        assert_eq!(
+            (written, unmended),
+            (vec!["deny.toml".to_owned()], Vec::new())
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("deny.toml")).expect("read"),
+            format!(
+                "[bans]\n{begin}\ndeny = [\n    {{ crate = \"zbus\", reason = \"its own client\" }},\n]\n{end}\n"
+            )
+        );
+        // A clippy.toml without its region is what the fix cannot mend.
+        write("clippy.toml", b"doc-valid-idents = []\n");
+        let (written, unmended) = fixed(root).expect("fixed");
+        assert_eq!(written, Vec::<String>::new());
+        assert_eq!(
+            unmended
+                .iter()
+                .map(|finding| finding.path.as_str())
+                .collect::<Vec<_>>(),
+            ["clippy.toml"]
+        );
+        std::fs::remove_file(root.join("clippy.toml")).expect("removed");
+        assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
+        std::fs::remove_file(root.join("deny.toml")).expect("removed");
+        std::fs::create_dir(root.join("deny.toml")).expect("made");
+        assert!(matches!(fixed(root), Err(Error::Unread { .. })));
+        std::fs::remove_dir(root.join("deny.toml")).expect("removed");
         write("src/latin1.rs", b"// caf\xe9\n");
         assert!(matches!(fixed(root), Err(Error::Unread { .. })));
         assert!(fixed(&root.join("nowhere")).is_err());

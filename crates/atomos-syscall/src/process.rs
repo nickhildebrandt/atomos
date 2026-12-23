@@ -577,6 +577,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "execv, which this test runs in a child to see it become a program and say a missing one (ci/owners.tsv)"
+    )]
     fn a_program_is_become_and_a_missing_one_said() {
         let status = forked(|| {
             let _ = super::execv(c"/bin/true", &[c"true"]);
@@ -610,6 +614,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "pidfd_spawn, whose children this test waits for (ci/owners.tsv)"
+    )]
     fn a_child_is_waited_for_by_its_pidfd_however_it_ended() {
         let exited =
             pidfd_spawn(c"/bin/sh", &[c"sh", c"-c", c"exit 7"], &[], &[]).expect("started");

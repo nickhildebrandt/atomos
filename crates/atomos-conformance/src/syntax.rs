@@ -2,6 +2,14 @@
 
 //! A Rust file read as the compiler reads it, and what every rule that
 //! reads Rust asks of it: where a place is, and whether code is a test's.
+//!
+//! While the rules run (`shared`), a file is parsed once, however many
+//! rules read it: its syntax tree is kept, by its path and its bytes, until
+//! the run ends.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use proc_macro2::{Span, TokenStream, TokenTree};
 
@@ -71,20 +79,70 @@ pub(crate) fn is_punct(token: Option<&TokenTree>, character: char) -> bool {
     matches!(token, Some(TokenTree::Punct(punct)) if punct.as_char() == character)
 }
 
+/// A file's syntax tree, or why it has none.
+type Parsed = Result<Rc<syn::File>, String>;
+
+/// The files read on this thread while the rules run: each one's syntax
+/// tree, or why it has none, by its path, with the bytes it was read from.
+/// None outside a run.
+type Kept = Option<HashMap<String, (Vec<u8>, Parsed)>>;
+
+thread_local! {
+    /// The files [`read`] has read in the run [`shared`] holds open.
+    static KEPT: RefCell<Kept> = const { RefCell::new(None) };
+}
+
+/// What was kept before a run, given back when it ends, a panic's end too.
+struct Run(Kept);
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        let before = self.0.take();
+        KEPT.with(|kept| kept.replace(before));
+    }
+}
+
+/// `run`, in which [`read`] parses each file once, however many rules read
+/// it: what a file's tree is is kept, by its path and its bytes, until `run`
+/// ends -- for the repository's tree, a few GiB.
+pub(crate) fn shared<T>(run: impl FnOnce() -> T) -> T {
+    let _run = Run(KEPT.with(|kept| kept.replace(Some(HashMap::new()))));
+    run()
+}
+
 /// The file at `path`, read: its syntax tree, or the finding that it is no
 /// Rust a rule can read -- which the compiler refuses too, or which nests
 /// past what a rule reads -- so a rule fails closed rather than pass what
-/// it could not read.
-pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<syn::File, Finding> {
-    let unread = |why: String| Finding {
+/// it could not read. Within [`shared`], a file another rule has read with
+/// the same bytes is not parsed again.
+pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<Rc<syn::File>, Finding> {
+    let parsed = KEPT.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        let Some(files) = kept.as_mut() else {
+            return parsed(bytes);
+        };
+        if let Some((held, parsed)) = files.get(path)
+            && held.as_slice() == bytes
+        {
+            return parsed.clone();
+        }
+        let parsed = parsed(bytes);
+        files.insert(path.to_owned(), (bytes.to_vec(), parsed.clone()));
+        parsed
+    });
+    parsed.map_err(|why| Finding {
         path: path.to_owned(),
         line: 0,
         column: 0,
         rule,
         message: format!("is no Rust the rule can read ({why})"),
-    };
-    let text = std::str::from_utf8(bytes).map_err(|why| unread(why.to_string()))?;
-    let refused = |why: String| unread(format!("{why}; the compiler refuses it too"));
+    })
+}
+
+/// `bytes` parsed: their syntax tree, or why they have none.
+fn parsed(bytes: &[u8]) -> Parsed {
+    let text = std::str::from_utf8(bytes).map_err(|why| why.to_string())?;
+    let refused = |why: String| format!("{why}; the compiler refuses it too");
     // The tokens first, which proc-macro2 reads without recursing: how
     // deep the file goes is known before syn's parser, which recurses, is
     // given it.
@@ -97,9 +155,9 @@ pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<syn::
             refused(format!("line {line}, column {column}: {why}"))
         })?;
     if let Some(past) = past_the_bounds(tokens) {
-        return Err(unread(past.said()));
+        return Err(past.said());
     }
-    syn::parse_file(text).map_err(|why| {
+    syn::parse_file(text).map(Rc::new).map_err(|why| {
         let start = why.span().start();
         refused(format!(
             "line {}, column {}: {why}",
@@ -280,8 +338,10 @@ pub(crate) fn within_crate(path: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEEPEST, LONGEST, is_production, is_test, read};
-    use crate::{Set, Tree, check, of};
+    use std::rc::Rc;
+
+    use super::{DEEPEST, LONGEST, is_production, is_rust, is_test, read, shared};
+    use crate::{Set, Tree, check, of, owners};
 
     fn attributes(source: &str) -> Vec<syn::Attribute> {
         syn::parse_str::<syn::ItemFn>(&format!("{source} fn f() {{}}"))
@@ -344,9 +404,65 @@ mod tests {
         // `!`s a run holds but the group and the name.
         let deepest = nested(DEEPEST - 2, LONGEST - 1);
         let mut tree = Tree::new();
+        // Its SPDX line and its `//!`, which §5d rule 5 asks for.
+        let deepest = format!("// SPDX-License-Identifier: Apache-2.0\n\n//! Deep.\n\n{deepest}");
         tree.insert("crates/atomos-ci/src/deep.rs", deepest.as_bytes());
-        // The gtk-rs macros' list, which R6.5 finds absent otherwise.
+        // The gtk-rs macros' list, which R6.5 finds absent otherwise, the
+        // macros' list, which rule 44 does, and the protocols' generated
+        // code, which M22.74 does.
         tree.insert("ci/gtk-macros.tsv", "clone\tglib::clone!\n");
+        // An owner table of no rows, and the entries it generates, which
+        // the rule of \u{a7}7a rule 17 finds absent otherwise.
+        let none = owners::Table::default();
+        tree.insert(owners::TABLE, "");
+        tree.insert(owners::CLIPPY, owners::clippy_entries(&none));
+        tree.insert(owners::DENY, owners::deny_entries(&none));
+        // The long files' and the own binaries' lists of exceptions, which
+        // their rules find absent otherwise, and a crate root that declares
+        // the file, which the public surfaces' rule walks from.
+        tree.insert("ci/long-files.tsv", "");
+        tree.insert("ci/own-binaries.tsv", "");
+        tree.insert(
+            "crates/atomos-ci/src/lib.rs",
+            "//! A crate.\n\n#![forbid(unsafe_code)]\n\nmod deep;\n",
+        );
+        tree.insert("ci/macros.tsv", "# none\n");
+        tree.insert(
+            "crates/atomos-wayland-protocols/src/generated/mod.rs",
+            "//! Generated.\n",
+        );
+        // The names' lists, and a module of the configuration's blocks,
+        // which \u{a7}5d rules 14 to 19 find absent otherwise.
+        for list in [
+            "ci/foreign-words.tsv",
+            "ci/parser-names.tsv",
+            "ci/cross-block-modules.tsv",
+        ] {
+            tree.insert(list, "# None.\n");
+        }
+        tree.insert("crates/atomos-config/src/schema/users.rs", "//! Users.\n");
+        tree.insert(
+            "crates/atomos-config/src/coherence/users.rs",
+            "//! Users.\n",
+        );
+        // The places the rules of one place find absent otherwise: the
+        // programs that write the journal on their standard error, the unit
+        // module's baseline and its page, and the unit writers' exceptions,
+        // each Rust file with the docs \u{a7}5d rules 5 and 13 ask of it.
+        for program in ["dyndns", "keyring", "login"] {
+            tree.insert(format!("crates/atomos-{program}/src/say.rs"), "//! Say.\n");
+        }
+        for (path, text) in crate::hardening::WRITTEN_AND_SAID
+            .iter()
+            .chain(&crate::hardening::EXCEPTIONS)
+        {
+            if is_rust(path) {
+                let documented = text.replace("pub const", "/// A unit.\npub const");
+                tree.insert(*path, format!("//! A module.\n\n{documented}"));
+            } else {
+                tree.insert(*path, *text);
+            }
+        }
         // The rules that read Rust: the docs rules would find their own
         // places absent.
         assert_eq!(
@@ -481,5 +597,46 @@ mod tests {
             finding.message
         );
         assert!(read("c.rs", b"fn f() {}", "\u{a7}0").is_ok());
+    }
+
+    /// Verifies: REQ-CI-589. Technique: state transition. Oracle:
+    /// specification. While the rules run, a file is parsed once: a second
+    /// read of the same path and bytes is the first one's tree, a change of
+    /// its bytes is parsed anew, and outside a run -- after one ends, a
+    /// panic's end too -- nothing is kept.
+    #[test]
+    fn a_file_is_parsed_once_while_the_rules_run() {
+        let first = b"fn f() {}\n";
+        let second = b"fn g() {}\n";
+        shared(|| {
+            let read_once = read("a.rs", first, "\u{a7}0").expect("Rust");
+            let read_again = read("a.rs", first, "\u{a7}0").expect("Rust");
+            assert!(Rc::ptr_eq(&read_once, &read_again));
+            let changed = read("a.rs", second, "\u{a7}0").expect("Rust");
+            assert!(!Rc::ptr_eq(&read_once, &changed));
+            // What it could not read is kept too, and said for each rule.
+            assert_eq!(
+                read("b.rs", b"fn (", "\u{a7}1")
+                    .err()
+                    .map(|unread| unread.rule),
+                Some("\u{a7}1")
+            );
+            assert_eq!(
+                read("b.rs", b"fn (", "\u{a7}2")
+                    .err()
+                    .map(|unread| unread.rule),
+                Some("\u{a7}2")
+            );
+        });
+        let outside = read("a.rs", first, "\u{a7}0").expect("Rust");
+        let outside_again = read("a.rs", first, "\u{a7}0").expect("Rust");
+        assert!(!Rc::ptr_eq(&outside, &outside_again));
+        let panicked = std::panic::catch_unwind(|| shared(|| panic!("a rule's panic")));
+        assert!(panicked.is_err());
+        let after = read("a.rs", first, "\u{a7}0").expect("Rust");
+        assert!(!Rc::ptr_eq(
+            &after,
+            &read("a.rs", first, "\u{a7}0").expect("Rust")
+        ));
     }
 }

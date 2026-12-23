@@ -301,7 +301,13 @@ tree -- a renamed import, a glob, an `extern crate` alias, a path through
 `std::os::unix::process::CommandExt`, `libc`'s and `nix`'s starters, a
 macro's tokens -- and fails on any that names one. The `contract` stage's
 check of §3 holds the rest of the workspace as before and names the module
-in its allowlist.
+in its allowlist. (*Amended 2026-12-23*, roadmap M0.85, by decision 0259
+§14 and measurement 0182: both scans gave way to one construction over
+every crate -- Clippy's `disallowed-methods` refuses `Command::new`, the C
+library's and `atomos-syscall`'s starters by their resolved paths, and
+cargo-deny refuses `nix`, each a row of the one owner table
+`ci/owners.tsv` (CONTRIBUTING §7a rule 17), which grants this module, as
+every other place of §15, the one lift of the refusal.)
 
 ### The owner's answers
 

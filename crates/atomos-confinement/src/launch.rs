@@ -251,6 +251,10 @@ impl Owned {
 }
 
 /// `program` started by the calling thread, its parent from now on.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the helpers' launcher, the one caller of pidfd_spawn for a helper (CONTRIBUTING.md \u{a7}3, decision 0139; ci/owners.tsv)"
+)]
 fn started_here(program: &Program<'_>) -> Result<Helper, Error> {
     let path = program.path.to_string_lossy().into_owned();
     if !program.path.is_absolute() {

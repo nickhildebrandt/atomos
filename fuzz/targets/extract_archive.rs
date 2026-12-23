@@ -37,6 +37,10 @@ const LIMITS: Limits = Limits {
 };
 
 /// The folder this process works in, under the system's temporary one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "AFL runs no test harness and so has no TempDir: one folder of this process's own (ci/owners.tsv)"
+)]
 fn scratch() -> PathBuf {
     std::env::temp_dir().join(format!("extract_archive-{}", std::process::id()))
 }

@@ -258,7 +258,7 @@ fn path(stream: &[TokenTree], at: usize) -> (Vec<&Ident>, usize) {
 
 /// Whether a `!` that invokes a macro starts at `at` of `stream`: not the
 /// `!=` of a comparison.
-fn is_invoked(stream: &[TokenTree], at: usize) -> bool {
+pub(crate) fn is_invoked(stream: &[TokenTree], at: usize) -> bool {
     matches!(
         stream.get(at),
         Some(TokenTree::Punct(bang)) if bang.as_char() == '!'

@@ -3,30 +3,76 @@
 # names of the programs and protocols a document is about.
 doc-valid-idents = ["OpenPGP", "VMware", "VirtualBox", "NetworkManager", "PPPoE", "JUnit", "CycloneDX", "OpenZFS", "URLhaus", "ThreatFox", "GLib", "GObject", "GSettings", "GtkBuilder", "GtkSourceView", "GResource", "AppStream", "GDBus", "GStreamer", "PipeWire", "WirePlumber", "WinZip", "ZipCrypto", "IPv6CP", "PulseAudio", "RTKit", "FFmpeg", "OpenRaster", "MyPaint", "RustSec", "OpenSSF", "SemVer", "MacroVector", "MacroVectors", ".."]
 
-# A test's directory is a tempfile::TempDir, removed when the test ends and
-# made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
-# rule 31, decision 0052). Code outside the tests that needs the system's
-# temporary directory says why in an `expect`; a test that needs a short
-# path takes atomos_testkit::shallow::directory. tempfile's own way to the
-# system's temporary directory is refused alike, in the crates that have
-# tempfile (allow-invalid: the others cannot name it).
-#
-# A lock on a file is taken and let go through atomos_syscall::fs::Locked,
-# which lets it go by name the moment it is dropped: a close lets it go only
-# with the last copy of its descriptor, which a program another thread
-# starts carries until its exec (CONTRIBUTING.md §5d rule 42, measurement
-# 0123).
-#
-# A test starts a program through atomos_testkit::run::command, the one way:
-# it gives the program both D-Bus buses at the testkit's closed address, or
-# the buses the testkit gave the test, never the machine's (CONTRIBUTING.md
-# §7). std's Command::new passes the test's environment on, the shell's buses
-# among them. A product's own way to start a program -- the CI's driver, the
-# engine's sandbox -- says why in an `expect`, where it is the one.
+# What one place alone may call, name or invoke is refused everywhere else
+# by its resolved path, however it is imported, renamed, taken as a pointer
+# or written in a macro; the place lifts the refusal by an `expect` with its
+# reason. Each refusal is a row of the one owner table, ci/owners.tsv, with
+# the files it is granted to and why (CONTRIBUTING.md §7a rule 17, decision
+# 0259 §14): the lists below are generated from it.
+# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines
 disallowed-methods = [
-    { path = "std::process::Command::new", reason = "a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program says why in an expect" },
+    # A test starts a program through atomos_testkit::run::command, the one way:
+    # it gives the program both D-Bus buses at the testkit's closed address, or
+    # the buses the testkit gave the test, never the machine's (CONTRIBUTING.md
+    # §7). std's Command::new passes the test's environment on, the shell's buses
+    # among them. A product's own way to start a program -- the CI's driver, the
+    # engine's sandbox, the tester's machine, the in-image daemon -- is a granted
+    # exception of §15 and says why in an `expect`, where it is the one (§3).
+    { path = "std::process::Command::new", reason = "a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)" },
+    # §3: everything atomos does, it does inside its own binary. The C library's
+    # ways to start a program or to become one -- a shell's `system` and
+    # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which
+    # make the process an `exec` turns into another program, `vfork` among
+    # them, which the C library's crate exports deprecated -- are
+    # refused by their resolved paths, however they are imported or renamed,
+    # taken as a pointer or written inside a macro (defect D4 of decision 0200,
+    # which a renamed import and `libc::system` evaded). Calling one needs
+    # `unsafe` besides, which §3 grants the five `raw` modules alone; the one
+    # `exec` of the handover (decision 0009) and the test kit's `fork` stand in
+    # atomos-syscall's, each with its `expect`, and the rows are proved to name
+    # the C library's functions by a test that refuses each by name there.
+    { path = "libc::system", reason = "starts a program through a shell: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::popen", reason = "starts a program through a shell: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::execv", reason = "becomes another program: atomos-syscall's handover alone, by its absolute path (§3, decision 0009)", allow-invalid = true },
+    { path = "libc::execve", reason = "becomes another program: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::execveat", reason = "becomes another program: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::execvp", reason = "becomes another program found on PATH: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::execvpe", reason = "becomes another program found on PATH: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::execl", reason = "becomes another program: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::execle", reason = "becomes another program: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::execlp", reason = "becomes another program found on PATH: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::fexecve", reason = "becomes another program: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::posix_spawn", reason = "starts a program: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::posix_spawnp", reason = "starts a program found on PATH: a build depends on no program being installed (§3)", allow-invalid = true },
+    { path = "libc::fork", reason = "makes the process an exec turns into another program: the tests' child of atomos-syscall's raw module alone (§3)", allow-invalid = true },
+    { path = "libc::vfork", reason = "makes the process an exec turns into another program, sharing this one's memory until it does (§3)", allow-invalid = true },
+    { path = "libc::forkpty", reason = "makes the process an exec turns into another program, on a terminal of its own (§3)", allow-invalid = true },
+    { path = "libc::clone", reason = "makes the process an exec turns into another program (§3)", allow-invalid = true },
+    # atomos-syscall's own: the handover's `execv` (decision 0009), atomos-init's
+    # last act, which becomes the real init by its absolute path; and
+    # `pidfd_spawn`, the one primitive that starts a program of the image's own
+    # by its absolute path with an explicit map of descriptors (§3's clause for
+    # the helpers, decision 0139), called by the helpers' launcher and by the
+    # compositor's supervisor of the shell's components (§15.16, Q-641). Both
+    # crates' tests start a child of their own to see each call do what it
+    # says, and the shell's window tests start its binary as the supervisor
+    # starts a component.
+    { path = "atomos_syscall::process::execv", reason = "becomes another program: atomos-init's handover alone, by its absolute path (§3, decision 0009)", allow-invalid = true },
+    { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher and the shell's supervisor alone, and the shell's tests as the supervisor does (§3, decision 0139, §15.16)", allow-invalid = true },
+    # A test's directory is a tempfile::TempDir, removed when the test ends and
+    # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
+    # rule 31, decision 0052). Code outside the tests that needs the system's
+    # temporary directory says why in an `expect`; a test that needs a short
+    # path takes atomos_testkit::shallow::directory. tempfile's own way to the
+    # system's temporary directory is refused alike, in the crates that have
+    # tempfile, but in the shallow directory's module, which takes it.
     { path = "std::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31)" },
     { path = "tempfile::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, or atomos_testkit::shallow::directory (§5d rule 31)", allow-invalid = true },
+    # A lock on a file is taken and let go through atomos_syscall::fs::Locked,
+    # which lets it go by name the moment it is dropped: a close lets it go only
+    # with the last copy of its descriptor, which a program another thread
+    # starts carries until its exec (CONTRIBUTING.md §5d rule 42, measurement
+    # 0123).
     { path = "std::fs::File::lock", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
     { path = "std::fs::File::lock_shared", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
     { path = "std::fs::File::try_lock", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
@@ -34,23 +80,24 @@ disallowed-methods = [
     { path = "std::fs::File::unlock", reason = "a lock is let go by atomos_syscall::fs::Locked's drop (§5d rule 42)" },
 ]
 
-# A worker thread never holds a GObject, strong or weak: a SendWeakRef's
-# clone upgrades it for a moment, and where the object's other references
-# go meanwhile, its dispose runs on the worker, which GLib's thread guard
-# aborts (Files, 2026-12-22). What a worker finds reaches the main thread
-# through atomos_desktop_kit::worker (the desktop's rulebook, R12.5).
 disallowed-types = [
+    # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
+    # clone upgrades it for a moment, and where the object's other references
+    # go meanwhile, its dispose runs on the worker, which GLib's thread guard
+    # aborts (Files, 2026-12-22). What a worker finds reaches the main thread
+    # through atomos_desktop_kit::worker (the desktop's rulebook, R12.5), whose
+    # one use proves the row names the type.
     { path = "glib::object::SendWeakRef", reason = "a worker holds no GObject: it sends to the main thread through atomos_desktop_kit::worker (rulebook R12.5)", allow-invalid = true },
 ]
 
-# A warning of atomos's own is an entry of the warnings catalogue, returned
-# to the command and said once at the end (decision 0042, CONTRIBUTING
-# §6a); a warning logged where it happens would not be in that overview.
-# So the macro that logs one is refused at compile time by its resolved
-# path, however it is imported -- in place of the docs stage's scan for its
-# spelling (decision 0259 §14, measurement 0182 §5). atomos-output's own
-# tests log one as another crate's library would, each with its `expect`.
 disallowed-macros = [
+    # A warning of atomos's own is an entry of the warnings catalogue, returned
+    # to the command and said once at the end (decision 0042, CONTRIBUTING
+    # §6a); a warning logged where it happens would not be in that overview.
+    # So the macro that logs one is refused at compile time by its resolved
+    # path, however it is imported. atomos-output's own tests log one as another
+    # crate's library would, each with its `expect`.
     { path = "tracing::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)" },
     { path = "log::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)", allow-invalid = true },
 ]
+# END ci/owners.tsv

@@ -109,6 +109,10 @@ fn actions(map: &[(RawFd, RawFd)]) -> Result<Vec<FileAction>, Errno> {
     Ok(actions)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests start the children whose descriptors and ends they read (ci/owners.tsv)"
+)]
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;

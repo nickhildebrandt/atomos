@@ -3,8 +3,8 @@
 # function called parse or from_text visible beyond its module, and a fuzz
 # target called read_* that calls no function named read. Each line: <path>,
 # a tab, then why the name stays and what ends the exception. Held by the
-# contract stage, which fails such a name that is not here and an entry that
-# no longer names one.
+# lint stage's rule of 5d rule 17 (atomos-conformance), which fails such a
+# name that is not here and an entry that no longer names one.
 fuzz/targets/read_ci_host.rs	the host's files the driver reads are three formats, each read by its own function of atomos_ci -- dpkg's status by tools::installed, /proc/meminfo by machine::total_memory, a cgroup's limits by machine::group_limit -- each fed the same input; no one read(text) is theirs
 fuzz/targets/read_image.rs	an image is read through a Read + Seek, atomos_image::read::from_reader, as a file far larger than memory is; there is no read(&[u8]) for it, nor should there be
 fuzz/targets/read_tar.rs	a tar archive is read member by member through atomos_archive::tar::Reader, the streaming reader a layer, a package and an archive the Archive Manager opens are read through without holding their contents whole
