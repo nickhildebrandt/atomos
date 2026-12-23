@@ -102,6 +102,9 @@ pub fn dictionary(item: &Item) -> glib::Variant {
         Some(Time::At(at)) => dictionary.insert("at", *at),
         None => {}
     }
+    if let Some(colour) = item.colour {
+        dictionary.insert("colour", colour.word());
+    }
     if item.urgent {
         dictionary.insert("urgent", true);
     }

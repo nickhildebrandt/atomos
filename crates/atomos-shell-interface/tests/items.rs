@@ -4,6 +4,7 @@
 //! and read back the same; a list or a description of another shape is
 //! refused; a description reads its keys.
 
+use atomos_label_colour::Colour;
 use atomos_shell_interface::items;
 use atomos_shell_model::provided::{Action, Button, Item, Malformed, Meta, Time};
 use glib::prelude::*;
@@ -35,17 +36,19 @@ fn item() -> impl Strategy<Value = Item> {
         proptest::option::of("[^\\x00]{0,12}"),
         proptest::option::of("[a-z-]{1,12}"),
         proptest::option::of(time()),
+        proptest::option::of(proptest::sample::select(Colour::ALL.to_vec())),
         any::<bool>(),
         proptest::option::of(action()),
         proptest::collection::vec(("[^\\x00]{0,8}", action()), 0..4),
     )
         .prop_map(
-            |(id, title, subtitle, icon, time, urgent, action, buttons)| Item {
+            |(id, title, subtitle, icon, time, colour, urgent, action, buttons)| Item {
                 id,
                 title,
                 subtitle,
                 icon,
                 time,
+                colour,
                 urgent,
                 action,
                 buttons: buttons

@@ -14,10 +14,9 @@
 mod imp;
 
 use adw::prelude::*;
-use atomos_clocks_model::colour::Colour;
+use atomos_label_colour::Colour;
 use glib::subclass::prelude::*;
 
-use crate::colour;
 use crate::stopwatch_item::StopwatchItem;
 
 glib::wrapper! {
@@ -80,7 +79,7 @@ impl StopwatchRow {
             .set_visible_child_name(if running { "pause" } else { "start" });
         self.action_set_enabled("stopwatch-row.lap", running);
         let tint = Colour::of_word(&item.colour());
-        colour::apply(&*imp.content, tint);
+        atomos_desktop_kit::colour::apply(&*imp.content, tint);
         imp.swatch.set_visible(tint.is_some());
         imp.laps_label.set_visible(!item.laps_label().is_empty());
         self.update_property(&[gtk::accessible::Property::Label(&item.title())]);

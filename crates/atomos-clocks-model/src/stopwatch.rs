@@ -24,7 +24,8 @@
 use std::cmp::Ordering;
 use std::time::Duration;
 
-use crate::colour::Colour;
+use atomos_label_colour::Colour;
+
 use crate::moment::Moment;
 use crate::text::{LAP, Text};
 

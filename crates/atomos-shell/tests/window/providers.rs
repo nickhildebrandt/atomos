@@ -6,7 +6,9 @@
 //! each played by a fake of the testkit's that owns the app's name on the
 //! test's bus and serves the interfaces there, recording the actions the
 //! shell runs. The test's bus starts no app: a provider that is not
-//! played answers nothing, as a hung or missing one does.
+//! played answers nothing, as a hung or missing one does. A live item's
+//! label colour is drawn as the kit's swatch, held to libadwaita's
+//! standalone colour and to its contrast on every fill of the bar.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -14,7 +16,10 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
+use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::picture;
+use atomos_label_colour::Colour;
 use atomos_shell::application;
 use atomos_shell::connection::Request;
 use atomos_shell::date_menu::{self, DateMenu, OPEN_ENTRY};
@@ -45,6 +50,10 @@ pub(crate) fn providers_tests() -> Vec<Test> {
         test(
             "providers::a_running_provider_s_live_items_show_in_the_top_bar",
             a_running_provider_s_live_items_show_in_the_top_bar,
+        ),
+        test(
+            "providers::a_live_item_s_colour_is_its_swatch_in_the_top_bar_on_every_fill",
+            a_live_item_s_colour_is_its_swatch_in_the_top_bar_on_every_fill,
         ),
         test(
             "providers::the_date_menu_asks_its_providers_as_it_opens",
@@ -144,6 +153,19 @@ fn timer() -> Item {
     }
 }
 
+/// A paused timer of ten minutes left, which the person coloured teal.
+fn coloured() -> Item {
+    Item {
+        id: "t2".to_owned(),
+        title: "Bread".to_owned(),
+        icon: Some("alarm-symbolic".to_owned()),
+        time: Some(Time::StandsAt(600 * SECOND)),
+        colour: Some(Colour::Teal),
+        buttons: vec![button("Start", "start-timer", "t2")],
+        ..Item::default()
+    }
+}
+
 /// A ringing alarm, with neither a time nor an icon.
 fn ringing() -> Item {
     Item {
@@ -236,21 +258,32 @@ fn a_running_provider_s_live_items_show_in_the_top_bar() {
         &clocks,
         CLOCKS_PATH,
         Interface::LiveItems,
-        vec![timer(), ringing()],
+        vec![timer(), coloured(), ringing()],
     );
     // The Clocks run before the shell follows them: their items are asked
     // as their name is found owned.
     provided.follow(&bus(), declared());
     let (panel, _, _) = panel(&state);
     until("the live items shown", || {
-        provided.live_items().n_items() == 2
+        provided.live_items().n_items() == 3
     });
     assert!(provided.has_live_items());
     assert_eq!(
         item_texts(&provided.live_items()),
         [
             ("Eggs".to_owned(), "1:30".to_owned()),
+            ("Bread".to_owned(), "10:00".to_owned()),
             ("Wake up".to_owned(), String::new())
+        ]
+    );
+    // The timer the person coloured is marked by its colour and a swatch,
+    // the other two by neither.
+    assert_eq!(
+        marks(&panel),
+        [
+            (Vec::new(), 0),
+            (vec!["colour-teal".to_owned()], 1),
+            (Vec::new(), 0)
         ]
     );
     looks(&panel, "panel-live");
@@ -296,6 +329,123 @@ fn a_running_provider_s_live_items_show_in_the_top_bar() {
             .downcast_ref::<gtk::FlowBoxChild>()
             .is_some_and(|child| child.child().is_none())
     );
+}
+
+/// The live items' buttons of `panel`, in the bar's order.
+fn live_buttons(panel: &impl IsA<gtk::Widget>) -> Vec<gtk::Widget> {
+    descendants(panel.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.has_css_class("live-item"))
+        .collect()
+}
+
+/// The marks of each live item of `panel`: the colour classes of its
+/// content and how many swatches it shows.
+fn marks(panel: &impl IsA<gtk::Widget>) -> Vec<(Vec<String>, usize)> {
+    live_buttons(panel)
+        .iter()
+        .map(|button| {
+            let all = descendants(button);
+            let classes = all
+                .iter()
+                .flat_map(WidgetExt::css_classes)
+                .map(|class| class.to_string())
+                .filter(|class| class.starts_with("colour-") && class != "colour-swatch")
+                .collect();
+            let swatches = all
+                .iter()
+                .filter(|widget| widget.has_css_class("colour-swatch"))
+                .count();
+            (classes, swatches)
+        })
+        .collect()
+}
+
+/// The fills a live item's button lies on, in channels of 255: the bar's
+/// black and gnome-shell's white laid over it when the button is hovered,
+/// pressed or open, and open and hovered (`data/style.css`, from
+/// `_drawing.scss:419-421`).
+fn bar_fills() -> [[f64; 3]; 4] {
+    [0.0, 0.17, 0.28, 0.32].map(|white| [255.0 * white; 3])
+}
+
+/// Every colour of the palette, given a running timer by its provider,
+/// is drawn as the kit's swatch in libadwaita's standalone colour of the
+/// dark style, the shell's, at 3:1 at least on every fill of the bar
+/// (WCAG 2.2, 1.4.11); the time beside it stays the bar's. A colour taken
+/// away in the app takes the swatch with it.
+fn a_live_item_s_colour_is_its_swatch_in_the_top_bar_on_every_fill() {
+    let (state, _) = state();
+    let provided = state.provided();
+    provided.set_boot_clock(boot);
+    let clocks = played(CLOCKS);
+    let live = serving(&clocks, CLOCKS_PATH, Interface::LiveItems, Vec::new());
+    provided.follow(&bus(), declared());
+    let (panel, _, _) = panel(&state);
+    for colour in Colour::ALL {
+        live.set(vec![Item {
+            colour: Some(colour),
+            ..timer()
+        }])
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        until("the coloured timer shown", || {
+            provided
+                .live_items()
+                .item(0)
+                .and_downcast::<ProvidedItem>()
+                .is_some_and(|item| item.item().colour == Some(colour))
+        });
+        picture::presented(&panel).unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert_eq!(
+            marks(&panel),
+            [(vec![format!("colour-{}", colour.word())], 1)]
+        );
+        let swatch = descendants(panel.upcast_ref())
+            .into_iter()
+            .find(|widget| widget.has_css_class("colour-swatch"))
+            .unwrap_or_else(|| panic!("{colour:?}: no swatch"));
+        assert!(swatch.width() >= 12 && swatch.height() >= 12);
+        let (drawn, alpha) =
+            measured::centre(&swatch).unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert_eq!(alpha, 255, "{colour:?}: the swatch's centre is filled");
+        let wanted = measured::standalone(colour, true);
+        for (channel, expected) in drawn.iter().zip(wanted) {
+            assert!(
+                (channel - expected).abs() <= 1.0,
+                "{colour:?}: drawn {drawn:?}, libadwaita's {wanted:?}"
+            );
+        }
+        for fill in bar_fills() {
+            let ratio = measured::contrast(drawn, fill);
+            assert!(
+                ratio >= measured::MARK_CONTRAST,
+                "{colour:?}: the swatch {ratio:.2}:1 on {fill:?}"
+            );
+        }
+        // The time beside it is written in the bar's white, not the colour.
+        let time = descendants(panel.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .find(|label| label.label() == "1:30")
+            .unwrap_or_else(|| panic!("{colour:?}: no time"));
+        assert_eq!(measured::channels(&time.color()), [255.0; 3], "{colour:?}");
+    }
+    live.set(vec![timer()])
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the colour taken away", || {
+        provided
+            .live_items()
+            .item(0)
+            .and_downcast::<ProvidedItem>()
+            .is_some_and(|item| item.item().colour.is_none())
+    });
+    assert_eq!(marks(&panel), [(Vec::new(), 0)]);
+    panel.destroy();
+    drop(live);
+    drop(clocks);
+    until("the live items gone", || {
+        provided.live_items().n_items() == 0
+    });
 }
 
 fn the_date_menu_asks_its_providers_as_it_opens() {

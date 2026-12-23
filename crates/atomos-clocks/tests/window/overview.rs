@@ -21,12 +21,12 @@ use atomos_clocks::window::Window;
 use atomos_clocks::world_row::WorldRow;
 use atomos_clocks_interface::interface::Call;
 use atomos_clocks_model::alarm::{Alarm, new_id};
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::record;
 use atomos_clocks_model::stopwatch::LIMIT;
 use atomos_clocks_model::timer::Timer;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
+use atomos_label_colour::Colour;
 
 use crate::stopwatch::pictured;
 use crate::{

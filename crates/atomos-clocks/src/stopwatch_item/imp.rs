@@ -5,9 +5,9 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::LazyLock;
 
-use atomos_clocks_model::colour::Colour;
 use atomos_clocks_model::record::NAME_LIMIT;
 use atomos_clocks_model::stopwatch::Stopwatch;
+use atomos_label_colour::Colour;
 use glib::prelude::*;
 use glib::subclass::Signal;
 use glib::subclass::prelude::*;
@@ -56,7 +56,7 @@ pub struct StopwatchItem {
     /// Whether it is stopped part way.
     #[property(get)]
     pub(super) paused: Cell<bool>,
-    /// Its colour's word, empty for none ([`atomos_clocks_model::colour`]).
+    /// Its colour's word, empty for none ([`atomos_label_colour::Colour`]).
     #[property(get, set = Self::set_colour)]
     pub(super) colour: RefCell<String>,
     /// Whether it is selected, while its face selects.
