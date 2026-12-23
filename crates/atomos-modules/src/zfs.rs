@@ -78,6 +78,8 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::{Facility, Made, Package, Pinned, recipe};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
+use atomos_modulekit::migration::names::Name;
+use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::step::Step;
@@ -288,6 +290,15 @@ impl Module for Zfs {
 
     fn signs_kernel_modules(&self) -> bool {
         true
+    }
+
+    /// OpenZFS, whose pools outlive every image: skipped freely, its new
+    /// features raised only after finalisation ([`crate::generations`]).
+    fn migrations(&self) -> Migrations {
+        Migrations::new().component(Component::new(
+            Name::new("openzfs"),
+            crate::generations::OPENZFS,
+        ))
     }
 
     fn after(&self) -> &'static [&'static str] {
