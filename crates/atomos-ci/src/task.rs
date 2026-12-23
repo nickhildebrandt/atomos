@@ -13,6 +13,9 @@
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
+//! - `cargo xtask continuous import <results>` and `continuous record
+//!   ...` -- the router's finds brought back ([`crate::continuous`]), with
+//!   its own exit codes;
 //! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
 //!   harness ([`crate::frametrace`]), with the harness's own exit codes;
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`
@@ -73,6 +76,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "ci" => ci(rest),
         "judge" => judge(rest),
         "setup" => setup(rest),
+        "continuous" => crate::continuous::main(rest),
         "frametrace" => crate::frametrace::main(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
         "help" | "--help" | "-h" => {
@@ -98,6 +102,9 @@ fn usage() -> String {
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
+         \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
+         \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\
+         \x20                    and a campaign recorded (0 nothing new, 4 something found)\n\
          \x20 frametrace <command> ...\n\
          \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
          \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\

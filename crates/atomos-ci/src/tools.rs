@@ -211,14 +211,34 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Mutation,
         ]),
         // The stages that run the crates' tests, the oracles among them:
-        // the flakes stage runs them in rounds.
+        // the flakes stage runs them in rounds, and the mutation stage once
+        // on the unchanged workspace -- cargo-mutants' baseline, which
+        // fails every mutant of the run where one test fails -- and again
+        // for every mutant.
         "tests" => Some(vec![
             Stage::Affected,
             Stage::Mechanism,
             Stage::Coverage,
             Stage::Flakes,
+            Stage::Mutation,
         ]),
         _ => None,
+    }
+}
+
+/// The stages of the group `word`, as a sentence lists them: what the
+/// page says each group is, from the groups themselves.
+fn members(word: &str) -> String {
+    sentence(&group(word).unwrap_or_default())
+}
+
+/// `stages` as a sentence lists them: `a`, `a and b`, `a, b and c`.
+fn sentence(stages: &[Stage]) -> String {
+    let words: Vec<&str> = stages.iter().map(|stage| stage.word()).collect();
+    match words.split_last() {
+        Some((last, [])) => (*last).to_owned(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
     }
 }
 
@@ -740,12 +760,16 @@ pub fn page(tools: &[Tool]) -> String {
          every stage. Every run of `cargo xtask ci` looks first at what its stages need, \
          and starts no job on a machine that lacks any of it. A device only the \
          machine can offer is said by the setup, and the stages that need it do not \
-         start without it.\n\n\
-         The stages are named as `cargo xtask ci --list` names them, or by a group: \
+         start without it.\n\n",
+    );
+    let _ = writeln!(
+        page,
+        "The stages are named as `cargo xtask ci --list` names them, or by a group: \
          `all`, every stage; `compile`, every stage that compiles; `workspace`, those \
-         that compile every crate, the atomos Desktop's among them -- clippy, \
-         docbuild, affected, mechanism, coverage, fuzz and mutation; `tests`, those \
-         that run the crates' tests -- affected, mechanism and coverage.\n",
+         that compile every crate, the atomos Desktop's among them -- {}; `tests`, \
+         those that run the crates' tests -- {}.",
+        members("workspace"),
+        members("tests")
     );
     for kind in Kind::ALL {
         let rows: Vec<&Tool> = tools.iter().filter(|tool| tool.kind == kind).collect();
@@ -815,7 +839,8 @@ mod tests {
                 Stage::Affected,
                 Stage::Mechanism,
                 Stage::Coverage,
-                Stage::Flakes
+                Stage::Flakes,
+                Stage::Mutation
             ]
         );
         assert!(
@@ -955,7 +980,8 @@ mod tests {
                 Stage::Affected,
                 Stage::Mechanism,
                 Stage::Coverage,
-                Stage::Flakes
+                Stage::Flakes,
+                Stage::Mutation
             ])
         );
         assert_eq!(super::scope("all"), Ok(Stage::ALL.to_vec()));
@@ -964,6 +990,22 @@ mod tests {
             Err("unknown stage: pakage".to_owned())
         );
         assert!(super::scope("").is_err());
+    }
+
+    /// Partition by length (none, one, two, more): the page lists a
+    /// group's stages as a sentence does, every stage once and in order.
+    #[test]
+    fn a_group_s_stages_are_listed_as_a_sentence_lists_them() {
+        assert_eq!(super::sentence(&[]), "");
+        assert_eq!(super::sentence(&[Stage::Fuzz]), "fuzz");
+        assert_eq!(
+            super::sentence(&[Stage::Fuzz, Stage::Mutation]),
+            "fuzz and mutation"
+        );
+        assert_eq!(
+            super::members("tests"),
+            "affected, mechanism, coverage, flakes and mutation"
+        );
     }
 
     #[test]
@@ -1183,7 +1225,8 @@ mod tests {
                 Stage::Affected,
                 Stage::Mechanism,
                 Stage::Coverage,
-                Stage::Flakes
+                Stage::Flakes,
+                Stage::Mutation
             ]
         );
         let directory = tempfile::tempdir().expect("a directory of the test's own");

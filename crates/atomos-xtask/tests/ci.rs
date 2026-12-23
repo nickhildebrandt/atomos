@@ -1113,3 +1113,97 @@ fn a_run_whose_directory_cannot_be_made_starts_no_job() {
     assert!(said.errors.contains("could not be made"), "{said:?}");
     assert!(!said.output.contains("== format"), "no job ran: {said:?}");
 }
+
+/// `cargo xtask continuous` end to end (decision 0059, archreview r6): a
+/// campaign recorded in a results directory, the results imported into a
+/// checkout by its targets built with the `cargo` the environment names --
+/// a find said by status 4, and nothing found the second time -- and a
+/// command line out of its form refused with 3, a record that cannot be
+/// written with 1.
+#[test]
+fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.write("fuzz/targets/edit.rs", "");
+    fixture.write("fuzz/corpus/edit/a", "seed");
+    fixture.git(&["add", "."]);
+    fixture.git(&[
+        "-c",
+        "user.name=atomos",
+        "-c",
+        "user.email=",
+        "commit",
+        "-q",
+        "-m",
+        "a fixture",
+    ]);
+    let results = fixture.directory.path().join("results");
+    std::fs::create_dir_all(results.join("crashes/edit")).expect("made");
+    std::fs::write(results.join("crashes/edit/c1"), "crash one").expect("written");
+    let cargo = fixture.directory.path().join("cargo");
+    atomos_testkit::executable::write(
+        &cargo,
+        "#!/bin/sh\n\
+         mkdir -p \"$7/debug\"\n\
+         printf '#!/bin/sh\\ncase \"$(cat)\" in *crash*) echo \"panicked at edit.rs:1:1: boom\" >&2; exit 101 ;; esac\\n' > \"$7/debug/edit\"\n\
+         chmod +x \"$7/debug/edit\"\n",
+        0o755,
+    );
+    let results = results.to_str().expect("a path in UTF-8");
+    let cargo = cargo.to_str().expect("a path in UTF-8");
+
+    let said = fixture.xtask(
+        &[
+            "continuous",
+            "record",
+            results,
+            "edit",
+            "0123abcd",
+            "completed",
+        ],
+        &[],
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let record =
+        std::fs::read_to_string(PathBuf::from(results).join("fuzzing.tsv")).expect("recorded");
+    assert!(
+        record.ends_with("Z\t0123abcd\tedit\tcompleted\n"),
+        "{record}"
+    );
+
+    let said = fixture.xtask(&["continuous", "import", results], &[("CARGO", cargo)]);
+    assert_eq!(said.code, Some(4), "{said:?}");
+    assert!(said.errors.contains("crashes/edit/c1, at "), "{said:?}");
+    let crashes =
+        std::fs::read_to_string(fixture.root().join("ci/fuzz-crashes.tsv")).expect("written");
+    assert!(crashes.contains("\tcrashes/edit/c1\t"), "{crashes}");
+    let jobs =
+        std::fs::read_to_string(fixture.root().join("ci/continuous-jobs.tsv")).expect("written");
+    assert!(jobs.contains("edit: ran its campaign"), "{jobs}");
+    let said = fixture.xtask(&["continuous", "import", results], &[("CARGO", cargo)]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+
+    for arguments in [
+        &["continuous"][..],
+        &["continuous", "record", results, "edit", "HEAD", "completed"],
+    ] {
+        let said = fixture.xtask(arguments, &[]);
+        assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
+    }
+    let said = fixture.xtask(
+        &[
+            "continuous",
+            "record",
+            "/nonexistent/results",
+            "edit",
+            "0123abcd",
+            "failed",
+        ],
+        &[],
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors
+            .contains("/nonexistent/results/fuzzing.tsv could not be written"),
+        "{said:?}"
+    );
+}

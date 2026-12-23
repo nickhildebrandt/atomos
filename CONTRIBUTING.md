@@ -4242,7 +4242,21 @@ mutants of all the code, round after round (`cargo xtask ci mutation` with
 `ATOMOS_MUTATION_SCOPE=all`). Its results are mirrored back and shown in
 the dashboard, and a new find counts as loudly as a red test: a new input
 joins its corpus, a crash becomes a regression test kept for good and the
-next task, a surviving mutant a task of its crate.
+next task, a surviving mutant a task of its crate. One task brings them
+back, `cargo xtask continuous import <results>` (docs/ci.md, "The router's
+finds"): it tries each crash on the targets as they are -- still crashing,
+it is a row of `ci/fuzz-crashes.tsv` and its input stays in the router's
+results, for a regression test that fails is none; fixed, it joins the
+target's corpus as its regression, or, where no file of the repository may
+hold it (§1, or past a seed's budget), a unit test holds it, its bytes
+escaped, named in `ci/fuzz-regressions.tsv` -- takes the router's new
+inputs that add coverage over the committed corpus and run within the
+seed's budget the `fuzz` stage measures, and writes the survivors
+(`ci/mutants-survived.tsv`: a mutation the table did not list is a find,
+each row a task, and no count of them a figure) and each job's last good
+run (`ci/continuous-jobs.tsv`). Those tables are the interface the finds
+are read by; a job whose last good run is old has stopped, whatever it
+found.
 
 A stage is **not** a way to postpone a failing check. A block whose stage 1
 passes and whose stage 2 does not is a broken block; stage 2 is where that

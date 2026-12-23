@@ -27,6 +27,9 @@ atomos-output = { workspace = true }
 # atomos-syscall, so that the driver builds while atomos-syscall does not
 # (decisions 0059 and 0200).
 atomos-syscall-process = { workspace = true }
+# The times and days the router's results and the tables of its finds
+# write (`continuous`).
+jiff = { workspace = true }
 # The GNU make jobserver every cargo the driver starts draws its cores from.
 jobserver = { workspace = true }
 # A run's events, a line of JSON each, for whatever reads the run after it.

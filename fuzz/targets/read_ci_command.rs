@@ -10,6 +10,7 @@
 //! is a command of the harness whose judges are given a trace at least and
 //! whose trigger has a name a mark can carry, or a usage error.
 
+use atomos_ci::continuous::{self, is_name, is_revision};
 use atomos_ci::frametrace::{self, Asked, Task};
 use atomos_ci::model::Stage;
 use atomos_ci::task::{Command, read_command, read_setup};
@@ -59,6 +60,15 @@ fn exercise(data: &[u8]) {
             );
         }
         Ok(_) | Err(_) => {}
+    }
+    if let Ok(continuous::Command::Record {
+        target, revision, ..
+    }) = continuous::read_command(&words)
+    {
+        assert!(
+            is_name(&target) && is_revision(&revision),
+            "a campaign is recorded only for a target's name and a revision: {target:?} {revision:?}"
+        );
     }
 }
 

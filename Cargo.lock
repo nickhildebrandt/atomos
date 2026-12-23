@@ -280,6 +280,7 @@ dependencies = [
  "atomos-output",
  "atomos-syscall-process",
  "atomos-testkit",
+ "jiff",
  "jobserver",
  "proptest",
  "serde",
