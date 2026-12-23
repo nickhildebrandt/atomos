@@ -11,6 +11,11 @@
 
 mod common;
 
+// The command line an image boots with, as a test tells it apart and as
+// the kernel takes it: a seam of its own.
+#[path = "deliver/command_line.rs"]
+mod command_line;
+
 use atomos_engine::deliver;
 use atomos_image::uki::{Section, carried};
 use atomos_modulekit::rootfs::Rootfs;
@@ -1181,30 +1186,6 @@ fn an_image_whose_sections_do_not_read_is_made_no_test_image_and_said_so() {
             if why.contains("past the end of the file")),
         "{refused:?}"
     );
-}
-
-#[test]
-fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
-    // What `atomos test` asks of an image it is handed, to know whether a
-    // daemon in it will answer: nothing but what the UKI carries.
-    let image = bootable(CAPABLE);
-    let fitted = |uki: &[u8]| {
-        deliver::fitted_for_a_test(
-            std::str::from_utf8(carried(uki, Section::Cmdline).expect("a command line"))
-                .expect("text"),
-        )
-    };
-    for virtual_machine in [false, true] {
-        let shipped = uki(&image, b"x", virtual_machine).expect("an image");
-        assert!(!fitted(&shipped), "a virtual machine: {virtual_machine}");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
-        assert!(fitted(&tested), "a virtual machine: {virtual_machine}");
-    }
 }
 
 #[test]

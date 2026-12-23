@@ -240,7 +240,7 @@ const ROWS: &[Row] = &[
         id: "hardening",
         claims: Claimed::Ids(&["hardening:"]),
         oracle: Tests(&[
-            "modprobe_reads_the_blocklist_the_way_it_is_meant",
+            "debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted",
             "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
         ]),
         scenario: Tests(EVERY_IMAGE),
