@@ -109,6 +109,10 @@ atomos-modulekit = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# One manifest per program (decision 0323): the vocabulary a unit is
+# described in, the baseline and the compiler of its walls, which the unit
+# writer puts in the unit.
+atomos-program-manifest = { workspace = true }
 # The grant of realtime scheduling's name on the system bus, which its bus
 # policy and activation file name (decision 0253).
 atomos-realtime = { workspace = true }

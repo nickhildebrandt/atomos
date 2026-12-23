@@ -297,7 +297,7 @@ root's could reach systemd's private one, where root is taken for an
 administrator, and none is needed: the writer and the reporter are handed
 the connection systemd accepted; a command of theirs that reaches what the sandbox refuses even
 to root runs outside it (`+`) only for one of the closed list of reasons
-`systemd::Outside` names, said in the unit above it: asking systemd
+`atomos_program_manifest::Outside` names, said in the unit above it: asking systemd
 (`AsksTheManager`), asking chrony (`AsksTheClock`), reading the firmware's
 variables and the ESP (`ReadsTheBootLoader`). The step carries two inputs
 beside the administrators: `versions`, `pushed` where versions are pushed to

@@ -8,17 +8,23 @@ mod common;
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modules::systemd::{self, Listening, Service};
+use atomos_program_manifest::{Failing, Output, ProgramManifest};
 
 use common::units::{plain, unit_of};
 
 /// [`plain`], started by a socket of records at `path` with `mode`.
 fn listening_at(path: &str, mode: u32) -> Service {
+    listening_with(plain(), path, mode)
+}
+
+/// `program`, started by a socket of records at `path` with `mode`.
+fn listening_with(program: ProgramManifest, path: &str, mode: u32) -> Service {
     Service {
         listening: Some(Listening {
             path: path.to_owned(),
             mode,
         }),
-        ..plain()
+        ..Service::declared(program)
     }
 }
 
@@ -61,17 +67,25 @@ fn a_service_started_by_its_socket_is_handed_it_and_its_socket_is_enabled() {
 fn a_service_started_by_its_socket_whose_errors_reach_the_console_says_so_once() {
     for (service, why) in [
         (
-            Service {
-                standard_error: systemd::Output::JournalAndConsole,
-                ..listening_at("/run/thing/socket", 0o666)
-            },
+            listening_with(
+                ProgramManifest {
+                    standard_error: Output::JournalAndConsole,
+                    ..plain()
+                },
+                "/run/thing/socket",
+                0o666,
+            ),
             "a word that has to leave it",
         ),
         (
-            Service {
-                failing: systemd::Failing::Halts,
-                ..listening_at("/run/thing/socket", 0o666)
-            },
+            listening_with(
+                ProgramManifest {
+                    failing: Failing::Halts,
+                    ..plain()
+                },
+                "/run/thing/socket",
+                0o666,
+            ),
             "the reason it halts",
         ),
     ] {

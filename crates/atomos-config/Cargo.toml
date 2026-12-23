@@ -59,6 +59,9 @@ atomos-kiosk-options = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }
+# One manifest per program (decision 0323): the facts a unit and its
+# claims share.
+atomos-program-manifest = { workspace = true }
 # The key `atomos edit` keeps its journal of writes under is held as a
 # secret: wiped when it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }

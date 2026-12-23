@@ -100,13 +100,17 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
         "test found that takes CAP_DAC_OVERRIDE. Debian's unit lets it open netlink",
         "sockets for sendmail, which this unit does not let it start.",
     ],
-    families: &["AF_UNIX", "AF_INET", "AF_INET6"],
+    families: &[
+        atomos_program_manifest::AddressFamily::Unix,
+        atomos_program_manifest::AddressFamily::Inet,
+        atomos_program_manifest::AddressFamily::Inet6,
+    ],
     capabilities: &[
-        systemd::Capability::SetClock,
-        systemd::Capability::BindPrivilegedPort,
-        systemd::Capability::SwitchUser,
-        systemd::Capability::ChangeOwner,
-        systemd::Capability::OverridePermissions,
+        atomos_program_manifest::Capability::SetClock,
+        atomos_program_manifest::Capability::BindPrivilegedPort,
+        atomos_program_manifest::Capability::SwitchUser,
+        atomos_program_manifest::Capability::ChangeOwner,
+        atomos_program_manifest::Capability::OverridePermissions,
     ],
     writes: &[],
     runtime: None,
@@ -441,7 +445,8 @@ fn served_over_nts(image: &mut atomos_modulekit::rootfs::Rootfs, names: &str) ->
 /// starts as on a real machine: a reference clock it cannot open is one it
 /// refuses to start over.
 fn hypervisor_clock(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<String, Error> {
-    use systemd::{Kind, Restart, Service};
+    use atomos_program_manifest::{Kind, ProgramManifest, Restart};
+    use systemd::Service;
     systemd::condition(
         image,
         &systemd::Conditions {
@@ -467,7 +472,7 @@ fn hypervisor_clock(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<Stri
                 .to_owned(),
         },
     )?;
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         HYPERVISOR_CLOCK_UNIT.trim_end_matches(".service"),
         "Hand chrony the hypervisor's clock, where the hypervisor is KVM",
     )
@@ -481,16 +486,16 @@ fn hypervisor_clock(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<Stri
              echo 'udev named no /dev/ptp_kvm in time: chrony keeps the clock without the \
              hypervisor' >&2; exit 1"
         ),
-    ])
-    .wanted_by(UNIT);
+    ]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.directories.runtime = vec![LINKED_IN.to_owned()];
+    let mut service = Service::declared(program).wanted_by(UNIT);
     // The driver loaded first, where the hypervisor is KVM.
     service.wants = vec![PTP_KVM.to_owned()];
     service.after = vec![PTP_KVM.to_owned()];
-    service.kind = Kind::Standing;
-    service.restart = Restart::Never;
     service.conditions = vec![("ConditionVirtualization".to_owned(), KVM.to_owned())];
     service.before = vec![UNIT.to_owned()];
-    service.directories.runtime = vec![LINKED_IN.to_owned()];
     systemd::install(image, &service)?;
     Ok(format!(
         "# The hypervisor's clock first, where there is one to read: on KVM a unit links\n\

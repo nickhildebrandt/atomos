@@ -1,0 +1,17 @@
+[package]
+name = "atomos-program-manifest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "One manifest per program (decision 0323): identity, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf, nothing of it on the machine"
+
+[dev-dependencies]
+# Every narrowing of a manifest held to a unit no wider, over any
+# manifest (§7, §5d rule 41).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

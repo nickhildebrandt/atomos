@@ -189,6 +189,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 || rest.starts_with("apparmor/")
                 || rest == "no_snakeoil"
                 || rest.starts_with("confinement/")
+                || rest.starts_with("confined_helpers/")
                 || rest.starts_with("not_periodic/")
                 || rest.starts_with("modules/")
                 || rest.starts_with("kernel/")

@@ -46,6 +46,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{AddressFamily, Capability};
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -126,11 +127,15 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
         "It lists the machine's addresses over netlink (getifaddrs) before it binds the",
         "ones its configuration names, and refuses to start where it cannot.",
     ],
-    families: &["AF_UNIX", "AF_INET", "AF_NETLINK"],
+    families: &[
+        AddressFamily::Unix,
+        AddressFamily::Inet,
+        AddressFamily::Netlink,
+    ],
     capabilities: &[
-        systemd::Capability::BindPrivilegedPort,
-        systemd::Capability::SwitchUser,
-        systemd::Capability::ChangeOwner,
+        Capability::BindPrivilegedPort,
+        Capability::SwitchUser,
+        Capability::ChangeOwner,
     ],
     writes: &[],
     runtime: Some("unbound"),

@@ -1404,7 +1404,9 @@ check_dependency_direction() {
         # the prober asks it (decision 0288): a leaf both sides reach.
         # And a kernel module's name as kmod compares one, which the module
         # blocklist is held to (roadmap M15.71, M4.144): a leaf.
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules atomos-catalogue"
+        # And one description per program (decision 0323): the facts a
+        # unit and its claims share, and its walls as the claims read them.
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-kiosk-options atomos-accounts atomos-debian atomos-jsonpath atomos-kernel-modules atomos-catalogue atomos-program-manifest"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
@@ -1464,7 +1466,9 @@ check_dependency_direction() {
         # one reader of the account databases (decision 0290).
         # And the bus name the realtime grant owns, which its policy and
         # activation file name (decision 0253).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules"
+        # And one description per program (decision 0323): the vocabulary
+        # a unit is described in and the compiler of its walls.
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-reflect atomos-accounts atomos-debian atomos-realtime atomos-kernel-modules atomos-program-manifest"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1492,7 +1496,10 @@ check_dependency_direction() {
         # resolvers of a network of a test's own, which read and answer DNS
         # by the one crate of its wire format (decision 0271; 2026-12-23,
         # M0.262).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-dns atomos-usb"
+        # And one description per program (decision 0323): the address
+        # families a unit names, by the kernel's numbers, for the oracles'
+        # filter.
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-dns atomos-usb atomos-program-manifest"
         # And the kernel's error numbers by name, as atomos-syscall answers
         # them, which it links already: ENODEV, a module written for
         # hardware the machine does not have (roadmap M15.87).
@@ -1865,6 +1872,10 @@ check_dependency_direction() {
         # registry orders its modules with and the modules' build script
         # closes their reach and their foundation with.
         "atomos-graph:"
+        # One description per program and the compiler of its walls
+        # (decision 0323): a leaf the unit writer, the claims and the test
+        # oracles all read.
+        "atomos-program-manifest:"
         # The composition model's vocabulary and record (decision 0264, as
         # 0275 amends it): what an image is made of, kept as a graph on the
         # engine, its digest taken through the one cryptography crate. A
@@ -2663,9 +2674,10 @@ check_hardening() {
     ask_breakers check_hardening || return
     local modules="$REPO_ROOT/crates/atomos-modules"
     [ -d "$modules" ] || { missing crates/atomos-modules "the §12 baseline's check"; return; }
-    # The unit module is a directory: its mod.rs holds the baseline, and each
-    # file of it writes units.
-    local writer="crates/atomos-modules/src/systemd/mod.rs" writers="crates/atomos-modules/src/systemd/"
+    # The unit module is a directory, and each file of it writes units; the
+    # baseline it writes is the program manifest's (decision 0323), whose
+    # compiler writes every unit's walls.
+    local writer="crates/atomos-program-manifest/src/baseline.rs" writers="crates/atomos-modules/src/systemd/"
     # The others: the test daemon's, in a test image's own layer, which the
     # baseline would stop from answering what it is asked; and the claims'
     # breakers, which lay a drop-in over a unit on a machine under test for a
@@ -2739,7 +2751,7 @@ check_hardening() {
     fi
     local documented written
     documented="$(documented_baseline "$REPO_ROOT/$page")"
-    written="$(sed -n '/^const BASELINE:/,/^];/p' "$REPO_ROOT/$writer" \
+    written="$(sed -n '/^pub const BASELINE:/,/^];/p' "$REPO_ROOT/$writer" \
         | sed -nE 's/^[[:space:]]*\("([A-Za-z]+)", "([^"]*)"\),.*/\1=\2/p' | sort -u)"
     if [ -z "$documented" ] || [ -z "$written" ]; then
         fail "the baseline could not be read from $([ -z "$documented" ] && echo "$page" || echo "$writer")"
@@ -10399,6 +10411,7 @@ CORE_PATHS=(
     # A reader of what comes from outside (M0.17): a registry's answers, the
     # whole conversation, held against a registry the tests stand up.
     "crates/atomos-oci/src/client/mod.rs"
+    "crates/atomos-program-manifest/src/compile.rs"
 )
 
 # The property tests, by name, one a line: what the core is measured

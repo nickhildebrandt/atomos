@@ -5,6 +5,7 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Service};
+use atomos_program_manifest::ProgramManifest;
 
 /// The directives of a rendered unit, by name, with the last value winning —
 /// which is how systemd reads a file where one appears twice.
@@ -21,14 +22,14 @@ pub(crate) fn unit_of(service: &Service) -> String {
     let mut rootfs = Rootfs::new();
     systemd::install(&mut rootfs, service)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let file = format!("/etc/systemd/system/{}.service", service.name);
+    let file = format!("/etc/systemd/system/{}.service", service.program.name);
     String::from_utf8(rootfs.read(&file).expect("the unit is written").to_vec())
         .expect("a unit is text")
 }
 
-/// A service that asks for nothing.
-pub(crate) fn plain() -> Service {
-    Service::new("thing", "A thing that runs").running(&["/usr/bin/thing"])
+/// A program that asks for nothing.
+pub(crate) fn plain() -> ProgramManifest {
+    ProgramManifest::new("thing", "A thing that runs").running(&["/usr/bin/thing"])
 }
 
 /// Unbound's hardening drop-in, as the build writes it.

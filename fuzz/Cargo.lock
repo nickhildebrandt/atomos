@@ -295,6 +295,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-kiosk-options",
  "atomos-password-policy",
+ "atomos-program-manifest",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1279,6 +1280,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-program-manifest"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-pulseaudio"
 version = "0.1.0"
 dependencies = [
@@ -1604,6 +1609,7 @@ dependencies = [
  "atomos-error",
  "atomos-image",
  "atomos-journal",
+ "atomos-program-manifest",
  "atomos-qemu",
  "atomos-secret",
  "atomos-syscall",

@@ -57,9 +57,12 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{
+    Kind, Limits, Network, ProgramManifest, Recovery, Restart, SystemCalls,
+};
 use atomos_reflect::table::{self, Table};
 
-use crate::systemd::{self, Kind, Limits, Network, Recovery, Restart, Service, SystemCalls};
+use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -115,7 +118,7 @@ const INSTANCES: [(&str, &str, &str); 2] = [
 /// The unit of the instance `word`, called `unit`: what it reflects, its
 /// table read-only, and no more than it needs.
 fn unit(word: &str, unit: &str, description: &str) -> Service {
-    Service {
+    let mut service = Service::declared(ProgramManifest {
         kind: Kind::Notify,
         watchdog: Some(WATCHDOG.to_owned()),
         restart: Restart::Recovering(RECOVERY),
@@ -131,16 +134,17 @@ fn unit(word: &str, unit: &str, description: &str) -> Service {
             tasks: Some(TASKS),
             ..Limits::default()
         },
-        // Once the networks it provides are up with their addresses, which
-        // it binds and joins by: a card not there yet is left out, and its
-        // arrival starts the instance again.
-        after: vec!["network-online.target".to_owned()],
-        wants: vec!["network-online.target".to_owned()],
-        ..Service::new(unit.trim_end_matches(".service"), description)
+        ..ProgramManifest::new(unit.trim_end_matches(".service"), description)
             .running(&[PROGRAM, word, TABLE])
             .reaching(Network::Ipv4)
-            .wanted_by("multi-user.target")
-    }
+    })
+    .wanted_by("multi-user.target");
+    // Once the networks it provides are up with their addresses, which
+    // it binds and joins by: a card not there yet is left out, and its
+    // arrival starts the instance again.
+    service.after = vec!["network-online.target".to_owned()];
+    service.wants = vec!["network-online.target".to_owned()];
+    service
 }
 
 /// The table [`reflection`] derives for `config`, in the program's own
