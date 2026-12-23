@@ -87,6 +87,7 @@ The last table `atomos init` prints lists what it made:
 | `first-image.atomos.yaml` | The machine file: what this one machine is. `atomos init` writes every block in it as a comment. |
 | `atomos.project.vault` | The project's vault, sealed to your key and to the recovery key. It holds the project's secrets. |
 | `atomos.project.keys/` | The keys that sign the machine's image for Secure Boot, and its PCR policy key; for a machine whose vault opens at boot, also the machine's own vault ([the machine's vault](../concepts/trust-and-keys.md#the-machines-vault)). They stay on this computer: `atomos init` adds the directory to `.gitignore`. To build the machine on another computer, bring the directory along. |
+| `AGENTS.md` | What a coding agent working on the project reads first: the commands it runs to check a change, and the limits it keeps. Where the directory has an `AGENTS.md` already, `atomos init` adds its part after yours, unless yours says it already. |
 
 ## 2. Describe the machine
 
