@@ -1916,7 +1916,8 @@ fn recorded_by_a_start(at: &Path, version: &str) {
     assert_eq!(
         record_in(at),
         Some(proven::written(count(day.number())).to_vec()),
-        "the record the start wrote"
+        "the record the start wrote; read, the TPM said: {}",
+        why_no_record(at)
     );
 }
 
@@ -1946,6 +1947,15 @@ fn record_written_elsewhere(at: &Path, version: &str) {
     assert_eq!(record_in(at), Some(written.to_vec()), "written elsewhere");
 }
 
+/// The file beside a TPM's workspace that holds what the last read of its
+/// record said on its standard error.
+const NO_RECORD: &str = "record-read.errors";
+
+/// What the last read of the record in `at` said on its standard error.
+fn why_no_record(at: &Path) -> String {
+    std::fs::read_to_string(at.join(NO_RECORD)).unwrap_or_default()
+}
+
 /// What the record of the last version proven of the TPM of the machine in
 /// `at` ([`seeded`]) holds, read on the host by its own empty
 /// authorization: none where the TPM holds no index there.
@@ -1954,10 +1964,14 @@ fn record_in(at: &Path) -> Option<Vec<u8>> {
     let read = at.join("record-read");
     let _ = std::fs::remove_file(&read);
     let index = format!("{:#x}", proven::INDEX);
+    // What tpm2_nvread says where it reads nothing is kept beside, for a
+    // test that expected a record to say why there was none
+    // ([`why_no_record`]).
     let command = format!(
-        "/usr/bin/tpm2_nvread -C {index} -s {} -o {} {index} 2>/dev/null || :",
+        "/usr/bin/tpm2_nvread -C {index} -s {} -o {} {index} 2>{} || :",
         atomos_image::floor::SIZE,
-        read.display()
+        read.display(),
+        at.join(NO_RECORD).display()
     );
     seeded(at, &[("sh", &["-c", &command])]);
     let held = std::fs::read(&read).ok();
