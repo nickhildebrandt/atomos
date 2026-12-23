@@ -250,7 +250,10 @@ pub fn refused_by_proxy(error: &ureq::Error) -> bool {
 
 /// An agent that trusts the roots `pem` holds, and only them -- not the
 /// machine's store: for a world a test stands up itself, whose servers are
-/// certified by an authority of its own and by nothing else.
+/// certified by an authority of its own and by nothing else. Its servers
+/// are atomos's own, so a connection ends only with TLS's closure: any
+/// other end it reads fails the request as [`Incomplete`], even after a
+/// response whole by its framing (decision 0261, amended 2026-12-23).
 ///
 /// # Errors
 ///
@@ -267,7 +270,8 @@ pub fn agent_trusting_only(config: Configuration, pem: &str) -> Result<ureq::Age
 /// that may certify it, and which admits a client by a certificate that
 /// authority issued -- the project's telemetry receiver, taken by the
 /// project's root alone (decision 0122, item 7), and a world a test stands
-/// up itself.
+/// up itself. Its servers are atomos's own: a connection ends only with
+/// TLS's closure, as for [`agent_trusting_only`].
 ///
 /// # Errors
 ///
@@ -291,6 +295,7 @@ fn agent_connecting(config: Configuration, client: tls::Client) -> ureq::Agent {
         TcpConnector::default().chain(TlsConnector {
             client: OnceLock::from(client),
             device: None,
+            servers: Servers::Own,
         }),
         Patient::default(),
     )
@@ -311,6 +316,7 @@ pub fn agent_for_device(config: Configuration, confirmed: Option<tls::Fingerprin
         TcpConnector::default().chain(TlsConnector {
             client: OnceLock::new(),
             device: Some((OnceLock::new(), confirmed)),
+            servers: Servers::Others,
         }),
         Patient::default(),
     )
@@ -345,6 +351,25 @@ pub struct TlsConnector {
     /// key, made at its first connection, and the key confirmed for it --
     /// in place of `client`.
     device: Option<(OnceLock<tls::Device>, Option<tls::Fingerprint>)>,
+    /// Whose servers the connections reach, as the agent's constructor
+    /// says by the trust it gives them: how a connection's end is read.
+    servers: Servers,
+}
+
+/// Whose servers an agent's TLS connections reach, which its constructor
+/// decides by the kind of trust it gives -- no caller chooses -- and which
+/// says how the end of a connection is read (decision 0261, amended
+/// 2026-12-23; the coordinator's ruling of 22:42).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Servers {
+    /// The world's, trusted by the machine's store, or a device's, taken by
+    /// its key: an end without TLS's closure is taken where the response
+    /// came whole by its framing (RFC 9112 section 9.8).
+    #[default]
+    Others,
+    /// atomos's own, trusted by roots atomos holds -- its own authority's,
+    /// a test world's: the closure alone ends a response.
+    Own,
 }
 
 impl TlsConnector {
@@ -403,7 +428,10 @@ impl<In: Transport> Connector<In> for TlsConnector {
                 details.config.output_buffer_size(),
             ),
             stream,
-            response: Closure::default(),
+            response: match self.servers {
+                Servers::Others => Closure::lenient(),
+                Servers::Own => Closure::strict(),
+            },
         })))
     }
 }
@@ -512,9 +540,10 @@ impl Transport for Tls {
         Ok(())
     }
 
-    /// What came, or the end of the connection: its closure, or an end
-    /// without it where the response came whole by its framing (RFC 9112
-    /// section 9.8); otherwise [`Incomplete`].
+    /// What came, or the end of the connection: its closure, or -- from
+    /// the world's and devices' servers alone -- an end without it where
+    /// the response came whole by its framing (RFC 9112 section 9.8);
+    /// otherwise [`Incomplete`].
     fn await_input(&mut self, timeout: NextTimeout) -> Result<bool, ureq::Error> {
         self.stream.get_mut().until(timeout);
         let input = self.buffers.input_append_buf();
@@ -717,6 +746,7 @@ mod tests {
             TlsConnector {
                 client,
                 device: None,
+                ..TlsConnector::default()
             },
         );
         let agent = ureq::Agent::with_parts(config, connector, Loopback);
@@ -920,6 +950,7 @@ mod tests {
                 TlsConnector {
                     client: OnceLock::from(tls::Client::trusting_only(&root).expect("a client")),
                     device: None,
+                    ..TlsConnector::default()
                 },
             ),
             noting,
@@ -939,7 +970,7 @@ mod tests {
     fn the_step_says_nothing_of_itself_and_tls_s_refusal_is_said_as_its() {
         assert_eq!(
             format!("{:?}", TlsConnector::default()),
-            "TlsConnector { client: OnceLock(<uninit>), device: None }"
+            "TlsConnector { client: OnceLock(<uninit>), device: None, servers: Others }"
         );
         // A trust store that is not there is the error itself; any other is
         // said in its words.
@@ -1013,8 +1044,27 @@ mod tests {
         responses: Vec<&'static [u8]>,
         ending: Ending,
     ) -> Vec<Result<String, std::io::Error>> {
-        let server = tls::Server::self_certified("scanner").expect("a device");
+        exchanged_with(Asking::Device, methods, responses, ending)
+    }
+
+    /// Who asks in [`exchanged_with`]: an agent of a device, which takes it
+    /// by its key, or one of atomos's own servers, which trusts its root.
+    #[derive(Debug, Clone, Copy)]
+    enum Asking {
+        Device,
+        Own,
+    }
+
+    /// [`exchanged`], asked by `asking`'s agent.
+    fn exchanged_with(
+        asking: Asking,
+        methods: &[&str],
+        responses: Vec<&'static [u8]>,
+        ending: Ending,
+    ) -> Vec<Result<String, std::io::Error>> {
+        let server = tls::Server::self_certified("localhost").expect("a server");
         let confirmed = server.fingerprint();
+        let pem = server.certificate().to_owned();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
@@ -1035,8 +1085,16 @@ mod tests {
                 Ending::Cut => drop(stream),
             }
         });
-        let agent = super::agent_for_device(config(), Some(confirmed));
-        let address = format!("https://127.0.0.1:{port}/eSCL/ScannerStatus");
+        let (agent, address) = match asking {
+            Asking::Device => (
+                super::agent_for_device(config(), Some(confirmed)),
+                format!("https://127.0.0.1:{port}/eSCL/ScannerStatus"),
+            ),
+            Asking::Own => (
+                super::agent_trusting_only(config(), &pem).expect("an agent"),
+                format!("https://localhost:{port}/"),
+            ),
+        };
         let read = methods
             .iter()
             .map(|method| {
@@ -1162,6 +1220,42 @@ mod tests {
         );
         assert_eq!(read[0].as_deref().ok(), Some(""), "{read:?}");
         assert!(cut(&read[1]), "{read:?}");
+    }
+
+    /// The coordinator's ruling of 2026-12-23 22:42 (decision 0261 as
+    /// amended): an agent of atomos's own servers takes no end without
+    /// TLS's closure -- a response whose framing a device's agent takes as
+    /// whole at such an end is incomplete to it -- and with the closure
+    /// takes what the framing allows. A pairwise table over the two kinds
+    /// of trust and the two ends, oracle the ruling and RFC 9112 section
+    /// 9.8.
+    #[test]
+    fn an_agent_of_atomos_s_own_servers_takes_no_end_without_the_closure() {
+        let trailer_cut: &'static [u8] =
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n";
+        let unframed: &'static [u8] = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nhello";
+        let once = |asking, response, ending| {
+            exchanged_with(asking, &["GET"], vec![response], ending)
+                .pop()
+                .expect("one answer")
+        };
+        // Cut: the device's agent takes the chunked response whole by its
+        // framing; the own agent does not.
+        assert_eq!(
+            once(Asking::Device, trailer_cut, Ending::Cut).expect("whole by its framing"),
+            "hello"
+        );
+        for response in [trailer_cut, unframed] {
+            let error = once(Asking::Own, response, Ending::Cut).expect_err("cut");
+            assert!(incomplete(&error), "{}", atomos_error::said(&error));
+        }
+        // Closed: both take the response, the unframed one at the closure.
+        for response in [trailer_cut, unframed] {
+            assert_eq!(
+                once(Asking::Own, response, Ending::Closed).expect("closed"),
+                "hello"
+            );
+        }
     }
 
     /// With TLS's closure, a body without a length is complete at it (RFC
@@ -1824,6 +1918,7 @@ mod tests {
                     TlsConnector {
                         client,
                         device: None,
+                        ..TlsConnector::default()
                     },
                 );
                 ureq::Agent::with_parts(super::finished(config()), connector, Loopback)
