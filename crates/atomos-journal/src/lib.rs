@@ -34,7 +34,7 @@ pub mod notify;
 /// How much a line matters, as syslog and the journal count it: the prefix
 /// `sd-daemon(3)` names, written before the line as `<N>`, and the name
 /// `journalctl --priority` and a test's `severity` read it by. All eight of
-/// syslog's: a program of atomos says five of them, and a test may ask a
+/// syslog's: a program of atomos says six of them, and a test may ask a
 /// unit's lines at any.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Priority {
@@ -126,6 +126,7 @@ mod tests {
     #[test]
     fn each_priority_is_the_prefix_sd_daemon_names() {
         let written: Vec<String> = [
+            Priority::Alert,
             Priority::Critical,
             Priority::Error,
             Priority::Warning,
@@ -135,7 +136,7 @@ mod tests {
         .iter()
         .map(ToString::to_string)
         .collect();
-        assert_eq!(written, ["<2>", "<3>", "<4>", "<5>", "<6>"]);
+        assert_eq!(written, ["<1>", "<2>", "<3>", "<4>", "<5>", "<6>"]);
         assert_eq!(Priority::Warning.level(), 4);
     }
 

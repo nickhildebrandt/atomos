@@ -695,7 +695,6 @@ mod tests {
             let settings = atomos_update::settings::Settings {
                 project: state.said.0.clone(),
                 machine: state.named.clone(),
-                from: None,
             };
             let judged = atomos_update::judged::judged(
                 &signed,
@@ -1607,7 +1606,7 @@ mod tests {
         )
         .expect("put in place");
         std::fs::write(
-            store.join(atomos_update::fetch::Request::Approval { statement }.file()),
+            store.join(atomos_update::source::Request::Approval { statement }.file()),
             approval,
         )
         .expect("written");

@@ -6,16 +6,16 @@
 //! carries ([`relayed`]) -- the sides of one protocol, kept together so
 //! that each is tested against the others.
 //!
-//! Without a Management Server a machine fetches nothing: its writer is
-//! started for the connection the push comes in on, as systemd accepts it
-//! on the free slot's socket, and asks the administrator's command for each
-//! file it needs exactly as it asks the fetcher ([`crate::source`]) -- a
-//! line naming the file, answered with the file in pieces, each its length
-//! first, and a piece of none once it is whole ([`Handing`], [`Handed`]).
-//! One connection carries every question, one after the other, so that the
-//! writer asks for the manifest first, judges it, and asks for a part only
-//! once everything held: what it trusts is the same whoever hands the bytes
-//! over, as only the source differs.
+//! A machine fetches nothing: its writer is started for the connection the
+//! push comes in on, as systemd accepts it on the free slot's socket, and
+//! asks the administrator's command for each file it needs
+//! ([`crate::source`]) -- a line naming the file, answered with the file in
+//! pieces, each its length first, and a piece of none once it is whole
+//! ([`Handing`], [`Handed`]). One connection carries every question, one
+//! after the other, so that the writer asks for the manifest first, judges
+//! it, and asks for a part only once everything held: nothing the command
+//! hands over is believed before it is held to its signature and the
+//! manifest.
 //!
 //! Once it is done, the writer says how its pass ended, a line the
 //! administrator's command reads in place of a further question
@@ -30,9 +30,8 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 
-use crate::fetch::Request;
 use crate::manifest::Part;
-use crate::source::{Handed, Handing, Source};
+use crate::source::{Handed, Handing, Request, Source};
 
 /// The longest line either side reads before it gives up on it: a file's
 /// name, or a verdict.
@@ -378,9 +377,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{Conversation, Error, Files, Pushed, Unrelayed, Verdict, answered, relayed};
-    use crate::fetch::Request;
     use crate::manifest::Part;
-    use crate::source::{Source, bounded};
+    use crate::source::{Request, Source, bounded};
 
     /// A conversation's two ends apart: what it says, read, and what it
     /// is told, written.
@@ -679,10 +677,49 @@ mod tests {
         );
     }
 
+    /// Requirement: decision 0098 -- the writer gives up on an
+    /// administrator's command that says nothing for its idle bound, and
+    /// no sooner, a stopped and continued writer reading on (CONTRIBUTING
+    /// §5d rule 38). Technique: boundary of the idle bound. Oracle: the
+    /// error kind and words of `atomos_cryptography::tls::Uninterrupted`,
+    /// and the clock.
+    #[test]
+    fn an_administrator_s_command_that_says_nothing_for_its_idle_bound_is_given_up_on() {
+        let (writer, administrator) = UnixStream::pair().expect("a pair");
+        let (given_up, told) = std::sync::mpsc::channel::<()>();
+        let silent = std::thread::spawn(move || {
+            let mut asked = String::new();
+            std::io::BufRead::read_line(&mut std::io::BufReader::new(&administrator), &mut asked)
+                .expect("asked");
+            // Said nothing, the connection held open until the writer gave
+            // up: its bound, not a closed stream, ends the read.
+            told.recv_timeout(Timeout::Answer.duration())
+                .expect("given up on");
+            asked
+        });
+        let idle = std::time::Duration::from_millis(50);
+        let started = std::time::Instant::now();
+        let silence =
+            bounded(&Pushed::over(writer, idle), &Request::Manifest, 64).expect_err("nothing said");
+        given_up.send(()).expect("the command waits");
+        assert_eq!(
+            silence.kind(),
+            std::io::ErrorKind::TimedOut,
+            "{}",
+            atomos_error::said(&silence)
+        );
+        assert!(started.elapsed() >= idle, "{:?}", started.elapsed());
+        assert_eq!(
+            silence.to_string(),
+            format!("nothing arrived within {idle:?}")
+        );
+        assert_eq!(silent.join().expect("the command"), "manifest\n");
+    }
+
     #[test]
     fn the_receiver_carries_each_question_and_file_between_the_writer_and_the_administrator() {
-        // The writer of decision 0067 on one side, asking as it asks the
-        // fetcher; the administrator's command on the other, answering;
+        // The writer of decision 0067 on one side, asking; the
+        // administrator's command on the other, answering;
         // the receiver between, carrying both ways to the verdict.
         let (writer, writer_s_end) = UnixStream::pair().expect("a pair");
         let (administrator, administrator_s_end) = UnixStream::pair().expect("a pair");
