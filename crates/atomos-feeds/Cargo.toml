@@ -16,8 +16,8 @@ atomos-cryptography = { workspace = true }
 # resolver is asked and its answer.
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
-# The feeds fetched over HTTPS, as atomos-update fetches its files: OpenSSL
-# with the machine's own trust store (Q-237).
+# The feeds fetched over HTTPS: OpenSSL with the machine's own trust store
+# (Q-237).
 atomos-https = { workspace = true }
 atomos-journal = { workspace = true }
 # A feed's key, read as systemd hands it (the one credential reader) and

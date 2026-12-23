@@ -432,7 +432,6 @@ mod tests {
         Settings {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
-            from: None,
         }
     }
 

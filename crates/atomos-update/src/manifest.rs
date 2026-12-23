@@ -50,9 +50,9 @@
 //! ([`atomos_hardware::requirements`], decision 0099), which a machine
 //! refuses it by before anything is written where it asks more than the
 //! machine has beyond what the version that runs asks; the day it
-//! expires, after which no machine takes it -- what makes an update address
-//! that is frozen, or that offers an old version to some machines, show as
-//! such (see [`crate::judged`]); and what the version carries that decides
+//! expires, after which no machine takes it -- what makes a source of
+//! versions that is frozen, or that offers an old version to some
+//! machines, show as such (see [`crate::judged`]); and what the version carries that decides
 //! whom its machine trusts and how it brakes ([`Declared`]): the
 //! administrators, a line each as the image lists them
 //! ([`crate::administrators::line`]), whose signature the machine takes once
@@ -160,8 +160,8 @@ impl Part {
         }
     }
 
-    /// The name of its file at the update address, for `version`: the build's
-    /// names, with the version for the machine's.
+    /// The name of its file, for `version`, as the writer asks for it: the
+    /// build's names, with the version for the machine's.
     #[must_use]
     pub fn file(self, version: &str) -> String {
         match self {

@@ -1,31 +1,106 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where the writer has the files of an update from: the fetcher, asked over
-//! the socket systemd listens on for it (decision 0067) -- one connection a
-//! file, the file's name and a newline asked, its bytes answered in pieces
-//! ([`Handing`]), each its length first, and a piece of none once the file
-//! is handed over whole. A fetcher that fails -- a server that answers 404,
-//! a connection cut, a run systemd ends -- hands no last piece, so that the
-//! writer tells a file cut short from a whole one: the one is the way to it
-//! failing, tried again, and only the other is held to what it was signed
-//! as. Nothing it answers is believed: what the manifest says is held to
-//! its signature, and every part to the manifest.
+//! Where the writer has the files of an update from: the administrator's
+//! command that pushes them, asked over the connection the push came in on
+//! ([`crate::push`], decision 0098) -- a file's name and a newline asked
+//! ([`Request`]), its bytes answered in pieces ([`Handing`]), each its
+//! length first, and a piece of none once the file is handed over whole. A
+//! source that fails -- a file that could not be read, a connection cut --
+//! hands no last piece, so that the writer tells a file cut short from a
+//! whole one: the one is the way to it failing, pushed again, and only the
+//! other is held to what it was signed as. Nothing it answers is believed:
+//! what the manifest says is held to its signature, and every part to the
+//! manifest.
 
 use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_cryptography::tls::Uninterrupted;
+use crate::manifest::Part;
 
-use crate::fetch::Request;
-
-/// Where systemd listens for the writer's questions.
-pub const SOCKET: &str = "run/atomos-update/fetch";
-
-/// How long the fetcher may say nothing before the writer gives up on it:
-/// longer than a server takes to answer, shorter than anybody waits.
+/// How long the administrator's command may say nothing before the writer
+/// gives up on it: longer than a file takes to begin to arrive, shorter
+/// than anybody waits.
 pub const IDLE: Duration = Duration::from_secs(120);
+
+/// What the writer may ask for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    /// The manifest of the version handed over.
+    Manifest,
+    /// A part of a version.
+    Part {
+        /// The version.
+        version: String,
+        /// Which part.
+        part: Part,
+    },
+    /// The approval of the manifest whose SHA-256 this is
+    /// ([`atomos_brake::approval`]).
+    Approval {
+        /// The manifest's SHA-256.
+        statement: [u8; 32],
+    },
+}
+
+impl Request {
+    /// The file's name: what the writer asks, and what an administrator's
+    /// command keeps the file under.
+    #[must_use]
+    pub fn file(&self) -> String {
+        match self {
+            Self::Manifest => "manifest".to_owned(),
+            Self::Part { version, part } => part.file(version),
+            Self::Approval { statement } => format!("approval.{}", hex::encode(statement)),
+        }
+    }
+
+    /// The request a line of the writer's says: the manifest, a part of a
+    /// version or an approval, by its file's name.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for anything else.
+    pub fn read(line: &str) -> Result<Self, Error> {
+        let asked = line.strip_suffix('\n').unwrap_or(line);
+        if asked == "manifest" {
+            return Ok(Self::Manifest);
+        }
+        if let Some(statement) = asked
+            .strip_prefix("approval.")
+            .and_then(crate::manifest::sha256)
+        {
+            return Ok(Self::Approval { statement });
+        }
+        asked
+            .split_once('.')
+            .filter(|(version, _)| {
+                version.len() == 14 && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            })
+            .and_then(|(version, _)| {
+                Part::ALL
+                    .into_iter()
+                    .find(|part| part.file(version) == asked)
+                    .map(|part| Self::Part {
+                        version: version.to_owned(),
+                        part,
+                    })
+            })
+            .ok_or_else(|| Error {
+                asked: asked.to_owned(),
+            })
+    }
+}
+
+/// A line that names no file the writer asks for.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "asked for {asked:?}, and the writer asks for the manifest, a version's three files and a \
+     manifest's approval alone"
+)]
+pub struct Error {
+    /// What was asked.
+    pub asked: String,
+}
 
 /// What hands the writer the files it asks for.
 pub trait Source {
@@ -39,40 +114,10 @@ pub trait Source {
     fn open(&self, request: &Request) -> Result<Box<dyn Read>, std::io::Error>;
 }
 
-/// The fetcher, behind the socket at a path.
-#[derive(Debug, Clone)]
-pub struct Fetcher {
-    socket: PathBuf,
-    idle: Duration,
-}
-
-impl Fetcher {
-    /// The fetcher behind `socket`, given up on after `idle` with nothing
-    /// said -- a bound no signal ends a wait sooner than, nor stretches
-    /// (CONTRIBUTING.md §5d rule 38): a stopped and continued writer reads
-    /// on.
-    #[must_use]
-    pub fn at(socket: &Path, idle: Duration) -> Self {
-        Self {
-            socket: socket.to_path_buf(),
-            idle,
-        }
-    }
-}
-
-impl Source for Fetcher {
-    fn open(&self, request: &Request) -> Result<Box<dyn Read>, std::io::Error> {
-        let mut stream = Uninterrupted::new(UnixStream::connect(&self.socket)?, self.idle);
-        writeln!(stream, "{}", request.file())?;
-        stream.get_ref().shutdown(std::net::Shutdown::Write)?;
-        Ok(Box::new(Handed::from(stream)))
-    }
-}
-
 /// The largest piece [`Handing`] writes: a mebibyte.
 const PIECE: usize = 1 << 20;
 
-/// What the fetcher writes a file onto, as the writer reads it ([`Handed`]):
+/// What a source writes a file onto, as the writer reads it ([`Handed`]):
 /// each piece of it its length -- four bytes, big-endian -- and its bytes,
 /// and once all of it is written, [`Handing::finished`]'s piece of none.
 #[derive(Debug)]
@@ -141,7 +186,7 @@ impl<R: Read> From<R> for Handed<R> {
 fn cut_short() -> std::io::Error {
     std::io::Error::new(
         std::io::ErrorKind::UnexpectedEof,
-        "the fetcher stopped before it handed the file over whole",
+        "the source stopped before it handed the file over whole",
     )
 }
 
@@ -202,133 +247,99 @@ pub fn bounded(
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-    use std::os::unix::net::UnixListener;
+    use std::io::{Read as _, Write as _};
 
-    use super::{Fetcher, Handed, Handing, PIECE, Source, bounded};
-    use crate::fetch::Request;
+    use super::{Handed, Handing, PIECE, Request, Source, bounded};
+    use crate::manifest::Part;
 
     #[test]
-    fn the_writer_asks_for_a_file_and_reads_what_the_fetcher_answers() {
-        let directory = tempfile::tempdir().expect("a directory");
-        // Bound through the directory's open descriptor (decision 0052).
-        let open = std::fs::File::open(directory.path()).expect("the directory opened");
-        let at = std::path::PathBuf::from(format!(
-            "/proc/self/fd/{}/fetch",
-            std::os::fd::AsRawFd::as_raw_fd(&open)
-        ));
-        let listener = UnixListener::bind(&at).expect("bound");
-        let answering = std::thread::spawn(move || {
-            let mut asked = Vec::new();
-            for _ in 0..2 {
-                let (stream, _) = listener.accept().expect("asked");
-                let mut line = String::new();
-                let mut reader = BufReader::new(&stream);
-                reader.read_line(&mut line).expect("a line");
-                let mut rest = Vec::new();
-                reader
-                    .read_to_end(&mut rest)
-                    .expect("the writer stopped asking");
-                assert_eq!(rest, b"");
-                // The writer that asked for four bytes at most stops
-                // reading before the last piece, and goes.
-                let mut handing = Handing::onto(&stream);
-                let _ = handing
-                    .write_all(b"atomos-update 1\n")
-                    .and_then(|()| handing.finished());
-                asked.push(line);
-            }
-            // A fetcher that fails at once, and one cut short: neither hands
-            // its last piece.
-            let read_whole = |stream: &std::os::unix::net::UnixStream| {
-                let mut asked = Vec::new();
-                BufReader::new(stream)
-                    .read_to_end(&mut asked)
-                    .expect("asked");
-            };
-            let (stream, _) = listener.accept().expect("asked");
-            read_whole(&stream);
-            drop(stream);
-            let (stream, _) = listener.accept().expect("asked");
-            read_whole(&stream);
-            Handing::onto(&stream)
-                .write_all(b"atomos-update 1\n")
-                .expect("in part");
-            asked
-        });
-        let fetcher = Fetcher::at(&at, atomos_testkit::timeout::Timeout::Answer.duration());
-        let request = Request::Manifest;
+    fn the_writer_may_ask_for_the_manifest_and_a_version_s_three_files_alone() {
         assert_eq!(
-            bounded(&fetcher, &request, 64).expect("read"),
-            b"atomos-update 1\n"
+            Request::read("manifest\n").expect("read"),
+            Request::Manifest
         );
-        let refused = bounded(&fetcher, &request, 4).expect_err("too long");
-        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidData);
-        assert_eq!(refused.to_string(), "the manifest is longer than 4 bytes");
-        for _ in 0..2 {
-            let cut = bounded(&fetcher, &request, 64).expect_err("cut short");
+        for part in Part::ALL {
+            let file = part.file("20261213T1200Z");
+            let request = Request::read(&format!("{file}\n")).expect("read");
             assert_eq!(
-                cut.kind(),
-                std::io::ErrorKind::UnexpectedEof,
-                "{}",
-                atomos_error::said(&cut)
+                request,
+                Request::Part {
+                    version: "20261213T1200Z".to_owned(),
+                    part
+                }
             );
-            assert_eq!(
-                cut.to_string(),
-                "the fetcher stopped before it handed the file over whole"
+            assert_eq!(request.file(), file);
+        }
+        let approval = format!("approval.{}", "ab".repeat(32));
+        assert_eq!(
+            Request::read(&format!("{approval}\n")).expect("read"),
+            Request::Approval {
+                statement: [0xab; 32]
+            }
+        );
+        assert_eq!(
+            Request::Approval {
+                statement: [0xab; 32]
+            }
+            .file(),
+            approval
+        );
+        for asked in [
+            "approval.",
+            &format!("approval.{}", "AB".repeat(32)),
+            &format!("approval.{}", "ab".repeat(31)),
+            &format!("approval.{}/../x", "ab".repeat(32)),
+            "../../etc/shadow",
+            "20261213T1200Z.root.raw/../x",
+            "2026121/T1200Z.efi",
+            "20261213T1200.efi",
+            "20261213T1200Z.tar",
+            "manifest.sig",
+            "",
+        ] {
+            let refused = Request::read(asked).expect_err("refused");
+            assert_eq!(refused.asked, asked);
+            assert!(
+                refused.to_string().contains("a manifest's approval alone"),
+                "{}",
+                atomos_error::said(&refused)
             );
         }
-        assert_eq!(
-            answering.join().expect("the fetcher"),
-            ["manifest\n", "manifest\n"]
-        );
-        // Nobody listening.
-        let nobody = Fetcher::at(
-            &directory.path().join("nobody"),
-            atomos_testkit::timeout::Timeout::Answer.duration(),
-        );
-        assert!(nobody.open(&request).is_err());
+    }
+
+    /// A source that hands over `.0` whole for whatever it is asked, as
+    /// [`Handing`] writes it -- or, where it is `None`, cannot be reached.
+    struct Holding(Option<&'static [u8]>);
+
+    impl Source for Holding {
+        fn open(&self, _: &Request) -> std::io::Result<Box<dyn std::io::Read>> {
+            let file = self.0.ok_or(std::io::ErrorKind::ConnectionRefused)?;
+            let mut handed = Vec::new();
+            let mut handing = Handing::onto(&mut handed);
+            handing.write_all(file)?;
+            handing.finished()?;
+            Ok(Box::new(Handed::from(std::io::Cursor::new(handed))))
+        }
     }
 
     #[test]
-    fn a_fetcher_that_says_nothing_for_its_idle_bound_is_given_up_on() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let open = std::fs::File::open(directory.path()).expect("the directory opened");
-        let at = std::path::PathBuf::from(format!(
-            "/proc/self/fd/{}/fetch",
-            std::os::fd::AsRawFd::as_raw_fd(&open)
-        ));
-        let listener = UnixListener::bind(&at).expect("bound");
-        let (given_up, told) = std::sync::mpsc::channel::<()>();
-        let silent = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("asked");
-            let mut asked = Vec::new();
-            BufReader::new(&stream)
-                .read_to_end(&mut asked)
-                .expect("asked");
-            // Said nothing, the connection held open until the writer gave
-            // up: its bound, not a closed stream, ends the read.
-            told.recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
-                .expect("given up on");
-            asked
-        });
-        let idle = std::time::Duration::from_millis(50);
-        let started = std::time::Instant::now();
-        let silence =
-            bounded(&Fetcher::at(&at, idle), &Request::Manifest, 64).expect_err("nothing said");
-        given_up.send(()).expect("the fetcher waits");
+    fn the_manifest_is_read_whole_up_to_its_bound_and_refused_beyond_it() {
+        let source = Holding(Some(b"atomos-update 1\n"));
         assert_eq!(
-            silence.kind(),
-            std::io::ErrorKind::TimedOut,
-            "{}",
-            atomos_error::said(&silence)
+            bounded(&source, &Request::Manifest, 64).expect("read"),
+            b"atomos-update 1\n"
         );
-        assert!(started.elapsed() >= idle, "{:?}", started.elapsed());
+        // At the bound, and one byte beyond it.
         assert_eq!(
-            silence.to_string(),
-            format!("nothing arrived within {idle:?}")
+            bounded(&source, &Request::Manifest, 16).expect("read"),
+            b"atomos-update 1\n"
         );
-        assert_eq!(silent.join().expect("the fetcher"), b"manifest\n");
+        let refused = bounded(&source, &Request::Manifest, 15).expect_err("too long");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(refused.to_string(), "the manifest is longer than 15 bytes");
+        // A source that cannot be reached is said as it failed.
+        let unreached = bounded(&Holding(None), &Request::Manifest, 64).expect_err("nobody there");
+        assert_eq!(unreached.kind(), std::io::ErrorKind::ConnectionRefused);
     }
 
     #[test]

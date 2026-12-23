@@ -69,7 +69,7 @@ fn a_oneshot_runs_its_steps_in_order_after_what_decides_whether_it_runs() {
             Command::of(&["/usr/bin/first"]),
             Command::of(&["/usr/bin/second", "a b"])
                 .may_fail()
-                .outside(Outside::AsksTheManager),
+                .outside(Outside::AsksTheClock),
         ])
     };
     let unit = unit_of(&service);
@@ -131,14 +131,14 @@ fn a_step_a_unit_cannot_run_as_it_was_described_is_refused() {
         (
             Service {
                 user: User::Dynamic,
-                ..update_steps(vec![at(&["/usr/bin/a"]).outside(Outside::AsksTheManager)])
+                ..update_steps(vec![at(&["/usr/bin/a"]).outside(Outside::AsksTheClock)])
             },
             "outside the sandbox",
         ),
         (
             Service {
                 user: User::Fixed("thing".to_owned()),
-                run_if: vec![at(&["/usr/bin/a"]).outside(Outside::ReadsTheBootLoader)],
+                run_if: vec![at(&["/usr/bin/a"]).outside(Outside::AsksTheClock)],
                 ..plain()
             },
             "outside the sandbox",
@@ -727,29 +727,30 @@ fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_depende
     );
 }
 
-/// Requirement: what follows a unit's success is an instance of a
-/// template, named for the unit that succeeded. Technique: equivalence
-/// partitioning of a template's name -- one that is, empty, a space, an
-/// `@`, a `/`. Oracle: systemd.unit(5) -- `OnSuccess=`, the specifiers
-/// `%p` and `%i`, and a unit name's characters.
+/// Requirement: what follows a unit's success is a service systemd starts
+/// by its name, a template's instance among them. Technique: equivalence
+/// partitioning of a service's name -- one that is, an instance, empty, a
+/// space, a bare template, a `/`, one with its suffix. Oracle:
+/// systemd.unit(5) -- `OnSuccess=` and a unit name's characters.
 #[test]
-fn what_follows_a_success_is_an_instance_named_for_the_unit_that_succeeded() {
-    let unit = unit_of(&Service {
-        then_starts: Some("atomos-after_1.x".to_owned()),
-        ..plain()
-    });
-    assert_eq!(
-        values_of(&unit, "OnSuccess"),
-        ["atomos-after_1.x@%p-%i.service"],
-        "{unit}"
-    );
-    for template in ["", "a b", "a@b", "a/b"] {
+fn what_follows_a_success_is_a_service_named_as_systemd_starts_it() {
+    for (then, written) in [
+        ("atomos-after_1.x", "atomos-after_1.x.service"),
+        ("atomos-after@one", "atomos-after@one.service"),
+    ] {
+        let unit = unit_of(&Service {
+            then_starts: Some(then.to_owned()),
+            ..plain()
+        });
+        assert_eq!(values_of(&unit, "OnSuccess"), [written], "{unit}");
+    }
+    for then in ["", "a b", "a@", "a/b", "a.service"] {
         let said = refused(&Service {
-            then_starts: Some(template.to_owned()),
+            then_starts: Some(then.to_owned()),
             ..plain()
         });
         assert!(
-            said.contains(&format!("{template:?} is not a template's name")),
+            said.contains(&format!("{then:?} is not a service's name")),
             "{said}"
         );
     }
@@ -788,7 +789,7 @@ fn verified_shapes() -> [Service; 3] {
     let update = Service {
         name: "steps".to_owned(),
         network: Network::None,
-        run_if: vec![Command::of(&["/usr/bin/true", "if"]).outside(Outside::ReadsTheBootLoader)],
+        run_if: vec![Command::of(&["/usr/bin/true", "if"]).outside(Outside::AsksTheClock)],
         own_run: Some(vec![
             Shown {
                 path: "/run/systemd/journal".to_owned(),
@@ -811,7 +812,7 @@ fn verified_shapes() -> [Service; 3] {
             ..Limits::default()
         },
         ..update_steps(vec![
-            Command::of(&["/usr/bin/true", "first"]).outside(Outside::AsksTheManager),
+            Command::of(&["/usr/bin/true", "first"]).outside(Outside::AsksTheClock),
             Command::of(&["/usr/bin/true", "second"]).may_fail(),
         ])
     };

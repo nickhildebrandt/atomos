@@ -45,6 +45,38 @@ staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-cou
 > machines have one (M9.2), needs the fetcher's socket, argued for that
 > unit.
 
+> **Amended 2026-12-23** (roadmap M4.145, the makeshift rule of the
+> owner, 2026-12-23: no shell and no `+` in what atomos ships): **nothing
+> of the updater's asks systemd, and nothing runs outside the sandbox to
+> read the boot loader.** `atomos-update trial` runs confined as the
+> fallback's command, reading `LoaderBootCountPath` and the ESP inside the
+> sandbox, and where the machine is to start again it leaves its reason in
+> `/run/atomos-update-restart`; each writer leaves one where it wrote.
+> Each run that decides first takes away every reason left before it, and
+> decides nothing and fails where it cannot, so that a reason a run cut
+> short left starts the machine again for no later run's success (the
+> coordinator's ruling of 2026-12-23, which confirmed this amendment). The
+> reboot, `atomos-update-reboot.service` -- one unit, no longer a template
+> told how the writer ended -- runs no command: `SuccessAction=reboot`,
+> started as their `OnSuccess=` on `ConditionDirectoryNotEmpty=` alone. A
+> condition of systemd's, not an `ExecCondition=`: a unit skipped by its
+> `ExecCondition=` triggers its `OnSuccess=` and `SuccessAction=` all the
+> same ([measurement 0234](../measurements/0234-what-a-skipped-unit-triggers.md),
+> systemd 257). The raise's condition that
+> the version is marked good is `atomos-update marked-good`, confined,
+> reading the boot's assessment as `systemd-bless-boot status` does,
+> through the one reader of it (`Esp::assessment`). Below, "the reboot's
+> `systemctl reboot --no-block`, and the fallback's", "the fallback
+> unit's condition, `atomos-update trial`", "the reboot, every command of
+> theirs outside the sandbox" and "the writer's
+> `OnSuccess=atomos-update-reboot@%i.service`, whose condition asks the
+> writer's `Result`" describe what this replaced; the starter's clock wait
+> stays as written.
+> **The fetcher's code leaves `atomos-update`** (C1-03): `free`, `newer`,
+> `write` and `fetch`, which no unit started since 0098, and the
+> `Fetcher`. A Management Server's machines (M9.2, M9.22) bring a fetcher
+> back as the one way they take versions, built anew then.
+
 ## Context
 
 A machine on a disk holds two slots ([decision 0061](0061-the-system-on-partitions-of-its-own.md)):

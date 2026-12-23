@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An update's manifest as the writer reads it (decision 0067, §7: every
-//! parser boundary): bytes the fetcher hands over from the network, read
+//! parser boundary): bytes a push hands over from the network, read
 //! before a signature is checked over them. Whatever they are, the reader
 //! refuses them or reads a manifest that starts with its statement and has
 //! one signature at least -- never a crash, and never a size it would let
