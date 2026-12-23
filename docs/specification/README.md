@@ -73,6 +73,7 @@ source that owes them named in the inventory.
 | FILE | A file's content replaced and a name moved, the one way, and a program's temporary directory | `REQ-FILE-<n>` | [files.md](files.md) | `crates/atomos-syscall-process/src/replacement.rs`, `crates/atomos-syscall-process/src/temporary.rs` |
 | TEST | The test tooling | `REQ-TEST-<n>` | -- | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
+| MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 
 ## The integrity level of every module

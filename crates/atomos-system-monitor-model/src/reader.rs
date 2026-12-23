@@ -11,8 +11,9 @@
 //! machine, a directory a test lays out as one), of its `proc`, and of a
 //! process's own directory, which is opened before its files are read, so
 //! that every file of a process is the same process's: once it ends, a
-//! read through its directory fails with `ESRCH`, even when its ID has
-//! been given to another meanwhile. A process that ended while it was read
+//! file opened through its directory, and one opened before and read
+//! after, fails with `ESRCH`, even when its ID has been given to another
+//! meanwhile (measured on Linux 6.12). A process that ended while it was read
 //! is passed over -- it is no longer there to show -- and so is a file
 //! that vanished with it; so is a process the kernel refuses to show
 //! (`EACCES`, `EPERM`): another user's, where `/proc` is mounted with
@@ -261,20 +262,11 @@ impl Reader {
     /// The processes, in the order of their IDs, and how many were left
     /// out beyond [`PROCESSES`].
     fn processes(&self, extras: Extras) -> Result<(Vec<ProcessSample>, usize), Error> {
-        let unreadable = |source| Error::Unreadable {
-            path: self.root.join("proc"),
-            source,
-        };
-        let mut pids = Vec::new();
-        for entry in Dir::read_from(&self.proc).map_err(unreadable)? {
-            let entry = entry.map_err(unreadable)?;
-            if let Some(pid) = proc::number::<u32>(entry.file_name().to_bytes()) {
-                pids.push(pid);
-            }
-        }
-        pids.sort_unstable();
-        let omitted = pids.len().saturating_sub(PROCESSES);
-        pids.truncate(PROCESSES);
+        let (pids, omitted) =
+            numbered(self.proc.as_fd(), PROCESSES).map_err(|source| Error::Unreadable {
+                path: self.root.join("proc"),
+                source,
+            })?;
         let mut processes = Vec::with_capacity(pids.len());
         for pid in pids {
             if let Some(process) = self.process(pid, extras)? {
@@ -413,28 +405,39 @@ fn found(directory: BorrowedFd<'_>, extras: Extras) -> Found {
     }
 }
 
-/// The links of the descriptors `numbers` in `descriptors`, a process's
-/// `fd` directory as it was listed, each with its number: one closed since
-/// the listing is passed over.
-fn linked(descriptors: BorrowedFd<'_>, numbers: &[u32]) -> Result<Vec<(u32, Vec<u8>)>, Errno> {
+/// The entries of `directory` named by a number -- the processes of
+/// `/proc`, the descriptors of a process's `fd` -- the lowest first and at
+/// most `bound` of them, and how many more there were.
+fn numbered(directory: BorrowedFd<'_>, bound: usize) -> Result<(Vec<u32>, usize), Errno> {
+    let mut numbers = Vec::new();
+    for entry in Dir::read_from(directory)? {
+        if let Some(number) = proc::number::<u32>(entry?.file_name().to_bytes()) {
+            numbers.push(number);
+        }
+    }
+    numbers.sort_unstable();
+    let omitted = numbers.len().saturating_sub(bound);
+    numbers.truncate(bound);
+    Ok((numbers, omitted))
+}
+
+/// Each of `numbers` with its link in `descriptors` -- a process's `fd` --
+/// as `readlinkat` reads it. The process goes on while it is read: a
+/// descriptor it closed since the listing is left out (`ENOENT`), and the
+/// rest are read all the same.
+fn descriptor_links(
+    descriptors: BorrowedFd<'_>,
+    numbers: &[u32],
+) -> Result<Vec<(u32, Vec<u8>)>, Errno> {
     let mut links = Vec::with_capacity(numbers.len());
     for &number in numbers {
-        let link = atomos_syscall::fs::readlinkat(descriptors, number.to_string());
-        if let Some(link) = still_open(link)? {
-            links.push((number, link));
+        match atomos_syscall::fs::readlinkat(descriptors, number.to_string()) {
+            Ok(link) => links.push((number, link.into_os_string().into_vec())),
+            Err(Errno::NOENT) => {}
+            Err(errno) => return Err(errno),
         }
     }
     Ok(links)
-}
-
-/// A descriptor's link as `readlinkat` read it: none where the descriptor
-/// was closed since its directory was listed.
-fn still_open(link: Result<PathBuf, Errno>) -> Result<Option<Vec<u8>>, Errno> {
-    match link {
-        Ok(link) => Ok(Some(link.into_os_string().into_vec())),
-        Err(Errno::NOENT) => Ok(None),
-        Err(errno) => Err(errno),
-    }
 }
 
 /// The socket tables `name` of the process of `directory` -- its network
@@ -545,17 +548,8 @@ impl ProcessFiles for ProcessDirectories {
         let refused = |errno| self.refusal(pid, "fd", errno);
         let descriptors = atomos_syscall::fs::openat(&directory, "fd", DIRECTORY, Mode::empty())
             .map_err(refused)?;
-        let mut numbers = Vec::new();
-        for entry in Dir::read_from(&descriptors).map_err(refused)? {
-            if let Some(number) =
-                proc::number::<u32>(entry.map_err(refused)?.file_name().to_bytes())
-            {
-                numbers.push(number);
-            }
-        }
-        numbers.sort_unstable();
-        numbers.truncate(DESCRIPTORS);
-        let links = linked(descriptors.as_fd(), &numbers).map_err(refused)?;
+        let (numbers, _) = numbered(descriptors.as_fd(), DESCRIPTORS).map_err(refused)?;
+        let links = descriptor_links(descriptors.as_fd(), &numbers).map_err(refused)?;
         let sockets = links.iter().any(|(_, link)| link.starts_with(b"socket:["));
         let (inet, local) = if sockets {
             let mut inet = Vec::new();
@@ -571,9 +565,9 @@ impl ProcessFiles for ProcessDirectories {
 }
 
 /// Whether the kernel's answer passes a process over: it has ended -- its
-/// directory or a file in it gone (`ENOENT`), or a read through its
-/// directory after it ended (`ESRCH`) -- or it is not to be shown to this
-/// reader (`EACCES`, `EPERM`).
+/// directory or a file in it gone (`ENOENT`), or a file opened through
+/// its directory, or opened before and read, after it ended (`ESRCH`) --
+/// or it is not to be shown to this reader (`EACCES`, `EPERM`).
 const fn passed_over(errno: Errno) -> bool {
     matches!(
         errno,
@@ -645,41 +639,44 @@ impl FileSystems for Mounted {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::os::fd::AsFd as _;
+    use std::os::unix::fs::symlink;
 
     use atomos_syscall_process::Errno;
 
-    use super::{linked, still_open};
+    use super::{descriptor_links, passed_over};
 
+    /// Verifies: REQ-MONITOR-1. Technique: decision-table. Oracle: specification.
+    ///
+    /// A process that has ended -- its directory or a file in it gone
+    /// (`ENOENT`), or a file opened through its directory, or opened before
+    /// and read, after it ended (`ESRCH`) -- and one the kernel does not
+    /// show (`EACCES`, `EPERM`) are passed over; any other answer is the
+    /// machine's fault, which the sample is refused with.
     #[test]
-    fn a_descriptor_closed_since_the_listing_is_passed_over() {
-        assert_eq!(
-            still_open(Ok(PathBuf::from("/dev/null"))),
-            Ok(Some(b"/dev/null".to_vec()))
-        );
-        assert_eq!(still_open(Err(Errno::NOENT)), Ok(None));
-        assert_eq!(still_open(Err(Errno::INVAL)), Err(Errno::INVAL));
+    fn a_process_that_ended_or_is_hidden_is_passed_over_and_no_other() {
+        for errno in [Errno::NOENT, Errno::SRCH, Errno::ACCESS, Errno::PERM] {
+            assert!(passed_over(errno), "{errno}");
+        }
+        for errno in [Errno::NOTDIR, Errno::INVAL, Errno::IO] {
+            assert!(!passed_over(errno), "{errno}");
+        }
     }
 
-    /// State transition of a descriptor closed between the listing of the
-    /// process's `fd` directory and the reading of its link, oracle
-    /// `readlinkat(2)`'s `ENOENT`: here the listing names a descriptor the
-    /// directory does not hold, so that the order is the test's, not the
-    /// scheduler's. It is passed over, and the others are read in order.
+    /// Verifies: REQ-MONITOR-2. Technique: fault-injection, partition. Oracle: specification.
+    ///
+    /// A process's `fd` as it is once descriptor 3, listed, has been closed:
+    /// the descriptors around it are still open.
     #[test]
-    fn a_descriptor_closed_after_the_listing_is_left_out_of_the_links() {
-        use std::os::fd::AsFd as _;
-        use std::os::unix::fs::symlink;
-        let dir = tempfile::tempdir().expect("a directory");
-        symlink("/dev/null", dir.path().join("3")).expect("a descriptor");
-        symlink("socket:[42]", dir.path().join("7")).expect("a descriptor");
-        let descriptors = std::fs::File::open(dir.path()).expect("the directory");
+    fn a_descriptor_closed_since_the_listing_is_left_out_and_the_rest_are_read() {
+        let directory = tempfile::tempdir().expect("a directory");
+        symlink("/dev/pts/1", directory.path().join("0")).expect("a link");
+        symlink("pipe:[9]", directory.path().join("4")).expect("a link");
+        let descriptors = std::fs::File::open(directory.path()).expect("the descriptors");
         assert_eq!(
-            linked(descriptors.as_fd(), &[3, 5, 7]),
-            Ok(vec![
-                (3, b"/dev/null".to_vec()),
-                (7, b"socket:[42]".to_vec())
-            ])
+            descriptor_links(descriptors.as_fd(), &[0, 3, 4]),
+            Ok(vec![(0, b"/dev/pts/1".to_vec()), (4, b"pipe:[9]".to_vec())])
         );
+        assert_eq!(descriptor_links(descriptors.as_fd(), &[3]), Ok(Vec::new()));
     }
 }
