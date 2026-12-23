@@ -6,7 +6,8 @@
 //! index names one.
 //!
 //! The stand-in modules a plan is made of are in [`modules`]; Debian's
-//! archive, as the fixtures hold it, in [`archive`]; a whole build that
+//! archive, as the fixtures hold it, in [`archive`]; an image delivered and
+//! the archive of a UKI read back, in [`delivered`]; a whole build that
 //! reaches no network, in [`offline`]. The log, listened to, is the
 //! testkit's, `atomos_testkit::heard`.
 
@@ -16,6 +17,7 @@
 )]
 
 pub(crate) mod archive;
+pub(crate) mod delivered;
 pub(crate) mod modules;
 pub(crate) mod offline;
 

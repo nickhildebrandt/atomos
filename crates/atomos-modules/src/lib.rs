@@ -51,6 +51,7 @@ pub mod package_units;
 pub mod packages;
 pub mod services;
 pub mod setup;
+pub mod signer;
 pub mod sleep;
 pub mod ssh;
 pub mod storage;

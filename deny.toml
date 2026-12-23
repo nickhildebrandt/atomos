@@ -138,11 +138,16 @@ allow-wildcard-paths = true
 # (sha1dc) and the zlib (zlib-rs) of its own it brought, beside OpenSSL's and
 # Debian's (§4, decision 0039).
 #
-# And one crate a single crate wraps (decision 0156, amended 2026-12-22):
-# zeroize, whose volatile writes atomos-secret's box is built on. No other
-# crate can depend on it, so none can hold a secret in zeroize's own
-# `Zeroizing`, a second secret type: every secret is held in atomos-secret's
-# types by construction, and none is checked for by reading the code.
+# And one crate a single crate of atomos's wraps (decision 0156, amended
+# 2026-12-22): zeroize, whose volatile writes atomos-secret's box is built
+# on. No other crate of atomos's can depend on it, so none can hold a secret
+# in zeroize's own `Zeroizing`, a second secret type: every secret is held
+# in atomos-secret's types by construction, and none is checked for by
+# reading the code. Beside it, two third parties' (decision 0074 as amended
+# 2026-12-23): the TPM binding, tss-esapi, wipes its own buffers of a TPM's
+# sensitive areas with it, and its ASN.1 types' picky-asn1-der derives it --
+# inside the binding, which atomos-cryptography's module `tpm` alone
+# reaches and whose types it hands nobody.
 deny = [
     { crate = "font-awesome-as-a-crate", wrappers = ["mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     { crate = "mdbook-core", wrappers = ["mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
@@ -154,7 +159,7 @@ deny = [
     { crate = "mdbook-summary", wrappers = ["mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     { crate = "gix", reason = "the tooling states the commit a build is made from, read by Git itself; no build reads a repository (decision 0068)" },
     { crate = "sha1dc", reason = "a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)" },
-    { crate = "zeroize", wrappers = ["atomos-secret"], reason = "the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone (decision 0156)" },
+    { crate = "zeroize", wrappers = ["atomos-secret", "picky-asn1-der", "tss-esapi"], reason = "the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone among atomos's (decision 0156); the TPM binding's own buffers beside it (decision 0074 as amended 2026-12-23)" },
     { crate = "zlib-rs", reason = "a zlib beside Debian's, which atomos links (decision 0039, decision 0068)" },
 ]
 
@@ -183,6 +188,11 @@ deny = [
 # The one that was in a shipped binary, `linux-raw-sys` 0.9 under drm-sys,
 # went with the drm crate (decision 0157).
 #
+# And `target-lexicon` 0.12, which tss-esapi-sys's build script names the
+# target with before it asks pkg-config for the TPM Software Stack (decision
+# 0074 as amended 2026-12-23), beside the workspace's 0.13: a build
+# dependency alone, in no binary.
+#
 # And `miniz_oxide` 0.8, which `png` 0.18.1, the newest, reads a PNG's
 # ancillary compressed chunks with in the Files thumbnailer, beside the 0.9
 # that `png`'s dependency on flate2's defaults brings under flate2 1.1. It
@@ -191,6 +201,7 @@ skip = [
     { crate = "system-deps@7", reason = "libadwaita-sys's, sourceview5-sys's and vte4-sys's build scripts, in no binary (decision 0104)" },
     { crate = "object@0.39", reason = "ar_archive_writer in psm's build script, under atomos-manual-build's manual, in no shipped binary (decisions 0070, 0086)" },
     { crate = "syn@2", reason = "openssl-macros, compiled for the compiler and in no binary (decision 0040)" },
+    { crate = "target-lexicon@0.12", reason = "tss-esapi-sys's build script, in no binary (decision 0074 as amended 2026-12-23)" },
     { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the Files thumbnailer, beside flate2 1.1's 0.9 (decision 0235)" },
     { crate = "io-lifetimes@1", reason = "udev 0.9's under input 0.10 in the compositor, both the newest (decision 0116), beside vte4 0.10's io-lifetimes 2 in the Console (decision 0104); never in one binary" },
 ]

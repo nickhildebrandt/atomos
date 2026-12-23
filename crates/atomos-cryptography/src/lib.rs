@@ -13,7 +13,9 @@
 //! response a PPPoE line's concentrator dictates ([`chap`]), the Secret
 //! Service API's encrypted transfer of a secret ([`secret_service`]), the
 //! key that signs
-//! SSH's certificates ([`ssh`]), a [`tls`]
+//! SSH's certificates ([`ssh`]), a key's public half and its signatures
+//! in the forms the standards write them ([`public_key`]), the TPM -- built
+//! with the feature `tpm` alone (`tpm`) -- a [`tls`]
 //! client -- or the TLS server a test stands up for one to ask -- and the
 //! socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
@@ -42,12 +44,15 @@ pub mod digest;
 pub mod mac;
 pub mod password;
 pub mod policy;
+pub mod public_key;
 pub mod random;
 pub mod seal;
 pub mod secret;
 pub mod secret_service;
 pub mod ssh;
 pub mod tls;
+#[cfg(feature = "tpm")]
+pub mod tpm;
 
 /// What OpenSSL said when it refused, as its words: the one form an error
 /// of the library's leaves this crate in, so that no crate holds an

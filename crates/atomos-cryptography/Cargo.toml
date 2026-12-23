@@ -25,6 +25,12 @@ hex = { workspace = true }
 # phase-2 plan that moves them here.
 openssl = { workspace = true }
 thiserror = { workspace = true }
+# The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked
+# dynamically (decision 0074, amended 2026-12-23): the binding, reached
+# from this crate alone, behind the feature `tpm`; a program that never
+# calls it links none of the stack, as each program's tests/linked.rs
+# holds.
+tss-esapi = { workspace = true, optional = true }
 
 [dev-dependencies]
 # How long a test waits, and the TLS fixtures several crates' tests share:
@@ -37,6 +43,10 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[features]
+# The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
+tpm = ["dep:tss-esapi"]
 
 [lints]
 workspace = true

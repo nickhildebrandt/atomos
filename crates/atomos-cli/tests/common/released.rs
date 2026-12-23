@@ -16,7 +16,7 @@ use std::path::Path;
 /// builds nothing, and whose neighbours, where an earlier build left some,
 /// are not the programs a release ships (2026-12-17). `tests/released.rs`
 /// holds the table to the package's assets and to the command line's grammar.
-pub(crate) const PROGRAMS: [(&str, &str); 9] = [
+pub(crate) const PROGRAMS: [(&str, &str); 10] = [
     ("init", "atomos-init"),
     ("testd", "atomos-testd"),
     ("keyring", "atomos-keyring"),
@@ -26,7 +26,15 @@ pub(crate) const PROGRAMS: [(&str, &str); 9] = [
     ("update", "atomos-update"),
     ("threats", "atomos-feeds"),
     ("ingress", "atomos-ingress"),
+    // In the release's package, in no image until a module asks the signer
+    // (roadmap M4.69): no command takes it yet ([`SIGNER_APART`]).
+    ("signer", "atomos-device-signer"),
 ];
+
+/// Why no command is handed the device signer: no module asks it yet, so
+/// no command lays it -- the journal's sealer, the first that asks, gives
+/// `build` its option (03-sealer).
+const SIGNER_APART: (&str, Apart) = ("signer", Apart::NotTaken);
 
 /// A command the tests run that takes the programs of [`PROGRAMS`], and the
 /// one of them, by its option, it is not handed with the rest.
@@ -34,8 +42,8 @@ pub(crate) const PROGRAMS: [(&str, &str); 9] = [
 pub(crate) struct Taking {
     /// The command, as `atomos <command>`.
     pub(crate) command: &'static str,
-    /// The option of a program it is not handed, and why, where there is one.
-    pub(crate) apart: Option<(&'static str, Apart)>,
+    /// The options of the programs it is not handed, and why.
+    pub(crate) apart: &'static [(&'static str, Apart)],
 }
 
 /// Why a command is not handed a program with the rest.
@@ -56,21 +64,21 @@ pub(crate) const COMMANDS: [Taking; 4] = [
     // build takes with `--test` alone.
     Taking {
         command: "build",
-        apart: Some(("testd", Apart::HandedByItsTest)),
+        apart: &[("testd", Apart::HandedByItsTest), SIGNER_APART],
     },
     Taking {
         command: "test",
-        apart: None,
+        apart: &[SIGNER_APART],
     },
     // A machine installed, or pushed a version, is one that ships: no test's
     // daemon is laid over it.
     Taking {
         command: "install",
-        apart: Some(("testd", Apart::NotTaken)),
+        apart: &[("testd", Apart::NotTaken), SIGNER_APART],
     },
     Taking {
         command: "publish",
-        apart: Some(("testd", Apart::NotTaken)),
+        apart: &[("testd", Apart::NotTaken), SIGNER_APART],
     },
 ];
 
@@ -87,7 +95,7 @@ pub(crate) fn every_program(command: &str) -> Vec<(&'static str, &'static str)> 
         .unwrap_or_else(|| panic!("atomos {command} is no command of COMMANDS"));
     PROGRAMS
         .into_iter()
-        .filter(|(option, _)| taking.apart.is_none_or(|(apart, _)| apart != *option))
+        .filter(|(option, _)| taking.apart.iter().all(|(apart, _)| apart != option))
         .collect()
 }
 

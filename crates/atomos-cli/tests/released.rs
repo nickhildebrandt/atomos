@@ -351,7 +351,9 @@ fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
         for (option, program) in PROGRAMS {
             let apart = taking
                 .apart
-                .and_then(|(apart, why)| (apart == option).then_some(why));
+                .iter()
+                .find(|(apart, _)| *apart == option)
+                .map(|(_, why)| *why);
             assert_eq!(
                 handed.contains(&option),
                 apart.is_none(),

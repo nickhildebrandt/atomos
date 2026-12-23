@@ -59,6 +59,7 @@ mod probe;
 mod provider;
 mod radios;
 mod settling;
+mod signer;
 mod systemd;
 mod tls;
 mod tracked;
@@ -228,6 +229,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             exited("serve-page", answered)
         }
         Some("ask-time") => asking_the_time(rest),
+        // The device signer asked as one of the test's units asks it
+        // (roadmap M4.69): in the moment, after it, or by a unit admitted
+        // to nothing.
+        Some("ask-signer") => signer::ask(rest),
         // What a claim's script reads the journal by: read whole, and a line
         // waited for (`journal`).
         Some("journal-cursor") => journal::cursor_verb(rest),

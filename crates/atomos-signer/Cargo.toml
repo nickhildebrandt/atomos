@@ -1,0 +1,28 @@
+[package]
+name = "atomos-signer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never \"sign these bytes\" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client"
+
+[dependencies]
+# The socket a caller reads its answer through, each read bounded and no
+# signal ending it (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# The kernel: a `SOCK_SEQPACKET` socket connected (decision 0125).
+atomos-syscall = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A socket's directory short enough for its address (§5d rule 31), and
+# every wait of a test bounded by its category (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# The protocol's records, the admissions and the messages held to any
+# input (§7); the afl target is fuzz/targets/read_signer_request.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

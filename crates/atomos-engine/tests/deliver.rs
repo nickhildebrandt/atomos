@@ -9,64 +9,13 @@
 
 mod common;
 
-use atomos_engine::deliver::{self, Kernel};
+use atomos_engine::deliver;
 use atomos_image::uki::{Section, carried};
 use atomos_modulekit::rootfs::Rootfs;
 
-/// A kernel configuration with everything this system needs in it.
-const CAPABLE: &str = "CONFIG_SQUASHFS=m\n\
-                       CONFIG_OVERLAY_FS=m\n\
-                       CONFIG_SQUASHFS_ZSTD=y\n\
-                       # CONFIG_SOMETHING_ELSE is not set\n";
-
-const VERSION: &str = "6.12.0-atomos-amd64";
-
-/// The kernel, as the delivery step takes it out of an image.
-fn kernel() -> Kernel {
-    Kernel {
-        version: VERSION.to_owned(),
-        image: b"a kernel".to_vec(),
-    }
-}
-
-/// Both halves of delivery, one after the other, as a build does them: the
-/// UKI of a machine whose system `squashfs` is in its slot.
-fn uki(image: &Rootfs, squashfs: &[u8], virtual_machine: bool) -> Result<Vec<u8>, deliver::Error> {
-    uki_of(image, squashfs, virtual_machine, "the world\n")
-}
-
-/// The same, for a machine that expects `world` of the world beyond it.
-fn uki_of(
-    image: &Rootfs,
-    squashfs: &[u8],
-    virtual_machine: bool,
-    world: &str,
-) -> Result<Vec<u8>, deliver::Error> {
-    let named = held(squashfs).verity.cmdline();
-    let ingredients = deliver::ingredients(image, &kernel(), &common::init(), true)?;
-    deliver::bootable(
-        ingredients,
-        &kernel(),
-        &common::init(),
-        Some(b"a rescue shell"),
-        (virtual_machine, named.as_str()),
-        deliver::Testable {
-            claims: "the claims\n",
-            networks: "the networks\n",
-            world,
-            breakers: "the breakers\n",
-        },
-        common::policy_key(),
-    )
-}
-
-/// The verity partition of `system`, padded to whole blocks, as a build
-/// holds the system image to one.
-fn held(system: &[u8]) -> atomos_image::verity::Written {
-    let mut image = system.to_vec();
-    image.resize(image.len().next_multiple_of(atomos_image::verity::BLOCK), 0);
-    atomos_image::verity::write(&image, [9; 32], [0; 16]).expect("whole blocks")
-}
+use common::delivered::{
+    CAPABLE, VERSION, bootable, entries_of, held, kernel, laid_at, moded_entries_of, uki, uki_of,
+};
 
 #[test]
 fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
@@ -102,74 +51,6 @@ fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
         assert!(cmdline.contains("systemd.gpt_auto=0"), "{cmdline}");
         assert_ne!(root, held(b"another system").verity.root_hash());
     }
-}
-
-/// An image with a kernel in it, its configuration beside it, the stub, the
-/// two drivers and an os-release.
-fn bootable(settings: &str) -> Rootfs {
-    let mut image = Rootfs::new();
-    image
-        .write(&format!("/boot/vmlinuz-{VERSION}"), b"a kernel", 0o644)
-        .expect("a kernel");
-    image
-        .write(
-            &format!("/boot/config-{VERSION}"),
-            settings.as_bytes(),
-            0o644,
-        )
-        .expect("its configuration");
-    image
-        .write(
-            "/usr/lib/systemd/boot/efi/linuxx64.efi.stub",
-            &common::stub(),
-            0o644,
-        )
-        .expect("the stub");
-    image
-        .write(
-            "/usr/lib/systemd/boot/efi/systemd-bootx64.efi",
-            b"MZ, systemd-boot",
-            0o644,
-        )
-        .expect("the boot loader");
-    image
-        .write("/usr/lib/os-release", b"IMAGE_ID=gw\n", 0o644)
-        .expect("what it says it is");
-
-    for (driver, where_it_lives) in [
-        ("squashfs", "kernel/fs/squashfs"),
-        ("overlay", "kernel/fs/overlayfs"),
-    ] {
-        image
-            .write(
-                &format!("/usr/lib/modules/{VERSION}/{where_it_lives}/{driver}.ko.xz"),
-                driver.as_bytes(),
-                0o644,
-            )
-            .expect("a driver");
-    }
-
-    // The microcode both packages ship, in the shape Debian ships it: one file
-    // per processor signature for Intel, one container per family for AMD, and
-    // a README beside them that is not microcode.
-    for (path, contents) in [
-        ("/usr/lib/firmware/intel-ucode/06-8e-0a", "intel-a|"),
-        ("/usr/lib/firmware/intel-ucode/06-9e-0d", "intel-b|"),
-        (
-            "/usr/lib/firmware/amd-ucode/microcode_amd_fam17h.bin",
-            "amd-17|",
-        ),
-        (
-            "/usr/lib/firmware/amd-ucode/microcode_amd_fam19h.bin",
-            "amd-19|",
-        ),
-        ("/usr/lib/firmware/amd-ucode/README", "not microcode"),
-    ] {
-        image
-            .write(path, contents.as_bytes(), 0o644)
-            .expect("microcode");
-    }
-    image
 }
 
 #[test]
@@ -727,16 +608,102 @@ fn aired_layer(aired: &[deliver::Aired<'_>]) -> Vec<u8> {
     carried(&tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
 }
 
-/// The file at `path` of the test's archive whose entries are `entries`.
-fn laid_at(entries: &[(String, Vec<u8>)], path: &str) -> String {
-    let name = format!("{}{path}", deliver::TEST_LAYER);
-    entries
-        .iter()
-        .find(|(entry, _)| *entry == name)
-        .map_or_else(
-            || panic!("no {path} in the test's layer"),
-            |(_, content)| String::from_utf8_lossy(content).into_owned(),
+/// Verifies: REQ-TPM-14. Technique: partition. Oracle: specification.
+///
+/// No file, two files, a file twice, a file where another part lies, and
+/// places that are none: the test layer's parts, each once.
+#[test]
+fn a_test_lays_the_files_it_stands_in_with_each_once_and_nothing_where_it_names_none() {
+    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
+    let made = |laid: &[deliver::Laid]| {
+        deliver::tested_laying(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+            laid,
         )
+    };
+    // None laid: the test image as it was, byte for byte.
+    assert_eq!(
+        made(&[]).expect("a test image"),
+        deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image")
+    );
+    let file = |path: &str, bytes: &[u8]| {
+        deliver::Laid::file(path, 0o644, bytes.to_vec()).expect("a place of the root's")
+    };
+    let two = [
+        file(
+            "/etc/systemd/system/atomos-test-caller.service",
+            b"[Unit]\n",
+        ),
+        deliver::Laid::link(
+            "/etc/systemd/system/sysinit.target.wants/atomos-test-caller.service",
+            "/etc/systemd/system/atomos-test-caller.service",
+        )
+        .expect("a place of the root's"),
+    ];
+    let tested = made(&two).expect("a test image");
+    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+    let entries = entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
+    assert_eq!(
+        laid_at(&entries, "/etc/systemd/system/atomos-test-caller.service"),
+        "[Unit]\n"
+    );
+    assert_eq!(
+        laid_at(
+            &entries,
+            "/etc/systemd/system/sysinit.target.wants/atomos-test-caller.service"
+        ),
+        "/etc/systemd/system/atomos-test-caller.service"
+    );
+    for nowhere in ["etc/passwd", "/etc/../passwd"] {
+        assert!(
+            matches!(
+                deliver::Laid::file(nowhere, 0o644, Vec::new()),
+                Err(deliver::Error::Unplaced { .. })
+            ),
+            "{nowhere}"
+        );
+    }
+    // Each once: the same place twice, or one another part lays, refused.
+    for twice in [
+        vec![two[0].clone(), two[0].clone()],
+        vec![file(
+            "/etc/systemd/system/atomos-testd.service",
+            b"another\n",
+        )],
+    ] {
+        assert!(
+            matches!(
+                made(&twice),
+                Err(deliver::Error::Initramfs(
+                    atomos_image::initramfs::Error::Duplicate(_)
+                ))
+            ),
+            "{twice:?}"
+        );
+    }
+    // A place that is none of the root's.
+    for nowhere in [
+        "etc/passwd",
+        "/etc/../passwd",
+        "/etc//passwd",
+        "/./etc",
+        "/",
+    ] {
+        assert!(
+            matches!(
+                deliver::Laid::link(nowhere, "/elsewhere"),
+                Err(deliver::Error::Unplaced { .. })
+            ),
+            "{nowhere}"
+        );
+    }
 }
 
 #[test]
@@ -1744,47 +1711,6 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
 }
 
 // --- the microcode --------------------------------------------------------
-
-/// Where a named file's bytes are in an uncompressed newc archive, and its name
-/// position among the entries.
-fn entries_of(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
-    moded_entries_of(archive)
-        .into_iter()
-        .map(|(name, _, bytes)| (name, bytes))
-        .collect()
-}
-
-/// Every entry of an uncompressed newc archive, read as the format's
-/// specification lays one out (`cpio(5)`, "New ASCII Format"): its name, its
-/// mode -- the type's bits and the permissions -- and its bytes.
-fn moded_entries_of(archive: &[u8]) -> Vec<(String, u32, Vec<u8>)> {
-    let mut out = Vec::new();
-    let mut at = 0;
-    while at + 110 <= archive.len() && &archive[at..at + 6] == b"070701" {
-        let field = |index: usize| {
-            let start = at + 6 + index * 8;
-            usize::from_str_radix(
-                std::str::from_utf8(&archive[start..start + 8]).expect("hex"),
-                16,
-            )
-            .expect("a number")
-        };
-        let (mode, size, name_size) = (field(1), field(6), field(11));
-        let name_at = at + 110;
-        let name = String::from_utf8_lossy(&archive[name_at..name_at + name_size - 1]).into_owned();
-        let data_at = (name_at + name_size).div_ceil(4) * 4;
-        if name == "TRAILER!!!" {
-            break;
-        }
-        out.push((
-            name,
-            u32::try_from(mode).expect("a mode"),
-            archive[data_at..data_at + size].to_vec(),
-        ));
-        at = (data_at + size).div_ceil(4) * 4;
-    }
-    out
-}
 
 #[test]
 fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {

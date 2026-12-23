@@ -359,6 +359,12 @@ atomos-vault = { path = "../crates/atomos-vault" }
 # A record on the wake broker's socket (`read_wake_request`, decision
 # 0138).
 atomos-wake = { path = "../crates/atomos-wake" }
+# The device signer's requests and answers and the image's admissions
+# (`read_signer_request`, roadmap M4.69).
+atomos-signer = { path = "../crates/atomos-signer" }
+# A kept TPM key and systemd-measure's signed policies (`read_tpm_key`,
+# decision 0065 as amended 2026-12-23).
+atomos-tpm = { path = "../crates/atomos-tpm" }
 # A scanner's documents as the scan service reads them -- its capabilities,
 # its status and a job's place -- (`read_escl_capabilities`,
 # `read_escl_status`, `read_escl_location`, decision 0224).
@@ -381,6 +387,9 @@ atomos-yaml = { path = "../crates/atomos-yaml" }
 # The gzip a scan's feed is kept in, which its readers read through: Debian's
 # zlib, as the workspace takes it.
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
+# A key's fingerprint and a policy written as systemd-measure writes them
+# (`read_tpm_key`), as the workspace takes it.
+hex = "0.4.3"
 # The moment a snapshot's stamp is judged at (`read_deps_inputs`), as the
 # workspace takes it.
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
@@ -804,6 +813,14 @@ path = "targets/read_link_fdinfo.rs"
 [[bin]]
 name = "read_wake_request"
 path = "targets/read_wake_request.rs"
+
+[[bin]]
+name = "read_signer_request"
+path = "targets/read_signer_request.rs"
+
+[[bin]]
+name = "read_tpm_key"
+path = "targets/read_tpm_key.rs"
 
 [[bin]]
 name = "read_protection"

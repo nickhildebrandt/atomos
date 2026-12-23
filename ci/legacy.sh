@@ -1394,7 +1394,7 @@ check_dependency_direction() {
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
         # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy atomos-signer"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1449,7 +1449,9 @@ check_dependency_direction() {
         # And a package's two tar archives, written by the one tar writer in
         # ustar, which dpkg reads (decision 0135). And where the wake
         # broker's socket is, which the desktop's units name (decision 0138).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image"
+        # And where the device signer listens and runs, as whom, and the
+        # admissions it reads, written as it reads them (roadmap M4.69).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake atomos-graph atomos-error atomos-brake atomos-hardware atomos-image atomos-signer"
         "atomos-cache: atomos-cryptography atomos-syscall atomos-syscall-process"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -1514,7 +1516,7 @@ check_dependency_direction() {
         # And DNS's messages, read and written by the one codec every
         # client of the machine's speaks (decision 0271): the provider's
         # zone server and the world's resolver.
-        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-signer"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -1553,6 +1555,19 @@ check_dependency_direction() {
         # A peer's identity by its pidfd (rulebook R22.35, decision 0216):
         # the kernel's interface alone, and the files it reads.
         "atomos-peer: atomos-syscall atomos-syscall-process"
+        # atomos's own objects in the TPM (roadmap M18.4, decision 0065):
+        # the binding in the cryptography crate's module, and the PCRs the
+        # moment binds, as PID 1 defines them; nothing from the build side.
+        "atomos-tpm: atomos-cryptography atomos-init"
+        # The device signer's protocol, admissions and client (roadmap
+        # M4.69): the socket each read of which is bounded, and the kernel's
+        # socket calls; pure, and linking no TPM.
+        "atomos-signer: atomos-cryptography atomos-syscall"
+        # The device signer (roadmap M4.69): the TPM's objects, its
+        # protocol, the caller judged by its pidfd, where PID 1 hands on the
+        # image's policy, the journal's backoff, its version; nothing from
+        # the build side.
+        "atomos-device-signer: atomos-cryptography atomos-error atomos-init atomos-journal atomos-peer atomos-signer atomos-syscall atomos-tpm atomos-version"
         # The settings daemon of a person's session (decision 0215): the
         # buses it serves and calls over, the power service's Varlink, what
         # it says, its version, the poll(2) and timer it waits on, and
@@ -6870,7 +6885,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|device-signer|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -9389,6 +9404,20 @@ oracle_groups() {
         # under another PCR 12 or another PCR 7.
         "atomos-engine:/usr/lib/systemd/systemd-measure file=/usr/lib/systemd/boot/efi/linuxx64.efi.stub:systemd_measure_signs_an_image_s_policy"
         "atomos-engine:/usr/bin/swtpm systemd-creds /usr/lib/systemd/systemd-measure tpm2_pcrextend tpm2_pcrread unshare file=/usr/lib/systemd/boot/efi/linuxx64.efi.stub:a_tpm_opens_what_is_sealed_to_the_policy_key"
+        # The moment of decision 0065 as atomos's own TPM objects are bound to
+        # it (amended 2026-12-23): its digest held to the policy systemd-creds
+        # seals to, byte for byte; the journal's anchor key made under it in
+        # a software TPM, its signatures verified by OpenSSL, again after a
+        # power loss, under systemd's and the TCG's storage parent, refused by
+        # the TPM after sysinit, under another PCR 7 or PCR 12 and another
+        # key's policy, and signing in dictionary-attack lockout; what the
+        # TPM cannot take refused before it is asked, a silent TPM and one
+        # without its SHA-256 bank by the command.
+        "atomos-tpm:/usr/bin/swtpm systemd-creds unshare openssl tpm2_pcrextend tpm2_createprimary tpm2_evictcontrol tpm2_flushcontext tpm2_getcap tpm2_dictionarylockout tpm2_sign tpm2_pcrallocate"
+        # And the device signer in front of it (roadmap M4.69): an admitted
+        # unit's operations done in the moment, every other caller refused by
+        # name.
+        "atomos-device-signer:/usr/bin/swtpm openssl tpm2_pcrextend tpm2_createprimary tpm2_evictcontrol tpm2_flushcontext"
         # The minimum version a machine's TPM holds (decision 0078): the
         # units' commands against a software TPM -- the counter defined,
         # raised to a target, never lowered by its index defined again, and
@@ -10140,6 +10169,21 @@ COVERAGE_GAPS="$REPO_ROOT/ci/coverage-gaps.tsv"
 COVERAGE_EXCEPTIONS="$REPO_ROOT/ci/coverage-exceptions.tsv"
 COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 
+# The crates whose oracle group the coverage stage runs in its measurement,
+# beside the fixed tests (the coordinator's ruling of 2026-12-23, sealerkey's
+# review 4 (a)): code only a TPM answers, which the software TPM their
+# oracles start stands in for on every machine that measures, so that its
+# lines are held to those oracles' assertions as every other line is to its
+# tests' -- never listed as gaps. A crate's general group alone, as the
+# mechanism stage runs it (oracle_group_resolved).
+COVERAGE_ORACLES=(atomos-tpm atomos-device-signer)
+
+# The runs coverage_oracles resolved for the measurement, each a crate and
+# the arguments its test programs are handed, the words separated by the
+# unit separator: none until coverage_oracles names them, so that the
+# coverage breaker's measurement of its own fixture runs none.
+COVERAGE_ORACLE_RUNS=()
+
 CORE_PATHS=(
     "crates/atomos-engine/src/plan.rs"
     "crates/atomos-engine/src/order.rs"
@@ -10402,7 +10446,10 @@ PYEOF
 # One measurement's build and run: the workspace at $2 built for coverage in
 # the build directory $3, every program the build linked named in the run's
 # own directory $4, and the fixed tests run with the rest of the arguments,
-# to the deadline of the step $1 names (bounded_test_run).
+# to the deadline of the step $1 names -- and beside them, as steps of the
+# same batch, each oracle group COVERAGE_ORACLE_RUNS names, a run of none of
+# its tests failing it: its crate built alone, so with the features it asks
+# alone, its programs named with the workspace's.
 #
 # The run's directory is made anew, and the report reads it alone
 # (coverage_report): a link to each program cargo's messages name, under
@@ -10443,17 +10490,83 @@ coverage_measure() {
         export LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
         cargo test --workspace --tests --no-run --message-format=json-render-diagnostics \
             >"$run/messages.json" || exit
+        for oracle in "${COVERAGE_ORACLE_RUNS[@]}"; do
+            cargo test -p "${oracle%%$'\x1f'*}" --tests --no-run \
+                --message-format=json-render-diagnostics >>"$run/messages.json" || exit
+        done
         coverage_programs "$run/messages.json" >"$run/programs" || exit
         count=0
         while IFS= read -r program; do
             count=$((count + 1))
             mkdir -- "$run/debug/$count" && ln -s -- "$program" "$run/debug/$count/" || exit
         done <"$run/programs"
-        bounded_test_run "$step" "$run/tests.log" cargo test --workspace --tests -- "$@"
-        status=$?
+        test_steps_begin || exit 1
+        test_step_record 0 "$step" "" cargo test --workspace --tests -- "$@"
+        for oracle in "${COVERAGE_ORACLE_RUNS[@]}"; do
+            IFS=$'\x1f' read -r -a handed <<<"$oracle"
+            test_step_record 1 "${handed[0]} oracle tests, measured" \
+                "none of ${handed[0]}'s oracle tests ran" \
+                cargo test -p "${handed[0]}" --tests -- "${handed[@]:1}"
+        done
+        status=0
+        for ((index = 0; index < ${#TEST_STEP_NAMES[@]}; index++)); do
+            [ -f "$TEST_STEPS/$index.skipped" ] || continue
+            printf '%s could not run: %s\n' "${TEST_STEP_NAMES[index]}" \
+                "$(cat -- "$TEST_STEPS/$index.skipped")" >>"$run/tests.log"
+            status=1
+        done
+        if [ "$status" -eq 0 ]; then
+            test_steps_run
+            for ((index = 0; index < ${#TEST_STEP_NAMES[@]}; index++)); do
+                cat -- "$TEST_STEPS/$index.log" >>"$run/tests.log"
+                [ "$(cat -- "$TEST_STEPS/$index.status")" = 0 ] || status=1
+            done
+        fi
+        test_steps_end
         cat -- "$run/tests.log"
         exit "$status"
     )
+}
+
+# The runs of COVERAGE_ORACLES' groups, into COVERAGE_ORACLE_RUNS, each
+# resolved as the mechanism stage resolves it (oracle_group_resolved): the
+# crate's general group, the arguments its programs are handed. Fails where
+# one does not run -- a tool missing, which oracle_group_resolved says, or
+# a group that lays the pinned environment or reaches the network, which
+# the measurement does not give it: the lines only its tests reach would
+# read as uncovered with the cause unsaid.
+coverage_oracles() {
+    COVERAGE_ORACLE_RUNS=()
+    oracle_groups
+    local crate group rest joined found
+    for crate in "${COVERAGE_ORACLES[@]}"; do
+        found=0
+        for group in "${ORACLE_GROUPS[@]}"; do
+            rest="${group#*:}"
+            # Its general group: no third field naming some of its tests.
+            if [ "${group%%:*}" != "$crate" ] || [ "$rest" != "${rest%%:*}" ]; then
+                continue
+            fi
+            found=1
+            if ! oracle_group_resolved "$group"; then
+                fail "coverage: $crate's oracle tests cannot run here, and the lines only they reach would read as uncovered (§7)"
+                action "install what the skip or failure above names (ci/host-setup.sh)"
+                return 1
+            fi
+            if [ ${#ORACLE_RUN_ENVIRONMENT[@]} -gt 0 ] || [ "$ORACLE_NETWORK" = 1 ]; then
+                fail "coverage: $crate's oracle group lays the pinned environment or reaches the network, which the measurement does not give it (§7)"
+                action "take $crate out of COVERAGE_ORACLES in ci/legacy.sh"
+                return 1
+            fi
+            printf -v joined '%s\x1f' "$crate" "${ORACLE_ARGUMENTS[@]}"
+            COVERAGE_ORACLE_RUNS+=("${joined%$'\x1f'}")
+        done
+        if [ "$found" -eq 0 ]; then
+            fail "coverage: COVERAGE_ORACLES names $crate, whose oracle groups have no general one (§7)"
+            action "add \"$crate:<programs>\" to oracle_groups in ci/legacy.sh, or take $crate out of COVERAGE_ORACLES"
+            return 1
+        fi
+    done
 }
 
 # The lcov export of a measurement (coverage_measure) of the workspace at $1,
@@ -10908,6 +11021,9 @@ stage_coverage() {
     # is not taken.
     coverage_breaker || return
     check_sockets_out_of_reach || return
+    # The oracle groups measured beside the fixed tests, resolved after the
+    # breaker, whose fixture's measurement runs none (COVERAGE_ORACLES).
+    coverage_oracles || return
     local measured lcov
     measured="$(mktemp)"
     lcov="$(mktemp)"
