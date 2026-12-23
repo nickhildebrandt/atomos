@@ -45,7 +45,7 @@
 use atomos_config::layers::Layer;
 use atomos_config::project::Trust;
 use atomos_config::schema::journal::GROUP;
-use atomos_config::schema::telemetry::{AUTHORITY, PROGRAM, UNIT, entry};
+use atomos_config::schema::telemetry::{AUTHORITY, UNIT, entry};
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
 use atomos_config::state::CURSOR;
@@ -56,10 +56,13 @@ use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_node::program::MEMORY;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
+use atomos_program_manifest::{
+    Directories, Kind, Limits, Network, ProgramManifest, Recovery, Restart, User,
+};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Directories, Kind, Limits, Network, Recovery, Restart, Service, User};
+use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -108,7 +111,23 @@ fn table() -> String {
 /// what it kept in memory to the pool, once there is a way out and a name
 /// can be asked, and once the keyring answers.
 fn unit(journal: &str) -> Service {
-    Service {
+    let mut service = Service::declared(manifest(journal)).in_layer(Layer::Agent);
+    service.after = vec![
+        "systemd-journal-flush.service".to_owned(),
+        "network-online.target".to_owned(),
+        "nss-lookup.target".to_owned(),
+        atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
+    ];
+    service.wants = vec!["network-online.target".to_owned()];
+    service.wanted_by("multi-user.target")
+}
+
+/// atomos-node's shipper of the journal, as the build knows it (decision
+/// 0323), reading the journal in `journal`.
+fn manifest(journal: &str) -> ProgramManifest {
+    ProgramManifest {
+        own: Some(&atomos_programs::NODE),
+        start: vec!["ship-journal".to_owned()],
         kind: Kind::Notify,
         watchdog: Some(WATCHDOG.to_owned()),
         restart: Restart::Recovering(RECOVERY),
@@ -120,27 +139,17 @@ fn unit(journal: &str) -> Service {
             ..Directories::default()
         },
         credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
+        network: Network::Internet,
         // What one round holds at its largest, which the reader bounds
         // whatever the journal's files say (`atomos_node::program::MEMORY`).
         limits: Limits {
             memory: Some(format!("{}M", MEMORY >> 20)),
             ..Limits::default()
         },
-        after: vec![
-            "systemd-journal-flush.service".to_owned(),
-            "network-online.target".to_owned(),
-            "nss-lookup.target".to_owned(),
-            atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
-        ],
-        wants: vec!["network-online.target".to_owned()],
-        ..Service::new(
+        ..ProgramManifest::new(
             UNIT.trim_end_matches(".service"),
             "Ship the machine's journal to the project's telemetry receiver",
         )
-        .in_layer(Layer::Agent)
-        .running(&[PROGRAM, "ship-journal"])
-        .reaching(Network::Internet)
-        .wanted_by("multi-user.target")
     }
 }
 

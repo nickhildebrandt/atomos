@@ -729,6 +729,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-oci",
  "atomos-password-policy",
+ "atomos-program-manifest",
  "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
@@ -1838,6 +1839,7 @@ dependencies = [
  "atomos-oci",
  "atomos-peer",
  "atomos-pools",
+ "atomos-program-manifest",
  "atomos-programs",
  "atomos-realtime",
  "atomos-reflect",
@@ -2382,6 +2384,15 @@ dependencies = [
  "tempfile",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-program-manifest"
+version = "0.1.0"
+dependencies = [
+ "atomos-programs",
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
@@ -3138,6 +3149,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-oci",
  "atomos-output",
+ "atomos-program-manifest",
  "atomos-programs",
  "atomos-qemu",
  "atomos-secret",

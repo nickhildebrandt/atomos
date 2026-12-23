@@ -8,7 +8,8 @@
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Conditions, Output, Service};
+use atomos_modules::systemd::{self, Conditions, Service};
+use atomos_program_manifest::{Output, ProgramManifest};
 
 use common::units::{PACKAGED_KEYGEN, directives, plain, unit_of};
 
@@ -17,7 +18,7 @@ fn a_condition_says_a_percent_as_it_is() {
     // A `%` in a value is no specifier: doubled.
     let service = Service {
         conditions: vec![("ConditionPathExists".to_owned(), "/srv/50%".to_owned())],
-        ..plain()
+        ..Service::declared(plain())
     };
     let unit = unit_of(&service);
     assert!(unit.contains("\nConditionPathExists=/srv/50%%\n"), "{unit}");
@@ -27,10 +28,10 @@ fn a_condition_says_a_percent_as_it_is() {
 
 #[test]
 fn a_service_on_the_console_says_its_standard_error_there_as_well() {
-    let service = Service {
+    let service = Service::declared(ProgramManifest {
         standard_error: Output::JournalAndConsole,
         ..plain()
-    };
+    });
     assert_eq!(
         directives(&unit_of(&service))["StandardError"],
         "journal+console"
@@ -53,7 +54,7 @@ fn a_condition_a_unit_cannot_say_is_refused() {
     ] {
         let service = Service {
             conditions: vec![(directive.to_owned(), value.to_owned())],
-            ..plain()
+            ..Service::declared(plain())
         };
         let mut rootfs = Rootfs::new();
         let error = systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service)

@@ -53,6 +53,9 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("sysctl", "procps"),
     ("systemctl", "systemd"),
     ("systemd-analyze", "systemd"),
+    // A helper laid under the walls a manifest compiles to, in a unit of its
+    // own (`hardening:confined_helpers/*`).
+    ("systemd-run", "systemd"),
     ("test", "coreutils"),
     ("timeout", "coreutils"),
     ("udevadm", "udev"),

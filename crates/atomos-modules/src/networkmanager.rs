@@ -62,6 +62,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{AddressFamily, Capability};
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -115,15 +116,21 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
         "what root reads (CAP_DAC_OVERRIDE) and writes the audit log. It opens /dev/rfkill",
         "for the radios, and writes its profiles, its state and its resolver file.",
     ],
-    families: &["AF_UNIX", "AF_INET", "AF_INET6", "AF_NETLINK", "AF_PACKET"],
+    families: &[
+        AddressFamily::Unix,
+        AddressFamily::Inet,
+        AddressFamily::Inet6,
+        AddressFamily::Netlink,
+        AddressFamily::Packet,
+    ],
     capabilities: &[
-        systemd::Capability::ManageNetwork,
-        systemd::Capability::RawSocket,
-        systemd::Capability::BindPrivilegedPort,
-        systemd::Capability::SwitchUser,
-        systemd::Capability::SignalOthers,
-        systemd::Capability::OverridePermissions,
-        systemd::Capability::WriteAudit,
+        Capability::ManageNetwork,
+        Capability::RawSocket,
+        Capability::BindPrivilegedPort,
+        Capability::SwitchUser,
+        Capability::SignalOthers,
+        Capability::OverridePermissions,
+        Capability::WriteAudit,
     ],
     writes: &["/etc/NetworkManager", "/var/lib/NetworkManager"],
     runtime: Some("NetworkManager"),
@@ -156,12 +163,12 @@ pub(crate) const DIALS: systemd::Daemon<'static> = systemd::Daemon {
         "(AF_PPPOX).",
     ],
     families: &[
-        "AF_UNIX",
-        "AF_INET",
-        "AF_INET6",
-        "AF_NETLINK",
-        "AF_PACKET",
-        "AF_PPPOX",
+        AddressFamily::Unix,
+        AddressFamily::Inet,
+        AddressFamily::Inet6,
+        AddressFamily::Netlink,
+        AddressFamily::Packet,
+        AddressFamily::Pppox,
     ],
     devices: &["/dev/rfkill rw", "/dev/ppp rw"],
     ..HARDENED

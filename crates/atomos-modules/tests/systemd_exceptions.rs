@@ -6,7 +6,8 @@
 
 mod common;
 
-use atomos_modules::systemd::Exception;
+use atomos_modules::systemd::Service;
+use atomos_program_manifest::Exception;
 
 use common::units::{directives, plain, unit_of};
 
@@ -15,7 +16,7 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
     // Q-109, each measured: it compiles the pages' scripts, reads the
     // processor and the memory from /proc, builds its sandbox from exactly
     // these three namespaces, and shuts each page out with chroot.
-    let unit = unit_of(&plain().excepted(Exception::Browser));
+    let unit = unit_of(&Service::declared(plain().excepted(Exception::Browser)));
     let rendered = directives(&unit);
     assert!(!rendered.contains_key("MemoryDenyWriteExecute"), "{unit}");
     assert!(!rendered.contains_key("ProcSubset"), "{unit}");
@@ -26,7 +27,7 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
         "the baseline's set and one call more, in that order: {unit}"
     );
     assert!(unit.contains("Excepted from the baseline"), "{unit}");
-    let baseline = directives(&unit_of(&plain()));
+    let baseline = directives(&unit_of(&Service::declared(plain())));
     for (directive, value) in &baseline {
         if matches!(
             directive.as_str(),
@@ -42,14 +43,16 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
 fn a_packet_filter_is_a_case_with_one_call_more_and_nothing_lifted() {
     // Decision 0086: bpf loads the program, makes its maps and attaches it,
     // and @system-service leaves it out; nothing else of the baseline moves.
-    let unit = unit_of(&plain().excepted(Exception::PacketFilter));
+    let unit = unit_of(&Service::declared(
+        plain().excepted(Exception::PacketFilter),
+    ));
     assert!(
         unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=bpf\n"),
         "the baseline's set and one call more, in that order: {unit}"
     );
     assert!(unit.contains("makes the bpf system call"), "{unit}");
     let rendered = directives(&unit);
-    for (directive, value) in &directives(&unit_of(&plain())) {
+    for (directive, value) in &directives(&unit_of(&Service::declared(plain()))) {
         if directive != "SystemCallFilter" {
             assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
         }
@@ -60,7 +63,9 @@ fn a_packet_filter_is_a_case_with_one_call_more_and_nothing_lifted() {
 fn a_packet_filter_s_table_is_a_case_with_the_same_call_and_its_own_reason() {
     // Decision 0086: the unprivileged writer of the clients' table opens a
     // pinned map and writes it, both commands of bpf; nothing else moves.
-    let unit = unit_of(&plain().excepted(Exception::PacketFilterTable));
+    let unit = unit_of(&Service::declared(
+        plain().excepted(Exception::PacketFilterTable),
+    ));
     assert!(
         unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=bpf\n"),
         "{unit}"
@@ -70,7 +75,7 @@ fn a_packet_filter_s_table_is_a_case_with_the_same_call_and_its_own_reason() {
         "{unit}"
     );
     let rendered = directives(&unit);
-    for (directive, value) in &directives(&unit_of(&plain())) {
+    for (directive, value) in &directives(&unit_of(&Service::declared(plain()))) {
         if directive != "SystemCallFilter" {
             assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
         }
@@ -84,7 +89,9 @@ fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_m
     // caller's /proc/<pid>/limits and task list, which ProtectProc=invisible
     // hides. Those two are lifted; ProcSubset=pid and every other directive
     // stay, and no call is added.
-    let unit = unit_of(&plain().excepted(Exception::RealtimeGrant));
+    let unit = unit_of(&Service::declared(
+        plain().excepted(Exception::RealtimeGrant),
+    ));
     let rendered = directives(&unit);
     assert!(!rendered.contains_key("RestrictRealtime"), "{unit}");
     assert!(!rendered.contains_key("ProtectProc"), "{unit}");
@@ -98,7 +105,7 @@ fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_m
         unit.contains("has RestrictRealtime lifted, because setting another user's thread's"),
         "{unit}"
     );
-    let mut baseline = directives(&unit_of(&plain()));
+    let mut baseline = directives(&unit_of(&Service::declared(plain())));
     baseline.remove("RestrictRealtime");
     baseline.remove("ProtectProc");
     assert_eq!(rendered, baseline);
@@ -114,7 +121,7 @@ fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_m
 /// and its `RestrictSUIDSGID=`, whose filter answers `openat2` `ENOSYS`.
 #[test]
 fn a_change_feed_is_a_case_with_fanotify_s_calls_the_homes_read_only_and_openat2() {
-    let unit = unit_of(&plain().excepted(Exception::ChangeFeed));
+    let unit = unit_of(&Service::declared(plain().excepted(Exception::ChangeFeed)));
     assert!(
         unit.contains(
             "SystemCallFilter=@system-service\nSystemCallFilter=fanotify_init fanotify_mark\n"
@@ -137,7 +144,7 @@ fn a_change_feed_is_a_case_with_fanotify_s_calls_the_homes_read_only_and_openat2
     let rendered = directives(&unit);
     assert_eq!(rendered["ProtectHome"], "read-only");
     assert!(!rendered.contains_key("RestrictSUIDSGID"), "{unit}");
-    for (directive, value) in &directives(&unit_of(&plain())) {
+    for (directive, value) in &directives(&unit_of(&Service::declared(plain()))) {
         if !matches!(
             directive.as_str(),
             "SystemCallFilter" | "ProtectHome" | "RestrictSUIDSGID"

@@ -4,7 +4,8 @@
 //! share.
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, First, Kind, Restart, Service, Timer};
+use atomos_modules::systemd::{self, First, Service, Timer};
+use atomos_program_manifest::{Kind, ProgramManifest, Restart};
 
 /// The directives of a rendered unit, by name, with the last value winning —
 /// which is how systemd reads a file where one appears twice.
@@ -21,14 +22,14 @@ pub(crate) fn unit_of(service: &Service) -> String {
     let mut rootfs = Rootfs::new();
     systemd::install(&mut rootfs, atomos_modules::systemd::ID, service)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let file = format!("/etc/systemd/system/{}.service", service.name);
+    let file = format!("/etc/systemd/system/{}.service", service.program.name);
     String::from_utf8(rootfs.read(&file).expect("the unit is written").to_vec())
         .expect("a unit is text")
 }
 
-/// A service that asks for nothing.
-pub(crate) fn plain() -> Service {
-    Service::new("thing", "A thing that runs").running(&["/usr/bin/thing"])
+/// A program that asks for nothing.
+pub(crate) fn plain() -> ProgramManifest {
+    ProgramManifest::new("thing", "A thing that runs").running(&["/usr/bin/thing"])
 }
 
 /// Unbound's unit, atomos's own, as the build writes it and the running
@@ -68,10 +69,10 @@ pub(crate) const BUILDER: atomos_modulekit::module::ModuleId = atomos_modules::s
 
 /// The oneshot `thing`, which a timer starts.
 pub(crate) fn timed() -> Service {
-    let mut service = Service::new("thing", "Do the thing").running(&["/usr/bin/true"]);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    service
+    let mut program = ProgramManifest::new("thing", "Do the thing").running(&["/usr/bin/true"]);
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    Service::declared(program)
 }
 
 /// A timer for `service`, monthly, at its date alone.

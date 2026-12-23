@@ -47,6 +47,9 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{
+    Capability, Directories, GroupAccess, Kind, Network, ProgramManifest, Recovery, Restart, User,
+};
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -117,8 +120,8 @@ pub(crate) const ACCOUNT: &str = "unbound";
 /// How Unbound is started again after it failed: after a second, then
 /// waits that grow to a minute, for as long as it fails -- a resolver that
 /// serves the networks, as each network's Kea is (the builder's
-/// [`systemd::Restart::Recovering`]).
-const RECOVERY: systemd::Recovery = systemd::Recovery {
+/// [`Restart::Recovering`]).
+const RECOVERY: Recovery = Recovery {
     first: "1s",
     steps: 6,
     last: "1min",
@@ -134,7 +137,7 @@ const RECOVERY: systemd::Recovery = systemd::Recovery {
 ///   its ports are bound, and what is ordered after it -- the names of the
 ///   leases, the threat feeds' loader -- finds it answering.
 /// - **Started again after every failure**, a second to a minute apart, and
-///   never given up ([`systemd::Restart::Recovering`]): a passing fault
+///   never given up ([`Restart::Recovering`]): a passing fault
 ///   must not leave the networks it serves unanswered for good, nor a
 ///   version on trial fall back for it.
 /// - **Reloaded through its control program** (`unbound-control reload`, as
@@ -168,37 +171,40 @@ const RECOVERY: systemd::Recovery = systemd::Recovery {
 /// root around every start, are not unpacked ([`apt`]'s `NOT_UNPACKED`).
 #[must_use]
 pub fn unit(upstream: &Upstream) -> systemd::Service {
-    systemd::Service {
-        kind: systemd::Kind::Notify,
-        user: systemd::User::Fixed(ACCOUNT.to_owned()),
-        capabilities: vec![systemd::Capability::BindPrivilegedPort],
+    let program = ProgramManifest {
+        kind: Kind::Notify,
+        user: User::Fixed(ACCOUNT.to_owned()),
+        capabilities: vec![Capability::BindPrivilegedPort],
         // A /dev of its own, with the pseudo devices alone: it is granted
         // none.
         private_devices: true,
         netlink: true,
-        restart: systemd::Restart::Recovering(RECOVERY),
+        restart: Restart::Recovering(RECOVERY),
         reload: [CONTROL_PROGRAM, "reload"].map(str::to_owned).to_vec(),
-        directories: systemd::Directories {
+        directories: Directories {
             runtime: vec![ACCOUNT.to_owned()],
-            group_access: systemd::GroupAccess::Connect,
-            ..systemd::Directories::default()
+            group_access: GroupAccess::Connect,
+            ..Directories::default()
         },
         environment: upstream
             .tls
             .iter()
             .map(|_| ("OPENSSL_CONF".to_owned(), TLS_POLICY.to_owned()))
             .collect(),
-        after: vec!["network.target".to_owned()],
-        before: vec!["nss-lookup.target".to_owned()],
-        wants: vec!["nss-lookup.target".to_owned()],
-        ..systemd::Service::new(
+        ..ProgramManifest::new(
             UNIT.trim_end_matches(".service"),
             "Answer names for this machine and the networks it serves",
         )
-        .in_layer(Layer::Network)
         .running(&[PROGRAM, "-d", "-p"])
-        .reaching(systemd::Network::Ipv4)
-        .wanted_by("multi-user.target")
+        .reaching(Network::Ipv4)
+    };
+    systemd::Service {
+        after: vec!["network.target".to_owned()],
+        before: vec!["nss-lookup.target".to_owned()],
+        wants: vec!["nss-lookup.target".to_owned()],
+        ..systemd::Service::declared(program)
+            .in_layer(Layer::Network)
+            .wanted_by("multi-user.target")
     }
 }
 

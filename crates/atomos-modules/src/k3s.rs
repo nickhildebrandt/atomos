@@ -64,10 +64,12 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_node::cluster::{CREDENTIAL, DROP_INS, RUNTIME, TOKEN};
-
-use crate::systemd::{
-    self, Directories, Exception, Kind, Limits, Network, Patience, Recovery, Restart, Root, User,
+use atomos_program_manifest::{
+    Directories, Exception, Kind, Limits, Network, Patience, ProgramManifest, Recovery, Restart,
+    Root, User,
 };
+
+use crate::systemd;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -315,7 +317,7 @@ impl Module for K3s {
 /// -- and holding the directory the token and how k3s joins are in, for as
 /// long as it is active.
 fn authorities() -> systemd::Service {
-    systemd::Service {
+    let mut service = systemd::Service::declared(ProgramManifest {
         kind: Kind::Standing,
         // Tried again until the keyring gives the entry, never given up: k3s
         // waits on it, started again by its own recovery.
@@ -327,15 +329,16 @@ fn authorities() -> systemd::Service {
             ..Directories::default()
         },
         writable: vec![CLUSTER_DATA.to_owned()],
-        mounts: vec![CLUSTER_DATA.to_owned()],
-        after: vec!["atomos-keyring.service".to_owned()],
-        ..systemd::Service::new(
+        ..ProgramManifest::new(
             AUTHORITIES_UNIT,
             "Lay the cluster's authorities down where k3s finds them",
         )
         .running(&[PROGRAM, "cluster-authorities"])
         .reaching(Network::None)
-    }
+    });
+    service.mounts = vec![CLUSTER_DATA.to_owned()];
+    service.after = vec!["atomos-keyring.service".to_owned()];
+    service
 }
 
 /// k3s's unit: a server of the cluster, after the authorities are laid
@@ -356,7 +359,7 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
     ];
     joining.extend(others.iter().map(|address| (*address).to_owned()));
     let authorities = format!("{AUTHORITIES_UNIT}.service");
-    systemd::Service {
+    let mut service = systemd::Service::declared(ProgramManifest {
         kind: Kind::Notify,
         restart: Restart::Recovering(RECOVERY),
         user: User::Root(Root::ContainerHost),
@@ -374,7 +377,6 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
                 atomos_node::pods::FILE.to_owned(),
             ],
         ],
-        mounts: vec![CLUSTER_DATA.to_owned()],
         // Its start ends once its cluster answers (decision 0148).
         start_patience: Some(Patience::ItsReadiness),
         // A file for every container's every socket and log it holds open,
@@ -383,19 +385,21 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
             files: Some(CONTAINER_HOST_FILES),
             ..Limits::default()
         },
-        part_of: vec![authorities.clone()],
-        after: vec![
-            authorities.clone(),
-            "network-online.target".to_owned(),
-            "nftables.service".to_owned(),
-        ],
-        wants: vec![authorities, "network-online.target".to_owned()],
-        ..systemd::Service::new(UNIT, "Run k3s, a server of the site's cluster")
+        ..ProgramManifest::new(UNIT, "Run k3s, a server of the site's cluster")
             .running(&[PATH, "server"])
             .reaching(Network::Internet)
             .excepted(Exception::ContainerHost)
-            .wanted_by("multi-user.target")
-    }
+    })
+    .wanted_by("multi-user.target");
+    service.mounts = vec![CLUSTER_DATA.to_owned()];
+    service.part_of = vec![authorities.clone()];
+    service.after = vec![
+        authorities.clone(),
+        "network-online.target".to_owned(),
+        "nftables.service".to_owned(),
+    ];
+    service.wants = vec![authorities, "network-online.target".to_owned()];
+    service
 }
 
 /// How many files k3s may hold open, soft and hard alike: k3s's own unit's
@@ -584,9 +588,9 @@ mod tests {
         use atomos_config::expectations::Excepted;
         for founder in [true, false] {
             let service = server(founder, &["10.9.1.12"]);
-            assert_eq!(service.exception, Some(Exception::ContainerHost));
+            assert_eq!(service.program.exception, Some(Exception::ContainerHost));
             assert_eq!(
-                format!("{}.service", service.name),
+                format!("{}.service", service.program.name),
                 Excepted::ContainerHost.unit()
             );
         }

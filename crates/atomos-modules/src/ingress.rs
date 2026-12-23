@@ -104,10 +104,13 @@ use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
+use atomos_program_manifest::{
+    Capability, Exception, Kind, Network, ProgramManifest, Restart, User,
+};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Capability, Exception, Kind, Network, Restart, Service, User};
+use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The drop-ins that leave a VLAN tag in the frame: one beside each link
@@ -142,7 +145,7 @@ pub const FOLLOWING: &str = atomos_ingress::program::RULES;
 const WATCHDOG: &str = "1min";
 
 /// How the clients' teller is started again after it failed or hung.
-const RECOVERY: systemd::Recovery = systemd::Recovery {
+const RECOVERY: atomos_program_manifest::Recovery = atomos_program_manifest::Recovery {
     first: "1s",
     steps: 6,
     last: "1min",
@@ -396,47 +399,58 @@ pub fn units(attachments: &[Attachment]) -> Vec<Service> {
     out
 }
 
-/// What a unit of the program's that holds `CAP_BPF` is: a oneshot that
+/// What a program of the ingress's that holds `CAP_BPF` is: a oneshot that
 /// stays active once it has exited, as the account that owns the pins,
 /// with the capabilities loading and attaching take and the `bpf` call,
 /// writing the pins and nothing else of the machine's -- and started once,
 /// its failure said and kept.
-fn privileged(name: &str, description: &str, argv: &[&str], network: Network) -> Service {
-    Service {
+fn privileged(
+    name: &str,
+    description: &str,
+    arguments: &[&str],
+    network: Network,
+) -> ProgramManifest {
+    ProgramManifest {
         kind: Kind::Standing,
         restart: Restart::Never,
         user: User::Fixed(ACCOUNT.to_owned()),
         capabilities: vec![Capability::LoadPrograms, Capability::ManageNetwork],
         writable: vec![PINS.to_owned()],
-        mounts: vec![PINS.to_owned()],
-        limits: systemd::Limits {
+        limits: atomos_program_manifest::Limits {
             memory: Some("64M".to_owned()),
             tasks: Some(4),
-            ..systemd::Limits::default()
+            ..atomos_program_manifest::Limits::default()
         },
-        ..Service::new(name, description)
-            .in_layer(Layer::Network)
-            .running(argv)
+        ..ProgramManifest::new(name, description)
+            .program(&atomos_programs::INGRESS, arguments)
             .reaching(network)
             .excepted(Exception::PacketFilter)
     }
+}
+
+/// The unit of `program`, a program of the ingress's that reaches the pins:
+/// started once the pins' file system is mounted.
+fn pinned(program: ProgramManifest) -> Service {
+    let mut service = Service::declared(program).in_layer(Layer::Network);
+    service.mounts = vec![PINS.to_owned()];
+    service
 }
 
 /// The unit that loads the program and pins it, in a network namespace of
 /// its own -- loading reaches no interface -- and takes every pin away as
 /// it stops; started at boot, with every unit in `wanted`.
 fn loader(wanted: Vec<String>) -> Service {
-    Service {
+    let mut service = pinned(ProgramManifest {
         stop_after: vec![vec![PROGRAM.to_owned(), "unload".to_owned()]],
-        wants: wanted,
         ..privileged(
             UNIT.trim_end_matches(".service"),
             "Load the XDP ingress program in front of the network stack",
-            &[PROGRAM, "load"],
+            &["load"],
             Network::None,
         )
-        .wanted_by("multi-user.target")
-    }
+    });
+    service.wants = wanted;
+    service.wanted_by("multi-user.target")
 }
 
 /// The unit that attaches the program for the network of `attachment`, in
@@ -449,26 +463,27 @@ fn attaching(attachment: &Attachment) -> Service {
     let said = attachment.to_string();
     let interface = &attachment.interface;
     let name = instance(interface);
-    Service {
+    let mut service = pinned(ProgramManifest {
         stop_after: vec![vec![PROGRAM.to_owned(), "detach".to_owned(), said.clone()]],
-        directories: systemd::Directories {
+        directories: atomos_program_manifest::Directories {
             runtime: vec![format!(
                 "{}/{interface}",
                 atomos_ingress::protected::DIRECTORY.trim_start_matches("/run/")
             )],
-            ..systemd::Directories::default()
+            ..atomos_program_manifest::Directories::default()
         },
-        requires: vec![UNIT.to_owned()],
-        bound_to: vec![device(interface)],
-        after: vec![UNIT.to_owned(), device(interface)],
-        part_of: vec![UNIT.to_owned()],
         ..privileged(
             name.trim_end_matches(".service"),
             &format!("Protect {interface} by the XDP ingress program"),
-            &[PROGRAM, "attach", &said],
+            &["attach", &said],
             Network::Interfaces,
         )
-    }
+    });
+    service.requires = vec![UNIT.to_owned()];
+    service.bound_to = vec![device(interface)];
+    service.after = vec![UNIT.to_owned(), device(interface)];
+    service.part_of = vec![UNIT.to_owned()];
+    service
 }
 
 /// The unit that assesses the boot (`atomos-ingress assess`): once every
@@ -482,8 +497,8 @@ fn attaching(attachment: &Attachment) -> Service {
 /// trial waits for.
 fn assessing(attachments: &[Attachment]) -> Service {
     let said: Vec<String> = attachments.iter().map(ToString::to_string).collect();
-    let mut argv = vec![PROGRAM, "assess"];
-    argv.extend(said.iter().map(String::as_str));
+    let mut arguments = vec!["assess"];
+    arguments.extend(said.iter().map(String::as_str));
     // Each network's unit wanted, so that the assessment waits for its start
     // -- and for its Kea's, which the unit wants -- or for the device it is
     // bound to not to come: ordered after alone, it would judge a network
@@ -499,31 +514,29 @@ fn assessing(attachments: &[Attachment]) -> Service {
             after.push(atomos_config::expectations::kea_unit(&attachment.interface));
         }
     }
-    Service {
+    let mut service = pinned(ProgramManifest {
         kind: Kind::Standing,
         restart: Restart::Never,
         user: User::Fixed(ACCOUNT.to_owned()),
-        wants,
-        after,
-        before: vec!["boot-complete.target".to_owned()],
         readable: vec![PINS.to_owned()],
-        mounts: vec![PINS.to_owned()],
-        limits: systemd::Limits {
+        limits: atomos_program_manifest::Limits {
             memory: Some("64M".to_owned()),
             tasks: Some(4),
             time: Some("5min".to_owned()),
-            ..systemd::Limits::default()
+            ..atomos_program_manifest::Limits::default()
         },
-        ..Service::new(
+        ..ProgramManifest::new(
             ASSESSMENT.trim_end_matches(".service"),
             "Assess the networks the XDP ingress program protects",
         )
-        .in_layer(Layer::Network)
-        .running(&argv)
+        .program(&atomos_programs::INGRESS, &arguments)
         .reaching(Network::Interfaces)
         .excepted(Exception::PacketFilterTable)
-        .wanted_by("multi-user.target")
-    }
+    });
+    service.wants = wants;
+    service.after = after;
+    service.before = vec!["boot-complete.target".to_owned()];
+    service.wanted_by("multi-user.target")
 }
 
 /// The unit that tells the program the clients that hold a lease on the
@@ -536,31 +549,32 @@ fn assessing(attachments: &[Attachment]) -> Service {
 /// turn after: hung or failed, started again after a wait that grows.
 fn clients(served: &[&Attachment]) -> Service {
     let said: Vec<String> = served.iter().map(ToString::to_string).collect();
-    let mut argv = vec![PROGRAM, "clients"];
-    argv.extend(said.iter().map(String::as_str));
-    Service {
+    let mut arguments = vec!["clients"];
+    arguments.extend(said.iter().map(String::as_str));
+    let mut service = Service::declared(ProgramManifest {
         kind: Kind::Notify,
         watchdog: Some(WATCHDOG.to_owned()),
         restart: Restart::Recovering(RECOVERY),
         groups: vec![ACCOUNT.to_owned(), crate::kea::GROUP.to_owned()],
         hidden: vec!["/etc/kea".to_owned(), "/run/kea".to_owned()],
-        requires: vec![UNIT.to_owned()],
-        after: vec![UNIT.to_owned()],
-        part_of: vec![UNIT.to_owned()],
-        limits: systemd::Limits {
+        limits: atomos_program_manifest::Limits {
             memory: Some("64M".to_owned()),
             tasks: Some(4),
-            ..systemd::Limits::default()
+            ..atomos_program_manifest::Limits::default()
         },
-        ..Service::new(
+        ..ProgramManifest::new(
             CLIENTS.trim_end_matches(".service"),
             "Tell the XDP ingress program the clients that hold a lease",
         )
-        .in_layer(Layer::Network)
-        .running(&argv)
+        .program(&atomos_programs::INGRESS, &arguments)
         .reaching(Network::Unix)
         .excepted(Exception::PacketFilterTable)
-    }
+    })
+    .in_layer(Layer::Network);
+    service.requires = vec![UNIT.to_owned()];
+    service.after = vec![UNIT.to_owned()];
+    service.part_of = vec![UNIT.to_owned()];
+    service
 }
 
 /// The rule that starts a network's unit again whenever a card it arrives

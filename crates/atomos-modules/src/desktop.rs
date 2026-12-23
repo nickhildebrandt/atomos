@@ -26,7 +26,7 @@
 //!   in it. The compositor runs under the baseline every unit of atomos's
 //!   carries, as the person, never as root; it takes the graphics card and
 //!   every input device from logind by their numbers, read from `/sys`, and
-//!   its `/dev` holds none of them ([`systemd::Screen::NodesFromLogind`]):
+//!   its `/dev` holds none of them ([`atomos_program_manifest::Screen::NodesFromLogind`]):
 //!   the one descriptor it has of a card or a keyboard is the one logind
 //!   hands over and takes back while another session is in front. What its
 //!   `/dev` holds are the GPUs' render nodes, which it draws on, sharing
@@ -142,8 +142,8 @@
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
-    ALARMS_BUS_NAME, ALARMS_UNIT, BROWSER, CLOCKS, CONSOLES_PROGRAM, CONSOLES_UNIT, CONSOLES_WORD,
-    RESCUE_UNITS, SCHEMAS,
+    ALARMS_BUS_NAME, ALARMS_UNIT, BROWSER, CLOCKS, CONSOLES_UNIT, CONSOLES_WORD, RESCUE_UNITS,
+    SCHEMAS,
 };
 use atomos_config::schema::{Config, at};
 use atomos_config::seat::SeatSession;
@@ -152,14 +152,15 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{
+    Capability, Device, Exception, Kind, Limits, Network, Output, PersonBus, ProgramManifest,
+    Restart, Root, Screen, Session, Slice, User,
+};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
-use crate::systemd::{
-    self, Accepting, Address, Answers, Capability, Device, Exception, Kind, Listening, Network,
-    Output, PersonBus, Restart, Root, Screen, Service, Session, Slice, User,
-};
+use crate::systemd::{self, Accepting, Address, Answers, Listening, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -742,16 +743,18 @@ pub const CONSOLES_DROP_IN: &str = "20-atomos-consoles";
 /// once it failed for good.
 #[must_use]
 pub fn consoles() -> Service {
-    let mut service = Service::new(
-        CONSOLES_UNIT.trim_end_matches(".service"),
-        "Put every console back on the screen",
-    )
-    .running(&[CONSOLES_PROGRAM, CONSOLES_WORD]);
-    service.kind = Kind::Oneshot;
-    service.user = User::Root(Root::Consoles);
-    service.restart = Restart::Never;
-    service.devices = vec![Device::Framebuffer];
-    service.standard_error = Output::JournalAndConsole;
+    let mut service = Service::declared(ProgramManifest {
+        kind: Kind::Oneshot,
+        user: User::Root(Root::Consoles),
+        restart: Restart::Never,
+        devices: vec![Device::Framebuffer],
+        standard_error: Output::JournalAndConsole,
+        ..ProgramManifest::new(
+            CONSOLES_UNIT.trim_end_matches(".service"),
+            "Put every console back on the screen",
+        )
+        .program(&atomos_programs::INIT, &[CONSOLES_WORD])
+    });
     service.early = true;
     service
 }
@@ -815,33 +818,35 @@ fn defaults() -> String {
 /// connection and each timer.
 #[must_use]
 pub fn broker() -> Service {
-    Service {
+    let mut service = Service::declared(ProgramManifest {
         capabilities: vec![Capability::WakeAlarm],
         readable: vec!["/run/systemd/users".to_owned()],
-        listening: Some(Listening {
-            path: atomos_wake::serving::SOCKET.to_owned(),
-            mode: 0o666,
-            owner: None,
-        }),
-        limits: systemd::Limits {
+        limits: atomos_program_manifest::Limits {
             memory: Some("32M".to_owned()),
             tasks: Some(2),
-            ..systemd::Limits::default()
+            ..atomos_program_manifest::Limits::default()
         },
-        ..Service::new(
+        ..ProgramManifest::new(
             BROKER,
             "Wake the suspended machine when a person's alarm or timer is due",
         )
-        .running(&[atomos_programs::WAKE.path])
+        .program(&atomos_programs::WAKE, &[])
         .reaching(Network::Unix)
-    }
+    });
+    service.listening = Some(Listening {
+        path: atomos_wake::serving::SOCKET.to_owned(),
+        mode: 0o666,
+        owner: None,
+    });
+    service
 }
 
 /// The grant of realtime scheduling (decision 0253): a service of its own
 /// account, which the bus policy names as the one that may own its name,
 /// whose one capability is `CAP_SYS_NICE` -- under the baseline but for
 /// what setting another user's thread's realtime policy and reading the
-/// caller's `/proc/<pid>` cannot live with ([`systemd::Exception::RealtimeGrant`]),
+/// caller's `/proc/<pid>` cannot live with
+/// ([`atomos_program_manifest::Exception::RealtimeGrant`]),
 /// reaching local sockets alone, the system bus's among them. Started by
 /// the bus through systemd for its name's first call, and ready once the
 /// name is its own. One process, three threads -- the one that answers,
@@ -857,31 +862,30 @@ pub fn broker() -> Service {
 /// leave every later one unanswered.
 #[must_use]
 pub fn realtime() -> Service {
-    let mut service = Service {
+    Service::declared(ProgramManifest {
+        kind: Kind::Notify,
+        user: User::Fixed(REALTIME_SERVICE.to_owned()),
+        restart: Restart::Recovering(REALTIME_RECOVERY),
         capabilities: vec![Capability::RaisePriority],
-        limits: systemd::Limits {
+        limits: atomos_program_manifest::Limits {
             memory: Some("96M".to_owned()),
             tasks: Some(4),
-            ..systemd::Limits::default()
+            ..atomos_program_manifest::Limits::default()
         },
-        ..Service::new(
+        ..ProgramManifest::new(
             REALTIME_SERVICE,
             "Grant realtime scheduling to the compositor and the sound server of the person at \
              the screen",
         )
-        .running(&[atomos_programs::REALTIME.path])
+        .program(&atomos_programs::REALTIME, &[])
         .reaching(Network::Unix)
-        .excepted(systemd::Exception::RealtimeGrant)
-    };
-    service.kind = Kind::Notify;
-    service.user = User::Fixed(REALTIME_SERVICE.to_owned());
-    service.restart = Restart::Recovering(REALTIME_RECOVERY);
-    service
+        .excepted(atomos_program_manifest::Exception::RealtimeGrant)
+    })
 }
 
 /// The waits before the grant is started again after a failure: from a
 /// second to a minute.
-const REALTIME_RECOVERY: systemd::Recovery = systemd::Recovery {
+const REALTIME_RECOVERY: atomos_program_manifest::Recovery = atomos_program_manifest::Recovery {
     first: "1s",
     steps: 6,
     last: "1min",
@@ -1103,8 +1107,30 @@ fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
 /// thread.
 #[must_use]
 pub fn search_feed() -> Service {
-    let mut service = Service {
+    let program = ProgramManifest {
         capabilities: vec![Capability::Administer],
+        limits: Limits {
+            memory: Some(FEED_MEMORY.to_owned()),
+            tasks: Some(1),
+            ..Limits::default()
+        },
+        // An instance started again would hold the connection mid-feed,
+        // reading frames' asks as Varlink: ended, its peer sees the end at
+        // once and asks again with a connection of its own.
+        restart: Restart::Never,
+        // An account of its own rather than a user of the moment: systemd
+        // lays `RestrictSUIDSGID=` on every unit of a user of the moment
+        // (`DynamicUser=` implies it), which the case lifts.
+        user: User::Fixed(SEARCH_FEED_NAME.to_owned()),
+        ..ProgramManifest::new(
+            SEARCH_FEED_NAME,
+            "Feed a person's search service the changes of their home",
+        )
+        .running(&[atomos_programs::SEARCH_FEED.path])
+        .reaching(Network::None)
+        .excepted(Exception::ChangeFeed)
+    };
+    Service {
         accepting: Some(Accepting {
             at: Address::Shared {
                 path: SEARCH_FEED_SOCKET.to_owned(),
@@ -1115,28 +1141,8 @@ pub fn search_feed() -> Service {
             // lines on its standard error.
             answers: Answers::InTheJournal,
         }),
-        limits: systemd::Limits {
-            memory: Some(FEED_MEMORY.to_owned()),
-            tasks: Some(1),
-            ..systemd::Limits::default()
-        },
-        // An instance started again would hold the connection mid-feed,
-        // reading frames' asks as Varlink: ended, its peer sees the end at
-        // once and asks again with a connection of its own.
-        restart: Restart::Never,
-        ..Service::new(
-            SEARCH_FEED_NAME,
-            "Feed a person's search service the changes of their home",
-        )
-        .running(&[atomos_programs::SEARCH_FEED.path])
-        .reaching(Network::None)
-        .excepted(Exception::ChangeFeed)
-    };
-    // An account of its own rather than a user of the moment: systemd lays
-    // `RestrictSUIDSGID=` on every unit of a user of the moment
-    // (`DynamicUser=` implies it), which the case lifts.
-    service.user = User::Fixed(SEARCH_FEED_NAME.to_owned());
-    service
+        ..Service::declared(program)
+    }
 }
 
 /// The search service's unit, of the person's service manager: a D-Bus
@@ -1287,12 +1293,12 @@ fn units() -> Vec<Unit> {
 /// compositor in the session, under the baseline -- with the session bus of
 /// user `uid`, the person's, where it is given.
 fn unit(person: &str, uid: Option<u32>) -> Service {
-    let mut service = Service::new(SESSION, format!("The atomos Desktop, {person}'s session"))
-        // No network: the clients reach it by its socket, and udev says over
-        // netlink that a screen or a keyboard came or went -- which it says in
-        // the machine's own network namespace alone.
-        .reaching(Network::Kernel)
-        .wanted_by("multi-user.target");
+    let mut program =
+        ProgramManifest::new(SESSION, format!("The atomos Desktop, {person}'s session"))
+            // No network: the clients reach it by its socket, and udev says
+            // over netlink that a screen or a keyboard came or went -- which
+            // it says in the machine's own network namespace alone.
+            .reaching(Network::Kernel);
     // The compositor binds in the unit's own runtime directory, which
     // systemd names to it; the bus it serves its interfaces on is told it
     // here, where the person's is bound in. Neither is the session's
@@ -1302,38 +1308,33 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         uid,
         at: BUS.to_owned(),
     });
-    service.start = vec![atomos_programs::COMPOSITOR.path.to_owned()];
+    program.start = vec![atomos_programs::COMPOSITOR.path.to_owned()];
     // The session's target it starts there once it serves (roadmap M0.203).
     if let Some(bus) = &bus {
-        service.start.extend([
+        program.start.extend([
             "--bus".to_owned(),
             format!("unix:path={}", bus.at),
             "--session-target".to_owned(),
             format!("{UNITS}.target"),
         ]);
     }
-    service.kind = Kind::Simple;
-    service.limits.files = Some(COMPOSITOR_FILES);
-    service.user = User::Fixed(person.to_owned());
-    service.restart = Restart::Always;
-    // A session that cannot start -- its restarts past systemd's start
-    // limit -- leaves no picture of its own: the consoles are put back on
-    // the screen, with systemd's word of the failure on them, rather than
-    // the firmware's logo left standing (decision 0269).
-    service.on_failure = vec![CONSOLES_UNIT.to_owned()];
-    service.session = Some(Session {
+    program.kind = Kind::Simple;
+    program.limits.files = Some(COMPOSITOR_FILES);
+    program.user = User::Fixed(person.to_owned());
+    program.restart = Restart::Always;
+    program.session = Some(Session {
         pam: PAM.to_owned(),
         console: CONSOLE,
         screen: Screen::NodesFromLogind,
     });
-    service.person_bus = bus;
-    service
+    program.person_bus = bus;
+    program
         .directories
         .runtime
         .push(RUNTIME.trim_start_matches("/run/").to_owned());
     // How Mesa draws is the session's confinement's to say
-    // (`systemd::MESA_ENVIRONMENT`).
-    service.environment = [
+    // (`atomos_program_manifest::MESA_ENVIRONMENT`).
+    program.environment = [
         // A person's session on the seat, which logind starts the person's
         // own service manager beside.
         ("XDG_SESSION_CLASS", "user"),
@@ -1343,6 +1344,12 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
     .collect();
+    let mut service = Service::declared(program).wanted_by("multi-user.target");
+    // A session that cannot start -- its restarts past systemd's start
+    // limit -- leaves no picture of its own: the consoles are put back on
+    // the screen, with systemd's word of the failure on them, rather than
+    // the firmware's logo left standing (decision 0269).
+    service.on_failure = vec![CONSOLES_UNIT.to_owned()];
     service
 }
 
@@ -1359,40 +1366,42 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
 /// whose socket the person's bus is -- itself, before the session does, as
 /// logind would start it with the session.
 fn session_manager(person: &str, uid: Option<u32>) -> Service {
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         SESSION_MANAGER,
         format!("{person}'s session manager: the apps' inhibitions held, the session's end asked"),
     )
     // The person's session bus, and the system bus to logind: local
     // sockets alone.
-    .reaching(Network::Unix)
-    .wanted_by(&format!("{SESSION}.service"));
-    service.start = vec![atomos_programs::SESSION_MANAGER.path.to_owned()];
-    service.kind = Kind::Notify;
-    service.watchdog = Some("120s".to_owned());
-    service.user = User::Fixed(person.to_owned());
-    service.before = vec![format!("{SESSION}.service")];
-    service
+    .reaching(Network::Unix);
+    program.start = vec![atomos_programs::SESSION_MANAGER.path.to_owned()];
+    program.kind = Kind::Notify;
+    program.watchdog = Some("120s".to_owned());
+    program.user = User::Fixed(person.to_owned());
+    program
         .directories
         .runtime
         .push(SESSION_MANAGER_RUNTIME.to_owned());
-    service.environment = [(
+    program.environment = [(
         "DBUS_SESSION_BUS_ADDRESS".to_owned(),
         format!("unix:path={SESSION_MANAGER_BUS}"),
     )]
     .into_iter()
     .collect();
     if let Some(uid) = uid {
+        program.slice = Slice::Account(uid);
+        program.person_bus = Some(PersonBus {
+            uid,
+            at: SESSION_MANAGER_BUS.to_owned(),
+        });
+    }
+    let mut service = Service::declared(program).wanted_by(&format!("{SESSION}.service"));
+    service.before = vec![format!("{SESSION}.service")];
+    if let Some(uid) = uid {
         let manager = format!("user@{uid}.service");
         let runtime = format!("user-runtime-dir@{uid}.service");
         service.wants = vec![manager.clone()];
         service.after = vec![runtime.clone(), manager];
         service.bound_to = vec![runtime];
-        service.slice = Slice::Account(uid);
-        service.person_bus = Some(PersonBus {
-            uid,
-            at: SESSION_MANAGER_BUS.to_owned(),
-        });
     }
     service
 }
@@ -1402,9 +1411,10 @@ mod tests {
     //! What the module writes, by itself; what it does to an image is
     //! `tests/desktop.rs`'s.
 
+    use atomos_program_manifest::{Kind, Slice, User};
+
     use super::{SESSION, SOCKET, UNITS, environment, session_manager, unit, units};
     use crate::systemd::person::Unit;
-    use crate::systemd::{Kind, Slice, User};
 
     #[test]
     fn the_session_s_unit_starts_the_compositor_itself_told_the_person_s_bus() {
@@ -1412,7 +1422,7 @@ mod tests {
         // bound in for the person's id, by its address, and the session's
         // target it starts there.
         assert_eq!(
-            unit("ada", Some(1000)).start,
+            unit("ada", Some(1000)).program.start,
             [
                 atomos_programs::COMPOSITOR.path,
                 "--bus",
@@ -1423,7 +1433,10 @@ mod tests {
         );
         // As the plan writes it, before the account's id is known: no bus
         // bound, and none told.
-        assert_eq!(unit("ada", None).start, [atomos_programs::COMPOSITOR.path]);
+        assert_eq!(
+            unit("ada", None).program.start,
+            [atomos_programs::COMPOSITOR.path]
+        );
     }
 
     #[test]
@@ -1436,6 +1449,7 @@ mod tests {
         assert_eq!(session.file(), format!("{UNITS}.target"));
         assert!(
             unit("ada", Some(1000))
+                .program
                 .start
                 .ends_with(&["--session-target".to_owned(), session.file()])
         );
@@ -1459,17 +1473,20 @@ mod tests {
         // their account's slice (the owner, 2026-12-23 07:20), ending with
         // their runtime directory.
         let service = session_manager("ada", Some(1000));
-        assert_eq!(service.kind, Kind::Notify);
+        assert_eq!(service.program.kind, Kind::Notify);
         assert_eq!(service.before, [format!("{SESSION}.service")]);
         assert_eq!(service.wanted_by, [format!("{SESSION}.service")]);
-        assert_eq!(service.user, User::Fixed("ada".to_owned()));
-        assert_eq!(service.slice, Slice::Account(1000));
+        assert_eq!(service.program.user, User::Fixed("ada".to_owned()));
+        assert_eq!(service.program.slice, Slice::Account(1000));
         assert_eq!(service.bound_to, ["user-runtime-dir@1000.service"]);
         assert_eq!(
             service.after,
             ["user-runtime-dir@1000.service", "user@1000.service"]
         );
         assert_eq!(service.wants, ["user@1000.service"]);
-        assert_eq!(service.start, [atomos_programs::SESSION_MANAGER.path]);
+        assert_eq!(
+            service.program.start,
+            [atomos_programs::SESSION_MANAGER.path]
+        );
     }
 }

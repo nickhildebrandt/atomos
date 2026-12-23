@@ -14,7 +14,8 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
-use atomos_modules::systemd::{Capability, Daemon, harden, run_as};
+use atomos_modules::systemd::{Daemon, harden, run_as};
+use atomos_program_manifest::{AddressFamily, Capability};
 
 use common::files::text;
 use common::sandboxes::Nothing;
@@ -400,7 +401,7 @@ const QUIET: Daemon = Daemon {
     unit: "quiet.service",
     layer: Layer::Workload,
     because: &["it answers nobody."],
-    families: &["AF_UNIX"],
+    families: &[AddressFamily::Unix],
     capabilities: &[],
     writes: &[],
     runtime: None,

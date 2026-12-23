@@ -115,12 +115,13 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{
+    AddressFamily, Device, Kind, Limits, Network, Output, ProgramManifest, Restart, Root, Stopped,
+    User,
+};
 
 use crate::apt::{self, Request};
-use crate::systemd::{
-    self, Changed, Conditions, Daemon, Device, Kind, Limits, Network, Output, Restart, Root,
-    Service, Stopped, User,
-};
+use crate::systemd::{self, Changed, Conditions, Daemon, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -598,7 +599,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
                 "as root, in /etc/ssh, and -- where the machine keeps it -- hands it",
                 "to the keyring over its socket. Nothing else, and no capability.",
             ],
-            families: &["AF_UNIX"],
+            families: &[AddressFamily::Unix],
             capabilities: &[],
             writes: &["/etc/ssh"],
             runtime: None,
@@ -636,7 +637,7 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     let unit = format!("{SSH_HOST_KEY_AGENT}.service");
     let credential = format!("/run/credentials/{unit}/{ED25519}");
     let words = |argv: &[&str]| argv.iter().map(|word| (*word).to_owned()).collect();
-    let agent = Service {
+    let mut agent = Service::declared(ProgramManifest {
         kind: Kind::Forking,
         start: words(&[
             "/usr/bin/ssh-agent",
@@ -668,9 +669,9 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         )],
         network: Network::Unix,
         private_devices: true,
-        directories: systemd::Directories {
+        directories: atomos_program_manifest::Directories {
             runtime: vec![SSH_HOST_KEY_AGENT.to_owned()],
-            ..systemd::Directories::default()
+            ..atomos_program_manifest::Directories::default()
         },
         limits: Limits {
             memory: Some("64M".to_owned()),
@@ -679,24 +680,23 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             unswapped: true,
             ..Limits::default()
         },
-        // Once the key exists: opened from the TPM before `sysinit.target`
-        // or made this boot, or -- where the vault keeps it -- held by the
-        // keyring.
-        after: if kept {
-            vec![
-                atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
-                KEYGEN.to_owned(),
-            ]
-        } else {
-            vec![KEYGEN.to_owned()]
-        },
-        before: vec![UNIT.to_owned()],
-        ..Service::new(
+        ..ProgramManifest::new(
             SSH_HOST_KEY_AGENT,
             "Hold this machine's SSH host key, which sshd signs with and never holds",
         )
-        .in_layer(Layer::Trust)
+    })
+    .in_layer(Layer::Trust);
+    // Once the key exists: opened from the TPM before `sysinit.target` or
+    // made this boot, or -- where the vault keeps it -- held by the keyring.
+    agent.after = if kept {
+        vec![
+            atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
+            KEYGEN.to_owned(),
+        ]
+    } else {
+        vec![KEYGEN.to_owned()]
     };
+    agent.before = vec![UNIT.to_owned()];
     systemd::install(image, ID, &agent)?;
     systemd::change(
         image,
@@ -775,27 +775,31 @@ fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
 /// (`docs/modules/ssh.md`).
 fn seal_the_key(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
     let name = format!("--name={ED25519}");
-    let mut open = opening(&name);
-    let mut seal = sealing(&name);
-    let mut directory = directory_of_the_sealed_key();
-    for unit in [&mut open, &mut seal, &mut directory] {
-        unit.kind = Kind::Standing;
-        unit.restart = Restart::Never;
-        unit.user = User::Root(Root::HostKey);
-        // Why a key is not kept leaves the machine as it is said.
-        unit.standard_error = Output::JournalAndConsole;
-        unit.limits.time = Some(SEALING_LIMIT.to_owned());
-    }
-    // The TPM for the two that reach it; the one that makes the directory
-    // reaches no device.
-    for unit in [&mut open, &mut seal] {
-        unit.devices = vec![Device::Tpm];
-        unit.groups = vec![systemd::TPM_GROUP.to_owned()];
-    }
+    let open = opening(&name);
+    let seal = sealing(&name);
+    let directory = directory_of_the_sealed_key();
     systemd::install(image, ID, &directory)?;
     systemd::install(image, ID, &open)?;
     systemd::install(image, ID, &seal)?;
     systemd::hold_the_pcr_barrier(image, step)
+}
+
+/// `program` as each unit of [`seal_the_key`]'s runs: once, standing, as
+/// root for the host key, its reason for a key not kept leaving the machine
+/// as it is said, within [`SEALING_LIMIT`] -- and with the TPM where it
+/// reaches it (`tpm`); the one that makes the directory reaches no device.
+fn of_the_sealed_key(mut program: ProgramManifest, tpm: bool) -> ProgramManifest {
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::HostKey);
+    // Why a key is not kept leaves the machine as it is said.
+    program.standard_error = Output::JournalAndConsole;
+    program.limits.time = Some(SEALING_LIMIT.to_owned());
+    if tpm {
+        program.devices = vec![Device::Tpm];
+        program.groups = vec![systemd::TPM_GROUP.to_owned()];
+    }
+    program
 }
 
 /// The unit that opens the sealed host key PID 1 handed on, named to
@@ -803,11 +807,10 @@ fn seal_the_key(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
 /// Nothing for it to open where PID 1 handed none on: a first boot, or a
 /// key it refused.
 fn opening(name: &str) -> Service {
-    let mut open = Service::new(
+    let mut program = ProgramManifest::new(
         SSH_HOST_KEY_OPEN,
         "Open this machine's SSH host key, which its TPM keeps",
     )
-    .in_layer(Layer::Trust)
     .running(&[
         "/usr/bin/systemd-creds",
         "decrypt",
@@ -815,20 +818,22 @@ fn opening(name: &str) -> Service {
         &format!("--tpm2-signature={POLICY_SIGNATURE}"),
         SSH_HOST_KEY_HANDED,
         OPENED,
-    ])
-    .wanted_by("sysinit.target");
-    open.start_after = vec![vec![
+    ]);
+    program.start_after = vec![vec![
         "/usr/bin/mv".to_owned(),
         "-T".to_owned(),
         OPENED.to_owned(),
         MADE.to_owned(),
     ]];
-    open.stop_after = vec![vec![
+    program.stop_after = vec![vec![
         "/usr/bin/rm".to_owned(),
         "-f".to_owned(),
         OPENED.to_owned(),
     ]];
-    open.writable = vec!["/etc/ssh".to_owned()];
+    program.writable = vec!["/etc/ssh".to_owned()];
+    let mut open = Service::declared(of_the_sealed_key(program, true))
+        .in_layer(Layer::Trust)
+        .wanted_by("sysinit.target");
     open.early = true;
     // Before the moment the signed policy is signed for ends, which
     // `systemd-pcrphase-sysinit.service` ends after `sysinit.target`, and
@@ -848,11 +853,10 @@ fn opening(name: &str) -> Service {
 /// The unit that seals a host key made at this boot, named to
 /// `systemd-creds` as `name` ([`seal_the_key`]).
 fn sealing(name: &str) -> Service {
-    let mut seal = Service::new(
+    let mut program = ProgramManifest::new(
         SSH_HOST_KEY_SEAL,
         "Seal this machine's SSH host key to its TPM, which keeps it",
     )
-    .in_layer(Layer::Trust)
     .running(&[
         "/usr/bin/systemd-creds",
         "encrypt",
@@ -863,9 +867,8 @@ fn sealing(name: &str) -> Service {
         "--tpm2-pcrs=7+12",
         MADE,
         SEALING,
-    ])
-    .wanted_by(UNIT);
-    seal.start_before = vec![
+    ]);
+    program.start_before = vec![
         vec!["/bin/sh".to_owned(), "-c".to_owned(), unconfigured()],
         // What a sealing cut short left, which `systemd-creds` would not
         // write over.
@@ -875,7 +878,7 @@ fn sealing(name: &str) -> Service {
             SEALING.to_owned(),
         ],
     ];
-    seal.start_after = vec![
+    program.start_after = vec![
         // On the disk before it takes the sealed key's name: FAT renames
         // nothing atomically, and a rename cut short must find the new key
         // written.
@@ -904,7 +907,10 @@ fn sealing(name: &str) -> Service {
         ],
         vec!["/usr/bin/rm".to_owned(), format!("{MADE}.pub")],
     ];
-    seal.writable = vec!["/etc/ssh".to_owned(), SSH_HOST_KEY_DIRECTORY.to_owned()];
+    program.writable = vec!["/etc/ssh".to_owned(), SSH_HOST_KEY_DIRECTORY.to_owned()];
+    let mut seal = Service::declared(of_the_sealed_key(program, true))
+        .in_layer(Layer::Trust)
+        .wanted_by(UNIT);
     seal.after = vec![
         KEYGEN.to_owned(),
         "tpm2.target".to_owned(),
@@ -924,13 +930,13 @@ fn sealing(name: &str) -> Service {
 /// speaks to the TPM, writes that directory and nothing beside it, the
 /// machine ID least of all. Once in a machine's life, as the ESP keeps it.
 fn directory_of_the_sealed_key() -> Service {
-    let mut directory = Service::new(
+    let mut program = ProgramManifest::new(
         SSH_HOST_KEY_DIRECTORY_UNIT,
         "Make the directory of the ESP this machine's sealed SSH host key is kept in",
     )
-    .in_layer(Layer::Trust)
     .running(&["/usr/bin/mkdir", SSH_HOST_KEY_DIRECTORY]);
-    directory.writable = vec![ESP_DIRECTORY.to_owned()];
+    program.writable = vec![ESP_DIRECTORY.to_owned()];
+    let mut directory = Service::declared(of_the_sealed_key(program, false)).in_layer(Layer::Trust);
     directory.conditions = vec![(
         "ConditionPathIsDirectory".to_owned(),
         format!("!{SSH_HOST_KEY_DIRECTORY}"),

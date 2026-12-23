@@ -42,6 +42,7 @@ use atomos_config::accounts::NO_PERSON;
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_program_manifest::AddressFamily;
 
 use super::ID;
 use super::person;
@@ -88,8 +89,9 @@ pub struct UserDaemon<'a> {
     pub unit: &'a str,
     /// Why it runs, and why each grant below: a line each, in the drop-in.
     pub because: &'a [&'a str],
-    /// The socket families it opens.
-    pub families: &'a [&'a str],
+    /// The socket families it opens, of the one list of them
+    /// ([`AddressFamily`]).
+    pub families: &'a [AddressFamily],
     /// The directory under the person's `$XDG_STATE_HOME` systemd makes for
     /// it and leaves writable, if it keeps state.
     pub state: Option<&'a str>,
@@ -214,11 +216,12 @@ fn rendered(daemon: &UserDaemon<'_>) -> String {
     );
     let _ = writeln!(out, "SystemCallErrorNumber=EPERM");
     let _ = writeln!(out, "RestrictAddressFamilies=");
-    let _ = writeln!(out, "RestrictAddressFamilies={}", daemon.families.join(" "));
+    let families: Vec<&str> = daemon.families.iter().map(|family| family.word()).collect();
+    let _ = writeln!(out, "RestrictAddressFamilies={}", families.join(" "));
     // A unix socket on a path is reached through the file system, from any
     // network namespace: a service that speaks no other family needs none
     // but an empty one of its own.
-    if daemon.families == ["AF_UNIX"] {
+    if daemon.families == [AddressFamily::Unix] {
         let _ = writeln!(out, "PrivateNetwork=yes");
     }
     if let Some(state) = daemon.state {
@@ -232,7 +235,7 @@ fn rendered(daemon: &UserDaemon<'_>) -> String {
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a unit that is no service's name, a reason
-/// that is not one line, a family that is not one, a state directory
+/// that is not one line, a state directory
 /// or runtime directory that is not one name, a lock that is not one
 /// file's name, or locks with no socket unit to make them; [`Error::Tree`].
 pub fn harden_user(rootfs: &mut Rootfs, daemon: &UserDaemon<'_>) -> Result<(), Error> {
@@ -281,13 +284,6 @@ fn unsayable(daemon: &UserDaemon<'_>) -> Option<String> {
     {
         return Some(format!("{line:?} is not one line"));
     }
-    if let Some(family) = daemon
-        .families
-        .iter()
-        .find(|family| !family.starts_with("AF_") || !named(family, b"_"))
-    {
-        return Some(format!("{family:?} is not a socket family"));
-    }
     // A name of dots alone is the directory itself or its parent.
     let one = |name: &&&str| !named(name, b"-_.") || name.bytes().all(|b| b == b'.');
     if let Some(name) = daemon.state.iter().chain(daemon.writes).find(one) {
@@ -304,13 +300,14 @@ fn unsayable(daemon: &UserDaemon<'_>) -> Option<String> {
 mod tests {
     use atomos_modulekit::module::Error;
     use atomos_modulekit::rootfs::Rootfs;
+    use atomos_program_manifest::AddressFamily;
 
     use super::{UserDaemon, harden_user, rendered, rendered_socket};
 
     const PLAIN: UserDaemon<'static> = UserDaemon {
         unit: "pipewire.service",
         because: &["PipeWire serves sound."],
-        families: &["AF_UNIX", "AF_NETLINK"],
+        families: &[AddressFamily::Unix, AddressFamily::Netlink],
         state: None,
         writes: &[],
         locks: &[],
@@ -355,7 +352,7 @@ mod tests {
         });
         assert!(kept.ends_with("StateDirectory=wireplumber\n"), "{kept}");
         let local = rendered(&UserDaemon {
-            families: &["AF_UNIX"],
+            families: &[AddressFamily::Unix],
             ..PLAIN
         });
         assert!(
@@ -482,20 +479,6 @@ mod tests {
                     ..PLAIN
                 },
                 "\"two\\nlines\" is not one line",
-            ),
-            (
-                UserDaemon {
-                    families: &["AF_UNIX AF_INET"],
-                    ..PLAIN
-                },
-                "\"AF_UNIX AF_INET\" is not a socket family",
-            ),
-            (
-                UserDaemon {
-                    families: &["UNIX"],
-                    ..PLAIN
-                },
-                "\"UNIX\" is not a socket family",
             ),
             (
                 UserDaemon {
