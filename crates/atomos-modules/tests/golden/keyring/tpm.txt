@@ -4,7 +4,7 @@
 [Unit]
 Description=Open this machine's vault and hold it
 FailureAction=halt
-After=atomos-vault-open.service
+After=atomos-vault-open.service dbus.service
 Before=network-pre.target
 
 [Service]

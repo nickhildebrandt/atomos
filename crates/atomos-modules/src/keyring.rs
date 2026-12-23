@@ -290,7 +290,9 @@ fn holding_a_key(mut service: Service, case: Root, way: Unlock) -> Service {
 /// required -- a pool that is not there leaves the keyring its directory,
 /// which it reads as no pool and says so, rather than a machine that stops.
 /// Before the network is set up, which may ask it for a secret: what asks
-/// it orders itself after it.
+/// it orders itself after it. After the system bus, NetworkManager's way to
+/// ask, so that it stops before the bus does (systemd.unit(5): stopping is
+/// ordered in reverse) and its secret agent never outlives the bus.
 fn keyring(way: Unlock, runtime: bool) -> Service {
     let name = KEYRING_UNIT.trim_end_matches(".service");
     let mut start = vec![PROGRAM, way.word()];
@@ -307,6 +309,7 @@ fn keyring(way: Unlock, runtime: bool) -> Service {
     service.directories.runtime = vec![name.to_owned()];
     service.private_devices = true;
     service.before = vec!["network-pre.target".to_owned()];
+    service.after.push(crate::bus::UNIT.to_owned());
     if way == Unlock::Tpm {
         // What the TPM opened, which it takes away once it read it; and the
         // passphrase left to be sealed again in full, in its own runtime
@@ -826,11 +829,14 @@ mod tests {
     /// Requirement: Q-115 and decision 0031 -- the keyring opens the vault
     /// the one way the configuration names, ready once it is open, and a
     /// vault that does not open stops the machine with no fallback and no
-    /// retry; Q-120 -- a hypervisor's passphrase is imported as a credential.
-    /// Technique: equivalence partitioning over the ways a vault opens at
-    /// boot, each unit rendered through the unit module and read line by
-    /// line. Oracle: systemd.service(5) and systemd.exec(5) -- the
-    /// directives that say each requirement -- and decision 0031.
+    /// retry; Q-120 -- a hypervisor's passphrase is imported as a credential;
+    /// and it stops before the system bus its secret agent talks over (the
+    /// owner, 2026-12-23 07:20: no retry loop on the bus). Technique:
+    /// equivalence partitioning over the ways a vault opens at boot, each
+    /// unit rendered through the unit module and read line by line. Oracle:
+    /// systemd.service(5), systemd.exec(5) and systemd.unit(5) -- the
+    /// directives that say each requirement, and stopping ordered in
+    /// reverse of starting -- and decision 0031.
     #[test]
     fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
         for way in AT_BOOT {
@@ -905,14 +911,16 @@ mod tests {
             );
             assert!(holds(&unit, "TimeoutStartSec=infinity"), "{unit}");
             assert!(set(&unit, "ImportCredential").len() <= 1, "{unit}");
-            // The TPM's: what the unit that opens it left, once that unit
-            // ended, read and taken away -- never a question (decision 0258,
-            // Q-484).
-            assert_eq!(
-                holds(&unit, "After=atomos-vault-open.service"),
-                way == Unlock::Tpm,
-                "{unit}"
-            );
+            // After the system bus, so that it stops before the bus does
+            // (systemd.unit(5): stopping is ordered in reverse) -- and, for
+            // the TPM, after what the unit that opens it left, once that
+            // unit ended, read and taken away -- never a question (decision
+            // 0258, Q-484): one directive, both units.
+            let after = match way {
+                Unlock::Tpm => "After=atomos-vault-open.service dbus.service",
+                Unlock::Hypervisor | Unlock::Passphrase => "After=dbus.service",
+            };
+            assert_eq!(set(&unit, "After"), [after], "{unit}");
             assert_eq!(
                 holds(&unit, "ReadWritePaths=-/run/atomos-vault"),
                 way == Unlock::Tpm,
@@ -948,14 +956,15 @@ mod tests {
                 assert!(holds(&unit, &wanted), "{wanted:?} in:\n{unit}");
             }
             assert!(set(&unit, "Requires").is_empty(), "{unit}");
-            // After the mount -- and, for the TPM, after the unit that opens
-            // the passphrase: one directive, both units.
+            // After the bus and the mount -- and, for the TPM, after the unit
+            // that opens the passphrase: one directive, every unit.
             let after = match way {
                 Unlock::Tpm => {
-                    "After=atomos-vault-open.service var-lib-atomos\\x2dkeyring-vault.mount"
+                    "After=atomos-vault-open.service dbus.service \
+                     var-lib-atomos\\x2dkeyring-vault.mount"
                 }
                 Unlock::Hypervisor | Unlock::Passphrase => {
-                    "After=var-lib-atomos\\x2dkeyring-vault.mount"
+                    "After=dbus.service var-lib-atomos\\x2dkeyring-vault.mount"
                 }
             };
             assert_eq!(set(&unit, "After"), [after], "{unit}");

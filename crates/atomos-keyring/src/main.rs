@@ -55,6 +55,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_cryptography::password::Cost;
 use atomos_journal::Priority;
+use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, MARKS, Place};
@@ -157,21 +158,17 @@ fn main() -> ExitCode {
     {
         return hand_over(Path::new(keep::SOCKET), entry, Path::new(file));
     }
-    let notify_socket = std::env::var("NOTIFY_SOCKET").ok();
+    // systemd as the unit names it: told through this one value alone.
+    let mut systemd = Systemd::of_the_process();
     if let [command, way, sealed] = arguments.as_slice()
         && command == "early"
     {
-        return early_at_boot(way, Path::new(sealed), notify_socket.as_deref());
+        return early_at_boot(way, Path::new(sealed), &mut systemd);
     }
     let runtime = arguments.get(1).map(PathBuf::from);
-    let held = open(
-        arguments.first().map(String::as_str),
-        notify_socket.as_deref(),
-    )
-    .and_then(|(vault, entries)| {
-        answer(vault, entries, runtime.as_deref(), notify_socket.as_deref())
-    })
-    .and_then(|(vault, status)| hold(&vault, &status, notify_socket.as_deref()));
+    let held = open(arguments.first().map(String::as_str), &mut systemd)
+        .and_then(|(vault, entries)| answer(vault, entries, runtime.as_deref(), &mut systemd))
+        .and_then(|(vault, status)| hold(&vault, &status, &mut systemd));
     let Err(failure) = held;
     // To the console as well as the journal, as the unit sets it up: this is
     // the reason the machine stops, and the journal has it as critical.
@@ -240,11 +237,9 @@ fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
 
 /// Opens the vault the way `way` names: the vault, and how many entries it
 /// holds.
-fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize), Failure> {
-    let status = |status: &str| {
-        // A status nobody reads is no reason to stop.
-        let _ = atomos_journal::notify::notify(notify_socket, &format!("STATUS={status}"));
-    };
+fn open(way: Option<&str>, systemd: &mut dyn Supervisor) -> Result<(Vault, usize), Failure> {
+    let systemd = std::cell::RefCell::new(systemd);
+    let status = |status: &str| systemd.borrow_mut().tell(&format!("STATUS={status}"));
     let written = std::fs::read_to_string(VAULT).map_err(Failure::Unreadable)?;
     let credentials = atomos_secret::credential::directory();
     let vault = opened_by(
@@ -431,12 +426,12 @@ fn by_passphrase(
 /// The early unit as systemd starts it: the hypervisor's credential where
 /// systemd put it, the socket the units it gives to connect to, and
 /// [`early::PATIENCE`] from now.
-fn early_at_boot(way: &str, sealed: &Path, notify_socket: Option<&str>) -> ExitCode {
+fn early_at_boot(way: &str, sealed: &Path, systemd: &mut dyn Supervisor) -> ExitCode {
     let credentials = atomos_secret::credential::directory();
     let until = std::time::Instant::now() + early::PATIENCE;
     early_unlocked(
         (way, sealed, Path::new(VAULT), Path::new(sealed::OPENED)),
-        notify_socket,
+        systemd,
         credentials.as_deref(),
         (Path::new(early::SOCKET), until),
     )
@@ -450,14 +445,14 @@ fn early_at_boot(way: &str, sealed: &Path, notify_socket: Option<&str>) -> ExitC
 /// and fails, which stops the machine as a vault that does not open does.
 fn early_unlocked(
     (way, sealed, carried, opened): (&str, &Path, &Path, &Path),
-    notify_socket: Option<&str>,
+    systemd: &mut dyn Supervisor,
     credentials: Option<&Path>,
     (socket, until): (&Path, std::time::Instant),
 ) -> ExitCode {
     let given = early_giving((way, sealed, carried), (credentials, opened), || {
         asked(Path::new(ask::QUESTIONS), Path::new(EARLY_PRIVATE))
     })
-    .and_then(|giving| early_given(giving, socket, notify_socket, until));
+    .and_then(|giving| early_given(giving, socket, systemd, until));
     match given {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
@@ -538,15 +533,12 @@ fn early_giving(
 fn early_given(
     giving: early::Giving,
     socket: &Path,
-    notify_socket: Option<&str>,
+    systemd: &mut dyn Supervisor,
     until: std::time::Instant,
 ) -> Result<(), Failure> {
     let listener =
         UnixListener::bind(socket).map_err(|error| Failure::Socket(early::SOCKET, error))?;
-    let _ = atomos_journal::notify::notify(
-        notify_socket,
-        "READY=1\nSTATUS=The early key is open, and given to the unit that loads it",
-    );
+    systemd.tell("READY=1\nSTATUS=The early key is open, and given to the unit that loads it");
     early::serve(&listener, giving, until).map_err(Failure::Giving)
 }
 
@@ -557,7 +549,7 @@ fn answer(
     vault: Vault,
     entries: usize,
     runtime: Option<&Path>,
-    notify_socket: Option<&str>,
+    systemd: &mut dyn Supervisor,
 ) -> Result<(Arc<Vault>, String), Failure> {
     let place = place(runtime, on_a_pool);
     let mut kept = Kept::open(
@@ -616,7 +608,7 @@ fn answer(
     };
     std::thread::spawn(move || give::serve(&giving, &giver));
     std::thread::spawn(move || keep::serve(&keeping, &keeper));
-    let _ = atomos_journal::notify::notify(notify_socket, &format!("READY=1\nSTATUS={open}"));
+    systemd.tell(&format!("READY=1\nSTATUS={open}"));
     Ok((vault, open))
 }
 
@@ -667,12 +659,15 @@ fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
 }
 
 /// Holds the open vault until systemd stops the keyring, answering
-/// NetworkManager for the secrets the table beside its profiles names -- or,
-/// where there is no table, nobody.
+/// NetworkManager for the secrets the table beside its profiles names for as
+/// long as the system bus is there -- or, where there is no table, nobody.
+/// An agent that ended is warned of once, with what answers NetworkManager
+/// again: the machine started anew, whose keyring opens the vault as at
+/// every boot. What gives and keeps answers on.
 fn hold(
     vault: &Arc<Vault>,
     open: &str,
-    notify_socket: Option<&str>,
+    systemd: &mut dyn Supervisor,
 ) -> Result<Infallible, Failure> {
     let table = match std::fs::read_to_string(TABLE) {
         Ok(text) => secrets::read(&text)?,
@@ -685,27 +680,18 @@ fn hold(
     {
         return Err(Failure::NotHeld(missing.entry.clone()));
     }
-    if table.is_empty() {
-        loop {
-            std::thread::park();
-        }
+    if !table.is_empty() {
+        networkmanager::agent(
+            None,
+            Arc::clone(vault),
+            table,
+            open,
+            systemd,
+            &mut |priority, line: &str| atomos_keyring::say(priority, line),
+        );
     }
-    let known = || {
-        let _ = atomos_journal::notify::notify(
-            notify_socket,
-            &format!("STATUS={open}; NetworkManager asks it for its networks' secrets"),
-        );
-    };
     loop {
-        // The system bus is there from early on and stays; if it goes, it
-        // is asked for again, and NetworkManager with it.
-        let Err(error) = networkmanager::answer(None, Arc::clone(vault), table.clone(), &known);
-        say!(
-            Priority::Warning,
-            "the system bus: {}; asked again in a second",
-            atomos_error::said(&error)
-        );
-        std::thread::sleep(std::time::Duration::from_secs(1));
+        std::thread::park();
     }
 }
 
@@ -724,7 +710,7 @@ mod tests {
     use atomos_vault::{EarlyKey, Vault};
 
     use super::{
-        ASKED, Cost, Failure, Tpm, Ways, asked, by_passphrase, early_at_boot, early_given,
+        ASKED, Cost, Failure, Systemd, Tpm, Ways, asked, by_passphrase, early_at_boot, early_given,
         early_giving, early_unlocked, hand_over, opened_by, place, tables,
     };
 
@@ -1183,7 +1169,7 @@ mod tests {
         assert_eq!(
             early_unlocked(
                 ("hypervisor", &sealed, &vault, &at.path().join("opened")),
-                None,
+                &mut Systemd::default(),
                 Some(&credentials),
                 (&socket, now)
             ),
@@ -1197,7 +1183,7 @@ mod tests {
         assert_eq!(
             early_unlocked(
                 ("tpm", &sealed, &vault, &opened),
-                None,
+                &mut Systemd::default(),
                 None,
                 (&socket, now)
             ),
@@ -1208,7 +1194,7 @@ mod tests {
         assert_eq!(
             early_unlocked(
                 ("tpm", &sealed, &vault, &opened),
-                None,
+                &mut Systemd::default(),
                 None,
                 (&at.path().join("give-unread"), now)
             ),
@@ -1218,7 +1204,7 @@ mod tests {
         assert_eq!(
             early_unlocked(
                 ("pin", &sealed, &vault, &opened),
-                None,
+                &mut Systemd::default(),
                 Some(&credentials),
                 (&at.path().join("give-pin"), now)
             ),
@@ -1226,7 +1212,10 @@ mod tests {
         );
         // As systemd starts it: a way it does not know fails before any
         // socket is made.
-        assert_eq!(early_at_boot("pin", &sealed, None), ExitCode::FAILURE);
+        assert_eq!(
+            early_at_boot("pin", &sealed, &mut Systemd::default()),
+            ExitCode::FAILURE
+        );
     }
 
     #[test]
@@ -1322,7 +1311,13 @@ mod tests {
         let served = {
             let socket = socket.clone();
             let notify = notify.to_str().expect("a path of text").to_owned();
-            std::thread::spawn(move || early_given(giving, &socket, Some(&notify), until))
+            std::thread::spawn(move || {
+                let mut systemd = Systemd {
+                    socket: Some(notify),
+                    watchdog: None,
+                };
+                early_given(giving, &socket, &mut systemd, until)
+            })
         };
         let mut said = [0_u8; 256];
         let read = atomos_cryptography::tls::Uninterrupted::new(&told, Timeout::Answer.duration())
@@ -1388,7 +1383,12 @@ mod tests {
             processes: PathBuf::from("/nonexistent"),
         };
         assert!(matches!(
-            early_given(giving, &at.path().join("absent/give"), None, until),
+            early_given(
+                giving,
+                &at.path().join("absent/give"),
+                &mut Systemd::default(),
+                until
+            ),
             Err(Failure::Socket(..))
         ));
     }

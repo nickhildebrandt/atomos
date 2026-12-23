@@ -215,6 +215,9 @@ pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     "vault:held_open/hypervisor",
     "vault:opened_by/hypervisor",
     "vault:not_opened_halts/hypervisor",
+    // Ordered after the system bus, as the machine's systemd loaded the
+    // keyring's unit: it stops before the bus.
+    "vault:ordered_after_the_bus",
     // NetworkManager took the keyring, asked it for the PPPoE password once
     // the provider answered, and was given it (decision 0032) -- and the
     // session is up, which the provider lets happen with that password
