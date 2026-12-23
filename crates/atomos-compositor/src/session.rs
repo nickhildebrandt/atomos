@@ -57,6 +57,8 @@ use std::time::Duration;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_graphics::{Rect, Renderer};
 use atomos_journal::Priority;
+use atomos_syscall::sync_file;
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
@@ -95,14 +97,69 @@ use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
 
 /// A page flip completed: when, in microseconds of `CLOCK_MONOTONIC`, and
-/// the output's vertical retrace counter at it, as the kernel's event says.
+/// the output's vertical retrace counter at it, as the kernel's event says,
+/// and when the frame's drawing finished, as its buffer's fences say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Flip {
     /// When the frame turned into light.
     pub time_us: i64,
     /// The output's vertical retrace counter at that time.
     pub sequence: u64,
+    /// What the fences of the frame's buffer said once it was shown.
+    pub drawing: Drawing,
 }
+
+/// What the fences of a frame's buffer -- its writers', the GPU drawing
+/// it -- said once its page flip completed: when the drawing finished,
+/// which the frame clock counts in an update's duration as Mutter counts
+/// the time its frame's fence signalled (`kms_ready_time_us`). A display
+/// waits for those fences before it latches the buffer, so a frame whose
+/// drawing ends after the vertical blank it was meant for is shown a
+/// refresh later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drawing {
+    /// Nothing says: the buffer could not be shared or its fences not
+    /// asked, and its drawing is taken to have ended when its commit was
+    /// made. (A buffer no device wrote -- the processor drew it -- has the
+    /// kernel's stub fence, signalled for good: [`Drawing::Finished`] at a
+    /// time before its commit.)
+    Unknown,
+    /// Finished at this time, in microseconds of `CLOCK_MONOTONIC`.
+    Finished(i64),
+    /// Not finished when it was shown, or finished only after: the device
+    /// showed the buffer without waiting for its fences, and may have
+    /// shown it half drawn.
+    Unfinished,
+    /// The GPU failed it -- its driver reset a GPU that hung, or cancelled
+    /// the work -- with this error number: what it shows is undefined.
+    Failed(Errno),
+}
+
+impl Drawing {
+    /// What a sync file of the buffer's fences said, or the error of its
+    /// asking ([`atomos_syscall::sync_file::state`]): one that cannot be
+    /// asked says nothing.
+    #[must_use]
+    pub fn of_fences(state: Result<sync_file::State, Errno>) -> Self {
+        match state {
+            // Microseconds of a `u64` of nanoseconds always fit an `i64`.
+            Ok(sync_file::State::Signalled { at_ns }) => {
+                Self::Finished(i64::try_from(at_ns / 1000).unwrap_or(i64::MAX))
+            }
+            Ok(sync_file::State::Pending) => Self::Unfinished,
+            Ok(sync_file::State::Failed(error)) => Self::Failed(error),
+            Err(_) => Self::Unknown,
+        }
+    }
+}
+
+/// How long a frame drawn may wait for its page flip before the session
+/// says so, in microseconds: sixty refreshes at 60 Hz. A GPU whose work
+/// never ends holds its head's frame until its driver resets it -- i915's
+/// heartbeat in a few seconds, the GPU scheduler's job timeout in ten --,
+/// and nothing more is drawn on the head meanwhile; the frame clock's
+/// estimate is bounded apart from it, by three refreshes.
+pub const FLIP_OVERDUE_US: i64 = 1_000_000;
 
 /// One monitor of a screen, as the session shows it: an output to
 /// clients, a frame clock of its own, an area of the desktop.
@@ -334,7 +391,17 @@ struct Waiting {
     /// The vertical blank the frame clock aimed a drawn frame at, where it
     /// aimed at one.
     target_us: Option<i64>,
+    /// When the frame was committed, in the session's time: its dispatch,
+    /// and the time drawing it on the processor and committing it took --
+    /// a mode set first, at its first frame, among it.
+    committed_us: i64,
+    /// When the update was ready for the display: its commit, and, once
+    /// its flip said so, the end of its drawing on the GPU instead -- the
+    /// frame clock's `kms_ready_time_us`, which it takes the later of and
+    /// the commit's; nought for a frame not drawn.
     ready_us: i64,
+    /// Whether the session said the frame is overdue ([`FLIP_OVERDUE_US`]).
+    overdue_said: bool,
     drew: bool,
     /// Whether a lock waited for this frame to be shown.
     locking: bool,
@@ -415,6 +482,22 @@ struct Driven {
     /// Whether a frame drawn for a lock that waits was shown on it: the
     /// lock is told `locked` once every head's was.
     lock_shown: bool,
+    /// What was said of its frames' drawing.
+    drawing: DrawingSaid,
+}
+
+/// What a head's frames' drawing has had said of it: what they are timed
+/// by, once, at its first frame shown, and a fault of a frame's drawing,
+/// once until a frame is shown with no fault -- drawn whole, or one whose
+/// fences say nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DrawingSaid {
+    /// Nothing: no frame shown yet.
+    Nothing,
+    /// What its frames are timed by; the last frame had no fault.
+    Timing,
+    /// The last frame's fault, said.
+    Fault,
 }
 
 /// One compositor session, drawing on a screen of type `S`.
@@ -1160,7 +1243,14 @@ impl<S: Screen> Session<S> {
                     .clock
                     .ready_time()
                     .filter(|_| !self.screen.is_busy(index));
-                [presentation, frame]
+                let overdue = head
+                    .waiting
+                    .iter()
+                    .find(|waiting| {
+                        waiting.drew && waiting.at_us.is_none() && !waiting.overdue_said
+                    })
+                    .map(|waiting| waiting.committed_us + FLIP_OVERDUE_US);
+                [presentation, frame, overdue]
             })
             .flatten()
             .chain(self.desktop.retired_deadline())
@@ -1248,6 +1338,7 @@ impl<S: Screen> Session<S> {
         // What the desktop's own changed -- the switcher's list shown, told
         // its component -- is drawn in this turn.
         self.want_frames(now_us);
+        self.say_overdue(now_us);
         loop {
             let mut progressed = false;
             // A frame may lay the heads out anew: their number is read at
@@ -1311,9 +1402,55 @@ impl<S: Screen> Session<S> {
             {
                 waiting.at_us = Some(flip.time_us.min(now_us));
                 waiting.sequence = Some(flip.sequence);
+                let fault = drawn(waiting, flip, &mut self.statistics);
+                if head.drawing == DrawingSaid::Nothing {
+                    self.said.push(timing_said(&head.name, flip.drawing));
+                }
+                if let Some(fault) = &fault
+                    && head.drawing != DrawingSaid::Fault
+                {
+                    self.said.push((
+                        Priority::Warning,
+                        format!("a frame of {} {fault}", head.name),
+                    ));
+                }
+                head.drawing = if fault.is_some() {
+                    DrawingSaid::Fault
+                } else {
+                    DrawingSaid::Timing
+                };
             }
         }
         self.advance(now_us)
+    }
+
+    /// Says, once a frame, of every head whose drawn frame has waited for
+    /// its flip [`FLIP_OVERDUE_US`] or longer since its commit at `now_us`,
+    /// that it waits:
+    /// its GPU has not finished drawing it, or its display has not shown
+    /// it, and nothing more is drawn on that head until then.
+    fn say_overdue(&mut self, now_us: i64) {
+        for head in &mut self.heads {
+            for waiting in &mut head.waiting {
+                if waiting.drew
+                    && waiting.at_us.is_none()
+                    && !waiting.overdue_said
+                    && now_us - waiting.committed_us >= FLIP_OVERDUE_US
+                {
+                    waiting.overdue_said = true;
+                    self.said.push((
+                        Priority::Warning,
+                        format!(
+                            "a frame of {} has waited {} ms for its page flip: the GPU has \
+                             not finished drawing it, or the display has not shown it; \
+                             nothing more is drawn there until it has",
+                            head.name,
+                            (now_us - waiting.committed_us) / 1000
+                        ),
+                    ));
+                }
+            }
+        }
     }
 
     /// Whether what says a monitor was plugged says one may have been
@@ -1363,6 +1500,7 @@ impl<S: Screen> Session<S> {
                 kept.clock = gone.clock;
                 kept.waiting = gone.waiting;
                 kept.lock_shown = gone.lock_shown;
+                kept.drawing = gone.drawing;
                 continue;
             }
             for waiting in gone.waiting.drain(..) {
@@ -1451,7 +1589,9 @@ impl<S: Screen> Session<S> {
                     at_us: None,
                     sequence: None,
                     target_us: None,
+                    committed_us: now_us,
                     ready_us: 0,
+                    overdue_said: false,
                     drew: false,
                     locking: false,
                     first_frame: None,
@@ -1485,7 +1625,9 @@ impl<S: Screen> Session<S> {
             at_us,
             sequence: None,
             target_us: target.presentation_time_us.filter(|_| target.is_target),
+            committed_us: now_us + (done_us - started_us),
             ready_us: done_us,
+            overdue_said: false,
             drew: true,
             locking,
             first_frame,
@@ -1595,7 +1737,9 @@ impl<S: Screen> Session<S> {
             at_us: Some(presented_us),
             sequence: None,
             target_us: None,
+            committed_us: now_us,
             ready_us: 0,
+            overdue_said: false,
             drew: false,
             locking,
             first_frame: None,
@@ -1713,6 +1857,56 @@ impl<S: Screen> Session<S> {
     }
 }
 
+/// What the drawing of the frame `waiting`, shown by `flip`, says for
+/// the frame clock and the statistics: where its buffer's fences said
+/// when it ended, by the flip, that time is the update's ready time -- the
+/// clock takes the later of it and the commit's, as Mutter's takes the
+/// later of `kms_ready_time_us` and the flip's -- and counted, by its
+/// commit or after it; what of the drawing is a fault to say, where one is.
+fn drawn(waiting: &mut Waiting, flip: Flip, statistics: &mut Statistics) -> Option<String> {
+    match flip.drawing {
+        Drawing::Unknown => None,
+        Drawing::Finished(at_us) if at_us <= flip.time_us => {
+            statistics.record_fenced(at_us <= waiting.ready_us);
+            waiting.ready_us = at_us;
+            None
+        }
+        // Finished after it was shown, or not yet: the display did not
+        // wait, and the time is no update's.
+        Drawing::Finished(_) | Drawing::Unfinished => Some(String::from(
+            "was shown before the GPU finished drawing it: the display did not wait for \
+             its buffer's fences",
+        )),
+        Drawing::Failed(error) => Some(format!(
+            "was shown though the GPU failed to draw it ({}): its driver reset the GPU or \
+             cancelled the work",
+            io::Error::from(error)
+        )),
+    }
+}
+
+/// The line said of the head `name` at its first frame shown: what its
+/// frames are timed by, as its first flip's `drawing` says -- the fences
+/// of their buffers, or, where those cannot be read, their commits alone,
+/// which leaves a GPU's drawing out of the frame clock's estimate, a
+/// fallback said rather than kept silent.
+fn timing_said(name: &str, drawing: Drawing) -> (Priority, String) {
+    if drawing == Drawing::Unknown {
+        (
+            Priority::Warning,
+            format!(
+                "the frames of {name} are timed by their commits alone: their buffers' \
+                 fences cannot be read, so the time a GPU takes to draw them is not counted"
+            ),
+        )
+    } else {
+        (
+            Priority::Notice,
+            format!("the frames of {name} are timed by the fences of their buffers"),
+        )
+    }
+}
+
 /// The screen's logical space as a capture takes it: the rectangle of
 /// every head's area, and its size in pixels, at scale 1.
 fn screen_space(heads: &[Driven]) -> (Rectangle<Logical>, atomos_graphics::Size) {
@@ -1753,6 +1947,7 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
             area: Rectangle::new(location, Size::new(size.width, size.height)),
             dirty: true,
             lock_shown: false,
+            drawing: DrawingSaid::Nothing,
         });
         let millimetres = |value: u32| i32::try_from(value).unwrap_or_default();
         outputs.push(Output::new(
