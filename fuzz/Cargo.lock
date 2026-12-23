@@ -331,6 +331,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-modulekit",
  "atomos-oci",
+ "atomos-recipe",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -532,6 +533,7 @@ dependencies = [
  "atomos-pulseaudio",
  "atomos-qemu",
  "atomos-qr",
+ "atomos-recipe",
  "atomos-replication",
  "atomos-revision",
  "atomos-scan",
@@ -1104,6 +1106,17 @@ dependencies = [
 name = "atomos-qr"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-recipe"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-yaml",
+ "hex",
+ "serde",
  "thiserror",
 ]
 

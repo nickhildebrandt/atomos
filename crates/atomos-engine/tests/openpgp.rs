@@ -121,12 +121,18 @@ fn a_detached_signature_verifies_with_the_signers_gpgv_names_and_nothing_else() 
         verify(&keyring, swapped.as_bytes(), when_detached()),
         Err(Error::Malformed(_))
     ));
-    // Something that is not a signature, or past what is read.
+    // Something that is not a signature, or a signature past what is read.
     assert!(verify_detached(&keyring, &release, b"not armour", when_detached()).is_err());
     let large = vec![b'x'; 17 << 20];
     assert!(matches!(
-        verify_detached(&keyring, &large, &signature, when_detached()),
+        verify_detached(&keyring, &release, &large, when_detached()),
         Err(Error::Malformed(_))
+    ));
+    // Signed data of any length is only hashed, part by part -- a release's
+    // tarball as much as a manifest -- and held to its signature like any.
+    assert!(matches!(
+        verify_detached(&keyring, &large, &signature, when_detached()),
+        Err(Error::Forged(_))
     ));
 }
 

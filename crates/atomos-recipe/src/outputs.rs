@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a recipe declares it installs: every file, link and directory, its
+//! mode and, where it is not root's, its owner, and the licence of each
+//! where it differs from the release's -- data, so that what an action
+//! installed is held to it, and the base's licence obligations are data
+//! too (debianexit's addendum, item 1).
+//!
+//! Two parts: what the image ships (`runtime`) and what only other recipes
+//! build against (`development`: headers, the unversioned link). A debug
+//! artefact is neither: it is separated from every ELF file the build
+//! makes and never shipped.
+
+use std::fmt::Write as _;
+
+use serde::Deserialize;
+
+use super::value::{ImagePath, Licence, Name, Word};
+
+/// A recipe's outputs, in two parts.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Outputs {
+    /// What the image ships.
+    pub runtime: Vec<Output>,
+    /// What other recipes build against, never shipped.
+    #[serde(default)]
+    pub development: Vec<Output>,
+}
+
+impl Outputs {
+    /// Every output, the runtime's first.
+    pub fn all(&self) -> impl Iterator<Item = &Output> {
+        self.runtime.iter().chain(&self.development)
+    }
+
+    /// Every output as one line, its part first: `runtime file
+    /// /usr/lib/libz.so.1 0644`, with its owner and group where it is not
+    /// root's, and its licence where it has its own.
+    #[must_use]
+    pub fn lines(&self) -> Vec<String> {
+        let parts = [
+            ("runtime", &self.runtime),
+            ("development", &self.development),
+        ];
+        parts
+            .into_iter()
+            .flat_map(|(part, outputs)| outputs.iter().map(move |output| (part, output)))
+            .map(|(part, output)| {
+                let mut line = match &output.kind {
+                    Kind::File { mode, .. } => format!("{part} file {} {mode}", output.path),
+                    Kind::Link { target } => format!("{part} link {} -> {target}", output.path),
+                    Kind::Directory => format!("{part} directory {}", output.path),
+                };
+                if let Some((owner, group)) = &output.owner {
+                    let _ = write!(line, " {owner}:{group}");
+                }
+                if let Some(licence) = &output.licence {
+                    let _ = write!(line, " licence {}", licence.as_str());
+                }
+                line
+            })
+            .collect()
+    }
+}
+
+/// One output: a file, a link or a directory installed whole.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "RawOutput")]
+pub struct Output {
+    /// Where it is in the image.
+    pub path: ImagePath,
+    /// What it is.
+    pub kind: Kind,
+    /// Its owner and group, by the accounts' names; none for root's.
+    pub owner: Option<(Name, Name)>,
+    /// Its licence where it differs from the release's.
+    pub licence: Option<Licence>,
+}
+
+/// What an output is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kind {
+    /// A file, with its mode, and where in the build tree it is taken from
+    /// for a build that installs nothing itself (cargo's).
+    File {
+        /// Its mode as shipped, which the output is given whatever the
+        /// release's install left: libtool and OpenSSL install a shared
+        /// library `0755`, and a library is not run (M24.2's evidence
+        /// build; Debian's `dh_fixperms` makes it `0644` likewise).
+        mode: Mode,
+        /// Where the build leaves it, relative to the release's directory.
+        from: Option<Word>,
+    },
+    /// A symbolic link to `target`.
+    Link {
+        /// What it points to, as written into it.
+        target: Word,
+    },
+    /// A directory, with everything the build installs below it: its
+    /// files' modes as the release's install gives them, `0644` and `0755`.
+    Directory,
+}
+
+/// A file's mode: permission bits, no set-user-ID, set-group-ID or sticky
+/// bit, written in octal as a quoted string (`"0644"`, Q-525).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Mode(u32);
+
+impl Mode {
+    /// The permission bits.
+    #[must_use]
+    pub fn bits(self) -> u32 {
+        self.0
+    }
+}
+
+/// Why an output as written is not one.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Misdeclared {
+    /// No mode a recipe installs.
+    #[error(
+        "{0:?} is no mode a recipe installs: four octal digits up to 0777, no set-user-ID, \
+         set-group-ID or sticky bit"
+    )]
+    Mode(String),
+    /// A file with a link's target.
+    #[error("the file {0} has no target: a link has")]
+    FileTarget(String),
+    /// A file without its mode.
+    #[error("the file {0} says no mode")]
+    FileModeless(String),
+    /// A link without its target.
+    #[error("the link {0} says no target")]
+    LinkTargetless(String),
+    /// A link with a file's mode or source.
+    #[error("the link {0} has neither a mode nor a from")]
+    LinkModed(String),
+    /// A directory with a file's or a link's fields.
+    #[error("the directory {0} is installed whole: no mode, from or target")]
+    DirectoryFields(String),
+    /// None, or more than one, of the three kinds.
+    #[error("an output is one of file, link or directory -- exactly one")]
+    NotOneKind,
+    /// An owner without its group, or a group without its owner.
+    #[error("{0}: an owner is said with its group, or neither for root's")]
+    HalfOwned(String),
+}
+
+impl TryFrom<String> for Mode {
+    type Error = Misdeclared;
+
+    fn try_from(text: String) -> Result<Self, Misdeclared> {
+        let bits = (text.len() == 4 && text.bytes().all(|byte| (b'0'..=b'7').contains(&byte)))
+            .then(|| u32::from_str_radix(&text, 8).ok())
+            .flatten()
+            .filter(|bits| *bits <= 0o777);
+        bits.map(Self).ok_or(Misdeclared::Mode(text))
+    }
+}
+
+impl std::fmt::Display for Mode {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{:04o}", self.0)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawOutput {
+    #[serde(default)]
+    file: Option<ImagePath>,
+    #[serde(default)]
+    link: Option<ImagePath>,
+    #[serde(default)]
+    directory: Option<ImagePath>,
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    from: Option<Word>,
+    #[serde(default)]
+    target: Option<Word>,
+    #[serde(default)]
+    owner: Option<Name>,
+    #[serde(default)]
+    group: Option<Name>,
+    #[serde(default)]
+    licence: Option<Licence>,
+}
+
+impl TryFrom<RawOutput> for Output {
+    type Error = Misdeclared;
+
+    fn try_from(raw: RawOutput) -> Result<Self, Misdeclared> {
+        let (path, kind) = match (raw.file, raw.link, raw.directory) {
+            (Some(path), None, None) => {
+                if raw.target.is_some() {
+                    return Err(Misdeclared::FileTarget(path.to_string()));
+                }
+                let mode = raw
+                    .mode
+                    .ok_or_else(|| Misdeclared::FileModeless(path.to_string()))
+                    .and_then(Mode::try_from)?;
+                (
+                    path,
+                    Kind::File {
+                        mode,
+                        from: raw.from,
+                    },
+                )
+            }
+            (None, Some(path), None) => {
+                let target = raw
+                    .target
+                    .ok_or_else(|| Misdeclared::LinkTargetless(path.to_string()))?;
+                if raw.mode.is_some() || raw.from.is_some() {
+                    return Err(Misdeclared::LinkModed(path.to_string()));
+                }
+                (path, Kind::Link { target })
+            }
+            (None, None, Some(path)) => {
+                if raw.mode.is_some() || raw.from.is_some() || raw.target.is_some() {
+                    return Err(Misdeclared::DirectoryFields(path.to_string()));
+                }
+                (path, Kind::Directory)
+            }
+            _ => {
+                return Err(Misdeclared::NotOneKind);
+            }
+        };
+        let owner = match (raw.owner, raw.group) {
+            (None, None) => None,
+            (Some(owner), Some(group)) => Some((owner, group)),
+            _ => {
+                return Err(Misdeclared::HalfOwned(path.to_string()));
+            }
+        };
+        Ok(Self {
+            path,
+            kind,
+            owner,
+            licence: raw.licence,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, Mode, Output, Outputs};
+
+    fn output(text: &str) -> Result<Output, atomos_yaml::Error> {
+        atomos_yaml::read(text)
+    }
+
+    /// Requirement: outputs are data -- files with modes, links with
+    /// targets, directories whole, owners named with their group (brief:
+    /// "files, owners and modes as data"). Technique: equivalence
+    /// partitioning. Oracle: the shapes' rules (decision 0282, S3).
+    #[test]
+    fn an_output_is_one_kind_with_what_that_kind_has() {
+        let file = output("file: /usr/lib/libssl.so.3\nmode: \"0644\"\n").expect("a file");
+        assert_eq!(Mode(0o644).bits(), 0o644);
+        assert_eq!(
+            file.kind,
+            Kind::File {
+                mode: Mode(0o644),
+                from: None
+            }
+        );
+        assert_eq!(file.owner, None);
+        let owned =
+            output("file: /usr/lib/x\nmode: \"0640\"\nowner: root\ngroup: shadow\nlicence: MIT\n")
+                .expect("owned");
+        assert_eq!(
+            owned.owner.map(|(_, group)| group.to_string()),
+            Some("shadow".to_owned())
+        );
+        assert_eq!(
+            owned.licence.map(|licence| licence.as_str().to_owned()),
+            Some("MIT".to_owned())
+        );
+        let link = output("link: /usr/lib/libz.so\ntarget: libz.so.1\n").expect("a link");
+        assert!(matches!(link.kind, Kind::Link { .. }));
+        assert_eq!(
+            output("directory: /usr/include/openssl\n")
+                .expect("a directory")
+                .kind,
+            Kind::Directory
+        );
+        for (text, says) in [
+            ("file: /a\n", "says no mode"),
+            ("file: /a\nmode: \"4755\"\n", "no mode a recipe installs"),
+            ("file: /a\nmode: \"644\"\n", "no mode a recipe installs"),
+            ("file: /a\nmode: \"0644\"\ntarget: b\n", "has no target"),
+            ("link: /a\n", "says no target"),
+            ("link: /a\ntarget: b\nmode: \"0644\"\n", "neither a mode"),
+            ("directory: /a\nmode: \"0755\"\n", "installed whole"),
+            ("file: /a\nlink: /b\nmode: \"0644\"\n", "exactly one"),
+            ("mode: \"0644\"\n", "exactly one"),
+            ("file: /a\nmode: \"0644\"\nowner: root\n", "with its group"),
+        ] {
+            let refused = output(text).expect_err(text);
+            assert!(
+                refused.to_string().contains(says),
+                "{text}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+        assert_eq!(Mode(0o755).to_string(), "0755");
+        let outputs: Outputs = atomos_yaml::read(
+            "runtime:\n  - file: /a\n    mode: \"0640\"\n    owner: root\n    group: shadow\n    \
+             licence: MIT\n  - link: /c\n    target: a\ndevelopment:\n  - directory: /b\n",
+        )
+        .expect("outputs");
+        assert_eq!(outputs.all().count(), 3);
+        assert_eq!(
+            outputs.lines(),
+            [
+                "runtime file /a 0640 root:shadow licence MIT",
+                "runtime link /c -> a",
+                "development directory /b"
+            ]
+        );
+    }
+}

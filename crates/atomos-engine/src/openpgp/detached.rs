@@ -7,7 +7,10 @@
 //!
 //! The file is not changed or read here: its bytes are signed as they are,
 //! with no lines to canonicalise and nothing in it to take apart, so what a
-//! caller reads after a good verdict is exactly what was signed.
+//! caller reads after a good verdict is exactly what was signed. Nor is it
+//! bounded: it is only hashed, part by part, so checking it costs its
+//! length -- a release's tarball as much as a manifest (the recipes of the
+//! base line, decision 0300). The signature, which is parsed, is.
 
 use std::time::SystemTime;
 
@@ -27,8 +30,8 @@ const SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----";
 ///
 /// # Errors
 ///
-/// [`Error::Malformed`] for a signature that is not one, or a file larger
-/// than this reads; [`Error::Forged`] for a bad signature by a trusted key;
+/// [`Error::Malformed`] for a signature that is not one, or one larger than
+/// this reads; [`Error::Forged`] for a bad signature by a trusted key;
 /// [`Error::Unsigned`] when no signature holds, with each and why.
 pub fn verify_detached(
     keyring: &Keyring,
@@ -36,9 +39,9 @@ pub fn verify_detached(
     signature: &[u8],
     now: SystemTime,
 ) -> Result<Vec<String>, Error> {
-    if data.len() > LARGEST_MESSAGE || signature.len() > LARGEST_MESSAGE {
+    if signature.len() > LARGEST_MESSAGE {
         return Err(Error::Malformed(format!(
-            "a signed file or its signature past the {LARGEST_MESSAGE} bytes this reads"
+            "a signature past the {LARGEST_MESSAGE} bytes this reads"
         )));
     }
     let now = super::seconds(now)?;
