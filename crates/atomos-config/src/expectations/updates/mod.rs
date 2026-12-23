@@ -18,20 +18,20 @@
 //!   version's UKI lies on the ESP the machine started from, under its own
 //!   name: what systemd-boot starts, and an update keeps. A claim that does
 //!   not hold says which of these it found otherwise.
-//! - `updates:floor`: the minimum version the machine's TPM holds is the
-//!   day of the version that runs, marked good (decision 0078): its NV
-//!   counter read with `tpm2-tools` and held to `IMAGE_VERSION` -- read
-//!   again until it is, or until the unit that raises it ended, and once
-//!   more after: no wait of the claim's own, the raise's whole timeout at
-//!   the most; where it is not, what the units said, the cause the TPM
-//!   refused for among it. Where no manifest lies beside the version's UKI
-//!   on the ESP and no proven version anchored the minimum yet -- one
-//!   taken away before the first boot was marked good, or a disk a test
-//!   wrote without it; `atomos test`
-//!   lays the build's, which proves the version by the root hash its UKI
-//!   names, the daemon fitted in or not -- the unit that reads the minimum says so instead, and
-//!   raises nothing; once anchored, none there fails it. Broken by an
-//!   `os-release` bound over the machine's that names a version of another
+//! - `updates:floor`: the minimum version the machine's TPM holds is the day of
+//!   the version that runs, marked good (decision 0078): its NV counter read
+//!   with `tpm2-tools` and held to `IMAGE_VERSION` -- read again until it is,
+//!   or until the unit that raises it ended, and once more after: no wait of
+//!   the claim's own, the raise's whole timeout at the most, counted on the
+//!   boot clock, which chrony's steps of the wall clock leave alone; where it
+//!   is not, what the units said, the cause the TPM refused for among it. Where
+//!   no manifest lies beside the version's UKI on the ESP and no proven version
+//!   anchored the minimum yet -- one taken away before the first boot was
+//!   marked good, or a disk a test wrote without it; `atomos test` lays the
+//!   build's, which proves the version by the root hash its UKI names, the
+//!   daemon fitted in or not -- the unit that reads the minimum says so
+//!   instead, and raises nothing; once anchored, none there fails it. Broken by
+//!   an `os-release` bound over the machine's that names a version of another
 //!   day.
 //! - `updates:recorded`: and so is the record beside the counter of the
 //!   last version proven and marked good, which a version is held to at
@@ -432,23 +432,22 @@ fn on_the_machine(index: u32) -> String {
     format!("TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C {index:#x} -s 8 {index:#x}")
 }
 
-/// The command that holds where the half of the minimum `half` names --
-/// the TPM's counter, or the record beside it of the last version proven
-/// and marked good (decision 0094) -- is the count of the day of the
-/// version that runs, days since [`FLOOR_EPOCH_DAY`], the epoch a count of
-/// 1: read again until it is, or until the unit that raises the minimum
-/// ended -- or the unit that reads it failed, which the raise needs --
-/// and read once more after; no time of its own waited out, but the
-/// raise's whole timeout at the most, where neither is seen. Otherwise it
-/// says what it found of both halves and what the units did. Where no
-/// manifest lies beside the version's UKI and the minimum is not anchored
-/// -- one taken away before the first boot was marked good, or a disk a
-/// test wrote without it, whose
-/// version nothing proves -- it holds where the unit that reads the minimum said so
-/// instead, as it raises nothing (decision 0078). Where nothing the
-/// machine reaches can set its clock, it holds as well where the half is
-/// still what was read at boot ([`Unset`]). Under
-/// `timeout`, ten seconds past its wait.
+/// The command that holds where the half of the minimum `half` names -- the
+/// TPM's counter, or the record beside it of the last version proven and marked
+/// good (decision 0094) -- is the count of the day of the version that runs,
+/// days since [`FLOOR_EPOCH_DAY`], the epoch a count of 1: read again until it
+/// is, or until the unit that raises the minimum ended -- or the unit that
+/// reads it failed, which the raise needs -- and read once more after; no time
+/// of its own waited out, but the raise's whole timeout at the most, where
+/// neither is seen, counted on the boot clock ([`waited_at_most`]). Otherwise
+/// it says what it found of both halves and what the units did. Where no
+/// manifest lies beside the version's UKI and the minimum is not anchored --
+/// one taken away before the first boot was marked good, or a disk a test wrote
+/// without it, whose version nothing proves -- it holds where the unit that
+/// reads the minimum said so instead, as it raises nothing (decision 0078).
+/// Where nothing the machine reaches can set its clock, it holds as well where
+/// the half is still what was read at boot ([`Unset`]). Under `timeout`, ten
+/// seconds past its wait.
 fn floor_held(asked: &Floored<'_>) -> Vec<String> {
     let Floored {
         os_release,
@@ -506,7 +505,7 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          manifest={esp}/EFI/Linux/atomos_$IMAGE_VERSION.manifest; \
          unproven=\"no manifest an administrator signed for $IMAGE_VERSION lies beside its UKI\"; \
          unanchored=\"no version a manifest proves raised this machine's minimum yet\"; \
-         deadline=$((SECONDS + {seconds})); \
+         {waits}\
          while :; do \
          ended=; \
          {{ [ \"$(systemctl show -P InactiveEnterTimestampMonotonic {RAISE} 2>/dev/null)\" \
@@ -516,9 +515,8 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          record=$({recorded} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
          [ \"${held}\" = \"$want\" ] && exit 0; \
          {unraised}else {said} 2>/dev/null | grep -F \"$unproven\" | grep -qF \"$unanchored\" && exit 0; fi; \
-         [ -z \"$ended\" ] || break; \
-         [ $SECONDS -lt $deadline ] || break; \
-         sleep 1; done; \
+         [ -z \"$ended\" ] && [ -z \"$past\" ] || break; \
+         sleep 1; {WAITED}done; \
          [ -f \"$manifest\" ] || {{ echo \"no manifest of $IMAGE_VERSION lies at $manifest, and \
          {FLOOR} did not say the version is unproven and the minimum not anchored: $({said} 2>&1 | tail -n 2 | \
          tr \"\\n\" \" \")\"; exit 1; }}; \
@@ -527,7 +525,10 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          {FLOOR}: $(systemctl show -P Result {FLOOR} 2>&1), \
          $({said} 2>&1 | tail -n 2 | tr \"\\n\" \" \"); \
          {RAISE}: $(systemctl show -P ActiveState {RAISE} 2>&1) \
-         $(systemctl show -P Result {RAISE} 2>&1){why_unraised}\"; exit 1"
+         $(systemctl show -P Result {RAISE} 2>&1)$([ \"$(systemctl show -P \
+         InactiveExitTimestampMonotonic {RAISE} 2>/dev/null)\" = 0 ] && \
+         echo ', not started this boot'){why_unraised}\"; exit 1",
+        waits = waited_at_most(*seconds),
     );
     vec![
         "timeout".to_owned(),
@@ -537,6 +538,34 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
         script,
     ]
 }
+
+/// The start of a claim's wait of `seconds` at the most, counted on the
+/// kernel's boot clock -- `/proc/uptime`, `CLOCK_BOOTTIME` in hundredths of
+/// a second, which nothing sets or steps -- and never on the wall clock,
+/// whose whole seconds bash's `SECONDS` counts: chrony steps that clock
+/// (`makestep`) while these claims wait for the units that wait for it,
+/// and a count of whole seconds ends a wait up to a second early (roadmap
+/// M0.202). Defines `boot_clock`, which reads the clock into `now` --
+/// empty where it cannot -- sets `bound` a hundredth past the wait's end,
+/// as `/proc/uptime` truncates, so that no wait is shorter than `seconds`,
+/// and leaves `past` empty until [`WAITED`] finds the bound passed. The
+/// wait starts with the claim, not with the unit it waits for, and the boot
+/// clock counts a suspend, which systemd's monotonic timeouts do not: the
+/// claims' bounds carry their margin for both.
+fn waited_at_most(seconds: u32) -> String {
+    format!(
+        "boot_clock() {{ now=; read -r now _ < /proc/uptime && now=$((10#${{now/./}})); }} \
+         2>/dev/null; boot_clock; bound=$((now + {hundredths} + 1)); past=; ",
+        hundredths = u64::from(seconds) * 100
+    )
+}
+
+/// What a claim's script runs after each pause of a wait
+/// [`waited_at_most`] began: `past` set once the boot clock reached the
+/// wait's bound -- or could not be read, which ends the wait too -- so that
+/// the claim asks once more after its bound, and then judges. The first
+/// question is never cut short by the bound: it comes before this.
+const WAITED: &str = "boot_clock; [ \"$now\" -lt \"$bound\" ] 2>/dev/null || past=1; ";
 
 /// What the claims of the minimum ask on the machine, of `half` -- and,
 /// where nothing it reaches can set its clock (`settable` false), what it
@@ -885,8 +914,10 @@ const ON_THE_MACHINE: Asked<'static> = Asked {
 /// clean, and its UKI is on the ESP under its own name -- and otherwise says
 /// which it found: no version, a boot still counted with the units that
 /// failed, a boot marked bad, the program's failure, or the ESP's
-/// `EFI/Linux/` without the UKI. Under `timeout`, ten seconds past its wait,
-/// which the daemon waits out (testd's `patience_of`).
+/// `EFI/Linux/` without the UKI. Its wait counted on the boot clock
+/// ([`waited_at_most`]), the state asked once more after it; under
+/// `timeout`, ten seconds past it, which the daemon waits out (testd's
+/// `patience_of`).
 fn blessed(asked: &Asked<'_>) -> Vec<String> {
     let Asked {
         os_release,
@@ -899,12 +930,12 @@ fn blessed(asked: &Asked<'_>) -> Vec<String> {
          {{ echo \"{os_release} names no IMAGE_VERSION, which atomos-init writes from the \
          name of the UKI systemd-boot started\"; exit 1; }}; \
          uki={esp}/EFI/Linux/atomos_$IMAGE_VERSION.efi; \
-         deadline=$((SECONDS + {seconds})); \
+         {waits}\
          while :; do \
          state=$({bless_boot} status) || \
          {{ echo \"{bless_boot} status failed\"; exit 1; }}; \
-         [ \"$state\" = indeterminate ] && [ $SECONDS -lt $deadline ] || break; \
-         sleep 1; done; \
+         [ \"$state\" = indeterminate ] && [ -z \"$past\" ] || break; \
+         sleep 1; {WAITED}done; \
          case $state in \
          good | clean) ;; \
          indeterminate) echo \"the boot of $IMAGE_VERSION is still counted after {seconds} s: \
@@ -914,7 +945,8 @@ fn blessed(asked: &Asked<'_>) -> Vec<String> {
          esac; \
          [ -f \"$uki\" ] || {{ echo \"the boot is $state, but $uki, the version's UKI under \
          its own name, is not there; {esp}/EFI/Linux holds: \
-         $(ls {esp}/EFI/Linux 2>&1 | tr '\\n' ' ')\"; exit 1; }}"
+         $(ls {esp}/EFI/Linux 2>&1 | tr '\\n' ' ')\"; exit 1; }}",
+        waits = waited_at_most(*seconds),
     );
     vec![
         "timeout".to_owned(),
@@ -1018,46 +1050,159 @@ mod tests {
         (proven, said): (bool, &str),
         unset: Option<(bool, &str, AtBoot)>,
     ) -> (bool, String) {
-        floor_claimed(
+        let Claimed { held, said, .. } = floor_claimed(
             (version, half),
             (count, record),
             (proven, said),
             unset,
-            true,
+            (Raise::Done, FLOOR_WAITS),
+        );
+        (held, said)
+    }
+
+    /// The unit that raises the minimum, as the stand-in systemd of
+    /// [`floor_claimed`] says it is each time the claim asks.
+    #[derive(Debug, Clone, Copy)]
+    enum Raise {
+        /// Ended well before the claim asked.
+        Done,
+        /// Failed before the claim asked.
+        Failed,
+        /// Never started this boot, the unit that reads the minimum
+        /// standing: nothing the claim sees ends it.
+        NeverStarted,
+        /// Never started this boot, as the unit that reads the minimum,
+        /// which it requires, failed.
+        Unread,
+        /// Activating, whenever the claim asks.
+        Activating,
+        /// Activating for the claim's questions before its `n`-th; by
+        /// that one it raised the counter to the day of [`VERSION`], the
+        /// count 347, and ended well -- the counter written before the
+        /// unit ends, as the raise writes it.
+        EndsAt(usize),
+        /// Activating, its first answer given only after the seconds it
+        /// holds -- past the claim's whole wait: a first question that
+        /// outlasts the bound, which a wait counted before its pause ends
+        /// at once, and this one asks once more.
+        AnsweredLate(u32),
+    }
+
+    impl Raise {
+        /// What the stand-in systemd says of the raise until it ends: the
+        /// monotonic times it entered and left the inactive state -- 0
+        /// for never -- its active state and its result; and of the unit
+        /// that reads the minimum, its result and whether it failed.
+        fn says(self) -> (u64, u64, &'static str, &'static str, &'static str, u8) {
+            match self {
+                Self::Done => (2_000_000, 1_000_000, "inactive", "success", "success", 1),
+                Self::Failed => (2_000_000, 1_000_000, "failed", "exit-code", "success", 1),
+                Self::NeverStarted => (0, 0, "inactive", "success", "success", 1),
+                Self::Unread => (0, 0, "inactive", "success", "exit-code", 0),
+                Self::Activating | Self::EndsAt(_) | Self::AnsweredLate(_) => {
+                    (0, 1_000_000, "activating", "success", "success", 1)
+                }
+            }
+        }
+
+        /// Writes the stand-in systemd that says the raise is as `self`
+        /// says, into `at`'s `programs/`: each question whether the raise
+        /// ended a line of `at`'s `asked`, the boot clock's hundredths then;
+        /// the first answered late where `self` says so; and where it ends,
+        /// the counter in `at`'s `counter` raised before it says so.
+        fn stand_in(self, at: &Path) {
+            let (entered, left, state, result, floor, floor_failed) = self.says();
+            let (ends_at, late) = match self {
+                Self::EndsAt(n) => (n, 0),
+                Self::AnsweredLate(seconds) => (0, seconds),
+                _ => (0, 0),
+            };
+            let (asked, ended) = (at.join("asked"), at.join("ended"));
+            let kept = at.join("counter");
+            let raised_to = at.join("counter-raised");
+            std::fs::write(&raised_to, 347_u64.to_be_bytes()).expect("written");
+            atomos_testkit::executable::write(
+                at.join("programs/systemctl"),
+                format!(
+                    "#!/bin/sh\ncase \"$*\" in\n  'show -P \
+                     InactiveEnterTimestampMonotonic {RAISE}')\n    read -r up _ < /proc/uptime\n    \
+                     echo \"${{up%.*}}${{up#*.}}\" >> {asked}\n    \
+                     if [ {late} -gt 0 ] && [ \"$(grep -c '' {asked})\" -eq 1 ]; then sleep \
+                     {late}; fi\n    if [ {ends_at} -gt 0 ] && [ \"$(grep -c '' {asked})\" -ge {ends_at} ]; \
+                     then cat {raised_to} > {kept}; : > {ended}; fi\n    if [ -e {ended} ]; \
+                     then echo 2000000; else echo {entered}; fi ;;\n  'show -P \
+                     InactiveExitTimestampMonotonic {RAISE}') echo {left} ;;\n  'show -P \
+                     ExecMainStartTimestampMonotonic {RAISE}') echo 0 ;;\n  'show -P \
+                     ActiveState {RAISE}') if [ -e {ended} ]; then echo inactive; else echo \
+                     {state}; fi ;;\n  'show -P Result {RAISE}') echo {result} ;;\n  'show -P \
+                     Result {FLOOR}') echo {floor} ;;\n  '-q is-failed {FLOOR}') exit \
+                     {floor_failed} ;;\n  *) exit 1 ;;\nesac\n",
+                    asked = asked.display(),
+                    ended = ended.display(),
+                    kept = kept.display(),
+                    raised_to = raised_to.display(),
+                ),
+                0o755,
+            );
+        }
+    }
+
+    /// What a claim of the minimum did: whether it held, what it said, and
+    /// when it asked whether the raise ended -- once before each reading of
+    /// the TPM.
+    struct Claimed {
+        /// Whether it held.
+        held: bool,
+        /// What it said, on its standard output and error.
+        said: String,
+        /// The boot clock at each question, in hundredths of a second, as
+        /// [`boot_clock`] reads it.
+        asked: Vec<u64>,
+    }
+
+    /// When a stand-in was asked, as it wrote it into `log`: the boot clock
+    /// in hundredths of a second, a line a question -- none where it was
+    /// never asked.
+    fn questions_at(log: &Path) -> Vec<u64> {
+        std::fs::read_to_string(log).map_or_else(
+            |_| Vec::new(),
+            |log| {
+                log.lines()
+                    .map(|at| at.parse().expect("hundredths of the boot clock"))
+                    .collect()
+            },
         )
     }
 
-    /// What [`floor_asked_unset`] says where the raise has ended, as
-    /// `raise_ended` says -- its systemd and its journal stand-ins, never
-    /// the systemd of the machine the test runs on (CONTRIBUTING §7): one
-    /// that has not ended is still `activating`, and the claim waits for it
-    /// to the end of its time.
+    /// The kernel's boot clock, `/proc/uptime`, in hundredths of a second:
+    /// what the claims count their waits on.
+    fn boot_clock() -> u64 {
+        let uptime = std::fs::read_to_string("/proc/uptime").expect("the boot clock read");
+        let (seconds, hundredths) = uptime
+            .split_whitespace()
+            .next()
+            .and_then(|up| up.split_once('.'))
+            .expect("seconds and hundredths");
+        format!("{seconds}{hundredths}").parse().expect("a count")
+    }
+
+    /// What [`floor_asked_unset`] says where the raise is as `raise` says,
+    /// and the claim waits for it `seconds` at the most -- its systemd and
+    /// its journal stand-ins, never the systemd of the machine the test
+    /// runs on (CONTRIBUTING §7) -- and when it asked.
     fn floor_claimed(
         (version, half): (&str, Half),
         (count, record): (Option<u64>, Option<u64>),
         (proven, said): (bool, &str),
         unset: Option<(bool, &str, AtBoot)>,
-        raise_ended: bool,
-    ) -> (bool, String) {
+        (raise, seconds): (Raise, u32),
+    ) -> Claimed {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
         let programs = at.join("programs");
         std::fs::create_dir(&programs).expect("made");
-        let (inactive_since, state) = if raise_ended {
-            (1_000_000, "inactive")
-        } else {
-            (0, "activating")
-        };
-        atomos_testkit::executable::write(
-            programs.join("systemctl"),
-            format!(
-                "#!/bin/sh\ncase \"$*\" in\n  'show -P InactiveEnterTimestampMonotonic {RAISE}') \
-                 echo {inactive_since} ;;\n  'show -P ExecMainStartTimestampMonotonic {RAISE}') \
-                 echo 0 ;;\n  'show -P ActiveState {RAISE}') echo {state} ;;\n  'show -P Result \
-                 {RAISE}'|'show -P Result {FLOOR}') echo success ;;\n  *) exit 1 ;;\nesac\n"
-            ),
-            0o755,
-        );
+        raise.stand_in(at);
+        let kept = at.join("counter");
         let linux = at.join("efi/EFI/Linux");
         std::fs::create_dir_all(&linux).expect("made");
         if proven {
@@ -1069,7 +1214,6 @@ mod tests {
         let os_release = at.join("os-release");
         std::fs::write(&os_release, format!("ID=debian\nIMAGE_VERSION={version}\n"))
             .expect("written");
-        let kept = at.join("counter");
         if let Some(count) = count {
             std::fs::write(&kept, count.to_be_bytes()).expect("written");
         }
@@ -1115,7 +1259,7 @@ mod tests {
             recorded: &recorded,
             said: &format!("cat {}", log.display()),
             half,
-            seconds: FLOOR_WAITS,
+            seconds,
             unset,
         });
         let out = atomos_testkit::run::command(&argv[0])
@@ -1125,7 +1269,11 @@ mod tests {
             .expect("timeout runs");
         let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
         said.push_str(&String::from_utf8_lossy(&out.stderr));
-        (out.status.success(), said)
+        Claimed {
+            held: out.status.success(),
+            said,
+            asked: questions_at(&at.join("asked")),
+        }
     }
 
     /// A machine pushed to (decision 0098) whose vault opens at boot, and
@@ -1206,7 +1354,9 @@ mod tests {
                 &format!("[ \"{held}\" = \"$want\" ] && exit 0"),
                 "systemctl show -P InactiveEnterTimestampMonotonic atomos-update-raise.service",
                 "systemctl -q is-failed atomos-update-floor.service",
-                "[ -z \"$ended\" ] || break",
+                "[ -z \"$ended\" ] && [ -z \"$past\" ] || break",
+                "sleep 1; boot_clock; [ \"$now\" -lt \"$bound\" ] 2>/dev/null || past=1; done",
+                "boot_clock; bound=$((now + 123000 + 1)); past=; while :;",
                 "manifest=/efi/EFI/Linux/atomos_$IMAGE_VERSION.manifest",
                 &said,
             ] {
@@ -1268,20 +1418,6 @@ mod tests {
                 "{said}"
             );
         }
-        // The raise still running, and its half not yet the day: the claim
-        // waits for it to the end of its wait, and then says so.
-        let began = std::time::Instant::now();
-        let (held, said) = floor_claimed(counter, (Some(346), Some(347)), proven, None, false);
-        assert!(!held, "{said}");
-        assert!(
-            began.elapsed() >= std::time::Duration::from_secs(u64::from(FLOOR_WAITS)),
-            "{said}"
-        );
-        assert!(
-            said.trim_end()
-                .ends_with(&format!("{RAISE}: activating success")),
-            "{said}"
-        );
         // No manifest beside the version's UKI: held where the unit said the
         // version is unproven and the minimum not anchored, whatever the
         // counter -- and where it said it of another version, said the
@@ -1317,6 +1453,102 @@ mod tests {
                         "did not say the version is unproven and the minimum not anchored"
                     ),
                 "{told}"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs timeout, bash, sh, date, od, tr, cat, grep, tail and sleep, and the mechanism stage runs it"]
+    fn the_floor_claim_asks_until_the_raise_ended_or_its_wait_passed_and_judges_once_more() {
+        // The counter a day short until the raise raises it: the claim
+        // judges by the raise's state as the stand-in systemd says it,
+        // whatever the clocks do.
+        let said = format!("{FLOOR_SAID}\n");
+        let asked = |raise: Raise, count: u64, seconds: u32| {
+            floor_claimed(
+                (VERSION, Half::Counter),
+                (Some(count), Some(347)),
+                (true, said.as_str()),
+                None,
+                (raise, seconds),
+            )
+        };
+        // Activating at the first question and the second, ended at the
+        // third, the counter raised: asked until then, and held -- within a
+        // wait far longer than the three questions take.
+        let Claimed {
+            held,
+            said: told,
+            asked: questions,
+        } = asked(Raise::EndsAt(3), 346, 600);
+        assert!(held, "{told}");
+        assert_eq!((questions.len(), told.as_str()), (3, ""));
+        // Ended before the first question: judged by it, raised or not,
+        // and what the units did said where it does not hold.
+        let Claimed {
+            held,
+            said: told,
+            asked: questions,
+        } = asked(Raise::Done, 347, 600);
+        assert!(held, "{told}");
+        assert_eq!((questions.len(), told.as_str()), (1, ""));
+        for (raise, floor, ending) in [
+            (Raise::Done, "success", "inactive success"),
+            (Raise::Failed, "success", "failed exit-code"),
+            (
+                Raise::Unread,
+                "exit-code",
+                "inactive success, not started this boot",
+            ),
+        ] {
+            let Claimed {
+                held,
+                said: told,
+                asked: questions,
+            } = asked(raise, 346, 600);
+            assert!(!held, "{raise:?}: {told}");
+            assert_eq!(questions.len(), 1, "{raise:?}: {told}");
+            let found = "the TPM's counter is 346, the record of the last version proven beside \
+                         it 347";
+            assert!(
+                told.contains(found)
+                    && told.contains(&format!("{FLOOR}: {floor}, {FLOOR_SAID}"))
+                    && told.trim_end().ends_with(&format!("{RAISE}: {ending}")),
+                "{raise:?}: {told}"
+            );
+        }
+        // Not ended within the wait -- still activating, or never started
+        // while the unit it requires stands: asked again until the wait
+        // passed on the boot clock, never shorter than it, the last question
+        // after it, and said. And where the first answer alone outlasts the
+        // wait, asked once more after it all the same: a wait judged by the
+        // time before its pause, as a whole second of the wall clock judged
+        // it, stops at that one question.
+        for (raise, ending) in [
+            (Raise::Activating, "activating success"),
+            (Raise::AnsweredLate(FLOOR_WAITS + 1), "activating success"),
+            (
+                Raise::NeverStarted,
+                "inactive success, not started this boot",
+            ),
+        ] {
+            let began = boot_clock();
+            let Claimed {
+                held,
+                said: told,
+                asked: questions,
+            } = asked(raise, 346, FLOOR_WAITS);
+            assert!(!held, "{raise:?}: {told}");
+            // The claim read the clock after `began`, and its bound is a
+            // hundredth past its wait: its last question no earlier.
+            let bound = began + u64::from(FLOOR_WAITS) * 100 + 1;
+            assert!(
+                questions.len() >= 2 && questions.last().is_some_and(|last| *last >= bound),
+                "{raise:?}, asked at {questions:?} of the boot clock, the bound {bound}: {told}"
+            );
+            assert!(
+                told.trim_end().ends_with(&format!("{RAISE}: {ending}")),
+                "{raise:?}: {told}"
             );
         }
     }
@@ -1710,7 +1942,8 @@ mod tests {
             "/etc/os-release",
             "/usr/lib/systemd/systemd-bless-boot status",
             "/efi/EFI/Linux/atomos_$IMAGE_VERSION.efi",
-            "deadline=$((SECONDS + 120))",
+            "boot_clock; bound=$((now + 12000 + 1)); past=; while :;",
+            "sleep 1; boot_clock; [ \"$now\" -lt \"$bound\" ] 2>/dev/null || past=1; done",
         ] {
             assert!(argv[4].contains(asked), "{asked}: {}", argv[4]);
         }
@@ -1722,6 +1955,19 @@ mod tests {
     /// failed -- a stand-in, never the systemd of the machine the test runs
     /// on (CONTRIBUTING §7): whether it held, and what it said.
     fn asked(states: &[&str], on_the_esp: &[&str], version: bool) -> (bool, String) {
+        let (held, said, _) = asked_late(states, on_the_esp, version, 0);
+        (held, said)
+    }
+
+    /// What [`asked`] says where the stand-in gives its first answer only
+    /// after `late` seconds, and when the claim asked: the boot clock at
+    /// each question, as [`boot_clock`] reads it.
+    fn asked_late(
+        states: &[&str],
+        on_the_esp: &[&str],
+        version: bool,
+        late: u32,
+    ) -> (bool, String, Vec<u64>) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
         let os_release = at.join("os-release");
@@ -1739,12 +1985,16 @@ mod tests {
             &bless_boot,
             format!(
                 "#!/bin/sh\n\
+                 read -r up _ < /proc/uptime\n\
+                 echo \"${{up%.*}}${{up#*.}}\" >> {asked_at}\n\
+                 [ {late} -gt 0 ] && [ \"$(wc -l < {asked_at})\" -eq 1 ] && sleep {late}\n\
                  state=$(head -n 1 {answers})\n\
                  [ \"$(wc -l < {answers})\" -gt 1 ] && sed -i 1d {answers}\n\
                  [ \"$state\" = fails ] && {{ echo 'Failed to read LoaderBootCountPath' >&2; \
                  exit 1; }}\n\
                  echo \"$state\"\n",
-                answers = at.join("answers").display()
+                answers = at.join("answers").display(),
+                asked_at = at.join("asked").display(),
             ),
             0o755,
         );
@@ -1775,11 +2025,39 @@ mod tests {
             .expect("timeout runs");
         let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
         said.push_str(&String::from_utf8_lossy(&out.stderr));
-        (out.status.success(), said)
+        (out.status.success(), said, questions_at(&at.join("asked")))
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls and tr, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
+    fn the_blessed_claim_asks_until_its_wait_passed_on_the_boot_clock_and_once_more_after() {
+        let named = format!("atomos_{VERSION}.efi");
+        // Still counted at every question: asked again until the wait of
+        // two seconds passed on the boot clock -- the claim read it after
+        // `began`, its bound a hundredth past -- the last question no
+        // earlier, and said.
+        let began = boot_clock();
+        let (held, said, questions) = asked_late(&["indeterminate"], &[&named], true, 0);
+        assert!(
+            !held && said.contains("is still counted after 2 s"),
+            "{said}"
+        );
+        let bound = began + 2 * 100 + 1;
+        assert!(
+            questions.len() >= 2 && questions.last().is_some_and(|last| *last >= bound),
+            "asked at {questions:?} of the boot clock, the bound {bound}: {said}"
+        );
+        // Still counted at a first answer that outlasts the whole wait,
+        // marked good by the next: asked once more after the wait, and
+        // held -- where a wait judged by the time before its pause, as a
+        // whole second of the wall clock judged it, ends at the first.
+        let (held, said, questions) = asked_late(&["indeterminate", "good"], &[&named], true, 3);
+        assert!(held, "{said}");
+        assert_eq!((questions.len(), said.as_str()), (2, ""));
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
     fn the_blessed_claim_holds_where_the_boot_is_good_or_clean_and_its_uki_is_named_for_it() {
         let named = format!("atomos_{VERSION}.efi");
         // Installed, which nothing counted: clean.
@@ -1792,7 +2070,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls and tr, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
     fn the_blessed_claim_says_which_state_or_file_it_found_where_it_does_not_hold() {
         let named = format!("atomos_{VERSION}.efi");
         let counted = format!("atomos_{VERSION}+2-1.efi");
