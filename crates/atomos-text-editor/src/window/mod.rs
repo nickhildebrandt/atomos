@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The window: a header bar, the tabs of its pages, the Vim status bar, and
+//! The window: a header bar, the tabs of its pages, the Vim status bar, the
+//! folder it opened at the start (`crate::folder_pane`), and
 //! the visible page's properties beside or below the text (GNOME Text
 //! Editor 51.0's `EditorWindow`, `src/editor-window.c`,
 //! `src/editor-window-actions.c`, `src/editor-window-dnd.c`).
@@ -22,6 +23,7 @@ use sourceview5::prelude::BufferExt as _;
 
 use crate::application::Windows;
 use crate::document::Document;
+use crate::folder_pane::FolderPane;
 use crate::messages::{self, filled};
 use crate::page::{self, Page};
 use crate::properties::Panel;
@@ -223,11 +225,81 @@ impl Window {
             }
         ));
 
+        self.set_up_folder();
         self.follow_tab_view();
         imp.stack.set_visible_child_name("empty");
         self.connect_fullscreened_notify(Window::fullscreen_changed);
         self.set_up_drop();
         self.visible_page_changed();
+    }
+
+    /// Follows the folder pane: its toggle in the header and its key while
+    /// there is a folder, a file activated in it opened here, and the pane
+    /// over the text closed once it has opened one.
+    fn set_up_folder(&self) {
+        let imp = self.imp();
+        self.bind_property("show-folder", &*imp.folder_button, "active")
+            .bidirectional()
+            .sync_create()
+            .build();
+        for split in [&*imp.folder_split, &*imp.narrow_folder_split] {
+            split.connect_show_sidebar_notify(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |split| window.set_show_folder(split.shows_sidebar())
+            ));
+        }
+        imp.folder_pane.connect_folder_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |pane| window.folder_changed(pane)
+        ));
+        imp.folder_pane.connect_file_activated(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, file| {
+                if let Some(windows) = window.windows() {
+                    windows.open(&window, file, None);
+                }
+                if window.imp().multi_layout.layout_name().as_deref() == Some("narrow") {
+                    window.set_show_folder(false);
+                }
+            }
+        ));
+        self.folder_changed(&imp.folder_pane);
+    }
+
+    /// The window opened a folder, or closed it: the pane shows with it.
+    fn folder_changed(&self, pane: &FolderPane) {
+        let opened = pane.folder().is_some();
+        self.imp().folder_button.set_visible(opened);
+        self.action_set_enabled("win.toggle-folder", opened);
+        self.set_show_folder(opened);
+    }
+
+    /// The folder pane.
+    #[must_use]
+    pub fn folder_pane(&self) -> FolderPane {
+        self.imp().folder_pane.clone()
+    }
+
+    /// Opens `folder` in the window's folder pane, in place of the one it
+    /// had.
+    pub fn open_folder(&self, folder: &gio::File) {
+        self.imp().folder_pane.set_folder(Some(folder));
+        self.set_show_folder(true);
+    }
+
+    /// Asks for a folder, and opens it in the pane.
+    pub async fn choose_folder(&self) {
+        let dialog = gtk::FileDialog::new();
+        dialog.set_title(&crate::messages::translated(messages::OPEN_FOLDER));
+        if let Some(folder) = self.imp().folder_pane.folder() {
+            dialog.set_initial_folder(Some(&folder));
+        }
+        if let Ok(folder) = dialog.select_folder_future(Some(self)).await {
+            self.open_folder(&folder);
+        }
     }
 
     /// Follows the tab view: the visible page, the empty state, closing,
@@ -351,6 +423,16 @@ impl Window {
     fn bind_session(&self, session: &Session) {
         let imp = self.imp();
         imp.open_popover().set_property("model", session.recents());
+        // What the folder pane shows is the person's, for every window.
+        for (key, property) in [
+            (keys::FOLDER_SHOW_HIDDEN, "show-hidden"),
+            (keys::FOLDER_SHOW_IGNORED, "show-ignored"),
+        ] {
+            session
+                .settings()
+                .bind(key, &*imp.folder_pane, property)
+                .build();
+        }
         // The status bar carries the Vim command and mode, so it is shown
         // with Vim's keys alone (upstream's `update_keybindings_cb`).
         session
@@ -515,7 +597,8 @@ impl Window {
             return glib::Propagation::Stop;
         }
         // Weak across the question: a window closed meanwhile, and its
-        // page, go.
+        // page, go. The page saves itself not until the answer is done.
+        page.hold_autosave();
         let asked = save_changes::ask(self, &[page.document()]);
         let window = self.downgrade();
         let tab = tab.downgrade();
@@ -524,6 +607,7 @@ impl Window {
             let answer = asked.await;
             if let Some(page) = page.upgrade() {
                 Self::page_answered(&window, &tab, &page, answer).await;
+                page.release_autosave();
             }
         });
         glib::Propagation::Stop
@@ -636,6 +720,8 @@ impl Window {
         self.imp().answering.set(true);
         let pages: Vec<Page> = self.pages().into_iter().filter(Page::is_modified).collect();
         let documents: Vec<Document> = pages.iter().map(Page::document).collect();
+        // The pages save themselves not until the answer is done.
+        pages.iter().for_each(Page::hold_autosave);
         let asked = save_changes::ask(self, &documents);
         let window = self.downgrade();
         let pages: Vec<glib::WeakRef<Page>> = pages.iter().map(ObjectExt::downgrade).collect();
@@ -643,6 +729,7 @@ impl Window {
             let answer = asked.await;
             let pages: Vec<Page> = pages.iter().filter_map(glib::WeakRef::upgrade).collect();
             let answered = Self::close_answered(&window, &pages, answer).await;
+            pages.iter().for_each(Page::release_autosave);
             if let Some(window) = window.upgrade() {
                 window.imp().answering.set(false);
                 if answered {

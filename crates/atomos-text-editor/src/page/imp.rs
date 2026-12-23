@@ -5,7 +5,7 @@
 //! `src/editor-page.c`, `src/editor-page-actions.c`,
 //! `src/editor-info-bar.c`).
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
 use gtk::prelude::*;
@@ -99,6 +99,25 @@ pub struct Page {
     /// The banner that says the unsaved changes could not be kept as a
     /// draft, made the first time they could not.
     pub(super) draft_banner: OnceCell<adw::Banner>,
+    /// The banner that says why the document is in the large-file mode,
+    /// made the first time it is.
+    pub(super) large_file_banner: OnceCell<adw::Banner>,
+    /// The document's large-file mode as the page last showed it.
+    pub(super) large_file_mode: Cell<Option<crate::document::LargeFileMode>>,
+    /// The pending save by itself, a pause after the last edit.
+    pub(super) autosave_source: RefCell<Option<glib::SourceId>>,
+    /// Whether a save by itself failed, after which the document saves
+    /// itself no more until a save by hand succeeds.
+    pub(super) autosave_failed: Cell<bool>,
+    /// How many questions about the document's changes are open, during
+    /// which it saves itself not.
+    pub(super) autosave_held: Cell<u32>,
+    /// The banner that says a save by itself failed, made the first time
+    /// one did.
+    pub(super) autosave_banner: OnceCell<adw::Banner>,
+    /// The window the page is in, held weakly as the window holds the
+    /// page, and the handler that follows its focus.
+    pub(super) window_handler: RefCell<Option<(glib::WeakRef<gtk::Window>, glib::SignalHandlerId)>>,
     /// The bindings of settings onto the view.
     pub(super) bindings: RefCell<Vec<glib::Binding>>,
     /// The handlers on the document.
@@ -156,6 +175,16 @@ impl ObjectImpl for Page {
 }
 
 impl WidgetImpl for Page {
+    fn root(&self) {
+        self.parent_root();
+        self.obj().follow_window();
+    }
+
+    fn unroot(&self) {
+        self.obj().leave_window();
+        self.parent_unroot();
+    }
+
     fn grab_focus(&self) -> bool {
         self.view
             .get()

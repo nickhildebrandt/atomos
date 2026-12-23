@@ -27,9 +27,9 @@ use atomos_text_editor_model::arguments::Arguments;
 
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
+use crate::resources;
 use crate::session::Session;
 use crate::settings::{SCHEMA, keys as setting};
-use crate::style;
 
 pub use windows::Windows;
 
@@ -239,12 +239,14 @@ fn local_options(
     ControlFlow::Continue(())
 }
 
-/// The primary process's start: GtkSourceView, the printing scheme, and the
-/// application's actions.
+/// The primary process's start: GtkSourceView, with the program's own
+/// languages and printing scheme ahead of its own, and the application's
+/// actions.
 fn started(application: &adw::Application, windows: &Windows) {
     sourceview5::init();
+    resources::loaded(resources::register());
+    resources::prepend_search_paths();
     windows.session().set_application(application);
-    style::add_schemes(Path::new(style::SCHEMES_DIRECTORY));
     actions(application, windows);
     gtk::Window::set_default_icon_name(SCHEMA);
 }

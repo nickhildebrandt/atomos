@@ -46,7 +46,6 @@ use sourceview5::prelude::*;
 
 use crate::document::Document;
 use crate::recent::Recent;
-use crate::settings::keys;
 
 pub use window_state::WindowState;
 
@@ -145,8 +144,9 @@ impl Session {
     }
 
     /// A window opened: the session keeps `window`'s state, refills the
-    /// open popover as its documents change, and writes the session again
-    /// where the last window's closing ended it.
+    /// open popover as its documents change, writes the session again as
+    /// its folder changes -- a folder opened is restored after a crash too
+    /// -- and where the last window's closing ended it.
     pub fn add_window(&self, window: &WindowState) {
         let handler = window.documents().connect_items_changed(glib::clone!(
             #[weak(rename_to = session)]
@@ -158,10 +158,15 @@ impl Session {
                 }
             }
         ));
+        let folder = window.connect_folder_notify(glib::clone!(
+            #[weak(rename_to = session)]
+            self,
+            move |_| session.queue_write()
+        ));
         self.imp()
             .windows
             .borrow_mut()
-            .push((window.clone(), handler));
+            .push((window.clone(), handler, folder));
         self.imp().ended.set(false);
     }
 
@@ -173,10 +178,11 @@ impl Session {
             .windows
             .take()
             .into_iter()
-            .partition(|(known, _)| known == window);
+            .partition(|(known, _, _)| known == window);
         self.imp().windows.replace(kept);
-        for (state, handler) in gone {
+        for (state, handler, folder) in gone {
             state.documents().disconnect(handler);
+            state.disconnect(folder);
         }
     }
 
@@ -186,7 +192,7 @@ impl Session {
             .windows
             .borrow()
             .iter()
-            .flat_map(|(window, _)| window.shown())
+            .flat_map(|(window, _, _)| window.shown())
             .collect()
     }
 
@@ -606,12 +612,13 @@ impl Session {
         if imp.draft_timeouts.borrow().contains_key(&id) {
             return;
         }
-        let delay = u64::from(self.settings().uint(keys::AUTO_SAVE_DELAY).max(1));
+        let delay = crate::settings::auto_save_delay(&self.settings()).as_secs();
         let weak = document.downgrade();
         let session = self.downgrade();
         let key = id.clone();
-        let source =
-            glib::timeout_add_seconds_local_once(u32::try_from(delay).unwrap_or(3), move || {
+        let source = glib::timeout_add_seconds_local_once(
+            u32::try_from(delay).unwrap_or(u32::MAX),
+            move || {
                 let Some(session) = session.upgrade() else {
                     return;
                 };
@@ -637,7 +644,8 @@ impl Session {
                     }
                     drop(hold);
                 });
-            });
+            },
+        );
         imp.draft_timeouts.borrow_mut().insert(id, source);
     }
 
@@ -796,7 +804,7 @@ impl Session {
             .windows
             .borrow()
             .iter()
-            .all(|(known, _)| known == window);
+            .all(|(known, _, _)| known == window);
         if last {
             // The session written as ended keeps the last window's pages,
             // which the next start restores: they are taken now, before the
@@ -1104,7 +1112,7 @@ impl Session {
             .windows
             .borrow()
             .iter()
-            .filter_map(|(window, _)| kept_window(window))
+            .filter_map(|(window, _, _)| kept_window(window))
             .collect()
     }
 
@@ -1176,7 +1184,10 @@ fn kept_window(window: &WindowState) -> Option<model::Window> {
             })
         })
         .collect();
-    if pages.is_empty() {
+    let folder = window
+        .folder()
+        .and_then(|folder| Uri::from_str(&folder.uri()).ok());
+    if pages.is_empty() && folder.is_none() {
         return None;
     }
     Some(model::Window {
@@ -1186,6 +1197,7 @@ fn kept_window(window: &WindowState) -> Option<model::Window> {
             .and_then(|(width, height)| Size::new(width, height)),
         maximised: window.maximised(),
         active: window.active(),
+        folder,
         pages,
     })
 }
@@ -1406,6 +1418,7 @@ mod tests {
             size: None,
             maximised: false,
             active,
+            folder: None,
             pages: drafts
                 .iter()
                 .map(|id| model::Page {

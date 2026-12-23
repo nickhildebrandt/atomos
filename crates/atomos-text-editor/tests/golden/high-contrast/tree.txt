@@ -9,33 +9,35 @@ Window AtomosTextEditorWindow [named]
                 Group AdwToolbarView
                   Group AdwOverlaySplitView
                     Generic AdwBin
-                      Group AdwLayoutSlot
-                        Group AdwViewStack
-                          TabPanel AdwViewStackPage
-                            Generic GtkBox
-                              Group AdwTabView
-                                TabPanel AdwTabPage [named]
-                                  Generic AdwBin
-                                    Group AtomosTextEditorPage
-                                      Generic GtkBox
-                                        Group GtkRevealer
-                                        Group AdwToolbarView
-                                          Generic GtkOverlay
-                                            Generic GtkBox
-                                              Generic GtkScrolledWindow
-                                                TextBox AtomosTextEditorSourceView [named]
-                                                  Generic GtkTextViewChild
-                                                    Generic GtkSourceGutter
-                                          Group GtkRevealer
-                                            Generic GtkWindowHandle
-                                              Generic GtkBox
-                                          Group GtkRevealer
-                                            Generic GtkWindowHandle
-                                              Generic GtkBox
+                      Group AdwOverlaySplitView
+                        Generic AdwBin
+                          Group AdwLayoutSlot
+                            Group AdwViewStack
+                              TabPanel AdwViewStackPage
+                                Generic GtkBox
+                                  Group AdwTabView
+                                    TabPanel AdwTabPage [named]
+                                      Generic AdwBin
+                                        Group AtomosTextEditorPage
+                                          Generic GtkBox
+                                            Group GtkRevealer
+                                            Group AdwToolbarView
+                                              Generic GtkOverlay
                                                 Generic GtkBox
-                                                  Group GtkRevealer
-                                                  Group GtkRevealer
-                          TabPanel AdwViewStackPage
+                                                  Generic GtkScrolledWindow
+                                                    TextBox AtomosTextEditorSourceView [named]
+                                                      Generic GtkTextViewChild
+                                                        Generic GtkSourceGutter
+                                              Group GtkRevealer
+                                                Generic GtkWindowHandle
+                                                  Generic GtkBox
+                                              Group GtkRevealer
+                                                Generic GtkWindowHandle
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Group GtkRevealer
+                                                      Group GtkRevealer
+                              TabPanel AdwViewStackPage
                   Group GtkRevealer
                     Generic GtkWindowHandle
                       Generic GtkBox
@@ -261,6 +263,26 @@ Window AtomosTextEditorWindow [named]
                                                         Generic GtkBox
                                                           Label GtkLabel "_Discover Document Settings" [named]
                                                           Label GtkLabel "Apply settings using modelines, editorconfig, or sensible defaults" [named]
+                                                        Generic GtkBox
+                                                          Switch GtkSwitch [named] [described]
+                                                            None GtkImage
+                                                            None GtkImage
+                                                            None GtkGizmo
+                                                    Switch AdwSwitchRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "Trim Trailing Whitespace on _Save" [named]
+                                                          Label GtkLabel "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files" [named]
+                                                        Generic GtkBox
+                                                          Switch GtkSwitch [named] [described]
+                                                            None GtkImage
+                                                            None GtkImage
+                                                            None GtkGizmo
+                                                    Switch AdwSwitchRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "Save _Automatically" [named]
+                                                          Label GtkLabel "Save documents that have a file two seconds after each change and when the window loses focus" [named]
                                                         Generic GtkBox
                                                           Switch GtkSwitch [named] [described]
                                                             None GtkImage

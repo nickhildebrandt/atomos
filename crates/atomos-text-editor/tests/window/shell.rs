@@ -10,8 +10,6 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -118,10 +116,7 @@ pub(super) fn shell_tests() -> Vec<Test> {
             "the_status_bar_counts_lines_and_lets_a_gone_page_go",
             statusbar,
         ),
-        Test::new(
-            "a_directory_not_named_in_utf8_adds_no_schemes_and_the_font_follows",
-            schemes_and_font,
-        ),
+        Test::new("the_font_follows_the_desktop_s_and_else_the_fallback", font),
         Test::new("the_command_line_lists_its_options", help),
         Test::new("the_program_without_its_schema_says_so", without_schema),
         Test::new(
@@ -1586,7 +1581,7 @@ fn session_manager() -> Services {
 }
 
 /// The file chooser over `window`, once it is shown.
-fn chooser(window: &impl IsA<gtk::Window>) -> gtk::Window {
+pub(super) fn chooser(window: &impl IsA<gtk::Window>) -> gtk::Window {
     let shown = || {
         gtk::Window::list_toplevels()
             .into_iter()
@@ -1829,14 +1824,10 @@ fn statusbar() {
     document.set_modified(false);
 }
 
-/// A directory whose name is not UTF-8 adds no schemes; the desktop's
-/// monospace font is the system font, and none is the fallback's.
-fn schemes_and_font() {
+/// The desktop's monospace font is the system font, and none is the
+/// fallback's.
+fn font() {
     registered();
-    let manager = sourceview5::StyleSchemeManager::default();
-    let path = manager.search_path();
-    style::add_schemes(Path::new(OsStr::from_bytes(b"/nowhere/\xff")));
-    assert_eq!(manager.search_path(), path);
     let interface = gio::Settings::new("org.gnome.desktop.interface");
     interface
         .set_string("monospace-font-name", "Hack 13")

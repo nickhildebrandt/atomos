@@ -6,9 +6,9 @@
 use atomos_text_editor_model::settings::{Font, IndentWidth, Layer};
 
 /// Every setting a layer answers, `name=value` divided by blanks, in one
-/// order -- the indentation, the wrapping, the margin and the final
-/// newline first, which those layers answer, then the rest -- or `-` for
-/// none.
+/// order -- the indentation, the wrapping, the margin, the final newline
+/// and the trimming of trailing blanks first, which those layers answer,
+/// then the rest -- or `-` for none.
 pub(crate) fn answered(layer: &Layer) -> String {
     let flag = |name: &str, value: Option<bool>| value.map(|value| format!("{name}={value}"));
     let words = [
@@ -24,6 +24,7 @@ pub(crate) fn answered(layer: &Layer) -> String {
             .map(|position| format!("margin={}", position.get())),
         flag("shown", layer.show_right_margin),
         flag("newline", layer.implicit_trailing_newline),
+        flag("trim", layer.trim_trailing_whitespace),
         layer.custom_font.as_ref().map(|font| match font {
             Font::System => "custom_font=system".to_owned(),
             Font::Custom(name) => format!("custom_font={name}"),

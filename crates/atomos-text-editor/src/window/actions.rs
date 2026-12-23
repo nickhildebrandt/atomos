@@ -65,6 +65,13 @@ pub(super) fn install(class: &mut <super::imp::Window as ObjectSubclass>::Class)
             window.fullscreen();
         }
     });
+    class.install_action("win.open-folder", None, |window, _, _| {
+        let window = window.clone();
+        glib::spawn_future_local(async move { window.choose_folder().await });
+    });
+    class.install_action("win.toggle-folder", None, |window, _, _| {
+        window.set_show_folder(!window.show_folder());
+    });
     class.install_action("win.toggle-properties", None, |window, _, _| {
         window.set_show_properties(!window.show_properties());
     });

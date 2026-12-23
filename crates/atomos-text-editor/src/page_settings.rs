@@ -35,7 +35,7 @@ use crate::style;
 pub const MODELINE_PAUSE: Duration = Duration::from_millis(250);
 
 /// The properties, by name, each a setting of the model's [`Settings`].
-const PROPERTIES: [&str; 14] = [
+const PROPERTIES: [&str; 15] = [
     "custom-font",
     "use-system-font",
     "insert-spaces-instead-of-tabs",
@@ -50,6 +50,7 @@ const PROPERTIES: [&str; 14] = [
     "indent-width",
     "highlight-matching-brackets",
     "implicit-trailing-newline",
+    "trim-trailing-whitespace",
 ];
 
 mod imp {
@@ -58,7 +59,7 @@ mod imp {
 
     use super::{
         Cell, Document, Font, IndentWidth, Layers, LazyLock, MarginPosition, OnceCell, RefCell,
-        Resolution, Width,
+        Resolution, Width, WrittenWith,
     };
 
     /// The page settings' subclass.
@@ -77,6 +78,9 @@ mod imp {
         /// How many reads of `.editorconfig` were started, so that one that
         /// ends after the next began is ignored.
         pub(super) editorconfig_reads: Cell<u64>,
+        /// What the `.editorconfig` files say the document is written
+        /// with.
+        pub(super) written_with: Cell<WrittenWith>,
         /// The handlers on the document and the preferences.
         pub(super) handlers: RefCell<Vec<(glib::WeakRef<glib::Object>, glib::SignalHandlerId)>>,
     }
@@ -127,6 +131,7 @@ mod imp {
                         .build(),
                     boolean("highlight-matching-brackets"),
                     boolean("implicit-trailing-newline"),
+                    boolean("trim-trailing-whitespace"),
                     // The font as Pango describes it, the system's resolved.
                     glib::ParamSpecString::builder("font").read_only().build(),
                 ]
@@ -157,6 +162,7 @@ mod imp {
                 "indent-width" => settings.indent_width.get().to_value(),
                 "highlight-matching-brackets" => settings.highlight_matching_brackets.to_value(),
                 "implicit-trailing-newline" => settings.implicit_trailing_newline.to_value(),
+                "trim-trailing-whitespace" => settings.trim_trailing_whitespace.to_value(),
                 _ => self.obj().font().to_value(),
             }
         }
@@ -190,9 +196,10 @@ mod imp {
                     page.indent_width = value.get::<i32>().ok().and_then(IndentWidth::new);
                 }
                 "highlight-matching-brackets" => page.highlight_matching_brackets = boolean(),
-                // The last writable property: `implicit-trailing-newline`
+                "implicit-trailing-newline" => page.implicit_trailing_newline = boolean(),
+                // The last writable property: `trim-trailing-whitespace`
                 // (`font` is read-only, and GObject writes no other).
-                _ => page.implicit_trailing_newline = boolean(),
+                _ => page.trim_trailing_whitespace = boolean(),
             }
             drop(layers);
             self.obj().resolve();
@@ -273,6 +280,7 @@ impl PageSettings {
                     move |document, _| {
                         if !document.loading() {
                             page_settings.read_modelines(document);
+                            page_settings.write_as_editorconfig_says(document);
                         }
                     }
                 ),
@@ -322,6 +330,7 @@ impl PageSettings {
             "indent-width" => sources.indent_width,
             "highlight-matching-brackets" => sources.highlight_matching_brackets,
             "implicit-trailing-newline" => sources.implicit_trailing_newline,
+            "trim-trailing-whitespace" => sources.trim_trailing_whitespace,
             _ => return None,
         })
     }
@@ -468,38 +477,180 @@ impl PageSettings {
         let imp = self.imp();
         imp.editorconfig_reads.set(imp.editorconfig_reads.get() + 1);
         let read = imp.editorconfig_reads.get();
-        let path = imp
-            .document
-            .upgrade()
-            .and_then(|document| document.file())
+        let document = imp.document.upgrade();
+        let path = document
+            .as_ref()
+            .and_then(Document::file)
             .and_then(|file| file.path());
-        let Some(path) = path else {
+        let (Some(document), Some(path)) = (document, path) else {
             imp.layers.borrow_mut().editorconfig = Layer::default();
+            imp.written_with.set(WrittenWith::default());
             self.resolve();
             return;
         };
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
             let answer = gio::spawn_blocking(move || editorconfig_read(&path)).await;
-            let layer = editorconfig_answered(answer);
-            let Some(page_settings) = weak.upgrade() else {
-                return;
-            };
-            let imp = page_settings.imp();
-            if imp.editorconfig_reads.get() == read && imp.layers.borrow().editorconfig != layer {
-                imp.layers.borrow_mut().editorconfig = layer;
-                page_settings.resolve();
-            }
+            let (layer, written_with) = editorconfig_answered(answer);
+            // The answer of page settings gone, or of a read the next one
+            // overtook, is dropped.
+            let _ = weak
+                .upgrade()
+                .filter(|page_settings| page_settings.imp().editorconfig_reads.get() == read)
+                .map(|page_settings| {
+                    page_settings.took_editorconfig(&document, layer, written_with);
+                });
         });
+    }
+
+    /// Takes what a read of the `.editorconfig` files found.
+    fn took_editorconfig(&self, document: &Document, layer: Layer, written_with: WrittenWith) {
+        let imp = self.imp();
+        // Set while a read runs too, the read's end sets them again over
+        // what it detected.
+        imp.written_with.set(written_with);
+        self.write_as_editorconfig_says(document);
+        if imp.layers.borrow().editorconfig != layer {
+            imp.layers.borrow_mut().editorconfig = layer;
+            self.resolve();
+        }
+    }
+
+    /// Sets the line ends and the encoding `document` is written with to
+    /// those its `.editorconfig` files name, where they name them and the
+    /// preferences discover settings: once its file is read, whose own the
+    /// read detected, and whenever the files are read again. What a person
+    /// chooses after that, in the properties or the save dialog, stands
+    /// until then (`EditorConfig`'s `end_of_line` and `charset`, which
+    /// upstream ignored, item 76). Without the discovery of settings the
+    /// document is written as it was read, its byte order mark too.
+    ///
+    /// A file whose `charset` is `latin1` that GtkSourceView read as ISO
+    /// 8859-15, its fallback for text of eight bits that is no UTF-8, or
+    /// with a conversion's fallback, bytes it could not read as escapes, is
+    /// read again as ISO 8859-1, where every byte is a character, before the
+    /// person edits it: ISO 8859-15 reads eight of Latin-1's bytes as other
+    /// characters (`A4` as the euro sign, `A6` `A8` `B4` `B8` `BC` `BD`
+    /// `BE` as S, s, Z and z with caron, OE, oe and Y with diaeresis), which
+    /// ISO 8859-1 cannot write back, and a fallback's escapes would be
+    /// written as text.
+    fn write_as_editorconfig_says(&self, document: &Document) {
+        let imp = self.imp();
+        let discover = imp
+            .preferences
+            .get()
+            .is_some_and(|preferences| preferences.boolean(keys::DISCOVER_SETTINGS));
+        if !discover {
+            document.set_byte_order_mark(None);
+            return;
+        }
+        let written_with = imp.written_with.get();
+        document.set_byte_order_mark(written_with.character_set.and_then(byte_order_mark));
+        if let Some(end) = written_with.end_of_line {
+            document.set_newline_type(newline_type(end));
+        }
+        match written_with.character_set {
+            Some(editorconfig::CharacterSet::Latin1) if misread_as_latin1(document) => {
+                read_as_latin1(document);
+            }
+            Some(set) => document.set_charset(charset(set).to_owned()),
+            None => {}
+        }
     }
 }
 
-/// The layer the worker reading the `.editorconfig` files answered, matched
-/// three ways (R12.2): what it read, each file it passed over said to the
-/// journal whole (R13.2); or, where the files could not be matched or the
-/// worker panicked, none -- the page keeps its other settings -- the
-/// journal saying why.
-fn editorconfig_answered(answer: std::thread::Result<std::io::Result<EditorconfigRead>>) -> Layer {
+/// What a document's `.editorconfig` files say it is written with: its
+/// line ends and its encoding, each where they name one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct WrittenWith {
+    /// `end_of_line`.
+    end_of_line: Option<editorconfig::EndOfLine>,
+    /// `charset`.
+    character_set: Option<editorconfig::CharacterSet>,
+}
+
+/// Whether a document of `EditorConfig`'s `charset` is written with a byte
+/// order mark: `utf-8-bom` with one, `utf-8` and `latin1` without -- ISO
+/// 8859-1 has no character for it -- and `utf-16be` and `utf-16le` as the
+/// text is, a mark it was read with kept: the specification says nothing
+/// of a mark there, and the editors that read it differ.
+fn byte_order_mark(set: editorconfig::CharacterSet) -> Option<bool> {
+    match set {
+        editorconfig::CharacterSet::Utf8WithByteOrderMark => Some(true),
+        editorconfig::CharacterSet::Utf8 | editorconfig::CharacterSet::Latin1 => Some(false),
+        editorconfig::CharacterSet::Utf16BigEndian
+        | editorconfig::CharacterSet::Utf16LittleEndian => None,
+    }
+}
+
+/// GtkSourceView's line ends of `EditorConfig`'s `end_of_line`.
+fn newline_type(end: editorconfig::EndOfLine) -> sourceview5::NewlineType {
+    match end {
+        editorconfig::EndOfLine::LineFeed => sourceview5::NewlineType::Lf,
+        editorconfig::EndOfLine::CarriageReturn => sourceview5::NewlineType::Cr,
+        editorconfig::EndOfLine::CarriageReturnLineFeed => sourceview5::NewlineType::CrLf,
+    }
+}
+
+/// The character set, as GtkSourceView's encodings name it, of
+/// `EditorConfig`'s `charset`: `latin1` is ISO 8859-1, which GtkSourceView's
+/// loader, trying ISO 8859-15 first, never detects by itself.
+fn charset(set: editorconfig::CharacterSet) -> &'static str {
+    match set {
+        editorconfig::CharacterSet::Latin1 => "ISO-8859-1",
+        editorconfig::CharacterSet::Utf8 | editorconfig::CharacterSet::Utf8WithByteOrderMark => {
+            "UTF-8"
+        }
+        editorconfig::CharacterSet::Utf16BigEndian => "UTF-16BE",
+        editorconfig::CharacterSet::Utf16LittleEndian => "UTF-16LE",
+    }
+}
+
+/// Whether `document`'s file was read in a way that does not keep the
+/// bytes of a Latin-1 file: as ISO 8859-15, or with a conversion's
+/// fallback -- which of the two the loader takes depends on the text and
+/// on the locale's own character set, its candidate before ISO 8859-15.
+fn misread_as_latin1(document: &Document) -> bool {
+    use sourceview5::FileLoaderError;
+
+    let detected = document.charset().eq_ignore_ascii_case("ISO-8859-15");
+    let failure = document.failure();
+    let fell_back = failure
+        .as_ref()
+        .and_then(glib::Error::kind::<FileLoaderError>)
+        == Some(FileLoaderError::ConversionFallback);
+    detected || fell_back
+}
+
+/// Reads `document`'s file again as ISO 8859-1, once the read that ran
+/// has ended, where it is still read so and has no changes of the person's
+/// nor a draft restored, whose text is not set aside unasked; it is written
+/// as ISO 8859-1 in any case.
+fn read_as_latin1(document: &Document) {
+    let latin1 = charset(editorconfig::CharacterSet::Latin1);
+    glib::spawn_future_local(glib::clone!(
+        #[weak]
+        document,
+        async move {
+            document.until_idle().await;
+            if misread_as_latin1(&document) && !document.is_modified() && !document.was_restored() {
+                // A failure is the document's to show (`Document::reload`).
+                let _ = document.reload(Some(latin1)).await;
+            }
+            document.set_charset(latin1.to_owned());
+        }
+    ));
+}
+
+/// The layer the worker reading the `.editorconfig` files answered, and
+/// what they say the document is written with, matched three ways (R12.2):
+/// what it read, each file it passed over said to the journal whole
+/// (R13.2); or, where the files could not be matched or the worker
+/// panicked, none -- the page keeps its other settings, the document its
+/// line ends and encoding -- the journal saying why.
+fn editorconfig_answered(
+    answer: std::thread::Result<std::io::Result<EditorconfigRead>>,
+) -> (Layer, WrittenWith) {
     match crate::worker::joined(answer) {
         Ok(read) => {
             for unread in &read.passed_over {
@@ -509,7 +660,7 @@ fn editorconfig_answered(answer: std::thread::Result<std::io::Result<Editorconfi
                     unread,
                 );
             }
-            read.layer
+            (read.layer, read.written_with)
         }
         Err(error) => {
             atomos_desktop_kit::journal::failed(
@@ -517,7 +668,7 @@ fn editorconfig_answered(answer: std::thread::Result<std::io::Result<Editorconfi
                 "reading the .editorconfig files",
                 &error,
             );
-            Layer::default()
+            (Layer::default(), WrittenWith::default())
         }
     }
 }
@@ -528,6 +679,8 @@ fn editorconfig_answered(answer: std::thread::Result<std::io::Result<Editorconfi
 struct EditorconfigRead {
     /// What the files read say.
     layer: Layer,
+    /// What they say the document is written with.
+    written_with: WrittenWith,
     /// The files that are there but could not be read or parsed, nearest
     /// first.
     passed_over: Vec<Unread>,
@@ -576,7 +729,8 @@ fn changed(a: &Settings, b: &Settings, name: &str) -> bool {
         "highlight-matching-brackets" => {
             a.highlight_matching_brackets != b.highlight_matching_brackets
         }
-        _ => a.implicit_trailing_newline != b.implicit_trailing_newline,
+        "implicit-trailing-newline" => a.implicit_trailing_newline != b.implicit_trailing_newline,
+        _ => a.trim_trailing_whitespace != b.trim_trailing_whitespace,
     }
 }
 
@@ -607,39 +761,8 @@ pub fn preferences(preferences: &gio::Settings) -> Settings {
             .unwrap_or(fallback.indent_width),
         highlight_matching_brackets: preferences.boolean(keys::HIGHLIGHT_MATCHING_BRACKETS),
         implicit_trailing_newline: fallback.implicit_trailing_newline,
+        trim_trailing_whitespace: preferences.boolean(keys::TRIM_TRAILING_WHITESPACE),
     }
-}
-
-/// The text of the `.editorconfig` file at `path`, at most one byte past
-/// the model's bound: none where there is no such file, or it is no regular
-/// file -- opening a FIFO would wait for a writer, holding the worker for
-/// good. A link is followed to what it names. The file is opened without
-/// waiting and without becoming a controlling terminal, and its type read
-/// of what was opened, so that a FIFO put in its place after a look at its
-/// name holds nothing either.
-///
-/// # Errors
-///
-/// Where the file is there but cannot be opened, asked about, or read as
-/// UTF-8.
-fn editorconfig_text(path: &std::path::Path) -> std::io::Result<Option<String>> {
-    use std::io::Read as _;
-
-    use atomos_syscall::fs::{Mode, OFlags};
-
-    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
-    let file = match atomos_syscall::fs::open(path, flags, Mode::empty()) {
-        Ok(opened) => std::fs::File::from(opened),
-        Err(atomos_syscall_process::Errno::NOENT) => return Ok(None),
-        Err(errno) => return Err(errno.into()),
-    };
-    if !file.metadata()?.is_file() {
-        return Ok(None);
-    }
-    let mut text = String::new();
-    let limit = u64::try_from(editorconfig::MAXIMUM_FILE_LENGTH).unwrap_or(u64::MAX) + 1;
-    file.take(limit).read_to_string(&mut text)?;
-    Ok(Some(text))
 }
 
 /// What the `.editorconfig` files above `document` say, read from disk:
@@ -657,7 +780,19 @@ fn editorconfig_read(document: &std::path::Path) -> std::io::Result<Editorconfig
     let mut files: Vec<(PathBuf, editorconfig::File)> = Vec::new();
     let mut passed_over = Vec::new();
     for candidate in candidates {
-        let text = match editorconfig_text(&candidate) {
+        // An `.editorconfig` file is UTF-8 (the specification, "File
+        // Format"): other bytes are an error of reading it.
+        let text = match crate::worker::regular_file(
+            &candidate,
+            editorconfig::MAXIMUM_FILE_LENGTH,
+            crate::worker::Link::Followed,
+        )
+        .and_then(|bytes| {
+            bytes
+                .map(String::from_utf8)
+                .transpose()
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+        }) {
             Ok(Some(text)) => text,
             Ok(None) => continue,
             Err(source) => {
@@ -693,6 +828,10 @@ fn editorconfig_read(document: &std::path::Path) -> std::io::Result<Editorconfig
             .map_err(std::io::Error::other)?;
     Ok(EditorconfigRead {
         layer: properties.layer(),
+        written_with: WrittenWith {
+            end_of_line: properties.end_of_line(),
+            character_set: properties.character_set(),
+        },
         passed_over,
     })
 }
@@ -705,7 +844,10 @@ mod tests {
     use atomos_text_editor_model::editorconfig;
     use atomos_text_editor_model::settings::{IndentWidth, Layer, Width};
 
-    use super::{EditorconfigRead, Unread, editorconfig_answered, editorconfig_read};
+    use super::{
+        EditorconfigRead, Unread, WrittenWith, byte_order_mark, charset, editorconfig_answered,
+        editorconfig_read, newline_type,
+    };
 
     /// Why a file was passed over, as the test compares it.
     #[derive(Debug, PartialEq)]
@@ -731,21 +873,75 @@ mod tests {
             wrap_text: Some(true),
             ..Layer::default()
         };
+        let written_with = WrittenWith {
+            end_of_line: Some(editorconfig::EndOfLine::CarriageReturnLineFeed),
+            character_set: Some(editorconfig::CharacterSet::Latin1),
+        };
         let read = EditorconfigRead {
             layer: layer.clone(),
+            written_with,
             passed_over: vec![Unread::Read {
                 path: "/nowhere/.editorconfig".into(),
                 source: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
             }],
         };
-        assert_eq!(editorconfig_answered(Ok(Ok(read))), layer);
+        assert_eq!(editorconfig_answered(Ok(Ok(read))), (layer, written_with));
         let unmatched = editorconfig_read(Path::new("relative/notes.txt"));
         assert!(unmatched.is_err(), "a relative path was matched");
-        assert_eq!(editorconfig_answered(Ok(unmatched)), Layer::default());
+        assert_eq!(
+            editorconfig_answered(Ok(unmatched)),
+            (Layer::default(), WrittenWith::default())
+        );
         assert_eq!(
             editorconfig_answered(Err(Box::new("the worker panicked"))),
-            Layer::default()
+            (Layer::default(), WrittenWith::default())
         );
+    }
+
+    /// Requirement: M12.22, `EditorConfig` in full: every `end_of_line` and
+    /// `charset` the specification names is written as it says, a byte
+    /// order mark with `utf-8-bom` alone. Technique: equivalence
+    /// partitioning over the specification's values, one row each. Oracle:
+    /// GtkSourceView's own line ends, the names its table of encodings
+    /// gives (`gtksourceencoding.c`), which the window test of the bytes
+    /// written holds the program to, and the module's rule of the mark.
+    #[test]
+    fn every_line_end_and_character_set_of_editorconfig_is_one_gtksourceview_writes() {
+        assert_eq!(
+            [
+                editorconfig::EndOfLine::LineFeed,
+                editorconfig::EndOfLine::CarriageReturn,
+                editorconfig::EndOfLine::CarriageReturnLineFeed,
+            ]
+            .map(newline_type),
+            [
+                sourceview5::NewlineType::Lf,
+                sourceview5::NewlineType::Cr,
+                sourceview5::NewlineType::CrLf,
+            ]
+        );
+        for (set, name, marked) in [
+            (
+                editorconfig::CharacterSet::Latin1,
+                "ISO-8859-1",
+                Some(false),
+            ),
+            (editorconfig::CharacterSet::Utf8, "UTF-8", Some(false)),
+            (
+                editorconfig::CharacterSet::Utf8WithByteOrderMark,
+                "UTF-8",
+                Some(true),
+            ),
+            (editorconfig::CharacterSet::Utf16BigEndian, "UTF-16BE", None),
+            (
+                editorconfig::CharacterSet::Utf16LittleEndian,
+                "UTF-16LE",
+                None,
+            ),
+        ] {
+            assert_eq!(charset(set), name);
+            assert_eq!(byte_order_mark(set), marked, "{set:?}");
+        }
     }
 
     /// Each `.editorconfig` file that is there but cannot be opened, read as

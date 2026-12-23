@@ -9343,6 +9343,10 @@ oracle_groups() {
         # its paths).
         "atomos-text-editor-model:python3:every_character"
         "atomos-text-editor-model:python3:as_the_port"
+        # Git's own check-ignore, which the Text Editor's gitignore(5)
+        # reader is held to on hard cases and generated folders; the
+        # product calls no Git.
+        "atomos-text-editor-model:git:as_the_reader_does"
         # The one folding, held to CPython's compatibility caseless match
         # over every character its Unicode version assigns (decision 0205).
         "atomos-matching:python3"

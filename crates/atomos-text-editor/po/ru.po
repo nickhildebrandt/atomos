@@ -22,6 +22,27 @@ msgstr "Результатов не найдено"
 msgid "Try a different search"
 msgstr "Попробуйте другой поисковый запрос"
 
+msgid "Folder Menu"
+msgstr ""
+
+msgid "Folder Contents"
+msgstr ""
+
+msgid "Folder Could Not Be Read"
+msgstr ""
+
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show _Ignored Files"
+msgstr ""
+
+msgid "_Open in Files"
+msgstr ""
+
+msgid "_Close Folder"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Тип документа"
 
@@ -33,6 +54,9 @@ msgstr "Поиск документов"
 
 msgid "Open New Document"
 msgstr "Открыть новый документ"
+
+msgid "Open Folder"
+msgstr ""
 
 msgid "No Recent Documents"
 msgstr "Отсутствуют недавно открытые документы"
@@ -159,6 +183,18 @@ msgstr "Авто_матически определять настройки до
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Применять настройки из modeline, editorconfig или использовать разумные значения по умолчанию"
 
+msgid "Trim Trailing Whitespace on _Save"
+msgstr ""
+
+msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
+msgstr ""
+
+msgid "Save _Automatically"
+msgstr ""
+
+msgid "Save documents that have a file two seconds after each change and when the window loses focus"
+msgstr ""
+
 msgid "_Restore Session"
 msgstr "Восс_танавливать сеанс"
 
@@ -253,6 +289,9 @@ msgid "_New Empty File"
 msgstr "_Создать пустой файл"
 
 msgid "Document Modified"
+msgstr ""
+
+msgid "Show Folder"
 msgstr ""
 
 msgid "_Open"
@@ -468,6 +507,15 @@ msgstr "Файл: %s"
 msgid "Fullscreen"
 msgstr "Полноэкранный режим"
 
+msgid "Highlight Anyway"
+msgstr ""
+
+msgid "Highlighting is off for this document’s very long lines"
+msgstr ""
+
+msgid "Highlighting is off for this large document"
+msgstr ""
+
 msgid "Just now"
 msgstr "Прямо сейчас"
 
@@ -480,6 +528,9 @@ msgstr "Mac OS Classic (CR)"
 
 msgid "New Document"
 msgstr "Новый документ"
+
+msgid "Next Page"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "В открытых документах есть несохраненные изменения. Изменения, которые не были сохранены, будут безвозвратно потеряны."
@@ -495,8 +546,18 @@ msgstr "Другие типы документов"
 msgid "Page %N of %Q"
 msgstr "Страница %N из %Q"
 
+#. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
+msgid "Page %u of %u"
+msgstr ""
+
 msgid "Plain Text"
 msgstr "Простой текст"
+
+msgid "Previous Page"
+msgstr ""
+
+msgid "Print Preview"
+msgstr ""
 
 msgid "Print settings not kept"
 msgstr ""
@@ -536,7 +597,14 @@ msgstr ""
 msgid "The document was printed, but its print settings could not be kept: %s"
 msgstr ""
 
+#. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
+msgid "The file is %s, larger than the %s the Text Editor opens"
+msgstr ""
+
 msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The folder could not be opened in Files"
 msgstr ""
 
 msgid "The printing system gave no reason"
@@ -600,13 +668,24 @@ msgstr "_Не сохранять"
 msgid "_Discard All"
 msgstr "Не сохранять _все"
 
+msgid "_Trim Trailing Whitespace"
+msgstr ""
+
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
+msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
 msgstr ""
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Обзор для открытия документа"
+
+msgctxt "shortcut window"
+msgid "Browse to open folder"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -619,10 +698,6 @@ msgstr "Копировать все в буфер обмена"
 msgctxt "shortcut window"
 msgid "Copy and Paste"
 msgstr "Копировать и вставить"
-
-msgctxt "shortcut window"
-msgid "Copy current line down"
-msgstr "Копировать текущую строку вниз"
 
 msgctxt "shortcut window"
 msgid "Copy selected text to clipboard"
@@ -663,6 +738,10 @@ msgstr "Удаление"
 msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Документы"
+
+msgctxt "shortcut window"
+msgid "Duplicate current or selected lines"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -819,6 +898,10 @@ msgstr "Показать комбинации клавиш"
 msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Toggle folder pane"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -994,3 +1077,27 @@ msgstr "Подсвечивать парные скобки"
 
 msgid "Highlight matching brackets and braces."
 msgstr "Подсвечивать квадратные и фигурные скобки."
+
+msgid "Trim Trailing Whitespace on Save"
+msgstr ""
+
+msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
+msgstr ""
+
+msgid "Save Automatically"
+msgstr ""
+
+msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
+msgstr ""
+
+msgid "Show Hidden Files"
+msgstr ""
+
+msgid "Whether the folder pane shows hidden files."
+msgstr ""
+
+msgid "Show Ignored Files"
+msgstr ""
+
+msgid "Whether the folder pane shows the files that .gitignore files ignore."
+msgstr ""

@@ -22,6 +22,27 @@ msgstr "Không tìm thấy kết quả nào"
 msgid "Try a different search"
 msgstr "Thử tìm kiếm một cái khác"
 
+msgid "Folder Menu"
+msgstr ""
+
+msgid "Folder Contents"
+msgstr ""
+
+msgid "Folder Could Not Be Read"
+msgstr ""
+
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show _Ignored Files"
+msgstr ""
+
+msgid "_Open in Files"
+msgstr ""
+
+msgid "_Close Folder"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Kiểu tài liệu"
 
@@ -33,6 +54,9 @@ msgstr "Tìm kiếm tài liệu"
 
 msgid "Open New Document"
 msgstr "Mở Tài liệu Mới"
+
+msgid "Open Folder"
+msgstr ""
 
 msgid "No Recent Documents"
 msgstr "Không có tài liệu mới dùng nào"
@@ -159,6 +183,18 @@ msgstr "Khám phá Cấu hình của Tài liệu"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Áp dụng các cài đặt sử dụng modelines, editorconfig, hay các mặc định nhạy cảm"
 
+msgid "Trim Trailing Whitespace on _Save"
+msgstr ""
+
+msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
+msgstr ""
+
+msgid "Save _Automatically"
+msgstr ""
+
+msgid "Save documents that have a file two seconds after each change and when the window loses focus"
+msgstr ""
+
 msgid "_Restore Session"
 msgstr "Phục hồi Phiên làm việc"
 
@@ -253,6 +289,9 @@ msgid "_New Empty File"
 msgstr "_Tạo Tập tin Trống"
 
 msgid "Document Modified"
+msgstr ""
+
+msgid "Show Folder"
 msgstr ""
 
 msgid "_Open"
@@ -456,6 +495,15 @@ msgstr "Tập tin: %s"
 msgid "Fullscreen"
 msgstr "Toàn Màn hình"
 
+msgid "Highlight Anyway"
+msgstr ""
+
+msgid "Highlighting is off for this document’s very long lines"
+msgstr ""
+
+msgid "Highlighting is off for this large document"
+msgstr ""
+
 msgid "Just now"
 msgstr "Vừa xong"
 
@@ -468,6 +516,9 @@ msgstr "Mac OS Cổ điển (CR)"
 
 msgid "New Document"
 msgstr "Tài liệu mới"
+
+msgid "Next Page"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Mở tài liệu có chứa các thay đổi chưa được lưu lại. Các thay đổi mà chưa được lưu sẽ bị mất vĩnh viễn."
@@ -483,8 +534,18 @@ msgstr "Kiểu Tài liệu Khác"
 msgid "Page %N of %Q"
 msgstr "Trang %N trên %Q"
 
+#. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
+msgid "Page %u of %u"
+msgstr ""
+
 msgid "Plain Text"
 msgstr "Văn bản Thường"
+
+msgid "Previous Page"
+msgstr ""
+
+msgid "Print Preview"
+msgstr ""
 
 msgid "Print settings not kept"
 msgstr ""
@@ -524,7 +585,14 @@ msgstr ""
 msgid "The document was printed, but its print settings could not be kept: %s"
 msgstr ""
 
+#. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
+msgid "The file is %s, larger than the %s the Text Editor opens"
+msgstr ""
+
 msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The folder could not be opened in Files"
 msgstr ""
 
 msgid "The printing system gave no reason"
@@ -588,13 +656,24 @@ msgstr "_Bãi bỏ"
 msgid "_Discard All"
 msgstr "Hủy _tất cả"
 
+msgid "_Trim Trailing Whitespace"
+msgstr ""
+
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
+msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
 msgstr ""
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Duyệt để mở một tài liệu"
+
+msgctxt "shortcut window"
+msgid "Browse to open folder"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -607,10 +686,6 @@ msgstr "Chép tất cả vào clipboard"
 msgctxt "shortcut window"
 msgid "Copy and Paste"
 msgstr "Chép và Dán"
-
-msgctxt "shortcut window"
-msgid "Copy current line down"
-msgstr "Nhân đôi dòng hiện tại"
 
 msgctxt "shortcut window"
 msgid "Copy selected text to clipboard"
@@ -651,6 +726,10 @@ msgstr "Xóa"
 msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Tài liệu"
+
+msgctxt "shortcut window"
+msgid "Duplicate current or selected lines"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -807,6 +886,10 @@ msgstr "Xem Phím tắt Bàn phím"
 msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "Xem Tùy thích"
+
+msgctxt "shortcut window"
+msgid "Toggle folder pane"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -982,3 +1065,27 @@ msgstr "Làm nổi các Kí tự Ngoặc"
 
 msgid "Highlight matching brackets and braces."
 msgstr "Làm nổi các dấu ngoặc khớp với nhau."
+
+msgid "Trim Trailing Whitespace on Save"
+msgstr ""
+
+msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
+msgstr ""
+
+msgid "Save Automatically"
+msgstr ""
+
+msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
+msgstr ""
+
+msgid "Show Hidden Files"
+msgstr ""
+
+msgid "Whether the folder pane shows hidden files."
+msgstr ""
+
+msgid "Show Ignored Files"
+msgstr ""
+
+msgid "Whether the folder pane shows the files that .gitignore files ignore."
+msgstr ""

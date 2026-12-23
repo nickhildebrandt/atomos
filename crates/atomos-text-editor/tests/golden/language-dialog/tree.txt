@@ -535,6 +535,11 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "OpenSSH" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "PHP" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
@@ -800,6 +805,11 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
+                                        Label GtkLabel "nftables" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
                                         Label GtkLabel "pkg-config" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
@@ -811,6 +821,11 @@ Dialog AtomosTextEditorLanguageDialog [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "sh" [named]
+                                      Generic GtkBox
+                                  ListItem AtomosTextEditorLanguageRow [named] [described]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "systemd" [named]
                                       Generic GtkBox
                                   ListItem AtomosTextEditorLanguageRow [named] [described]
                                     Generic GtkBox

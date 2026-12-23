@@ -149,6 +149,11 @@ impl Preferences {
             (keys::WRAP_TEXT, &imp.wrap_text),
             (keys::AUTO_INDENT, &imp.auto_indent),
             (keys::DISCOVER_SETTINGS, &imp.discover_settings),
+            (
+                keys::TRIM_TRAILING_WHITESPACE,
+                &imp.trim_trailing_whitespace,
+            ),
+            (keys::AUTOSAVE, &imp.autosave),
             (keys::RESTORE_SESSION, &imp.restore_session),
         ];
         for (key, row) in switches {

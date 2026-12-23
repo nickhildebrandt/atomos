@@ -76,6 +76,12 @@ pub struct Document {
     pub(super) quiet: Cell<bool>,
     /// Whether a person chose the language, which no guess overrides.
     pub(super) language_chosen: Cell<bool>,
+    /// Why the document is shown in the large-file mode, where it is; the
+    /// property tells whether it is.
+    #[property(name = "large-file", get = |imp: &Self| imp.large_file_mode.get().is_some(), type = bool)]
+    pub(super) large_file_mode: Cell<Option<super::LargeFileMode>>,
+    /// The language the large-file mode set aside, set again as it is left.
+    pub(super) withheld_language: RefCell<Option<sourceview5::Language>>,
     /// The watch on the file, while the document has a native one.
     pub(super) monitor: RefCell<Option<gio::FileMonitor>>,
     /// The file's entity tag when it was last read or written.
@@ -101,6 +107,15 @@ pub struct Document {
     pub(super) user_action: Cell<bool>,
     /// The directory the drafts are written in.
     pub(super) drafts: RefCell<std::path::PathBuf>,
+    /// Whether the blanks lines end in are trimmed when the document is
+    /// saved, as the page's settings answer it; never in a draft, which
+    /// keeps the text as typed.
+    #[property(get, set)]
+    pub(super) trim_trailing_whitespace: Cell<bool>,
+    /// Whether the document is written with a byte order mark, as its
+    /// `.editorconfig` says; `None` where it says nothing of it, and the
+    /// text's own mark, where it has one, is written as it is.
+    pub(super) byte_order_mark: Cell<Option<bool>>,
 }
 
 impl Default for Document {
@@ -125,6 +140,8 @@ impl Default for Document {
             editing: Cell::new(false),
             quiet: Cell::new(false),
             language_chosen: Cell::new(false),
+            large_file_mode: Cell::new(None),
+            withheld_language: RefCell::new(None),
             monitor: RefCell::new(None),
             etag: RefCell::new(None),
             etag_queries: Cell::new(0),
@@ -134,6 +151,8 @@ impl Default for Document {
             draft_failure: RefCell::new(None),
             user_action: Cell::new(false),
             drafts: RefCell::new(std::path::PathBuf::new()),
+            trim_trailing_whitespace: Cell::new(false),
+            byte_order_mark: Cell::new(None),
         }
     }
 }

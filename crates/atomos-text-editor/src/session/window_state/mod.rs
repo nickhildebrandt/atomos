@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the session knows of one open window: its documents in their
-//! order, the one it shows, its size, and whether it is maximised and in
-//! front -- what the session file keeps of a window, without the window
-//! (upstream's `EditorSession` read them from its `EditorWindow`s).
+//! order, the one it shows, its size, whether it is maximised and in
+//! front, and the folder its folder pane shows -- what the session file
+//! keeps of a window, without the window (upstream's `EditorSession` read
+//! them from its `EditorWindow`s).
 //!
 //! The view makes one per window and keeps it current by bindings
 //! (R4.3): its documents are a map of the window's tabs, its other

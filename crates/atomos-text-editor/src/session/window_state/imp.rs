@@ -32,6 +32,9 @@ pub struct WindowState {
     /// Whether the window is the one in front.
     #[property(get, set)]
     active: Cell<bool>,
+    /// The folder the window's folder pane shows.
+    #[property(get, set, nullable)]
+    folder: RefCell<Option<gio::File>>,
 }
 
 #[glib::object_subclass]

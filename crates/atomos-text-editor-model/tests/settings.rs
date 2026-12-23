@@ -93,6 +93,10 @@ fn the_default_preferences_are_the_schemas_defaults() {
     assert_eq!(preferences.indent_width, IndentWidth::TabWidth);
     assert!(preferences.highlight_matching_brackets);
     assert!(preferences.implicit_trailing_newline);
+    assert!(
+        !preferences.trim_trailing_whitespace,
+        "the port's trim on save is off: Markdown's hard line break is two trailing spaces (Q13)"
+    );
 }
 
 #[test]
@@ -226,6 +230,51 @@ fn without_discovery_only_the_page_and_the_preferences_answer() {
     );
 }
 
+/// Requirement: M12.22 and Q13, trimming on save is off by default, an
+/// `.editorconfig`'s `trim_trailing_whitespace` overrides the preference for
+/// its files, and the page's choice overrides the `.editorconfig`, as every
+/// setting's layers do. Technique: decision table over the three layers
+/// that may answer, with discovery on and off. Oracle: the module's order
+/// of precedence, written out row by row.
+#[test]
+fn trimming_on_save_is_decided_by_the_page_then_editorconfig_then_the_preference() {
+    let answering = |trim: Option<bool>| Layer {
+        trim_trailing_whitespace: trim,
+        ..Layer::default()
+    };
+    // page, editorconfig, preference, discovery: the setting and its source.
+    let rows = [
+        (None, None, false, true, false, Source::Preferences),
+        (None, None, true, true, true, Source::Preferences),
+        (None, Some(true), false, true, true, Source::EditorConfig),
+        (None, Some(false), true, true, false, Source::EditorConfig),
+        (Some(false), Some(true), true, true, false, Source::Page),
+        (Some(true), Some(false), false, true, true, Source::Page),
+        (None, Some(true), false, false, false, Source::Preferences),
+        (Some(true), Some(false), false, false, true, Source::Page),
+    ];
+    for (page, editorconfig, preference, discover, trimmed, source) in rows {
+        let layers = Layers {
+            page: answering(page),
+            editorconfig: answering(editorconfig),
+            ..Layers::default()
+        };
+        let preferences = Settings {
+            trim_trailing_whitespace: preference,
+            ..Settings::default()
+        };
+        let resolution = resolve(&layers, discover, &preferences);
+        assert_eq!(
+            (
+                resolution.settings.trim_trailing_whitespace,
+                resolution.sources.trim_trailing_whitespace
+            ),
+            (trimmed, source),
+            "page {page:?}, editorconfig {editorconfig:?}, preference {preference}, discovery {discover}"
+        );
+    }
+}
+
 /// The same source for every setting.
 fn every_source(source: Source) -> Sources {
     Sources {
@@ -243,11 +292,12 @@ fn every_source(source: Source) -> Sources {
         indent_width: source,
         highlight_matching_brackets: source,
         implicit_trailing_newline: source,
+        trim_trailing_whitespace: source,
     }
 }
 
 /// The number of settings.
-const SETTINGS: usize = 14;
+const SETTINGS: usize = 15;
 
 /// A layer answering the settings whose bits `answered` sets, each with a
 /// value made of `tag`.
@@ -270,6 +320,7 @@ fn layer_answering(answered: u32, tag: u32) -> Layer {
         indent_width: answers(11).then(|| IndentWidth::Columns(width(columns))),
         highlight_matching_brackets: answers(12).then_some(flag),
         implicit_trailing_newline: answers(13).then_some(!flag),
+        trim_trailing_whitespace: answers(14).then_some(flag),
     }
 }
 
@@ -298,6 +349,9 @@ fn layer_values(layer: &Layer) -> [Option<String>; SETTINGS] {
         layer
             .implicit_trailing_newline
             .map(|value| value.to_string()),
+        layer
+            .trim_trailing_whitespace
+            .map(|value| value.to_string()),
     ]
 }
 
@@ -319,6 +373,7 @@ fn settings_values(settings: &Settings) -> [String; SETTINGS] {
         indent_width: Some(settings.indent_width),
         highlight_matching_brackets: Some(settings.highlight_matching_brackets),
         implicit_trailing_newline: Some(settings.implicit_trailing_newline),
+        trim_trailing_whitespace: Some(settings.trim_trailing_whitespace),
     };
     layer_values(&layer).map(Option::unwrap_or_default)
 }
@@ -340,6 +395,7 @@ fn source_list(sources: &Sources) -> [Source; SETTINGS] {
         sources.indent_width,
         sources.highlight_matching_brackets,
         sources.implicit_trailing_newline,
+        sources.trim_trailing_whitespace,
     ]
 }
 

@@ -14,10 +14,14 @@
 //!   drafts and its recent documents;
 //! - what a person names on the command line ([`arguments`]) and in the
 //!   go-to-line bar ([`position`]);
+//! - which entries of an opened folder its [`gitignore`] files ignore;
 //! - what the program shows of a document: its [`title`] before it has a
 //!   file, its [`statistics`], its path
 //!   written short ([`path`]), and whether it matches what a person types
-//!   into the open popover's search, and how well ([`search`]).
+//!   into the open popover's search, and how well ([`search`]);
+//! - what two editing operations on whole lines do: duplicating the lines
+//!   a selection touches, and trimming the blanks lines end in
+//!   ([`editing`]).
 //!
 //! The crate translates nothing and holds no message: the program says
 //! every word a person reads. The upstream files each module ports are
@@ -28,7 +32,9 @@
 
 pub mod arguments;
 pub mod defaults;
+pub mod editing;
 pub mod editorconfig;
+pub mod gitignore;
 pub mod modeline;
 pub mod path;
 pub mod position;

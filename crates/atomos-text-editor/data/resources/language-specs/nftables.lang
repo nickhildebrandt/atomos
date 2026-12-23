@@ -1,0 +1,336 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+  The nftables ruleset language, as nft(8) of nftables 1.1.3 defines it:
+  "LEXICAL CONVENTIONS" (a hash sign begins a comment to the line's end,
+  wherever it stands outside a string; a semicolon separates commands and
+  begins no comment), "SYMBOLIC VARIABLES" ($name), "INCLUDE FILES", the
+  address families, tables, chains, sets, maps, flowtables, the statements
+  and "VERDICT STATEMENT". The atomos Text Editor's own (roadmap M12.22):
+  GtkSourceView 5.16 has no definition of it.
+
+  Files: *.nft, and Debian's /etc/nftables.conf by its name. GtkSourceView
+  matches a glob against the base name only, so a ruleset under another
+  name (a drop-in of /etc/nftables.d/*.conf, say) is not recognised; the
+  language dialog chooses it there.
+-->
+<language id="nftables" name="nftables" version="2.0" _section="Other">
+  <metadata>
+    <property name="globs">*.nft;nftables.conf</property>
+    <property name="line-comment-start">#</property>
+  </metadata>
+
+  <styles>
+    <style id="comment" name="Comment" map-to="def:comment"/>
+    <style id="string" name="String" map-to="def:string"/>
+    <style id="keyword" name="Keyword" map-to="def:keyword"/>
+    <style id="family" name="Address Family" map-to="def:type"/>
+    <style id="verdict" name="Verdict" map-to="def:special-constant"/>
+    <style id="named-value" name="Named Value" map-to="def:constant"/>
+    <style id="expression" name="Expression" map-to="def:builtin"/>
+    <style id="variable" name="Variable" map-to="def:identifier"/>
+    <style id="set-reference" name="Set Reference" map-to="def:identifier"/>
+    <style id="address" name="Address" map-to="def:number"/>
+    <style id="number" name="Number" map-to="def:decimal"/>
+    <style id="base-n-integer" name="Hexadecimal Number" map-to="def:base-n-integer"/>
+  </styles>
+
+  <!-- An identifier's characters a keyword must not touch: nft writes
+       auto-merge and port-unreachable as one word. -->
+  <keyword-char-class>[A-Za-z0-9_-]</keyword-char-class>
+
+  <definitions>
+    <!-- A quoted string: nft(8)'s identifiers "enclosed in double quotes",
+         with no escapes, on one line. -->
+    <context id="string" style-ref="string" end-at-line-end="true" class="string" class-disabled="no-spell-check">
+      <start>"</start>
+      <end>"</end>
+    </context>
+
+    <context id="variable" style-ref="variable">
+      <match>\$[A-Za-z_][A-Za-z0-9_]*</match>
+    </context>
+
+    <context id="set-reference" style-ref="set-reference">
+      <match>@[A-Za-z_][A-Za-z0-9_.]*</match>
+    </context>
+
+    <!-- An IPv6 address, or a link-layer one written the same way, with
+         its prefix length. -->
+    <context id="ipv6-address" style-ref="address">
+      <match>(?&lt;![0-9A-Za-z_:.])(?:[0-9A-Fa-f]{0,4}:){2,7}(?:[0-9A-Fa-f]{1,4}|(?:[0-9]{1,3}\.){3}[0-9]{1,3})?(?:/[0-9]{1,3})?(?![0-9A-Za-z_:.])</match>
+    </context>
+
+    <context id="ipv4-address" style-ref="address">
+      <match>\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?:/[0-9]{1,2})?\b</match>
+    </context>
+
+    <context id="hexadecimal" style-ref="base-n-integer">
+      <match>\b0[xX][0-9A-Fa-f]+\b</match>
+    </context>
+
+    <!-- A number, or a time as nft writes one: 1d2h3m4s5ms. -->
+    <context id="number" style-ref="number">
+      <match>\b[0-9]+(?:(?:ms|[dhms])[0-9]*)*\b</match>
+    </context>
+
+    <context id="verdict" style-ref="verdict">
+      <keyword>accept</keyword>
+      <keyword>drop</keyword>
+      <keyword>reject</keyword>
+      <keyword>queue</keyword>
+      <keyword>continue</keyword>
+      <keyword>return</keyword>
+      <keyword>jump</keyword>
+      <keyword>goto</keyword>
+    </context>
+
+    <context id="family" style-ref="family">
+      <keyword>ip</keyword>
+      <keyword>ip6</keyword>
+      <keyword>inet</keyword>
+      <keyword>arp</keyword>
+      <keyword>bridge</keyword>
+      <keyword>netdev</keyword>
+    </context>
+
+    <!-- The commands, the objects they act on, the objects' properties and
+         the statements. -->
+    <context id="keyword" style-ref="keyword">
+      <keyword>add</keyword>
+      <keyword>create</keyword>
+      <keyword>insert</keyword>
+      <keyword>replace</keyword>
+      <keyword>delete</keyword>
+      <keyword>destroy</keyword>
+      <keyword>get</keyword>
+      <keyword>list</keyword>
+      <keyword>flush</keyword>
+      <keyword>reset</keyword>
+      <keyword>rename</keyword>
+      <keyword>describe</keyword>
+      <keyword>monitor</keyword>
+      <keyword>include</keyword>
+      <keyword>define</keyword>
+      <keyword>redefine</keyword>
+      <keyword>undefine</keyword>
+      <keyword>table</keyword>
+      <keyword>tables</keyword>
+      <keyword>chain</keyword>
+      <keyword>chains</keyword>
+      <keyword>rule</keyword>
+      <keyword>ruleset</keyword>
+      <keyword>set</keyword>
+      <keyword>sets</keyword>
+      <keyword>map</keyword>
+      <keyword>maps</keyword>
+      <keyword>vmap</keyword>
+      <keyword>element</keyword>
+      <keyword>elements</keyword>
+      <keyword>flowtable</keyword>
+      <keyword>flowtables</keyword>
+      <keyword>counter</keyword>
+      <keyword>counters</keyword>
+      <keyword>quota</keyword>
+      <keyword>quotas</keyword>
+      <keyword>limit</keyword>
+      <keyword>limits</keyword>
+      <keyword>helper</keyword>
+      <keyword>helpers</keyword>
+      <keyword>expectation</keyword>
+      <keyword>secmark</keyword>
+      <keyword>synproxy</keyword>
+      <keyword>hooks</keyword>
+      <keyword>type</keyword>
+      <keyword>typeof</keyword>
+      <keyword>hook</keyword>
+      <keyword>priority</keyword>
+      <keyword>policy</keyword>
+      <keyword>device</keyword>
+      <keyword>devices</keyword>
+      <keyword>flags</keyword>
+      <keyword>comment</keyword>
+      <keyword>handle</keyword>
+      <keyword>index</keyword>
+      <keyword>position</keyword>
+      <keyword>size</keyword>
+      <keyword>timeout</keyword>
+      <keyword>expires</keyword>
+      <keyword>gc-interval</keyword>
+      <keyword>auto-merge</keyword>
+      <keyword>update</keyword>
+      <keyword>log</keyword>
+      <keyword>level</keyword>
+      <keyword>prefix</keyword>
+      <keyword>group</keyword>
+      <keyword>snaplen</keyword>
+      <keyword>queue-threshold</keyword>
+      <keyword>packets</keyword>
+      <keyword>bytes</keyword>
+      <keyword>rate</keyword>
+      <keyword>burst</keyword>
+      <keyword>over</keyword>
+      <keyword>until</keyword>
+      <keyword>used</keyword>
+      <keyword>masquerade</keyword>
+      <keyword>snat</keyword>
+      <keyword>dnat</keyword>
+      <keyword>redirect</keyword>
+      <keyword>tproxy</keyword>
+      <keyword>to</keyword>
+      <keyword>with</keyword>
+      <keyword>notrack</keyword>
+      <keyword>dup</keyword>
+      <keyword>fwd</keyword>
+      <keyword>num</keyword>
+      <keyword>bypass</keyword>
+      <keyword>fanout</keyword>
+      <keyword>xt</keyword>
+    </context>
+
+    <!-- The values a property names: chain types, hooks, priorities, set
+         flags and policies, connection states, TCP flags, log levels. -->
+    <context id="named-value" style-ref="named-value">
+      <keyword>filter</keyword>
+      <keyword>nat</keyword>
+      <keyword>route</keyword>
+      <keyword>prerouting</keyword>
+      <keyword>input</keyword>
+      <keyword>forward</keyword>
+      <keyword>output</keyword>
+      <keyword>postrouting</keyword>
+      <keyword>ingress</keyword>
+      <keyword>egress</keyword>
+      <keyword>raw</keyword>
+      <keyword>mangle</keyword>
+      <keyword>dstnat</keyword>
+      <keyword>security</keyword>
+      <keyword>srcnat</keyword>
+      <keyword>out</keyword>
+      <keyword>constant</keyword>
+      <keyword>interval</keyword>
+      <keyword>dynamic</keyword>
+      <keyword>performance</keyword>
+      <keyword>memory</keyword>
+      <keyword>new</keyword>
+      <keyword>established</keyword>
+      <keyword>related</keyword>
+      <keyword>invalid</keyword>
+      <keyword>untracked</keyword>
+      <keyword>expected</keyword>
+      <keyword>seen-reply</keyword>
+      <keyword>assured</keyword>
+      <keyword>confirmed</keyword>
+      <keyword>dying</keyword>
+      <keyword>exists</keyword>
+      <keyword>missing</keyword>
+      <keyword>fin</keyword>
+      <keyword>syn</keyword>
+      <keyword>rst</keyword>
+      <keyword>psh</keyword>
+      <keyword>ack</keyword>
+      <keyword>urg</keyword>
+      <keyword>ecn</keyword>
+      <keyword>cwr</keyword>
+      <keyword>emerg</keyword>
+      <keyword>alert</keyword>
+      <keyword>crit</keyword>
+      <keyword>err</keyword>
+      <keyword>warn</keyword>
+      <keyword>notice</keyword>
+      <keyword>info</keyword>
+      <keyword>debug</keyword>
+      <keyword>audit</keyword>
+      <keyword>second</keyword>
+      <keyword>minute</keyword>
+      <keyword>hour</keyword>
+      <keyword>day</keyword>
+      <keyword>week</keyword>
+      <keyword>kbytes</keyword>
+      <keyword>mbytes</keyword>
+    </context>
+
+    <!-- The expressions a rule matches on: meta, payload and conntrack
+         keys, and their fields. -->
+    <context id="expression" style-ref="expression">
+      <keyword>meta</keyword>
+      <keyword>ct</keyword>
+      <keyword>fib</keyword>
+      <keyword>rt</keyword>
+      <keyword>socket</keyword>
+      <keyword>osf</keyword>
+      <keyword>numgen</keyword>
+      <keyword>jhash</keyword>
+      <keyword>symhash</keyword>
+      <keyword>exthdr</keyword>
+      <keyword>ether</keyword>
+      <keyword>vlan</keyword>
+      <keyword>icmp</keyword>
+      <keyword>icmpv6</keyword>
+      <keyword>igmp</keyword>
+      <keyword>tcp</keyword>
+      <keyword>udp</keyword>
+      <keyword>udplite</keyword>
+      <keyword>sctp</keyword>
+      <keyword>dccp</keyword>
+      <keyword>ah</keyword>
+      <keyword>esp</keyword>
+      <keyword>comp</keyword>
+      <keyword>gre</keyword>
+      <keyword>geneve</keyword>
+      <keyword>vxlan</keyword>
+      <keyword>iif</keyword>
+      <keyword>oif</keyword>
+      <keyword>iifname</keyword>
+      <keyword>oifname</keyword>
+      <keyword>iiftype</keyword>
+      <keyword>oiftype</keyword>
+      <keyword>iifgroup</keyword>
+      <keyword>oifgroup</keyword>
+      <keyword>nfproto</keyword>
+      <keyword>l4proto</keyword>
+      <keyword>skuid</keyword>
+      <keyword>skgid</keyword>
+      <keyword>pkttype</keyword>
+      <keyword>cgroup</keyword>
+      <keyword>nftrace</keyword>
+      <keyword>mark</keyword>
+      <keyword>saddr</keyword>
+      <keyword>daddr</keyword>
+      <keyword>sport</keyword>
+      <keyword>dport</keyword>
+      <keyword>protocol</keyword>
+      <keyword>nexthdr</keyword>
+      <keyword>hoplimit</keyword>
+      <keyword>ttl</keyword>
+      <keyword>length</keyword>
+      <keyword>dscp</keyword>
+      <keyword>state</keyword>
+      <keyword>status</keyword>
+      <keyword>direction</keyword>
+      <keyword>original</keyword>
+      <keyword>reply</keyword>
+      <keyword>zone</keyword>
+      <keyword>label</keyword>
+    </context>
+
+    <context id="nftables" class="no-spell-check">
+      <include>
+        <context ref="def:shebang"/>
+        <context ref="def:shell-like-comment"/>
+        <context ref="string"/>
+        <context ref="variable"/>
+        <context ref="set-reference"/>
+        <context ref="ipv6-address"/>
+        <context ref="ipv4-address"/>
+        <context ref="hexadecimal"/>
+        <context ref="number"/>
+        <context ref="verdict"/>
+        <context ref="family"/>
+        <context ref="keyword"/>
+        <context ref="named-value"/>
+        <context ref="expression"/>
+      </include>
+    </context>
+  </definitions>
+</language>

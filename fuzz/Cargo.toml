@@ -355,8 +355,10 @@ syn = { version = "3.0.6", default-features = false, features = ["full", "parsin
 atomos-wayland-protocols = { path = "../crates/atomos-wayland-protocols", default-features = false, features = ["server"] }
 wayland-server = "0.31.14"
 # A document's modelines and EditorConfig files, and the Text Editor's
-# session file, and the places a person names (`scan_modeline`,
-# `read_editorconfig`, `read_session`, `read_position`).
+# A document's modelines and EditorConfig files, a folder's `.gitignore`
+# files, and the Text Editor's session file, and the places a person names
+# (`scan_modeline`, `read_editorconfig`, `read_gitignore`, `read_session`,
+# `read_position`).
 atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
 # A Varlink message, a call or a reply (`read_varlink_message`), and the
@@ -1558,3 +1560,7 @@ path = "targets/read_key_chord.rs"
 [[bin]]
 name = "read_accounts_line"
 path = "targets/read_accounts_line.rs"
+
+[[bin]]
+name = "read_gitignore"
+path = "targets/read_gitignore.rs"
