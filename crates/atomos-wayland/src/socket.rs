@@ -147,6 +147,16 @@ impl<L: Listener> Accepting<L> {
 
     /// One readiness of the event loop: the pause ended, or every waiting
     /// connection accepted and handed to `callback`.
+    ///
+    /// Only the readiness's first `accept(2)` was told by the socket that a
+    /// connection waits. Each later one asks whether another came, and
+    /// Linux takes the new descriptor -- and the file and the socket behind
+    /// it -- before it looks: in a process at its descriptor limit the one
+    /// after a connection accepted fails with `EMFILE` though none waits.
+    /// So a later failure ends the readiness and is no refusal. The socket
+    /// is watched level-triggered: where a connection does wait, it is
+    /// ready again at once, and the next readiness's first `accept(2)`
+    /// fails for it and is counted.
     pub(crate) fn process_events(
         &mut self,
         token: Token,
@@ -176,6 +186,9 @@ impl<L: Listener> Accepting<L> {
         let mut first = true;
         loop {
             let result = self.socket.get_ref().accept_stream();
+            if !first && result.is_err() {
+                return Ok(PostAction::Continue);
+            }
             self.empty = first && matches!(result, Ok(None));
             first = false;
             if let Some(action) = self.accepted(result, &mut callback) {
