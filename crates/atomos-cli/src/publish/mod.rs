@@ -105,6 +105,7 @@ pub(crate) fn command(
     let building = crate::program::Where {
         output: Some(&into),
         init: arguments.init.as_ref(),
+        time: arguments.time.as_ref(),
         keyring: arguments.keyring.as_ref(),
         dyndns: arguments.dyndns.as_ref(),
         node: arguments.node.as_ref(),

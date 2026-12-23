@@ -249,7 +249,8 @@ fn unsayable_run(service: &Service) -> Option<String> {
 /// a socket unit cannot say as it was given, if anything: both at once, a
 /// service that accepts connections wanted by a target, a path outside
 /// `/run` or one a unit file would read otherwise, a mode no socket has, a
-/// limit no socket keeps.
+/// limit no socket keeps, an owner that is root -- whose a socket is where
+/// none is named -- or no account's name.
 fn unsayable_listening(service: &Service) -> Option<String> {
     if let Some(accepting) = &service.accepting {
         if service.listening.is_some() {
@@ -267,6 +268,17 @@ fn unsayable_listening(service: &Service) -> Option<String> {
             );
         }
         return accepting.unsayable();
+    }
+    if let Some(owner) = service
+        .listening
+        .as_ref()
+        .and_then(|listening| listening.owner.as_deref())
+        .filter(|owner| *owner == "root" || !super::drop_ins::group_name(owner))
+    {
+        return Some(format!(
+            "{owner:?} is no account a socket is given to: a service account's name, never \
+             root's, whose a socket is where none is named"
+        ));
     }
     let listening = service.listening.as_ref()?;
     if !listening.path.starts_with("/run/")

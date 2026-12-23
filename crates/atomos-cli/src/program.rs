@@ -455,6 +455,7 @@ fn tested(
         cache,
         cache_size,
         init,
+        time,
         testd,
         report,
         leave_out,
@@ -493,6 +494,7 @@ fn tested(
         building: Where {
             output: None,
             init: init.as_ref(),
+            time: time.as_ref(),
             keyring: keyring.as_ref(),
             dyndns: dyndns.as_ref(),
             node: node.as_ref(),
@@ -724,6 +726,21 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), 
     )
 }
 
+/// `atomos build --recipes-only`: each of `places`' recipes built in the
+/// cache, and `reminders` said either way.
+fn recipes_built(
+    places: &[reading::Place],
+    cache: (Option<&PathBuf>, bool),
+    reminders: &[atomos_config::warnings::Warning],
+    output: &Output,
+) -> Result<(), Error> {
+    let built = places
+        .iter()
+        .try_for_each(|place| recipes::built(place, cache, output));
+    reading::remind(output, reminders);
+    built
+}
+
 /// `atomos build`: every machine `asked` names built, one after the other,
 /// and each tested where it asks for that -- with the reminders reading the
 /// configuration gave said either way.
@@ -732,6 +749,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         config,
         output: named,
         init,
+        time,
         cache,
         cache_size,
         keys,
@@ -763,10 +781,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         places, reminders, ..
     } = reading::located(config.as_deref())?;
     if *recipes_only {
-        let built = (places.iter())
-            .try_for_each(|place| recipes::built(place, (cache.as_ref(), *fresh), output));
-        reading::remind(output, &reminders);
-        return built;
+        return recipes_built(&places, (cache.as_ref(), *fresh), &reminders, output);
     }
     one_machine_where_asked(
         places.len(),
@@ -798,6 +813,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                         &Where {
                             output: named.as_ref(),
                             init: init.as_ref(),
+                            time: time.as_ref(),
                             keyring: keyring.as_ref(),
                             dyndns: dyndns.as_ref(),
                             node: node.as_ref(),
@@ -846,6 +862,8 @@ pub(crate) struct Where<'a> {
     pub(crate) output: Option<&'a PathBuf>,
     /// The init that becomes PID 1.
     pub(crate) init: Option<&'a PathBuf>,
+    /// The time service every image carries.
+    pub(crate) time: Option<&'a PathBuf>,
     /// The keyring that opens the vault at boot.
     pub(crate) keyring: Option<&'a PathBuf>,
     /// The program that keeps the domain.
@@ -1051,6 +1069,10 @@ fn option_of(program: &str) -> Option<String> {
 
 /// What a release calls the program that becomes PID 1.
 pub(crate) const INIT: &str = "atomos-init";
+
+/// And the time service every image carries, which keeps its clock and
+/// says when it is set (decision 0207).
+pub(crate) const TIME: &str = "atomos-time";
 
 /// And the one that answers a test image's claims.
 pub(crate) const TESTD: &str = "atomos-testd";

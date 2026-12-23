@@ -134,8 +134,8 @@ pub const EPOCH_DAY: i64 = 20_454;
 /// Where the units leave what `tpm2-tools` read of the counter: its public
 /// area as `tpm2_nvreadpublic` says it, [`PUBLIC`], its count as
 /// `tpm2_nvread` writes it, [`COUNT`], and -- where the TPM refused for as
-/// long as the unit waits -- what it refused, [`FAILED`]; and whether chrony
-/// set the clock, [`SYNCHRONISED`].
+/// long as the unit waits -- what it refused, [`FAILED`]; and whether the
+/// clock is set, [`SYNCHRONISED`].
 pub const DIRECTORY: &str = "/run/atomos-update-floor";
 
 /// The public area's file under [`DIRECTORY`].
@@ -149,33 +149,30 @@ pub const COUNT: &str = "count";
 /// `tpm2-tools` said ([`refused`]).
 pub const FAILED: &str = "failed";
 
-/// The mark under [`DIRECTORY`] that chrony set the clock this start, left
+/// The mark under [`DIRECTORY`] that the clock was set this start, left
 /// by [`clock_commands`]: an empty file, there or not.
 pub const SYNCHRONISED: &str = "synchronised";
 
-/// How long the unit that reads the minimum waits for chrony to set the
-/// clock, in seconds: two minutes. Asked only so that a version below the
+/// How long the unit that reads the minimum waits for the clock to be set,
+/// in seconds: two minutes. Asked only so that a version below the
 /// minimum is told from a minimum ahead of the clock by a clock that is
 /// today's -- never by the firmware's, which whoever reaches its setup may
-/// set back (decision 0078). chrony's first samples (`iburst`) set the
-/// clock within seconds of a network; a machine whose clock is not set
+/// set back (decision 0078). The first samples of the clock's keeper set
+/// the clock within seconds of a network; a machine whose clock is not set
 /// within two minutes is offline, or refused by its servers, and waiting
 /// longer delays the trial's verdict without changing it.
 pub const CLOCK_PATIENCE: u32 = 120;
 
-/// How often the unit asks chrony within [`CLOCK_PATIENCE`], in seconds.
-pub const CLOCK_ASKED_EVERY: u32 = 5;
-
 /// Where the unit asked before each pushed version is judged leaves whether
-/// chrony set the clock, [`SYNCHRONISED`], as [`clock_commands`] leaves it
+/// the clock is set, [`SYNCHRONISED`], as [`clock_commands`] leaves it
 /// (decision 0098): shown the push's writer read-only, which judges a
 /// manifest's thirty days and an administrator's key's by the clock and
 /// refuses to judge without it.
 pub const PUSH_CLOCK: &str = "/run/atomos-update-clock";
 
-/// How long that unit waits for chrony, in seconds: five minutes, as the
+/// How long that unit waits for the clock, in seconds: five minutes, as the
 /// raise of the minimum waits -- a push arrives on a machine that has been
-/// up for a while, whose clock chrony set long since or never will, and a
+/// up for a while, whose clock was set long since or never will be, and a
 /// machine just started sets it within seconds of a network.
 pub const PUSH_CLOCK_PATIENCE: u32 = 300;
 
@@ -814,24 +811,19 @@ pub fn anchor_peek_commands(directory: &str, patience: u32) -> String {
 }
 
 /// The commands the unit that reads the minimum runs outside its sandbox,
-/// after [`read_commands`]: chrony asked whether it set the clock from a
-/// source it selected, the correction it still slews a second at most --
-/// `chronyc waitsync`, every `every` seconds for `patience`
-/// ([`CLOCK_ASKED_EVERY`], [`CLOCK_PATIENCE`]): with no bound on it, a
-/// source selected passes while a step left to slew -- `makestep` used up,
-/// or a reference clock selected without authentication -- still holds
-/// the clock a day off -- and the answer
-/// left in `directory` as [`SYNCHRONISED`], there or not. They end well
-/// either way: whether the version that runs needs the clock is the
-/// program's to judge, and a clock not set fails only a version below the
-/// minimum (decision 0078). POSIX `sh`.
+/// after [`read_commands`]: `waited`, the command that waits for the kernel
+/// to say the clock is set -- `atomos-time wait`, for [`CLOCK_PATIENCE`]
+/// on a machine whose clock something can set, once elsewhere, which the
+/// engine names, as this crate knows no program of the machine's -- and
+/// the answer left in `directory` as [`SYNCHRONISED`], there or not. They
+/// end well either way: whether the version that runs needs the clock is
+/// the program's to judge, and a clock not set fails only a version below
+/// the minimum (decision 0078). POSIX `sh`.
 #[must_use]
-pub fn clock_commands(directory: &str, patience: u32, every: u32) -> String {
-    let tries = patience.div_ceil(every.max(1)).max(1);
+pub fn clock_commands(directory: &str, waited: &str) -> String {
     format!(
         "rm -f {directory}/{SYNCHRONISED}; \
-         /usr/bin/chronyc -n waitsync {tries} 1 0 {every} >/dev/null 2>&1 && \
-         : >{directory}/{SYNCHRONISED}; \
+         {waited} && : >{directory}/{SYNCHRONISED}; \
          exit 0"
     )
 }

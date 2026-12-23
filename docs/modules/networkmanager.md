@@ -3,7 +3,11 @@
 ## Summary
 
 The one place the network backend is installed and settled. It installs
-`network-manager`, enables `NetworkManager.service`, and writes one file of
+`network-manager` and `iproute2` -- `ip`, which an administrator reads a
+network's state with and the claims about each network ask, named here as
+Debian makes it no part of every system and chrony, which brought it along,
+is no longer on every machine (decision 0207) -- enables
+`NetworkManager.service`, and writes one file of
 settings that are true of the machine rather than of any network:
 `/etc/NetworkManager/conf.d/90-atomos.conf`; and the bonding driver's one
 option, `/etc/modprobe.d/90-atomos-bonding.conf` (`options bonding
@@ -170,6 +174,7 @@ that records what it was asked to install:
 | Assertion | Why it is there |
 | --- | --- |
 | `network-manager` is asked for, and `multi-user.target.wants/NetworkManager.service` exists | A backend that is installed and not running owns nothing |
+| `iproute2` is asked for | The claims about each network run `ip`; no other package is relied on to bring it |
 | `no-auto-default=*` is in the file | The negative that matters: no connection for a socket nobody assigned |
 | Exactly one `plugins=` line, and it is `plugins=keyfile` | One place interfaces come from, not one of several |
 | `enabled=false` | The machine does not ask somebody else whether it is online |
