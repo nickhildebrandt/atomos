@@ -345,10 +345,10 @@ pub enum Command {
         #[arg(long, requires = "for_a_test")]
         testd: Option<PathBuf>,
 
-        /// A report of the test for a CI to read, as `atomos test` writes
-        /// one. Refused without `--test`.
+        /// A report of the test for a CI or an agent to read, as `atomos
+        /// test` writes one. Given again for each; refused without `--test`.
         #[arg(long, value_name = "FORMAT=FILE", requires = "for_a_test")]
-        report: Option<Report>,
+        report: Vec<Report>,
 
         /// What the test leaves out -- the breaking run, a disturbance, or
         /// claims -- as `atomos test` is told it. Refused without `--test`.
@@ -1328,10 +1328,13 @@ pub struct TestArguments {
     #[arg(long)]
     pub testd: Option<PathBuf>,
 
-    /// A report of the test for a CI to read: `junit=<file>` writes
-    /// JUnit's XML to that file, whether every claim held or not.
+    /// A report of the test for a CI or an agent to read, written whether
+    /// every claim held or not, all from one record of the run:
+    /// `ctrf=<file>` (CTRF 0.4's JSON), `junit=<file>` (JUnit's XML),
+    /// `tap=<file>` (TAP 14) or `events=<file>` (CTRF Stream's JSON lines,
+    /// each event as it happens). Given again for each.
     #[arg(long, value_name = "FORMAT=FILE")]
-    pub report: Option<Report>,
+    pub report: Vec<Report>,
 
     /// Leave out what the test does to the machine once every claim held
     /// (Q-187) -- `breaking`, the image booted again to break each claim and
@@ -1717,25 +1720,71 @@ pub enum Pins {
     },
 }
 
-/// A report of a test for something else to read, and the file it is written
-/// to (`--report`).
+/// A report of a test for something else to read, in a format, and the file
+/// it is written to (`--report <format>=<file>`): each written from the one
+/// record of the run (decision 0277 §6).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Report {
-    /// JUnit's XML, which a CI reads.
-    Junit(PathBuf),
+pub struct Report {
+    /// Its format.
+    pub format: ReportFormat,
+    /// The file it is written to.
+    pub file: PathBuf,
+}
+
+/// The formats a test's report is written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ReportFormat {
+    /// The Common Test Report Format 0.4, JSON with a stable id, a place
+    /// and attachments for each test: `ctrf`.
+    Ctrf,
+    /// JUnit's XML in the flat form forges read: `junit`.
+    Junit,
+    /// The Test Anything Protocol, version 14: `tap`.
+    Tap,
+    /// CTRF Stream 0.4, CTRF's companion of JSON lines, an event each as it
+    /// happens -- what a run stopped midway leaves: `events`.
+    Events,
+}
+
+impl ReportFormat {
+    /// Every format, in the order `--help` lists them.
+    pub const ALL: [Self; 4] = [Self::Ctrf, Self::Junit, Self::Tap, Self::Events];
+
+    /// The word `--report` names it by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Ctrf => "ctrf",
+            Self::Junit => "junit",
+            Self::Tap => "tap",
+            Self::Events => "events",
+        }
+    }
 }
 
 impl std::str::FromStr for Report {
     type Err = String;
 
     fn from_str(text: &str) -> std::result::Result<Self, String> {
-        match text.split_once('=') {
-            Some(("junit", file)) if !file.is_empty() => Ok(Self::Junit(PathBuf::from(file))),
-            _ => Err(format!(
-                "{text:?} is no report: there is one, junit=<file>, JUnit's XML written to that \
-                 file"
-            )),
-        }
+        let named = text.split_once('=').and_then(|(word, file)| {
+            let format = ReportFormat::ALL
+                .into_iter()
+                .find(|format| format.word() == word)?;
+            (!file.is_empty()).then(|| Self {
+                format,
+                file: PathBuf::from(file),
+            })
+        });
+        named.ok_or_else(|| {
+            format!(
+                "{text:?} is no report: a report is <format>=<file>, its format one of {}",
+                ReportFormat::ALL
+                    .iter()
+                    .map(|format| format.word())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
     }
 }
 
@@ -1830,6 +1879,18 @@ const DISTURBANCES: [(&str, LeftOut); 14] = [
     ("reset", LeftOut::Reset),
     ("reboot", LeftOut::Reboot),
 ];
+
+impl LeftOut {
+    /// The word `--leave-out` names it by, where it is the breaking run or a
+    /// disturbance rather than claims.
+    #[must_use]
+    pub fn word(&self) -> Option<&'static str> {
+        DISTURBANCES
+            .iter()
+            .find(|(_, left_out)| left_out == self)
+            .map(|(word, _)| *word)
+    }
+}
 
 impl std::str::FromStr for LeftOut {
     type Err = String;

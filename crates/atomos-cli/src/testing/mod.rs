@@ -24,6 +24,7 @@ mod leaving;
 mod plan;
 mod pulling;
 mod qemu;
+pub(crate) mod record;
 mod report;
 mod running;
 mod stand_in;
@@ -70,8 +71,12 @@ pub(crate) struct Asked<'a> {
     pub(crate) memory: Option<NonZeroU64>,
     /// The daemon laid over the image and over the prober.
     pub(crate) testd: Option<&'a PathBuf>,
-    /// A report of the test for something else to read.
-    pub(crate) report: Option<&'a Report>,
+    /// The record of the run every report is written from, where a report
+    /// is asked for: one for every machine the command tests.
+    pub(crate) recording: Option<&'a record::Recording>,
+    /// The file the machine is described in and its project's, where it was
+    /// built from them: where the record says its claims were declared.
+    pub(crate) declared: Declared<'a>,
     /// For an image whose vault opens at boot, the vault it was built with,
     /// which the test opens a copy of (Q-170); and how its passphrase is had.
     pub(crate) vault: Option<&'a Path>,
@@ -113,6 +118,106 @@ pub(crate) struct Asked<'a> {
     /// its build read names it (roadmap M3.151): none for an image tested
     /// without it, whose tests' files are said not handed.
     pub(crate) sources: Option<&'a [atomos_config::inputs::TestSource]>,
+}
+
+/// Where a machine tested was described: its own file and its project's.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Declared<'a> {
+    /// The machine's own file.
+    pub(crate) file: Option<&'a Path>,
+    /// Its project's file.
+    pub(crate) project: Option<&'a Path>,
+}
+
+impl<'a> Declared<'a> {
+    /// Where the machine at `place` is described: nowhere for an image,
+    /// whose claims name the configuration it was built from.
+    pub(crate) fn at(place: &'a crate::reading::Place) -> Self {
+        match place {
+            crate::reading::Place::File(_) => Self::default(),
+            crate::reading::Place::Machine { project, file, .. } => Self {
+                file: Some(file),
+                project: Some(project),
+            },
+        }
+    }
+
+    /// The record's subject: the machine described here, the image at
+    /// `path` called `display` -- `named` where it is a machine of a
+    /// project, else by its image's name -- its run in `run`.
+    pub(crate) fn subject(
+        self,
+        named: Option<&str>,
+        (path, display): (&Path, &str),
+        run: &Path,
+    ) -> record::Subject {
+        let alone = image_named(path, display);
+        record::Subject::new(
+            named.unwrap_or(&alone),
+            (self.file.unwrap_or(path), self.file, self.project),
+            run,
+        )
+    }
+}
+
+/// The record a command's reports are written from, where `reports` asks
+/// for any: begun now, the event stream's file made at once.
+///
+/// # Errors
+///
+/// An event stream's file that cannot be made.
+pub(crate) fn recording(reports: &[Report]) -> Result<Option<record::Recording>> {
+    if reports.is_empty() {
+        return Ok(None);
+    }
+    record::Recording::new(reports, std::time::SystemTime::now()).map(Some)
+}
+
+/// The test's `tested` of the machines at `places`, and then the run's
+/// record closed: the reports written a last time and the event stream
+/// ended, whether the test passed or not -- the test's failure said first,
+/// where there is one. A run that failed before anything of it was recorded
+/// -- a build that did not go through, claims that could not be read --
+/// leaves no report that reads as passed: what stopped it is a fault of
+/// each machine asked for.
+///
+/// # Errors
+///
+/// The test's own, and a report that cannot be written.
+pub(crate) fn recorded(
+    recording: Option<&record::Recording>,
+    (tested, places): (Result<()>, &[crate::reading::Place]),
+) -> Result<()> {
+    let faulted = match (recording, &tested) {
+        (Some(recording), Err(error)) if recording.untouched() => {
+            let why = atomos_error::said(error.as_ref());
+            places
+                .iter()
+                .try_for_each(|place| recording.fault(&named(place), &why))
+        }
+        _ => Ok(()),
+    };
+    let finished = recording.map_or(Ok(()), record::Recording::finished);
+    tested.and(faulted).and(finished)
+}
+
+/// The name a run's record gives the machine at `place`: a project's
+/// machine its entry's, an image its file's.
+fn named(place: &crate::reading::Place) -> String {
+    match place {
+        crate::reading::Place::Machine { name, .. } => name.clone(),
+        crate::reading::Place::File(path) => image_named(path, &path.display().to_string()),
+    }
+}
+
+/// The name a run's record gives an image tested alone, at `path`, called
+/// `display`: its file's, without its extension -- the same however its
+/// file was named on the command line.
+pub(super) fn image_named(path: &Path, display: &str) -> String {
+    path.file_stem().map_or_else(
+        || display.to_owned(),
+        |stem| stem.to_string_lossy().into_owned(),
+    )
 }
 
 /// How the prober finds the machine under test on a network another machine
@@ -396,8 +501,9 @@ pub(crate) fn a_configuration(start: &[u8]) -> bool {
 /// made and the image carries, and what its test is handed of the build's
 /// -- the vault beside it, its keys, the instance's root.
 struct Built {
-    /// The file it is described in: what its test is called.
-    file: PathBuf,
+    /// Where it is described: its file, what its test is called, and its
+    /// project's.
+    place: crate::reading::Place,
     run: PathBuf,
     made: crate::build::Made,
     vault: PathBuf,
@@ -446,7 +552,7 @@ fn built_for_a_test(
         Afterwards::Told,
     )?;
     Ok(Built {
-        file: place.file().to_owned(),
+        place: place.clone(),
         run,
         made,
         vault,
@@ -484,12 +590,13 @@ impl Built {
                 class: self.made.class.is_some(),
             },
             sources: Some(&self.made.sources),
+            declared: Declared::at(&self.place),
             ..*asked
         };
         let uki = &self.made.uki;
         let tested = carried(uki).and_then(|carried| {
             tested(
-                (uki, &self.file.display().to_string()),
+                (uki, &self.place.file().display().to_string()),
                 &carried,
                 run,
                 asked,
@@ -531,7 +638,7 @@ impl Built {
             output.note(&format!(
                 "{}: one device of the class is booted, not two: no machine of the project runs \
                  {}, where the test hands the one address it has to whoever asks",
-                self.file.display(),
+                self.place.file().display(),
                 unrun.join(", ")
             ));
         }
@@ -542,6 +649,7 @@ impl Built {
     fn beside(&self, name: &str) -> Result<Neighbour> {
         let uki = &self.made.uki;
         let carried = carried(uki)?;
+        let file = self.place.file().display().to_string();
         Ok(Neighbour {
             name: name.to_owned(),
             fixtures: fixtures::beside(&carried.world, &self.made.sources)?,
@@ -553,7 +661,7 @@ impl Built {
                 .as_ref()
                 .map(|(_, passphrase)| SecretBox::new(Box::from(passphrase.expose_secret()))),
             another: false,
-            enrolled: enrolling::enrolled(Some(&self.keys), &self.file.display().to_string())?,
+            enrolled: enrolling::enrolled(Some(&self.keys), &file)?,
         })
     }
 }
@@ -637,7 +745,7 @@ fn built_and_tested(
             .map(|(_, (name, other))| other.beside(name))
             .collect::<Result<Vec<_>>>()?;
         let neighbours = machine.sampled(neighbours, output)?;
-        let run = workspace(command.root(), &machine.file)?;
+        let run = workspace(command.root(), machine.place.file())?;
         if let Err(error) = machine.tested(&run, (&neighbours[..], Some(*name)), asked, output) {
             output.note(&format!("{name}: {}", atomos_error::said(error.as_ref())));
             failed.get_or_insert(error);
@@ -755,6 +863,8 @@ struct Boot<'a> {
     /// The claims answered and not broken in the breaking run, each with the
     /// `--unbroken` that said it.
     unbroken: &'a BTreeMap<String, String>,
+    /// What its test records, where a report is asked for.
+    recorder: &'a record::Recorder<'a>,
 }
 
 /// A wire's two ends: what the image's card on it is plugged into, and what
@@ -1015,11 +1125,13 @@ fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summary {
 mod tests {
     use std::path::Path;
 
+    use atomos_cli::arguments::ReportFormat;
+    use atomos_image::uki::Section;
     use atomos_output::Summary;
 
     use super::report::{Answer, Claim};
     use super::running::lines_of;
-    use super::{Report, a_configuration, prober_doubts_itself, summary, testable};
+    use super::{Declared, Report, a_configuration, prober_doubts_itself, summary, testable};
 
     /// An image that carries `networks` and `claims` and is wired by
     /// `wires`, and nothing else: a UKI of no bytes.
@@ -1149,14 +1261,152 @@ mod tests {
 
     #[test]
     fn a_report_is_its_format_and_the_file_it_goes_to() {
-        assert_eq!(
-            "junit=out/report.xml".parse(),
-            Ok(Report::Junit("out/report.xml".into()))
-        );
-        for refused in ["junit", "junit=", "json=x.json", "report.xml"] {
-            let why = refused.parse::<Report>().expect_err("refused");
-            assert!(why.contains("junit=<file>"), "{refused}: {why}");
+        // Technique: partition -- each format, and what names none.
+        // Oracle: the command's documented words, `<format>=<file>`.
+        for format in ReportFormat::ALL {
+            assert_eq!(
+                format!("{}=out/report", format.word()).parse(),
+                Ok(Report {
+                    format,
+                    file: "out/report".into()
+                })
+            );
         }
+        for refused in [
+            "junit",
+            "junit=",
+            "json=x.json",
+            "report.xml",
+            "=x",
+            "JUnit=x",
+        ] {
+            let why = refused.parse::<Report>().expect_err("refused");
+            assert!(
+                why.contains("<format>=<file>") && why.contains("ctrf, junit, tap, events"),
+                "{refused}: {why}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_machine_of_a_project_is_declared_in_its_files_and_an_image_nowhere() {
+        // Technique: partition of the places. Oracle: the record's places,
+        // which name the files a configuration was written in.
+        let machine = crate::reading::Place::Machine {
+            project: "office/atomos.project.yaml".into(),
+            name: "gw".to_owned(),
+            file: "office/gw.atomos.yaml".into(),
+        };
+        let declared = Declared::at(&machine);
+        assert_eq!(declared.file, Some(Path::new("office/gw.atomos.yaml")));
+        assert_eq!(
+            declared.project,
+            Some(Path::new("office/atomos.project.yaml"))
+        );
+        let image = crate::reading::Place::File("gw.efi".into());
+        let declared = Declared::at(&image);
+        assert_eq!((declared.file, declared.project), (None, None));
+    }
+
+    #[test]
+    fn a_subject_is_a_project_s_machine_by_its_name_and_an_image_by_its_file() {
+        // Technique: partition of the places. Oracle: the record's ids and
+        // places, which a CI keeps a test's history by (decision 0277 §6).
+        let run = Path::new("/var/tmp/run");
+        let machine = Declared {
+            file: Some(Path::new("office/gw.atomos.yaml")),
+            project: Some(Path::new("office/atomos.project.yaml")),
+        }
+        .subject(Some("gw"), (Path::new("/cache/gw.efi"), "gw.efi"), run);
+        assert_eq!(machine.name, "gw");
+        assert_eq!(machine.rerun, "atomos test 'office/gw.atomos.yaml'");
+        let image =
+            Declared::default().subject(None, (Path::new("/srv/images/gw.efi"), "gw.efi"), run);
+        assert_eq!(image.name, "gw");
+        assert_eq!(image.rerun, "atomos test '/srv/images/gw.efi'");
+    }
+
+    #[test]
+    fn an_image_is_named_by_its_file_however_its_path_is_written() {
+        // Technique: partition of the paths -- with a directory, bare, with
+        // no file name. Oracle: the stem, as a CI keeps a test's history by
+        // its id across runs.
+        for (path, named) in [
+            ("/srv/images/gw.efi", "gw"),
+            ("./gw.efi", "gw"),
+            ("gw", "gw"),
+            ("/", "/"),
+        ] {
+            assert_eq!(super::image_named(Path::new(path), path), named, "{path}");
+        }
+    }
+
+    #[test]
+    fn a_run_that_failed_before_anything_was_recorded_is_a_fault_of_each_machine() {
+        // Technique: partition of the runs -- passed, failed with nothing
+        // recorded, failed with something recorded. Oracle: the CTRF
+        // document's errors.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-recorded-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let places = [
+            crate::reading::Place::File("/srv/images/gw.efi".into()),
+            crate::reading::Place::Machine {
+                project: "office/atomos.project.yaml".into(),
+                name: "dmz".to_owned(),
+                file: "office/dmz.atomos.yaml".into(),
+            },
+        ];
+        let errors = |tested: anyhow::Result<()>, recorded: bool| {
+            let file = directory.path().join("ctrf.json");
+            let recording = super::recording(&[Report {
+                format: ReportFormat::Ctrf,
+                file: file.clone(),
+            }])
+            .expect("begun")
+            .expect("asked for");
+            if recorded {
+                recording.fault("gw", "it did not start").expect("written");
+            }
+            let said = super::recorded(Some(&recording), (tested, &places))
+                .err()
+                .map(|error| atomos_error::said(error.as_ref()));
+            let document: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&file).expect("written"))
+                    .expect("JSON");
+            let errors: Vec<String> = document["results"]["errors"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|error| error["message"].as_str().expect("said").to_owned())
+                .collect();
+            (said, errors)
+        };
+        assert_eq!(errors(Ok(()), false), (None, Vec::new()));
+        assert_eq!(
+            errors(Err(anyhow::anyhow!("the build failed")), false),
+            (
+                Some("the build failed".to_owned()),
+                vec![
+                    "gw: the build failed".to_owned(),
+                    "dmz: the build failed".to_owned()
+                ]
+            )
+        );
+        assert_eq!(
+            errors(Err(anyhow::anyhow!("the build failed")), true),
+            (
+                Some("the build failed".to_owned()),
+                vec!["gw: it did not start".to_owned()]
+            )
+        );
+        // Without a recording, the test's own failure alone.
+        assert_eq!(
+            super::recorded(None, (Err(anyhow::anyhow!("x")), &places))
+                .map_err(|error| atomos_error::said(error.as_ref())),
+            Err("x".to_owned())
+        );
     }
 
     #[test]
@@ -1191,11 +1441,7 @@ mod tests {
     }
 
     fn claim(id: &str, answer: Answer) -> Claim {
-        Claim {
-            id: id.to_owned(),
-            origin: "ssh.reachable_from:20".to_owned(),
-            answer,
-        }
+        Claim::new(id, "ssh.reachable_from:20", answer)
     }
 
     /// A UKI in `directory` as `image.efi` whose world is `world`, the
@@ -1205,7 +1451,30 @@ mod tests {
     fn an_image_carrying(
         directory: &Path,
     ) -> (impl Fn(&str) -> Vec<u8>, atomos_image::verity::Verity) {
-        use atomos_image::uki::{Payload, Section, open};
+        let (sections_of, verity) = an_image_of_sections(directory);
+        let uki_of = move |world: &str| {
+            sections_of(&[
+                (Section::Claims, b"storage:imported/data\n"),
+                (Section::Networks, b""),
+                (Section::World, world.as_bytes()),
+            ])
+        };
+        (uki_of, verity)
+    }
+
+    /// The sections a UKI of a test carries, each with what is in it.
+    type Sections<'a> = &'a [(Section, &'a [u8])];
+
+    /// An image whose UKI carries the sections it is handed, in their
+    /// order, and its command line last, and its system beside it in
+    /// `directory`: a function of the sections, and the system's verity.
+    fn an_image_of_sections(
+        directory: &Path,
+    ) -> (
+        impl Fn(Sections<'_>) -> Vec<u8>,
+        atomos_image::verity::Verity,
+    ) {
+        use atomos_image::uki::{Payload, open};
         let stub = crate::slot::tests::stub();
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
@@ -1214,31 +1483,60 @@ mod tests {
             .expect("written");
         crate::slot::tests::booted_beside(directory, "image", (&stub, &written.verity));
         let verity = written.verity;
-        let uki_of = move |world: &str| {
-            let (mut uki, last) = open(
-                &stub,
-                &[
-                    Payload {
-                        section: Section::Claims,
-                        data: b"storage:imported/data\n",
-                    },
-                    Payload {
-                        section: Section::Networks,
-                        data: b"",
-                    },
-                    Payload {
-                        section: Section::World,
-                        data: world.as_bytes(),
-                    },
-                ],
-                Section::Cmdline,
-                &[],
-            )
-            .expect("opened");
+        let sections_of = move |sections: Sections<'_>| {
+            let payloads: Vec<Payload<'_>> = sections
+                .iter()
+                .map(|(section, data)| Payload {
+                    section: *section,
+                    data,
+                })
+                .collect();
+            let (mut uki, last) = open(&stub, &payloads, Section::Cmdline, &[]).expect("opened");
             uki.extend_from_slice(format!("quiet {}\0", written.verity.cmdline()).as_bytes());
             last.close(uki).expect("closed")
         };
-        (uki_of, verity)
+        (sections_of, verity)
+    }
+
+    #[test]
+    fn an_image_whose_sections_cannot_be_read_is_refused_naming_the_section() {
+        // Technique: error guessing -- a section left out, one that is not
+        // text, networks no build writes. Oracle: the image format
+        // (`docs/boot/`), each section text the build wrote.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (sections_of, _) = an_image_of_sections(directory.path());
+        let path = directory.path().join("image.efi");
+        let refused = |sections: Sections<'_>| {
+            std::fs::write(&path, sections_of(sections)).expect("written");
+            let refused = super::carried(&path).map(drop).expect_err("refused");
+            atomos_error::said(refused.as_ref())
+        };
+        let display = path.display();
+        let said = refused(&[(Section::Claims, b"")]);
+        assert!(
+            said.starts_with(&format!(
+                "{display}: reading its {} section",
+                Section::Networks.word()
+            )),
+            "{said}"
+        );
+        let said = refused(&[(Section::Claims, b"\xff")]);
+        assert!(
+            said.starts_with(&format!(
+                "{display}: its {} section is not text",
+                Section::Claims.word()
+            )),
+            "{said}"
+        );
+        let said = refused(&[
+            (Section::Claims, b""),
+            (Section::Networks, b"lan\tconsumer\n"),
+            (Section::World, b""),
+        ]);
+        assert!(
+            said.starts_with(&format!("{display}: its networks, ")),
+            "{said}"
+        );
     }
 
     /// What a test is asked with where the command line says nothing: no
@@ -1247,7 +1545,7 @@ mod tests {
         super::Asked {
             memory: None,
             testd: None,
-            report: None,
+            recording: None,
             vault: None,
             opened: None,
             asking,
@@ -1260,6 +1558,7 @@ mod tests {
             neighbours: &[],
             found: super::Found::default(),
             sources: None,
+            declared: super::Declared::default(),
         }
     }
 
@@ -1327,7 +1626,7 @@ mod tests {
         )
         .expect("written");
         let built = super::Built {
-            file: directory.path().join("neighbour.atomos.yaml"),
+            place: crate::reading::Place::File(directory.path().join("neighbour.atomos.yaml")),
             run: directory.path().join("run"),
             made: crate::build::Made {
                 uki,

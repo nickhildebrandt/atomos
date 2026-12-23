@@ -42,6 +42,12 @@
 //! On the virtual clock the prober asks the world's time a line at a time,
 //! and `atomos test` answers it; that line is held here too ([`clock`]).
 //!
+//! ## The daemon's answers
+//!
+//! What the test daemon says of each claim, inside the machine and as the
+//! prober, is a line `atomos test` reads its record of the run from; that
+//! line is held here too ([`answer`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -55,6 +61,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod answer;
 pub mod clock;
 
 /// A kind of line the world holds.

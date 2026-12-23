@@ -25,9 +25,14 @@ use crate::schema::networks::{Internet, Role};
 pub fn write(claims: &[Expectation]) -> String {
     let mut out = String::with_capacity(claims.len() * 96);
     for claim in claims {
-        let origin = match claim.origin.line {
-            Some(line) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
-            None => format!("{}:-", claim.origin.field),
+        let origin = match (claim.origin.line, claim.origin.column) {
+            (Some(line), Some(column)) => format!(
+                "{}{}:{line}:{column}",
+                claim.origin.file(),
+                claim.origin.field
+            ),
+            (Some(line), None) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
+            (None, _) => format!("{}:-", claim.origin.field),
         };
         let mut fields = vec![claim.id.clone(), level(claim.level).to_owned(), origin];
         fields.extend(check(&claim.check));
@@ -1165,6 +1170,12 @@ fn level(level: Level) -> &'static str {
     }
 }
 
+/// The word a claim about room says its bound by: `at-least` the bytes, or
+/// `less-than` them.
+fn bound(at_least: bool) -> &'static str {
+    if at_least { "at-least" } else { "less-than" }
+}
+
 /// The kind and its fields.
 ///
 /// Exhaustive on purpose: a check added to the enumeration and not here is a
@@ -1184,6 +1195,19 @@ fn check(check: &Check) -> Vec<String> {
     match check {
         Check::FileEquals { path, content } => two("file-equals", path, content),
         Check::FileContains { path, needle } => two("file-contains", path, needle),
+        Check::MemoryAvailable { bytes, at_least } => {
+            two("memory-available", &bytes.to_string(), bound(*at_least))
+        }
+        Check::SpaceAvailable {
+            path,
+            bytes,
+            at_least,
+        } => three(
+            "space-available",
+            path,
+            &bytes.to_string(),
+            bound(*at_least),
+        ),
         Check::SymlinkTargetEndsWith { path, suffix } => two("symlink-ends-with", path, suffix),
         Check::PathIs { path, kind } => two("path-is", path, kind.word()),
         Check::FileMode { path, bits } => two("file-mode", path, &format!("{bits:o}")),
@@ -1553,6 +1577,47 @@ mod tests {
             written.contains("\tport-closed\tguests\tudp/123\tprivate"),
             "{written}"
         );
+    }
+
+    #[test]
+    fn a_claim_about_room_is_written_with_its_bytes_and_its_bound() {
+        // Technique: partition -- memory and a file system, each bound.
+        // Oracle: docs/boot/testd.md's kinds, as the daemon reads them.
+        for (check, line) in [
+            (
+                Check::MemoryAvailable {
+                    bytes: 1_073_741_824,
+                    at_least: true,
+                },
+                "\tmemory-available\t1073741824\tat-least",
+            ),
+            (
+                Check::MemoryAvailable {
+                    bytes: 1,
+                    at_least: false,
+                },
+                "\tmemory-available\t1\tless-than",
+            ),
+            (
+                Check::SpaceAvailable {
+                    path: "/var".to_owned(),
+                    bytes: 4096,
+                    at_least: true,
+                },
+                "\tspace-available\t/var\t4096\tat-least",
+            ),
+            (
+                Check::SpaceAvailable {
+                    path: "/srv".to_owned(),
+                    bytes: 0,
+                    at_least: false,
+                },
+                "\tspace-available\t/srv\t0\tless-than",
+            ),
+        ] {
+            let written = write(&[claim(check)]);
+            assert!(written.contains(line), "{written}");
+        }
     }
 
     #[test]
