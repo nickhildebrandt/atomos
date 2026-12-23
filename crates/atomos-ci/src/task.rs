@@ -1256,7 +1256,7 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
     };
     let base = within.base.as_deref();
     match work {
-        Work::Rules(set) => crate::rules::run(root, log, *set, within.strict),
+        Work::Rules(set) => crate::rules::run(root, log, *set, within.strict, base),
         Work::Commits { arguments } => crate::commits::run(root, log, arguments, base),
         Work::Secrets => crate::secrets::run(
             root,

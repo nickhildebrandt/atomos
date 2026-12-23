@@ -20,12 +20,14 @@ use crate::{repository, times};
 /// skip a rule's set makes by design -- a page due to be checked again
 /// (§12e) -- judged by `ci/skips-allowed.tsv` as the index holds it, and in
 /// a `strict` run a failure. The lint set's job judges the change too,
-/// against the base `ATOMOS_AFFECTED_BASE` names, or the one Git's history
-/// says.
+/// against the base `named`, the one the run was given
+/// (`ATOMOS_AFFECTED_BASE`, read once where it starts), or where none is
+/// the one Git's history says: no environment is read here, so that a test
+/// of the job in a repository of its own is given none of a run's
+/// (REQ-CI-586).
 #[must_use]
-pub fn run(root: &Path, log: File, set: Set, strict: bool) -> Outcome {
-    let named = std::env::var(repository::BASE).ok();
-    let (lines, outcome) = judged(root, set, strict, named.as_deref(), today());
+pub fn run(root: &Path, log: File, set: Set, strict: bool, named: Option<&str>) -> Outcome {
+    let (lines, outcome) = judged(root, set, strict, named, today());
     crate::run::written(log, &lines);
     outcome
 }
@@ -398,6 +400,7 @@ mod tests {
             std::fs::File::create(&log).expect("made"),
             Set::Lint,
             false,
+            None,
         );
         assert!(
             matches!(outcome, Outcome::Failed(ref why) if why.starts_with("the index could not be read: ")),
@@ -503,7 +506,8 @@ mod tests {
                 root,
                 std::fs::File::create(&log).expect("made"),
                 Set::Lint,
-                true
+                true,
+                None
             ),
             Outcome::Failed("1 finding(s) of the repository's rules".to_owned())
         );
@@ -525,6 +529,7 @@ mod tests {
             std::fs::File::create(&log).expect("made"),
             Set::Lint,
             true,
+            None,
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert_eq!(outcome, Outcome::Passed, "{said}");
@@ -555,7 +560,8 @@ mod tests {
                 root,
                 std::fs::File::create(&log).expect("made"),
                 Set::Lint,
-                false
+                false,
+                None
             ),
             Outcome::Failed("1 finding(s) of the repository's rules".to_owned())
         );
