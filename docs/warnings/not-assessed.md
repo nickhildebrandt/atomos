@@ -51,8 +51,8 @@ another ecosystem -- a container's package, a firmware, a crate of another
 registry: nothing yet; roadmap M4.82 brings their feeds. For a program atomos
 laid whose crates no list names: it was handed to the build with no list
 beside it, as a working copy's `cargo build` makes a program; build with a
-release's programs, or write their lists with `ci/release-flags.sh`'s
-`release_crates`. For a
+release's programs, or lay their lists beside them with
+`ci/release-flags.sh`'s `release_lay`. For a
 package atomos built from a release of no upstream a scan knows: that is a
 fault of atomos's, which a test of its own should have caught -- report it;
 until it is mended, follow that upstream's advisories.

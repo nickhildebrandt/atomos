@@ -1134,8 +1134,8 @@ pub(crate) fn shipped_desktop(
     atomos_engine::desktop::Desktop::read(&path).with_context(|| {
         format!(
             "cannot read the atomos Desktop at {}: a release puts it beside this program; a \
-             working copy builds it with `cargo build --release` and `. ci/release-flags.sh; \
-             release_desktop target`, and --desktop says where it is",
+             working copy builds it with `cargo build --release --workspace --bins` and \
+             `. ci/release-flags.sh; release_lay \"$PWD\" target`, and --desktop says where it is",
             path.display()
         )
     })

@@ -126,9 +126,78 @@ PYTHON
 # effect stage with the programs a release ships, with the same flags, and
 # asked for again by the release step, which finds them built as it finds the
 # programs. atomos-manual-build builds the manual (release_manual) and
-# gathers the desktop (release_desktop).
+# gathers the desktop (release_desktop); release_lay refuses a target
+# directory where one is not built, before it lays anything.
 release_tools() {
     printf '%s\n' atomos-manual-build
+}
+
+# The lists a release lays beside its programs, one a line, in the order
+# release_lay lays them: the directory under <target>/release each is, and
+# the function that lays it there. Each is where `atomos` reads it beside
+# itself and where the release step takes it into the Debian package from,
+# under target/release (crates/atomos-cli's [package.metadata.deb]): the
+# atomos Manual's HTML (M14.22), the atomos Desktop's tree (M12.1) and the
+# crates each program is built from (M4.102). None reads what another
+# lays. One table, which release_lay lays by and atomos-cli's
+# tests/released.rs holds to the package and its readers: a list added is
+# a line here, and every caller lays it.
+release_lists() {
+    printf '%s\n' \
+        'manual release_manual' \
+        'desktop release_desktop' \
+        'crates release_crates'
+}
+
+# Every list of release_lists laid beside the programs built in
+# <target>/release, in its order, each by its function with the checkout,
+# the target directory and the cargo arguments given after it -- the
+# release's, release_build_config's, from the effect stage and the release
+# step, and none where the revision comes from the environment -- which
+# the steps that build anything build with. The one way the effect stage,
+# the machines' coverage, the release step and a working copy lay them.
+#
+#   . ci/release-flags.sh; release_lay <checkout> <target directory> [<cargo argument>...]
+#
+# What it says goes to standard error. Every list an earlier run laid
+# goes first, so that each list there is this run's. Exit 0: every list is
+# laid, each a directory where the table names it; otherwise neither the
+# list that failed -- what its step wrote before it failed goes -- nor any
+# after it is there, and what failed is said above: a tool of
+# release_tools not built, a list's own step, or a step that ended without
+# its directory.
+release_lay() {
+    local checkout="$1" target="$2" tool list step
+    local -a lists=()
+    [ -n "$checkout" ] && [ -n "$target" ] || {
+        echo "release_lay: a checkout and a target directory are to be named" >&2
+        return 1
+    }
+    # Read whole before a step runs: a step's programs read no table on
+    # their standard input.
+    mapfile -t lists < <(release_lists)
+    for list in "${lists[@]}"; do
+        rm -rf -- "$target/release/${list%% *}"
+    done
+    while read -r tool; do
+        [ -x "$target/release/$tool" ] || {
+            echo "release_lay: $target/release/$tool is not built: the effect stage builds it with the programs" >&2
+            return 1
+        }
+    done < <(release_tools)
+    for list in "${lists[@]}"; do
+        step="${list#* }"
+        list="${list%% *}"
+        "$step" "$checkout" "$target" "${@:3}" || {
+            rm -rf -- "$target/release/$list"
+            echo "release_lay: the $list could not be laid in $target/release ($step, above)" >&2
+            return 1
+        }
+        [ -d "$target/release/$list" ] || {
+            echo "release_lay: $step ended without laying $target/release/$list" >&2
+            return 1
+        }
+    done
 }
 
 # The atomos Manual's HTML, with its offline search, built into
@@ -140,20 +209,11 @@ release_tools() {
 # compiled here. The two hidden files a build leaves are no part of the
 # manual and go: mdBook's .nojekyll, a word to GitHub Pages, and the mark
 # that tells the next build it may empty the directory, which it may in the
-# target directory all the same.
-#
-#   . ci/release-flags.sh; release_manual <checkout> <target directory>
-#
-# What it says goes to standard error. Exit 0: built; otherwise what failed
-# is said above.
+# target directory all the same. A step of release_lay, which hands it the
+# cargo arguments too; it builds nothing with them.
 release_manual() {
     local checkout="$1" target="$2"
     "$checkout/ci/manual-diagrams.sh" "$target" >&2 || return 1
-    [ -x "$target/release/atomos-manual-build" ] || {
-        echo "release_manual: $target/release/atomos-manual-build is not built: the effect stage builds it with the programs" >&2
-        return 1
-    }
-    rm -rf "$target/release/manual"
     CARGO_TARGET_DIR="$target" "$target/release/atomos-manual-build" manual build \
         --into "$target/release/manual" >&2 || return 1
     rm -f "$target/release/manual/.nojekyll" "$target/release/manual/.atomos-manual-build"
@@ -220,35 +280,25 @@ release_desktop_profiles() {
 # programs, where `atomos` looks for it to lay it into the image, and where
 # the release step takes it into the Debian package from (M12.1). First
 # cargo builds the programs of the profiles the release's own build does
-# not make (release_desktop_profiles), into <target>/<profile>, with the
-# cargo arguments given after the target directory -- the release's,
-# release_build_config's, from the effect stage and the release step, which
-# finds them built, and none where the revision comes from the environment
-# -- in the checkout it is called in. Then the atomos-manual-build the
-# effect stage built gathers every program release_desktop_programs names
-# from the directory of its profile -- refusing, said, where one is not
-# built -- with each app's desktop entry, message catalogues, icons and
-# settings schema; then GLib's compiler compiles the schemas, the one
-# program the tree needs (§3), into the directory GLib is told of by
-# GSETTINGS_SCHEMA_DIR on the machine (atomos_config::schema::desktop::
-# SCHEMAS, held to this path by atomos-manual-build's tests). The checkout
-# is the one atomos-manual-build was built from, which it reads the apps'
-# data from.
-#
-#   . ci/release-flags.sh; release_desktop <target directory> [<cargo argument>...]
-#
-# What it says goes to standard error. Exit 0: built; otherwise what failed
-# is said above.
+# not make (release_desktop_profiles), into <target>/<profile>, in the
+# checkout, with the cargo arguments release_lay hands it -- the effect
+# stage's and the release step's, which finds them built. Then the
+# atomos-manual-build the effect stage built gathers every program
+# release_desktop_programs names from the directory of its profile --
+# refusing, said, where one is not built -- with each app's desktop entry,
+# message catalogues, icons and settings schema; then GLib's compiler
+# compiles the schemas, the one program the tree needs (§3), into the
+# directory GLib is told of by GSETTINGS_SCHEMA_DIR on the machine
+# (atomos_config::schema::desktop::SCHEMAS, held to this path by
+# atomos-manual-build's tests). The checkout is the one
+# atomos-manual-build was built from, which it reads the apps' data from.
+# A step of release_lay.
 release_desktop() {
-    local target="$1" into="$1/release/desktop" schemas profile packages
-    [ -x "$target/release/atomos-manual-build" ] || {
-        echo "release_desktop: $target/release/atomos-manual-build is not built: the effect stage builds it with the programs" >&2
-        return 1
-    }
+    local checkout="$1" target="$2" into="$2/release/desktop" schemas profile packages
     while read -r profile packages; do
         # shellcheck disable=SC2086 # the packages' arguments, a word each
-        CARGO_TARGET_DIR="$target" cargo build --quiet --locked "${@:2}" \
-            --profile "$profile" $packages >&2 || {
+        (cd "$checkout" && CARGO_TARGET_DIR="$target" cargo build --quiet --locked "${@:3}" \
+            --profile "$profile" $packages) >&2 || {
             echo "release_desktop: cargo could not build the desktop's programs of the $profile profile" >&2
             return 1
         }
@@ -278,12 +328,8 @@ release_desktop() {
 # and `excluded` where only a procedural macro brings it in. The crates of
 # the workspace are atomos itself, and listed by none. Nothing is compiled
 # or fetched: the effect stage built the programs, and cargo answers from
-# the lock and the registry's index it left.
-#
-#   . ci/release-flags.sh; release_crates <checkout> <target directory>
-#
-# What it says goes to standard error. Exit 0: written; otherwise what
-# failed is said above.
+# the lock and the registry's index it left. A step of release_lay, which
+# hands it the cargo arguments too; it builds nothing with them.
 release_crates() {
     local checkout="$1" target="$2" shipped program package
     local -a packages=() programs=()
@@ -298,7 +344,7 @@ release_crates() {
         programs+=("$program=$program")
     done < <(release_desktop_programs)
     python3 -I - "$checkout" "$target/release/crates" "${programs[*]}" "${packages[@]}" <<'PYTHON'
-import os, pathlib, shutil, subprocess, sys, tomllib
+import os, pathlib, subprocess, sys, tomllib
 
 checkout, into, named, *packages = sys.argv[1:]
 cargo = os.environ.get("CARGO", "cargo")
@@ -337,7 +383,6 @@ lock = tomllib.loads((pathlib.Path(checkout) / "Cargo.lock").read_text())
 pinned = {(package["name"], package["version"]): package.get("checksum")
           for package in lock["package"] if package.get("source") == registry}
 into = pathlib.Path(into)
-shutil.rmtree(into, ignore_errors=True)
 into.mkdir(parents=True)
 for pair in named.split(" "):
     package, program = pair.split("=")

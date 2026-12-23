@@ -29,6 +29,14 @@ pub(crate) const PROGRAMS: [(&str, &str); 10] = [
     ("reflect", "atomos-reflect"),
 ];
 
+/// What a working copy runs to have beside its release programs, in
+/// `target/release`, every list a release lays there -- the atomos Manual,
+/// the atomos Desktop and the crates each program is built from -- as the
+/// effect stage lays them (ci/release-flags.sh's `release_lay`): what a
+/// test that reads one says where it is not there.
+pub(crate) const LAY: &str = "cargo build --release --workspace --bins && \
+                              . ci/release-flags.sh && release_lay \"$PWD\" target";
+
 /// A command the tests run that takes the programs of [`PROGRAMS`], and the
 /// one of them, by its option, it is not handed with the rest.
 #[derive(Debug, Clone, Copy)]

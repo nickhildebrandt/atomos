@@ -115,10 +115,7 @@ fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
     let workspace = Path::new(CRATES)
         .parent()
         .expect("the checkout the crates are in");
-    let target = tempfile::Builder::new()
-        .prefix("atomos-released-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let target = scratch_target();
     let (written, said) = release_crates(workspace, target.path());
     assert!(written, "{said}");
 
@@ -215,10 +212,7 @@ fn release_crates_writes_nothing_for_a_checkout_cargo_cannot_read() {
         "[workspace]\nmembers = [\"crates/atomos-gone\"]\n",
     )
     .expect("the workspace's manifest");
-    let elsewhere = tempfile::Builder::new()
-        .prefix("atomos-released-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let elsewhere = scratch_target();
     let (written, said) = release_crates(broken.path(), elsewhere.path());
     assert!(!written, "{said}");
     assert!(
@@ -228,34 +222,425 @@ fn release_crates_writes_nothing_for_a_checkout_cargo_cannot_read() {
     assert!(!elsewhere.path().join("release/crates").exists());
 }
 
-#[test]
-fn the_desktop_is_gathered_by_the_target_directory_alone() {
-    // release_desktop takes where the release's programs are built, and
-    // nothing else: the checkout is the one its atomos-manual-build was built
-    // from.
-    // A target directory without that build is refused, named.
-    let target = tempfile::Builder::new()
-        .prefix("atomos-released-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+/// The lists ci/release-flags.sh's `release_lists` names, in its order:
+/// the directory under `<target>/release` each is, and the function that
+/// lays it.
+fn release_lists() -> Vec<(String, String)> {
     let out = atomos_testkit::run::command("bash")
         .arg("-c")
-        .arg(". \"$1\" && release_desktop \"$2\"")
-        .arg("release-desktop")
+        .arg(". \"$1\" && release_lists")
+        .arg("release-lists")
         .arg(FLAGS)
+        .output()
+        .expect("bash runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|line| {
+            let (list, step) = line.split_once(' ').expect("a directory and its function");
+            (list.to_owned(), step.to_owned())
+        })
+        .collect()
+}
+
+/// The tools a release is made with, ci/release-flags.sh's `release_tools`.
+fn release_tools() -> Vec<String> {
+    let out = atomos_testkit::run::command("bash")
+        .arg("-c")
+        .arg(". \"$1\" && release_tools")
+        .arg("release-tools")
+        .arg(FLAGS)
+        .output()
+        .expect("bash runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A target directory of the test's own.
+fn scratch_target() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("atomos-released-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
+
+/// Verifies: REQ-CI-591. Technique: exhaustive. Oracle: reference.
+///
+/// The table names every list a release lays beside its programs, each
+/// where the Debian package takes it from under `target/release` and where
+/// `atomos` reads the crates' lists: a list the package ships that no line
+/// of the table lays would be laid by no caller. The table's every line,
+/// held to the package's assets as cargo reads the manifest, and to the
+/// bill's reader, `atomos_engine::sbom::crates::DIRECTORY`.
+#[test]
+#[ignore = "an oracle: needs cargo and bash, and the mechanism stage runs it"]
+fn release_lists_names_every_list_the_package_and_the_bill_take_beside_the_programs() {
+    let lists: BTreeSet<String> = release_lists().into_iter().map(|(list, _)| list).collect();
+    let checkout = Path::new(CRATES)
+        .parent()
+        .expect("the checkout the crates are in");
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let out = atomos_testkit::run::command(cargo)
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--locked",
+            "--offline",
+        ])
+        .current_dir(checkout)
+        .output()
+        .expect("cargo runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let metadata: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
+    let cli = metadata["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .find(|package| package["name"] == "atomos-cli")
+        .expect("atomos-cli");
+    // A directory of target/release/ an asset takes its files from: the
+    // lists, and the release step's own `package`, the copyright, the
+    // changelog, the manual pages and the completions it writes itself
+    // (ci/release-package.sh), which no image reads.
+    let packaged: BTreeSet<String> = cli["metadata"]["deb"]["assets"]
+        .as_array()
+        .expect("the package's assets")
+        .iter()
+        .filter_map(|asset| asset.get(0).or_else(|| asset.get("source")))
+        .filter_map(|source| source.as_str()?.strip_prefix("target/release/"))
+        .filter_map(|path| Some(path.split_once('/')?.0.to_owned()))
+        .filter(|directory| directory != "package")
+        .collect();
+    assert_eq!(lists, packaged);
+    assert!(
+        lists.contains(atomos_engine::sbom::crates::DIRECTORY),
+        "{lists:?}"
+    );
+}
+
+/// What `release_lay` did with every step of the table replaced by a
+/// stand-in ([`STAND_INS`]): whether it succeeded, what it said, each
+/// step's call noted, the lists there after it, and the target directory.
+struct Laid {
+    succeeded: bool,
+    said: String,
+    calls: Vec<String>,
+    there: Vec<String>,
+    target: tempfile::TempDir,
+}
+
+/// `release_lay` run on the checkout `checkout` with [`STAND_INS`] in a
+/// target directory of its own that holds an earlier run's `lists` and
+/// every tool a release is made with: the step of `failing` writes part of
+/// its directory and fails, the step of `bare` lays nothing.
+fn lay_stood_in(checkout: &Path, lists: &[(String, String)], failing: &str, bare: &str) -> Laid {
+    let target = scratch_target();
+    earlier_run(target.path(), lists);
+    for tool in release_tools() {
+        atomos_testkit::executable::write(target.path().join("release").join(tool), "", 0o755);
+    }
+    let noted = target.path().join("noted");
+    let out = atomos_testkit::run::command("bash")
+        .arg("-c")
+        .arg(STAND_INS)
+        .arg("release-lay")
+        .arg(FLAGS)
+        .arg(checkout)
+        .arg(target.path())
+        .arg(&noted)
+        .arg(failing)
+        .arg(bare)
+        .output()
+        .expect("bash runs");
+    let calls = std::fs::read_to_string(&noted)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let there: Vec<String> = lists
+        .iter()
+        .filter(|(list, _)| target.path().join("release").join(list).is_dir())
+        .map(|(list, _)| list.clone())
+        .collect();
+    for list in &there {
+        assert!(
+            !target
+                .path()
+                .join("release")
+                .join(list)
+                .join("earlier")
+                .exists(),
+            "{list} is an earlier run's"
+        );
+    }
+    Laid {
+        succeeded: out.status.success(),
+        said: String::from_utf8_lossy(&out.stderr).into_owned(),
+        calls,
+        there,
+        target,
+    }
+}
+
+/// Verifies: REQ-CI-591. Technique: scenario, fault-injection. Oracle: specification.
+///
+/// `release_lay` lays every list of the table, in its order, each step a
+/// function of ci/release-flags.sh handed the checkout, the target
+/// directory and the cargo arguments; where a step fails or ends without
+/// its directory, it fails, names the list, and neither that list -- what
+/// its step wrote before it failed -- nor any after it is there, not even
+/// one an earlier run laid. Every step stood in for, the table
+/// read with one line added that no caller names -- so that what is laid
+/// is what the table says -- and each step's failure and empty end injected
+/// in turn.
+#[test]
+fn release_lay_lays_every_list_of_the_table_in_its_order_and_none_after_one_that_fails() {
+    let mut lists = release_lists();
+    lists.push(("added".to_owned(), "release_added".to_owned()));
+    let checkout = Path::new(CRATES)
+        .parent()
+        .expect("the checkout the crates are in");
+    let called = |count: usize, target: &Path| -> Vec<String> {
+        lists
+            .iter()
+            .take(count)
+            .map(|(_, step)| {
+                format!(
+                    "{step} {} {} --config env.ATOMOS_COMMIT=\"0\"",
+                    checkout.display(),
+                    target.display()
+                )
+            })
+            .collect()
+    };
+    let every: Vec<String> = lists.iter().map(|(list, _)| list.clone()).collect();
+
+    let laid = lay_stood_in(checkout, &lists, "", "");
+    assert!(laid.succeeded, "{}", laid.said);
+    assert_eq!(laid.said, "");
+    assert_eq!(laid.calls, called(lists.len(), laid.target.path()));
+    assert_eq!(laid.there, every);
+
+    for (at, (list, step)) in lists.iter().enumerate() {
+        let laid = lay_stood_in(checkout, &lists, list, "");
+        assert!(!laid.succeeded, "{list}");
+        assert_eq!(
+            laid.said,
+            format!(
+                "release_lay: the {list} could not be laid in {}/release ({step}, above)\n",
+                laid.target.path().display()
+            )
+        );
+        assert_eq!(laid.calls, called(at + 1, laid.target.path()));
+        assert_eq!(laid.there, every[..at]);
+
+        let laid = lay_stood_in(checkout, &lists, "", list);
+        assert!(!laid.succeeded, "{list}");
+        assert_eq!(
+            laid.said,
+            format!(
+                "release_lay: {step} ended without laying {}/release/{list}\n",
+                laid.target.path().display()
+            )
+        );
+        assert_eq!(laid.calls, called(at + 1, laid.target.path()));
+        assert_eq!(laid.there, every[..at]);
+    }
+}
+
+/// ci/release-flags.sh with every step of its `release_lists` replaced by
+/// a stand-in, and `release_lay` run on the checkout `$2` and the target
+/// directory `$3`. Each step of the table is a function of the script, or
+/// the run ends 3 before it lays anything; the table is read with one line
+/// added, `added release_added`. Each step notes its function and its
+/// arguments in the file `$4`, then, where its list is `$5`, writes part
+/// of its directory and fails; lays nothing where it is `$6`; and lays its
+/// directory otherwise.
+const STAND_INS: &str = r#". "$1"
+noted="$4" failing="$5" bare="$6"
+while read -r list step; do
+    declare -F "$step" >/dev/null || { echo "$step is no function of $1" >&2; exit 3; }
+done < <(release_lists)
+table="$(release_lists)"
+release_lists() { printf '%s\n' "$table" 'added release_added'; }
+stand_in() {
+    local list="$1" step="$2"
+    shift 2
+    printf '%s %s\n' "$step" "$*" >>"$noted"
+    if [ "$list" = "$failing" ]; then
+        mkdir -p "$2/release/$list" && : >"$2/release/$list/partial"
+        return 1
+    fi
+    [ "$list" = "$bare" ] || mkdir -p "$2/release/$list"
+}
+while read -r list step; do
+    eval "$step() { stand_in $list $step \"\$@\"; }"
+done < <(release_lists)
+release_lay "$2" "$3" --config 'env.ATOMOS_COMMIT="0"'
+"#;
+
+/// Verifies: REQ-CI-591. Technique: partition. Oracle: specification.
+///
+/// `release_lay` refuses a target directory where a tool a release is made
+/// with is not built, named, before any step runs, and leaves no list an
+/// earlier run laid there: the real steps, in a target directory that
+/// holds an earlier run's lists alone.
+#[test]
+fn a_target_without_the_release_s_tools_has_nothing_laid() {
+    let target = scratch_target();
+    let lists = release_lists();
+    earlier_run(target.path(), &lists);
+    let checkout = Path::new(CRATES)
+        .parent()
+        .expect("the checkout the crates are in");
+    let out = atomos_testkit::run::command("bash")
+        .arg("-c")
+        .arg(". \"$1\" && release_lay \"$2\" \"$3\"")
+        .arg("release-lay")
+        .arg(FLAGS)
+        .arg(checkout)
         .arg(target.path())
         .output()
         .expect("bash runs");
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{said}");
+    let tools = release_tools();
     assert_eq!(
         said,
         format!(
-            "release_desktop: {}/release/atomos-manual-build is not built: the effect stage \
-             builds it with the programs\n",
-            target.path().display()
+            "release_lay: {}/release/{} is not built: the effect stage builds it with the \
+             programs\n",
+            target.path().display(),
+            tools.first().expect("a tool a release is made with")
         )
     );
+    for (list, _) in &lists {
+        assert!(!target.path().join("release").join(list).exists(), "{list}");
+    }
+}
+
+/// Verifies: REQ-CI-591. Technique: scenario. Oracle: specification.
+///
+/// The desktop's step builds the programs of the profiles the release's
+/// own build does not make in the checkout it is handed, whatever directory
+/// it is called from, into the target directory, with the cargo arguments
+/// `release_lay` hands it; then gathers the tree into
+/// `<target>/release/desktop` with the tool a release is made with, and
+/// compiles its schemas there. cargo, GLib's compiler and that tool stood
+/// in for by programs that note their calls.
+#[test]
+fn the_desktop_s_step_builds_in_the_checkout_it_is_handed_with_the_arguments() {
+    let place = scratch_target();
+    let checkout = std::fs::canonicalize(
+        Path::new(CRATES)
+            .parent()
+            .expect("the checkout the crates are in"),
+    )
+    .expect("the checkout's path");
+    let target = place.path().join("target");
+    let stand_ins = place.path().join("bin");
+    std::fs::create_dir_all(target.join("release")).expect("the target's release directory");
+    std::fs::create_dir(&stand_ins).expect("a directory of stand-ins");
+    let noted = place.path().join("noted");
+    atomos_testkit::executable::write(
+        stand_ins.join("cargo"),
+        "#!/bin/bash\nprintf 'cargo %s in %s into %s\\n' \"$*\" \"$PWD\" \"$CARGO_TARGET_DIR\" >>\"$NOTED\"\n",
+        0o755,
+    );
+    atomos_testkit::executable::write(
+        stand_ins.join("glib-compile-schemas"),
+        "#!/bin/bash\nprintf 'glib-compile-schemas %s\\n' \"$*\" >>\"$NOTED\"\n: >\"$3/gschemas.compiled\"\n",
+        0o755,
+    );
+    let tools = release_tools();
+    let tool = tools.first().expect("a tool a release is made with");
+    atomos_testkit::executable::write(
+        target.join("release").join(tool),
+        format!(
+            "#!/bin/bash\nprintf '{tool} %s into %s\\n' \"$*\" \"$CARGO_TARGET_DIR\" >>\"$NOTED\"\n\
+             mkdir -p \"$4/usr/share/atomos/desktop/schemas\"\n"
+        ),
+        0o755,
+    );
+    let profiles = atomos_testkit::run::command("bash")
+        .arg("-c")
+        .arg(". \"$1\" && release_desktop_profiles")
+        .arg("release-desktop-profiles")
+        .arg(FLAGS)
+        .output()
+        .expect("bash runs");
+    let path = std::env::var("PATH").unwrap_or_default();
+    let out = atomos_testkit::run::command("bash")
+        .arg("-c")
+        .arg(". \"$1\" && release_desktop \"$2\" \"$3\" --config 'env.ATOMOS_COMMIT=\"0\"'")
+        .arg("release-desktop")
+        .arg(FLAGS)
+        .arg(&checkout)
+        .arg(&target)
+        .current_dir(place.path())
+        .env("PATH", format!("{}:{path}", stand_ins.display()))
+        .env("NOTED", &noted)
+        .output()
+        .expect("bash runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let into = target.join("release/desktop");
+    let schemas = into.join("usr/share/atomos/desktop/schemas");
+    let mut expected: Vec<String> = String::from_utf8_lossy(&profiles.stdout)
+        .lines()
+        .map(|line| {
+            let (profile, packages) = line.split_once(' ').expect("a profile and its packages");
+            format!(
+                "cargo build --quiet --locked --config env.ATOMOS_COMMIT=\"0\" --profile \
+                 {profile} {packages} in {} into {}",
+                checkout.display(),
+                target.display()
+            )
+        })
+        .collect();
+    expected.push(format!(
+        "{tool} desktop build --into {} into {}",
+        into.display(),
+        target.display()
+    ));
+    expected.push(format!(
+        "glib-compile-schemas --strict --targetdir {} {}",
+        schemas.display(),
+        schemas.display()
+    ));
+    let calls = std::fs::read_to_string(&noted).expect("the calls noted");
+    assert_eq!(calls.lines().collect::<Vec<_>>(), expected);
+    assert!(schemas.join("gschemas.compiled").is_file());
+}
+
+/// An earlier run's lists in the target directory `target`: each list of
+/// `lists`, a directory with a file in it.
+fn earlier_run(target: &Path, lists: &[(String, String)]) {
+    for (list, _) in lists {
+        let directory = target.join("release").join(list);
+        std::fs::create_dir_all(&directory).expect("an earlier run's list");
+        std::fs::write(directory.join("earlier"), "").expect("a file of it");
+    }
 }
 
 #[test]

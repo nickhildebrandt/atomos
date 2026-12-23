@@ -190,13 +190,27 @@ and the release step packs:
         if [ "$profile" = release ]; then packages+=(-p "$package"); fi
     done < <(release_desktop_programs)
     cargo build --locked --release "${release_config[@]}" "${packages[@]}"
-    release_manual "$PWD" "$PWD/target"
-    release_desktop "$PWD/target" "${release_config[@]}"
+    release_lay "$PWD" "$PWD/target" "${release_config[@]}"
 )
 ```
 
 Each step stops the build where the one before it refused: a revision
 `ci/revision.py` will not state, or a list `release_programs` cannot read.
+
+`release_lay` lays beside the programs, in `target/release`, every list a
+release lays there: each line of `release_lists`, a directory and the
+step that lays it, in that order -- the manual, the desktop and the
+crates' lists below -- each step handed the checkout, the target
+directory and the release's cargo arguments. It first removes every list
+an earlier run laid, so that each list there is this run's; it then
+refuses a target directory where a tool of `release_tools` is not built,
+before any step runs, and stops at the first step that fails or leaves no
+directory, naming the list: neither that list -- what its step wrote before
+it failed goes -- nor any after it is there. It is the one way the lists are laid -- by the effect
+stage, the machines' coverage, the release step and a working copy --
+so a list added is a line of `release_lists`, which atomos-cli's
+`tests/released.rs` holds to the directories the Debian package takes
+from `target/release`.
 
 `release_tools` names what a release is made with and never ships,
 `atomos-manual-build`, built the same way; `release_manual` builds the atomos
@@ -219,7 +233,7 @@ same way, for every one but the compositor, which is built with
 request fails a handler is ended alone while every other client goes on
 (the program says so at its start, before its serving line); a panic strategy is a profile's,
 never a package's, and every other program keeps `release`'s abort.
-`release_desktop` builds the compositor with the flags it is given, then
+`release_desktop` builds the compositor with the flags `release_lay` hands it, then
 gathers them all with `atomos-manual-build desktop build` into
 `target/release/desktop`, a tree rooted as an image is, with each app's
 desktop entry with its translations merged in as `msgfmt --desktop`
@@ -239,7 +253,7 @@ list beside each program it lays into an image and names its crates in the
 image's bill of materials ([the bill of
 materials](build/manifest.md#the-bill-of-materials)); the release step packs
 them into `/usr/lib/atomos/crates`. A program a working copy's `cargo build`
-made has no list until `release_crates` writes one, and its bill says its
+made has no list until `release_lay` lays one, and its bill says its
 crates are not known.
 
 ## 5. The checks

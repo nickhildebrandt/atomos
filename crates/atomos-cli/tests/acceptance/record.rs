@@ -369,17 +369,18 @@ const PROGRAMS: &str = "usr/lib/atomos";
 /// program lies in [`PROGRAMS`] that the record does not say atomos laid.
 /// That the program `name`'s `component` of the bill names within it the
 /// crates of the list the effect stage wrote beside the programs it handed
-/// the build, as a release writes it (ci/release-flags.sh's
-/// `release_crates`), each a crate of crates.io at its version, with its
+/// the build, as a release lays it (ci/release-flags.sh's
+/// `release_lay`), each a crate of crates.io at its version, with its
 /// SHA-256 and scope -- and says nothing of crates not known.
 fn built_from_the_list_beside_it(component: &serde_json::Value, name: &str) {
     let list = atomos_engine::sbom::crates::list(&atomos_testkit::measured::programs(), name);
     let text = std::fs::read_to_string(&list).unwrap_or_else(|error| {
         panic!(
             "{}: {}. The effect stage writes it; running this test by hand needs\n  \
-             . ci/release-flags.sh && release_crates \"$PWD\" target",
+             {}",
             list.display(),
-            atomos_error::said(&error)
+            atomos_error::said(&error),
+            crate::common::released::LAY
         )
     });
     let listed = atomos_engine::sbom::crates::read(&text)
