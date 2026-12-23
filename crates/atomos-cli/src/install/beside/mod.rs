@@ -668,7 +668,9 @@ fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<(), Error> {
     disk.load(&mut front, 0)?;
     let now = gpt::read(&front, plan.sector)?.held();
     let added = plan.partitions();
-    if now[..plan.held.len()] != plan.held[..] || now.len() != plan.held.len() + added.len() {
+    if now.get(..plan.held.len()) != Some(&plan.held[..])
+        || now.len() != plan.held.len() + added.len()
+    {
         anyhow::bail!("the partition table read back is not the one written");
     }
     Ok(())
@@ -766,7 +768,7 @@ impl Plan {
             sectors.saturating_sub(back_sectors) * sector.bytes(),
         )
         .context("reading the backup of its partition table")?;
-        if found.backup() + 1 != sectors || !found.backed_by(&back) {
+        if !found.written_for(sectors) || !found.backed_by(&back) {
             anyhow::bail!(
                 "its partition table's backup is not at its end or does not agree with it -- a \
                  disk copied onto a larger one, or a table half written -- and atomos edits only \
@@ -778,8 +780,8 @@ impl Plan {
         let present: Vec<Present> = held
             .iter()
             .map(|partition| Present {
-                first: partition.first,
-                sectors: partition.sectors,
+                first: partition.extent.first(),
+                sectors: partition.extent.sectors(),
                 owner: if partition.kind == esp {
                     Owner::Esp
                 } else {
@@ -787,7 +789,7 @@ impl Plan {
                 },
             })
             .collect();
-        let beside = disk::beside(&present, sectors, sector)?;
+        let beside = disk::beside(&present, found.usable(), sector)?;
         let slots = disk::slot_partitions(found.guid(), beside.slots);
         if let Some(there) = held.iter().find(|partition| {
             slots
@@ -805,7 +807,7 @@ impl Plan {
         }
         let shared = &held[beside.esp];
         Ok(Self {
-            esp: (shared.first, shared.sectors),
+            esp: (shared.extent.first(), shared.extent.sectors()),
             found,
             held,
             beside,
@@ -847,7 +849,12 @@ impl Plan {
         let esp = &self.held[self.beside.esp];
         LoadOption::atomos(
             disk,
-            HardDrive::of_a_gpt(esp.number, esp.guid, esp.first, esp.sectors),
+            HardDrive::of_a_gpt(
+                esp.number,
+                esp.guid,
+                esp.extent.first(),
+                esp.extent.sectors(),
+            ),
             atomos_image::load_option::LOADER,
         )
     }
@@ -953,8 +960,8 @@ impl Plan {
                     } else {
                         &other.name
                     },
-                    atomos_output::size(self.bytes(other.sectors)),
-                    self.mebibyte(other.first)
+                    atomos_output::size(self.bytes(other.extent.sectors())),
+                    self.mebibyte(other.extent.first())
                 ),
             ]);
         }
@@ -1280,12 +1287,12 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(
-            held[2].first,
+            held[2].extent.first(),
             2_101_248 / 8,
             "the first free mebibyte, in 4096"
         );
         let mut slot = vec![0u8; image.len()];
-        file.read_exact_at(&mut slot, held[2].first * 4096)
+        file.read_exact_at(&mut slot, held[2].extent.first() * 4096)
             .expect("read");
         assert_eq!(slot, image);
         let mut theirs_now = vec![0u8; theirs().len()];
@@ -1509,14 +1516,18 @@ pub(crate) mod tests {
             atomos_image::disk::slot_partitions(table.guid(), [(1, 1); 4])[0].guid,
             "identified by the disk's own and its name"
         );
-        assert_eq!(held[2].first, 2_101_248, "on the first free mebibyte");
+        assert_eq!(
+            held[2].extent.first(),
+            2_101_248,
+            "on the first free mebibyte"
+        );
         let mut slot = vec![0u8; image.len()];
-        file.read_exact_at(&mut slot, held[2].first * 512)
+        file.read_exact_at(&mut slot, held[2].extent.first() * 512)
             .expect("read");
         assert_eq!(slot, image);
         // Its verity partition, whose top block the slot is found by.
         let mut verity = vec![0u8; written.partition.len()];
-        file.read_exact_at(&mut verity, held[3].first * 512)
+        file.read_exact_at(&mut verity, held[3].extent.first() * 512)
             .expect("read");
         assert!(verity == written.partition, "slot A's verity partition");
         atomos_s_files_and_no_others(&file, uki, windows);
@@ -1654,6 +1665,36 @@ pub(crate) mod tests {
             assert_eq!(found.fallback, ours, "{under_atomos:?}");
             std::fs::remove_file(&disk).expect("removed");
         }
+    }
+
+    #[test]
+    fn a_table_read_back_holding_fewer_partitions_than_it_held_is_said() {
+        // Boundary: a table read back holding none of the partitions the
+        // one read before held -- said, not sliced past its end.
+        let directory = tempfile::tempdir().expect("a directory");
+        let disk = directory.path().join("disk.raw");
+        a_disk_beside_another_system(&disk, &[], "Basic data partition");
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&disk)
+            .expect("opened");
+        let plan =
+            Plan::of(&file, SECTORS * 512, atomos_image::sector::Size::Bytes512).expect("a plan");
+        assert!(!plan.held.is_empty(), "the other system's partitions");
+        let empty = gpt::write(&Table {
+            guid: Guid::from_bytes([9; 16]),
+            sector: atomos_image::sector::Size::Bytes512,
+            sectors: SECTORS,
+            partitions: Vec::new(),
+        })
+        .expect("a table");
+        file.write_all_at(&empty.front, 0).expect("written");
+        let fewer = table_read_back(&file, &plan).expect_err("none held");
+        assert_eq!(
+            fewer.to_string(),
+            "the partition table read back is not the one written"
+        );
     }
 
     #[test]

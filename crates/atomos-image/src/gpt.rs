@@ -287,8 +287,10 @@ pub struct Table {
     pub partitions: Vec<Partition>,
 }
 
-/// Why a table could not be written.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+/// Why a table's partitions are not ones a disk can hold: what [`write()`]
+/// and [`Found::with`] refuse to write, and what [`read`] refuses of a
+/// table it is given ([`Malformed::Partition`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// A disk too small to hold a table, let alone anything else.
     #[error(
@@ -331,7 +333,9 @@ pub enum Error {
         second: String,
     },
 
-    /// A partition before the first usable sector, or of no size.
+    /// A partition before the first usable sector, of no size, ending
+    /// before it begins, or ending past the last sector a number of 64 bits
+    /// counts.
     #[error("the partition {name:?} {why}")]
     Impossible {
         /// Which one.
@@ -410,9 +414,13 @@ pub fn write(table: &Table) -> Result<Written, Error> {
     // that is where the backup array ends.
     let last = table.sectors - 1;
     let last_usable = last - Written::reserved_at_the_end(sector);
-    checked(table, first_usable(sector), last_usable)?;
+    let extents = checked(
+        table.partitions.iter().map(Claim::counted),
+        (first_usable(sector), last_usable),
+    )
+    .map_err(|(_, error)| error)?;
 
-    let entries = entry_array(&table.partitions)?;
+    let entries = entry_array(&table.partitions, &extents)?;
     let entries_crc = crc32(&entries);
 
     // LBA 2 for the primary, and the array's own length back from the backup
@@ -465,44 +473,147 @@ struct Layout {
     entries_crc: u32,
 }
 
-/// Every reason a table would be well-formed and wrong, of a table whose
-/// partitions may lie from `first_usable` to `last_usable`.
-fn checked(table: &Table, first_usable: u64, last_usable: u64) -> Result<(), Error> {
-    let mut placed: Vec<(u64, u64, &str)> = Vec::with_capacity(table.partitions.len());
+/// The sectors one partition holds, from its first to its last, both
+/// included, as its entry stores them (the UEFI Specification 2.10, 5.3.3:
+/// `StartingLBA` and `EndingLBA`).
+///
+/// Made only by the one check of a table's partitions, so that an extent is
+/// always one that check found inside its table's usable sectors (5.3.2:
+/// `FirstUsableLBA` to `LastUsableLBA`, both included): its first no later
+/// than its last, its first past the table's own entries, its last before
+/// the sectors the backup's entries take before the place its header says
+/// the backup is. Which is why [`Self::sectors`] and [`Self::end`] are
+/// numbers and never an overflow, whatever a disk held. Whether that place
+/// is the disk's last sector -- and so every extent a stretch of the disk,
+/// in bytes too -- is [`Found::written_for`]'s to say, which a caller asks
+/// before it counts in bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extent {
+    first: u64,
+    last: u64,
+}
 
-    for partition in &table.partitions {
-        if partition.sectors == 0 {
-            return Err(Error::Impossible {
-                name: partition.name.clone(),
-                why: "has no sectors, and a partition of no size is one nothing can be put in",
+impl Extent {
+    /// Its first sector.
+    #[must_use]
+    pub fn first(self) -> u64 {
+        self.first
+    }
+
+    /// Its last sector, which it holds.
+    #[must_use]
+    pub fn last(self) -> u64 {
+        self.last
+    }
+
+    /// How many sectors it holds: at least one.
+    #[must_use]
+    pub fn sectors(self) -> u64 {
+        self.last - self.first + 1
+    }
+
+    /// The sector after its last: where a partition right after it begins.
+    #[must_use]
+    pub fn end(self) -> u64 {
+        self.last + 1
+    }
+}
+
+/// What a partition says of where it lies, before the check: its name, its
+/// first sector, and its last -- or why it has none.
+pub(crate) struct Claim<'a> {
+    name: &'a str,
+    first: u64,
+    last: Result<u64, &'static str>,
+}
+
+impl<'a> Claim<'a> {
+    /// A partition to be written, counted from its first sector in sectors.
+    fn counted(partition: &'a Partition) -> Self {
+        let last = match partition.sectors.checked_sub(1) {
+            None => Err("has no sectors, and a partition of no size is one nothing can be put in"),
+            Some(more) => partition
+                .first
+                .checked_add(more)
+                .ok_or("ends past the last sector a number of 64 bits counts"),
+        };
+        Self {
+            name: &partition.name,
+            first: partition.first,
+            last,
+        }
+    }
+
+    /// A partition as an entry stores it: its first sector and its last.
+    pub(crate) fn stored(name: &'a str, first: u64, last: u64) -> Self {
+        Self {
+            name,
+            first,
+            last: if last < first {
+                Err("ends before it begins")
+            } else {
+                Ok(last)
+            },
+        }
+    }
+}
+
+/// Every reason a table would be well-formed and wrong, of a table whose
+/// partitions may lie from the first of `usable` to its last, both
+/// included -- the one check of a table's partitions, of one to be written
+/// and of one read alike (the UEFI Specification 2.10, 5.3.2 and 5.3.3:
+/// each partition inside the usable sectors, its first no later than its
+/// last, and no two of them on one sector): each partition's extent, in
+/// order, or the place of the first that is refused and why.
+pub(crate) fn checked<'a>(
+    claims: impl IntoIterator<Item = Claim<'a>>,
+    (first_usable, last_usable): (u64, u64),
+) -> Result<Vec<Extent>, (usize, Error)> {
+    let mut placed: Vec<(Extent, &str)> = Vec::new();
+
+    for (index, claim) in claims.into_iter().enumerate() {
+        let refused = |error| Err((index, error));
+        let last = match claim.last {
+            Ok(last) => last,
+            Err(why) => {
+                return refused(Error::Impossible {
+                    name: claim.name.to_owned(),
+                    why,
+                });
+            }
+        };
+        if claim.first < first_usable {
+            return refused(Error::Impossible {
+                name: claim.name.to_owned(),
+                why: "starts before the first sector its table lets a partition use",
             });
         }
-        if partition.first < first_usable {
-            return Err(Error::Impossible {
-                name: partition.name.clone(),
-                why: "starts inside the partition table itself",
-            });
-        }
-        let last = partition.first + partition.sectors - 1;
         if last > last_usable {
-            return Err(Error::OutOfRange {
-                name: partition.name.clone(),
-                first: partition.first,
+            return refused(Error::OutOfRange {
+                name: claim.name.to_owned(),
+                first: claim.first,
                 last,
                 usable: last_usable,
             });
         }
-        for (first, ends, name) in &placed {
-            if partition.first <= *ends && last >= *first {
-                return Err(Error::Overlap {
-                    first: (*name).to_owned(),
-                    second: partition.name.clone(),
-                });
-            }
+        if let Some((_, name)) = placed
+            .iter()
+            .find(|(other, _)| claim.first <= other.last && last >= other.first)
+        {
+            return refused(Error::Overlap {
+                first: (*name).to_owned(),
+                second: claim.name.to_owned(),
+            });
         }
-        placed.push((partition.first, last, &partition.name));
+        placed.push((
+            Extent {
+                first: claim.first,
+                last,
+            },
+            claim.name,
+        ));
     }
-    Ok(())
+    Ok(placed.into_iter().map(|(extent, _)| extent).collect())
 }
 
 /// One header, ninety-two bytes of meaning in a sector of zeroes.
@@ -530,18 +641,18 @@ fn header(table: &Table, layout: &Layout) -> Vec<u8> {
     sector
 }
 
-/// The entry array: one entry per partition, then zeroes to the end.
-fn entry_array(partitions: &[Partition]) -> Result<Vec<u8>, Error> {
+/// The entry array: one entry per partition, at the extent [`checked`]
+/// found it at, then zeroes to the end.
+fn entry_array(partitions: &[Partition], extents: &[Extent]) -> Result<Vec<u8>, Error> {
     let mut array = vec![0u8; ARRAY];
 
-    for (index, partition) in partitions.iter().enumerate() {
+    for (index, (partition, extent)) in partitions.iter().zip(extents).enumerate() {
         let at = index * ENTRY;
         let entry = &mut array[at..at + ENTRY];
         entry[0..16].copy_from_slice(&partition.kind.guid().bytes());
         entry[16..32].copy_from_slice(&partition.guid.bytes());
-        entry[32..40].copy_from_slice(&partition.first.to_le_bytes());
-        let last = partition.first + partition.sectors - 1;
-        entry[40..48].copy_from_slice(&last.to_le_bytes());
+        entry[32..40].copy_from_slice(&extent.first.to_le_bytes());
+        entry[40..48].copy_from_slice(&extent.last.to_le_bytes());
         // 48..56 are the attributes, and every one of them is off: nothing this
         // project writes is required-to-function, read-only or hidden, and a bit
         // set here is one somebody has to explain later.
@@ -630,6 +741,17 @@ pub enum Malformed {
         /// What is unusual about it.
         why: &'static str,
     },
+    /// An entry whose partition is none a disk can hold: outside the
+    /// table's usable sectors, ending before it begins, or on another's
+    /// sectors.
+    #[error("the partition table's entry {number} is no partition a disk can hold")]
+    Partition {
+        /// Its number, as the kernel numbers a partition.
+        number: u32,
+        /// What is wrong with it.
+        #[source]
+        error: Error,
+    },
 }
 
 /// A disk's table as it was found, for partitions to be added to it beside
@@ -640,6 +762,7 @@ pub struct Found {
     mbr: Vec<u8>,
     header: Vec<u8>,
     entries: Vec<u8>,
+    held: Vec<Held>,
 }
 
 /// A partition a found table holds, as its entry says it.
@@ -652,10 +775,8 @@ pub struct Held {
     pub kind: Guid,
     /// Its own identifier.
     pub guid: Guid,
-    /// Its first sector.
-    pub first: u64,
-    /// How many sectors it holds.
-    pub sectors: u64,
+    /// The sectors it holds, inside the table's usable ones.
+    pub extent: Extent,
     /// Its name.
     pub name: String,
 }
@@ -663,11 +784,19 @@ pub struct Held {
 /// The table at the front of a disk of `sector`-byte sectors -- its first
 /// [`front_bytes`]: the protective MBR, the primary header and the entry
 /// array -- as every common tool writes one: 128 entries of 128 bytes from
-/// the third sector, both checksums holding.
+/// the third sector, both checksums holding -- and as the UEFI
+/// Specification 2.10 says a table is valid (5.3.2, 5.3.3): its usable
+/// sectors between its own entries and its backup's, and every partition
+/// inside them, its first no later than its last, none on another's
+/// sectors. The checksums say a table is the one its tool wrote; these say
+/// it is one a disk can hold, so that no extent read of it is a number past
+/// the place its backup is said to be ([`Extent`]); whether that is the
+/// disk's end, [`Found::written_for`] says.
 ///
 /// # Errors
 ///
-/// [`Malformed`], naming what is not as it should be.
+/// [`Malformed`], naming what is not as it should be, and an entry that is
+/// no partition by its number.
 pub fn read(front: &[u8], sector: sector::Size) -> Result<Found, Malformed> {
     let one = length(sector);
     let (Some(mbr), Some(header), Some(entries)) = (
@@ -702,12 +831,94 @@ pub fn read(front: &[u8], sector: sector::Size) -> Result<Found, Malformed> {
             what: "entry array",
         });
     }
+    let usable = usable(sector, (number(40), number(48)), number(32))?;
     Ok(Found {
         sector,
         mbr: mbr.to_vec(),
         header: header.to_vec(),
         entries: entries.to_vec(),
+        held: held(entries, usable)?,
     })
+}
+
+/// The usable sectors a header says, `(first, last)`, of a table whose
+/// backup header is at `backup`: refused where they begin inside its own
+/// entries, end before they begin (the UEFI Specification 2.10, 5.3.2;
+/// Linux's `is_gpt_valid` refuses the same), or reach into the sectors
+/// right before the backup header, where every common tool writes the
+/// backup's entries and [`Found::written`] writes them.
+fn usable(
+    sector: sector::Size,
+    (first, last): (u64, u64),
+    backup: u64,
+) -> Result<(u64, u64), Malformed> {
+    // The sectors the entries take, after the header or before the backup.
+    let array = first_usable(sector) - 2;
+    let unusual = |why| Err(Malformed::Unusual { why });
+    if first < first_usable(sector) {
+        return unusual("its partitions' sectors begin inside its own entries");
+    }
+    if last < first {
+        return unusual("its partitions' sectors end before they begin");
+    }
+    if last.checked_add(array).is_none_or(|end| end >= backup) {
+        return unusual("its partitions' sectors reach into its backup");
+    }
+    Ok((first, last))
+}
+
+/// The partitions of `entries`, the entry array of a table whose partitions
+/// may lie in `usable`, each as [`checked`] holds it: an unused entry --
+/// its type nought -- none.
+fn held(entries: &[u8], usable: (u64, u64)) -> Result<Vec<Held>, Malformed> {
+    let field = |entry: &[u8; ENTRY], at: usize| {
+        let mut bytes = [0; 8];
+        bytes.copy_from_slice(&entry[at..at + 8]);
+        u64::from_le_bytes(bytes)
+    };
+    let used: Vec<(u32, &[u8; ENTRY], String)> = entries
+        .as_chunks::<ENTRY>()
+        .0
+        .iter()
+        .zip(1..)
+        .filter(|(entry, _)| entry[..16] != [0; 16])
+        .map(|(entry, number)| {
+            let units: Vec<u16> = entry[56..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|unit| u16::from_le_bytes(*unit))
+                .take_while(|unit| *unit != 0)
+                .collect();
+            (number, entry, String::from_utf16_lossy(&units))
+        })
+        .collect();
+    let extents = checked(
+        used.iter()
+            .map(|(_, entry, name)| Claim::stored(name, field(entry, 32), field(entry, 40))),
+        usable,
+    )
+    .map_err(|(index, error)| Malformed::Partition {
+        number: used[index].0,
+        error,
+    })?;
+    Ok(used
+        .into_iter()
+        .zip(extents)
+        .map(|((number, entry, name), extent)| {
+            let mut kind = [0; 16];
+            kind.copy_from_slice(&entry[..16]);
+            let mut guid = [0; 16];
+            guid.copy_from_slice(&entry[16..32]);
+            Held {
+                number,
+                kind: Guid(kind),
+                guid: Guid(guid),
+                extent,
+                name,
+            }
+        })
+        .collect())
 }
 
 impl Found {
@@ -730,45 +941,40 @@ impl Found {
         self.number(32)
     }
 
-    /// The last sector a partition may end on.
+    /// Whether it was written for a disk of `sectors`: its backup header in
+    /// the disk's last sector. The backup's place is a number of the
+    /// table's own, any a header may hold: compared with the disk's, never
+    /// counted from.
+    #[must_use]
+    pub fn written_for(&self, sectors: u64) -> bool {
+        sectors.checked_sub(1) == Some(self.backup())
+    }
+
+    /// The first sector a partition may begin on, as its header says: past
+    /// its own entries.
+    #[must_use]
+    pub fn first_usable(&self) -> u64 {
+        self.number(40)
+    }
+
+    /// The last sector a partition may end on, as its header says: before
+    /// its backup's entries.
     #[must_use]
     pub fn last_usable(&self) -> u64 {
         self.number(48)
     }
 
+    /// The sectors a partition may use, as its header says: from
+    /// [`Self::first_usable`] to [`Self::last_usable`], both included.
+    #[must_use]
+    pub fn usable(&self) -> std::ops::RangeInclusive<u64> {
+        self.first_usable()..=self.last_usable()
+    }
+
     /// Every partition it holds, in the order of its entries.
     #[must_use]
     pub fn held(&self) -> Vec<Held> {
-        self.entries
-            .as_chunks::<ENTRY>()
-            .0
-            .iter()
-            .zip(1..)
-            .filter(|(entry, _)| entry[..16] != [0; 16])
-            .map(|(entry, number)| {
-                let field =
-                    |at: usize| u64::from_le_bytes(entry[at..at + 8].try_into().unwrap_or([0; 8]));
-                let units: Vec<u16> = entry[56..]
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|unit| u16::from_le_bytes(*unit))
-                    .take_while(|unit| *unit != 0)
-                    .collect();
-                let mut kind = [0; 16];
-                kind.copy_from_slice(&entry[..16]);
-                let mut guid = [0; 16];
-                guid.copy_from_slice(&entry[16..32]);
-                Held {
-                    number,
-                    kind: Guid(kind),
-                    guid: Guid(guid),
-                    first: field(32),
-                    sectors: (field(40) + 1).saturating_sub(field(32)),
-                    name: String::from_utf16_lossy(&units),
-                }
-            })
-            .collect()
+        self.held.clone()
     }
 
     /// The size of the sectors it was read in, and counts in.
@@ -797,32 +1003,24 @@ impl Found {
     /// [`Error`]: a partition outside what the table may use, on a sector
     /// another holds, a name too long, or no free entry left.
     pub fn with(&self, added: &[Partition]) -> Result<Written, Error> {
-        let held = self.held();
-        let mut all: Vec<Partition> = held
-            .iter()
-            .map(|held| Partition {
-                kind: Kind::EfiSystem,
-                guid: held.guid,
-                first: held.first,
-                sectors: held.sectors,
-                name: held.name.clone(),
-            })
-            .collect();
-        all.extend(added.iter().cloned());
-        if all.len() > ENTRIES {
-            return Err(Error::TooMany { asked: all.len() });
+        let asked = self.held.len() + added.len();
+        if asked > ENTRIES {
+            return Err(Error::TooMany { asked });
         }
-        checked(
-            &Table {
-                guid: Guid([0; 16]),
-                sector: self.sector,
-                sectors: 0,
-                partitions: all,
-            },
-            first_usable(self.sector),
-            self.last_usable(),
-        )?;
-        let written = entry_array(added)?;
+        // The one check, over what it holds and what is added together:
+        // what it holds passed it when it was read, so a refusal is the
+        // added partitions'.
+        let held = self.held.iter().map(|held| Claim {
+            name: &held.name,
+            first: held.extent.first,
+            last: Ok(held.extent.last),
+        });
+        let extents = checked(
+            held.chain(added.iter().map(Claim::counted)),
+            (self.first_usable(), self.last_usable()),
+        )
+        .map_err(|(_, error)| error)?;
+        let written = entry_array(added, &extents[self.held.len()..])?;
         let mut entries = self.entries.clone();
         let free = entries
             .as_chunks_mut::<ENTRY>()
@@ -832,21 +1030,23 @@ impl Found {
         for (entry, new) in free.zip(written.as_chunks::<ENTRY>().0) {
             entry.copy_from_slice(new);
         }
-        Ok(Self {
-            entries,
-            ..self.clone()
-        }
-        .written())
+        Ok(self.written_over(&entries))
     }
 
     /// The table as it is written: the front of the disk and its end.
     #[must_use]
     pub fn written(&self) -> Written {
+        self.written_over(&self.entries)
+    }
+
+    /// The table over `entries`, its own or with partitions added: the
+    /// front of the disk and its end.
+    fn written_over(&self, entries: &[u8]) -> Written {
         let mut front = self.mbr.clone();
-        front.extend_from_slice(&self.primary_header(&self.entries));
-        front.extend_from_slice(&self.entries);
-        let mut back = self.entries.clone();
-        back.extend_from_slice(&self.backup_header(&self.entries));
+        front.extend_from_slice(&self.primary_header(entries));
+        front.extend_from_slice(entries);
+        let mut back = entries.to_vec();
+        back.extend_from_slice(&self.backup_header(entries));
         Written { front, back }
     }
 
@@ -865,7 +1065,9 @@ impl Found {
         let at = self.backup();
         sector[24..32].copy_from_slice(&at.to_le_bytes());
         sector[32..40].copy_from_slice(&1u64.to_le_bytes());
-        let array = at.saturating_sub(first_usable(self.sector) - 2);
+        // Past the usable sectors and the entries after them ([`usable`]
+        // refused any other table): a sector of the disk.
+        let array = at - (first_usable(self.sector) - 2);
         sector[72..80].copy_from_slice(&array.to_le_bytes());
         sealed(sector, entries)
     }
