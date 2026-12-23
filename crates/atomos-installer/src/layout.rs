@@ -17,8 +17,9 @@
 //! as its member by (Q-370), and a written disk is a delivery, not a build
 //! product -- the build's outputs are what is reproducible (§13).
 
-use atomos_config::schema::Config;
 use atomos_image::disk;
+
+use crate::declared::Pool;
 
 /// Why a disk was not laid out.
 #[derive(Debug, thiserror::Error)]
@@ -26,10 +27,6 @@ pub enum Error {
     /// An installed machine's disk does not hold what it is to (Q-070).
     #[error("the disk")]
     TooSmall(#[from] disk::TooSmall),
-
-    /// A disk is to be of a pool the configuration does not declare.
-    #[error("the configuration declares no pool called {0}")]
-    NoPool(String),
 
     /// No randomness to draw a member's GUID from.
     #[error("drawing the GUID of a member of a pool")]
@@ -39,15 +36,15 @@ pub enum Error {
 /// One disk of an installed machine (V4): its partition table, an ESP with
 /// the UKI and `beside` it what the installer writes to every disk's -- the
 /// machine's ID and the copy of its settings (Q-130) -- both slots, and the
-/// partition of the pool called `pool` the disk is the `member`th member of,
+/// partition of the pool `pool` the disk is the `member`th member of,
 /// counted from one: the rest of the disk, empty and marked, which the
 /// machine creates the pool on at its first start (Q-370), its GUID
 /// `partition`. The disk is laid out in its own logical sectors, `sector`
 /// -- the kernel's word for the disk it is written onto (decision 0133). A
 /// disk of `bytes` that does not hold that, with the least a member of the
-/// pool is -- of the first pool, its share of the room it reserves for the
-/// journal, the runtime vault and what the services keep (Q-287, decision
-/// 0094) -- is refused (Q-070). `system` in slot A, as every boot disk
+/// pool is ([`Pool::least`]: of the first pool, its share of the room it
+/// reserves for the journal, the runtime vault and what the services keep,
+/// Q-287, decision 0094) -- is refused (Q-070). `system` in slot A, as every boot disk
 /// carries it, B empty (decision 0061): a disk of its own, laid out whole;
 /// beside other systems is the installer's (roadmap M8.15).
 ///
@@ -59,36 +56,26 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// [`Error::TooSmall`] or [`Error::NoPool`].
+/// [`Error::TooSmall`].
 pub fn installed_disk<'a>(
-    config: &Config,
+    pool: &Pool,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
     system: Option<disk::System<'a>>,
-    (pool, member, partition): (&str, u32, atomos_image::gpt::Guid),
+    (member, partition): (u32, atomos_image::gpt::Guid),
     (bytes, sector): (u64, atomos_image::sector::Size),
     (machine, serial): (&str, &str),
 ) -> Result<disk::Layout<'a>, Error> {
-    let declared = config
-        .pools
-        .iter()
-        .find(|declared| declared.name.value == pool)
-        .ok_or_else(|| Error::NoPool(pool.to_owned()))?;
     // The least the pool's partition is: on the first pool, room for what
     // it reserves for the journal, the runtime vault and what the services
     // keep (Q-287).
-    disk::fits(bytes, config.least_member(&declared.name.value), sector)?;
+    disk::fits(bytes, pool.least, sector)?;
     // What is left once the tables, the ESP and the slots are placed, to a
     // whole mebibyte: the pool's.
     let one = sector.bytes();
     let around = disk::fits(0, 0, sector).err().map_or(0, |none| none.needs);
     let rest = (bytes / one * one - around) / (1 << 20) * (1 << 20);
     let named = Named(vec![machine.to_owned(), serial.to_owned()]);
-    let data = vec![member_partition(
-        &declared.name.value,
-        member,
-        rest,
-        partition,
-    )];
+    let data = vec![member_partition(&pool.name, member, rest, partition)];
     Ok(disk::Layout {
         sector,
         guid: named.guid("disk"),
@@ -103,8 +90,9 @@ pub fn installed_disk<'a>(
     })
 }
 
-/// A virtual machine's pools as the partitions of its disk, `partitions`
-/// ([`Config::virtual_partitions`]) in their order: each pool's one member,
+/// A virtual machine's pools as the partitions of its disk, `partitions` --
+/// each pool's name and its bytes, as its configuration gives them -- in
+/// their order: each pool's one member,
 /// `<pool>:1`, of its bytes, empty and marked by a GUID drawn here
 /// ([`drawn`]) -- as the installer writes the machine's disk, and as a test
 /// lays a disk around its UKI: the one way either lays them out (decision
@@ -113,19 +101,10 @@ pub fn installed_disk<'a>(
 /// # Errors
 ///
 /// [`Error::Drawn`].
-pub fn virtual_data(
-    partitions: &[atomos_config::expectations::wire::Partition],
-) -> Result<Vec<disk::Data>, Error> {
+pub fn virtual_data(partitions: &[(&str, u64)]) -> Result<Vec<disk::Data>, Error> {
     partitions
         .iter()
-        .map(|partition| {
-            Ok(member_partition(
-                &partition.pool,
-                1,
-                partition.bytes,
-                drawn()?,
-            ))
-        })
+        .map(|(pool, bytes)| Ok(member_partition(pool, 1, *bytes, drawn()?)))
         .collect()
 }
 
@@ -147,15 +126,15 @@ pub fn drawn() -> Result<atomos_image::gpt::Guid, Error> {
 /// decides it -- a virtual machine's, or a test's around the UKI it tests:
 /// its table, an ESP with the UKI and `beside` it what the ESP carries, the
 /// system in slot A, B empty, and `data` after them, in `sector`, as large
-/// as [`held_whole`] holds it. Its identifiers derived from the machine's
-/// name, so that one disk written twice is one disk.
+/// as [`held_whole`] holds it to `least`. Its identifiers derived from the
+/// machine's name, so that one disk written twice is one disk.
 #[must_use]
 pub fn around_the_uki<'a>(
     machine: &str,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
     system: disk::System<'a>,
     data: Vec<disk::Data>,
-    sector: atomos_image::sector::Size,
+    (sector, least): (atomos_image::sector::Size, u64),
 ) -> disk::Layout<'a> {
     let named = Named(vec![machine.to_owned()]);
     disk::Layout {
@@ -165,22 +144,23 @@ pub fn around_the_uki<'a>(
         uki,
         beside,
         system: Some(system),
-        whole: Some(held_whole(&data, sector)),
+        whole: Some(held_whole(&data, sector, least)),
         data,
     }
 }
 
 /// How many sectors of `sector`'s size a disk laid out with `data` is made,
 /// where nobody's disk decides it -- a virtual machine's, a test's: what is
-/// laid out on it, and never less than a disk of atomos's is held to be
-/// (decision 0099), so that the machine started from it carries its image;
-/// in whole mebibytes, the unit every partition on it is aligned to. The
-/// rest is a hole in the file.
+/// laid out on it, and never less than `least`, what a disk of atomos's is
+/// held to be (decision 0099; `atomos_config::requirements::BOOT_DISK`), so
+/// that the machine started from it carries its image; in whole mebibytes,
+/// the unit every partition on it is aligned to. The rest is a hole in the
+/// file.
 #[must_use]
-pub fn held_whole(data: &[disk::Data], sector: atomos_image::sector::Size) -> u64 {
+pub fn held_whole(data: &[disk::Data], sector: atomos_image::sector::Size, least: u64) -> u64 {
     disk::place(data, sector)
         .sectors
-        .max(atomos_config::requirements::BOOT_DISK.div_ceil(sector.bytes()))
+        .max(least.div_ceil(sector.bytes()))
         .next_multiple_of((1 << 20) / sector.bytes())
 }
 
@@ -209,13 +189,15 @@ pub fn vmdk_content_id(machine: &str) -> u32 {
 
 /// What a disk's identifiers are derived from: a virtual machine's name, or
 /// an installed machine's and its disk's serial.
-pub(crate) struct Named(pub(crate) Vec<String>);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named(pub Vec<String>);
 
 impl Named {
     /// The identifier of `role`: the framed digest of what the disk is
     /// named by and the role (§13), so that no two names and roles that
     /// differ meet in one.
-    pub(crate) fn digest(&self, role: &str) -> [u8; 32] {
+    #[must_use]
+    pub fn digest(&self, role: &str) -> [u8; 32] {
         let mut fields: Vec<&[u8]> = self.0.iter().map(String::as_bytes).collect();
         fields.push(role.as_bytes());
         atomos_cryptography::digest::framed("atomos disk identifier", &fields)
@@ -256,6 +238,7 @@ mod tests {
     use atomos_image::sector::Size;
 
     use super::{Error, Named, around_the_uki, installed_disk, virtual_data, vmdk_content_id};
+    use crate::declared::Pool;
 
     #[test]
     fn a_disk_s_identifiers_are_framed_so_no_two_names_and_roles_meet() {
@@ -271,28 +254,17 @@ mod tests {
         assert_eq!(joined, Named(vec!["gw:disk".to_owned()]).derived("efi"));
     }
 
-    /// The machine `name`, from its file's text: the one machine of its
-    /// project.
-    fn named(name: &str, source: &str) -> atomos_config::schema::Config {
-        atomos_config::recommended::alone(&format!("{name}.atomos.yaml"), name, source)
-            .expect("the fixture reads")
-    }
+    /// What a disk of atomos's is held to be at least (decision 0099), as
+    /// `atomos_config::requirements::BOOT_DISK` says it.
+    const BOOT_DISK: u64 = 20_000_000_000;
 
-    /// A virtual machine of two pools, declared not in their names' order.
-    const TWO_POOLS: &str = "\
-target: vm
-pools:
-  - name: data
-    capacity: 8GiB
-    disks: 1
-    mirrored: false
-    datasets: [{ name: work, path: /srv/work }]
-  - name: cache
-    capacity: 1GiB
-    disks: 1
-    mirrored: false
-    datasets: [{ name: cache, path: /var/cache/runner }]
-";
+    /// The least partition a pool may be given (`atomos_config::schema::vm::
+    /// MINIMUM_POOL`): 512 MiB.
+    const MINIMUM_POOL: u64 = 512 << 20;
+
+    /// A virtual machine of two pools, declared not in their names' order,
+    /// as its configuration gives them: each its name and capacity.
+    const TWO_POOLS: [(&str, u64); 2] = [("data", 8 << 30), ("cache", 1 << 30)];
 
     /// A system of one block, and its verity partition, for a layout to put
     /// in slot A.
@@ -301,7 +273,7 @@ pools:
             std::sync::OnceLock::new();
         let (image, written) = WRITTEN.get_or_init(|| {
             let image = vec![7; atomos_image::verity::BLOCK];
-            let written = atomos_image::verity::write(&image, [0; 32], [0; 16]).expect("one block");
+            let written = atomos_image::verity::write(&image, [0; 32]).expect("one block");
             (image, written)
         });
         atomos_image::disk::System {
@@ -319,43 +291,47 @@ pools:
         atomos_image::gpt::Guid::from_bytes([byte; 16])
     }
 
-    /// The virtual machine `config`'s disk, in `sector`, its members'
-    /// GUIDs drawn, as the installer lays it out.
+    /// The virtual machine `machine`'s disk of `partitions`, in `sector`,
+    /// its members' GUIDs drawn, as the installer lays it out.
     fn laid<'a>(
-        config: &atomos_config::schema::Config,
+        (machine, partitions): (&str, &[(&str, u64)]),
         system: atomos_image::disk::System<'a>,
         sector: Size,
     ) -> atomos_image::disk::Layout<'a> {
-        let data = virtual_data(&config.virtual_partitions()).expect("drawn");
-        around_the_uki(&config.name.value, (b"a uki", &[]), system, data, sector)
+        let data = virtual_data(partitions).expect("drawn");
+        around_the_uki(machine, (b"a uki", &[]), system, data, (sector, BOOT_DISK))
     }
 
-    /// The machine `gw`'s file.
-    const INSTALLED: &str = "\
-target: installation
-pools:
-  - name: data
-    disks: 1
-    mirrored: false
-    datasets: [{ name: work, path: /srv/work }]
-";
+    /// The pool `data` of an installed machine, of one disk, its least the
+    /// least a pool may be.
+    fn data() -> Pool {
+        Pool {
+            name: "data".to_owned(),
+            disks: 1,
+            least: MINIMUM_POOL,
+            external: false,
+        }
+    }
 
     #[test]
     fn an_installed_disk_is_its_esp_and_its_slots_and_the_rest_its_pool_s() {
         // V4: the ESP with the UKI and what is beside it, and the pool's
         // partition the rest of the disk, to a whole mebibyte -- held to the
-        // disk it is for, and its identifiers its own.
-        let config = named("gw", INSTALLED);
+        // disk it is for, and its identifiers its own. Technique: example
+        // and boundary of the disk's size. Oracle: decision 0061's layout,
+        // the boot region of `atomos_image::disk::BOOT_DISK` before the
+        // pool's member.
+        let pool = data();
         let beside = [atomos_image::fat::File {
             path: "EFI/ATOMOS/MACHINE.ID",
             contents: b"0123456789abcdef0123456789abcdef\n",
         }];
         let bytes = 64 << 30;
         let disk = installed_disk(
-            &config,
+            &pool,
             (b"a uki", &beside),
             Some(system()),
-            ("data", 1, drawn(1)),
+            (1, drawn(1)),
             (bytes, atomos_image::sector::Size::Bytes512),
             ("gw", "S1"),
         )
@@ -368,24 +344,24 @@ pools:
         assert_eq!(disk.data.len(), 1);
         assert_eq!(disk.data[0].name, "data:1");
         assert_eq!(disk.data[0].guid, drawn(1), "the member's GUID, as drawn");
-        let pool = disk.data[0].bytes;
-        assert_eq!(pool % (1 << 20), 0, "{pool}");
-        assert!(pool <= bytes - atomos_image::disk::BOOT_DISK, "{pool}");
+        let member = disk.data[0].bytes;
+        assert_eq!(member % (1 << 20), 0, "{member}");
+        assert!(member <= bytes - atomos_image::disk::BOOT_DISK, "{member}");
         assert!(
-            pool > bytes - atomos_image::disk::BOOT_DISK - (4 << 20),
-            "{pool}"
+            member > bytes - atomos_image::disk::BOOT_DISK - (4 << 20),
+            "{member}"
         );
         assert_eq!(
-            atomos_image::disk::fits(bytes, pool, atomos_image::sector::Size::Bytes512),
+            atomos_image::disk::fits(bytes, member, atomos_image::sector::Size::Bytes512),
             Ok(())
         );
         assert_eq!(disk.beside.len(), 1);
         // Another disk of another machine: other identifiers.
         let other = installed_disk(
-            &config,
+            &pool,
             (b"a uki", &beside),
             None,
-            ("data", 2, drawn(2)),
+            (2, drawn(2)),
             (bytes, atomos_image::sector::Size::Bytes512),
             ("gw", "S2"),
         )
@@ -393,59 +369,48 @@ pools:
         assert_eq!(other.data[0].name, "data:2", "the second member");
         assert_ne!(disk.guid, other.guid);
         assert_ne!(disk.data[0].guid, other.data[0].guid);
-        // Too small, and a pool nobody declared: refused.
+        // Too small: refused.
         assert!(matches!(
             installed_disk(
-                &config,
+                &pool,
                 (b"a uki", &beside),
                 None,
-                ("data", 1, drawn(1)),
+                (1, drawn(1)),
                 (16 << 30, atomos_image::sector::Size::Bytes512),
                 ("gw", "S1")
             ),
             Err(Error::TooSmall(_))
         ));
-        assert!(matches!(
-            installed_disk(
-                &config,
-                (b"a uki", &beside),
-                None,
-                ("cache", 1, drawn(1)),
-            (bytes, atomos_image::sector::Size::Bytes512),
-                ("gw", "S1")
-            ),
-            Err(Error::NoPool(name)) if name == "cache"
-        ));
     }
 
     #[test]
-    fn an_installed_disk_of_the_state_pool_keeps_room_for_what_it_reserves() {
-        // Q-287: the journal's tenth and the runtime vault's room fit the
-        // least partition a pool is; a disk whose pool would be less is
-        // refused before it is written, naming the least.
-        let minimum = atomos_config::schema::vm::MINIMUM_POOL;
-        for installed in [
-            INSTALLED.to_owned(),
-            INSTALLED.replace("disks: 1", "disks: 2"),
-        ] {
-            let kept = named("gw", &installed);
-            let lay = |bytes: u64| {
-                installed_disk(
-                    &kept,
-                    (b"a uki", &[]),
-                    None,
-                    ("data", 1, drawn(1)),
-                    (bytes, atomos_image::sector::Size::Bytes512),
-                    ("gw", "S1"),
-                )
-            };
-            let least = atomos_image::disk::BOOT_DISK + minimum;
-            let Err(Error::TooSmall(small)) = lay(least - (1 << 20)) else {
-                panic!("a disk a mebibyte short is laid out");
-            };
-            assert_eq!(small.pool, minimum);
-            let disk = lay(least).expect("the least that keeps it");
-            assert_eq!(disk.data[0].bytes, minimum);
+    fn an_installed_disk_keeps_the_least_its_pool_declares_and_is_refused_a_mebibyte_short() {
+        // Q-070, Q-287: a disk whose member would be less than the least
+        // its pool declares -- the state pool's, room for what it reserves
+        // -- is refused before it is written, naming the least. Technique:
+        // boundary -- the least, and a mebibyte under it, in either sector
+        // size. Oracle: the boot region plus the least.
+        for least in [MINIMUM_POOL, 3 << 30] {
+            let pool = Pool { least, ..data() };
+            for sector in [Size::Bytes512, Size::Bytes4096] {
+                let lay = |bytes: u64| {
+                    installed_disk(
+                        &pool,
+                        (b"a uki", &[]),
+                        None,
+                        (1, drawn(1)),
+                        (bytes, sector),
+                        ("gw", "S1"),
+                    )
+                };
+                let enough = atomos_image::disk::BOOT_DISK + least;
+                let Err(Error::TooSmall(small)) = lay(enough - (1 << 20)) else {
+                    panic!("a disk a mebibyte short is laid out");
+                };
+                assert_eq!(small.pool, least);
+                let disk = lay(enough).expect("the least that keeps it");
+                assert_eq!(disk.data[0].bytes, least);
+            }
         }
     }
 
@@ -455,9 +420,8 @@ pools:
         // by a GUID drawn as it is laid out (Q-543) -- in either sector
         // size, a disk at least as large as atomos's are held to be
         // (decision 0099).
-        let config = named("runner", TWO_POOLS);
         for sector in [Size::Bytes512, Size::Bytes4096] {
-            let layout = laid(&config, system(), sector);
+            let layout = laid(("runner", &TWO_POOLS), system(), sector);
             let names: Vec<&str> = layout.data.iter().map(|d| d.name.as_str()).collect();
             assert_eq!(
                 names,
@@ -470,7 +434,10 @@ pools:
                 layout.data.iter().map(|data| data.guid).collect();
             assert_ne!(listed[0], listed[1], "each its own");
             // Drawn anew at every write: nobody foresees them (Q-370).
-            assert_ne!(laid(&config, system(), sector).data[0].guid, listed[0]);
+            assert_ne!(
+                laid(("runner", &TWO_POOLS), system(), sector).data[0].guid,
+                listed[0]
+            );
             assert_eq!(layout.sector, sector);
             // More than 20 GB laid out: the disk is as large as its layout.
             assert_eq!(
@@ -493,9 +460,8 @@ pools:
 
     #[test]
     fn a_stateless_virtual_machine_is_its_esp_and_its_slots_on_a_disk_of_twenty_gigabytes() {
-        let config = named("runner", "target: vm\n");
         for sector in [Size::Bytes512, Size::Bytes4096] {
-            let layout = laid(&config, system(), sector);
+            let layout = laid(("runner", &[]), system(), sector);
             assert!(layout.data.is_empty());
             // As large as a disk of atomos's is held to be (decision 0099):
             // 20 GB, its slots and its ESP a part of it, the rest a hole --
@@ -516,7 +482,6 @@ pools:
         // what the installer handed it -- the list of the members it drew --
         // and the manifest its system carries under the version's name,
         // read back as a hypervisor shows the disk, in either sector size.
-        let config = named("runner", TWO_POOLS);
         let list = b"data:1 ... internal\n";
         let beside = [atomos_image::fat::File {
             path: atomos_image::disk::MEMBERS_FILE,
@@ -525,14 +490,14 @@ pools:
         let proof = b"atomos-update 1\nproject office\n";
         for sector in [Size::Bytes512, Size::Bytes4096] {
             let layout = around_the_uki(
-                &config.name.value,
+                "runner",
                 (b"MZ uki", &beside),
                 atomos_image::disk::System {
                     proof: Some(proof),
                     ..system()
                 },
-                virtual_data(&config.virtual_partitions()).expect("drawn"),
-                sector,
+                virtual_data(&TWO_POOLS).expect("drawn"),
+                (sector, BOOT_DISK),
             );
             let mut written = std::io::Cursor::new(Vec::new());
             atomos_image::disk::write(&layout, &mut written).expect("written");
@@ -567,9 +532,8 @@ pools:
         // Q-370: the machine creates the pool at its first start, so the
         // installer writes nothing to its partition -- not a byte, which the
         // machine finds it empty by.
-        let config = named("runner", TWO_POOLS);
         for sector in [Size::Bytes512, Size::Bytes4096] {
-            let layout = laid(&config, system(), sector);
+            let layout = laid(("runner", &TWO_POOLS), system(), sector);
             let laid = atomos_image::disk::lay_out(&layout).expect("laid out");
             let placed = atomos_image::disk::place(&layout.data, sector);
             for (first, sectors) in placed.data {
@@ -592,12 +556,10 @@ pools:
         // The disk's and the ESP's GUIDs are the machine's, derived from its
         // name -- two machines are two disks -- and only its members' are
         // drawn (Q-543).
-        let config = named("runner", TWO_POOLS);
-        let once = laid(&config, system(), Size::Bytes512);
-        let again = laid(&config, system(), Size::Bytes512);
+        let once = laid(("runner", &TWO_POOLS), system(), Size::Bytes512);
+        let again = laid(("runner", &TWO_POOLS), system(), Size::Bytes512);
         assert_eq!((once.guid, once.esp), (again.guid, again.esp));
-        let other = named("other", TWO_POOLS);
-        let other = laid(&other, system(), Size::Bytes512);
+        let other = laid(("other", &TWO_POOLS), system(), Size::Bytes512);
         assert_ne!(once.guid, other.guid);
         assert_ne!(once.esp, other.esp);
         assert_ne!(once.guid, once.esp);
@@ -617,9 +579,8 @@ pools:
     fn a_member_s_guid_is_drawn_as_its_disk_is_laid_out_never_twice_the_same() {
         // Q-543: drawn from the policy's randomness, a random GUID's
         // version and variant -- never the zero GUID, nor the same twice.
-        let partitions = named("runner", TWO_POOLS).virtual_partitions();
         let drawn: Vec<[u8; 16]> = (0..64)
-            .flat_map(|_| virtual_data(&partitions).expect("drawn"))
+            .flat_map(|_| virtual_data(&TWO_POOLS).expect("drawn"))
             .map(|data| data.guid.bytes())
             .collect();
         let distinct: std::collections::BTreeSet<[u8; 16]> = drawn.iter().copied().collect();
@@ -634,17 +595,13 @@ pools:
 
     #[test]
     fn a_member_is_named_as_the_claim_of_its_partition_finds_it() {
-        // The build names a member through the image crate, `atomos-pools`
-        // finds it by its own as the machine starts, and the claim of its
-        // partition finds it on the machine by the configuration's: three
-        // crates that do not know each other, held to one name here.
+        // The installer names a member through the image crate, and
+        // `atomos-pools` finds it by its own as the machine starts: two
+        // crates that do not know each other, held to one name here (the
+        // configuration's own is held to it where the configuration is).
         for (pool, number) in [("data", 1), ("safe", 2), ("a-b_c", 17)] {
             let written = atomos_image::disk::member(pool, number);
             assert_eq!(written, atomos_pools::member(pool, number));
-            assert_eq!(
-                written,
-                atomos_config::schema::storage::member(pool, number)
-            );
             assert_eq!(atomos_pools::member_of(&written), Some((pool, number)));
         }
     }

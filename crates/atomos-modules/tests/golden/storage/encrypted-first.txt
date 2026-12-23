@@ -94,6 +94,7 @@ Requires=atomos-pool-import-system.service atomos-early-unlock.service
 Conflicts=shutdown.target
 After=atomos-pool-import-system.service atomos-early-unlock.service
 Before=shutdown.target
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -150,6 +151,7 @@ Conflicts=shutdown.target
 After=systemd-modules-load.service systemd-udev-trigger.service
 Before=shutdown.target
 RequiresMountsFor=/efi/EFI/atomos
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -174,6 +176,7 @@ DeviceAllow=/dev/zfs rw
 DeviceAllow=block-sd rw
 DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -212,6 +215,7 @@ Conflicts=shutdown.target
 After=systemd-modules-load.service systemd-udev-trigger.service atomos-pool-create-system.service
 Before=shutdown.target
 RequiresMountsFor=/efi/EFI/atomos
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -235,6 +239,7 @@ DeviceAllow=/dev/zfs rw
 DeviceAllow=block-sd rw
 DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -269,6 +274,7 @@ WantedBy=local-fs.target
 Description=Load the pool system's key
 Requires=atomos-pool-import-system.service atomos-keyring.service
 After=atomos-pool-import-system.service atomos-keyring.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -323,6 +329,7 @@ Requires=atomos-pool-import-system.service atomos-early-key.service
 Conflicts=shutdown.target
 After=atomos-pool-import-system.service atomos-early-key.service
 Before=shutdown.target
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -616,6 +623,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The dataset srv of the pool system
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 DefaultDependencies=no
 Requires=atomos-pool-import-system.service atomos-pool-key-system.service
 After=local-fs-pre.target atomos-pool-import-system.service atomos-pool-key-system.service
@@ -640,6 +648,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=This machine's runtime vault, on its first pool (Q-128)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service atomos-early-key.service
 After=atomos-pool-import-system.service atomos-early-key.service
 
@@ -657,6 +666,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=the timers' records, in a dataset of its own on the pool system (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service atomos-early-key.service
 After=atomos-pool-import-system.service atomos-early-key.service
 
@@ -674,6 +684,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=the last time the clock was known synchronised, in a dataset of its own on the pool system (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service atomos-early-key.service
 After=atomos-pool-import-system.service atomos-early-key.service
 
@@ -691,6 +702,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The journal, in a dataset of its own on the pool system
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service atomos-early-key.service
 After=atomos-pool-import-system.service atomos-early-key.service
 
@@ -759,6 +771,7 @@ DeviceAllow=/dev/zfs rw
 DeviceAllow=block-sd rw
 DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
 RuntimeDirectory=zfs-zed
 RuntimeDirectoryPreserve=yes
 == /etc/systemd/system/zfs.target.wants/zfs-zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
@@ -796,6 +809,9 @@ enable keyboard-setup.service
 # The units the keyring module runs:
 enable atomos-ask-password-serial.service
 enable atomos-keyring.service
+
+# The units the setup module runs:
+enable atomos-setup.service
 
 # The units the storage module runs:
 enable atomos-device-errors-system.timer

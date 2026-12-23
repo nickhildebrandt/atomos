@@ -43,6 +43,7 @@ atomos-search-feed	atomos-search-feed	usr/lib/atomos	release	none
 atomos-secret-service	atomos-secret-service	usr/lib/atomos	release	desktop
 atomos-session-manager	atomos-session-manager	usr/lib/atomos	release	desktop
 atomos-settingsd	atomos-settingsd	usr/lib/atomos	release	none
+atomos-setup	atomos-setup	usr/lib/atomos	release	beside
 atomos-shell	atomos-shell	usr/lib/atomos	release	desktop
 atomos-sound-recorder	atomos-sound-recorder	usr/bin	release	desktop
 atomos-system-monitor	atomos-system-monitor	usr/bin	release	desktop

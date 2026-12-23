@@ -1,0 +1,54 @@
+[package]
+name = "atomos-installer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The installer's core, behind every front end -- atomos install, atomos installer write and atomos Setup's install program: the one installation, every hold before anything is written -- the settings, the disks found by their serials, the machine's hardware, the version's proof -- what an image declares its installation is held to and lays out, the disks laid out by the one layout, written by the one writer, read back, and the firmware's boot entries"
+
+[dependencies]
+# Every hash and every drawn GUID: the policy's (decision 0074).
+atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
+# What carries a disk, and the kernel's files of a device: the one
+# definition the installer, the pools and the inventory share (Q-370,
+# decision 0099).
+atomos-hardware = { workspace = true }
+# The layout, the ESP's files, a UKI and a load option, written and read.
+atomos-image = { workspace = true }
+# The ESP read and written in place, and the machine's ID file's place.
+atomos-init = { workspace = true }
+# The kernel's mount table: what holds a disk.
+atomos-mounts = { workspace = true }
+# How every atomos tool shows what it does (§6b): an installation's route.
+atomos-output = { workspace = true }
+# The rules a pool's name and a member's size are held to.
+atomos-pools = { workspace = true }
+# The machine's settings, which name its disks by their serials.
+atomos-settings = { workspace = true }
+# A device opened by its descriptor, its sectors and its zeroing (decision
+# 0125); the room left where a disk is laid out; udev's database watched.
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# The manifest that proves a version, checked as a machine checks it at
+# its start (decision 0078), before a disk is written.
+atomos-update = { workspace = true }
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A whole disk of the machine a test runs on, which a test that is not root
+# is refused writing onto.
+atomos-testkit = { workspace = true }
+# An administrator's key, which signs a test's manifest.
+atomos-vault = { workspace = true }
+# Its readers held to any input (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

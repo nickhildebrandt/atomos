@@ -965,6 +965,15 @@ pub const UNHELD: &[Debt] = &[
         row: "M4.116",
         until: "2027-01-15",
     },
+    Debt {
+        unit: "atomos-setup*.service",
+        reason: "atomos Setup's install program and the start after it (roadmap M8.29): written \
+             through the unit module under its baseline, root's with no capability and no socket, \
+             run in atomos Setup alone, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
 ];
 
 /// What settles every row of [`UNHELD`]: each ceiling derived by the unit
@@ -1324,6 +1333,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-vault-*.service"),
     unprofiled("atomos-ask-password-serial.service"),
     unprofiled("atomos-update-*.service"),
+    unprofiled("atomos-setup*.service"),
 ];
 
 /// The debt row of the configuration's own services, each by its name: the

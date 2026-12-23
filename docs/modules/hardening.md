@@ -587,6 +587,8 @@ of its own:
 # laptop.atomos.yaml
 networks:
   - network: office
+    socket: pci-0000:00:10.0
+    tagged: false
 ```
 
 A router: the same settings, and `net.ipv4.ip_forward = 1`, because it runs a
@@ -596,8 +598,12 @@ network of its own.
 # gw01.atomos.yaml
 networks:
   - network: private
+    socket: pci-0000:00:10.0
+    tagged: false
     role: provider
   - network: external
+    socket: pci-0000:00:11.0
+    tagged: false
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 vault:

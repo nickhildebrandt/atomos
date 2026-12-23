@@ -596,8 +596,12 @@ findings:
 # gw01.atomos.yaml
 networks:
   - network: visitors
+    socket: pci-0000:00:10.0
+    tagged: false
     role: provider
   - network: external
+    socket: pci-0000:00:11.0
+    tagged: false
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 acknowledge:
@@ -1117,6 +1121,8 @@ server's key:
 # gw01.atomos.yaml
 networks:
   - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
   - network: vpn
     role: provider
 dns:
@@ -1165,6 +1171,8 @@ network, its configuration copied by `files`:
 # laptop.atomos.yaml
 networks:
   - network: home
+    socket: pci-0000:00:10.0
+    tagged: false
 files:
   - from: ./releases-nginx.conf
     to: /etc/releases/nginx.conf
@@ -1603,8 +1611,12 @@ machines:
 # gw01.atomos.yaml
 networks:
   - network: guests
+    socket: pci-0000:00:10.0
+    tagged: false
     role: provider
   - network: external
+    socket: pci-0000:00:11.0
+    tagged: false
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -1766,8 +1778,10 @@ rules — the socket rule, a socket in one bond, no bond nothing uses — by the
 check, before anything is built. **A network is bound in one place**: one with
 a `socket:` here, bound again in the settings, is refused, as is a bond declared
 in both. What the file leaves unbound is the installer's; on a **stateless**
-image nothing installs it, so the build refuses one it leaves unbound unless
-`--settings` binds it, and names every network that is.
+image nothing installs it, so the build -- and `atomos validate`, which binds
+it by the same function -- refuses one it leaves unbound unless `--settings`
+binds it, and names every network that is. A **class** binds by the slot: a
+hardware address is one device's card, and refused in a class's file.
 
 ### Dialling a PPPoE connection
 
@@ -1793,6 +1807,8 @@ machines:
 # gw01.atomos.yaml
 networks:
   - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
@@ -1901,6 +1917,8 @@ machines:
 hardware: [wifi]
 networks:
   - network: office
+    socket: pci-0000:00:10.0
+    tagged: false
 vault:
   unlock: tpm
 
@@ -2303,9 +2321,15 @@ stands on every wire with, from the network `from` names:
 # gw01.atomos.yaml
 networks:
   - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
   - network: private
+    socket: pci-0000:00:11.0
+    tagged: false
     role: provider
   - network: guests
+    socket: pci-0000:00:12.0
+    tagged: false
     role: provider
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

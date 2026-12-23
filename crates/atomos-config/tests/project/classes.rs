@@ -73,10 +73,27 @@ fn a_class_s_file_is_refused_a_card_s_hardware_address() {
         ("kiosk", card),
     ])
     .expect_err("one device's card");
+    // Requirement: a class's refused hardware address names the slot first,
+    // and how to read it on a device of the class (round 15, rule 4; the
+    // benchgate measurement of 2026-12-22, whose first remedy named the
+    // address a class refuses). Technique: an example of the refused
+    // partition. Oracle: the rule -- a class binds by the PCI slot, as udev
+    // writes `ID_PATH`.
+    let said = refused.to_string();
+    let slot = said
+        .find("the PCI slot its card is in")
+        .unwrap_or(usize::MAX);
+    let address = said.find("hardware address").unwrap_or(0);
     assert!(
-        refused
-            .to_string()
-            .contains("a card's hardware address on a class"),
+        slot < address,
+        "the slot is not named first: {}",
+        atomos_error::said(&refused)
+    );
+    assert!(
+        said.contains("`pci-0000:00:10.0`")
+            && said.contains(
+                "udevadm info --query=property --property=ID_PATH /sys/class/net/<interface>"
+            ),
         "{}",
         atomos_error::said(&refused)
     );

@@ -275,7 +275,7 @@ pub(crate) mod tests {
     /// partition: the two files a build writes beside its UKI.
     pub(crate) fn a_system() -> (Vec<u8>, Vec<u8>) {
         let system = vec![7; 3 * atomos_image::verity::BLOCK];
-        let held = atomos_image::verity::write(&system, [1; 32], [2; 16]).expect("held");
+        let held = atomos_image::verity::write(&system, [1; 32]).expect("held");
         (system, held.partition)
     }
 
@@ -284,7 +284,7 @@ pub(crate) mod tests {
     pub(crate) fn an_image() -> Vec<u8> {
         // Its command line names a system in a slot, as every UKI a build
         // writes does (decision 0063): [`a_system`]'s.
-        let held = atomos_image::verity::write(&a_system().0, [1; 32], [2; 16]).expect("held");
+        let held = atomos_image::verity::write(&a_system().0, [1; 32]).expect("held");
         an_image_saying(&format!("quiet {}", held.verity.cmdline()))
     }
 

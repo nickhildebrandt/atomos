@@ -878,7 +878,7 @@ mod tests {
             let system: Vec<u8> = (0..4 * 4096u32)
                 .map(|n| u8::try_from(n % 251).unwrap_or_default() ^ seed)
                 .collect();
-            let written = atomos_image::verity::write(&system, [7; 32], [9; 16]).expect("held");
+            let written = atomos_image::verity::write(&system, [7; 32]).expect("held");
             let keys = self.keys();
             let db = atomos_engine::secure_boot::Signer::new(
                 &std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the key"),

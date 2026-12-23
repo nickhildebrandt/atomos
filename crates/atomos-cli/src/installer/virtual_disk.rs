@@ -7,7 +7,7 @@
 //! The machine's finished build -- its UKI, the system for its slot and the
 //! boot loader -- is held to its record and the UKI to the db certificate,
 //! as `atomos install` holds it, before a byte is written. Its disk is the
-//! one layout every disk of atomos's is ([`atomos_engine::disks`]): the UKI
+//! one layout every disk of atomos's is ([`atomos_installer::layout`]): the UKI
 //! on an ESP, the system in slot A, slot B empty, and a partition for each
 //! pool, empty and marked by a GUID drawn as the disk is written, as
 //! `atomos install` draws an installed machine's (Q-543) -- listed on the
@@ -31,10 +31,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_image::sector;
+use atomos_installer::device::Onto;
 use atomos_output::{Output, Summary};
 
 use super::{Asked, Installed, asked, not_the_build};
-use crate::device::Onto;
 use crate::install::{finished, proof_beside};
 
 /// The file `destination` of the virtual machine `machine`'s disk, held to
@@ -139,15 +139,7 @@ pub(super) fn write(
         )?,
         ..system
     };
-    // Each pool's member marked by a GUID drawn now, as `atomos install`
-    // draws an installed machine's (Q-543), and listed on the ESP for the
-    // machine to take it by (Q-370).
-    let data = atomos_engine::disks::virtual_data(&machine.config.virtual_partitions())?;
-    let list = if data.is_empty() {
-        Vec::new()
-    } else {
-        atomos_engine::disks::listed(&data, atomos_image::disk::Transport::Internal).into_bytes()
-    };
+    let (data, list) = members(&machine.config)?;
     let on_the_esp: Vec<atomos_image::fat::File<'_>> = (!list.is_empty())
         .then_some(atomos_image::fat::File {
             path: atomos_image::disk::MEMBERS_FILE,
@@ -155,12 +147,12 @@ pub(super) fn write(
         })
         .into_iter()
         .collect();
-    let layout = atomos_engine::disks::around_the_uki(
+    let layout = atomos_installer::layout::around_the_uki(
         &machine.config.name.value,
         (&described.uki, &on_the_esp),
         system,
         data,
-        sector,
+        (sector, atomos_config::requirements::BOOT_DISK),
     );
     let laid = atomos_image::disk::lay_out(&layout).context("laying the disk out")?;
     let started = std::time::Instant::now();
@@ -174,7 +166,7 @@ pub(super) fn write(
     let text = atomos_image::vmdk::descriptor(
         &disk,
         named,
-        atomos_engine::disks::vmdk_content_id(&machine.name),
+        atomos_installer::layout::vmdk_content_id(&machine.name),
     )?;
     described_into((&mut beside.emptied(&descriptor)?, &descriptor), &text)?;
     output.summary(&written(
@@ -184,6 +176,32 @@ pub(super) fn write(
         started.elapsed(),
     ));
     Ok(())
+}
+
+/// Each pool's member of the virtual machine `config` describes, marked
+/// by a GUID drawn now, as `atomos install` draws an installed machine's
+/// (Q-543), and their list on the ESP for the machine to take them by
+/// (Q-370) -- no list where there is no pool.
+///
+/// # Errors
+///
+/// No randomness to draw the GUIDs from.
+fn members(
+    config: &atomos_config::schema::Config,
+) -> Result<(Vec<atomos_image::disk::Data>, Vec<u8>), Error> {
+    let partitions = config.virtual_partitions();
+    let sizes: Vec<(&str, u64)> = partitions
+        .iter()
+        .map(|partition| (partition.pool.as_str(), partition.bytes))
+        .collect();
+    let data = atomos_installer::layout::virtual_data(&sizes)?;
+    let list = if data.is_empty() {
+        Vec::new()
+    } else {
+        atomos_installer::layout::listed(&data, atomos_image::disk::Transport::Internal)
+            .into_bytes()
+    };
+    Ok((data, list))
 }
 
 /// The largest file read as a descriptor at the descriptor's place: a
@@ -206,8 +224,12 @@ const DESCRIPTOR_BOUND: usize = 64 << 10;
 ///
 /// A file there that is no descriptor of `named`, or one that cannot be
 /// read.
-fn no_other_file(beside: &crate::device::IntoFile, at: &Path, named: &str) -> Result<(), Error> {
-    let crate::device::IntoFile::There(file) = beside else {
+fn no_other_file(
+    beside: &atomos_installer::device::IntoFile,
+    at: &Path,
+    named: &str,
+) -> Result<(), Error> {
+    let atomos_installer::device::IntoFile::There(file) = beside else {
         return Ok(());
     };
     let held = file
@@ -641,7 +663,8 @@ mod tests {
         // destroy: it is written into.
         let empty = at.join("empty.vmdk");
         std::fs::write(&empty, b"").expect("written");
-        let there = crate::device::IntoFile::There(std::fs::File::open(&empty).expect("opened"));
+        let there =
+            atomos_installer::device::IntoFile::There(std::fs::File::open(&empty).expect("opened"));
         super::no_other_file(&there, &empty, "empty.img").expect("taken");
     }
 
@@ -850,7 +873,7 @@ mod tests {
         // One that cannot be read is said so.
         let unreadable = at.join("locked.vmdk");
         std::fs::write(&unreadable, b"# Disk DescriptorFile\n").expect("written");
-        let write_only = crate::device::IntoFile::There(
+        let write_only = atomos_installer::device::IntoFile::There(
             std::fs::OpenOptions::new()
                 .write(true)
                 .open(&unreadable)
@@ -991,39 +1014,6 @@ mod tests {
         );
         assert!(
             said.contains("reads back as other text than was written"),
-            "{said}"
-        );
-    }
-
-    #[test]
-    fn a_device_is_no_file_a_virtual_machine_s_disk_goes_into() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let at = directory.path();
-        lab(at, "");
-        built(at);
-        let [place] = crate::reading::places(Some(&at.join("runner.atomos.yaml")))
-            .expect("a machine")
-            .try_into()
-            .expect("one");
-        let (config, _) = crate::reading::assembled(&at.join("atomos.project.yaml"), "runner")
-            .expect("assembled");
-        let machine = super::super::Installed {
-            place,
-            name: "runner".to_owned(),
-            config,
-        };
-        let stick = at.join("stick.img");
-        let device = crate::device::tests::stood_in(&stick, 1 << 20, Size::Bytes512);
-        let said = refused(super::write(
-            (crate::device::Onto::Device(device), &stick),
-            &machine,
-            (at, None),
-            (true, None),
-            &Output::new(false),
-        ));
-        assert!(
-            said.contains("is the disk")
-                && said.contains("the virtual machine runner's disk goes into a file"),
             "{said}"
         );
     }

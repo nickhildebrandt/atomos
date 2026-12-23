@@ -353,3 +353,93 @@ pub(crate) fn lobby_kiosk_reached_as_root(at: &Path, kiosk: &str) -> PathBuf {
     acknowledging(at, "kiosk01.atomos.yaml", ROOT_READS_THE_KIOSK);
     file
 }
+
+/// The settings file of the machine `machine` in the project at `at`,
+/// binding each of `networks` to a PCI slot of its own, untagged --
+/// `pci-0000:00:10.0`, `pci-0000:00:11.0` and on -- written there as
+/// `<machine>.settings.yaml`: what a test validates a machine with
+/// (`atomos validate --settings`) whose file leaves its networks to the
+/// settings, as its build would be given them (Q-119). Its name, as the
+/// project's directory names it.
+pub(crate) fn settings_binding_slots(
+    at: &std::path::Path,
+    machine: &str,
+    networks: &[&str],
+) -> String {
+    use std::fmt::Write as _;
+    let mut settings = format!("hostname: {machine}\nnetworks:\n");
+    for (slot, network) in (0x10..).zip(networks) {
+        let _ = write!(
+            settings,
+            "  - network: {network}\n    socket: pci-0000:00:{slot:02x}.0\n    tagged: false\n"
+        );
+    }
+    let name = format!("{machine}.settings.yaml");
+    std::fs::write(at.join(&name), settings).expect("the machine's settings");
+    name
+}
+
+/// The network of the `wired` fixture its router goes out by, which the
+/// internet reaches into.
+pub(crate) const WAY_OUT: &str = "uplink";
+
+/// The `wired` router's cards, by the addresses its settings bind: its way
+/// out, and two wires to the client, which it bundles into one bond
+/// (Q-116).
+pub(crate) const UPLINK_CARD: &str = "52:54:00:00:01:01";
+
+/// The `wired` router's two cards on the wires to the client.
+pub(crate) const PRIVATE_CARDS: [&str; 2] = ["52:54:00:00:01:02", "52:54:00:00:01:03"];
+
+/// The settings the `wired` fixture's router is built with: its way out to
+/// [`UPLINK_CARD`], and `private` and `guests` to a bond of
+/// [`PRIVATE_CARDS`] -- a stateless image whose networks its file leaves to
+/// them (Q-119).
+pub(crate) fn wired_router_settings() -> String {
+    settings_binding(
+        "router",
+        &PRIVATE_CARDS,
+        &[(WAY_OUT, UPLINK_CARD), ("private", "trunk")],
+        &[("guests", "trunk")],
+    )
+}
+
+/// The machines of the fixtures that their tests build with a settings file,
+/// by the fixture's directory under `data/machines` and the machine's file,
+/// with the settings' text: what `tests/validate.rs` validates each with, as
+/// a build of it is given them (`atomos validate --settings`).
+pub(crate) fn built_with_settings() -> Vec<(&'static str, &'static str, String)> {
+    vec![("wired", "router.atomos.yaml", wired_router_settings())]
+}
+
+/// Settings that bundle these cards into a bond called `trunk`, and bind each
+/// named network to the card with this address -- or to the bond -- untagged,
+/// and each `tagged` one with its VLAN id.
+fn settings_binding(
+    hostname: &str,
+    trunk: &[&str],
+    cards: &[(&str, &str)],
+    tagged: &[(&str, &str)],
+) -> String {
+    use std::fmt::Write as _;
+    let mut settings = format!("hostname: {hostname}\n");
+    if !trunk.is_empty() {
+        let _ = write!(
+            settings,
+            "bonds:\n  - name: trunk\n    mode: lacp\n    sockets: [{}]\n",
+            trunk.join(", ")
+        );
+    }
+    settings.push_str("networks:\n");
+    let bound = cards
+        .iter()
+        .map(|binding| (binding, false))
+        .chain(tagged.iter().map(|binding| (binding, true)));
+    for ((network, socket), tagged) in bound {
+        let _ = write!(
+            settings,
+            "  - network: {network}\n    socket: {socket}\n    tagged: {tagged}\n"
+        );
+    }
+    settings
+}

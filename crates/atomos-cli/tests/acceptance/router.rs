@@ -20,6 +20,7 @@ use super::prober::{PROBER_CONFIGURATION, handed, the_world_handed};
 use super::projects::with_its_vault;
 use super::vaulted::PASSPHRASE;
 use super::vm::{alone_in_a_project, assembled};
+use crate::common::fixtures::{PRIVATE_CARDS, UPLINK_CARD, WAY_OUT, wired_router_settings};
 
 /// The project of a router and a client (round 15): `router`, a virtual
 /// machine that joins its way out on one card and runs `private` on
@@ -33,17 +34,8 @@ pub(crate) const WIRED_FILES: [&str; 3] = [
     "client.atomos.yaml",
 ];
 
-/// The network of [`WIRED`] the router goes out by, which the internet
-/// reaches into.
-const WAY_OUT: &str = "uplink";
-
-/// The router's cards and the client's, by the addresses their settings bind:
-/// the router's way out, and two wires between the two machines, which each
-/// bundles into one bond (Q-116).
-pub(crate) const UPLINK_CARD: &str = "52:54:00:00:01:01";
-
-pub(crate) const PRIVATE_CARDS: [&str; 2] = ["52:54:00:00:01:02", "52:54:00:00:01:03"];
-
+/// The client's cards, by their addresses: two wires to the router's
+/// ([`PRIVATE_CARDS`]), which each bundles into one bond (Q-116).
 pub(crate) const CLIENT_CARDS: [&str; 2] = ["52:54:00:00:02:01", "52:54:00:00:02:02"];
 
 /// The PCI slots the client's two cards are in, which its configuration names
@@ -75,16 +67,7 @@ pub(crate) const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[(
 pub(crate) fn the_router_s_project(router_at: &Path) -> (PathBuf, PathBuf) {
     let project = with_its_vault(WIRED, &WIRED_FILES, &router_at.join("wired"));
     let settings = router_at.join("machine.settings.yaml");
-    std::fs::write(
-        &settings,
-        settings_binding(
-            "router",
-            &PRIVATE_CARDS,
-            &[(WAY_OUT, UPLINK_CARD), ("private", "trunk")],
-            &[("guests", "trunk")],
-        ),
-    )
-    .expect("a writable settings file");
+    std::fs::write(&settings, wired_router_settings()).expect("a writable settings file");
     (project, settings)
 }
 
@@ -264,39 +247,6 @@ pub(crate) fn on_wires_alone(machines: &[&machine::Machine]) {
             described.directory.display()
         );
     }
-}
-
-/// Settings that bundle these cards into a bond called `trunk`, and bind each
-/// named network to the card with this address -- or to the bond -- untagged,
-/// and each `tagged` one with its VLAN id.
-pub(crate) fn settings_binding(
-    hostname: &str,
-    trunk: &[&str],
-    cards: &[(&str, &str)],
-    tagged: &[(&str, &str)],
-) -> String {
-    use std::fmt::Write as _;
-    let mut settings = format!("hostname: {hostname}\n");
-    if !trunk.is_empty() {
-        let _ = write!(
-            settings,
-            "bonds:\n  - name: trunk\n    mode: lacp\n    sockets: [{}]\n",
-            trunk.join(", ")
-        );
-    }
-    settings.push_str("networks:\n");
-    let bound = cards
-        .iter()
-        .map(|binding| (binding, false))
-        .chain(tagged.iter().map(|binding| (binding, true)));
-    for ((network, socket), tagged) in bound {
-        let _ = write!(
-            settings,
-            "  - network: {network}\n    socket: {socket}\n    tagged: {tagged}\n"
-        );
-    }
-    settings.push_str("");
-    settings
 }
 
 /// The router asked again (docs/boot/testd.md, "Asked on its line") once the client

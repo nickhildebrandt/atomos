@@ -1,0 +1,10 @@
+machine gw01
+naming itself
+session wan
+updates
+hardware-minimum boot 0 memory 0 cores 1 disks 20000000000 nvme 0 ports 0 capabilities none
+hardware-recommended boot 0 memory 0 cores 1 disks 20000000000 nvme 0 ports 0 capabilities none
+hardware-floor boot 0 memory 0 cores 0 disks none nvme 0 ports 0 capabilities none
+acknowledged processors
+pool state 2 21474836480 internal
+pool backup 1 536870912 external

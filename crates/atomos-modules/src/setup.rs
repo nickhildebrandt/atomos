@@ -21,19 +21,36 @@
 //! another PCR 11 than the one the image's policy is signed for, and its
 //! start leaves PCR 12 apart from the noughts every seal is bound to; a unit
 //! `sysinit.target` wants that asks the TPM for a seal -- the SSH host key's
-//! opener -- is refused there, as it must be. What Setup runs is roadmap
-//! M8.29's.
+//! opener -- is refused there, as it must be, and is kept from starting
+//! there (`systemd::outside_setup`).
+//!
+//! **What Setup runs** (roadmap M8.29): its install program,
+//! `atomos-setup` ([`atomos_programs::SETUP`]), which every image carries,
+//! once the target's initialisation is done -- the
+//! image the machine started installed onto the disks the settings on its
+//! ESP name, by the installer's one library (`atomos_installer`), and the
+//! machine started again, its disks first in the firmware's boot order.
+//! What the program lays out is what the image declares
+//! ([`atomos_installer::declared`]): this module derives it from the
+//! configuration ([`declared()`]), as `atomos install` does, and writes it
+//! into every image, which the program reads -- it knows nothing of the
+//! configuration. The pools are not created there: each pool's units, and
+//! the mounts of its datasets, start only outside Setup
+//! (`systemd::outside_setup`), and
+//! the installed machine creates its pools at its first start (Q-370), as
+//! before.
 
-use atomos_config::schema::Config;
-use atomos_config::schema::SETUP_TARGET;
+use atomos_config::schema::{Config, SETUP_TARGET};
+use atomos_installer::declared::{self, Declared};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 
-use crate::systemd::{self, Target};
-use crate::systemfile;
+use crate::apt::{self, Request};
+use crate::systemd::{self, Kind, Output, Restart, Service, Succeeding, Target};
+use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("setup");
@@ -47,6 +64,154 @@ const TARGET: Target<'static> = Target {
     because: "atomos Setup (roadmap M8.24)",
 };
 
+/// atomos Setup's install program's service, by its name.
+const SERVICE: &str = "atomos-setup";
+
+/// What atomos Setup's install program links beside the C library, as
+/// Debian packages them: OpenSSL, whose generator its machine's ID is drawn
+/// from (decision 0074) and which the generator starts with its TLS half.
+/// Every image carries the program, so every image carries it.
+pub const LINKS: &[&str] = &["libssl3t64"];
+
+/// What starts the machine again once it is installed, by its name.
+const RESTART: &str = "atomos-setup-restart";
+
+/// The step's input that carries what the image declares, as
+/// [`declared::FILE`] holds it.
+const DECLARED: &str = "declared";
+
+/// How long the install program may run: every disk written and read back,
+/// a terabyte's worth of zeroing aside -- what was there is zeroed by the
+/// disk itself where it can.
+const INSTALL_LIMIT: &str = "2h";
+
+/// What the image `config` declares its installation is held to and lays
+/// out ([`atomos_installer::declared`]): its machine's name and who names
+/// it -- a class's device its image, a single machine its settings -- the
+/// networks it addresses by PPPoE, whether it takes updates, what its
+/// configuration asks of the machine's hardware and acknowledges below the
+/// recommended level ([`atomos_config::requirements::asked`], the boot
+/// image's share aside, every boot disk's fixed share
+/// [`atomos_image::disk::BOOT_DISK`]), and each pool -- on how many disks,
+/// the least room a member's partition must have ([`Config::least_member`],
+/// room for what the first pool reserves among it), and whether a member
+/// may be on a disk anybody can take out. The one derivation, which the
+/// build writes into every image for atomos Setup and `atomos install`
+/// installs from.
+#[must_use]
+pub fn declared(config: &Config) -> Declared {
+    Declared {
+        machine: config.name.value.clone(),
+        naming: if config.device_of().is_some() {
+            atomos_settings::Naming::ByItsImage
+        } else {
+            atomos_settings::Naming::Itself
+        },
+        sessions: config
+            .networks
+            .iter()
+            .filter(|network| {
+                !config.is_tunnel(network)
+                    && matches!(
+                        network.address.value,
+                        atomos_config::schema::networks::Addressing::Pppoe
+                    )
+            })
+            .map(|network| network.name.value.clone())
+            .collect(),
+        updates: config.published.is_some(),
+        sealed: config.vault.as_ref().is_some_and(|vault| {
+            vault.value.unlock.value == atomos_config::schema::vault::Unlock::Tpm
+        }),
+        hardware: atomos_config::requirements::asked(config, atomos_image::disk::BOOT_DISK),
+        floor: atomos_config::requirements::floor(config),
+        acknowledged: atomos_config::requirements::acknowledged_below(config),
+        pools: config
+            .pools
+            .iter()
+            .map(|pool| declared::Pool {
+                name: pool.name.value.clone(),
+                disks: pool.disks.value,
+                least: config.least_member(&pool.name.value),
+                external: pool.is_external(),
+            })
+            .collect(),
+    }
+}
+
+/// atomos Setup's install program's service: wanted by [`SETUP_TARGET`]
+/// and ordered after the system's initialisation, with none of systemd's
+/// default dependencies, which would pull in `basic.target` (decision
+/// 0260). Root's ([`systemd::Root::Install`]), a oneshot run once to its
+/// end, for [`INSTALL_LIMIT`] at most; the disks to write, the verified
+/// system to read and the firmware's variables to write its boot entries
+/// into, and an empty directory of `/run` its own, where the writer lays
+/// each disk out before it writes it. The machine's own network namespace,
+/// whose interfaces the hardware hold counts the network ports by (decision
+/// 0099) -- as the updater's unit that records the hardware reads them --
+/// and no socket of any family: a disk not attached yet is waited for as
+/// udev records it in its database, watched as files are
+/// (`atomos_installer::attached`). What it says, and the summary it ends
+/// with, go to the console as well, where whoever installs reads them. Done, the machine starts again ([`restart`]) -- from the
+/// disks it wrote, first in the firmware's boot order; failed, it stays in
+/// Setup, the reason said.
+fn service() -> Service {
+    let mut service = Service::new(
+        SERVICE,
+        "atomos Setup: install this image onto the disks its settings name",
+    )
+    .running(&[atomos_programs::SETUP.path])
+    .reaching(systemd::Network::Interfaces)
+    .wanted_by(SETUP_TARGET);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.user = systemd::User::Root(systemd::Root::Install);
+    service.early = true;
+    service.after = vec!["sysinit.target".to_owned()];
+    service.devices = vec![systemd::Device::Disks, systemd::Device::VerifiedSystem];
+    service.writable = vec![EFIVARS.to_owned()];
+    service.readable = vec!["/efi".to_owned(), declared::FILE.to_owned()];
+    service.directories.runtime = vec![SERVICE.to_owned()];
+    service.directories.private_runtime = true;
+    // Its mark that it installed the machine, kept past its run for the
+    // restart's condition ([`restart`]).
+    service.directories.runtime_preserved = true;
+    service.then_starts = Some(RESTART.to_owned());
+    service.standard_error = Output::JournalAndConsole;
+    service.standard_output = Output::JournalAndConsole;
+    service.limits.time = Some(INSTALL_LIMIT.to_owned());
+    service
+}
+
+/// What starts the machine again once the install program has succeeded,
+/// and only then (`SuccessAction=reboot`): the program's `OnSuccess=`,
+/// running nothing -- systemd starts the machine again as it succeeds --
+/// and started on a condition of systemd's alone, the mark the program
+/// leaves once it installed the machine and wrote its boot entry first
+/// ([`atomos_installer::installation::INSTALLED`]), as the updater's
+/// restart is. A program that failed starts it not, and leaves no mark;
+/// the machine stays in Setup, the reason said.
+fn restart() -> Service {
+    let mut service = Service::new(
+        RESTART,
+        "atomos Setup: start the machine again from the disks it installed",
+    );
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.early = true;
+    service.succeeding = Succeeding::Restarts;
+    service.conditions = vec![(
+        "ConditionPathExists".to_owned(),
+        atomos_installer::installation::INSTALLED.to_owned(),
+    )];
+    service
+}
+
+/// Where the firmware's variables are, which the install program writes
+/// its boot entries into: efivarfs, as systemd mounts it
+/// (`atomos_init::esp::EFIVARS`, held equal to it by a test).
+const EFIVARS: &str = "/sys/firmware/efi/efivars";
+
 /// The module.
 #[derive(Debug)]
 pub struct Setup;
@@ -57,24 +222,70 @@ impl Module for Setup {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        // The modules it writes through, registered before it.
-        &[systemfile::ID, systemd::ID]
+        // The modules it installs and writes through, registered before it.
+        &[apt::ID, systemfile::ID, systemd::ID]
     }
 
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+    /// atomos Setup's install program, root's alone to run.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::SETUP,
+            mode: 0o700,
+        }]
+    }
+
+    /// For every image: every image carries Setup (Q-370 as amended), and
+    /// Setup runs its install program.
+    fn runs(&self, _: &Config, _: &atomos_programs::Program) -> bool {
+        true
+    }
+
+    fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+        let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
         Ok(vec![
-            Step::new(
+            apt::installing(
+                Step::new(
+                    ID,
+                    "Install the libraries atomos Setup's install program links",
+                    crate::limits::INSTALLS,
+                ),
+                LINKS.iter().copied(),
+            ),
+            systemd::presets::deciding(Step::new(
                 ID,
-                "Write atomos Setup's target, which the UKI's Setup profile starts into",
+                "Write atomos Setup's target, its install program's service and what the image \
+                 declares its installation lays out",
                 crate::limits::WRITES,
-            )
-            .reads_nothing()
-            .writes(Place::path(format!("/etc/systemd/system/{SETUP_TARGET}"))),
+            ))
+            .with(DECLARED, declared(config).written())
+            .writes(unit(SETUP_TARGET))
+            .writes(unit(&format!("{SERVICE}.service")))
+            .writes(unit(&format!("{SETUP_TARGET}.wants/{SERVICE}.service")))
+            .writes(unit(&format!("{RESTART}.service")))
+            .writes(unit(&format!("{SETUP_TARGET}.wants/{RESTART}.service")))
+            .writes(Place::path(declared::FILE)),
         ])
     }
 
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        systemd::target(build.image, &TARGET)
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let Some(written) = step.inputs.get(DECLARED) else {
+            return apt::install(build, &Request::declared(step)?);
+        };
+        systemd::target(build.image, &TARGET)?;
+        systemd::install(build.image, ID, &service())?;
+        systemd::install(build.image, ID, &restart())?;
+        // A format of its own, without comments: read line by line by the
+        // program, as `atomos_installer::declared` writes it.
+        systemfile::install_value(
+            build.image,
+            &SystemFile {
+                path: declared::FILE.to_owned(),
+                contents: written.clone(),
+                because: "what the image declares its installation lays out, which atomos \
+                          Setup's install program reads (roadmap M8.29)"
+                    .to_owned(),
+            },
+        )
     }
 }
 
@@ -82,7 +293,48 @@ impl Module for Setup {
 mod tests {
     use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{SETUP_TARGET, TARGET};
+    use super::{EFIVARS, SETUP_TARGET, TARGET};
+    use crate::systemd::outside_setup;
+
+    #[test]
+    fn a_unit_is_kept_out_of_setup_by_the_parameter_atomos_init_admits() {
+        // Requirement: M8.29, nothing of a pool's and not the SSH host key's
+        // opener starts in Setup. Technique: example. Oracle: the parameter
+        // `atomos-init` lets the kernel's line end in (decision 0260), as
+        // systemd.unit(5)'s ConditionKernelCommandLine= reads an assignment
+        // and a `!` before it; and the firmware's variables where
+        // `atomos-init` mounts them.
+        let (key, value) = atomos_init::boot::SETUP_PARAMETER;
+        assert_eq!(
+            outside_setup(),
+            (
+                "ConditionKernelCommandLine".to_owned(),
+                format!("!{key}={value}")
+            )
+        );
+        assert_eq!(EFIVARS, atomos_init::esp::EFIVARS);
+    }
+
+    #[test]
+    fn a_member_is_named_as_the_claim_of_its_partition_finds_it() {
+        // Requirement: M8.29, the disks Setup lays out and the claims of
+        // the configuration name a pool's member alike. The installer names a member through the image crate,
+        // `atomos-pools` finds it by its own as the machine starts, and the
+        // claim of its partition finds it on the machine by the
+        // configuration's: three crates that do not know each other, held
+        // to one name here, where the configuration meets what the
+        // installation lays out. Technique: examples, a name with every
+        // character a pool's may have. Oracle: each crate's own function.
+        for (pool, number) in [("data", 1), ("safe", 2), ("a-b_c", 17)] {
+            let written = atomos_image::disk::member(pool, number);
+            assert_eq!(written, atomos_pools::member(pool, number));
+            assert_eq!(
+                written,
+                atomos_config::schema::storage::member(pool, number)
+            );
+            assert_eq!(atomos_pools::member_of(&written), Some((pool, number)));
+        }
+    }
 
     #[test]
     fn the_target_is_atomos_init_s_and_holds_the_system_s_initialisation_and_nothing_more() {

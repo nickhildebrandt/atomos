@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Address, Declared, Naming, Settings};
+use crate::{Naming, Settings};
 
 /// Why a settings file is not settings.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -457,8 +457,9 @@ fn networks(settings: &Settings) -> Result<(), Error> {
 }
 
 /// The socket rule, with the image's declarations: a socket that carries no
-/// network untagged carries only `PPPoE` sessions (Q-121).
-pub(crate) fn sockets(settings: &Settings, declared: &[Declared]) -> Result<(), Error> {
+/// network untagged carries only `PPPoE` sessions (Q-121) -- the networks
+/// `session` says are addressed so.
+pub(crate) fn sockets(settings: &Settings, session: &dyn Fn(&str) -> bool) -> Result<(), Error> {
     let mut tagged: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for wiring in &settings.networks {
         if wiring.tagged {
@@ -468,13 +469,10 @@ pub(crate) fn sockets(settings: &Settings, declared: &[Declared]) -> Result<(), 
                 .push(&wiring.network);
         }
     }
-    let session = |name: &&str| {
-        declared.iter().any(|network| {
-            network.name == *name && matches!(network.address, Address::Pppoe { .. })
-        })
-    };
     for (socket, networks) in &tagged {
-        if settings.socket_is_called(socket).is_none() && !networks.iter().all(session) {
+        if settings.socket_is_called(socket).is_none()
+            && !networks.iter().all(|network| session(network))
+        {
             return Err(Error::NoNativeNetwork {
                 socket: (*socket).to_owned(),
                 tagged: networks.len(),

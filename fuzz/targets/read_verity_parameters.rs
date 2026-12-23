@@ -15,7 +15,8 @@
 //! always writes said; its sectors and its table counted
 //! without an overflow, the table's parity covering the image and the
 //! tree; and its words, written again as atomos writes them, read as the
-//! same root; a line naming no root is no system to start. Its seeds are
+//! same root, which atomos Setup's reader of the words reads as its root
+//! hash and salt too; a line naming no root is no system to start. Its seeds are
 //! the line a build writes, the same quoted and with its digits in upper
 //! case, and the line cut, out of order, at the bounds of a `u64` of
 //! sectors, with a parity at the tree's beginning (a tree of no block)
@@ -85,8 +86,18 @@ fn exercise(data: &[u8]) {
         )),
         "a parity that covers other than the image and the tree"
     );
+    // The same words, as atomos Setup reads them to make the system's
+    // verity partition again (`atomos_image::verity::rooted`, roadmap
+    // M8.29): the root hash and the salt this reader read.
+    let words = words_of(&root);
     assert_eq!(
-        read(&words_of(&root)),
+        atomos_image::verity::rooted(&words)
+            .map(|(hash, salt)| (hex::encode(hash), hex::encode(salt))),
+        Some((root.root_hash().to_owned(), root.salt().to_owned())),
+        "a root Setup reads as another"
+    );
+    assert_eq!(
+        read(&words),
         Ok(Some(root)),
         "a root whose words read as another"
     );

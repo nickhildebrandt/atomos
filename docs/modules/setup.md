@@ -23,9 +23,102 @@ So nothing of `multi-user.target` runs in Setup: no keyring and no vault, no
 network, no login on a console. Nothing sealed opens there in any case --
 Setup's profile measures another PCR 11 than the one the image's policy is
 signed for, and its start leaves PCR 12 apart from the noughts every seal is
-bound to. A unit `sysinit.target` wants that asks the TPM for a seal, the SSH
-host key's opener, is refused there, as it must be. What Setup runs is
-roadmap M8.29's.
+bound to.
+
+### What Setup runs: its install program
+
+Once the target's initialisation is done, `atomos-setup.service` runs
+atomos Setup's install program, `/usr/lib/atomos/atomos-setup`, which every
+image carries (roadmap M8.29). Asking nobody, it installs the image the
+machine started onto the disks the settings on its ESP name, by the
+installer's two entry points (`atomos_installer::installation::admitted`,
+then `installed`), the very sequence `atomos install` runs:
+
+1. what the image declares its installation lays out, read from
+   `/usr/lib/atomos/installation` -- this module writes it, derived from the
+   configuration as `atomos install` derives it (`atomos_modules::setup::declared`):
+   the machine's name and whether its settings name it or the image does,
+   the networks it reaches by PPPoE, whether it takes updates, whether its
+   vault is opened by its TPM, the hardware the configuration asks for and
+   the shortfalls it acknowledges, and each pool, on how many disks, the
+   least room a member's partition must have, and whether a member may be
+   on a disk anybody can take out. An image whose vault its TPM opens is
+   refused here, nothing written: only Setup seals the vault there
+   (decision 0258), and it does not yet (roadmap M8.30) -- installed, the
+   machine would find no seal at its first start;
+2. what the machine started from, as `atomos-init` found it: the UKI on
+   the ESP it started from whose signed command line names the root hash
+   the kernel keeps as the identifier of the root `atomos-init` verified
+   (`dm/uuid`), the version systemd-boot says it started, the
+   boot loader it was started as, the manifest that proves the version
+   where the ESP holds one, and the system read whole through the kernel's
+   verity (the device-mapper's device `atomos-init` named `root`, found by
+   that name in `/sys/block` as `atomos-init` found it), its verity
+   partition made again from it -- byte for byte the build's -- with the
+   salt the UKI names and held to that root hash: a system that is not the
+   one that runs is refused;
+3. the settings on that ESP (`EFI/ATOMOS/SETTINGS.YML`), held to the image:
+   a single machine's name it, a class's device's name none (its image
+   does), and a socket with no network untagged carries the image's PPPoE
+   sessions alone (Q-121);
+4. each disk the settings name found by udev's serial (`ID_SERIAL_SHORT`,
+   else `ID_SERIAL`, which is all udev says of a virtio or an eMMC disk).
+   A disk not there yet is waited for until udev records it in its
+   database (`/run/udev/data`, watched as files are), up to 60 seconds,
+   said before the wait; meanwhile Setup's own entry is the
+   firmware's next start (`LoaderEntryOneShot`), given up once every disk
+   was found, so a machine started again while it waits comes back into
+   Setup;
+5. the hardware hold (decision 0099), on this very machine where every
+   disk is fixed in it (one anybody can take out is another machine's,
+   whose hardware is not judged here), to what the image declares it
+   needs with the boot image's share added: below the
+   image's minimum it refuses, below its recommended level it refuses
+   unless the configuration acknowledges the shortfall (decision 0154);
+6. the proof beside the UKI (decision 0078) where the image takes updates:
+   the manifest on the ESP, proven by the administrators the image names;
+7. every disk held to what it must hold before any is written -- exactly as
+   many as each pool declares, each large enough, none anybody can take out
+   for a pool kept on the machine's own disks, every one admitted to be
+   written over whole as soon as it is found (`atomos_installer::admission`):
+   opened for the program alone, so that one in use (the disk Setup started
+   from among them) is refused while every disk is still as it was, and
+   written through what was admitted -- then each
+   written by the one writer, read back, with the machine's fresh ID, its
+   settings and the members' list on every ESP;
+8. last, a boot entry for each disk, first in the firmware's boot order,
+   where every disk is a device fixed in the machine (decision 0102).
+
+Done, the machine starts again -- from the disks it wrote, first in its
+boot order -- by `atomos-setup-restart.service`, the install program's
+`OnSuccess=`, which runs nothing and has `SuccessAction=reboot`: systemd
+starts it only where the program succeeded, and it starts the machine
+again only on the mark the program leaves once it installed the machine
+and wrote its boot entry first (`/run/atomos-setup/installed`, its
+directory kept past its run), as the updater's restart does. Refused or
+failed, the machine stays in Setup, the reason on the console. A run that
+wrote every disk and no boot entry fails too -- the disks another
+machine's (a disk anybody can take out is, decision 0099, and gets no
+entry of this machine's, decision 0102), the firmware's variables not
+there, or the mount table that says so not read: started again, the
+firmware would start what it started before. A disk the machine runs from
+-- its ESP mounted, its slot held by the kernel's verity -- is refused as
+in use before anything is written.
+
+### What does not start in Setup
+
+`sysinit.target` pulls in the local filesystems, and with them every unit
+of a pool's; and the SSH host key's opener. None of them has business in
+Setup, so each carries `ConditionKernelCommandLine=!systemd.unit=atomos-setup.target`,
+which skips it -- no failure -- where the kernel's line ends in Setup's
+parameter (the unit module's `outside_setup`):
+
+- each pool's creation, import, room and key units, and the mount of each
+  of its datasets: the installed machine creates its pools at its own
+  first start (Q-370), and the disks Setup installs are not imported while
+  it writes them;
+- the SSH host key's opener, whose seal the TPM refuses in Setup, where
+  PCR 11 and PCR 12 are not those it is bound to (decision 0260).
 
 ## Parameters
 
@@ -36,7 +129,10 @@ image carries the target it starts into.
 ## Prerequisites
 
 [`system-file`](system-file.md) and [`systemd-unit`](systemd-unit.md), which
-write the target.
+write the target, the service and what the image declares; and `apt`, which
+installs what the install program links beside the C library, in every
+image: `libssl3t64` -- OpenSSL, whose generator the machine's ID is drawn
+from (decision 0074).
 
 ## Declared ports
 
@@ -44,8 +140,22 @@ None.
 
 ## Hardening
 
-Nothing runs of the module's own. The target is the hardening: what it does
-not require does not start in Setup.
+The target is the hardening: what it does not require does not start in
+Setup. The install program's service is the unit module's baseline with
+what installing takes granted, each in the unit: root's
+(`Root::Install`), with no capability; the machine's disks to read and
+write (`DeviceAllow=block-sd rw`, `block-virtblk`, `block-blkext`, `block-mmc`) and the
+verified system to read (`DeviceAllow=block-device-mapper r`: the
+kernel numbers `atomos-init`'s device only when it is made); the firmware's
+variables the one path it writes (`ReadWritePaths=/sys/firmware/efi/efivars`);
+a directory of `/run` its own (`RuntimeDirectory=atomos-setup`, mode 0700),
+where the writer lays each disk out before it writes it; the machine's own
+network namespace, whose interfaces the hardware hold counts the ports by,
+as the updater's unit that records the hardware does, and no socket of any
+family (`RestrictAddressFamilies=none`) -- a disk is waited for in udev's
+database, never on its netlink group, which root may not open (§12b); what it says on the console as well as in the journal
+(`StandardOutput=journal+console`), as the person at the machine reads it
+there; two hours at most.
 
 ## Tests
 
@@ -55,15 +165,30 @@ not require does not start in Setup.
 | `setup_writes_its_goldens` (`tests/golden.rs`), and the gateway's case | L2 | What a build writes, byte for byte |
 | `setup::tests::systemd_verifies_every_line_of_the_target` | Oracle | `systemd-analyze verify` reads every line |
 | `systemd::targets::tests::*` | L1 | The unit module's writer: the directives, and every refusal (a name that is not a target's, a target that requires nothing, a unit that is not a unit's name, a line that is two) |
-
-No claim yet: a machine started into Setup is shown running nothing of the
-image's but its initialisation by roadmap M8.29, which starts a built image
-there to run the install program.
+| `setup::tests::a_unit_is_kept_out_of_setup_by_the_parameter_atomos_init_admits` | L1 | The condition is the parameter `atomos-init` admits, and the firmware's variables are where it mounts them |
+| `setup::tests::a_member_is_named_as_the_claim_of_its_partition_finds_it` | L1 | A pool's member is one name in the image crate, `atomos-pools` and the configuration |
+| `tests/setup.rs` | L2 | What an image declares is its configuration's machine and pools, as the build writes the file; the install program's service in every image, wanted by the target; every unit of a pool's and every mount of its datasets kept out of Setup |
+| `atomos_installer::*` and `atomos-setup`'s own | L1 | The library's steps and the program's reading of what the machine started; property and fuzz (`read_installation`) of what it reads |
+| `installed_by_setup::atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name` | QEMU | A medium started into Setup installs onto the blank disk its settings name, reaches nothing past the system's initialisation, writes a boot entry first, and the disk it wrote starts, every claim holding |
+| `installed_by_setup::atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written` | QEMU | The breaker: settings that name the disk Setup runs from are refused as in use, the disk's table as it was |
 
 ## Pitfalls
 
-- **Until M8.29 the target starts nothing of its own**: systemd-boot lists
-  an "atomos Setup" entry that boots to it and waits.
+- **Setup installs onto the disks its settings name, and nothing asks
+  first**: a medium whose settings name a machine's disks writes them over
+  once started into Setup. The settings are the operator's word; the disk
+  Setup runs from is refused, every other is written.
+- **The writer lays each disk out in memory first**: the program's
+  directory of `/run`, on a tmpfs of a fifth of the RAM, holds a disk's
+  image before it is written, and the system is held whole in memory. A
+  system larger than the memory free (every memory node's `MemFree` in
+  `/sys/devices/system/node`, as the service's `ProcSubset=pid` hides
+  `/proc/meminfo`) is refused in words before it is read -- one within
+  the kernel's reserve and its verity partition (under a sixtieth of it)
+  of that may still not fit -- and a disk's image larger than the room
+  left there
+  before a byte is written; roadmap M8.44 writes the extents straight onto
+  the device and is built before any real use of Setup.
 - **A start of Setup counts against a version on trial**: both profiles are
   entries of one counted file, so Setup started from the menu while an
   update is on trial takes one of its tries, and gives none back until

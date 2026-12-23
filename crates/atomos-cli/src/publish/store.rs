@@ -651,7 +651,7 @@ mod tests {
         let system: Vec<u8> = (0..4 * 4096u32)
             .map(|n| u8::try_from(n % 251).unwrap_or_default())
             .collect();
-        let written = atomos_image::verity::write(&system, [7; 32], [9; 16]).expect("held");
+        let written = atomos_image::verity::write(&system, [7; 32]).expect("held");
         std::fs::create_dir_all(at.join(version)).expect("made");
         std::fs::write(store.part(version, Part::System), &system).expect("written");
         std::fs::write(store.part(version, Part::Verity), &written.partition).expect("written");
@@ -733,7 +733,7 @@ mod tests {
         let system: Vec<u8> = (0..4 * 4096u32)
             .map(|n| u8::try_from(n % 251).unwrap_or_default())
             .collect();
-        let written = atomos_image::verity::write(&system, [7; 32], [9; 16]).expect("held");
+        let written = atomos_image::verity::write(&system, [7; 32]).expect("held");
         std::fs::write(file(Part::Verity), &written.partition).expect("written");
         let why = described().expect_err("no command line");
         assert!(why.contains(" carries no command line: "), "{why}");

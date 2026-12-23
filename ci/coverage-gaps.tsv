@@ -9,11 +9,9 @@
 # at the row's end (C-LISTS-2).
 # kind: exceptions
 # columns:	path	#lines	[varies:]	[open:]
-crates/atomos-cli/src/build.rs	76
-crates/atomos-cli/src/device.rs	72
+crates/atomos-cli/src/build.rs	70
 crates/atomos-cli/src/init.rs	3
-crates/atomos-cli/src/install/mod.rs	79
-crates/atomos-cli/src/machine.rs	15
+crates/atomos-cli/src/install/mod.rs	10
 crates/atomos-cli/src/material.rs	7
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
@@ -31,7 +29,7 @@ crates/atomos-cli/src/testing/report.rs	2
 crates/atomos-cli/src/testing/running.rs	151
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	47
-crates/atomos-cli/src/validate.rs	5
+crates/atomos-cli/src/validate.rs	4
 crates/atomos-cli/src/vault.rs	20
 crates/atomos-config/src/expectations/wire/mod.rs	4
 crates/atomos-config/src/project/links.rs	4
@@ -130,7 +128,7 @@ crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/qemu/mod.rs	66
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
-crates/atomos-tui/src/lib.rs	29
+crates/atomos-tui/src/lib.rs	27
 crates/atomos-usb/src/device.rs	27	open: M22.260, an interface claimed and set, and its transfers and soft reset, which only a USB device reaches: the usbredir device in QEMU and the LiDE 400 on the test laptop run them; the node opened, a claim and a reset refused by the kernel, and everything the channel decides over a pipe are covered
 crates/atomos-vault/src/format.rs	3
 crates/atomos-vault/src/lib.rs	2

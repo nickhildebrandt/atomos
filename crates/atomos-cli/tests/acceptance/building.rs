@@ -653,16 +653,23 @@ pub(crate) fn installer_written(
 /// machine does (decision 0065): the same key at every start from the
 /// workspace, as a machine's own is at every update.
 pub(crate) fn signed_as_built(at: &Path, fitted: &[u8]) -> Vec<u8> {
+    signed_with(&at.join("keys"), fitted)
+}
+
+/// [`signed_as_built`], under the keys in `keys`: a machine's of a
+/// project, as `atomos install` signed its disk with them
+/// ([`machine_keys`]).
+pub(crate) fn signed_with(keys: &Path, fitted: &[u8]) -> Vec<u8> {
     let policy = atomos_engine::pcr_policy::PolicyKey::new(
-        &std::fs::read_to_string(at.join("keys/pcr-policy.key")).expect("the PCR policy key"),
+        &std::fs::read_to_string(keys.join("pcr-policy.key")).expect("the PCR policy key"),
     )
     .unwrap_or_else(|why| panic!("the test's PCR policy key: {why}"));
     let fitted = atomos_engine::deliver::with_policy(fitted, &policy)
         .unwrap_or_else(|why| panic!("the test image, given its policy: {why}"));
-    let key = at.join("keys/secure-boot-db.key");
+    let key = keys.join("secure-boot-db.key");
     let signer = atomos_engine::secure_boot::Signer::new(
         &std::fs::read_to_string(&key).expect("the db key"),
-        &std::fs::read_to_string(at.join("keys/secure-boot-db.crt")).expect("its certificate"),
+        &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
     )
     .unwrap_or_else(|why| panic!("the db key: {why}"));
     signer
@@ -950,7 +957,11 @@ fn laid_around(
             }),
             data: Vec::new(),
             // As large as a disk of atomos's is held to be (decision 0099).
-            whole: Some(atomos_engine::disks::held_whole(&[], sector)),
+            whole: Some(atomos_installer::layout::held_whole(
+                &[],
+                sector,
+                atomos_config::requirements::BOOT_DISK,
+            )),
         },
         &mut file,
     )

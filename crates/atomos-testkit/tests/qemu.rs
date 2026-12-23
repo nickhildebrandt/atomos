@@ -851,8 +851,7 @@ const VERSION: &str = "20261213T0000Z";
 fn held(system: &[u8]) -> (Vec<u8>, atomos_image::verity::Written) {
     let mut image = system.to_vec();
     image.resize(image.len().next_multiple_of(atomos_image::verity::BLOCK), 0);
-    let written =
-        atomos_image::verity::write(&image, [0x5a; 32], [0xa5; 16]).expect("whole blocks");
+    let written = atomos_image::verity::write(&image, [0x5a; 32]).expect("whole blocks");
     (image, written)
 }
 

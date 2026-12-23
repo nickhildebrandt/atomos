@@ -2,11 +2,21 @@
 # server: the router hands it its address, its resolver and its clock on
 # `staff`, and the servers are found by their names under the domain. Its
 # desktop is roadmap M12.1's.
+#
+# A class binds its networks in its image until each device's binding on
+# its ESP is built (roadmap M8.2), so the desk binds its one network itself,
+# by the PCI slot its card is in: every desk is the same model, its card in
+# the same slot -- `udevadm info --query=property --property=ID_PATH
+# /sys/class/net/<interface>` says it on one -- and never by a card's
+# hardware address, which is one desk's alone. The switch port hands it
+# `staff` untagged.
 
 description: A desk in the studio
 
 networks:
   - network: staff
+    socket: pci-0000:00:03.0
+    tagged: false
 
 hardware: [intel_graphics, audio]
 

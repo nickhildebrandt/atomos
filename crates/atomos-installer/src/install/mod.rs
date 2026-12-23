@@ -1,0 +1,683 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! An installation's disks, from the settings that name them to the
+//! firmware that starts them (V4, Q-139, decisions 0061, 0102 and 0133) --
+//! each step one function, which the one installation
+//! ([`crate::installation`]) takes in this order for `atomos install` and
+//! atomos Setup's install program alike:
+//!
+//! 1. [`targets`]: each disk the settings put a pool on, where it was
+//!    found by its serial ([`crate::attached`]) -- or as the front end
+//!    names it -- admitted to be written over whole, every one before any
+//!    is written ([`crate::admission`]);
+//! 2. [`listed`]: the members' list every ESP carries (Q-370), each disk as
+//!    the machine finds it carried, one anybody can take out refused for a
+//!    pool that does not say `external`;
+//! 3. [`laid_out`]: every disk held to what it must hold before any is
+//!    written -- exactly as many as each pool declares, each large enough
+//!    (Q-070) -- by the one layout ([`crate::layout`]);
+//! 4. [`written`], then [`read_back`]: each disk held to the room where it
+//!    is laid out before it is written, written by the one writer
+//!    ([`crate::device`]) through what it was admitted as, and its ESP's
+//!    UKI read back through the same;
+//! 5. [`entries_first`]: last, once every disk holds what it starts, a boot
+//!    entry for each first in this machine's boot order, where the disks
+//!    are this machine's own ([`Destination`]);
+//! 6. [`installed`]: what is said when it is done.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use atomos_output::{Output, Summary};
+use atomos_pools::Machine;
+
+use crate::admission::{Disk, Found, WholeDiskExclusive};
+use crate::declared::Declared;
+use crate::device::Device;
+use crate::error::{Error, Said as _};
+use crate::firmware::{Firmware, boot_entry, device_path};
+
+/// Where the kernel says what it knows of a block device, by its numbers:
+/// what a disk opened is, whatever name it was reached by.
+pub const DEVICES: &str = "/sys/dev/block";
+
+/// Where on every disk's ESP the machine's ID and its settings go: eight and
+/// three, as atomos's FAT writer writes, and where `atomos-init` reads the ID
+/// (`EFI/atomos/machine.id`, in whichever case).
+pub const ID_ON_THE_ESP: &str = "EFI/ATOMOS/MACHINE.ID";
+
+/// And the copy of the machine's settings.
+pub const SETTINGS_ON_THE_ESP: &str = "EFI/ATOMOS/SETTINGS.YML";
+
+/// One disk to install: the pool it is of and which member of it, counted
+/// from one, the GUID of that member's partition, its serial, where it is,
+/// and how large -- every fact of it read once, as it was admitted
+/// ([`crate::admission`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    /// The pool, by its name.
+    pub pool: String,
+    /// Which member of it, from one.
+    pub member: u32,
+    /// Drawn at random (Q-370): the machine takes the partition as a member
+    /// by the GUID its ESP lists, which nobody may foresee.
+    pub partition: atomos_image::gpt::Guid,
+    /// The disk's serial, as the settings name it.
+    pub serial: String,
+    /// Where it was found.
+    pub path: PathBuf,
+    /// How large it is.
+    pub bytes: u64,
+    /// The size of its logical sector, which it is laid out in.
+    pub sector: atomos_image::sector::Size,
+    /// Whether it is a block device rather than a file.
+    pub device: bool,
+    /// The kernel's numbers for what was opened at `path`: nought for a
+    /// file.
+    pub numbers: (u32, u32),
+    /// What it is as it is confirmed: a device's name as the kernel gives
+    /// it and what it is as a person recognises it, a file's size.
+    pub said: String,
+}
+
+/// Each disk the settings put a pool on, where `located` puts its serial
+/// -- as the front end named it or as it was found
+/// ([`crate::attached::found`]) -- admitted to be written over whole
+/// ([`WholeDiskExclusive`]): every one before any is written, with what it
+/// is, read as it was admitted -- how large and of which sectors, a file's
+/// `files`, 512 where it is not given. What each was admitted as, opened as
+/// it is written: nothing can take a disk between its admission and its
+/// writing.
+///
+/// # Errors
+///
+/// Settings that put no pool on a disk, a serial `located` does not put
+/// anywhere, one disk named for two members, what the admission refuses of
+/// any one -- the serial and the pool said with it -- or no randomness for
+/// a member's GUID: each while nothing has been written.
+pub fn targets(
+    settings: &atomos_settings::Settings,
+    located: &BTreeMap<String, PathBuf>,
+    files: Option<atomos_image::sector::Size>,
+) -> Result<(Vec<Target>, Vec<Disk<Device>>), Error> {
+    if settings.pools.is_empty() {
+        return Err(Error::new(
+            "the settings put no pool on a disk: an installation is its disks, each a pool's",
+        ));
+    }
+    // Every disk found before any is admitted, and told apart by what was
+    // opened: a disk is one member, which written twice would be written
+    // over by its second.
+    let mut found: Vec<(&str, u32, &String, Found)> = Vec::new();
+    for pool in &settings.pools {
+        for (member, serial) in (1..).zip(&pool.disks) {
+            let path = located
+                .get(serial)
+                .said_with(|| format!("no disk was found of the serial {serial}"))?;
+            let disk = Found::at(path)
+                .said_with(|| format!("the disk {serial} of the pool {}", pool.pool))?;
+            if let Some((_, _, other, before)) = found
+                .iter()
+                .find(|(_, _, _, before)| before.identity() == disk.identity())
+            {
+                return Err(Error::new(format!(
+                    "{} is the disk {} is, named for both {other} and {serial}: a disk is one \
+                     member of one pool -- name each disk once, and nothing has been written",
+                    path.display(),
+                    before.path().display()
+                )));
+            }
+            found.push((&pool.pool, member, serial, disk));
+        }
+    }
+    let mut targets = Vec::new();
+    let mut disks = Vec::new();
+    for (pool, member, serial, disk) in found {
+        let path = disk.path().to_path_buf();
+        let admitted = disk
+            .admitted(&WholeDiskExclusive, files)
+            .said_with(|| format!("the disk {serial} of the pool {pool}"))?;
+        let said = match &admitted.disk {
+            Disk::Device(device) => device.to_string(),
+            Disk::FileStandIn(_) => gibibytes(admitted.bytes),
+        };
+        targets.push(Target {
+            pool: pool.to_owned(),
+            member,
+            partition: crate::layout::drawn().said("the GUIDs of the pools' members")?,
+            serial: serial.clone(),
+            path,
+            bytes: admitted.bytes,
+            sector: admitted.sector,
+            device: admitted.is_device(),
+            numbers: admitted.numbers,
+            said,
+        });
+        disks.push(admitted.disk);
+    }
+    Ok((targets, disks))
+}
+
+/// The partitions the machine may create its pools on, every disk's, as
+/// every disk's ESP lists them (Q-370): `targets` laid out, each with the
+/// GUID drawn for it, on what carries its disk as `machine` finds it, the
+/// device's name the one `devices` gives its numbers -- and a disk anybody
+/// can take out refused for a pool `declared` does not say `external` of,
+/// which the machine would refuse.
+///
+/// # Errors
+///
+/// A disk anybody can take out for a pool kept on the machine's own disks,
+/// or one [`laid_out`] refuses.
+pub fn listed(
+    declared: &Declared,
+    (targets, machine, devices): (&[Target], &Machine, &Path),
+    hostname: &str,
+) -> Result<String, Error> {
+    let layouts = laid_out(declared, (&[], &[]), None, targets, hostname)?;
+    let mut out = String::new();
+    for (layout, target) in layouts.iter().zip(targets) {
+        let carried = transport_of(machine, target, devices);
+        let external = declared
+            .pool(&target.pool)
+            .is_some_and(|pool| pool.external);
+        if carried == atomos_image::disk::Transport::External && !external {
+            return Err(Error::new(format!(
+                "{} is a disk anybody can take out, and the configuration of the pool {} keeps \
+                 its members on the machine's own disks, as the machine would hold it to: \
+                 install it on a disk fixed in the machine, or say external: true of the pool",
+                target.path.display(),
+                target.pool
+            )));
+        }
+        out.push_str(&crate::layout::listed(&layout.data, carried));
+    }
+    Ok(out)
+}
+
+/// What carries the disk of `target` (Q-370), as the check of a pool's
+/// members reads it on `machine` when the machine takes the disk's member:
+/// for a device, what the kernel says of the device that was opened -- its
+/// name the one `devices` gives its numbers, never the name of the link it
+/// was reached by; for a file -- an image written onto a disk later -- one
+/// fixed in the machine. A disk the list says is carried otherwise than the
+/// machine finds it is refused there, never taken.
+fn transport_of(
+    machine: &Machine,
+    target: &Target,
+    devices: &Path,
+) -> atomos_image::disk::Transport {
+    match external(machine, (target.device, target.numbers), devices) {
+        Some(_) => atomos_image::disk::Transport::External,
+        None => atomos_image::disk::Transport::Internal,
+    }
+}
+
+/// What carries the disk opened as `numbers` where it is a `device` and
+/// anybody can take it out -- USB, a card reader, Thunderbolt, IEEE 1394, a
+/// removable medium -- as the kernel on `machine` says of the device its
+/// numbers name in `devices`; nothing for a file, numbers the kernel has no
+/// name for, or a disk fixed in the machine.
+#[must_use]
+pub fn external(
+    machine: &Machine,
+    (device, (major, minor)): (bool, (u32, u32)),
+    devices: &Path,
+) -> Option<&'static str> {
+    let name = device
+        .then(|| std::fs::read_link(devices.join(format!("{major}:{minor}"))).ok())
+        .flatten()
+        .and_then(|real| Some(real.file_name()?.to_string_lossy().into_owned()))?;
+    let disk = machine.block.join(name);
+    atomos_hardware::transport::external(&disk, &disk)
+}
+
+/// Each of `targets` laid out, every one held to what it must hold before
+/// any is written: each pool `declared` on exactly as many disks as it
+/// declares, the machine waiting for every one (Q-370), and each disk large
+/// enough (Q-070) -- the UKI and `beside` it on its ESP, `system` in slot A.
+///
+/// # Errors
+///
+/// A pool given another number of disks than it declares, a pool the image
+/// does not declare, or a disk too small, said by its path and serial.
+pub fn laid_out<'a>(
+    declared: &Declared,
+    (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
+    system: Option<atomos_image::disk::System<'a>>,
+    targets: &[Target],
+    hostname: &str,
+) -> Result<Vec<atomos_image::disk::Layout<'a>>, Error> {
+    for pool in &declared.pools {
+        let given = targets
+            .iter()
+            .filter(|target| target.pool == pool.name)
+            .count();
+        if u32::try_from(given).ok() != Some(pool.disks) {
+            return Err(Error::new(format!(
+                "the settings give the pool {} {given} disk(s), and its configuration says {}: \
+                 the machine creates it on exactly those it is given",
+                pool.name, pool.disks
+            )));
+        }
+    }
+    targets
+        .iter()
+        .map(|target| {
+            let said = || {
+                format!(
+                    "{} ({}, of the pool {})",
+                    target.path.display(),
+                    target.serial,
+                    target.pool
+                )
+            };
+            let pool = declared.pool(&target.pool).ok_or_else(|| {
+                Error::new(format!(
+                    "{}: the configuration declares no pool called {}",
+                    said(),
+                    target.pool
+                ))
+            })?;
+            crate::layout::installed_disk(
+                pool,
+                (uki, beside),
+                system,
+                (target.member, target.partition),
+                (target.bytes, target.sector),
+                (hostname, &target.serial),
+            )
+            .said_with(said)
+        })
+        .collect()
+}
+
+/// Every disk read back (§7) through `written`, what each of `targets` was
+/// written through, never its name: the UKI its ESP holds, where the
+/// firmware looks, the one built.
+///
+/// # Errors
+///
+/// A disk that does not read, or whose ESP holds another UKI.
+pub fn read_back(
+    targets: &[Target],
+    written: Vec<std::fs::File>,
+    uki: &[u8],
+    hostname: &str,
+    output: &Output,
+) -> Result<(), Error> {
+    let route = output.route(format!("Install {hostname}"));
+    let checking = route.add("Read every disk back");
+    route.plan();
+    route.run(checking, || {
+        for (target, file) in targets.iter().zip(written) {
+            let back = || format!("reading {} back", target.path.display());
+            // Its length, and read from its start.
+            let length =
+                std::io::Seek::seek(&mut &file, std::io::SeekFrom::End(0)).said_with(back)?;
+            std::io::Seek::rewind(&mut &file).said_with(back)?;
+            let read =
+                atomos_image::read::from_reader(&file, length, &target.path).said_with(back)?;
+            if read.uki != uki {
+                return Err(Error::new(format!(
+                    "{} does not start what was built: its ESP holds another UKI",
+                    target.path.display()
+                )));
+            }
+        }
+        Ok::<_, Error>(())
+    })
+}
+
+/// Where an installation lays each disk out before it writes it, and what
+/// that is, as a person is told: the cache of the user who installs, or
+/// the memory atomos Setup runs in.
+#[derive(Debug, Clone, Copy)]
+pub struct Staging<'a> {
+    /// The directory, which nobody but the writer may write to.
+    pub at: &'a Path,
+    /// What holds it.
+    pub what: &'a str,
+}
+
+/// Every disk of `targets` written as `layouts` lays it out, through what
+/// it was admitted as, `disks`: a file standing for it, as the file it is;
+/// a device as the installer writes one ([`crate::device`]) -- the ranges
+/// nothing is written to zeroed by the device, so that nothing of what was
+/// on it before is left for a tool to find -- from the image laid out
+/// first in `staging`, a directory there is. Each device's image is held
+/// to the room there before any disk is written: a disk that does not fit
+/// there leaves every disk as it was. Until M8.44 streams what is laid out
+/// onto the device itself, the largest disk's image is what the room asks
+/// for. What each was written through, open to be read back.
+///
+/// # Errors
+///
+/// `staging` that cannot be measured, an image larger than the room left
+/// there, or what went wrong writing a disk.
+pub fn written(
+    (targets, disks): (&[Target], Vec<Disk<Device>>),
+    layouts: &[atomos_image::disk::Layout<'_>],
+    staging: Staging<'_>,
+    output: &Output,
+) -> Result<Vec<std::fs::File>, Error> {
+    let laid = layouts
+        .iter()
+        .map(crate::device::Laid::disk)
+        .collect::<Result<Vec<_>, Error>>()?;
+    if targets.iter().any(|target| target.device) {
+        roomy(staging, targets.iter().zip(&laid))?;
+    }
+    targets
+        .iter()
+        .zip(disks)
+        .zip(&laid)
+        .map(|((target, disk), laid)| match disk {
+            Disk::Device(device) => device.laid_out((&target.serial, laid), staging.at, output),
+            Disk::FileStandIn(mut file) => {
+                crate::device::raw_into(&mut file, &target.path, laid)?;
+                Ok(file)
+            }
+        })
+        .collect()
+}
+
+/// Each device's image of `laid` held to the room `staging` has left, where
+/// it is laid out before it is written, one disk after another.
+///
+/// # Errors
+///
+/// `staging` that cannot be measured -- not there -- or an image larger
+/// than the room left there.
+fn roomy<'a>(
+    staging: Staging<'_>,
+    laid: impl Iterator<Item = (&'a Target, &'a crate::device::Laid<'a>)>,
+) -> Result<(), Error> {
+    let room = atomos_syscall::fs::statvfs(staging.at)
+        .said_with(|| format!("the room left in {}", staging.at.display()))?;
+    fits(staging, room.f_bavail.saturating_mul(room.f_frsize), laid)
+}
+
+/// Each device's image of `laid` held to `free`, the room `staging` has
+/// left.
+///
+/// # Errors
+///
+/// An image larger than that.
+fn fits<'a>(
+    staging: Staging<'_>,
+    free: u64,
+    laid: impl Iterator<Item = (&'a Target, &'a crate::device::Laid<'a>)>,
+) -> Result<(), Error> {
+    for (target, laid) in laid.filter(|(target, _)| target.device) {
+        let needed = laid.stored();
+        if needed > free {
+            return Err(Error::new(format!(
+                "{} is laid out in {}, {}, before it is written, which takes {} there, and {} is \
+                 left: the image does not fit, until the installer writes what it lays out onto \
+                 the disk itself (roadmap M8.44) -- nothing has been written",
+                target.path.display(),
+                staging.at.display(),
+                staging.what,
+                gibibytes(needed),
+                gibibytes(free)
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// A fresh machine ID, as `machine-id(5)` writes one: 128 random bits, a
+/// version 4 UUID's, in lowercase hexadecimal, and a line break.
+///
+/// # Errors
+///
+/// No randomness: the policy's (decision 0074).
+pub fn machine_id() -> Result<String, Error> {
+    let mut bytes =
+        atomos_cryptography::random::public_array::<16>().said("drawing the machine's ID")?;
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let mut id = hex::encode(bytes);
+    id.push('\n');
+    Ok(id)
+}
+
+/// The files every disk's ESP holds beside the UKI (Q-130, Q-370): the
+/// machine's ID `id`, the copy of its settings `settings`, and the list of
+/// its pools' members `listed`.
+#[must_use]
+pub fn beside<'a>(
+    id: &'a str,
+    settings: &'a [u8],
+    listed: &'a str,
+) -> [atomos_image::fat::File<'a>; 3] {
+    [
+        atomos_image::fat::File {
+            path: ID_ON_THE_ESP,
+            contents: id.as_bytes(),
+        },
+        atomos_image::fat::File {
+            path: SETTINGS_ON_THE_ESP,
+            contents: settings,
+        },
+        atomos_image::fat::File {
+            path: atomos_image::disk::MEMBERS_FILE,
+            contents: listed.as_bytes(),
+        },
+    ]
+}
+
+/// Whose hardware an installation is held to (decision 0099), and whose
+/// firmware it writes its boot entries into (decision 0102): this
+/// machine's only where every disk written is a device fixed in it;
+/// another machine's where the front end says so, a disk is a file -- an
+/// image written onto a disk later -- or a disk is carried by what anybody
+/// takes to another machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Destination {
+    /// This machine, every disk a device fixed in it.
+    This,
+    /// Another machine, for the reason said.
+    Another(String),
+}
+
+/// Whose an installation onto `disks` is -- each a device or a file, with
+/// what carries it where that is anything anybody takes out
+/// ([`external`]) -- `another` where the front end says it is for another
+/// machine (`atomos install --for-another-machine`).
+#[must_use]
+pub fn destination(
+    another: bool,
+    disks: impl IntoIterator<Item = (bool, Option<&'static str>)>,
+) -> Destination {
+    if another {
+        return Destination::Another(
+            "the command says the disks are for another machine (--for-another-machine)".to_owned(),
+        );
+    }
+    for (device, carried) in disks {
+        if !device {
+            return Destination::Another(
+                "a disk is a file, an image written onto a disk later".to_owned(),
+            );
+        }
+        if let Some(carried) = carried {
+            return Destination::Another(format!(
+                "{carried}, and a disk anybody can take out is another machine's -- give \
+                 --disk a disk fixed in this machine to have this one held to the image"
+            ));
+        }
+    }
+    Destination::This
+}
+
+/// Why no boot entry stands ([`entries_first`]): the disks are not this
+/// machine's, its firmware is not there to write into, or the writing
+/// failed -- said as a person reads it, beside a summary whose
+/// installation stands, as the firmware starts each disk by its fallback
+/// path all the same.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct Unwritten(pub String);
+
+/// A boot entry [`entries_first`] wrote: its number, and how it names its
+/// disk -- by its path, as the firmware's own entry of that number does, or
+/// by its partition alone, and why ([`device_path::confirmed`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Written {
+    /// The entry's number, `Boot####`.
+    pub number: u16,
+    /// The number of the firmware's own entry whose path it names its disk
+    /// by, or why it names the partition alone.
+    pub named: std::result::Result<u16, device_path::Unnamed>,
+}
+
+/// The boot entries an installation onto disks of atomos's own writes into
+/// this machine's firmware (decision 0102): for each disk of `layouts`, one
+/// that names the systemd-boot at its ESP's fallback path and hands it no
+/// load options -- where the firmware's own entry for a disk may hand what
+/// it starts data of its own -- first in the boot order, in the order the
+/// disks are given; only where every disk is a device fixed in this machine
+/// (`whose`) and the firmware's variables are at `firmware`. Each names its
+/// disk by the path the firmware names it by, as the kernel numbers the
+/// disk of each of `targets` under `devices`, where the firmware's own
+/// entry for the disk confirms it ([`device_path::confirmed`]), or else its
+/// partition alone, and why. Nothing is deleted, an entry that names the
+/// same file on the same ESP already is taken again, and the boot order is
+/// written once ([`boot_entry::Efivars::all_first`]).
+///
+/// # Errors
+///
+/// Why none was written, and the firmware starts each disk by its fallback
+/// path.
+pub fn entries_first(
+    firmware: &Firmware,
+    whose: &Destination,
+    (layouts, targets): (&[atomos_image::disk::Layout<'_>], &[Target]),
+    devices: &Path,
+) -> std::result::Result<Vec<Written>, Unwritten> {
+    use atomos_image::load_option::{FALLBACK, HardDrive, LoadOption};
+    let at = match (whose, firmware) {
+        (Destination::Another(why), _) => return Err(Unwritten(why.clone())),
+        (Destination::This, Firmware::Variables(at)) => at,
+        (Destination::This, Firmware::Unmounted(at)) => {
+            return Err(Unwritten(format!(
+                "this machine's firmware variables are not mounted at {}",
+                at.display()
+            )));
+        }
+        (Destination::This, Firmware::Absent) => {
+            return Err(Unwritten("this machine was not started by UEFI".to_owned()));
+        }
+        (Destination::This, Firmware::Unread(why)) => return Err(Unwritten(Firmware::unread(why))),
+    };
+    let efivars = boot_entry::Efivars::at(at);
+    let mut options = Vec::new();
+    let mut named = Vec::new();
+    for (layout, target) in layouts.iter().zip(targets) {
+        let (first, sectors) = atomos_image::disk::place(&layout.data, layout.sector).esp;
+        let (disk, how) = device_path::confirmed(&efivars, devices, target.numbers);
+        options.push((
+            LoadOption::atomos(
+                &disk,
+                HardDrive::of_a_gpt(1, layout.esp, first, sectors),
+                FALLBACK,
+            ),
+            layout.esp,
+        ));
+        named.push(how);
+    }
+    // The boot order written once, the first disk first.
+    match efivars.all_first(&options, FALLBACK) {
+        Ok(numbers) => Ok(numbers
+            .into_iter()
+            .zip(named)
+            .map(|(number, named)| Written { number, named })
+            .collect()),
+        Err(error) => Err(Unwritten(not_written(&error, &efivars.undo()))),
+    }
+}
+
+/// Why no boot entry stands: `error` stopped the writing, and `failed` is
+/// what of it could not be taken back ([`boot_entry::Efivars::undo`]).
+fn not_written(error: &boot_entry::Error, failed: &[String]) -> String {
+    let undone = if failed.is_empty() {
+        "every one written was taken back".to_owned()
+    } else {
+        format!(
+            "and taking back what was written failed too ({})",
+            failed.join("; ")
+        )
+    };
+    format!(
+        "writing them failed ({}), {undone}",
+        atomos_error::said(error)
+    )
+}
+
+/// What an installation says when it is done: the machine, its ID, each
+/// disk, and the boot entries `entries` written, or why none was
+/// ([`entries_first`]).
+#[must_use]
+pub fn installed(
+    hostname: &str,
+    id: &str,
+    targets: &[Target],
+    entries: &std::result::Result<Vec<Written>, Unwritten>,
+) -> Summary {
+    let mut summary = Summary::new("Installed");
+    summary.row(["Machine", hostname]);
+    summary.row(["Machine ID", id.trim()]);
+    for target in targets {
+        summary.row([
+            &format!("Pool {}", target.pool),
+            &format!(
+                "{} ({}), {}",
+                target.path.display(),
+                target.serial,
+                gibibytes(target.bytes)
+            ),
+        ]);
+    }
+    let started = match entries {
+        Ok(written) => {
+            let named = written
+                .iter()
+                .map(|entry| {
+                    format!(
+                        "; {}: {}",
+                        atomos_image::boot_order::entry(entry.number),
+                        device_path::said(&entry.named)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .concat();
+            format!(
+                "{}: systemd-boot at each disk's EFI/BOOT/BOOTX64.EFI, first in this machine's \
+                 boot order and handed no load options{named}",
+                written
+                    .iter()
+                    .map(|entry| atomos_image::boot_order::entry(entry.number))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        }
+        Err(why) => format!(
+            "none written -- {why}: the firmware starts each disk by its fallback path, \
+             EFI/BOOT/BOOTX64.EFI"
+        ),
+    };
+    summary.row(["Boot entries".to_owned(), started]);
+    summary
+}
+
+/// A size, in gibibytes with a decimal.
+#[must_use]
+pub fn gibibytes(bytes: u64) -> String {
+    let tenths = bytes * 10 / (1 << 30);
+    format!("{}.{} GiB", tenths / 10, tenths % 10)
+}
+
+#[cfg(test)]
+mod tests;

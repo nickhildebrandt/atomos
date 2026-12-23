@@ -554,6 +554,7 @@ dependencies = [
  "atomos-image",
  "atomos-ingress",
  "atomos-init",
+ "atomos-installer",
  "atomos-kernel-modules",
  "atomos-modulekit",
  "atomos-oci",
@@ -754,6 +755,7 @@ dependencies = [
  "atomos-image-viewer-model",
  "atomos-ingress",
  "atomos-init",
+ "atomos-installer",
  "atomos-ipp",
  "atomos-jinja",
  "atomos-journal",
@@ -985,6 +987,26 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-installer"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-image",
+ "atomos-init",
+ "atomos-mounts",
+ "atomos-output",
+ "atomos-pools",
+ "atomos-settings",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-update",
  "hex",
  "thiserror",
 ]

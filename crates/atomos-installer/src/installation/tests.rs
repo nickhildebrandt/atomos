@@ -1,0 +1,821 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The one installation, each hold against what its decision says of it,
+//! and the whole of it onto a disk that is a file.
+
+#![cfg(test)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use atomos_hardware::capability::Capability;
+use atomos_hardware::judged::Dimension;
+use atomos_hardware::requirements::{Level, Requirements};
+use atomos_settings::Naming;
+
+use super::{
+    Admitted, Disks, FrontEnd, Here, Image, Installed, Needs, Proving, Settings, admitted,
+    hardware_held, installed, proven,
+};
+use crate::attached::Records;
+use crate::declared::{Declared, Pool};
+use crate::error::Error;
+use crate::install::{Destination, Target, Unwritten};
+
+/// A file at `at` holding `contents`, its directories made.
+fn put(at: &Path, contents: &[u8]) {
+    std::fs::create_dir_all(at.parent().expect("a parent")).expect("made");
+    std::fs::write(at, contents).expect("written");
+}
+
+/// A stub a UKI is made of: a PE header and nothing in it.
+fn stub() -> Vec<u8> {
+    let mut stub = vec![0u8; 1024];
+    stub[0..2].copy_from_slice(b"MZ");
+    stub[0x3C..0x40].copy_from_slice(&128u32.to_le_bytes());
+    stub[128..132].copy_from_slice(b"PE\0\0");
+    stub[148..150].copy_from_slice(&240u16.to_le_bytes());
+    stub[152..154].copy_from_slice(&0x20Bu16.to_le_bytes());
+    stub[184..188].copy_from_slice(&4096u32.to_le_bytes());
+    stub[188..192].copy_from_slice(&512u32.to_le_bytes());
+    stub[212..216].copy_from_slice(&1024u32.to_le_bytes());
+    stub
+}
+
+/// A UKI whose command line is `line`, as a build closes one.
+fn uki(line: &str) -> Vec<u8> {
+    let (mut uki, opened) = atomos_image::uki::open(
+        &stub(),
+        &[] as &[atomos_image::uki::Payload<'_>],
+        atomos_image::uki::Section::Cmdline,
+        &[],
+    )
+    .expect("opened");
+    uki.extend_from_slice(line.as_bytes());
+    opened.close(uki).expect("closed")
+}
+
+/// A machine's kernel as it says the machine's hardware, under `root`:
+/// `blocks` of memory of 128 MiB, `cores` processors, a TPM 2.0, UEFI
+/// enforcing Secure Boot, and one disk of 64 GiB.
+fn a_machine(root: &Path, blocks: u32, cores: u32) {
+    let at = |path: &str| root.join(path);
+    let online = if cores == 1 {
+        "0\n".to_owned()
+    } else {
+        format!("0-{}\n", cores - 1)
+    };
+    put(&at("sys/devices/system/cpu/online"), online.as_bytes());
+    put(
+        &at("sys/devices/system/memory/block_size_bytes"),
+        b"8000000\n",
+    );
+    for block in 0..blocks {
+        put(
+            &at(&format!("sys/devices/system/memory/memory{block}/online")),
+            b"1\n",
+        );
+    }
+    put(&at("sys/class/tpm/tpm0/tpm_version_major"), b"2\n");
+    for (variable, data) in [("SecureBoot", 1), ("SetupMode", 0)] {
+        put(
+            &at(&format!(
+                "sys/firmware/efi/efivars/{variable}-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+            )),
+            &[6, 0, 0, 0, data],
+        );
+    }
+    put(&at("sys/block/vda/device/vendor"), b"0x1af4\n");
+    put(&at("sys/block/vda/size"), b"134217728\n");
+    put(&at("sys/block/vda/removable"), b"0\n");
+}
+
+/// What every machine's processor has here.
+fn processor() -> BTreeSet<Capability> {
+    [Capability::MicroarchitectureLevel, Capability::Aes].into()
+}
+
+/// What a bare image asks beside its boot image, as a build derives it:
+/// a processor, the platform every device needs, and a boot disk.
+fn asked(recommended_cores: u32) -> Requirements {
+    let minimum = Level {
+        cores: 1,
+        capabilities: [
+            Capability::MicroarchitectureLevel,
+            Capability::Aes,
+            Capability::Tpm2,
+            Capability::Uefi,
+            Capability::SecureBoot,
+        ]
+        .into(),
+        disks: vec![20_000_000_000],
+        ..Level::default()
+    };
+    Requirements::new(
+        &minimum,
+        &Level {
+            cores: recommended_cores,
+            ..minimum.clone()
+        },
+    )
+}
+
+/// The system for slot A of `version`, with `proof` beside its UKI.
+fn system<'a>(
+    held: &'a atomos_image::verity::Written,
+    image: &'a [u8],
+    proof: Option<&'a [u8]>,
+) -> atomos_image::disk::System<'a> {
+    atomos_image::disk::System {
+        image,
+        verity: &held.partition,
+        held: held.verity,
+        version: "20261223T0900Z",
+        loader: b"systemd-boot",
+        proof,
+    }
+}
+
+#[test]
+fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
+    // Requirement: decision 0099, the installer holds the machine the disks
+    // are for before it writes anything -- in atomos Setup always this
+    // machine (setupinstall review, finding 1); decision 0154, below the
+    // recommended level held until the configuration acknowledges it.
+    // Technique: partition -- another machine's disks, hardware that does
+    // not read, below the minimum, below the recommended level
+    // why and acknowledged, every level met. Oracle: the
+    // requirements a build records, the configuration's share and the boot
+    // image's (`with_the_boot_image`), and what the hardware crate judges.
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("machine");
+    let output = atomos_output::Output::new(false);
+    let built = uki("roothash=00");
+    let held = atomos_image::verity::write(&[1; 4096], [0; 32]).expect("a block");
+    let image = [1; 4096];
+    let held_by = |declared: &Declared| {
+        hardware_held(
+            &Image {
+                declared,
+                needs: &Needs::declared(declared, &built),
+                uki: (Path::new("/srv/gw.efi"), &built),
+                system: system(&held, &image, None),
+            },
+            &Destination::This,
+            &Here {
+                root: &root,
+                processor: processor(),
+                efivars: Path::new("/nowhere"),
+                mounts: Path::new("/nowhere"),
+            },
+            &output,
+        )
+        .map_err(|error| atomos_error::said(&error))
+    };
+    let mut declared = crate::declared::tests::declared("gw", Vec::new());
+    declared.hardware = asked(4);
+    // Another machine's disks: nothing here holds its hardware.
+    assert_eq!(
+        hardware_held(
+            &Image {
+                declared: &declared,
+                needs: &Needs::declared(&declared, &built),
+                uki: (Path::new("/srv/gw.efi"), &built),
+                system: system(&held, &image, None),
+            },
+            &Destination::Another("a disk is a file".to_owned()),
+            &Here {
+                root: &root,
+                processor: processor(),
+                efivars: Path::new("/nowhere"),
+                mounts: Path::new("/nowhere"),
+            },
+            &output,
+        )
+        .map_err(|error| atomos_error::said(&error)),
+        Ok(())
+    );
+    let why = held_by(&declared).expect_err("no hardware to read");
+    assert!(why.starts_with("reading this machine's hardware"), "{why}");
+    // Eight blocks are a gibibyte: short of a gibibyte and the boot
+    // image's copies, the minimum.
+    a_machine(&root, 8, 1);
+    let why = held_by(&declared).expect_err("short");
+    assert!(
+        why.starts_with("this machine does not carry the image, and nothing has been written: ")
+            && why.contains("memory: 1280 MiB at the minimum, and the machine has 1024 MiB"),
+        "{why}"
+    );
+    // Enough memory, one processor of the four recommended: held until the
+    // configuration acknowledges it, and then said.
+    a_machine(&root, 32, 1);
+    let why = held_by(&declared).expect_err("unacknowledged");
+    assert!(
+        why.contains("processors: 4 processors at the recommended")
+            && why.contains("warning: below-recommended-processors"),
+        "{why}"
+    );
+    declared.acknowledged = [Dimension::Processors].into();
+    assert_eq!(held_by(&declared), Ok(()));
+    a_machine(&root, 32, 4);
+    declared.acknowledged = BTreeSet::new();
+    assert_eq!(held_by(&declared), Ok(()));
+}
+
+/// A disk `nvme0n1` of `bytes` under the machine `root`, as the kernel
+/// lays a namespace out beneath its controller, `nvme0`, whose transport
+/// is `transport`: `pcie`, or a fabric's.
+fn an_nvme_disk(root: &Path, bytes: u64, transport: &str) {
+    let controller = root.join("sys/devices/pci0000:00/0000:00:04.0/nvme/nvme0");
+    let disk = controller.join("nvme0n1");
+    std::fs::create_dir_all(&disk).expect("made");
+    let class = root.join("sys/class/nvme");
+    std::fs::create_dir_all(&class).expect("made");
+    let link = |target: &Path, at: PathBuf| {
+        let _ = std::fs::remove_file(&at);
+        std::os::unix::fs::symlink(target, at).expect("linked");
+    };
+    link(&class, controller.join("subsystem"));
+    link(&controller, disk.join("device"));
+    put(
+        &controller.join("transport"),
+        format!("{transport}\n").as_bytes(),
+    );
+    put(&disk.join("size"), format!("{}\n", bytes / 512).as_bytes());
+    put(&disk.join("removable"), b"0\n");
+    link(&disk, root.join("sys/block/nvme0n1"));
+}
+
+/// Verifies: REQ-PLANE-14, REQ-PLANE-15. Technique: boundary-value. Oracle: specification.
+#[test]
+fn a_machine_below_the_floor_its_image_declares_is_refused_before_anything_is_written() {
+    // Q-513 through decision 0099, by M8.8's mechanism, in atomos Setup as
+    // in `atomos install`: the machine the project's plane runs on is held
+    // to 16 GiB and a local NVMe disk of 256 GB, whatever its parts ask --
+    // refused with 8 GiB and no NVMe disk, with 16 GiB and its NVMe disk
+    // lent over a fabric, and with an NVMe disk of 255 GB; carried with 16
+    // GiB and 256 GB on PCI Express.
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("machine");
+    let output = atomos_output::Output::new(false);
+    let built = uki("roothash=00");
+    let held = atomos_image::verity::write(&[1; 4096], [0; 32]).expect("a block");
+    let image = [1; 4096];
+    let mut declared = crate::declared::tests::declared("gw", Vec::new());
+    declared.hardware = asked(1);
+    // The Management Plane's floor (Q-513), as the configuration's crate
+    // declares it into the image.
+    declared.floor = Level {
+        memory: 16 << 30,
+        nvme: 256_000_000_000,
+        ..Level::default()
+    };
+    let needs = Needs::declared(&declared, &built);
+    assert_eq!(needs.requirements.minimum.memory, 16 << 30);
+    let held_here = || {
+        hardware_held(
+            &Image {
+                declared: &declared,
+                needs: &needs,
+                uki: (Path::new("/srv/gw.efi"), &built),
+                system: system(&held, &image, None),
+            },
+            &Destination::This,
+            &Here {
+                root: &root,
+                processor: processor(),
+                efivars: Path::new("/nowhere"),
+                mounts: Path::new("/nowhere"),
+            },
+            &output,
+        )
+        .map_err(|error| atomos_error::said(&error))
+    };
+    // Sixty-four blocks of 128 MiB: 8 GiB, its one disk on virtio.
+    a_machine(&root, 64, 1);
+    let why = held_here().expect_err("8 GiB");
+    assert!(
+        why.starts_with("this machine does not carry the image, and nothing has been written")
+            && why.contains("memory: 16384 MiB at the minimum, and the machine has 8192 MiB")
+            && why.contains("NVMe"),
+        "{why}"
+    );
+    a_machine(&root, 128, 1);
+    an_nvme_disk(&root, 256_000_000_000, "tcp");
+    let why = held_here().expect_err("a disk lent over a fabric");
+    assert!(why.contains("NVMe") && !why.contains("memory:"), "{why}");
+    an_nvme_disk(&root, 255_000_000_000, "pcie");
+    let why = held_here().expect_err("255 GB");
+    assert!(why.contains("NVMe") && !why.contains("memory:"), "{why}");
+    an_nvme_disk(&root, 256_000_000_000, "pcie");
+    assert_eq!(held_here(), Ok(()));
+}
+
+#[test]
+fn the_version_is_proven_by_the_manifest_beside_its_uki_for_a_machine_that_takes_updates() {
+    // Requirement: decision 0078, a machine that takes updates is installed
+    // with the manifest its build signed, held to the UKI before a byte is
+    // written; one that takes none, with none (setupinstall review,
+    // finding 1). Technique: partition -- none taken, none beside the UKI,
+    // proven, beside another UKI. Oracle: the
+    // update's own check (`atomos_update::proof::proves`) and a manifest
+    // its build half signs.
+    let built = uki(&format!("roothash={}", hex::encode([3; 32])));
+    let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
+    let nick = atomos_vault::administrator::Administrator {
+        name: "nick".to_owned(),
+        key: key.public().expect("public"),
+        created: "2026-12-01".parse().expect("a day"),
+        expires: "2027-12-01".parse().expect("a day"),
+    };
+    let administrators = [nick];
+    let at = Path::new("/srv/gw.update-manifest");
+    let proving = Proving {
+        project: "office",
+        verifier: atomos_update::verifier::Ed25519 {
+            administrators: &administrators,
+        },
+        at,
+    };
+    let of = |uki: &[u8], proof: Option<&[u8]>, proving: Option<Proving<'_>>| {
+        proven(
+            "gw",
+            (Path::new("/srv/gw.efi"), uki),
+            ("20261223T0900Z", proof),
+            proving,
+        )
+        .map(|proof| proof.map(<[u8]>::to_vec))
+        .map_err(|error| atomos_error::said(&error))
+    };
+    // A machine that takes none, whom nobody proves, is installed with
+    // none, whatever lies beside its UKI.
+    assert_eq!(of(&built, Some(b"stale"), None), Ok(None));
+    let why = of(&built, None, Some(proving)).expect_err("none beside it");
+    assert!(
+        why.starts_with(
+            "no /srv/gw.update-manifest lies beside /srv/gw.efi: the manifest that proves its \
+             version"
+        ),
+        "{why}"
+    );
+    let bytes = |bytes: &[u8]| atomos_update::manifest::Held {
+        bytes: bytes.len() as u64,
+        sha256: atomos_cryptography::digest::sha256(bytes),
+    };
+    let signed = atomos_update::proof::of_a_build(
+        ("office", "gw"),
+        "20261223T0900Z",
+        [3; 32],
+        (
+            [bytes(b"system"), bytes(b"verity"), bytes(&built)],
+            Requirements::default(),
+        ),
+        &atomos_update::manifest::Declared::administrators(administrators.to_vec()),
+        "2026-12-23".parse().expect("a day"),
+    )
+    .signed(&key)
+    .expect("signed")
+    .into_bytes();
+    assert_eq!(
+        of(&built, Some(&signed), Some(proving)),
+        Ok(Some(signed.clone()))
+    );
+    let why = of(&uki("roothash=00"), Some(&signed), Some(proving)).expect_err("another UKI");
+    assert!(
+        why.starts_with(
+            "/srv/gw.update-manifest does not prove the version of /srv/gw.efi, and nothing has \
+             been written: "
+        ),
+        "{why}"
+    );
+}
+
+/// udev, as a test stands it in: each wait records the disk it was given.
+struct Recording {
+    root: PathBuf,
+    disk: Option<&'static str>,
+}
+
+impl Records for Recording {
+    fn waited(&mut self, _: Duration) -> Result<(), Error> {
+        if let Some(serial) = self.disk.take() {
+            put(
+                &self.root.join(crate::attached::UDEV_DATA).join("b8:16"),
+                format!("E:ID_SERIAL_SHORT={serial}\n").as_bytes(),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// A front end as a test is one: each moment counted, udev stood in for.
+struct Counting {
+    root: PathBuf,
+    staged: PathBuf,
+    late: Option<&'static str>,
+    waited: Vec<String>,
+    found: Vec<Destination>,
+    confirmed: Vec<(String, usize)>,
+}
+
+impl FrontEnd for Counting {
+    fn watching(&mut self, _: &Path) -> Result<Box<dyn Records>, Error> {
+        Ok(Box::new(Recording {
+            root: self.root.clone(),
+            disk: self.late.take(),
+        }))
+    }
+
+    fn waiting(&mut self, missing: &[&str]) -> Result<(), Error> {
+        self.waited
+            .extend(missing.iter().map(|serial| (*serial).to_owned()));
+        Ok(())
+    }
+
+    fn found(&mut self, _: &atomos_settings::Settings, whose: &Destination) -> Result<(), Error> {
+        self.found.push(whose.clone());
+        Ok(())
+    }
+
+    fn confirmed(&mut self, machine: &str, targets: &[Target]) -> Result<(), Error> {
+        self.confirmed.push((machine.to_owned(), targets.len()));
+        Ok(())
+    }
+
+    fn staging(&mut self) -> Result<(PathBuf, &'static str), Error> {
+        Ok((self.staged.clone(), "a test's directory"))
+    }
+}
+
+/// A class's device `desk` under a directory of a test's: its root, its
+/// one disk `LATE-1` -- a file of 24 GiB, sparse, where udev's device
+/// would be, its record not written yet -- its mount table, and its image.
+struct Desk {
+    directory: tempfile::TempDir,
+    root: PathBuf,
+    mounts: PathBuf,
+    built: Vec<u8>,
+    held: atomos_image::verity::Written,
+    image: [u8; 4096],
+    declared: Declared,
+}
+
+/// The settings a [`Desk`]'s ESP holds.
+const DESK: &str = "pools:\n  - pool: data\n    disks: [LATE-1]\n";
+
+impl Desk {
+    fn new() -> Self {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path().join("root");
+        put(
+            &root.join(crate::attached::BLOCK).join("sdb/dev"),
+            b"8:16\n",
+        );
+        std::fs::create_dir_all(root.join("dev")).expect("made");
+        std::fs::File::create(root.join("dev/sdb"))
+            .and_then(|file| file.set_len(24 << 30))
+            .expect("a disk");
+        let mounts = directory.path().join("mountinfo");
+        put(&mounts, b"");
+        Self {
+            root,
+            mounts,
+            built: uki("roothash=00"),
+            held: atomos_image::verity::write(&[1; 4096], [0; 32]).expect("a block"),
+            image: [1; 4096],
+            declared: Declared {
+                naming: Naming::ByItsImage,
+                ..crate::declared::tests::declared(
+                    "desk",
+                    vec![Pool {
+                        name: "data".to_owned(),
+                        disks: 1,
+                        least: 64 << 20,
+                        external: false,
+                    }],
+                )
+            },
+            directory,
+        }
+    }
+
+    /// A front end that sees `late` recorded at its first wait.
+    fn front(&self, late: Option<&'static str>) -> Counting {
+        Counting {
+            root: self.root.clone(),
+            staged: self.directory.path().join("staged"),
+            late,
+            waited: Vec::new(),
+            found: Vec::new(),
+            confirmed: Vec::new(),
+        }
+    }
+
+    /// Its image, declaring `declared`, installed through `front`, a
+    /// manifest `proof` beside its UKI.
+    fn installed(
+        &self,
+        declared: &Declared,
+        proof: Option<&[u8]>,
+        front: &mut dyn FrontEnd,
+    ) -> Result<Installed, Error> {
+        let output = atomos_output::Output::new(false);
+        let here = Here {
+            root: &self.root,
+            processor: processor(),
+            efivars: &self.root.join("sys/firmware/efi/efivars"),
+            mounts: &self.mounts,
+        };
+        let admitted = admitted(
+            declared,
+            Settings {
+                at: Path::new("/efi/EFI/ATOMOS/SETTINGS.YML"),
+                text: DESK,
+            },
+            (
+                &here,
+                Disks {
+                    named: &BTreeMap::new(),
+                    files: None,
+                    another: false,
+                },
+            ),
+            front,
+            &output,
+        )?;
+        installed(
+            &Image {
+                declared,
+                needs: &Needs::declared(declared, &self.built),
+                uki: (Path::new("/srv/desk.efi"), &self.built),
+                system: system(&self.held, &self.image, proof),
+            },
+            (admitted, None),
+            &here,
+            front,
+            &output,
+        )
+    }
+}
+
+#[test]
+fn a_disk_recorded_late_is_waited_for_and_an_unprovable_image_refused_before_it_is_laid_out() {
+    // Requirement: the disks waited for until udev records them (setupinstall
+    // review, finding 4), and a machine that takes updates installed only
+    // with whom to prove its version (finding 1). Technique: example -- the
+    // disk recorded at the first wait, the image refused. Oracle: the
+    // front end's moments, in order.
+    let desk = Desk::new();
+    let mut front = desk.front(Some("LATE-1"));
+    let updated = Declared {
+        updates: true,
+        ..desk.declared.clone()
+    };
+    let nobody = desk
+        .installed(&updated, None, &mut front)
+        .expect_err("nobody to prove it");
+    assert!(
+        atomos_error::said(&nobody).starts_with("desk takes updates, and nobody was named"),
+        "{}",
+        atomos_error::said(&nobody)
+    );
+    assert_eq!(front.waited, ["LATE-1"]);
+    assert_eq!(front.found.len(), 1, "found, and whose said");
+    assert!(front.confirmed.is_empty(), "refused before it is laid out");
+}
+
+#[test]
+fn an_image_is_installed_onto_the_disk_its_settings_name_once_every_hold_holds() {
+    // Requirement: M8.29 and M8.18, one installation behind every front
+    // end (setupinstall review, finding 1): the settings held to the
+    // image, the disk found by its serial, whose it is, the hold, the
+    // layout, the front end's confirmation, the writing and the reading
+    // back, the boot entries last. Technique: example, end to end, of a
+    // disk that is a file, recorded already. Oracle: the disk read back by
+    // the image crate's reader, and each of the front end's moments.
+    let desk = Desk::new();
+    put(
+        &desk.root.join(crate::attached::UDEV_DATA).join("b8:16"),
+        b"E:ID_SERIAL_SHORT=LATE-1\n",
+    );
+    let mut front = desk.front(None);
+    let done = desk
+        .installed(
+            &desk.declared,
+            Some(b"never laid: desk takes no updates"),
+            &mut front,
+        )
+        .expect("installed");
+    assert_eq!(done.machine, "desk", "a class's device, named by its image");
+    assert!(front.waited.is_empty(), "recorded already");
+    let another =
+        Destination::Another("a disk is a file, an image written onto a disk later".to_owned());
+    assert_eq!(front.found, std::slice::from_ref(&another));
+    assert_eq!(front.confirmed, [("desk".to_owned(), 1)]);
+    assert_eq!(done.whose, another);
+    assert!(
+        matches!(&done.entries, Err(Unwritten(why)) if why.starts_with("a disk is a file")),
+        "{:?}",
+        done.entries
+    );
+    assert_eq!(
+        done.summary(),
+        crate::install::installed("desk", &done.id, &done.targets, &done.entries)
+    );
+    let written = desk.root.join("dev/sdb");
+    let read = atomos_image::read::image(&written).expect("the disk read back");
+    assert!(read.uki == desk.built, "the disk starts another UKI");
+    let esp = atomos_image::read::esp(&written).expect("its ESP");
+    let file = |path: &str| {
+        esp.files
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(path))
+            .map(|(_, contents)| contents.clone())
+    };
+    assert_eq!(
+        file(crate::install::SETTINGS_ON_THE_ESP),
+        Some(DESK.as_bytes().to_vec())
+    );
+    assert_eq!(
+        file(&atomos_image::disk::boot_manifest("20261223T0900Z")),
+        None,
+        "no proof laid for a machine that takes none"
+    );
+}
+
+/// A front end that says nothing at any moment: where it lays a disk out
+/// is all it has of its own.
+struct Staged {
+    at: PathBuf,
+}
+
+impl FrontEnd for Staged {
+    fn staging(&mut self) -> Result<(PathBuf, &'static str), Error> {
+        Ok((self.at.clone(), "a test's directory"))
+    }
+}
+
+#[test]
+fn a_front_end_of_the_defaults_installs_a_recorded_disk_and_is_refused_where_udev_keeps_no_records()
+{
+    // Requirement: a front end needs say no more than where it lays a disk
+    // out (`atomos install` keeps the defaults of the moments it does not
+    // use), and the wait for a disk not recorded needs udev's database to
+    // watch (setupinstall review, finding 4). Technique: example of each --
+    // the disk recorded already, and one not recorded on a machine with no
+    // database of udev's. Oracle: the disk installed; what is said.
+    let desk = Desk::new();
+    put(
+        &desk.root.join(crate::attached::UDEV_DATA).join("b8:16"),
+        b"E:ID_SERIAL_SHORT=LATE-1\n",
+    );
+    let mut front = Staged {
+        at: desk.directory.path().join("staged"),
+    };
+    let done = desk
+        .installed(&desk.declared, None, &mut front)
+        .expect("installed");
+    assert_eq!(done.targets.len(), 1);
+    let unrecorded = Desk::new();
+    let mut front = Staged {
+        at: unrecorded.directory.path().join("staged"),
+    };
+    let refused = unrecorded
+        .installed(&unrecorded.declared, None, &mut front)
+        .map(|_: Installed| ())
+        .expect_err("no database to watch");
+    assert!(
+        atomos_error::said(&refused).starts_with(&format!(
+            "watching {}, udev's database, for the disks it records",
+            unrecorded.root.join(crate::attached::UDEV_DATA).display()
+        )),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+#[test]
+fn a_disk_of_another_machine_is_said_as_why_no_boot_entry_was_written_whatever_the_mount_table() {
+    // Requirement: the reason no entry is written is the one that holds
+    // first -- a disk that is a file is another machine's, whose entries
+    // this machine's firmware never takes -- not this machine's mount
+    // table, which matters only to its own disks (`Firmware::read` says a
+    // table that does not read, setupinstall review, finding 2; the
+    // self-review of fix round 1). Technique: example, the table gone and
+    // the disk a file. Oracle: the reason said.
+    let desk = Desk::new();
+    put(
+        &desk.root.join(crate::attached::UDEV_DATA).join("b8:16"),
+        b"E:ID_SERIAL_SHORT=LATE-1\n",
+    );
+    std::fs::remove_file(&desk.mounts).expect("the table gone");
+    let mut front = desk.front(None);
+    let done = desk
+        .installed(&desk.declared, None, &mut front)
+        .expect("installed");
+    assert!(
+        matches!(
+            &done.entries,
+            Err(Unwritten(why)) if why.starts_with("a disk is a file")
+        ),
+        "{:?}",
+        done.entries
+    );
+}
+
+#[test]
+fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() {
+    // Requirement: the settings name this image's machine as it is named,
+    // and hold to the socket rule as the image declares its sessions
+    // (setupinstall review, finding 1). Technique: partition -- settings
+    // that do not read, a single machine's with no name, a class's with
+    // one, a socket of tagged networks none of them a session -- and the
+    // mount table unread, said as the boot entries' reason. Oracle:
+    // `atomos_settings`' own rules and positions.
+    let directory = tempfile::tempdir().expect("a directory");
+    let refused = |declared: &Declared, text: &str| {
+        let mut front = Counting {
+            root: directory.path().to_path_buf(),
+            staged: directory.path().join("staged"),
+            late: None,
+            waited: Vec::new(),
+            found: Vec::new(),
+            confirmed: Vec::new(),
+        };
+        let said = admitted(
+            declared,
+            Settings {
+                at: Path::new("/efi/settings.yml"),
+                text,
+            },
+            (
+                &Here {
+                    root: directory.path(),
+                    processor: processor(),
+                    efivars: Path::new("/nowhere"),
+                    mounts: Path::new("/nowhere"),
+                },
+                Disks {
+                    named: &BTreeMap::new(),
+                    files: None,
+                    another: false,
+                },
+            ),
+            &mut front,
+            &atomos_output::Output::new(false),
+        )
+        .map(|_: Admitted| ())
+        .expect_err("refused");
+        assert!(front.found.is_empty(), "no disk looked for");
+        atomos_error::said(&said)
+    };
+    let single = crate::declared::tests::declared("gw", Vec::new());
+    // A vault its TPM opens, which nothing seals yet: refused before the
+    // settings are read (decision 0258, roadmap M8.30).
+    let sealed = refused(
+        &Declared {
+            sealed: true,
+            ..single.clone()
+        },
+        "hostname: gw\n",
+    );
+    assert!(
+        sealed.starts_with("gw's vault is opened by its TPM")
+            && sealed.contains("does not seal yet (roadmap M8.30)")
+            && sealed.ends_with("nothing has been written (`unbuilt-tpm-staging`)"),
+        "{sealed}"
+    );
+    let unread = refused(&single, "hostname: [\n");
+    assert!(unread.starts_with("/efi/settings.yml:1:"), "{unread}");
+    let unnamed = refused(&single, "pools:\n  - pool: data\n    disks: [S1]\n");
+    assert!(unnamed.contains("hostname is not written"), "{unnamed}");
+    let class = Declared {
+        naming: Naming::ByItsImage,
+        ..single.clone()
+    };
+    let named = refused(&class, "hostname: desk01\n");
+    assert!(
+        named.starts_with("/efi/settings.yml:1:11: hostname is \"desk01\""),
+        "{named}"
+    );
+    let tagged = "hostname: gw\nnetworks:\n  - network: guests\n    socket: a4:bb:6d:00:1f:01\n    \
+                  tagged: true\n";
+    let socket = refused(&single, tagged);
+    assert!(
+        socket.starts_with("/efi/settings.yml, for the image of gw: ")
+            && socket.contains("exactly one untagged"),
+        "{socket}"
+    );
+    let sessions = Declared {
+        sessions: vec!["guests".to_owned()],
+        ..single
+    };
+    // A session's socket fits: the settings go on to their disks, which
+    // they name none of.
+    let no_pool = refused(&sessions, tagged);
+    assert!(
+        no_pool.starts_with("the settings put no pool on a disk"),
+        "{no_pool}"
+    );
+}

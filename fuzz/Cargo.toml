@@ -145,6 +145,9 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 atomos-crc = { path = "../crates/atomos-crc" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
+# What an image declares its installation lays out, which atomos Setup's
+# install program reads (`read_installation`, roadmap M8.29).
+atomos-installer = { path = "../crates/atomos-installer" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 # The desktop's one matching, which a search for a place is held to
 # (`read_places_table`), and which matches any text (`match_text`,
@@ -553,7 +556,8 @@ netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # root's identifier to the root `atomos-init` reads (`read_verity_identifier`);
 # and a key's fingerprint and a policy written as systemd-measure writes them
 # (`read_tpm_key`); and a digest read written back as SigV4 writes it
-# (`read_s3_signature`), as the workspace takes it.
+# (`read_s3_signature`); and a root hash and a salt written as the line
+# says them (`read_verity_parameters`), as the workspace takes it.
 hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032).
@@ -748,6 +752,10 @@ path = "targets/check_boot_entry.rs"
 [[bin]]
 name = "read_boot_count"
 path = "targets/read_boot_count.rs"
+
+[[bin]]
+name = "read_installation"
+path = "targets/read_installation.rs"
 
 [[bin]]
 name = "read_mountinfo"

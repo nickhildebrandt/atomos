@@ -14,17 +14,20 @@ use atomos_image::verity::{BLOCK, ROOTS, Verity, verify, write};
 /// The program, at the path Debian installs it at.
 const VERITYSETUP: &str = "/usr/sbin/veritysetup";
 
-/// A salt and a UUID a caller would have derived.
+/// A salt a caller would have derived.
 const SALT: [u8; 32] = [0x5a; 32];
-const UUID: &str = "0f0e0d0c-0b0a-4908-8706-050403020100";
 
-fn uuid_bytes() -> [u8; 16] {
-    let text = UUID.replace('-', "");
-    let mut bytes = [0; 16];
-    for (at, byte) in bytes.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&text[at * 2..at * 2 + 2], 16).expect("hexadecimal");
-    }
-    bytes
+/// The UUID the writer gives the superblock of the tree whose root hash is
+/// `root`, as `veritysetup` takes one: the root hash's first sixteen bytes.
+fn superblock_uuid(root: &str) -> String {
+    format!(
+        "{}-{}-{}-{}-{}",
+        &root[..8],
+        &root[8..12],
+        &root[12..16],
+        &root[16..20],
+        &root[20..32]
+    )
 }
 
 /// `veritysetup <arguments>`: whether it succeeded, and what it said.
@@ -52,7 +55,7 @@ fn path(at: &Path) -> &str {
 
 /// The reference's partition of `image`: its hash file and its parity file,
 /// and the root hash it said.
-fn formatted(directory: &Path, image: &Path) -> (Vec<u8>, Vec<u8>, String) {
+fn formatted(directory: &Path, image: &Path, uuid: &str) -> (Vec<u8>, Vec<u8>, String) {
     let (hash, parity) = (directory.join("hash"), directory.join("parity"));
     let (formatted, said) = veritysetup(&[
         "format",
@@ -60,7 +63,7 @@ fn formatted(directory: &Path, image: &Path) -> (Vec<u8>, Vec<u8>, String) {
         "--data-block-size=4096",
         "--hash-block-size=4096",
         &format!("--salt={}", hex::encode(SALT)),
-        &format!("--uuid={UUID}"),
+        &format!("--uuid={uuid}"),
         &format!("--fec-device={}", path(&parity)),
         &format!("--fec-roots={ROOTS}"),
         path(image),
@@ -81,7 +84,7 @@ fn formatted(directory: &Path, image: &Path) -> (Vec<u8>, Vec<u8>, String) {
 }
 
 fn ours(image: &[u8]) -> (Verity, Vec<u8>) {
-    let written = write(image, SALT, uuid_bytes()).expect("an image of whole blocks");
+    let written = write(image, SALT).expect("an image of whole blocks");
     (written.verity, written.partition)
 }
 
@@ -95,8 +98,12 @@ fn veritysetup_writes_the_same_partition_for_every_number_of_levels() {
         let image = common::noise(blocks * BLOCK);
         let file = directory.path().join("image");
         std::fs::write(&file, &image).expect("the image");
-        let (hash, parity, root) = formatted(directory.path(), &file);
         let (verity, partition) = ours(&image);
+        let (hash, parity, root) = formatted(
+            directory.path(),
+            &file,
+            &superblock_uuid(&verity.root_hash()),
+        );
         let tree = usize::try_from(verity.parity_offset()).expect("in memory");
         assert_eq!(verity.root_hash(), root, "the root of {blocks} block(s)");
         assert!(

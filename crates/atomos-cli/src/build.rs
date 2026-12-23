@@ -185,7 +185,7 @@ impl Carried {
     }
 }
 
-/// [`bound`], as a step of `route`, where the build was handed a settings
+/// [`crate::machine::bound`], as a step of `route`, where the build was handed a settings
 /// file or the configuration has a network to bind: nothing otherwise.
 fn bound_where_asked(
     route: &Route,
@@ -200,35 +200,8 @@ fn bound_where_asked(
         Some(settings) => format!("Bind machine settings from {}", settings.display()),
         None => "Bind networks to their sockets".to_owned(),
     };
-    route.step(step, || bound(display, read, settings))
-}
-
-/// The configuration bound to the machine it is built for (Q-052, Q-119):
-/// by the sockets it names itself, by a settings file, or both -- and, for a
-/// stateless image, every network or none of the build.
-fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), Error> {
-    let naming = Some(crate::machine::naming(&read.config));
-    let file = file
-        .map(|path| reading::settings_read(path, naming).map(|settings| (path, settings)))
-        .transpose()?;
-    if let Some((path, settings)) = &file {
-        crate::machine::file_fits(path, &read.config, settings)?;
-    }
-    let settings = crate::machine::settings_for(
-        display,
-        &read.config,
-        file.as_ref().map(|(_, settings)| settings),
-    )?;
-    crate::machine::every_network_is_bound(display, &read.config, settings.as_ref())?;
-    let Some(settings) = settings else {
-        return Ok(());
-    };
-    // With a file, or on a machine nothing installs, every network is bound
-    // now; otherwise those the configuration leaves are the installer's.
-    let every = file.is_some() || !read.config.is_persistent();
-    crate::machine::bind(&mut read.config, &settings, every).with_context(|| match &file {
-        Some((path, _)) => format!("{display} for the machine in {}", path.display()),
-        None => format!("{display} on the sockets it names"),
+    route.step(step, || {
+        crate::machine::bound(display, &mut read.config, settings)
     })
 }
 
@@ -1611,6 +1584,13 @@ mod tests {
             "{:?}",
             read.keys()
         );
+        // atomos Setup's install program, which every image carries
+        // (roadmap M8.29): read for each machine as well.
+        assert!(
+            read.remove(atomos_programs::SETUP.name).is_some(),
+            "{:?}",
+            read.keys()
+        );
         let runs = registry.runs(config);
         read.into_keys()
             .map(|name| {
@@ -1812,6 +1792,10 @@ mod tests {
             },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::TIME,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::SETUP,
                 path: std::path::PathBuf::from("/bin/true"),
             },
         ];
@@ -2029,12 +2013,8 @@ mod tests {
             root: 2,
             system: atomos_engine::build::System {
                 image: vec![0; atomos_image::verity::BLOCK],
-                verity: atomos_image::verity::write(
-                    &[0; atomos_image::verity::BLOCK],
-                    [0; 32],
-                    [0; 16],
-                )
-                .expect("one block"),
+                verity: atomos_image::verity::write(&[0; atomos_image::verity::BLOCK], [0; 32])
+                    .expect("one block"),
                 version: "20261211T1200Z".to_owned(),
                 loader: b"MZ".to_vec(),
                 proof: None,

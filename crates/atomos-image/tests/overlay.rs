@@ -56,7 +56,7 @@ fn a_machine_s_disk(at: &Path, format: Format) -> PathBuf {
 /// [`a_machine_s_disk`], laid out in sectors of `sector`'s size.
 fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
     let image = vec![5; 2 * atomos_image::verity::BLOCK];
-    let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+    let held = atomos_image::verity::write(&image, [1; 32]).expect("held");
     let beside = [
         atomos_image::fat::File {
             path: "EFI/Linux/atomos_20261214T0900Z+3-0.efi",

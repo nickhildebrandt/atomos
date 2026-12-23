@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	83dcc0cc2c65a4a6
+inputs	e54f5c1924541230
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -95,6 +95,7 @@ workspace	atomos-image 0.1.0	-
 workspace	atomos-image-viewer-model 0.1.0	-
 workspace	atomos-ingress 0.1.0	-
 workspace	atomos-init 0.1.0	-
+workspace	atomos-installer 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
@@ -177,6 +178,7 @@ workspace	atomos-security-documents 0.1.0	-
 workspace	atomos-session-manager 0.1.0	-
 workspace	atomos-settings 0.1.0	-
 workspace	atomos-settingsd 0.1.0	-
+workspace	atomos-setup 0.1.0	-
 workspace	atomos-shell 0.1.0	-
 workspace	atomos-shell-interface 0.1.0	-
 workspace	atomos-shell-model 0.1.0	-
@@ -598,6 +600,7 @@ workspace-tests	atomos-image 0.1.0	-
 workspace-tests	atomos-image-viewer-model 0.1.0	-
 workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
+workspace-tests	atomos-installer 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
@@ -680,6 +683,7 @@ workspace-tests	atomos-security-documents 0.1.0	-
 workspace-tests	atomos-session-manager 0.1.0	-
 workspace-tests	atomos-settings 0.1.0	-
 workspace-tests	atomos-settingsd 0.1.0	-
+workspace-tests	atomos-setup 0.1.0	-
 workspace-tests	atomos-shell 0.1.0	-
 workspace-tests	atomos-shell-interface 0.1.0	-
 workspace-tests	atomos-shell-model 0.1.0	-
@@ -1047,6 +1051,7 @@ atomos-cli	atomos-https 0.1.0	-
 atomos-cli	atomos-image 0.1.0	-
 atomos-cli	atomos-ingress 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
+atomos-cli	atomos-installer 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
 atomos-cli	atomos-jsonpath 0.1.0	-
@@ -1214,6 +1219,7 @@ atomos-manual-build	atomos-https 0.1.0	-
 atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-ingress 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
+atomos-manual-build	atomos-installer 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-

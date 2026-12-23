@@ -39,9 +39,53 @@ use std::fs::File;
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 
-use anyhow::{Context as _, Error};
 use atomos_init::esp::medium::Medium;
 use atomos_syscall::fs::{AtFlags, OFlags, StatxFlags};
+use atomos_syscall_process::Errno;
+
+/// Why a file was not opened past the page cache, or how it is aligned
+/// is not known.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The kernel refused a call, named, that says or changes how the file
+    /// is read and written.
+    #[error("{call}")]
+    Refused {
+        /// The call, and what it was for.
+        call: &'static str,
+        /// What the kernel said.
+        #[source]
+        source: Errno,
+    },
+    /// A device that could not be opened past the page cache.
+    #[error(
+        "cannot read or write {} past the page cache, and nothing has been read or written",
+        at.display()
+    )]
+    Device {
+        /// The device.
+        at: std::path::PathBuf,
+        /// Why.
+        #[source]
+        source: Box<Error>,
+    },
+    /// A device the kernel takes no I/O past its cache on.
+    #[error(
+        "the kernel takes no I/O past its page cache on {}, or says no alignment for it \
+         (statx, STATX_DIOALIGN; ioctl, BLKSSZGET), and its cache may hold what is no longer \
+         on it: nothing has been read or written",
+        at.display()
+    )]
+    Uncached {
+        /// The device.
+        at: std::path::PathBuf,
+    },
+}
+
+/// The call `call` refused, as [`Error::Refused`].
+fn refused(call: &'static str) -> impl FnOnce(Errno) -> Error {
+    move |source| Error::Refused { call, source }
+}
 
 /// The most it reads or writes at once, before it is rounded up to the
 /// alignment.
@@ -50,14 +94,14 @@ const STRETCH: u64 = 4 << 20;
 /// How I/O on a file must be aligned: the place on it and the length, and
 /// the memory. Both are powers of two.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Alignment {
+pub struct Alignment {
     offset: u64,
     memory: usize,
 }
 
 impl Alignment {
     /// Through the page cache: any place, any length, any memory.
-    pub(crate) const CACHED: Self = Self {
+    pub const CACHED: Self = Self {
         offset: 1,
         memory: 1,
     };
@@ -73,9 +117,9 @@ impl Alignment {
             AtFlags::EMPTY_PATH,
             StatxFlags::DIOALIGN | StatxFlags::TYPE,
         )
-        .context(
+        .map_err(refused(
             "asking the kernel how I/O past its page cache is aligned (statx, STATX_DIOALIGN)",
-        )?;
+        ))?;
         if let Some(said) = Self::reported(
             found.stx_mask,
             found.stx_dio_offset_align,
@@ -95,17 +139,19 @@ impl Alignment {
     /// other file, of which nothing is assumed.
     fn of_a_block_device(
         mode: u16,
-        block: impl FnOnce() -> Result<u32, atomos_syscall_process::Errno>,
+        block: impl FnOnce() -> Result<u32, Errno>,
     ) -> Result<Option<Self>, Error> {
         if atomos_syscall::fs::FileType::from_raw_mode(u32::from(mode))
             != atomos_syscall::fs::FileType::BlockDevice
         {
             return Ok(None);
         }
-        let block = block()
-            .context("asking the kernel the device's logical block size (ioctl, BLKSSZGET)")?;
-        let page = atomos_syscall::system::page_size()
-            .context("asking the C library the size of a page of memory (sysconf, _SC_PAGESIZE)")?;
+        let block = block().map_err(refused(
+            "asking the kernel the device's logical block size (ioctl, BLKSSZGET)",
+        ))?;
+        let page = atomos_syscall::system::page_size().map_err(refused(
+            "asking the C library the size of a page of memory (sysconf, _SC_PAGESIZE)",
+        ))?;
         let page = u32::try_from(page).unwrap_or(u32::MAX);
         Ok(Self::reported(
             StatxFlags::DIOALIGN.bits(),
@@ -118,7 +164,8 @@ impl Alignment {
     /// `memory`: nothing where it does not report one, or reports a zero --
     /// the kernel's word for a file that takes no I/O past the cache -- or a
     /// number no power of two, which no kernel says and no alignment is.
-    pub(crate) fn reported(mask: u32, offset: u32, memory: u32) -> Option<Self> {
+    #[must_use]
+    pub fn reported(mask: u32, offset: u32, memory: u32) -> Option<Self> {
         if mask & StatxFlags::DIOALIGN.bits() == 0
             || !offset.is_power_of_two()
             || !memory.is_power_of_two()
@@ -132,12 +179,14 @@ impl Alignment {
     }
 
     /// What the memory is aligned to.
-    pub(crate) const fn memory(self) -> usize {
+    #[must_use]
+    pub const fn memory(self) -> usize {
         self.memory
     }
 
     /// Whether `bytes`, at `at`, may be read or written so.
-    pub(crate) fn admits(self, bytes: &[u8], at: u64) -> bool {
+    #[must_use]
+    pub fn admits(self, bytes: &[u8], at: u64) -> bool {
         at.is_multiple_of(self.offset)
             && (bytes.len() as u64).is_multiple_of(self.offset)
             && bytes.as_ptr().addr() & (self.memory - 1) == 0
@@ -146,8 +195,9 @@ impl Alignment {
 
 /// How `file` is opened, as the kernel says.
 fn opened_as(file: &File) -> Result<OFlags, Error> {
-    atomos_syscall::fs::fcntl_getfl(file)
-        .context("asking the kernel how the file is opened (fcntl, F_GETFL)")
+    atomos_syscall::fs::fcntl_getfl(file).map_err(refused(
+        "asking the kernel how the file is opened (fcntl, F_GETFL)",
+    ))
 }
 
 /// `file` read and written past the page cache, where the kernel takes that
@@ -159,16 +209,19 @@ fn opened_as(file: &File) -> Result<OFlags, Error> {
 ///
 /// Where the kernel refuses to say how `file` is opened or aligned, or to
 /// change how it is opened: each named by its call.
-pub(crate) fn past_the_cache(file: &File) -> Result<Option<Alignment>, Error> {
+pub fn past_the_cache(file: &File) -> Result<Option<Alignment>, Error> {
     let flags = opened_as(file)?;
     match atomos_syscall::fs::fcntl_setfl(file, flags | OFlags::DIRECT) {
         Err(atomos_syscall_process::Errno::INVAL) => return Ok(None),
-        set => set.context("opening the file past the page cache (fcntl, F_SETFL, O_DIRECT)")?,
+        set => set.map_err(refused(
+            "opening the file past the page cache (fcntl, F_SETFL, O_DIRECT)",
+        ))?,
     }
     let alignment = Alignment::said_for(file);
     if !matches!(alignment, Ok(Some(_))) {
-        atomos_syscall::fs::fcntl_setfl(file, flags)
-            .context("opening the file through the page cache again (fcntl, F_SETFL)")?;
+        atomos_syscall::fs::fcntl_setfl(file, flags).map_err(refused(
+            "opening the file through the page cache again (fcntl, F_SETFL)",
+        ))?;
     }
     alignment
 }
@@ -187,32 +240,25 @@ pub(crate) fn past_the_cache(file: &File) -> Result<Option<Alignment>, Error> {
 /// Where the kernel refuses to say how the device is opened or aligned, or
 /// takes no I/O past its cache on it -- refused rather than read or written
 /// through it.
-pub(crate) fn device_past_the_cache(
-    file: &File,
-    device: bool,
-    at: &Path,
-) -> Result<Alignment, Error> {
+pub fn device_past_the_cache(file: &File, device: bool, at: &Path) -> Result<Alignment, Error> {
     if !device {
         return Ok(Alignment::CACHED);
     }
-    let alignment = past_the_cache(file).context(format!(
-        "cannot read or write {} past the page cache, and nothing has been read or written",
-        at.display()
-    ))?;
-    alignment.with_context(|| {
-        format!(
-            "the kernel takes no I/O past its page cache on {}, or says no alignment for it \
-             (statx, STATX_DIOALIGN; ioctl, BLKSSZGET), and its cache may hold what is no longer \
-             on it: nothing has been read or written",
-            at.display()
-        )
-    })
+    past_the_cache(file)
+        .map_err(|source| Error::Device {
+            at: at.to_path_buf(),
+            source: Box::new(source),
+        })?
+        .ok_or_else(|| Error::Uncached {
+            at: at.to_path_buf(),
+        })
 }
 
 /// Memory of `length` bytes aligned to `memory`, a power of two: the
 /// storage, and where in it the aligned bytes start -- counted from the
 /// address itself, which `align_offset` is allowed not to.
-pub(crate) fn aligned(length: usize, memory: usize) -> (Vec<u8>, usize) {
+#[must_use]
+pub fn aligned(length: usize, memory: usize) -> (Vec<u8>, usize) {
     let storage = vec![0u8; length + memory];
     let from = storage.as_ptr().addr().wrapping_neg() & (memory - 1);
     (storage, from)
@@ -221,7 +267,7 @@ pub(crate) fn aligned(length: usize, memory: usize) -> (Vec<u8>, usize) {
 /// What a disk is read and written through, at a place on it: a file -- and
 /// in a test one that holds every request to its alignment, as the kernel
 /// holds them past its cache.
-pub(crate) trait Positioned {
+pub trait Positioned {
     /// `bytes` read whole from `at`.
     ///
     /// # Errors
@@ -261,14 +307,15 @@ impl Positioned for File {
 /// The disk `file` is, read and written in whole blocks as its alignment
 /// asks.
 #[derive(Debug)]
-pub(crate) struct Direct<'f, F: Positioned = File> {
+pub struct Direct<'f, F: Positioned = File> {
     file: &'f F,
     alignment: Alignment,
 }
 
 impl<'f> Direct<'f> {
     /// Over `file`, aligned as [`device_past_the_cache`] found it.
-    pub(crate) const fn new(file: &'f File, alignment: Alignment) -> Self {
+    #[must_use]
+    pub const fn new(file: &'f File, alignment: Alignment) -> Self {
         Self { file, alignment }
     }
 }
@@ -361,7 +408,7 @@ mod tests {
     }
 
     impl Held<'_> {
-        fn admitted(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+        fn admitted(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
             if self.alignment.admits(bytes, at) {
                 return Ok(());
             }
@@ -372,19 +419,19 @@ mod tests {
     }
 
     impl Positioned for Held<'_> {
-        fn read_exact_at(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+        fn read_exact_at(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
             self.admitted(bytes, at)?;
             self.reads.set(self.reads.get() + 1);
             self.file.read_exact_at(bytes, at)
         }
 
-        fn write_all_at(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+        fn write_all_at(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
             self.admitted(bytes, at)?;
             self.writes.set(self.writes.get() + 1);
             self.file.write_all_at(bytes, at)
         }
 
-        fn sync_data(&self) -> std::io::Result<()> {
+        fn sync_data(&self) -> Result<(), std::io::Error> {
             self.file.sync_data()
         }
     }
@@ -568,7 +615,7 @@ mod tests {
             } else {
                 assert!(!direct(&file), "{}", directory.display());
                 let refused = device_past_the_cache(&file, true, directory).expect_err("refused");
-                let said = atomos_error::said(refused.as_ref());
+                let said = atomos_error::said(&refused);
                 assert!(said.contains("says no alignment"), "{said}");
                 assert!(!direct(&file));
             }
@@ -594,7 +641,7 @@ mod tests {
         assert!(!direct(&writing), "given back");
         let refused =
             device_past_the_cache(&writing, true, Path::new("/dev/pipe")).expect_err("refused");
-        let said = atomos_error::said(refused.as_ref());
+        let said = atomos_error::said(&refused);
         assert!(said.contains("says no alignment"), "{said}");
         assert!(said.contains("nothing has been read or written"), "{said}");
         assert!(said.contains("on /dev/pipe,"), "{said}");
@@ -620,7 +667,7 @@ mod tests {
         .expect("a path");
         let refused = device_past_the_cache(&File::from(only), true, Path::new("/dev/sdx"))
             .expect_err("EBADF");
-        let said = atomos_error::said(refused.as_ref());
+        let said = atomos_error::said(&refused);
         assert!(
             said.starts_with(
                 "cannot read or write /dev/sdx past the page cache, and nothing has been read or \
@@ -628,9 +675,12 @@ mod tests {
             ),
             "{said}"
         );
+        let mut deepest: &dyn std::error::Error = &refused;
+        while let Some(beneath) = deepest.source() {
+            deepest = beneath;
+        }
         assert_eq!(
-            refused
-                .root_cause()
+            deepest
                 .downcast_ref::<atomos_syscall_process::Errno>()
                 .copied(),
             Some(atomos_syscall_process::Errno::BADF),
@@ -667,7 +717,7 @@ mod tests {
         let refused =
             Alignment::of_a_block_device(device, || Err(atomos_syscall_process::Errno::NOTTY))
                 .expect_err("unsaid");
-        let said = atomos_error::said(refused.as_ref());
+        let said = atomos_error::said(&refused);
         assert!(
             said.starts_with(
                 "asking the kernel the device's logical block size (ioctl, BLKSSZGET): "

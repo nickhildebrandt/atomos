@@ -48,18 +48,6 @@ use crate::warnings::{self, Said, Warning};
 /// less: a sparse image, which costs nothing it does not hold.
 pub const BOOT_DISK: u64 = 20_000_000_000;
 
-/// What a machine runs in beyond the boot image's copies (Q-289): a
-/// gibibyte. Measured for the configurations `atomos test` boots: each
-/// machine of its acceptance runs boots in exactly this and its boot image,
-/// and holds every claim of every built module there. A configuration with
-/// more of a module -- twenty networks, each served -- is measured by that
-/// module's contributor, which [`CONTRIBUTORS`] names the row of.
-pub const TO_RUN_IN: u64 = 1 << 30;
-
-/// The step memory is asked for in: a quarter of a gibibyte, which a
-/// virtual machine's memory is given in.
-const MEMORY_STEP: u64 = 256 << 20;
-
 /// What a build made that the requirements follow from, beside the
 /// configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,8 +94,11 @@ pub struct Contributor {
     pub basis: &'static str,
     /// What its number waits for: where it does, it contributes nothing.
     pub waits: Waits,
-    /// Its contribution to the machine `config` describes, built as `image`.
-    pub contributes: fn(&Config, &Image) -> Contribution,
+    /// Its contribution to the machine `config` describes, every boot disk
+    /// of which holds the fixed share given -- known before the image is,
+    /// as the boot image's share alone follows from the UKI
+    /// ([`atomos_hardware::requirements::with_the_boot_image`]).
+    pub contributes: fn(&Config, u64) -> Contribution,
 }
 
 /// A floor a machine is held to at least, whatever its parts add: a
@@ -321,36 +312,37 @@ fn known(waits: Waits) -> String {
 }
 
 /// What the image of the machine `config` describes, built as `image`,
-/// needs: every contributor's need, joined -- each one's recommended level
-/// at least its minimum, so one part's recommendation adds to the others'
-/// minimums rather than hiding in them -- raised to its [`floor`], and the
-/// memory asked for in quarters of a gibibyte.
+/// needs: what its configuration asks ([`asked`]) and the boot image's
+/// share of the UKI it was built with, raised to its [`floor`]
+/// ([`atomos_hardware::requirements::with_the_boot_image`]), the memory
+/// asked for in quarters of a gibibyte -- the one rule the build records
+/// and signs, and the installer holds a machine to.
 #[must_use]
 pub fn derived(config: &Config, image: &Image) -> Requirements {
+    atomos_hardware::requirements::with_the_boot_image(
+        &asked(config, image.fixed),
+        &floor(config),
+        image.uki,
+    )
+}
+
+/// What the configuration `config` asks of its machine's hardware, every
+/// boot disk's fixed share `fixed`: every contributor's need, joined --
+/// each one's recommended level at least its minimum, so one part's
+/// recommendation adds to the others' minimums rather than hiding in them
+/// -- all an image needs but the boot image's share, which only the UKI
+/// says, and its [`floor`], which is raised to after it. What an image
+/// declares of itself for its installation (`atomos_installer::declared`),
+/// as it is laid before its UKI is made.
+#[must_use]
+pub fn asked(config: &Config, fixed: u64) -> Requirements {
     let (mut minimum, mut recommended) = (Level::default(), Level::default());
     for contributor in CONTRIBUTORS {
-        let contribution = (contributor.contributes)(config, image);
+        let contribution = (contributor.contributes)(config, fixed);
         minimum = minimum.joined(&contribution.minimum);
         recommended = recommended.joined(&contribution.recommended.at_least(&contribution.minimum));
     }
-    minimum = minimum.at_least(&floor(config));
-    for level in [&mut minimum, &mut recommended] {
-        level.memory = level
-            .memory
-            .div_ceil(MEMORY_STEP)
-            .saturating_mul(MEMORY_STEP);
-    }
     Requirements::new(&minimum, &recommended)
-}
-
-/// The memory a machine whose UKI is `uki` bytes boots and runs in, as the
-/// system contributes it: what a test of an image boots it in, in bytes.
-#[must_use]
-pub fn memory(uki: u64) -> u64 {
-    let boot = uki.saturating_mul(3);
-    boot.saturating_add(TO_RUN_IN)
-        .div_ceil(MEMORY_STEP)
-        .saturating_mul(MEMORY_STEP)
 }
 
 /// The least a disk of the machine `config` describes holds where it
@@ -400,29 +392,6 @@ pub fn acknowledged(config: &Config) -> Acknowledged {
     }
 }
 
-/// Why a machine is refused an image.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unmet {
-    /// It falls short of the minimum.
-    #[error(
-        "the machine falls short of what the image needs at the minimum -- {0} -- and it would not run there"
-    )]
-    Minimum(String),
-    /// It falls short of the recommended level, and the configuration does
-    /// not acknowledge it (decision 0154).
-    #[error(
-        "the machine falls short of what the image recommends -- {} -- and the configuration \
-         does not acknowledge it: add more, or say why this machine is right anyway, `acknowledge: \
-         [{}]`",
-        .0.iter().map(|warning| warning.text.as_str()).collect::<Vec<_>>().join("; "),
-        .0.iter()
-            .map(|warning| format!("{{ warning: {}, because: <the reason> }}", warning.id()))
-            .collect::<Vec<_>>()
-            .join(", ")
-    )]
-    Unacknowledged(Vec<Warning>),
-}
-
 /// The finding a machine below the image's recommended level in one
 /// dimension is.
 #[must_use]
@@ -432,9 +401,9 @@ pub fn below_recommended(shortfall: &Shortfall) -> Warning {
 
 /// Each shortfall of `judgement` below the recommended level: a held
 /// finding of the catalogue's `below-recommended-*`, with the
-/// configuration's reason where `acknowledged` has one -- what [`held`]
-/// holds a machine to, and what `atomos doctor` says whether or not the
-/// machine falls short of the minimum.
+/// configuration's reason where `acknowledged` has one -- what
+/// [`atomos_hardware::judged::held`] holds a machine to, and what `atomos
+/// doctor` says whether or not the machine falls short of the minimum.
 #[must_use]
 pub fn said(acknowledged: &Acknowledged, judgement: &Judgement) -> Vec<Said> {
     judgement
@@ -452,46 +421,26 @@ pub fn said(acknowledged: &Acknowledged, judgement: &Judgement) -> Vec<Said> {
         .collect()
 }
 
-/// A machine judged against an image held to the reasons its configuration
-/// acknowledged its hardware's findings with, `acknowledged`, as every place
-/// that knows a machine's hardware holds it -- the installer before it
-/// writes, `atomos doctor`: refused below the minimum; below the
-/// recommended level, each shortfall a held finding (the catalogue's
-/// `below-recommended-*`), said with its reason where the configuration
-/// acknowledged it, and refused where it did not (decision 0154).
-///
-/// # Errors
-///
-/// [`Unmet::Minimum`] with every shortfall of the minimum, and
-/// [`Unmet::Unacknowledged`] with every finding not acknowledged.
-pub fn held(acknowledged: &Acknowledged, judgement: &Judgement) -> Result<Vec<Said>, Unmet> {
-    if judgement.refuses() {
-        let said: Vec<String> = judgement
-            .below(Bound::Minimum)
-            .map(ToString::to_string)
-            .collect();
-        return Err(Unmet::Minimum(said.join("; ")));
-    }
-    let said = said(acknowledged, judgement);
-    let unacknowledged: Vec<Warning> = said
-        .iter()
-        .filter(|said| warnings::stops(said))
-        .map(|said| said.warning.clone())
-        .collect();
-    if unacknowledged.is_empty() {
-        Ok(said)
-    } else {
-        Err(Unmet::Unacknowledged(unacknowledged))
-    }
+/// The dimensions in which the configuration `config` acknowledges a
+/// machine below its image's recommended level -- each by the finding's
+/// identifier, `below-recommended-<dimension>` ([`Dimension::finding`]):
+/// what the image declares for its installation, which holds the machine it
+/// runs on to them ([`atomos_hardware::judged::held`]).
+#[must_use]
+pub fn acknowledged_below(config: &Config) -> std::collections::BTreeSet<Dimension> {
+    let reasons = acknowledged(config).reasons;
+    Dimension::ALL
+        .into_iter()
+        .filter(|dimension| reasons.contains_key(&dimension.finding()))
+        .collect()
 }
 
-/// What every image needs.
-fn system(_: &Config, image: &Image) -> Contribution {
-    let boot = image.uki.saturating_mul(3);
+/// What every image needs: the boot image's share beside it, which
+/// follows from the UKI, is added by
+/// [`atomos_hardware::requirements::with_the_boot_image`].
+fn system(_: &Config, _: u64) -> Contribution {
     Contribution {
         minimum: Level {
-            boot,
-            memory: memory(image.uki),
             cores: 1,
             capabilities: [
                 Capability::MicroarchitectureLevel,
@@ -508,18 +457,18 @@ fn system(_: &Config, image: &Image) -> Contribution {
 }
 
 /// What the machine's disks hold: one rule for every disk ([`disk`]).
-fn storage(config: &Config, image: &Image) -> Contribution {
+fn storage(config: &Config, fixed: u64) -> Contribution {
     let disks = if config.target.value == Target::Vm {
         // The one disk the installer writes, a member of each pool on it.
         let members = config.virtual_partitions().into_iter();
         vec![disk(
-            image.fixed,
+            fixed,
             members
                 .map(|partition| partition.bytes)
                 .fold(0, u64::saturating_add),
         )]
     } else if config.pools.is_empty() {
-        vec![disk(image.fixed, 0)]
+        vec![disk(fixed, 0)]
     } else {
         config
             .pools
@@ -527,7 +476,7 @@ fn storage(config: &Config, image: &Image) -> Contribution {
             .flat_map(|pool| {
                 let least = config.least_member(&pool.name.value);
                 let count = usize::try_from(pool.disks.value).unwrap_or(usize::MAX);
-                std::iter::repeat_n(disk(image.fixed, least), count)
+                std::iter::repeat_n(disk(fixed, least), count)
             })
             .collect()
     };
@@ -541,7 +490,7 @@ fn storage(config: &Config, image: &Image) -> Contribution {
 }
 
 /// The wired ports the machine's networks are on.
-fn networks(config: &Config, _: &Image) -> Contribution {
+fn networks(config: &Config, _: u64) -> Contribution {
     let mut named = std::collections::BTreeSet::new();
     let mut wired = false;
     for network in config
@@ -591,15 +540,15 @@ fn plane(config: &Config) -> Level {
 }
 
 /// The memory k3s needs on a member at its least, beside the system's
-/// ([`TO_RUN_IN`]): its unit's highest peak measured, 669 MiB, and a
-/// quarter of a gibibyte beside it, in quarters of a gibibyte (measurement
-/// 0136).
+/// ([`atomos_hardware::requirements::TO_RUN_IN`]): its unit's highest peak
+/// measured, 669 MiB, and a quarter of a gibibyte beside it, in quarters of
+/// a gibibyte (measurement 0136).
 pub const CLUSTER_MEMORY: u64 = 1 << 30;
 
 /// What a member of a site's cluster needs for k3s (measurement 0136):
 /// [`CLUSTER_MEMORY`] and two processors at the least, twice each
 /// recommended; nothing for any other machine.
-fn containers(config: &Config, _: &Image) -> Contribution {
+fn containers(config: &Config, _: u64) -> Contribution {
     if config.cluster.is_none() {
         return Contribution::default();
     }
@@ -618,7 +567,7 @@ fn containers(config: &Config, _: &Image) -> Contribution {
 }
 
 /// What a part not built yet contributes: nothing.
-fn nothing(_: &Config, _: &Image) -> Contribution {
+fn nothing(_: &Config, _: u64) -> Contribution {
     Contribution::default()
 }
 
@@ -626,8 +575,9 @@ fn nothing(_: &Config, _: &Image) -> Contribution {
 mod tests {
     use atomos_hardware::capability::Capability;
     use atomos_hardware::level::BASELINE;
+    use atomos_hardware::requirements::memory;
 
-    use super::{BOOT_DISK, CONTRIBUTORS, GENERATED, Image, derived, documented, memory};
+    use super::{BOOT_DISK, CONTRIBUTORS, GENERATED, Image, derived, documented};
     use crate::schema::Config;
 
     const MIB: u64 = 1 << 20;
@@ -733,7 +683,7 @@ mod tests {
     #[test]
     fn a_machine_is_refused_below_the_minimum_and_warned_below_the_recommended() {
         use atomos_hardware::inventory::Inventory;
-        use atomos_hardware::judged::judged;
+        use atomos_hardware::judged::{held, judged};
         use atomos_hardware::sysfs::SecureBoot;
 
         let mut needs = derived(&config(""), &image());
@@ -753,7 +703,7 @@ mod tests {
         };
         // Short of memory: refused, whatever is acknowledged.
         let short = judged(&needs, &machine(GIB));
-        let refused = super::held(&super::acknowledged(&config("")), &short).expect_err("refused");
+        let refused = held(&short, &super::acknowledged_below(&config(""))).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             "the machine falls short of what the image needs at the minimum -- memory: 1536 MiB \
@@ -764,7 +714,7 @@ mod tests {
         // lets the install go on (decision 0154).
         let modest = judged(&needs, &machine(4 * GIB));
         let unacknowledged =
-            super::held(&super::acknowledged(&config("")), &modest).expect_err("unacknowledged");
+            held(&modest, &super::acknowledged_below(&config(""))).expect_err("unacknowledged");
         let said = unacknowledged.to_string();
         assert!(
             said.contains("processors: 8 processors at the recommended")
@@ -775,26 +725,32 @@ mod tests {
             "acknowledge:\n  - warning: below-recommended-processors\n    because: a router of \
              four cores, measured fast enough\n",
         );
-        let acknowledged = super::acknowledged(&acknowledging);
         assert_eq!(
-            acknowledged
+            super::acknowledged(&acknowledging)
                 .reasons
                 .get("below-recommended-processors")
                 .map(String::as_str),
             Some("a router of four cores, measured fast enough")
         );
-        let held = super::held(&acknowledged, &modest).expect("acknowledged");
-        assert_eq!(held.len(), 1);
-        assert_eq!(held[0].warning.id(), "below-recommended-processors");
+        let acknowledged = super::acknowledged_below(&acknowledging);
         assert_eq!(
-            held[0].because.as_deref(),
-            Some("a router of four cores, measured fast enough")
+            acknowledged,
+            [atomos_hardware::judged::Dimension::Processors].into()
+        );
+        let said = held(&modest, &acknowledged).expect("acknowledged");
+        assert_eq!(said.len(), 1);
+        assert_eq!(
+            said[0].dimension,
+            atomos_hardware::judged::Dimension::Processors
         );
         // A machine that meets every level: nothing said.
         let mut fine = machine(4 * GIB);
         fine.cores = 8;
         assert_eq!(
-            super::held(&super::acknowledged(&config("")), &judged(&needs, &fine)),
+            held(
+                &judged(&needs, &fine),
+                &super::acknowledged_below(&config(""))
+            ),
             Ok(Vec::new())
         );
         // A build, which knows no machine's hardware, never says such an
@@ -821,10 +777,8 @@ mod tests {
                 needed: "more".to_owned(),
                 found: "less".to_owned(),
             });
-            assert_eq!(
-                warning.id(),
-                format!("below-recommended-{}", dimension.word())
-            );
+            // One identifier, which the installer's hold names too.
+            assert_eq!(warning.id(), dimension.finding());
             assert_eq!(warning.entry.category, atomos_catalogue::Category::Hardware);
             assert_eq!(warning.entry.kind, atomos_catalogue::Kind::Held);
             assert_eq!(warning.entry.known, atomos_catalogue::Known::Hardware);
@@ -840,7 +794,7 @@ mod tests {
             {
                 assert!(row.starts_with('M'), "{row}");
                 assert_eq!(
-                    (contributor.contributes)(&bare, &image()),
+                    (contributor.contributes)(&bare, FIXED),
                     super::Contribution::default(),
                     "{}",
                     contributor.name
@@ -919,7 +873,7 @@ mod tests {
         // 256 GB accepted; a larger disk not on NVMe beside a small NVMe one
         // refused.
         use atomos_hardware::inventory::{Disk, Inventory};
-        use atomos_hardware::judged::judged;
+        use atomos_hardware::judged::{held, judged};
         use atomos_hardware::sysfs::SecureBoot;
         let needs = derived(&plane_machine(), &image());
         let machine = |memory: u64, disks: Vec<Disk>| Inventory {
@@ -942,8 +896,8 @@ mod tests {
             identity: "sda".to_owned(),
             nvme: false,
         };
-        let acknowledged = super::acknowledged(&plane_machine());
-        let held = |inventory: &Inventory| super::held(&acknowledged, &judged(&needs, inventory));
+        let acknowledged = super::acknowledged_below(&plane_machine());
+        let held = |inventory: &Inventory| held(&judged(&needs, inventory), &acknowledged);
         assert_eq!(
             held(&machine(16 * GIB, vec![nvme(256_000_000_000)])),
             Ok(Vec::new())

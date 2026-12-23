@@ -741,7 +741,7 @@ make nothing.
 | Unit | Runs as | Holds | Devices |
 | --- | --- | --- | --- |
 | the creation | root | `CAP_SYS_ADMIN` | `/dev/zfs`, and the disks read and written: `atomos-pools` reads each disk's table and clears what a creation cut short left on a member, and `zpool create` writes the labels; of the files, `/efi/EFI/atomos` alone written, where the GUID is kept |
-| the import, which makes the datasets of no key | root | `CAP_SYS_ADMIN` | `/dev/zfs`, and the disks (`block-sd`, `block-virtblk`, `block-blkext`) read and written: ZFS opens a pool's disks to write as it imports it, and the kernel holds that to the device policy of the process that asks |
+| the import, which makes the datasets of no key | root | `CAP_SYS_ADMIN` | `/dev/zfs`, and the disks (`block-sd`, `block-virtblk`, `block-blkext`, `block-mmc`) read and written: ZFS opens a pool's disks to write as it imports it, and the kernel holds that to the device policy of the process that asks |
 | the key's, and the early key's, which make the datasets of a key | root | `CAP_SYS_ADMIN` | `/dev/zfs` |
 | the reservations | a user of the moment | `CAP_SYS_ADMIN` | `/dev/zfs` |
 | the scrub, the trim | a user of the moment | `CAP_SYS_ADMIN` | `/dev/zfs` |

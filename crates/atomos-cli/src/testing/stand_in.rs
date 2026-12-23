@@ -195,7 +195,13 @@ fn member_bytes(least: u64) -> Option<u64> {
 pub(crate) fn partitions(
     partitions: &[atomos_config::expectations::wire::Partition],
 ) -> Result<Vec<atomos_image::disk::Data>, Error> {
-    atomos_engine::disks::virtual_data(partitions).context("the GUIDs of the pools' members")
+    atomos_installer::layout::virtual_data(
+        &partitions
+            .iter()
+            .map(|partition| (partition.pool.as_str(), partition.bytes))
+            .collect::<Vec<_>>(),
+    )
+    .context("the GUIDs of the pools' members")
 }
 
 /// The members of `pools` the image does not carry itself, each disk's
@@ -213,7 +219,7 @@ pub(crate) fn drawn(
     pools: &[Members],
     carried: &[atomos_pools::members::Listed],
 ) -> Result<Vec<Member>, Error> {
-    let guid = || atomos_engine::disks::drawn().context("the GUIDs of the pools' members");
+    let guid = || atomos_installer::layout::drawn().context("the GUIDs of the pools' members");
     let mut out = Vec::new();
     for Members { pool, disks, least } in pools {
         let bytes = member_bytes(*least).with_context(|| {

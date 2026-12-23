@@ -83,6 +83,14 @@ pub enum Command {
         /// Also list the steps a build would take, in order.
         #[arg(long)]
         plan: bool,
+
+        /// The settings of the one machine this image is for, as `atomos
+        /// build --settings` takes them: its networks bound to its sockets
+        /// as the build binds them (Q-052), so that what the build would
+        /// refuse is refused here -- a stateless image's network bound
+        /// nowhere among it.
+        #[arg(long)]
+        settings: Option<PathBuf>,
     },
 
     /// Make the project's installer medium: a stick or a disk carrying

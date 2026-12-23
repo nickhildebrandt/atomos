@@ -838,10 +838,15 @@ fn opening(name: &str) -> Service {
         .map(str::to_owned)
         .collect();
     open.before = vec!["sysinit.target".to_owned(), KEYGEN.to_owned()];
-    open.conditions = vec![(
-        "ConditionPathExists".to_owned(),
-        SSH_HOST_KEY_HANDED.to_owned(),
-    )];
+    // Not in atomos Setup, whose PCRs the seal is not bound to and whose
+    // opening the TPM refuses (decision 0260).
+    open.conditions = vec![
+        (
+            "ConditionPathExists".to_owned(),
+            SSH_HOST_KEY_HANDED.to_owned(),
+        ),
+        systemd::outside_setup(),
+    ];
     open
 }
 

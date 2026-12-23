@@ -250,6 +250,61 @@ fn a_workload_s_image_is_pinned_by_its_digest() {
     }
 }
 
+fn a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_settings_bind_it() {
+    // Requirement: what a build of the files refuses, `validate` refuses
+    // (Q-119; the benchgate measurement of 2026-12-22, where `validate`
+    // passed a desk its build then refused): a stateless image's network
+    // that neither its file nor the settings bind, at its line, the remedy
+    // naming the slot a class binds by and `--settings`; and the settings
+    // named with `--settings` bind it, as the build's do. Technique: state
+    // transition -- the same files, without the settings and with them.
+    // Oracle: Q-119's rule as the build states it
+    // (`machine::every_network_is_bound`), whose refusal is the build's.
+    let temporary = directory("unbound");
+    let at = temporary.path();
+    one(
+        at,
+        "gw",
+        "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      password: \
+         vault:isp\nvault:\n  unlock: passphrase\n",
+    );
+    let validated = |arguments: &[&str]| {
+        let out = atomos()
+            .args(["validate", "gw.atomos.yaml"])
+            .args(arguments)
+            .current_dir(at)
+            .output()
+            .expect("run");
+        (
+            out.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let (valid, said) = validated(&[]);
+    assert!(!valid, "{said}");
+    assert!(
+        said.contains("./gw.atomos.yaml:2:14: the network wan is bound to no socket")
+            && said.contains("this image is stateless")
+            && said.contains("pci-0000:00:10.0")
+            && said.contains("`--settings`"),
+        "{said}"
+    );
+    assert!(!said.contains("Configuration valid"), "{said}");
+    std::fs::write(
+        at.join("gw.settings.yaml"),
+        "hostname: gw\nnetworks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: \
+         false\n",
+    )
+    .expect("the settings");
+    let (valid, said) = validated(&["--settings", "gw.settings.yaml"]);
+    assert!(valid, "{said}");
+    assert_eq!(said.matches("Configuration valid").count(), 1, "{said}");
+}
+
 fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
     // Q-454: the pool that `holds: backups` makes its machine the site's
     // hub, which pulls every other machine of the site with a pool, and
@@ -375,17 +430,80 @@ fn validates(project: &std::path::Path, machines: usize) -> Result<(), String> {
 /// The lobby's kiosk as the kiosks' tests build it, in `at`, with no
 /// administrator: root reaching it over SSH, acknowledged as `atomos
 /// validate` raises it ([`common::fixtures::lobby_kiosk_reached_as_root`]),
-/// validated -- or what refused it.
+/// and its one network bound to a card of its own by the settings it is
+/// built with, as a stateless image's must be -- validated, or what
+/// refused it.
 fn the_lobby_s_kiosk_validates(at: &std::path::Path) -> Result<(), String> {
     let lobby = at.join("lobby");
     std::fs::create_dir_all(&lobby).expect("a directory for the lobby");
     let kiosk =
         std::fs::read_to_string(common::fixtures::KIOSK_CONFIGURATION).expect("the lobby's kiosk");
-    common::fixtures::lobby_kiosk_reached_as_root(
+    let file = common::fixtures::lobby_kiosk_reached_as_root(
         &lobby,
         &format!("{kiosk}\n{}", common::fixtures::ROOT_OVER_SSH),
     );
-    validates(&lobby, 1)
+    let settings = common::fixtures::settings_binding_slots(at, "kiosk01", &["office"]);
+    machine_validates(&file, Some(&at.join(settings)))
+}
+
+/// `atomos validate` of the fixture `fixture`, copied into `project` with
+/// its `machines`, as its tests build it: the whole project at once, where
+/// they build no machine of it with a settings file; and otherwise each
+/// machine alone, one they build with settings given them as `--settings`
+/// ([`common::fixtures::built_with_settings`]) -- a project's build takes no
+/// machine's settings, so a fixture whose machine needs them is built, and
+/// validated, machine by machine.
+fn validates_as_built(
+    project: &std::path::Path,
+    fixture: &str,
+    machines: &[String],
+) -> Result<(), String> {
+    let settings: Vec<(&str, String)> = common::fixtures::built_with_settings()
+        .into_iter()
+        .filter(|(of, _, _)| *of == fixture)
+        .map(|(_, machine, text)| (machine, text))
+        .collect();
+    if settings.is_empty() {
+        return validates(project, machines.len());
+    }
+    for machine in machines {
+        let given = settings
+            .iter()
+            .find(|(named, _)| named == machine)
+            .map(|(_, text)| {
+                // Beside the project, as a settings file is no file of it.
+                let file =
+                    std::path::PathBuf::from(format!("{}.{machine}.settings", project.display()));
+                std::fs::write(&file, text).expect("the machine's settings");
+                file
+            });
+        machine_validates(&project.join(machine), given.as_deref())
+            .map_err(|why| format!("{machine}: {why}"))?;
+    }
+    Ok(())
+}
+
+/// `atomos validate` of the one machine `machine`, bound by the settings
+/// file `settings` where one is given (`--settings`) -- or what refused it.
+fn machine_validates(
+    machine: &std::path::Path,
+    settings: Option<&std::path::Path>,
+) -> Result<(), String> {
+    let mut arguments = vec![machine.as_os_str().to_owned()];
+    if let Some(file) = settings {
+        arguments.extend(["--settings".into(), file.as_os_str().to_owned()]);
+    }
+    let out = atomos()
+        .args(["validate"])
+        .args(&arguments)
+        .output()
+        .expect("run");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if out.status.success() && stdout.matches("Configuration valid").count() == 1 {
+        Ok(())
+    } else {
+        Err(format!("{stdout}{}", String::from_utf8_lossy(&out.stderr)))
+    }
 }
 
 /// The machines' files of the project in `project`.
@@ -403,6 +521,22 @@ fn machines_of(project: &std::path::Path) -> Vec<String> {
         .collect();
     machines.sort();
     machines
+}
+
+fn every_machine_built_with_settings_is_a_fixture_s() {
+    // Requirement: the settings the acceptance tests bind a machine with
+    // are of a machine a fixture keeps, so that validating the fixtures
+    // validates what those tests build. Technique: every row of the list.
+    // Oracle: the fixture's file, there.
+    for (fixture, machine, _) in common::fixtures::built_with_settings() {
+        assert!(
+            std::path::Path::new("data/machines")
+                .join(fixture)
+                .join(machine)
+                .is_file(),
+            "{fixture}/{machine} is no fixture's machine"
+        );
+    }
 }
 
 fn every_acceptance_fixture_validates_as_its_tests_build_it() {
@@ -462,7 +596,7 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
                 &temporary.path().join(format!("{}-{state}", name(fixture))),
                 admitted.then_some(administrator.as_str()),
             );
-            if let Err(why) = validates(&project, machines.len()) {
+            if let Err(why) = validates_as_built(&project, &name(fixture), &machines) {
                 refused.push(format!("{} {state}:\n{why}", fixture.display()));
             }
         }
@@ -824,8 +958,9 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     one(
         at,
         "gw",
-        "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
-         password: vault:shared\n  - network: lte\n    pppoe:\n      username: LTE-user\n      \
+        "networks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    \
+         pppoe:\n      username: ISP-user\n      password: vault:shared\n  - network: lte\n    \
+         socket: pci-0000:00:11.0\n    tagged: false\n    pppoe:\n      username: LTE-user\n      \
          password: vault:shared\nvault:\n  unlock: passphrase\n",
     );
     let out = atomos()
@@ -870,6 +1005,8 @@ fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
         "target: vm
 networks:
   - network: wan
+    socket: pci-0000:00:10.0
+    tagged: false
     pppoe:
       username: isp
       password: vault:isp
@@ -963,9 +1100,10 @@ fn office_project(test: &str) -> tempfile::TempDir {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let at = temporary.path();
-    let router = "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
-                  consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
-                  unlock: passphrase\n";
+    let router = "networks:\n  - network: lan\n    role: provider\n    socket: pci-0000:00:10.0\n    \
+                  tagged: false\n  - network: uplink\n    role: consumer\n    address: dhcp\n    \
+                  socket: pci-0000:00:11.0\n    tagged: false\ndns:\n  upstream: [9.9.9.9, \
+                  149.112.112.112]\nvault:\n  unlock: passphrase\n";
     for (file, text) in [
         (
             "atomos.project.yaml",
@@ -977,7 +1115,8 @@ fn office_project(test: &str) -> tempfile::TempDir {
         ("gw.atomos.yaml", router),
         (
             "files.atomos.yaml",
-            "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
+            "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n    \
+             socket: pci-0000:00:10.0\n    tagged: false\n",
         ),
     ] {
         std::fs::write(at.join(file), text).expect("written");
@@ -1508,6 +1647,10 @@ fn main() -> ExitCode {
 /// This target's tests, each named as its function is.
 const TESTS: &[Test] = &[
     Test {
+        name: "a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_settings_bind_it",
+        body: a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_settings_bind_it,
+    },
+    Test {
         name: "the_worked_example_validates",
         body: the_worked_example_validates,
     },
@@ -1530,6 +1673,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it",
         body: a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it,
+    },
+    Test {
+        name: "every_machine_built_with_settings_is_a_fixture_s",
+        body: every_machine_built_with_settings_is_a_fixture_s,
     },
     Test {
         name: "every_acceptance_fixture_validates_as_its_tests_build_it",
