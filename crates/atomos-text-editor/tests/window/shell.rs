@@ -2238,11 +2238,12 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
-/// No GLib or GTK warning or critical message in a process's errors.
-fn quiet(errors: &str) {
+/// No GLib or GTK warning or critical message in the errors of the
+/// process `name`, which a failure names.
+fn quiet(name: &str, errors: &str) {
     assert!(
         !errors.contains("-CRITICAL **") && !errors.contains("-WARNING **"),
-        "{errors}"
+        "the {name} process: {errors}"
     );
 }
 
@@ -2366,7 +2367,7 @@ fn served() {
         "{drafts:?}"
     );
     for name in ["primary", "second", "third"] {
-        quiet(&read(&errors(name)));
+        quiet(name, &read(&errors(name)));
     }
 }
 
@@ -2395,7 +2396,7 @@ fn standalone() {
         !home.join(SCHEMA).join(model::FILE_NAME).exists(),
         "a standalone process kept the session"
     );
-    quiet(&read(&errors));
+    quiet("standalone", &read(&errors));
 }
 
 /// A standalone process is called only once its connection to the bus has
@@ -2450,7 +2451,7 @@ fn called_once_started() {
     activate_remotely(&name, "quit");
     assert_eq!(child.ended("the standalone process"), Some(0));
     assert_eq!(releasing.calls_ahead(), 0, "{}", read(&errors));
-    quiet(&read(&errors));
+    quiet("standalone, held at its start", &read(&errors));
 }
 
 /// What `future` gives, run on the main loop until it ends.
