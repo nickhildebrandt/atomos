@@ -12,12 +12,12 @@ mod common;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{
-    self, Accepting, Address, Answers, Capability, Command, Deadline, DevSeen, Device, Directories,
-    Exception, GroupAccess, Kind, Limits, Network, Patience, Pids, Recovery, Restart, Root,
-    Service, Shown, Starts, Stopped, SystemCalls, User,
+use atomos_modules::systemd::{self, Accepting, Address, Answers, Deadline, Service, Starts};
+use atomos_program_manifest::{
+    Capability, Command, DevSeen, Device, Directories, Exception, Group, GroupAccess, Kind, Limits,
+    Network, Patience, Pids, Prefix, ProgramManifest, Recovery, Restart, Root, Shown, Stopped,
+    SystemCalls, User,
 };
-use atomos_scand::found::{Group, Prefix};
 
 use common::units::{plain, unit_of};
 
@@ -35,14 +35,17 @@ fn refused(service: &Service) -> String {
     let mut rootfs = Rootfs::new();
     let error = systemd::install(&mut rootfs, atomos_modules::systemd::ID, service)
         .expect_err("it cannot be said");
-    assert!(!rootfs.exists(&format!("/etc/systemd/system/{}.service", service.name)));
+    assert!(!rootfs.exists(&format!(
+        "/etc/systemd/system/{}.service",
+        service.program.name
+    )));
     error.to_string()
 }
 
 /// [`plain`], a oneshot of root's for the updater that runs `commands`
 /// and no program of its own.
-fn update_steps(commands: Vec<Command>) -> Service {
-    Service {
+fn update_steps(commands: Vec<Command>) -> ProgramManifest {
+    ProgramManifest {
         start: Vec::new(),
         kind: Kind::Oneshot,
         restart: Restart::Never,
@@ -64,12 +67,14 @@ fn update_steps(commands: Vec<Command>) -> Service {
 fn a_oneshot_runs_its_steps_in_order_after_what_decides_whether_it_runs() {
     let service = Service {
         run_if: vec![Command::of(&["/usr/bin/test", "-e", "/run/x"])],
-        start_before: vec![vec!["/usr/bin/pre".to_owned()]],
-        start_after: vec![vec!["/usr/bin/post".to_owned()]],
-        ..update_steps(vec![
-            Command::of(&["/usr/bin/first"]),
-            Command::of(&["/usr/bin/second", "a b"]).may_fail(),
-        ])
+        ..Service::declared(ProgramManifest {
+            start_before: vec![vec!["/usr/bin/pre".to_owned()]],
+            start_after: vec![vec!["/usr/bin/post".to_owned()]],
+            ..update_steps(vec![
+                Command::of(&["/usr/bin/first"]),
+                Command::of(&["/usr/bin/second", "a b"]).may_fail(),
+            ])
+        })
     };
     let unit = unit_of(&service);
     let commands: Vec<&str> = unit
@@ -99,38 +104,41 @@ fn a_step_a_unit_cannot_run_as_it_was_described_is_refused() {
     let at = |argv: &[&str]| Command::of(argv);
     for (service, named) in [
         (
-            Service {
+            Service::declared(ProgramManifest {
                 start: vec!["/usr/bin/thing".to_owned()],
                 ..update_steps(vec![at(&["/usr/bin/a"])])
-            },
+            }),
             "steps beside its program",
         ),
         (
             // A user of the moment's, as root's that keeps running is
             // refused before its steps are read.
-            Service {
+            Service::declared(ProgramManifest {
                 kind: Kind::Simple,
                 user: User::Dynamic,
                 ..update_steps(vec![at(&["/usr/bin/a"])])
-            },
+            }),
             "steps beside its program",
         ),
         (
-            update_steps(vec![at(&["bin/a"])]),
+            Service::declared(update_steps(vec![at(&["bin/a"])])),
             "[\"bin/a\"] does not name its program by its path",
         ),
         (
             Service {
                 run_if: vec![at(&[])],
-                ..plain()
+                ..Service::declared(plain())
             },
             "[] does not name its program by its path",
         ),
-        (update_steps(vec![at(&["/usr/bin/a", "\0"])]), "NUL"),
+        (
+            Service::declared(update_steps(vec![at(&["/usr/bin/a", "\0"])])),
+            "NUL",
+        ),
         (
             Service {
                 run_if: vec![at(&["/usr/bin/a", "b\0"])],
-                ..plain()
+                ..Service::declared(plain())
             },
             "NUL",
         ),
@@ -150,24 +158,24 @@ fn a_step_a_unit_cannot_run_as_it_was_described_is_refused() {
 /// the user that makes it.
 #[test]
 fn a_step_of_a_user_of_the_moment_that_makes_a_dataset_is_refused() {
-    let dynamic = |service: Service| Service {
+    let dynamic = |program: ProgramManifest| ProgramManifest {
         user: User::Dynamic,
-        ..service
+        ..program
     };
     for (service, named) in [
         (
-            dynamic(update_steps(vec![Command::of(&[
+            Service::declared(dynamic(update_steps(vec![Command::of(&[
                 "/usr/sbin/zfs",
                 "create",
                 "tank/x",
-            ])])),
+            ])]))),
             "zfs create",
         ),
         (
-            dynamic(Service {
+            Service {
                 run_if: vec![Command::of(&["/usr/sbin/zpool", "create", "tank"])],
-                ..plain()
-            }),
+                ..Service::declared(dynamic(plain()))
+            },
             "zpool create",
         ),
     ] {
@@ -201,12 +209,12 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
         ),
         (Root::Update, Kind::Oneshot, "versions", Network::None),
     ] {
-        let service = Service {
+        let service = Service::declared(ProgramManifest {
             user: User::Root(case),
             kind,
             restart: Restart::Never,
             ..plain().reaching(network)
-        };
+        });
         let unit = unit_of(&service);
         let because = unit
             .lines()
@@ -254,13 +262,13 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
 /// `RestrictAddressFamilies=`.
 #[test]
 fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_refused() {
-    let root = |case: Root, kind: Kind, network: Network| Service {
+    let root = |case: Root, kind: Kind, network: Network| ProgramManifest {
         user: User::Root(case),
         kind,
         restart: Restart::Never,
         ..plain().reaching(network)
     };
-    for (service, named) in [
+    for (program, named) in [
         (
             root(Root::Storage, Kind::Oneshot, Network::Unix),
             "may open sockets (AF_UNIX)",
@@ -276,7 +284,7 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
             "may open sockets (AF_UNIX AF_INET AF_INET6)",
         ),
         (
-            Service {
+            ProgramManifest {
                 netlink: true,
                 ..root(Root::Vault, Kind::Simple, Network::Unix)
             },
@@ -291,7 +299,7 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
             "runs as root and keeps running",
         ),
     ] {
-        let said = refused(&service);
+        let said = refused(&Service::declared(program));
         assert!(said.contains(named), "{named}: {said}");
     }
     for sayable in [
@@ -300,8 +308,12 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
         root(Root::PasswordAgent, Kind::Notify, Network::Unix),
     ] {
         let mut rootfs = Rootfs::new();
-        systemd::install(&mut rootfs, atomos_modules::systemd::ID, &sayable)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        systemd::install(
+            &mut rootfs,
+            atomos_modules::systemd::ID,
+            &Service::declared(sayable),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 }
 
@@ -312,10 +324,12 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
 /// nobody, and root's namespace is its case's.
 #[test]
 fn a_service_account_may_run_in_a_pid_namespace_of_its_own_and_nobody_else_asks() {
-    let account = |pids: Pids| Service {
-        user: User::Fixed("thing".to_owned()),
-        pids,
-        ..plain()
+    let account = |pids: Pids| {
+        Service::declared(ProgramManifest {
+            user: User::Fixed("thing".to_owned()),
+            pids,
+            ..plain()
+        })
     };
     assert!(
         unit_of(&account(Pids::Own)).contains("\nUser=thing\nGroup=thing\nPrivatePIDs=yes\n"),
@@ -327,12 +341,12 @@ fn a_service_account_may_run_in_a_pid_namespace_of_its_own_and_nobody_else_asks(
         Vec::<&str>::new()
     );
     for user in [User::Dynamic, User::Root(Root::Update)] {
-        let said = refused(&Service {
+        let said = refused(&Service::declared(ProgramManifest {
             user,
             pids: Pids::Own,
             kind: Kind::Oneshot,
             ..plain()
-        });
+        }));
         assert!(
             said.contains("a PID namespace of its own is a service account's"),
             "{said}"
@@ -345,11 +359,13 @@ fn a_service_account_may_run_in_a_pid_namespace_of_its_own_and_nobody_else_asks(
 /// `hidepid=` and section 12b's argument: root's namespace is its case's.
 #[test]
 fn a_service_account_that_reads_its_callers_sees_the_machine_s_processes_and_says_why() {
-    let reading = |user: User, why: &'static str| Service {
-        user,
-        pids: Pids::Callers(why),
-        kind: Kind::Oneshot,
-        ..plain()
+    let reading = |user: User, why: &'static str| {
+        Service::declared(ProgramManifest {
+            user,
+            pids: Pids::Callers(why),
+            kind: Kind::Oneshot,
+            ..plain()
+        })
     };
     let unit = unit_of(&reading(
         User::Fixed("thing".to_owned()),
@@ -398,14 +414,14 @@ fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
         path: path.to_owned(),
         needed,
     };
-    let service = Service {
+    let service = Service::declared(ProgramManifest {
         own_run: Some(vec![
             shown("/run/systemd/journal/socket", true),
             shown("/run/dbus/system_bus_socket", false),
         ]),
         dev: DevSeen::ReadOnly,
         ..plain()
-    };
+    });
     let unit = unit_of(&service);
     assert!(
         unit.contains(
@@ -414,10 +430,10 @@ fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
         ),
         "{unit}"
     );
-    let empty = unit_of(&Service {
+    let empty = unit_of(&Service::declared(ProgramManifest {
         own_run: Some(Vec::new()),
         ..plain()
-    });
+    }));
     // Before the baseline's own `/dev/shm`, which the list adds to.
     assert_eq!(
         values_of(&empty, "TemporaryFileSystem"),
@@ -425,7 +441,7 @@ fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
         "{empty}"
     );
     assert!(values_of(&empty, "BindReadOnlyPaths").is_empty(), "{empty}");
-    let left = unit_of(&plain());
+    let left = unit_of(&Service::declared(plain()));
     assert_eq!(
         values_of(&left, "TemporaryFileSystem"),
         ["/dev/shm:mode=1777"],
@@ -449,13 +465,13 @@ fn a_path_of_run_a_unit_cannot_show_as_it_is_is_refused() {
         "/run/a%b",
         "/run/a\\b",
     ] {
-        let said = refused(&Service {
+        let said = refused(&Service::declared(ProgramManifest {
             own_run: Some(vec![Shown {
                 path: path.to_owned(),
                 needed: true,
             }]),
             ..plain()
-        });
+        }));
         assert!(
             said.contains(&format!("{path:?} is not a path of /run a unit can show")),
             "{said}"
@@ -470,16 +486,18 @@ fn a_path_of_run_a_unit_cannot_show_as_it_is_is_refused() {
 /// replaces an earlier one, so two would say one of them.
 #[test]
 fn a_runtime_directory_of_its_own_alone_is_its_own_and_no_group_s() {
-    let private = |group_access: GroupAccess| Service {
-        user: User::Fixed("thing".to_owned()),
-        directories: Directories {
-            runtime: vec!["thing".to_owned()],
-            runtime_preserved: true,
-            private_runtime: true,
-            group_access,
-            ..Directories::default()
-        },
-        ..plain()
+    let private = |group_access: GroupAccess| {
+        Service::declared(ProgramManifest {
+            user: User::Fixed("thing".to_owned()),
+            directories: Directories {
+                runtime: vec!["thing".to_owned()],
+                runtime_preserved: true,
+                private_runtime: true,
+                group_access,
+                ..Directories::default()
+            },
+            ..plain()
+        })
     };
     let unit = unit_of(&private(GroupAccess::None));
     assert!(
@@ -502,11 +520,11 @@ fn a_runtime_directory_of_its_own_alone_is_its_own_and_no_group_s() {
 /// and systemd.unit(5)'s `%b`, the boot's identifier.
 #[test]
 fn credentials_are_imported_by_name_and_the_boot_handed_in_by_its_variable() {
-    let service = Service {
+    let service = Service::declared(ProgramManifest {
         imported_credentials: vec!["atomos.key".to_owned(), "atomos.*".to_owned()],
         boot_in: Some("ATOMOS_BOOT".to_owned()),
         ..plain()
-    };
+    });
     let unit = unit_of(&service);
     assert_eq!(
         values_of(&unit, "ImportCredential"),
@@ -519,20 +537,20 @@ fn credentials_are_imported_by_name_and_the_boot_handed_in_by_its_variable() {
         "{unit}"
     );
     for name in ["", "a/b", "a b", "a\u{e4}"] {
-        let said = refused(&Service {
+        let said = refused(&Service::declared(ProgramManifest {
             imported_credentials: vec![name.to_owned()],
             ..plain()
-        });
+        }));
         assert!(
             said.contains(&format!("{name:?} is not a credential's name")),
             "{said}"
         );
     }
     for name in ["", "1ST", "A-B"] {
-        let said = refused(&Service {
+        let said = refused(&Service::declared(ProgramManifest {
             boot_in: Some(name.to_owned()),
             ..plain()
-        });
+        }));
         assert!(
             said.contains(&format!("the environment variable {name:?} is not a name")),
             "{said}"
@@ -547,10 +565,10 @@ fn credentials_are_imported_by_name_and_the_boot_handed_in_by_its_variable() {
 /// `DeviceAllow=` takes a node's path and its access, `rw`.
 #[test]
 fn a_slot_and_the_serial_line_are_granted_as_the_nodes_they_are() {
-    let service = Service {
+    let service = Service::declared(ProgramManifest {
         devices: vec![Device::SerialLine, Device::Slot("b"), Device::SerialLine],
         ..plain()
-    };
+    });
     let unit = unit_of(&service);
     assert_eq!(
         values_of(&unit, "DeviceAllow"),
@@ -569,7 +587,7 @@ fn a_slot_and_the_serial_line_are_granted_as_the_nodes_they_are() {
 /// `@privileged` and `@resources` among systemd's groups.
 #[test]
 fn each_group_of_calls_refused_is_said_once_in_order() {
-    let service = Service {
+    let service = Service::declared(ProgramManifest {
         refused_calls: vec![
             SystemCalls::Resources,
             SystemCalls::Privileged,
@@ -577,7 +595,7 @@ fn each_group_of_calls_refused_is_said_once_in_order() {
             SystemCalls::Resources,
         ],
         ..plain()
-    };
+    });
     let unit = unit_of(&service);
     let refused: Vec<&str> = values_of(&unit, "SystemCallFilter")
         .into_iter()
@@ -598,13 +616,13 @@ fn each_group_of_calls_refused_is_said_once_in_order() {
 /// `IPAddressDeny=any` -- and systemd.exec(5)'s `LimitCORE=`.
 #[test]
 fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address() {
-    let unswapped = unit_of(&Service {
+    let unswapped = unit_of(&Service::declared(ProgramManifest {
         limits: Limits {
             unswapped: true,
             ..Limits::default()
         },
         ..plain()
-    });
+    }));
     assert!(
         unswapped.contains("MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0\n"),
         "{unswapped}"
@@ -620,7 +638,7 @@ fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address(
         // Every address but those it is allowed, which the next test holds.
         (LOCAL, true),
     ] {
-        let unit = unit_of(&plain().reaching(network));
+        let unit = unit_of(&Service::declared(plain().reaching(network)));
         let expected: &[&str] = if denied { &["any"] } else { &[] };
         assert_eq!(
             values_of(&unit, "IPAddressDeny"),
@@ -629,7 +647,7 @@ fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address(
         );
     }
     assert!(
-        unit_of(&plain())
+        unit_of(&Service::declared(plain()))
             .contains("PrivateNetwork=yes\nIPAddressDeny=any\nRestrictAddressFamilies="),
         "said beside the namespace"
     );
@@ -660,7 +678,7 @@ const MDNS_GROUPS: &[Group] = &[
 /// systemd.exec(5)'s `RestrictAddressFamilies=` and `PrivateNetwork=`.
 #[test]
 fn a_service_held_to_the_local_networks_reaches_their_addresses_and_its_groups_alone() {
-    let unit = unit_of(&plain().reaching(LOCAL));
+    let unit = unit_of(&Service::declared(plain().reaching(LOCAL)));
     assert_eq!(values_of(&unit, "IPAddressDeny"), ["any"], "{unit}");
     assert_eq!(
         values_of(&unit, "IPAddressAllow"),
@@ -675,7 +693,7 @@ fn a_service_held_to_the_local_networks_reaches_their_addresses_and_its_groups_a
     // The machine's own network namespace: the networks are its cards'.
     assert_eq!(values_of(&unit, "PrivateNetwork"), Vec::<&str>::new());
     // A reach of the internet allows every address: no list at all.
-    let internet = unit_of(&plain().reaching(Network::Internet));
+    let internet = unit_of(&Service::declared(plain().reaching(Network::Internet)));
     assert_eq!(values_of(&internet, "IPAddressAllow"), Vec::<&str>::new());
 }
 
@@ -685,12 +703,12 @@ fn a_service_held_to_the_local_networks_reaches_their_addresses_and_its_groups_a
 /// Oracle: systemd.resource-control(5) -- an address with an optional
 /// prefix length, `IPAddressAllow=` emptied by an empty list. A prefix or
 /// a group systemd would read otherwise is never made: `Prefix` and
-/// `Group` refuse one as they are constructed, which atomos-scand's tests
-/// hold.
+/// `Group` refuse one as they are constructed, which
+/// atomos-program-manifest's tests hold.
 #[test]
 fn a_reach_of_the_local_networks_systemd_would_read_otherwise_is_refused() {
     let held = |networks: &'static [Prefix], groups: &'static [Group]| {
-        plain().reaching(Network::Local { networks, groups })
+        Service::declared(plain().reaching(Network::Local { networks, groups }))
     };
     // Each boundary that holds, written as it is.
     for (networks, groups, said) in [
@@ -727,35 +745,35 @@ fn a_reach_of_the_local_networks_systemd_would_read_otherwise_is_refused() {
 /// `KillSignal=`.
 #[test]
 fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes() {
-    let unit = unit_of(&Service {
+    let unit = unit_of(&Service::declared(ProgramManifest {
         kind: Kind::Notify,
         stopped: Stopped::AtOnce,
         refused_status: Some(255),
         start_patience: Some(Patience::Span("90s")),
         ..plain()
-    });
+    }));
     assert_eq!(values_of(&unit, "KillSignal"), ["SIGKILL"], "{unit}");
     assert_eq!(values_of(&unit, "SuccessExitStatus"), ["255"], "{unit}");
     assert_eq!(values_of(&unit, "TimeoutStartSec"), ["90s"], "{unit}");
     // Beside an agent's own status, both: the list adds up.
-    let unit = unit_of(&Service {
+    let unit = unit_of(&Service::declared(ProgramManifest {
         stopped: Stopped::AsAnSshAgent,
         refused_status: Some(3),
         start_patience: Some(Patience::APerson),
         ..plain()
-    });
+    }));
     assert_eq!(values_of(&unit, "SuccessExitStatus"), ["2", "3"], "{unit}");
     assert_eq!(values_of(&unit, "TimeoutStartSec"), ["infinity"], "{unit}");
-    for (service, named) in [
+    for (program, named) in [
         (
-            Service {
+            ProgramManifest {
                 refused_status: Some(0),
                 ..plain()
             },
             "status 0 is a success already",
         ),
         (
-            Service {
+            ProgramManifest {
                 kind: Kind::Oneshot,
                 start_patience: Some(Patience::APerson),
                 ..plain()
@@ -763,21 +781,21 @@ fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes(
             "its start is its run",
         ),
         (
-            Service {
+            ProgramManifest {
                 start_patience: Some(Patience::Span("0s")),
                 ..plain()
             },
             "\"0s\" is not a span",
         ),
         (
-            Service {
+            ProgramManifest {
                 start_patience: Some(Patience::Span("90")),
                 ..plain()
             },
             "\"90\" is not a span",
         ),
     ] {
-        let said = refused(&service);
+        let said = refused(&Service::declared(program));
         assert!(said.contains(named), "{named}: {said}");
     }
 }
@@ -804,8 +822,7 @@ fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_depende
     ] {
         let unit = unit_of(&Service {
             starts,
-            restart,
-            ..plain()
+            ..Service::declared(ProgramManifest { restart, ..plain() })
         });
         assert_eq!(
             values_of(&unit, "StartLimitIntervalSec").len(),
@@ -817,7 +834,7 @@ fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_depende
         requires: vec!["r.service".to_owned()],
         early: true,
         bound_to: vec!["x.service".to_owned()],
-        ..plain()
+        ..Service::declared(plain())
     });
     assert!(
         unit.contains("\nRequires=r.service\nConflicts=shutdown.target\nBindsTo=x.service\n"),
@@ -838,14 +855,14 @@ fn what_follows_a_success_is_a_service_named_as_systemd_starts_it() {
     ] {
         let unit = unit_of(&Service {
             then_starts: Some(then.to_owned()),
-            ..plain()
+            ..Service::declared(plain())
         });
         assert_eq!(values_of(&unit, "OnSuccess"), [written], "{unit}");
     }
     for then in ["", "a b", "a@", "a/b", "a.service"] {
         let said = refused(&Service {
             then_starts: Some(then.to_owned()),
-            ..plain()
+            ..Service::declared(plain())
         });
         assert!(
             said.contains(&format!("{then:?} is not a service's name")),
@@ -862,7 +879,7 @@ fn what_follows_a_success_is_a_service_named_as_systemd_starts_it() {
 /// oneshot of root's update case with steps, what decides whether it runs,
 /// and every new directive of what it sees.
 fn verified_shapes() -> [Service; 4] {
-    let program = |name: &str| Service::new(name, "One shape").running(&["/usr/bin/true"]);
+    let program = |name: &str| ProgramManifest::new(name, "One shape").running(&["/usr/bin/true"]);
     let at_a_port = Service {
         accepting: Some(Accepting {
             at: Address::Port {
@@ -872,10 +889,9 @@ fn verified_shapes() -> [Service; 4] {
             connections: 4,
             answers: Answers::OverTheConnection,
         }),
-        ..program("port-thing")
+        ..Service::declared(program("port-thing"))
     };
     let at_a_path = Service {
-        user: User::Fixed("path-thing".to_owned()),
         accepting: Some(Accepting {
             at: Address::Path {
                 path: "/run/path-thing/socket".to_owned(),
@@ -884,10 +900,12 @@ fn verified_shapes() -> [Service; 4] {
             connections: 2,
             answers: Answers::InTheJournal,
         }),
-        ..program("path-thing")
+        ..Service::declared(ProgramManifest {
+            user: User::Fixed("path-thing".to_owned()),
+            ..program("path-thing")
+        })
     };
     let at_a_shared_path = Service {
-        capabilities: vec![Capability::Administer],
         accepting: Some(Accepting {
             at: Address::Shared {
                 path: "/run/shared-thing/socket".to_owned(),
@@ -896,37 +914,42 @@ fn verified_shapes() -> [Service; 4] {
             connections: 8,
             answers: Answers::InTheJournal,
         }),
-        ..program("shared-thing").excepted(Exception::ChangeFeed)
+        ..Service::declared(ProgramManifest {
+            capabilities: vec![Capability::Administer],
+            ..program("shared-thing").excepted(Exception::ChangeFeed)
+        })
     };
     let update = Service {
-        name: "atomos-update-raise".to_owned(),
-        network: Network::None,
         run_if: vec![Command::of(&["/usr/bin/true", "if"])],
-        own_run: Some(vec![
-            Shown {
-                path: "/run/systemd/journal".to_owned(),
-                needed: true,
-            },
-            Shown {
-                path: "/run/atomos-nothing-here".to_owned(),
-                needed: false,
-            },
-        ]),
-        dev: DevSeen::ReadOnly,
-        imported_credentials: vec!["atomos.key".to_owned()],
-        boot_in: Some("ATOMOS_BOOT".to_owned()),
-        refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
-        refused_status: Some(3),
         starts: Starts::Unlimited,
-        stopped: Stopped::AtOnce,
-        limits: Limits {
-            unswapped: true,
-            ..Limits::default()
-        },
-        ..update_steps(vec![
-            Command::of(&["/usr/bin/true", "first"]),
-            Command::of(&["/usr/bin/true", "second"]).may_fail(),
-        ])
+        ..Service::declared(ProgramManifest {
+            name: "atomos-update-raise".to_owned(),
+            network: Network::None,
+            own_run: Some(vec![
+                Shown {
+                    path: "/run/systemd/journal".to_owned(),
+                    needed: true,
+                },
+                Shown {
+                    path: "/run/atomos-nothing-here".to_owned(),
+                    needed: false,
+                },
+            ]),
+            dev: DevSeen::ReadOnly,
+            imported_credentials: vec!["atomos.key".to_owned()],
+            boot_in: Some("ATOMOS_BOOT".to_owned()),
+            refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
+            refused_status: Some(3),
+            stopped: Stopped::AtOnce,
+            limits: Limits {
+                unswapped: true,
+                ..Limits::default()
+            },
+            ..update_steps(vec![
+                Command::of(&["/usr/bin/true", "first"]),
+                Command::of(&["/usr/bin/true", "second"]).may_fail(),
+            ])
+        })
     };
     [at_a_port, at_a_path, at_a_shared_path, update]
 }

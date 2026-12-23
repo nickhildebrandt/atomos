@@ -9,12 +9,19 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Framing, Listening, Service, Serving};
+use atomos_program_manifest::ProgramManifest;
 
 use common::units::plain;
 
 /// [`plain`], answering on two addresses, on one datagram and one stream
 /// port each, to the two networks the addresses are on.
 fn answering_on_two_networks() -> Service {
+    answering_as(plain())
+}
+
+/// `program`'s unit, answering on two addresses as
+/// [`answering_on_two_networks`] does.
+fn answering_as(program: ProgramManifest) -> Service {
     Service {
         serving: Some(Serving {
             addresses: vec!["192.168.10.1".to_owned(), "10.20.30.1".to_owned()],
@@ -22,7 +29,7 @@ fn answering_on_two_networks() -> Service {
             streams: vec![4460],
             from: vec!["192.168.10.0/24".to_owned(), "10.20.16.0/20".to_owned()],
         }),
-        ..plain()
+        ..Service::declared(program)
     }
 }
 
@@ -39,10 +46,10 @@ fn a_service_that_answers_on_the_network_is_handed_sockets_open_to_its_networks_
     // (systemd.resource-control(5)), and a `%` in the description said as
     // itself.
     let mut rootfs = Rootfs::new();
-    let service = Service {
+    let service = answering_as(ProgramManifest {
         description: "A thing that answers 100%".to_owned(),
-        ..answering_on_two_networks()
-    };
+        ..plain()
+    });
     systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service).expect("installed");
     let socket = read(&rootfs, "/etc/systemd/system/thing.socket");
     assert!(

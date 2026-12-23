@@ -1,0 +1,427 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! One manifest per program (decision 0323; "one description per
+//! program", the owner's words): who it runs as, how it starts and ends,
+//! what it may write and read, which devices, network, capabilities and
+//! system calls it is granted, how much of the machine it may use and the
+//! credentials it is handed -- written once, at build, and compiled into
+//! what holds the program to it: its unit's walls ([`Walls`]).
+//!
+//! Nothing of it runs on the machine. systemd stays the manager that
+//! applies it (Nick, 2026-12-23 07:20): the build writes the unit from the
+//! manifest and systemd reads the unit. There is no launcher of atomos's
+//! own and no second list of processes.
+//!
+//! A leaf but for atomos's one table of its own programs
+//! (`atomos_programs`), itself a leaf, by whose entry a manifest names one
+//! of them ([`ProgramManifest::own`]): the unit writer (`atomos-modules`),
+//! the claims (`atomos-config`) and the test oracles (`atomos-testkit`) all
+//! reach it, so that a fact a unit and its claims share is said once, here
+//! ([`facts`], [`Device::directives`], [`AddressFamily`]).
+//!
+//! | Part | Where |
+//! | --- | --- |
+//! | Identity | [`ProgramManifest::own`], [`User`], [`Root`], [`Pids`] |
+//! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
+//! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
+//! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
+//! | Resources | [`Limits`] |
+//! | The baseline | [`BASELINE`] |
+//! | The compiler | [`Walls`] |
+//! | The systemd that reads it | [`facts::SYSTEMD`], [`facts::systemd_knows`] |
+
+#![forbid(unsafe_code)]
+
+mod addresses;
+mod baseline;
+mod compile;
+pub mod facts;
+mod identity;
+mod lifecycle;
+mod paths;
+mod resources;
+mod session;
+mod walls;
+
+use std::collections::BTreeMap;
+use std::num::NonZeroU8;
+
+use atomos_programs::Program;
+
+pub use addresses::{Group, Prefix};
+pub use baseline::BASELINE;
+pub use compile::Walls;
+pub use identity::{Pids, Root, Slice, User};
+pub use lifecycle::{
+    Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart, Stopped, Succeeding,
+};
+pub use paths::{DevSeen, Directories, GroupAccess, Shown};
+pub use resources::Limits;
+pub use session::{
+    MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
+    Screen, Session,
+};
+pub use walls::{
+    AddressFamily, Capability, ClockAccess, Device, Exception, Mounting, Network, SystemCalls,
+};
+
+/// Whether a program starts helpers that confine themselves (decision
+/// 0139): each lays a Landlock domain and a seccomp filter of its own
+/// before its work, which takes the system calls that make them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Helpers {
+    /// It starts none.
+    #[default]
+    None,
+    /// It starts helpers that confine themselves: its unit allows the calls
+    /// that lay a Landlock domain and a seccomp filter, systemd's
+    /// [`Helpers::SANDBOX`] -- which the baseline's `@system-service` leaves
+    /// out, so that a helper of a service that is not granted them is
+    /// refused them and ends before its work (initstudy F-I1).
+    Confined,
+}
+
+impl Helpers {
+    /// systemd's group of the calls that lay a Landlock domain and a
+    /// seccomp filter: `landlock_create_ruleset`, `landlock_add_rule`,
+    /// `landlock_restrict_self` and `seccomp`.
+    pub const SANDBOX: &str = "@sandbox";
+}
+
+/// One program, as the build knows it: what runs, as whom, with what it may
+/// reach, and how it starts and ends -- everything its walls are compiled
+/// from. What a unit alone says (where it stands among the other units, and
+/// what activates it) is the unit writer's, beside it.
+///
+/// Every field a manifest does not set stays at the closed end
+/// ([`ProgramManifest::new`]): nothing reached, written, granted or started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProgramManifest {
+    /// Its name: its unit's, without `.service`.
+    pub name: String,
+    /// One line, shown by `systemctl status`.
+    ///
+    /// Written as it is, with `%` escaped. A line break or a backslash at
+    /// the end would make it more than one line, and nothing here can write
+    /// that: the check step refuses such a kiosk program (`kiosk.command`),
+    /// which the kiosk's names, and every other caller writes its own
+    /// literal.
+    pub description: String,
+    /// Which of atomos's own programs it runs, by its entry in the one
+    /// table of them (`atomos_programs`), which alone says where it lies
+    /// ([`Program::path`]): never a path of the manifest's own. `None` for a
+    /// program that is not atomos's -- a package's, or a command of the
+    /// system's -- which [`Self::start`] names by its path.
+    pub own: Option<&'static Program>,
+    /// What it is started with, as the program is to receive it: its
+    /// arguments alone, for one of atomos's own ([`Self::own`]), whose path
+    /// the table says; the program first and its arguments after it, for
+    /// any other. [`Self::argv`] is the whole of it.
+    ///
+    /// Each word is escaped on the way into the unit, so whatever a word says
+    /// reaches the program as that word. The program is an absolute path,
+    /// because a first word that began with `-`, `@`, `+`, `:` or `!` would
+    /// be read as a prefix rather than as the program.
+    pub start: Vec<String>,
+    /// The steps of a oneshot that runs several, in order, each run to its
+    /// end before the next (`ExecStart=`, a line each): for a start one of
+    /// whose steps runs outside the sandbox, or may fail without failing
+    /// the start ([`Command`]). With them [`Self::start`] is empty: one way
+    /// to say a start.
+    pub commands: Vec<Command>,
+    /// What to run before it, in order. Each runs to completion first.
+    pub start_before: Vec<Vec<String>>,
+    /// What to run once it is up, in order (`ExecStartPost=`): each runs to
+    /// completion, and it counts as started -- what is ordered after it
+    /// waits -- only once the last has. One that fails fails the start.
+    pub start_after: Vec<Vec<String>>,
+    /// What to run once it has stopped, in order -- however it stopped:
+    /// finished, failed, stopped or killed at its time limit. What a run
+    /// leaves that must not outlive it is taken away here, where nothing
+    /// the run did can keep it from happening.
+    pub stop_after: Vec<Vec<String>>,
+    /// What a reload runs (`ExecReload=`), word by word, as the program
+    /// does; empty where it has none.
+    pub reload: Vec<String>,
+    /// How its manager decides it is up.
+    pub kind: Kind,
+    /// What its manager does when it stops.
+    pub restart: Restart,
+    /// How long it may go without telling its manager it is alive
+    /// (`WatchdogSec=`), as systemd reads a span: past it, it is taken for
+    /// hung, killed and started again as [`Self::restart`] says. For a
+    /// [`Kind::Notify`] one alone, which says it is alive over the same
+    /// socket it says it is ready on.
+    pub watchdog: Option<String>,
+    /// How many descriptors systemd keeps for it across a restart, in its
+    /// file descriptor store (`FileDescriptorStoreMax=`): what the program
+    /// hands systemd over `sd_notify` (`FDSTORE=1`) is handed back to the
+    /// program systemd starts in its place -- a crash's restart, or one
+    /// asked for -- and let go once the unit has stopped for good. Its main
+    /// process alone may then tell systemd (`NotifyAccess=main`), whatever
+    /// its [`Kind`]. What a restart must know of the run before it: the
+    /// compositor's lock, which a crash must never undo.
+    pub kept_descriptors: Option<NonZeroU8>,
+    /// How it is told to stop.
+    pub stopped: Stopped,
+    /// The exit status a run ends with that refused what it was handed and
+    /// said so, or whose wait ran out on what is the world's doing and not
+    /// the machine's -- `atomos-time wait`'s 3, a clock no server set within
+    /// it, which a boot's assessment, failing on any unit failed, would
+    /// otherwise count against the version that runs: no failure of the
+    /// unit (`SuccessExitStatus=`).
+    pub refused_status: Option<u8>,
+    /// How long its start may take, for one whose start is not its run --
+    /// a oneshot's is its [`Limits::time`] (`TimeoutStartSec=`).
+    pub start_patience: Option<Patience>,
+    /// What its failing does to the machine.
+    pub failing: Failing,
+    /// What its succeeding does to the machine.
+    pub succeeding: Succeeding,
+    /// Where what it says on its standard error goes: the journal, or the
+    /// machine's console as well -- for a word that has to leave the
+    /// machine as it is said, where somebody at the console, or the host of
+    /// a virtual machine that keeps its console's log, reads it. One that
+    /// halts the machine says its reason there in any case.
+    pub standard_error: Output,
+    /// Who it runs as.
+    pub user: User,
+    /// Whose PID namespace a service account's processes run in
+    /// ([`Pids`]). Root's is its case's ([`Root::shares_processes`]).
+    pub pids: Pids,
+    /// The slice of the system's manager its control group is in
+    /// ([`Slice`]): its layer's, the slice of the account it runs as, or
+    /// that account's session slice.
+    pub slice: Slice,
+    /// How much the kernel weighs it, in thousandths of the bound met, when
+    /// it picks what to kill for memory (`OOMScoreAdjust=`, `oom_score_adj`
+    /// of proc(5)): `None` leaves it the system manager's own, 0; a person's
+    /// session's programs say theirs, below what the person's service
+    /// manager gives the person's apps.
+    pub oom_score_adjust: Option<i16>,
+    /// Why a user of the moment that reaches ZFS, or may write a path beside
+    /// its own directories, makes nothing that outlasts it -- one line, said
+    /// in its unit as `X-AtomosLeavesNothing=`, which systemd reads past and
+    /// the build's audit of the finished image reads (§12b). Nothing for any
+    /// other program, which has nothing to declare.
+    pub leaves_nothing: Option<String>,
+    /// Groups it is in besides its own (`SupplementaryGroups=`): what it may
+    /// read or reach of another service's, by that service's group -- a
+    /// positive act, as a capability is.
+    pub groups: Vec<String>,
+    /// A login session on a console of the machine's, for a program that
+    /// puts something on its screen.
+    pub session: Option<Session>,
+    /// The person's own bus, for a program of the person's session that
+    /// serves on it or calls over it: `None` for one that speaks to none.
+    pub person_bus: Option<PersonBus>,
+    /// The directory it starts in, if it cares.
+    pub working_directory: Option<String>,
+    /// Variables it is started with.
+    pub environment: BTreeMap<String, String>,
+    /// A file of variables its manager reads as it starts it
+    /// (`EnvironmentFile=`), after [`Self::environment`]: one another unit
+    /// writes for it, which must be there -- without it the program does
+    /// not start, and its unit says why.
+    pub environment_file: Option<String>,
+    /// The environment variable its processes find the boot's identifier
+    /// in, as systemd says it (`%b`): where the kernel says it, `/proc/sys`,
+    /// is hidden from a unit by `ProcSubset=pid`.
+    pub boot_in: Option<String>,
+    /// What its manager reads into its own credential directory as it
+    /// starts it: the credential's name, and where it is read from -- a
+    /// file, or a socket that answers with it, as the keyring does
+    /// (decision 0033). In memory, its alone, and gone when it stops.
+    pub credentials: Vec<(String, String)>,
+    /// The names among [`Self::credentials`] it starts without: each given
+    /// empty where its source does not answer (`SetCredential=` with
+    /// nothing, which systemd takes as the default of a credential it cannot
+    /// load) -- for a program whose own start decides what it does without
+    /// them, rather than one systemd does not start.
+    pub optional_credentials: Vec<String>,
+    /// Credentials its manager imports for it from what the machine was
+    /// handed at boot -- a hypervisor's SMBIOS among it -- by name
+    /// (`ImportCredential=`): in memory, its alone.
+    pub imported_credentials: Vec<String>,
+    /// The directories its manager makes and hands to it.
+    pub directories: Directories,
+    /// Paths it may write beside its own directories.
+    ///
+    /// The escape from `ProtectSystem=strict`, and deliberately a list of
+    /// exceptions rather than a switch: each one is visible in the unit and
+    /// in review. A path another service makes, which may not be there yet
+    /// as this one starts, is written with systemd's `-` before it: left
+    /// out where it is not there, where systemd would refuse to start.
+    pub writable: Vec<String>,
+    /// Paths it reads that it cannot start without: a path missing is a unit
+    /// that does not start and says why, rather than a program that answers
+    /// with nothing. Read-only, as everything outside its own directories is
+    /// under `ProtectSystem=strict`.
+    pub readable: Vec<String>,
+    /// Paths it may not reach at all, though the baseline would let it read
+    /// them (`InaccessiblePaths=`, each where it is): another service's
+    /// configuration and runtime, which it has no business with.
+    pub hidden: Vec<String>,
+    /// Of `/run`, an empty one of its own (`TemporaryFileSystem=/run`), and
+    /// in it these alone, read-only ([`Shown`]): no socket of systemd's or
+    /// of another daemon's is there for it to reach, and none a later
+    /// systemd adds. `None` leaves it the machine's.
+    pub own_run: Option<Vec<Shown>>,
+    /// What of a person's own a program of the person's session sees
+    /// ([`PersonsOwn`]): `None` for every other program.
+    pub persons_own: Option<PersonsOwn>,
+    /// How it sees `/dev` ([`DevSeen`]).
+    pub dev: DevSeen,
+    /// Devices it may reach, which is a positive act (§12).
+    pub devices: Vec<Device>,
+    /// A `/dev` of its own, with the pseudo devices in it and nothing else:
+    /// for a program granted no device, which then cannot even see what the
+    /// machine has plugged in. Never beside a grant or a session, whose
+    /// devices it would hide.
+    pub private_devices: bool,
+    /// What it may reach over the network.
+    pub network: Network,
+    /// Whether it asks the kernel over netlink (rtnetlink(7)): an
+    /// interface's addresses, and the announcement of each one added or
+    /// taken away. A family of its own rather than a [`Network`], because
+    /// what it reaches is the kernel, whatever it reaches beside it.
+    pub netlink: bool,
+    /// Capabilities it was granted, which is a positive act and never a
+    /// default.
+    pub capabilities: Vec<Capability>,
+    /// What it may do with the kernel's discipline of the clock, short of
+    /// setting it, which is [`Capability::SetClock`]'s.
+    pub clock: ClockAccess,
+    /// Groups of system calls it is refused by name, beside the baseline's
+    /// list of what it may make: said in the unit, so that a reader -- and a
+    /// claim -- sees that a program which reaches the network and reads what
+    /// a remote sends can never mount anything (Q-454).
+    pub refused_calls: Vec<SystemCalls>,
+    /// Whether it starts helpers that confine themselves ([`Helpers`]): the
+    /// calls they lay their walls with allowed beside the baseline's.
+    pub helpers: Helpers,
+    /// Whether it mounts a filesystem ([`Mounting`]).
+    pub mounting: Mounting,
+    /// The one case, if any, in which it cannot run under the baseline. A
+    /// closed list, decided where it is written rather than by the caller.
+    pub exception: Option<Exception>,
+    /// How much of the machine it may use.
+    pub limits: Limits,
+}
+
+impl ProgramManifest {
+    /// A program that starts nothing, reaches nothing, writes nothing and is
+    /// granted nothing: every field at the closed end, which is §12's
+    /// default rather than a convenience.
+    #[must_use]
+    pub fn new(name: impl Into<String>, description: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            description: description.into(),
+            own: None,
+            start: Vec::new(),
+            commands: Vec::new(),
+            start_before: Vec::new(),
+            start_after: Vec::new(),
+            stop_after: Vec::new(),
+            reload: Vec::new(),
+            kind: Kind::Simple,
+            restart: Restart::OnFailure,
+            watchdog: None,
+            kept_descriptors: None,
+            stopped: Stopped::AsAnything,
+            refused_status: None,
+            start_patience: None,
+            failing: Failing::Said,
+            succeeding: Succeeding::Said,
+            standard_error: Output::Journal,
+            user: User::Dynamic,
+            pids: Pids::Machine,
+            slice: Slice::Layer,
+            oom_score_adjust: None,
+            leaves_nothing: None,
+            groups: Vec::new(),
+            session: None,
+            person_bus: None,
+            working_directory: None,
+            environment: BTreeMap::new(),
+            environment_file: None,
+            boot_in: None,
+            credentials: Vec::new(),
+            optional_credentials: Vec::new(),
+            imported_credentials: Vec::new(),
+            directories: Directories::default(),
+            writable: Vec::new(),
+            readable: Vec::new(),
+            hidden: Vec::new(),
+            own_run: None,
+            persons_own: None,
+            dev: DevSeen::AsItsDevicesAllow,
+            devices: Vec::new(),
+            private_devices: false,
+            network: Network::None,
+            netlink: false,
+            capabilities: Vec::new(),
+            clock: ClockAccess::Closed,
+            refused_calls: Vec::new(),
+            helpers: Helpers::None,
+            mounting: Mounting::Never,
+            exception: None,
+            limits: Limits::default(),
+        }
+    }
+
+    /// The program to run, by its path, and its arguments: one that is not
+    /// atomos's own ([`Self::program`] is that).
+    #[must_use]
+    pub fn running(mut self, argv: &[&str]) -> Self {
+        self.own = None;
+        self.start = argv.iter().map(|part| (*part).to_owned()).collect();
+        self
+    }
+
+    /// The program of atomos's own to run, by its entry in the table
+    /// (`atomos_programs`), with `arguments`.
+    #[must_use]
+    pub fn program(mut self, program: &'static Program, arguments: &[&str]) -> Self {
+        self.own = Some(program);
+        self.start = arguments.iter().map(|part| (*part).to_owned()).collect();
+        self
+    }
+
+    /// The whole of what it is started with: its program's path -- the
+    /// table's, for one of atomos's own -- and its arguments; empty for one
+    /// that starts as a oneshot's steps ([`Self::commands`]).
+    #[must_use]
+    pub fn argv(&self) -> Vec<String> {
+        self.own
+            .map(|program| program.path.to_owned())
+            .into_iter()
+            .chain(self.start.iter().cloned())
+            .collect()
+    }
+
+    /// What it may reach.
+    #[must_use]
+    pub fn reaching(mut self, network: Network) -> Self {
+        self.network = network;
+        self
+    }
+
+    /// One of the cases this project has decided cannot run under the
+    /// baseline.
+    ///
+    /// Not a way to lift a directive: the argument is the *case*, and what
+    /// it lifts is decided here (§5a).
+    #[must_use]
+    pub fn excepted(mut self, exception: Exception) -> Self {
+        self.exception = Some(exception);
+        self
+    }
+
+    /// What its unit's walls are compiled from: the one way to them.
+    #[must_use]
+    pub fn walls(&self) -> Walls<'_> {
+        Walls::of(self)
+    }
+}

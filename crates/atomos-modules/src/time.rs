@@ -38,7 +38,7 @@
 //!   nothing else, reaches no network, holds every request to the image's
 //!   bounds, and starts once a boot: whether the clock was set this boot
 //!   lives in its process, and another start would grant a step anew
-//!   ([`systemd::Restart::OnceABoot`]).
+//!   ([`atomos_program_manifest::Restart::OnceABoot`]).
 //! - **`time-sync.target` is reached once the kernel says the clock is
 //!   set**, as `systemd.special(7)` has a provider do it:
 //!   `atomos-time-wait.service` pulls the target in, orders itself before
@@ -87,23 +87,24 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::time::{
-    ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, PROGRAM, SAVED_TIME, SERVER_ACCOUNT, SERVER_TABLE,
-    SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
+    ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, SAVED_TIME, SERVER_ACCOUNT, SERVER_TABLE, SERVER_UNIT,
+    STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::{Owner, Rootfs};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{
+    Capability, ClockAccess, Device, Directories, Kind, Limits, Network, ProgramManifest, Restart,
+    User,
+};
 use atomos_time::configuration::{Configuration, Hypervisor, Server};
 use atomos_time::program::Context;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{
-    self, ClockAccess, Device, Directories, Framing, Kind, Listening, Network, Restart, Service,
-    Serving, User,
-};
+use crate::systemd::{self, Framing, Listening, Service, Serving};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -436,32 +437,33 @@ fn image_date(build: &Build<'_>) -> i64 {
 /// configuration, for the image's dates. Its socket is the synchronising
 /// account's, `0600`, and it answers that account alone.
 fn steerer(places: &Context) -> Service {
-    Service {
+    let mut service = Service::declared(ProgramManifest {
         kind: Kind::Exec,
-        capabilities: vec![systemd::Capability::SetClock],
+        capabilities: vec![Capability::SetClock],
         restart: Restart::OnceABoot,
-        listening: Some(Listening {
-            path: places.socket.display().to_string(),
-            mode: 0o600,
-            owner: Some(ACCOUNT.to_owned()),
-            framing: Framing::Records,
-        }),
         readable: vec![places.configuration.display().to_string()],
         private_devices: true,
         // One process, one thread, as the broker that wakes the machine is.
-        limits: systemd::Limits {
+        limits: Limits {
             memory: Some("32M".to_owned()),
             tasks: Some(2),
-            ..systemd::Limits::default()
+            ..Limits::default()
         },
-        ..Service::new(
+        ..ProgramManifest::new(
             STEERER_UNIT.trim_end_matches(".service"),
             "Set the clock as the time service asks, within the image's bounds",
         )
-        .in_layer(Layer::Clock)
-        .running(&[PROGRAM, "steer"])
+        .program(&atomos_programs::TIME, &["steer"])
         .reaching(Network::Unix)
-    }
+    })
+    .in_layer(Layer::Clock);
+    service.listening = Some(Listening {
+        path: places.socket.display().to_string(),
+        mode: 0o600,
+        owner: Some(ACCOUNT.to_owned()),
+        framing: Framing::Records,
+    });
+    service
 }
 
 /// `atomos-time.service`: the clock kept over NTS from servers that prove
@@ -486,7 +488,7 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
         after.push(PTP_KVM.to_owned());
         wants.push(PTP_KVM.to_owned());
     }
-    Service {
+    let mut service = Service::declared(ProgramManifest {
         kind: Kind::Exec,
         user: User::Fixed(ACCOUNT.to_owned()),
         clock: ClockAccess::Read,
@@ -508,17 +510,18 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
             Vec::new()
         },
         private_devices: !guest,
-        after,
-        wants,
-        ..Service::new(
+        ..ProgramManifest::new(
             SYNCHRONISER_UNIT.trim_end_matches(".service"),
             "Keep the clock over NTS from servers that prove who they are",
         )
-        .in_layer(Layer::Network)
-        .running(&[PROGRAM, "synchronise"])
+        .program(&atomos_programs::TIME, &["synchronise"])
         .reaching(Network::Internet)
-        .wanted_by("multi-user.target")
-    }
+    })
+    .in_layer(Layer::Network)
+    .wanted_by("multi-user.target");
+    service.after = after;
+    service.wants = wants;
+    service
 }
 
 /// `atomos-time-wait.service`: `time-sync.target`'s provider, as
@@ -539,28 +542,29 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
 /// unit's: a boot's assessment fails on any unit failed, and would send a
 /// version on trial back for the world's doing.
 fn waiter() -> Service {
-    Service {
+    let mut service = Service::declared(ProgramManifest {
         kind: Kind::Standing,
         restart: Restart::Never,
-        early: true,
         refused_status: Some(atomos_time::waiting::NOT_YET),
         clock: ClockAccess::Read,
         private_devices: true,
-        limits: systemd::Limits {
+        limits: Limits {
             time: Some(WAITED_AT_MOST.to_owned()),
-            ..systemd::Limits::default()
+            ..Limits::default()
         },
-        after: vec![SYNCHRONISER_UNIT.to_owned()],
-        before: vec!["time-sync.target".to_owned()],
-        wants: vec!["time-sync.target".to_owned()],
-        ..Service::new(
+        ..ProgramManifest::new(
             WAITER_UNIT.trim_end_matches(".service"),
             "Wait until the kernel says the clock is set",
         )
-        .in_layer(Layer::Network)
-        .running(&[PROGRAM, "wait", WAITED])
-        .wanted_by("multi-user.target")
-    }
+        .program(&atomos_programs::TIME, &["wait", WAITED])
+    })
+    .in_layer(Layer::Network)
+    .wanted_by("multi-user.target");
+    service.early = true;
+    service.after = vec![SYNCHRONISER_UNIT.to_owned()];
+    service.before = vec!["time-sync.target".to_owned()];
+    service.wants = vec!["time-sync.target".to_owned()];
+    service
 }
 
 /// The time served on the networks this machine runs (roadmap M5.155): the
@@ -601,31 +605,36 @@ fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Res
 /// certificate and its key the keyring issues at its start, from the
 /// instance's CA.
 fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Service {
-    let mut service = Service {
+    let credentials = if certified {
+        use atomos_config::schema::vault::GIVE;
+        vec![
+            (NTS_CERTIFICATE.to_owned(), GIVE.to_owned()),
+            (NTS_KEY.to_owned(), GIVE.to_owned()),
+        ]
+    } else {
+        Vec::new()
+    };
+    let mut service = Service::declared(ProgramManifest {
         kind: Kind::Exec,
         user: User::Fixed(SERVER_ACCOUNT.to_owned()),
-        serving: Some(Serving {
-            addresses,
-            datagrams: vec![NTP],
-            streams: if certified { vec![NTS_KE] } else { Vec::new() },
-            from: networks,
-        }),
         private_devices: true,
-        ..Service::new(
+        credentials,
+        ..ProgramManifest::new(
             SERVER_UNIT.trim_end_matches(".service"),
             "Serve the clock over NTS and NTP to the networks this machine runs",
         )
-        .in_layer(Layer::Network)
-        .running(&[PROGRAM, "serve"])
+        .program(&atomos_programs::TIME, &["serve"])
         .reaching(Network::Unix)
-        .wanted_by("multi-user.target")
-    };
+    })
+    .in_layer(Layer::Network)
+    .wanted_by("multi-user.target");
+    service.serving = Some(Serving {
+        addresses,
+        datagrams: vec![NTP],
+        streams: if certified { vec![NTS_KE] } else { Vec::new() },
+        from: networks,
+    });
     if certified {
-        use atomos_config::schema::vault::GIVE;
-        service.credentials = vec![
-            (NTS_CERTIFICATE.to_owned(), GIVE.to_owned()),
-            (NTS_KEY.to_owned(), GIVE.to_owned()),
-        ];
         service.requires = vec!["atomos-keyring.service".to_owned()];
         service.after = vec!["atomos-keyring.service".to_owned()];
     }

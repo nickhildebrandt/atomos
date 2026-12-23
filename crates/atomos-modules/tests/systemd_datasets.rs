@@ -5,7 +5,8 @@
 //! writer writes for what ZFS keeps, apart from the services it renders.
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Device, Service};
+use atomos_modules::systemd::{self, Service};
+use atomos_program_manifest::{Device, ProgramManifest};
 
 /// A dataset of the pool `data` at `/srv/papers`, needing its import.
 fn papers() -> systemd::Dataset {
@@ -298,14 +299,15 @@ fn systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it() {
     let mut rootfs = Rootfs::new();
     let name = systemd::held(&mut rootfs, atomos_modules::systemd::ID, &snapshot_held())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut taking = Service::new("atomos-backup-snapshot-data", "Take the snapshots")
+    let mut taking = ProgramManifest::new("atomos-backup-snapshot-data", "Take the snapshots")
         .running(&["/usr/bin/true"]);
-    taking.kind = systemd::Kind::Held;
-    taking.restart = systemd::Restart::Never;
+    taking.kind = atomos_program_manifest::Kind::Held;
+    taking.restart = atomos_program_manifest::Restart::Never;
     taking.stop_after = vec![vec!["/usr/bin/true".to_owned(), "release".to_owned()]];
     taking.devices = vec![Device::Zfs];
     // As the backup's says, a user of the moment that reaches ZFS.
     taking.leaves_nothing = Some("it takes snapshots, which own no directory".to_owned());
+    let taking = Service::declared(taking);
     systemd::install(&mut rootfs, atomos_modules::systemd::ID, &taking)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut files = Vec::new();
@@ -343,18 +345,18 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
     let mut rootfs = Rootfs::new();
     systemd::dataset(&mut rootfs, atomos_modules::systemd::ID, &papers())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut import = Service::new("atomos-pool-import-data", "Import the pool data")
-        .running(&["/usr/bin/true"])
-        .wanted_by("local-fs.target");
-    import.kind = systemd::Kind::Standing;
-    import.restart = systemd::Restart::Never;
-    import.early = true;
+    let mut program = ProgramManifest::new("atomos-pool-import-data", "Import the pool data")
+        .running(&["/usr/bin/true"]);
+    program.kind = atomos_program_manifest::Kind::Standing;
+    program.restart = atomos_program_manifest::Restart::Never;
     // Verified as a unit that halts the machine, as the early key's does.
-    import.failing = systemd::Failing::Halts;
-    import.devices = vec![Device::Zfs, Device::Disks];
+    program.failing = atomos_program_manifest::Failing::Halts;
+    program.devices = vec![Device::Zfs, Device::Disks];
     // As the storage module's runs: root, for what it makes.
-    import.user = systemd::User::Root(systemd::Root::Storage);
-    import.limits.time = Some("3min".to_owned());
+    program.user = atomos_program_manifest::User::Root(atomos_program_manifest::Root::Storage);
+    program.limits.time = Some("3min".to_owned());
+    let mut import = Service::declared(program).wanted_by("local-fs.target");
+    import.early = true;
     systemd::install(&mut rootfs, atomos_modules::systemd::ID, &import)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut files = Vec::new();

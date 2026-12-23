@@ -87,6 +87,10 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::{
+    Capability, Device, Kind, Mounting, Network, ProgramManifest, Restart, Root, Succeeding,
+    SystemCalls, User,
+};
 
 use self::programs::{
     CHECK_PROGRAM, DELEGATION_PROGRAM, ENDPOINT_PROGRAM, FETCH_PROGRAM, HOST, KEY, KNOWN_HOSTS,
@@ -95,10 +99,7 @@ use self::programs::{
 };
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{
-    self, Capability, Device, First, Kind, Mounting, Network, Restart, Root, Service, Succeeding,
-    SystemCalls, Timer, User,
-};
+use crate::systemd::{self, First, Service, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -759,19 +760,20 @@ fn server_settings() -> String {
 /// to ZFS is what the account was granted -- and the one device it opens,
 /// `/dev/zfs`.
 fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         ENDPOINT_UNIT.trim_end_matches(".service"),
         "Answer the backup's hub, or a machine fetching its backups back".to_owned(),
     )
-    .in_layer(Layer::Agent)
     .running(&["/usr/sbin/sshd", "-D", "-e", "-f", SERVER_SETTINGS])
-    .reaching(Network::Internet)
-    .wanted_by("multi-user.target");
-    service.user = User::Fixed(ENDPOINT_ACCOUNT.to_owned());
-    service.devices = vec![Device::Zfs];
+    .reaching(Network::Internet);
+    program.user = User::Fixed(ENDPOINT_ACCOUNT.to_owned());
+    program.devices = vec![Device::Zfs];
     // What a remote asks reaches it: it can never mount anything.
-    service.refused_calls = vec![SystemCalls::Mount];
-    service.credentials = vec![(HOST.to_owned(), GIVE.to_owned())];
+    program.refused_calls = vec![SystemCalls::Mount];
+    program.credentials = vec![(HOST.to_owned(), GIVE.to_owned())];
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Agent)
+        .wanted_by("multi-user.target");
     service.after = vec![
         "network-online.target".to_owned(),
         atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
@@ -788,19 +790,20 @@ fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
 fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Result<(), Error> {
     let mut argv = vec![DELEGATION_PROGRAM];
     argv.extend(arguments.iter().map(String::as_str));
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         DELEGATION_UNIT.trim_end_matches(".service"),
         "Grant the backup's accounts their powers over ZFS, and nothing more".to_owned(),
     )
-    .in_layer(Layer::Agent)
-    .running(&argv)
-    .wanted_by("multi-user.target");
-    service.kind = Kind::Standing;
-    service.restart = Restart::Never;
+    .running(&argv);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
     // It makes the datasets the backup needs, whose roots are root's.
-    service.user = User::Root(Root::Storage);
-    service.capabilities = vec![Capability::Administer];
-    service.devices = vec![Device::Zfs];
+    program.user = User::Root(Root::Storage);
+    program.capabilities = vec![Capability::Administer];
+    program.devices = vec![Device::Zfs];
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Agent)
+        .wanted_by("multi-user.target");
     service.requires = pools.iter().map(|pool| import_unit(pool)).collect();
     service.after.clone_from(&service.requires);
     // A machine's: after its datasets are there, which the units that load
@@ -826,15 +829,16 @@ fn snapshotted(build: &mut Build<'_>, listed: &Listed<'_>, every: u64) -> Result
     marking(build, pool, &marked)?;
     let unit = snapshot_unit(pool);
     let name = unit.trim_end_matches(".service");
-    let mut service = Service::new(name, format!("Snapshot the pool {pool} for its backup"))
-        .in_layer(Layer::Agent)
-        .running(&[SNAPSHOT_PROGRAM, pool]);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    service.user = User::Fixed(SNAPSHOT_ACCOUNT.to_owned());
-    service.devices = vec![Device::Zfs];
-    service.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
-    service.writable = marked.iter().map(|path| marker_directory(path)).collect();
+    let mut program =
+        ProgramManifest::new(name, format!("Snapshot the pool {pool} for its backup"))
+            .running(&[SNAPSHOT_PROGRAM, pool]);
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.user = User::Fixed(SNAPSHOT_ACCOUNT.to_owned());
+    program.devices = vec![Device::Zfs];
+    program.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    program.writable = marked.iter().map(|path| marker_directory(path)).collect();
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.mounts = marked;
     service.requires = vec![DELEGATION_UNIT.to_owned(), mark_unit(pool)];
     service.after = vec![
@@ -863,17 +867,17 @@ fn snapshotted(build: &mut Build<'_>, listed: &Listed<'_>, every: u64) -> Result
 /// alone, never root's: no owner to change, and nothing of ZFS's).
 fn marking(build: &mut Build<'_>, pool: &str, marked: &[String]) -> Result<(), Error> {
     let unit = mark_unit(pool);
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         unit.trim_end_matches(".service"),
         format!("Make the directories of the pool {pool}'s moment markers the snapshots' own"),
     )
-    .in_layer(Layer::Agent)
     .running(&[MARK_PROGRAM, pool]);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    service.user = User::Fixed(SNAPSHOT_ACCOUNT.to_owned());
-    service.capabilities = vec![Capability::OverridePermissions];
-    service.writable = marked.to_vec();
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.user = User::Fixed(SNAPSHOT_ACCOUNT.to_owned());
+    program.capabilities = vec![Capability::OverridePermissions];
+    program.writable = marked.to_vec();
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.mounts = marked.to_vec();
     systemd::install(build.image, ID, &service)
 }
@@ -883,16 +887,16 @@ fn marking(build: &mut Build<'_>, pool: &str, marked: &[String]) -> Result<(), E
 /// that mounts -- a receive takes ZFS's delegated power to mount, which it
 /// can never use.
 fn fetching(name: &str, description: String, argv: &[&str]) -> Service {
-    let mut service = Service::new(name, description)
-        .in_layer(Layer::Storage)
+    let mut program = ProgramManifest::new(name, description)
         .running(argv)
         .reaching(Network::Internet);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    service.user = User::Fixed(RESTORE_ACCOUNT.to_owned());
-    service.devices = vec![Device::Zfs];
-    service.refused_calls = vec![SystemCalls::Mount];
-    service.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.user = User::Fixed(RESTORE_ACCOUNT.to_owned());
+    program.devices = vec![Device::Zfs];
+    program.refused_calls = vec![SystemCalls::Mount];
+    program.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    let mut service = Service::declared(program).in_layer(Layer::Storage);
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     service.after = vec![
         DELEGATION_UNIT.to_owned(),
@@ -905,21 +909,20 @@ fn fetching(name: &str, description: String, argv: &[&str]) -> Service {
 
 /// A check of what a fetch received (Q-454): as root -- it loads the pool's
 /// key, which the keyring gives it, and mounts what it reads, in a mount
-/// namespace of its own -- with no network.
-fn checking(name: &str, description: String, argv: &[&str]) -> Service {
-    let mut service = Service::new(name, description)
-        .in_layer(Layer::Storage)
-        .running(argv);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    service.user = User::Root(Root::Storage);
+/// namespace of its own -- with no network. The program alone: what runs
+/// after what is its unit's, said where it is declared.
+fn checking(name: &str, description: String, argv: &[&str]) -> ProgramManifest {
+    let mut program = ProgramManifest::new(name, description).running(argv);
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::Storage);
     // To mount a snapshot, and to read every file of it whatever its
     // permissions say: a service's own directory is its account's alone.
-    service.capabilities = vec![Capability::Administer, Capability::ReadEverything];
-    service.devices = vec![Device::Zfs];
-    service.mounting = Mounting::OwnNamespace;
-    service.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
-    service
+    program.capabilities = vec![Capability::Administer, Capability::ReadEverything];
+    program.devices = vec![Device::Zfs];
+    program.mounting = Mounting::OwnNamespace;
+    program.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    program
 }
 
 /// The units that restore one pool (Q-300, Q-454): the fetch of its newest
@@ -931,17 +934,18 @@ fn checking(name: &str, description: String, argv: &[&str]) -> Service {
 /// alone.
 fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<(), Error> {
     let release = release_unit(pool);
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         release.trim_end_matches(".service"),
         format!("Take away what a fetch of the pool {pool}'s backups left"),
     )
-    .in_layer(Layer::Storage)
-    .running(&[RELEASE_PROGRAM, pool])
-    .wanted_by("multi-user.target");
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    service.user = User::Fixed(RESTORE_ACCOUNT.to_owned());
-    service.devices = vec![Device::Zfs];
+    .running(&[RELEASE_PROGRAM, pool]);
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.user = User::Fixed(RESTORE_ACCOUNT.to_owned());
+    program.devices = vec![Device::Zfs];
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Storage)
+        .wanted_by("multi-user.target");
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     service.after = vec![DELEGATION_UNIT.to_owned()];
     systemd::install(build.image, ID, &service)?;
@@ -957,11 +961,12 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         ),
     )?;
     let check = check_unit(pool);
-    let mut service = checking(
+    let mut service = Service::declared(checking(
         check.trim_end_matches(".service"),
         format!("Check that the pool {pool}'s backups fetched are its own, and read them whole"),
         &[CHECK_PROGRAM, pool, "asked"],
-    );
+    ))
+    .in_layer(Layer::Storage);
     service.after = vec![fetch, atomos_config::schema::vault::KEYRING_UNIT.to_owned()];
     systemd::install(build.image, ID, &service)?;
 
@@ -980,15 +985,17 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         systemd::install(build.image, ID, &service)?;
 
         let checked = order_check_unit(pool);
-        let mut service = checking(
+        let mut program = checking(
             checked.trim_end_matches(".service"),
             format!("Check what the pool {pool}'s restore order fetched, and mark it for it"),
             &[CHECK_PROGRAM, pool, "ordered"],
-        )
-        .wanted_by("multi-user.target");
+        );
         // Standing, so that its word to the restart lasts while it does.
-        service.kind = Kind::Standing;
-        service.directories.runtime = vec![MARKED.trim_start_matches("/run/").to_owned()];
+        program.kind = Kind::Standing;
+        program.directories.runtime = vec![MARKED.trim_start_matches("/run/").to_owned()];
+        let mut service = Service::declared(program)
+            .in_layer(Layer::Storage)
+            .wanted_by("multi-user.target");
         service.requires = vec![ordered.clone()];
         service.after = vec![
             ordered,
@@ -997,35 +1004,37 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         systemd::install(build.image, ID, &service)?;
 
         let restart = order_restart_unit(pool);
-        let mut service = Service::new(
+        let mut program = ProgramManifest::new(
             restart.trim_end_matches(".service"),
             format!("Start the machine again to put the pool {pool}'s checked backups in place"),
-        )
-        .in_layer(Layer::Storage)
-        .wanted_by("multi-user.target");
-        service.kind = Kind::Oneshot;
-        service.restart = Restart::Never;
-        service.succeeding = Succeeding::Restarts;
+        );
+        program.kind = Kind::Oneshot;
+        program.restart = Restart::Never;
+        program.succeeding = Succeeding::Restarts;
+        let mut service = Service::declared(program)
+            .in_layer(Layer::Storage)
+            .wanted_by("multi-user.target");
         service.conditions = vec![("ConditionPathExists".to_owned(), format!("{MARKED}/{pool}"))];
         service.after = vec![checked];
         systemd::install(build.image, ID, &service)?;
     }
 
     let restore = restore_unit(pool);
-    let mut service = Service::new(
+    let mut program = ProgramManifest::new(
         restore.trim_end_matches(".service"),
         format!("Carry out the pool {pool}'s restore order before its datasets are mounted"),
     )
-    .in_layer(Layer::Storage)
-    .running(&[RESTORE_PROGRAM, pool])
-    .wanted_by("local-fs.target");
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
+    .running(&[RESTORE_PROGRAM, pool]);
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
     // It renames into the pool what the fetch received, and destroys what a
     // confirmed restore replaced: root's, as every dataset atomos makes is.
-    service.user = User::Root(Root::Storage);
-    service.capabilities = vec![Capability::Administer];
-    service.devices = vec![Device::Zfs];
+    program.user = User::Root(Root::Storage);
+    program.capabilities = vec![Capability::Administer];
+    program.devices = vec![Device::Zfs];
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Storage)
+        .wanted_by("local-fs.target");
     service.early = true;
     service.requires = vec![import_unit(pool)];
     service.after = vec![import_unit(pool)];
@@ -1040,18 +1049,18 @@ fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) ->
     let machine = source.name;
     let unit = pull_unit(machine);
     let name = unit.trim_end_matches(".service");
-    let mut service = Service::new(name, format!("Pull the backups of {machine}"))
-        .in_layer(Layer::Agent)
+    let mut program = ProgramManifest::new(name, format!("Pull the backups of {machine}"))
         .running(&[PULL_PROGRAM, machine])
         .reaching(Network::Internet);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    service.user = User::Fixed(source.account.to_owned());
-    service.devices = vec![Device::Zfs];
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.user = User::Fixed(source.account.to_owned());
+    program.devices = vec![Device::Zfs];
     // It receives what a machine sends, holding ZFS's power to mount, which
     // a receive takes: it can never use it.
-    service.refused_calls = vec![SystemCalls::Mount];
-    service.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    program.refused_calls = vec![SystemCalls::Mount];
+    program.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     service.after = vec![
         DELEGATION_UNIT.to_owned(),
@@ -1077,13 +1086,13 @@ fn pulled(build: &mut Build<'_>, source: &Pulled<'_>, every: u64, pool: &str) ->
 /// thinning account, with no network.
 fn thinned(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
     let name = THIN_UNIT.trim_end_matches(".service");
-    let mut service = Service::new(name, format!("Thin the backups the pool {pool} holds"))
-        .in_layer(Layer::Agent)
+    let mut program = ProgramManifest::new(name, format!("Thin the backups the pool {pool} holds"))
         .running(&[THIN_PROGRAM]);
-    service.kind = Kind::Oneshot;
-    service.restart = Restart::Never;
-    service.user = User::Fixed(THIN_ACCOUNT.to_owned());
-    service.devices = vec![Device::Zfs];
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.user = User::Fixed(THIN_ACCOUNT.to_owned());
+    program.devices = vec![Device::Zfs];
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     service.after = vec![DELEGATION_UNIT.to_owned()];
     systemd::timer(

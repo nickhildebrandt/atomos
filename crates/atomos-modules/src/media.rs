@@ -44,6 +44,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::AddressFamily;
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, UserDaemon};
@@ -122,7 +123,7 @@ pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
             "PipeWire moves every stream of sound and video between the person's programs and",
             "the devices, on unix sockets in the person's runtime directory, with no network.",
         ],
-        families: &["AF_UNIX"],
+        families: &[AddressFamily::Unix],
         state: None,
         // Its sockets are its socket unit's, made by the person's manager,
         // and so are the files beside them it locks.
@@ -137,7 +138,7 @@ pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
             "(AF_NETLINK) and keeps the person's choices of devices and volumes in its state.",
             "Bluetooth headsets, and the family they need, are M22.20's to add.",
         ],
-        families: &["AF_UNIX", "AF_NETLINK"],
+        families: &[AddressFamily::Unix, AddressFamily::Netlink],
         state: Some("wireplumber"),
         // A client of PipeWire's socket alone, started with PipeWire.
         writes: &[],
@@ -150,7 +151,7 @@ pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
             "PipeWire's PulseAudio server, for programs that speak PulseAudio's protocol, on a",
             "unix socket in the person's runtime directory, with no network.",
         ],
-        families: &["AF_UNIX"],
+        families: &[AddressFamily::Unix],
         state: None,
         // Its server's directory, where its socket unit's socket is and it
         // writes its process's id.

@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A login session on one of the machine's consoles, as a service's unit
-//! runs in it (Q-109): what the session is, how its program meets the
-//! screen ([`Screen`]), and what its confinement holds of the machine --
-//! its devices, in a mount namespace of its own (Q-154), and, for a
+//! A login session on one of the machine's consoles, as a program runs in
+//! it (Q-109): what the session is, how its program meets the screen
+//! ([`Screen`]), and what its confinement holds of the machine -- its
+//! devices, in a mount namespace of its own (Q-154), and, for a
 //! compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]); and the
-//! person's bus a unit of the person's session is shown ([`PersonBus`]), a
-//! session's or not.
+//! person's bus a program of the person's session is shown ([`PersonBus`]),
+//! a session's or not, and what else of the person's own it sees
+//! ([`PersonsOwn`]).
 
-use std::fmt::Write as _;
+use atomos_programs::HomePlace;
 
 /// A login session on one of the machine's consoles, which is what a program
 /// that draws on the screen runs in (Q-109).
 ///
 /// logind gives the session's account the console's display and input devices
-/// and takes them away again when the session ends, so the service holds no
+/// and takes them away again when the session ends, so the program holds no
 /// grant to any device for it: what it draws on is handed over, not opened.
-/// The session is the account's, which is why it needs a [`User::Fixed`](super::User::Fixed) one.
+/// The session is the account's, which is why it needs a
+/// [`crate::User::Fixed`] one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     /// The PAM service the session is opened through, a file under
@@ -30,7 +32,7 @@ pub struct Session {
 }
 
 /// The person's session bus in a unit's confinement
-/// ([`Service::person_bus`](super::Service::person_bus)): the socket of the
+/// ([`crate::ProgramManifest::person_bus`]): the socket of the
 /// person's bus, under `/run/user/<uid>` -- which `ProtectHome` hides with
 /// the rest of the person's runtime directory, its other sockets among
 /// them -- bound in read-only at a path of the unit's own, and nothing else
@@ -52,7 +54,7 @@ pub struct PersonBus {
 /// socket in it -- which a session's unit takes out of its program's
 /// environment once PAM has set them (`UnsetEnvironment=`). That takes a
 /// value of the unit's own with it, so no session's service sets one.
-pub(super) const SESSION_UNSET: [&str; 2] = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
+pub const SESSION_UNSET: [&str; 2] = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
 
 /// What draws on a session's screen.
 ///
@@ -121,64 +123,126 @@ pub const SOFTWARE_RASTERISER: (&str, &str) = ("GALLIUM_DRIVER", "softpipe");
 ///   so there the first two reasons alone stand.)
 pub const MESA_ENVIRONMENT: [(&str, &str); 1] = [("MESA_SHADER_CACHE_DISABLE", "true")];
 
-/// What a unit's confinement holds of a session and of the person's bus:
-/// the session's devices where it is one, the person's bus where it is
-/// shown one.
-pub(super) fn session_and_bus_confined(
-    out: &mut String,
-    session: Option<&Session>,
-    bus: Option<&PersonBus>,
-) {
-    if let Some(session) = session {
-        session_confined(out, session);
-    }
-    if let Some(bus) = bus {
-        person_bus_shown(out, bus);
+impl Session {
+    /// What its confinement holds of the machine, as its unit says it: its
+    /// devices, and, for a compositor, how Mesa draws in it
+    /// ([`MESA_ENVIRONMENT`]).
+    pub(crate) fn confined(&self) -> Vec<String> {
+        // A session's console is the one device it opens itself: the screen
+        // and the input are handed over by logind, opened by logind, and
+        // need no grant. The policy is the unit's cgroup's, which the
+        // session's processes leave for logind's scope (Q-154).
+        //
+        // So what they may open is held where they cannot leave it, in their
+        // mount namespace: a `/dev` of their own with nothing in it but the
+        // pseudo devices and the console. A compositor reads each device's
+        // numbers from `/sys` ([`Screen::NodesFromLogind`]): what it holds of
+        // the seat is what logind hands over, and the GPUs' render nodes,
+        // which it draws on and which set no mode. Not the machine's disks,
+        // its memory or anything else plugged in (Q-154). How Mesa draws in
+        // that confinement follows from it, and is said with it
+        // ([`MESA_ENVIRONMENT`]).
+        let mut lines = vec![
+            format!("DeviceAllow=/dev/tty{} rw", self.console),
+            "PrivateDevices=yes".to_owned(),
+            format!("BindPaths=/dev/tty{}", self.console),
+        ];
+        match self.screen {
+            Screen::NodesFromLogind => {
+                let nodes: Vec<String> = RENDER_NODES
+                    .map(|number| format!("-/dev/dri/renderD{number}"))
+                    .collect();
+                lines.push(format!("BindPaths={}", nodes.join(" ")));
+                lines.extend(
+                    MESA_ENVIRONMENT
+                        .iter()
+                        .map(|(name, value)| format!("Environment={name}={value}")),
+                );
+            }
+            Screen::Text => {}
+        }
+        lines
     }
 }
 
-/// What a session's confinement holds of the machine (`session`): its
-/// devices, and, for a compositor, how Mesa draws in it
-/// ([`MESA_ENVIRONMENT`]).
-fn session_confined(out: &mut String, session: &Session) {
-    // A session's console is the one device it opens itself: the screen and
-    // the input are handed over by logind, opened by logind, and need no
-    // grant. The policy is the
-    // unit's cgroup's, which the session's processes leave for logind's scope
-    // (Q-154).
-    //
-    // So what they may open is held where they cannot leave it, in their
-    // mount namespace: a `/dev` of their own with nothing in it but the
-    // pseudo devices and the console. A compositor reads each device's
-    // numbers from `/sys` ([`Screen::NodesFromLogind`]): what it holds of
-    // the seat is what logind hands over, and the GPUs' render nodes, which
-    // it draws on and which set no mode. Not the machine's disks, its
-    // memory or anything else plugged in (Q-154). How Mesa draws in that
-    // confinement follows from it, and is said with it
-    // ([`MESA_ENVIRONMENT`]).
-    let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
-    let _ = writeln!(out, "PrivateDevices=yes");
-    let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
-    match session.screen {
-        Screen::NodesFromLogind => {
-            let nodes: Vec<String> = RENDER_NODES
-                .map(|number| format!("-/dev/dri/renderD{number}"))
-                .collect();
-            let _ = writeln!(out, "BindPaths={}", nodes.join(" "));
-            for (name, value) in MESA_ENVIRONMENT {
-                let _ = writeln!(out, "Environment={name}={value}");
+impl PersonBus {
+    /// The binding that shows the person's bus to a program, alone of their
+    /// runtime directory, as its unit says it.
+    pub(crate) fn binding(&self) -> String {
+        format!("BindReadOnlyPaths=-/run/user/{}/bus:{}", self.uid, self.at)
+    }
+}
+
+/// What of a person's own a program of the person's session -- one the
+/// system's manager runs as the person, the shell's parts among them --
+/// sees, where the baseline hides the person's runtime directory and home
+/// from it (`ProtectHome=`): the runtime directory, bound in below the
+/// unit's own (`BindPaths=`), which holds the person's bus and the
+/// settings' notification file; and the places of the home it reads or
+/// writes ([`PersonsOwn::places`]), each bound in below the unit's own --
+/// read-only where it only reads (`BindReadOnlyPaths=`) -- and made, the
+/// person's, before the session starts (the storage module's rule from the
+/// same list). Its processes are told each by the variables a program of a
+/// session reads them by ([`PersonsOwn::environment`]), and nothing else of
+/// the home is there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonsOwn {
+    /// The person's user id, whose runtime directory is
+    /// `/run/user/<uid>`.
+    pub uid: u32,
+    /// The person's home.
+    pub home: String,
+    /// The places of the home it sees.
+    pub places: &'static [HomePlace],
+}
+
+impl PersonsOwn {
+    /// The variables a program of the session finds what it sees by, below
+    /// `at`, the unit's own runtime directory: its runtime directory, its
+    /// bus, and the base directory of each place's, once.
+    #[must_use]
+    pub fn environment(&self, at: &str) -> Vec<(String, String)> {
+        let mut variables = vec![
+            ("XDG_RUNTIME_DIR".to_owned(), format!("{at}/runtime")),
+            (
+                "DBUS_SESSION_BUS_ADDRESS".to_owned(),
+                format!("unix:path={at}/runtime/bus"),
+            ),
+        ];
+        for place in self.places {
+            let variable = (
+                place.base.variable().to_owned(),
+                format!("{at}/{}", place.base.word()),
+            );
+            if !variables.contains(&variable) {
+                variables.push(variable);
             }
         }
-        Screen::Text => {}
+        variables
     }
-}
 
-/// The person's bus shown to a unit (`bus`), alone of their runtime
-/// directory.
-fn person_bus_shown(out: &mut String, bus: &PersonBus) {
-    let _ = writeln!(
-        out,
-        "BindReadOnlyPaths=-/run/user/{}/bus:{}",
-        bus.uid, bus.at
-    );
+    /// The binds, below `at`, the unit's own runtime directory, as its unit
+    /// says them: each place left out where it is not there (systemd's
+    /// `-`). systemd binds a place as root and follows a link of the
+    /// person's on its path, so the program judges the object bound, not
+    /// the path, before it reads it (`atomos_syscall::fs::handed`,
+    /// docs/modules/desktop.md).
+    #[must_use]
+    pub fn binds(&self, at: &str) -> Vec<String> {
+        std::iter::once(format!("BindPaths=/run/user/{}:{at}/runtime", self.uid))
+            .chain(self.places.iter().map(|place| {
+                format!(
+                    "{}=-{}:{at}/{}/{}",
+                    if place.writes {
+                        "BindPaths"
+                    } else {
+                        "BindReadOnlyPaths"
+                    },
+                    place.path(&self.home),
+                    place.base.word(),
+                    place.name
+                )
+            }))
+            .collect()
+    }
 }

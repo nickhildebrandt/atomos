@@ -5,25 +5,29 @@
 //! its times and its conditions to before a line of it is written.
 
 use atomos_modulekit::rootfs::Rootfs;
-
-use super::{
-    Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Restart, Root, SESSION_UNSET,
-    Screen, Service, Slice, Succeeding, SystemCalls, User, families, literal, unloadable,
+use atomos_program_manifest::{
+    Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart, Root,
+    SESSION_UNSET, Screen, Slice, Succeeding, SystemCalls, User,
 };
+
+use super::{Service, families, literal, unloadable};
 
 /// A word of any command of a service's that holds a NUL byte, said, if
 /// any: where a program's argument ends, so that the unit would run another
 /// command than the one described.
 fn a_nul_in_its_commands(service: &Service) -> Option<String> {
+    let start = service.program.argv();
     service
+        .program
         .start_before
         .iter()
-        .chain([&service.start])
-        .chain(&service.start_after)
-        .chain(&service.stop_after)
-        .chain([&service.reload])
+        .chain([&start])
+        .chain(&service.program.start_after)
+        .chain(&service.program.stop_after)
+        .chain([&service.program.reload])
         .chain(
             service
+                .program
                 .commands
                 .iter()
                 .chain(&service.run_if)
@@ -46,7 +50,8 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_session(service) {
         return Some(problem);
     }
-    if let Some(problem) = unsayable_listening(service).or_else(|| unsayable_reach(service.network))
+    if let Some(problem) =
+        unsayable_listening(service).or_else(|| unsayable_reach(service.program.network))
     {
         return Some(problem);
     }
@@ -62,7 +67,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = a_nul_in_its_commands(service) {
         return Some(problem);
     }
-    for (name, value) in &service.environment {
+    for (name, value) in &service.program.environment {
         let mut characters = name.chars();
         let first = characters.next();
         if !first.is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
@@ -79,7 +84,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
             ));
         }
     }
-    if let Some(directory) = &service.working_directory
+    if let Some(directory) = &service.program.working_directory
         && (directory.contains(char::is_control) || directory.trim() != directory)
     {
         return Some(format!(
@@ -88,7 +93,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
              or a space at either end"
         ));
     }
-    let directories = &service.directories;
+    let directories = &service.program.directories;
     let named = [
         &directories.state,
         &directories.runtime,
@@ -101,15 +106,17 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
         ));
     }
     if let Some(problem) = unsayable_conditions(&service.conditions)
-        .or_else(|| unsayable_time(service.limits.time.as_deref()))
-        .or_else(|| unraised_files(service.limits.files))
+        .or_else(|| unsayable_time(service.program.limits.time.as_deref()))
+        .or_else(|| unraised_files(service.program.limits.files))
     {
         return Some(problem);
     }
     if let Some(problem) = unsayable_effects(service) {
         return Some(problem);
     }
-    if service.private_devices && (!service.devices.is_empty() || service.session.is_some()) {
+    if service.program.private_devices
+        && (!service.program.devices.is_empty() || service.program.session.is_some())
+    {
         return Some(
             "a /dev of its own would hide the devices it was granted, or its session's console"
                 .to_owned(),
@@ -117,7 +124,11 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     }
     if let Some(path) = named
         .into_iter()
-        .chain([&service.writable, &service.readable, &service.hidden])
+        .chain([
+            &service.program.writable,
+            &service.program.readable,
+            &service.program.hidden,
+        ])
         .flatten()
         .find(|path| path.contains(char::is_control))
     {
@@ -128,6 +139,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     }
     unloadable(
         service
+            .program
             .credentials
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str())),
@@ -145,17 +157,19 @@ pub(super) fn unlisted_makeshift(service: &Service) -> Option<String> {
     use atomos_config::makeshift::{Kind as Made, admitted, runs_an_interpreter};
     // A service the project declares is the person's own: what it runs is
     // said by the build's audit, never refused.
-    if service.directories.operator_service {
+    if service.program.directories.operator_service {
         return None;
     }
-    let file = format!("etc/systemd/system/{}.service", service.name);
-    let commands = [&service.start, &service.reload]
+    let file = format!("etc/systemd/system/{}.service", service.program.name);
+    let start = service.program.argv();
+    let commands = [&start, &service.program.reload]
         .into_iter()
-        .chain(&service.start_before)
-        .chain(&service.start_after)
-        .chain(&service.stop_after)
+        .chain(&service.program.start_before)
+        .chain(&service.program.start_after)
+        .chain(&service.program.stop_after)
         .chain(
             service
+                .program
                 .commands
                 .iter()
                 .chain(&service.run_if)
@@ -196,15 +210,18 @@ pub(super) fn unlisted_makeshift(service: &Service) -> Option<String> {
 /// anything: steps beside a program, or of a unit whose start is not its
 /// run; and a command not named by its path.
 fn unsayable_commands(service: &Service) -> Option<String> {
-    let oneshot = matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held);
-    if !service.commands.is_empty() && (!service.start.is_empty() || !oneshot) {
+    let oneshot = matches!(
+        service.program.kind,
+        Kind::Oneshot | Kind::Standing | Kind::Held
+    );
+    if !service.program.commands.is_empty() && (!service.program.argv().is_empty() || !oneshot) {
         return Some(
             "it runs steps beside its program, or steps where its start is not its run: a \
              oneshot runs its steps, and nothing else runs one"
                 .to_owned(),
         );
     }
-    let commands = || service.commands.iter().chain(&service.run_if);
+    let commands = || service.program.commands.iter().chain(&service.run_if);
     if let Some(command) = commands().find(|command| {
         command
             .argv
@@ -216,29 +233,29 @@ fn unsayable_commands(service: &Service) -> Option<String> {
             command.argv
         ));
     }
-    if service.start_patience.is_some() && oneshot {
+    if service.program.start_patience.is_some() && oneshot {
         return Some(
             "its start is its run, which its time limit bounds: a patience of its start is \
              for a unit whose start is not its run"
                 .to_owned(),
         );
     }
-    if let Some(super::Patience::Span(span)) = service.start_patience
+    if let Some(super::Patience::Span(span)) = service.program.start_patience
         && !is_span(span)
     {
         return Some(format!(
             "{span:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
         ));
     }
-    if service.pids == super::Pids::Own && !matches!(service.user, User::Fixed(_)) {
+    if service.program.pids == super::Pids::Own && !matches!(service.program.user, User::Fixed(_)) {
         return Some(
             "a PID namespace of its own is a service account's to ask for: a user of the \
              moment shares its uid with nobody, and root's is its case's (§12b)"
                 .to_owned(),
         );
     }
-    if let super::Pids::Callers(why) = service.pids {
-        if !matches!(service.user, User::Fixed(_)) {
+    if let Pids::Callers(why) = service.program.pids {
+        if !matches!(service.program.user, User::Fixed(_)) {
             return Some(
                 "reading its callers among the machine's processes is a service account's to \
                  ask for: root's is its case's (§12b), and a user of the moment asks nobody"
@@ -249,7 +266,7 @@ fn unsayable_commands(service: &Service) -> Option<String> {
             return Some("a service that reads its callers says why".to_owned());
         }
     }
-    if service.refused_status == Some(0) {
+    if service.program.refused_status == Some(0) {
         return Some("status 0 is a success already, and no refusal".to_owned());
     }
     service
@@ -262,7 +279,7 @@ fn unsayable_commands(service: &Service) -> Option<String> {
 /// What of the `/run`, the boot's identifier and the directories a service
 /// sees a unit cannot say, if anything.
 fn unsayable_run(service: &Service) -> Option<String> {
-    if let Some(path) = service.own_run.iter().flatten().find(|shown| {
+    if let Some(path) = service.program.own_run.iter().flatten().find(|shown| {
         !shown.path.starts_with("/run/")
             || shown
                 .path
@@ -274,7 +291,7 @@ fn unsayable_run(service: &Service) -> Option<String> {
             path.path
         ));
     }
-    if let Some(name) = &service.boot_in {
+    if let Some(name) = &service.program.boot_in {
         let mut characters = name.chars();
         if !characters
             .next()
@@ -287,17 +304,17 @@ fn unsayable_run(service: &Service) -> Option<String> {
             ));
         }
     }
-    if service.directories.private_runtime
-        && service.directories.group_access != super::GroupAccess::None
+    if service.program.directories.private_runtime
+        && service.program.directories.group_access != super::GroupAccess::None
     {
         return Some(
             "its runtime directory is its own alone, and its group's to reach as well".to_owned(),
         );
     }
-    if let Some(name) = service
-        .imported_credentials
-        .iter()
-        .find(|name| name.is_empty() || !name.bytes().all(|b| b.is_ascii_graphic() && b != b'/'))
+    if let Some(name) =
+        service.program.imported_credentials.iter().find(|name| {
+            name.is_empty() || !name.bytes().all(|b| b.is_ascii_graphic() && b != b'/')
+        })
     {
         return Some(format!("{name:?} is not a credential's name"));
     }
@@ -377,7 +394,7 @@ fn unsayable_listening(service: &Service) -> Option<String> {
 /// start is its run; and a watchdog, by a unit that says nothing to
 /// systemd.
 fn unsayable_effects(service: &Service) -> Option<String> {
-    if let Restart::Recovering(recovery) | Restart::Persisting(recovery) = service.restart
+    if let Restart::Recovering(recovery) | Restart::Persisting(recovery) = service.program.restart
         && let Some(span) = [recovery.first, recovery.last]
             .into_iter()
             .find(|span| !is_span(span))
@@ -386,8 +403,8 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             "{span:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
         ));
     }
-    if let Some(watchdog) = &service.watchdog {
-        if service.kind != Kind::Notify {
+    if let Some(watchdog) = &service.program.watchdog {
+        if service.program.kind != Kind::Notify {
             return Some(
                 "it is watched for a sign of life, which only a unit that tells systemd over \
                  sd_notify gives"
@@ -400,8 +417,11 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             ));
         }
     }
-    if let Restart::Backing(backoff) = service.restart {
-        if matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) {
+    if let Restart::Backing(backoff) = service.program.restart {
+        if matches!(
+            service.program.kind,
+            Kind::Oneshot | Kind::Standing | Kind::Held
+        ) {
             return Some(
                 "it is started again after a wait, which a unit whose start is its run would \
                  either wait through, holding what is ordered after it, or fail its start at \
@@ -418,9 +438,9 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             ));
         }
     }
-    if service.mounting == Mounting::OwnNamespace
-        && (!matches!(service.user, User::Root(_))
-            || service.refused_calls.contains(&SystemCalls::Mount))
+    if service.program.mounting == Mounting::OwnNamespace
+        && (!matches!(service.program.user, User::Root(_))
+            || service.program.refused_calls.contains(&SystemCalls::Mount))
     {
         return Some(
             "it mounts, which only root does, and only where it is not refused every call that \
@@ -428,15 +448,17 @@ fn unsayable_effects(service: &Service) -> Option<String> {
                 .to_owned(),
         );
     }
-    if service.succeeding == Succeeding::Restarts
-        && (service.kind != Kind::Oneshot
+    if service.program.succeeding == Succeeding::Restarts
+        && (service.program.kind != Kind::Oneshot
             || service.conditions.is_empty()
-            || !service.start.is_empty()
-            || !service.commands.is_empty()
+            || !service.program.argv().is_empty()
+            || !service.program.commands.is_empty()
             || !service.run_if.is_empty()
-            || service.start_before.len() + service.start_after.len() + service.stop_after.len()
+            || service.program.start_before.len()
+                + service.program.start_after.len()
+                + service.program.stop_after.len()
                 > 0
-            || !service.reload.is_empty())
+            || !service.program.reload.is_empty())
     {
         return Some(
             "it starts the machine again as it succeeds, which a oneshot does only with no \
@@ -453,7 +475,8 @@ fn unsayable_effects(service: &Service) -> Option<String> {
 /// name, root with any socket, and a declaration that it leaves nothing
 /// behind from anybody but a user of the moment, or one that is not a line.
 fn unsayable_user(service: &Service) -> Option<String> {
-    match &service.user {
+    let families = families(service);
+    match &service.program.user {
         User::Fixed(name) if name == "root" || name.parse::<u32>() == Ok(0) => {
             return Some(format!(
                 "{name:?} is root, which is never a name a service is given: it runs as root \
@@ -468,7 +491,9 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // The container host is root, keeps running and reaches the network
         // by its case, and its case alone (Q-550); and no other case is
         // the container host's.
-        User::Root(Root::ContainerHost) if service.exception != Some(Exception::ContainerHost) => {
+        User::Root(Root::ContainerHost)
+            if service.program.exception != Some(Exception::ContainerHost) =>
+        {
             return Some(
                 "it runs as k3s, the container host, without the container host's exception: \
                  the one case of root that keeps running and reaches the network is the \
@@ -477,7 +502,7 @@ fn unsayable_user(service: &Service) -> Option<String> {
             );
         }
         User::Root(Root::ContainerHost) => {}
-        _ if service.exception == Some(Exception::ContainerHost) => {
+        _ if service.program.exception == Some(Exception::ContainerHost) => {
             return Some(
                 "it is excepted as the container host and runs as anybody but the container \
                  host's root (Q-550)"
@@ -485,15 +510,19 @@ fn unsayable_user(service: &Service) -> Option<String> {
             );
         }
         User::Root(case)
-            if families(service) != Network::None.families()
-                && !(case.local_sockets() && families(service) == Network::Unix.families()) =>
+            if families.as_slice() != Network::None.families()
+                && !(case.local_sockets() && families.as_slice() == Network::Unix.families()) =>
         {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \
                  reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
                  reaches no network, and a local socket only where its case says why, or the \
                  service runs as an account of its own (§12b)",
-                families(service)
+                families
+                    .iter()
+                    .map(|family| family.word())
+                    .collect::<Vec<_>>()
+                    .join(" ")
             ));
         }
         // The first process of a PID namespace is given no signal it has no
@@ -503,7 +532,10 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // of one.
         User::Root(case)
             if case.shares_processes().is_none()
-                && !matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) =>
+                && !matches!(
+                    service.program.kind,
+                    Kind::Oneshot | Kind::Standing | Kind::Held
+                ) =>
         {
             return Some(
                 "it runs as root and keeps running, and root runs each process the first of a \
@@ -514,8 +546,8 @@ fn unsayable_user(service: &Service) -> Option<String> {
         }
         _ => {}
     }
-    match &service.leaves_nothing {
-        Some(_) if service.user != User::Dynamic => Some(
+    match &service.program.leaves_nothing {
+        Some(_) if service.program.user != User::Dynamic => Some(
             "only a user of the moment says it leaves nothing behind: what anybody else leaves \
              is its own"
                 .to_owned(),
@@ -530,26 +562,26 @@ fn unsayable_user(service: &Service) -> Option<String> {
 /// What in a service's login session, or in the account's slice it is in, a
 /// unit file cannot say, if anything.
 fn unsayable_session(service: &Service) -> Option<String> {
-    let account = match service.slice {
+    let account = match service.program.slice {
         Slice::Layer => None,
         Slice::Account(uid) => Some(format!("user-{uid}.slice")),
         Slice::Session(uid) => Some(atomos_peer::unit::session_slice(uid)),
     };
     if let Some(slice) = account {
-        if service.session.is_some() {
+        if service.program.session.is_some() {
             return Some(format!(
                 "{slice} would say nothing of a service with a login session: logind moves the \
                  session's leader into a scope of its own"
             ));
         }
-        if !matches!(service.user, User::Fixed(_)) {
+        if !matches!(service.program.user, User::Fixed(_)) {
             return Some(format!(
                 "{slice} is an account's, and the service runs as no fixed account"
             ));
         }
     }
-    if let Some(session) = &service.session {
-        if service.user == User::Dynamic {
+    if let Some(session) = &service.program.session {
+        if service.program.user == User::Dynamic {
             return Some(
                 "a login session is an account's, and a dynamic user is nobody's".to_owned(),
             );
@@ -573,7 +605,7 @@ fn unsayable_session(service: &Service) -> Option<String> {
         }
         if let Some(name) = SESSION_UNSET
             .iter()
-            .find(|name| service.environment.contains_key(**name))
+            .find(|name| service.program.environment.contains_key(**name))
         {
             return Some(format!(
                 "{name} is taken out of a session's environment after PAM sets it \
@@ -585,7 +617,7 @@ fn unsayable_session(service: &Service) -> Option<String> {
         if session.screen == Screen::NodesFromLogind
             && let Some((name, _)) = MESA_ENVIRONMENT
                 .iter()
-                .find(|(name, _)| service.environment.contains_key(*name))
+                .find(|(name, _)| service.program.environment.contains_key(*name))
         {
             return Some(format!(
                 "{name} is said by a compositor's confinement, once, and never by its unit's own \
@@ -605,17 +637,17 @@ fn unsayable_session(service: &Service) -> Option<String> {
 ///
 /// One that reaches ZFS, or may write a path beside its own directories,
 /// says why it makes nothing that outlasts it: a positive declaration,
-/// [`Service::leaves_nothing`], which a reviewer reads and the audit of the
-/// finished image finds in its unit. Its commands are read as well, as a
+/// [`atomos_program_manifest::ProgramManifest::leaves_nothing`], which a
+/// reviewer reads and the audit of the finished image finds in its unit. Its commands are read as well, as a
 /// second guard -- as written, and each script of atomos's own one runs
 /// that the same step wrote -- and one that makes a pool or a dataset is
 /// refused whatever it declares. The reading is no proof that one makes
 /// none: a script may call another, or a program by a path it builds.
 pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> {
-    if service.user != User::Dynamic {
+    if service.program.user != User::Dynamic {
         return None;
     }
-    if service.directories.runtime_preserved {
+    if service.program.directories.runtime_preserved {
         return Some(
             "a user of the moment keeps its runtime directory past its run, and what is in it \
              would belong to the uid the next service is given: it runs as an account that owns \
@@ -624,7 +656,7 @@ pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> 
         );
     }
     if matches!(
-        service.directories.group_access,
+        service.program.directories.group_access,
         super::GroupAccess::RuntimeRequests | super::GroupAccess::Connect
     ) {
         return Some(
@@ -634,9 +666,11 @@ pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> 
                 .to_owned(),
         );
     }
-    let reaches_zfs = service.devices.contains(&Device::Zfs);
-    if service.leaves_nothing.is_none() && (reaches_zfs || !service.writable.is_empty()) {
-        let what = service.writable.first().map_or_else(
+    let reaches_zfs = service.program.devices.contains(&Device::Zfs);
+    if service.program.leaves_nothing.is_none()
+        && (reaches_zfs || !service.program.writable.is_empty())
+    {
+        let what = service.program.writable.first().map_or_else(
             || "reaches ZFS, whose datasets' roots belong to the user that makes them".to_owned(),
             |path| format!("may write {path}"),
         );
@@ -647,15 +681,18 @@ pub(super) fn left_behind(rootfs: &Rootfs, service: &Service) -> Option<String> 
              (§12b)"
         ));
     }
+    let start = service.program.argv();
     let commands = service
+        .program
         .start_before
         .iter()
-        .chain([&service.start])
-        .chain(&service.start_after)
-        .chain(&service.stop_after)
-        .chain([&service.reload])
+        .chain([&start])
+        .chain(&service.program.start_after)
+        .chain(&service.program.stop_after)
+        .chain([&service.program.reload])
         .chain(
             service
+                .program
                 .commands
                 .iter()
                 .chain(&service.run_if)
@@ -782,33 +819,34 @@ pub(super) fn sayable_value(value: &str) -> bool {
         && !value.chars().any(char::is_control)
 }
 
-/// Why a program of a person's session ([`super::PersonsOwn`]) cannot be
+/// Why a program of a person's session
+/// ([`atomos_program_manifest::PersonsOwn`]) cannot be
 /// said: one that runs as another than a named account -- the person --,
 /// that has no runtime directory of its own or more than one to see the
 /// person's own below, or that sets one of the variables it is told what
 /// it sees by itself, which would say two things.
 fn unsayable_persons_own(service: &Service) -> Option<String> {
-    let own = service.persons_own.as_ref()?;
-    if !matches!(service.user, super::User::Fixed(_)) {
+    let own = service.program.persons_own.as_ref()?;
+    if !matches!(service.program.user, User::Fixed(_)) {
         return Some(format!(
             "{} sees a person's own, and runs as no named account: it runs as the person",
-            service.name
+            service.program.name
         ));
     }
-    if service.directories.runtime.len() != 1 {
+    if service.program.directories.runtime.len() != 1 {
         return Some(format!(
             "{} sees a person's own below its runtime directory, and has {} of them: it has one",
-            service.name,
-            service.directories.runtime.len()
+            service.program.name,
+            service.program.directories.runtime.len()
         ));
     }
     own.environment("")
         .iter()
-        .find(|(name, _)| service.environment.contains_key(name))
+        .find(|(name, _)| service.program.environment.contains_key(name))
         .map(|(name, _)| {
             format!(
                 "{} sets {name}, which it is told as it sees a person's own: said once",
-                service.name
+                service.program.name
             )
         })
 }

@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The compiler of a program's walls: from what a program is granted to the
+//! lines its unit says, written once here, which the unit writer puts in
+//! the unit.
+
+use crate::{
+    AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, GroupAccess, Helpers,
+    Kind, Mounting, Network, Pids, ProgramManifest, SystemCalls, User,
+};
+
+/// A program's walls, as its unit says them: compiled from its manifest
+/// alone ([`ProgramManifest::walls`]), the one way to them.
+#[derive(Debug, Clone, Copy)]
+pub struct Walls<'a> {
+    /// The program they hold.
+    program: &'a ProgramManifest,
+}
+
+impl<'a> Walls<'a> {
+    /// The walls of `program`.
+    pub(crate) fn of(program: &'a ProgramManifest) -> Self {
+        Self { program }
+    }
+}
+
+impl Walls<'_> {
+    /// Every line of them, in the order its unit says them: what it reaches
+    /// ([`Self::reach`]), what its session holds of the machine and the
+    /// person's bus it is shown, and the baseline as it holds this program
+    /// ([`Self::decided`]).
+    #[must_use]
+    pub fn lines(self) -> Vec<String> {
+        let mut lines = self.reach();
+        if let Some(session) = &self.program.session {
+            lines.extend(session.confined());
+        }
+        if let Some(bus) = &self.program.person_bus {
+            lines.push(bus.binding());
+        }
+        lines.extend(self.decided());
+        lines
+    }
+
+    /// The families it opens beside its network's: for a session on the
+    /// screen what a compositor needs whatever it reaches -- a local socket
+    /// its clients connect to, and netlink, over which udev says that a
+    /// screen or a keyboard came or went; netlink for one that asks the
+    /// kernel over it; and a local socket for one that holds until nothing
+    /// needs it ([`Kind::Holding`]), which tells systemd itself that it is
+    /// ready (`sd_notify`) from the machine's own network namespace -- the
+    /// drawing unit, whose wait for a card hears udev there:
+    /// [`Network::Unix`] would give it a namespace of its own, cut off from
+    /// udev's uevents, and no netlink. Any other
+    /// program that tells systemd says what it reaches by its network, the
+    /// socket among it.
+    fn also(self) -> Vec<AddressFamily> {
+        let mut also = match (self.program.session.is_some(), self.program.netlink) {
+            (true, _) => vec![AddressFamily::Unix, AddressFamily::Netlink],
+            (false, true) => vec![AddressFamily::Netlink],
+            (false, false) => Vec::new(),
+        };
+        // One that holds tells systemd it is ready over a local socket.
+        if self.program.kind == Kind::Holding && !also.contains(&AddressFamily::Unix) {
+            also.push(AddressFamily::Unix);
+        }
+        also
+    }
+
+    /// The families it may open a socket in: its network's, then each it
+    /// opens beside them not among them; none at all is an empty list.
+    #[must_use]
+    pub fn families(self) -> Vec<AddressFamily> {
+        let mut families = self.program.network.families().to_vec();
+        for family in self.also() {
+            if !families.contains(&family) {
+                families.push(family);
+            }
+        }
+        families
+    }
+
+    /// What it reaches, as its unit says it: the network, the families,
+    /// the capabilities and the devices -- each sorted and deduplicated,
+    /// since the same grant written two ways would read as two.
+    #[must_use]
+    pub fn reach(self) -> Vec<String> {
+        let mut lines = Vec::new();
+        // A network namespace of its own for one that reaches no network,
+        // and for one that reaches local sockets alone: a socket bound to a
+        // path is reached across it, as a database's is.
+        if self.program.network.namespaced() {
+            lines.push("PrivateNetwork=yes".to_owned());
+        }
+        // And no address at all, for one that opens no socket of IP's: said
+        // where systemd scores it, and held by the kernel for every socket
+        // the service opens itself. Not for one socket activation hands it,
+        // which the socket unit's own list governs
+        // (systemd.resource-control(5)). For one held to the local
+        // networks, every address but theirs and its groups': the kernel
+        // compares a packet it sends with its destination, one it is sent
+        // with its source, so an answer to a browse by multicast comes back
+        // from a device's own address on those networks.
+        if let Network::Local { networks, groups } = self.program.network {
+            lines.push("IPAddressDeny=any".to_owned());
+            let allowed: Vec<String> = networks
+                .iter()
+                .map(ToString::to_string)
+                .chain(groups.iter().map(ToString::to_string))
+                .collect();
+            lines.push(format!("IPAddressAllow={}", allowed.join(" ")));
+        } else if !self.program.network.reaches_ip() {
+            lines.push("IPAddressDeny=any".to_owned());
+        }
+        // Nothing at all is said as `none` rather than left out: an absent
+        // directive allows every family, and so would an empty one.
+        let families: Vec<&str> = self
+            .families()
+            .into_iter()
+            .map(AddressFamily::word)
+            .collect();
+        lines.push(format!(
+            "RestrictAddressFamilies={}",
+            if families.is_empty() {
+                "none".to_owned()
+            } else {
+                families.join(" ")
+            }
+        ));
+
+        let mut capabilities = self.program.capabilities.clone();
+        capabilities.sort_unstable();
+        capabilities.dedup();
+        let granted: Vec<&str> = capabilities.iter().map(|c| c.directive()).collect();
+        lines.push(format!("CapabilityBoundingSet={}", granted.join(" ")));
+        if !granted.is_empty() {
+            lines.push(format!("AmbientCapabilities={}", granted.join(" ")));
+        }
+
+        // The same, for devices, under the baseline's closed policy.
+        let mut devices = self.program.devices.clone();
+        devices.sort_unstable();
+        devices.dedup();
+        lines.extend(
+            devices
+                .into_iter()
+                .flat_map(Device::directives)
+                .map(|directive| format!("DeviceAllow={directive}")),
+        );
+        if self.program.private_devices {
+            lines.push("PrivateDevices=yes".to_owned());
+        }
+        lines
+    }
+
+    /// The baseline as this program's unit says it: every directive of
+    /// [`BASELINE`] but those its exception lifts, narrowed where its case
+    /// narrows one, with the system calls it makes beyond the baseline's
+    /// set and those it is refused after the filter -- and, as a comment,
+    /// each directive its grants leave out and why.
+    #[must_use]
+    pub fn decided(self) -> Vec<String> {
+        let mut lines = Vec::new();
+        for (directive, value) in BASELINE {
+            // An excepted unit is missing exactly the directives its case
+            // cannot live with, and the unit says which and why.
+            if self
+                .program
+                .exception
+                .is_some_and(|exception| exception.lifts(directive))
+            {
+                continue;
+            }
+            if *directive == "ProtectProc" && self.sees_the_machine_s_processes() {
+                // hidepid= hides from a process every one whose
+                // capabilities it does not hold (ptrace's access check,
+                // proc(5)); a root case with none that reads the machine's
+                // processes by number would be shown none of the units that
+                // ask it. Its /proc is still the processes alone
+                // (ProcSubset=pid).
+                lines.push(
+                    "# ProtectProc= left out: it reads the machine's processes by number, \
+                     which hidepid= would hide from it."
+                        .to_owned(),
+                );
+                continue;
+            }
+            if *directive == "ProtectClock"
+                && let Some(why) = self.protect_clock_left_out()
+            {
+                lines.push(format!("# ProtectClock= left out: {why}"));
+                continue;
+            }
+            let value = self
+                .program
+                .exception
+                .and_then(|exception| exception.narrows(directive))
+                .unwrap_or(value);
+            // What its group reads of it, said in its directories.
+            let value = if *directive == "UMask"
+                && self.program.directories.group_access == GroupAccess::Read
+            {
+                "0027"
+            } else {
+                value
+            };
+            lines.push(format!("{directive}={value}"));
+            if *directive == "SystemCallFilter" {
+                lines.extend(self.system_calls());
+            }
+        }
+        lines
+    }
+
+    /// What follows the baseline's `SystemCallFilter=`: the calls its case
+    /// makes beyond the set, `@mount` for one that mounts, `@sandbox` for one
+    /// whose helpers confine themselves, and the groups it is refused.
+    fn system_calls(self) -> Vec<String> {
+        let mut lines = Vec::new();
+        if let Some(calls) = self
+            .program
+            .exception
+            .map(Exception::calls)
+            .filter(|calls| !calls.is_empty())
+        {
+            lines.push(format!("SystemCallFilter={}", calls.join(" ")));
+        }
+        if self.program.clock == ClockAccess::Read
+            || self.program.capabilities.contains(&Capability::SetClock)
+        {
+            // The clock's calls, which @system-service leaves out.
+            lines.push("SystemCallFilter=@clock".to_owned());
+        }
+        if self.program.mounting == Mounting::OwnNamespace {
+            lines.push(format!("SystemCallFilter={}", SystemCalls::Mount.group()));
+            lines.push("PrivateMounts=yes".to_owned());
+        }
+        if self.program.helpers == Helpers::Confined {
+            // A helper lays its own Landlock domain and seccomp filter
+            // (decision 0139): `landlock_*` and `seccomp` are systemd's
+            // `@sandbox`, which `@system-service` leaves out -- without it the
+            // helper is refused them and ends before its work (initstudy
+            // F-I1).
+            lines.push(format!("SystemCallFilter={}", Helpers::SANDBOX));
+        }
+        // Refused groups, sorted and deduplicated as capabilities are.
+        let mut groups = self.program.refused_calls.clone();
+        groups.sort_unstable();
+        groups.dedup();
+        lines.extend(
+            groups
+                .into_iter()
+                .map(|group| format!("SystemCallFilter=~{}", group.group())),
+        );
+        lines
+    }
+
+    /// Why the baseline's `ProtectClock=` is left out of its unit, if it
+    /// is: it takes `CAP_SYS_TIME` and `CAP_WAKE_ALARM` out of the bounding
+    /// set again and refuses every call of `@clock` -- what a program
+    /// granted one of them, or the reading of the clock's discipline, is
+    /// for.
+    fn protect_clock_left_out(self) -> Option<&'static str> {
+        if self.program.capabilities.contains(&Capability::SetClock) {
+            // The real-time clock's device stays behind DevicePolicy=closed
+            // -- the kernel writes it itself, every eleven minutes, while
+            // the clock is synchronised.
+            Some(
+                "setting the clock is what this unit is for; the real-time clock's device \
+                 stays closed to it.",
+            )
+        } else if self.program.capabilities.contains(&Capability::WakeAlarm) {
+            // What else it does holds without it: the calls that set the
+            // clock are outside @system-service, the real-time clock's
+            // device behind DevicePolicy=closed, and CAP_SYS_TIME outside
+            // the bounding set.
+            Some(
+                "it would take CAP_WAKE_ALARM away again; the clock's calls and device stay \
+                 closed to it.",
+            )
+        } else if self.program.clock == ClockAccess::Read {
+            // The capability a change takes stays outside the bounding set.
+            Some(
+                "it reads the kernel's discipline of the clock, which ProtectClock= refuses; \
+                 without CAP_SYS_TIME the kernel refuses every change.",
+            )
+        } else {
+            None
+        }
+    }
+
+    /// Whether it runs among the machine's processes and reads them by
+    /// number: one of root's cases that does (`Root::shares_processes`),
+    /// or a service account's that reads its callers ([`Pids::Callers`]).
+    fn sees_the_machine_s_processes(self) -> bool {
+        match &self.program.user {
+            User::Root(case) => case.shares_processes().is_some(),
+            User::Fixed(_) => matches!(self.program.pids, Pids::Callers(_)),
+            User::Dynamic => false,
+        }
+    }
+}

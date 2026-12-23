@@ -52,6 +52,10 @@ atomos-namespace = { workspace = true }
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
 atomos-peer = { workspace = true }
+# The networks and multicast groups it reaches, as the manifest its unit is
+# written from holds a reach to them (decision 0323): one type for the
+# unit's `IPAddressAllow=` and the service's own admission of an address.
+atomos-program-manifest = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }

@@ -76,7 +76,7 @@ const TIMERS: &str = "timers.target";
 pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result<(), Error> {
     let service = timer.service;
     if let Some(part) = [
-        service.name.as_str(),
+        service.program.name.as_str(),
         timer.description,
         timer.calendar,
         timer.spread,
@@ -88,7 +88,7 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
             module: ID,
             problem: format!(
                 "the timer of {}: {part:?} is not one line a unit says as it is",
-                service.name
+                service.program.name
             ),
         });
     }
@@ -113,7 +113,7 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
                  systemd orders the service after its calendar timer, and that after \
                  time-sync.target, so the target would wait for the clock to be set (decision \
                  0207); a timed service starts with the timers instead (First::WithTheTimers)",
-                service.name,
+                service.program.name,
                 held.join(", ")
             ),
         });
@@ -129,7 +129,7 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
             },
         )?,
     }
-    let name = format!("{}.timer", service.name);
+    let name = format!("{}.timer", service.program.name);
     super::write_unit(
         rootfs,
         &SystemFile {
@@ -146,9 +146,9 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
                  \n\
                  [Install]\n\
                  WantedBy={TIMERS}\n",
-                timer.description, timer.calendar, timer.spread, service.name
+                timer.description, timer.calendar, timer.spread, service.program.name
             ),
-            because: format!("when {} runs", service.name),
+            because: format!("when {} runs", service.program.name),
         },
     )?;
     super::enable_own(

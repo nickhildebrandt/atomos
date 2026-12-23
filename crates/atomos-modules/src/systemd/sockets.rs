@@ -63,7 +63,7 @@ impl Service {
         if let Some(listening) = &self.listening {
             Some(socket_unit(self, listening))
         } else if let Some(accepting) = &self.accepting {
-            Some(accepting.unit(&self.description))
+            Some(accepting.unit(&self.program.description))
         } else {
             self.serving
                 .as_ref()
@@ -100,7 +100,7 @@ fn socket_unit(service: &Service, listening: &Listening) -> String {
          \n\
          [Install]\n\
          WantedBy={}\n",
-        service.description.replace('%', "%%"),
+        service.program.description.replace('%', "%%"),
         listening.framing.directive(),
         listening.path,
         listening.mode,
