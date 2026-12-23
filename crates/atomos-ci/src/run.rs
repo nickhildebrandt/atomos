@@ -405,8 +405,9 @@ fn start(
         }
         Work::Rules(set) => {
             let (set, strict) = (*set, plan.strict);
+            let base = setting.base.map(str::to_owned);
             thread(
-                Box::new(move || crate::rules::run(&root, log, set, strict)),
+                Box::new(move || crate::rules::run(&root, log, set, strict, base.as_deref())),
                 stop,
             )
         }
