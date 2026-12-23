@@ -246,6 +246,8 @@ mod tests {
                  crates/atomos-config/data/program-behaviour.py, \
                  crates/atomos-config/data/program-behaviour.tab, ci/oracles/packages.lock is in \
                  the index",
+                "  FAIL  the rule of \u{a7}10 read no file: none of ci/bench-accepted.tsv, \
+                 crates/atomos-ci/src/bench/scenario.rs, docs/planning/roadmap.md is in the index",
             ],
         );
         assert!(matches!(outcome, Outcome::Failed(_)));
@@ -267,6 +269,7 @@ mod tests {
             staged(root, path, text);
         }
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
+        staged(root, "ci/bench-accepted.tsv", "# none\n");
         let log = root.join("clean.log");
         assert_eq!(
             run(
@@ -279,7 +282,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("9 rule(s) over 7 file(s) of the index: 0 finding(s)"),
+            said.contains("10 rule(s) over 8 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");

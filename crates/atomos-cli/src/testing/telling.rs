@@ -15,7 +15,10 @@ use super::breaking::A_TEST;
 use super::record::Listening;
 use super::report::{Answer, Broken};
 use super::running::WIRES;
-use super::{Carried, Told, qemu, report};
+use super::{Carried, OPERATOR_TESTS, Told, qemu, report};
+
+/// The step that asks the operator's tests.
+const ASKING_THE_OPERATOR_S: &str = "Ask the prober the operator's tests it asks, once each";
 
 /// The step that asks the operator's tests the image leaves to the prober,
 /// where a prober runs and the image carries any of the operator's tests.
@@ -26,7 +29,7 @@ pub(super) fn operators_step(
 ) -> Option<usize> {
     prober
         .filter(|_| report::tests_in(&carried.claims))
-        .map(|_| route.add("Ask the prober the operator's tests it asks, once each"))
+        .map(|_| route.add_timed(ASKING_THE_OPERATOR_S, OPERATOR_TESTS))
 }
 
 /// The operator's tests the image's daemon left to the prober (Q-186),

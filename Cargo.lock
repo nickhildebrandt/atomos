@@ -1451,6 +1451,7 @@ dependencies = [
  "atomos-graph",
  "tempfile",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]
@@ -1667,8 +1668,12 @@ dependencies = [
 name = "atomos-output"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-syscall-process",
  "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
  "tracing",
  "tracing-subscriber",
 ]

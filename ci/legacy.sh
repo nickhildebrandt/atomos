@@ -50,7 +50,7 @@ PIPELINE_ROOT="$REPO_ROOT"
 # The stages the driver still runs through this script, a job each, in
 # execution order; commit, format, lint, unsafe, secrets and docs are its own
 # since CI-3 (decision 0200).
-STAGES=(deps contract clippy docbuild affected mechanism coverage flakes fuzz effect package readme outstanding measurements mutation)
+STAGES=(deps contract clippy docbuild affected mechanism coverage flakes fuzz effect package readme bench outstanding measurements mutation)
 
 # Which tier runs which stage, and what a whole run of each is, is the
 # driver's (crates/atomos-ci/src/model.rs, decision 0200); TIER is the one it
@@ -1776,8 +1776,10 @@ check_dependency_direction() {
         # 0156), so that every tool can use them and none of them can reach
         # into what it shows. The one that shows takes the size beneath
         # atomos-syscall, so that the CI's driver shows its work while
-        # atomos-syscall does not build (decision 0200).
-        "atomos-output: atomos-syscall-process"
+        # atomos-syscall does not build (decision 0200); and atomos-error, a
+        # leaf of nothing, which says a timeline that could not be written
+        # whole (§5d rule 39).
+        "atomos-output: atomos-syscall-process atomos-error"
         "atomos-tui: atomos-syscall atomos-syscall-process atomos-secret"
         # The kernel's interface (decision 0125): every system call atomos
         # makes beyond the standard library's, and with the crate beneath
@@ -10308,6 +10310,80 @@ workspace_crates() {
     done < <(crate_manifests)
 }
 
+# The performance of atomos, the release before and the candidate measured
+# in turn on this machine (roadmap M15.49, decision 0059's stage 3): `cargo
+# xtask bench` over every scenario, the candidate this checkout -- its
+# programs built as the effect stage builds them -- and the version before
+# `main`, the last release, and nothing else: a slowdown the candidate means
+# to make is accepted by a row of ci/bench-accepted.tsv, written against this
+# release and spent when the next one moves main, never by comparing with
+# another version. The version before is cloned beside this tree, on its
+# disk, sharing its objects -- outside it, as cargo reads the configuration
+# of every directory above the one it runs in, and this tree's must not
+# build the version before -- and its programs built there by its own
+# ci/release-flags.sh into its own target, as it was released; removed when
+# the bench is done. The runs, their logs, timelines and the verdicts go to
+# target/bench/run. A scenario slower in processor time beyond its least
+# change and its accepted factor, measured again and slower again, or a run
+# of the candidate's that failed, fails the stage. What was not compared --
+# the release before that cannot be built, a scenario it could not run,
+# one blocked or measured and not judged -- is a skip, by a cause of a fixed
+# set (docs/ci.md): a skip no row of ci/skips-allowed.tsv allows holds main,
+# and each row is the owner's to consent to (Q-322).
+stage_bench() {
+    if ! have_workspace; then skip "bench: no workspace yet"; return; fi
+    local commit before run="$REPO_ROOT/target/bench/run" status=0 scenario cause
+    if ! commit="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "main^{commit}")"; then
+        fail "bench: main names no commit, and the release before is what the candidate is compared with"
+        return
+    fi
+    release_built "bench" || return
+    if ! before="$(mktemp -d "$(dirname "$REPO_ROOT")/.atomos-bench-before.XXXXXX")"; then
+        fail "bench: no directory for the version before could be made beside $REPO_ROOT"
+        return
+    fi
+    if ! git clone --quiet --shared --no-checkout "$REPO_ROOT" "$before/checkout" \
+       || ! git -C "$before/checkout" checkout --quiet --detach "$commit"; then
+        fail "bench: the version before, main at $commit, could not be checked out in $before"
+        rm -rf "$before"
+        return
+    fi
+    if [ ! -f "$before/checkout/ci/release-flags.sh" ]; then
+        skip "bench: not compared: the last release, main, has no ci/release-flags.sh to be built as it was released by"
+        rm -rf "$before"
+        return
+    fi
+    # Its own way of building, in a subshell: the functions and the flags
+    # of its ci/release-flags.sh, its checkout their REPO_ROOT, its own
+    # target.
+    if ! ( REPO_ROOT="$before/checkout"; unset CARGO_TARGET_DIR; cd "$REPO_ROOT" \
+           && release_built "bench: the version before, main" ); then
+        skip "bench: not compared: the last release, main, could not be built as it was released"
+        rm -rf "$before"
+        return
+    fi
+    rm -rf "$run"
+    cargo xtask bench --before "$before/checkout" --candidate "$REPO_ROOT" --into "$run" \
+        --accepted "$REPO_ROOT/ci/bench-accepted.tsv" --base "$commit" || status=$?
+    rm -rf "$before"
+    if [ -f "$run/left-out.tsv" ]; then
+        while IFS=$'\t' read -r scenario cause; do
+            skip "bench: $scenario not compared: $cause"
+        done < <(tail -n +2 "$run/left-out.tsv")
+    fi
+    # What waits for a row of the roadmap: not measured, by name and row,
+    # as stage_outstanding says what is not built yet.
+    if [ -f "$run/outstanding.tsv" ]; then
+        while IFS=$'\t' read -r scenario carrier why; do
+            skip "bench: $scenario not measured until $carrier: $why"
+        done < <(tail -n +2 "$run/outstanding.tsv")
+    fi
+    case "$status" in
+        0|2) ;;
+        *) fail "bench: the candidate is slower than main in processor time, measured twice, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
+    esac
+}
+
 # What the release tier asks for (Q-326) and is not built yet, each named as a
 # skip: a release tier says what it did not check rather than passing on less.
 # main moves on a run whose only skips are these (Q-322); the list only
@@ -11556,6 +11632,43 @@ machine_host_ready() {
     done
 }
 
+# The programs a release ships, built the way they ship into the checkout's
+# target/release, with the atomos Manual and the atomos Desktop beside them
+# as a release lays them: what the effect stage's acceptance tests start, and
+# the candidate the bench measures. `who` is the stage that asks, which says
+# what failed; status 1 where anything did.
+release_built() {
+    local who="$1"
+    release_arguments "$who" || return 1
+    if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$RELEASE_SHIPPED" | paste -sd' ')" cargo \
+         cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release; then
+        return 1
+    fi
+    # The atomos Manual's HTML beside them, where `atomos` takes it from for
+    # an image with a desktop session, as a release lays it (M14.22).
+    if ! release_manual "$REPO_ROOT" "$REPO_ROOT/target"; then
+        fail "$who: the atomos Manual could not be built beside the programs (above)"
+        action "ci/release-flags.sh's release_manual says what failed: Graphviz, or a page of manual/"
+        return 1
+    fi
+    # And the atomos Desktop beside them, which `atomos` lays into an image
+    # with a desktop session, as a release lays it (M12.1): its programs of
+    # another profile built with the same flags, the compositor unwinding.
+    if ! release_desktop "$REPO_ROOT/target" "${RELEASE_CONFIG[@]}"; then
+        fail "$who: the atomos Desktop could not be built and gathered beside the programs (above)"
+        action "ci/release-flags.sh's release_desktop says what failed: cargo's build, a program not built, a catalogue, or GLib's schema compiler"
+        return 1
+    fi
+    # And the list of the crates each program is built from beside them,
+    # which `atomos` names beneath each program in an image's bill of
+    # materials, as a release writes it (M4.102).
+    if ! release_crates "$REPO_ROOT" "$REPO_ROOT/target"; then
+        fail "$who: the lists of the programs' crates could not be written beside them (above)"
+        action "ci/release-flags.sh's release_crates says what failed: cargo tree, or a crate the lock pins no SHA-256 of"
+        return 1
+    fi
+}
+
 # L3 and L4: the setting is effective, and the whole stack does what it should.
 # A machine is booted, which is why this is the release tier.
 stage_effect() {
@@ -11592,34 +11705,7 @@ stage_effect() {
     # stage built is (2026-12-17): the stage is whole on a checkout of its
     # own. Built as a release ships them, with ci/release-flags.sh's flags:
     # the release step takes these very bytes.
-    release_arguments "L3-L4 tests" || return
-    if ! cargo_step "the programs a release ships, the way they ship: $(cut -d' ' -f2 <<<"$RELEASE_SHIPPED" | paste -sd' ')" cargo \
-         cargo build --quiet "${RELEASE_ARGUMENTS[@]}" --release; then
-        return
-    fi
-    # The atomos Manual's HTML beside them, where `atomos` takes it from for
-    # an image with a desktop session, as a release lays it (M14.22).
-    if ! release_manual "$REPO_ROOT" "$REPO_ROOT/target"; then
-        fail "L3-L4 tests: the atomos Manual could not be built beside the programs (above)"
-        action "ci/release-flags.sh's release_manual says what failed: Graphviz, or a page of manual/"
-        return
-    fi
-    # And the atomos Desktop beside them, which `atomos` lays into an image
-    # with a desktop session, as a release lays it (M12.1): its programs of
-    # another profile built with the same flags, the compositor unwinding.
-    if ! release_desktop "$REPO_ROOT/target" "${RELEASE_CONFIG[@]}"; then
-        fail "L3-L4 tests: the atomos Desktop could not be built and gathered beside the programs (above)"
-        action "ci/release-flags.sh's release_desktop says what failed: cargo's build, a program not built, a catalogue, or GLib's schema compiler"
-        return
-    fi
-    # And the list of the crates each program is built from beside them,
-    # which `atomos` names beneath each program in an image's bill of
-    # materials, as a release writes it (M4.102).
-    if ! release_crates "$REPO_ROOT" "$REPO_ROOT/target"; then
-        fail "L3-L4 tests: the lists of the programs' crates could not be written beside them (above)"
-        action "ci/release-flags.sh's release_crates says what failed: cargo tree, or a crate the lock pins no SHA-256 of"
-        return
-    fi
+    release_built "L3-L4 tests" || return
 
     # One of these builds a whole image before it boots it, so it needs the
     # archive the packages come from. A machine that cannot reach it gets a

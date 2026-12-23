@@ -50,6 +50,7 @@ left out, not in the commit tier:
   effect           run in: release
   package          run in: release
   readme           run in: release
+  bench            run in: release
   outstanding      run in: release
   measurements     run in: release
   mutation         in no tier: the router's VM runs it, by its name
