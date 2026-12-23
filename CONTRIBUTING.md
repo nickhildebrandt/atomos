@@ -1955,6 +1955,34 @@ shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library.
 
+**One build for every image** ([decision
+0318](docs/decisions/0318-one-build-for-every-image.md), the owner,
+2026-12-23). Every program, shared library file, kernel module and data
+tree atomos ships is built once for its architecture, and every image that
+carries it carries those bytes (by the coordinator's reading, put to the
+owner: a crate linked statically into two programs is part of each, and
+the compositor's unwinding profile is one build of one program): images
+differ by what they carry and by their
+configuration, never by a second build of one thing. A recipe is keyed by
+its own inputs and the code that keys it, which fixes the processor level,
+never by an image, a machine, a project, a target, a device or a role; the
+composition of an image compiles nothing. A program that must do less
+somewhere reads its configuration, or is a program of its own with a name
+of its own; a choice by hardware is made when a program starts, by the
+libraries that have one (decision 0301 point 5). What the build signs
+with the project's keys is that one build with the project's signature.
+Builds instrumented for coverage, fuzzing, mutation or sanitizers are
+tools of the tests and are never laid into an image that ships. What ships
+or is shown -- a release, a stage-3 run, the test laptop's preview -- is
+built from a named commit, never from a tree with uncommitted changes.
+**Enforcement:** `atomos_engine::carried::Catalogue`, made only from the
+records of a project's images in which one thing at one version is the same
+bytes from the same origin -- a program or an object wherever it is laid,
+in the system or the initramfs -- and the acceptance test that builds two
+machines of one project, each with a cache and a store of recipe results of
+its own, and holds them to it. The refusal of a build from uncommitted
+changes where it ships or is shown is planned (REQ-BUILD-5).
+
 **A release is a Debian package** for Debian 13 (trixie), amd64
 ([decision 0069](docs/decisions/0069-a-debian-package-for-debian-13.md)):
 `atomos_<version>_amd64.deb`, made by cargo-deb from

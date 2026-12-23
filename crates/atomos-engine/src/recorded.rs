@@ -716,29 +716,35 @@ mod tests {
         }
     }
 
-    /// The seeds of the fuzz target `read_build_record`
-    /// (`fuzz/corpus/read_build_record`), each written by [`written`], the
-    /// build's own writing of a record, and held byte for byte to what it
-    /// writes now -- `ATOMOS_BLESS=1 cargo test -p atomos-engine --lib
-    /// recorded` writes them again -- so that a change of the record's form
-    /// names the seeds to write, rather than leaving them read short of the
-    /// reader. Each is in its partition as this atomos reads it: the record
-    /// (with the two files the installer's reader names) and the one that
-    /// installed nothing are taken, the dirty one by its own mark; the one
-    /// by another atomos is refused for its version, and the one whose
-    /// release files do not make its state for that.
-    #[test]
-    fn the_fuzz_target_s_seeds_are_written_by_the_build_s_writer() {
-        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../fuzz/corpus/read_build_record");
-        let dirty = format!("{BUILDER}-dirty");
-        let seeds = [
+    /// The seeds of the fuzz target `read_build_record`, each by its file's
+    /// name and its text as [`written`] writes it; the dirty one's commit
+    /// `dirty`.
+    fn seeds(dirty: &str) -> [(&'static str, String); 6] {
+        [
             (
                 "record.json",
                 written(|value| {
                     value["outputs"] = serde_json::json!([
                         {"format": "uki", "bytes": 1, "sha256": "ab".repeat(32)},
                         {"format": "root", "bytes": 2, "sha256": "ef".repeat(32)},
+                    ]);
+                }),
+            ),
+            (
+                "laid.json",
+                written(|value| {
+                    value["laid"] = serde_json::json!([
+                        {"name": "atomos-init", "kind": "program", "part": "initramfs",
+                         "files": [{"path": "/init", "sha256": "01".repeat(32)}]},
+                        {"name": "atomos-pools", "kind": "program", "part": null,
+                         "files": [{"path": "/usr/lib/atomos/atomos-pools",
+                                    "sha256": "02".repeat(32)}]},
+                        {"name": "atomos-manual", "kind": "tree", "part": null,
+                         "files": [
+                             {"path": "/usr/share/doc/atomos/manual/index.html",
+                              "sha256": "03".repeat(32)},
+                             {"path": "/usr/share/doc/atomos/manual/search.html",
+                              "sha256": "04".repeat(32)}]},
                     ]);
                 }),
             ),
@@ -757,13 +763,34 @@ mod tests {
             ),
             (
                 "dirty.json",
-                written(|value| value["commit"] = dirty.as_str().into()),
+                written(|value| value["commit"] = dirty.into()),
             ),
             (
                 "state-not-made.json",
                 written(|value| value["archive"]["releases"][0]["date"] = 1.into()),
             ),
-        ];
+        ]
+    }
+
+    /// The seeds of the fuzz target `read_build_record`
+    /// (`fuzz/corpus/read_build_record`), each written by [`written`], the
+    /// build's own writing of a record, and held byte for byte to what it
+    /// writes now -- `ATOMOS_BLESS=1 cargo test -p atomos-engine --lib
+    /// recorded` writes them again -- so that a change of the record's form
+    /// names the seeds to write, rather than leaving them read short of the
+    /// reader. Each is in its partition as this atomos reads it: the record
+    /// (with the two files the installer's reader names), the one that laid
+    /// a program into each part and a tree (what the reader of what an image
+    /// carries reads, decision 0318) and the one that
+    /// installed nothing are taken, the dirty one by its own mark; the one
+    /// by another atomos is refused for its version, and the one whose
+    /// release files do not make its state for that.
+    #[test]
+    fn the_fuzz_target_s_seeds_are_written_by_the_build_s_writer() {
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fuzz/corpus/read_build_record");
+        let dirty = format!("{BUILDER}-dirty");
+        let seeds = seeds(&dirty);
         let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
         for (name, text) in &seeds {
             let path = corpus.join(name);
@@ -791,6 +818,7 @@ mod tests {
         };
         for (name, commit) in [
             ("record.json", BUILDER),
+            ("laid.json", BUILDER),
             ("nothing-installed.json", BUILDER),
             ("dirty.json", dirty.as_str()),
         ] {
