@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 
+use atomos_desktop_kit::motion;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use gtk::prelude::*;
@@ -11,6 +12,7 @@ use gtk::subclass::prelude::*;
 
 use crate::calendar::Calendar;
 use crate::date_menu::DateMenu;
+use crate::quick_settings_menu::QuickSettingsMenu;
 use crate::state::State;
 use crate::wall_clock::WallClock;
 use crate::workspace_dots::WorkspaceDots;
@@ -41,6 +43,9 @@ pub struct Panel {
     /// The providers' live items.
     #[template_child]
     pub(super) live: gtk::TemplateChild<gtk::FlowBox>,
+    /// The quick settings' button.
+    #[template_child(id = "quick_settings")]
+    pub(super) quick_settings_button: gtk::TemplateChild<gtk::MenuButton>,
 }
 
 #[glib::object_subclass]
@@ -52,6 +57,7 @@ impl ObjectSubclass for Panel {
     fn class_init(class: &mut Self::Class) {
         State::ensure_type();
         crate::provided::Provided::ensure_type();
+        crate::quick_settings::QuickSettings::ensure_type();
         WallClock::ensure_type();
         WorkspaceDots::ensure_type();
         class.bind_template();
@@ -98,9 +104,42 @@ impl ObjectImpl for Panel {
                 // Each opening asks the date menu's providers again
                 // (decision 0262, point 6).
                 popover.connect_show(move |_| provided.refresh_date_menu());
+                // It fades in as it opens (decision 0257).
+                motion::opening(&popover);
                 button.set_popover(Some(&popover));
             }
         ));
+        // The quick settings menu is made when it is first opened as well;
+        // each opening asks the power menu's owners again what they offer.
+        self.quick_settings_button
+            .set_create_popup_func(glib::clone!(
+                #[weak(rename_to = panel)]
+                self.obj(),
+                move |button| {
+                    if button.popover().is_some() {
+                        return;
+                    }
+                    let state = panel.state();
+                    let model = state.quick_settings();
+                    let menu = QuickSettingsMenu::new(&model, &state);
+                    let popover = gtk::Popover::builder()
+                        .child(&menu)
+                        .css_classes(["quick-settings-popover"])
+                        .build();
+                    popover.connect_show(move |_| model.refresh());
+                    popover.connect_hide(move |_| menu.close_submenu());
+                    motion::opening(&popover);
+                    button.set_popover(Some(&popover));
+                }
+            ));
+        // The menu button's own label reaches no screen reader: what it
+        // holds -- its toggle -- is named.
+        let system = crate::messages::text(&crate::messages::SYSTEM);
+        let mut held = self.quick_settings_button.first_child();
+        while let Some(widget) = held {
+            widget.update_property(&[gtk::accessible::Property::Label(&system)]);
+            held = widget.next_sibling();
+        }
         let panel = self.obj();
         let provided = panel.state().provided();
         provided.set_clock(&panel.clock());
