@@ -1,0 +1,315 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+  OpenSSH's client and server configuration, as OpenSSH 10.0 defines it:
+  ssh_config(5) and sshd_config(5) (keyword-argument pairs, one per line,
+  the keywords case-insensitive; Host and Match restrict the lines after
+  them; arguments in double quotes; "TOKENS" such as %h and %p; ${NAME}
+  environment variables; sshd's "TIME FORMATS"). The manuals say "Lines
+  starting with '#'" are comments; ssh -G and sshd -T of OpenSSH 10.0 also
+  end a line at a "#" that begins a word ("Port 2222 # remark" sets port
+  2222), and keep one inside a word ("User a#b" is the user a#b), as this
+  file does. Debian's sshd_config(5) adds DebianBanner. The atomos Text
+  Editor's own (roadmap M12.22): GtkSourceView 5.16 has no definition of
+  it.
+
+  Files: ssh_config and sshd_config by their names. GtkSourceView matches a
+  glob against the base name only, so the user's ~/.ssh/config ("config")
+  and the drop-ins of /etc/ssh/ssh_config.d/ and /etc/ssh/sshd_config.d/
+  ("*.conf") are not recognised: a glob for them would take every file of
+  those names. The language dialog chooses it there.
+-->
+<language id="ssh-config" name="OpenSSH" version="2.0" _section="Other">
+  <metadata>
+    <property name="globs">ssh_config;sshd_config</property>
+    <property name="line-comment-start">#</property>
+  </metadata>
+
+  <styles>
+    <style id="comment" name="Comment" map-to="def:comment"/>
+    <style id="block" name="Block" map-to="def:preprocessor"/>
+    <style id="keyword" name="Keyword" map-to="def:keyword"/>
+    <style id="criterion" name="Match Criterion" map-to="def:type"/>
+    <style id="boolean" name="Boolean" map-to="def:boolean"/>
+    <style id="token" name="Token" map-to="def:special-char"/>
+    <style id="variable" name="Environment Variable" map-to="def:identifier"/>
+    <style id="string" name="String" map-to="def:string"/>
+    <style id="number" name="Number" map-to="def:decimal"/>
+  </styles>
+
+  <!-- Keywords, criteria and the yes and no of an argument are
+       case-insensitive; a token's case is its meaning, and its own
+       expression says so. -->
+  <default-regex-options case-sensitive="false"/>
+  <keyword-char-class>[A-Za-z0-9_-]</keyword-char-class>
+
+  <definitions>
+    <context id="comment" style-ref="comment" end-at-line-end="true" class="comment" class-disabled="no-spell-check">
+      <start>(?&lt;!\S)#</start>
+      <include>
+        <context ref="def:in-comment"/>
+      </include>
+    </context>
+
+    <context id="token" style-ref="token">
+      <match case-sensitive="true">%[%CdfHhIijKkLlnprTtuDFsU]</match>
+    </context>
+
+    <context id="variable" style-ref="variable">
+      <match>\$\{[A-Za-z_][A-Za-z0-9_]*\}</match>
+    </context>
+
+    <context id="string" style-ref="string" end-at-line-end="true" class="string" class-disabled="no-spell-check">
+      <start>"</start>
+      <end>"</end>
+      <include>
+        <context ref="token"/>
+        <context ref="variable"/>
+      </include>
+    </context>
+
+    <!-- The two keywords that open a block. -->
+    <context id="host" style-ref="block">
+      <match>^\s*Host(?=[\s=]|$)</match>
+    </context>
+
+    <context id="match" end-at-line-end="true">
+      <start>^\s*(Match)(?=[\s=]|$)</start>
+      <include>
+        <context sub-pattern="1" where="start" style-ref="block"/>
+        <context ref="comment"/>
+        <context ref="string"/>
+        <context ref="token"/>
+        <context ref="variable"/>
+        <!-- ssh_config(5)'s criteria and sshd_config(5)'s. -->
+        <context id="criterion" style-ref="criterion">
+          <keyword>all</keyword>
+          <keyword>canonical</keyword>
+          <keyword>final</keyword>
+          <keyword>exec</keyword>
+          <keyword>localnetwork</keyword>
+          <keyword>host</keyword>
+          <keyword>originalhost</keyword>
+          <keyword>tagged</keyword>
+          <keyword>command</keyword>
+          <keyword>user</keyword>
+          <keyword>localuser</keyword>
+          <keyword>version</keyword>
+          <keyword>invalid-user</keyword>
+          <keyword>group</keyword>
+          <keyword>localaddress</keyword>
+          <keyword>localport</keyword>
+          <keyword>rdomain</keyword>
+          <keyword>address</keyword>
+        </context>
+      </include>
+    </context>
+
+    <!-- Every other keyword of the two manuals, first on its line. -->
+    <context id="keyword" style-ref="keyword">
+      <prefix>^\s*</prefix>
+      <suffix>(?=[\s=]|$)</suffix>
+      <keyword>AcceptEnv</keyword>
+      <keyword>AddKeysToAgent</keyword>
+      <keyword>AddressFamily</keyword>
+      <keyword>AllowAgentForwarding</keyword>
+      <keyword>AllowGroups</keyword>
+      <keyword>AllowStreamLocalForwarding</keyword>
+      <keyword>AllowTcpForwarding</keyword>
+      <keyword>AllowUsers</keyword>
+      <keyword>AuthenticationMethods</keyword>
+      <keyword>AuthorizedKeysCommand</keyword>
+      <keyword>AuthorizedKeysCommandUser</keyword>
+      <keyword>AuthorizedKeysFile</keyword>
+      <keyword>AuthorizedPrincipalsCommand</keyword>
+      <keyword>AuthorizedPrincipalsCommandUser</keyword>
+      <keyword>AuthorizedPrincipalsFile</keyword>
+      <keyword>Banner</keyword>
+      <keyword>BatchMode</keyword>
+      <keyword>BindAddress</keyword>
+      <keyword>BindInterface</keyword>
+      <keyword>CanonicalDomains</keyword>
+      <keyword>CanonicalizeFallbackLocal</keyword>
+      <keyword>CanonicalizeHostname</keyword>
+      <keyword>CanonicalizeMaxDots</keyword>
+      <keyword>CanonicalizePermittedCNAMEs</keyword>
+      <keyword>CASignatureAlgorithms</keyword>
+      <keyword>CertificateFile</keyword>
+      <keyword>ChannelTimeout</keyword>
+      <keyword>CheckHostIP</keyword>
+      <keyword>ChrootDirectory</keyword>
+      <keyword>Ciphers</keyword>
+      <keyword>ClearAllForwardings</keyword>
+      <keyword>ClientAliveCountMax</keyword>
+      <keyword>ClientAliveInterval</keyword>
+      <keyword>Compression</keyword>
+      <keyword>ConnectionAttempts</keyword>
+      <keyword>ConnectTimeout</keyword>
+      <keyword>ControlMaster</keyword>
+      <keyword>ControlPath</keyword>
+      <keyword>ControlPersist</keyword>
+      <keyword>DebianBanner</keyword>
+      <keyword>DenyGroups</keyword>
+      <keyword>DenyUsers</keyword>
+      <keyword>DisableForwarding</keyword>
+      <keyword>DynamicForward</keyword>
+      <keyword>EnableEscapeCommandline</keyword>
+      <keyword>EnableSSHKeysign</keyword>
+      <keyword>EscapeChar</keyword>
+      <keyword>ExitOnForwardFailure</keyword>
+      <keyword>ExposeAuthInfo</keyword>
+      <keyword>FingerprintHash</keyword>
+      <keyword>ForceCommand</keyword>
+      <keyword>ForkAfterAuthentication</keyword>
+      <keyword>ForwardAgent</keyword>
+      <keyword>ForwardX11</keyword>
+      <keyword>ForwardX11Timeout</keyword>
+      <keyword>ForwardX11Trusted</keyword>
+      <keyword>GatewayPorts</keyword>
+      <keyword>GlobalKnownHostsFile</keyword>
+      <keyword>GSSAPIAuthentication</keyword>
+      <keyword>GSSAPICleanupCredentials</keyword>
+      <keyword>GSSAPIClientIdentity</keyword>
+      <keyword>GSSAPIDelegateCredentials</keyword>
+      <keyword>GSSAPIKexAlgorithms</keyword>
+      <keyword>GSSAPIKeyExchange</keyword>
+      <keyword>GSSAPIRenewalForcesRekey</keyword>
+      <keyword>GSSAPIServerIdentity</keyword>
+      <keyword>GSSAPIStoreCredentialsOnRekey</keyword>
+      <keyword>GSSAPIStrictAcceptorCheck</keyword>
+      <keyword>GSSAPITrustDns</keyword>
+      <keyword>HashKnownHosts</keyword>
+      <keyword>HostbasedAcceptedAlgorithms</keyword>
+      <keyword>HostbasedAuthentication</keyword>
+      <keyword>HostbasedUsesNameFromPacketOnly</keyword>
+      <keyword>HostCertificate</keyword>
+      <keyword>HostKey</keyword>
+      <keyword>HostKeyAgent</keyword>
+      <keyword>HostKeyAlgorithms</keyword>
+      <keyword>HostKeyAlias</keyword>
+      <keyword>Hostname</keyword>
+      <keyword>IdentitiesOnly</keyword>
+      <keyword>IdentityAgent</keyword>
+      <keyword>IdentityFile</keyword>
+      <keyword>IgnoreRhosts</keyword>
+      <keyword>IgnoreUnknown</keyword>
+      <keyword>IgnoreUserKnownHosts</keyword>
+      <keyword>Include</keyword>
+      <keyword>IPQoS</keyword>
+      <keyword>KbdInteractiveAuthentication</keyword>
+      <keyword>KbdInteractiveDevices</keyword>
+      <keyword>KerberosAuthentication</keyword>
+      <keyword>KerberosGetAFSToken</keyword>
+      <keyword>KerberosOrLocalPasswd</keyword>
+      <keyword>KerberosTicketCleanup</keyword>
+      <keyword>KexAlgorithms</keyword>
+      <keyword>KnownHostsCommand</keyword>
+      <keyword>ListenAddress</keyword>
+      <keyword>LocalCommand</keyword>
+      <keyword>LocalForward</keyword>
+      <keyword>LoginGraceTime</keyword>
+      <keyword>LogLevel</keyword>
+      <keyword>LogVerbose</keyword>
+      <keyword>MACs</keyword>
+      <keyword>MaxAuthTries</keyword>
+      <keyword>MaxSessions</keyword>
+      <keyword>MaxStartups</keyword>
+      <keyword>ModuliFile</keyword>
+      <keyword>NoHostAuthenticationForLocalhost</keyword>
+      <keyword>NumberOfPasswordPrompts</keyword>
+      <keyword>ObscureKeystrokeTiming</keyword>
+      <keyword>PAMServiceName</keyword>
+      <keyword>PasswordAuthentication</keyword>
+      <keyword>PermitEmptyPasswords</keyword>
+      <keyword>PermitListen</keyword>
+      <keyword>PermitLocalCommand</keyword>
+      <keyword>PermitOpen</keyword>
+      <keyword>PermitRemoteOpen</keyword>
+      <keyword>PermitRootLogin</keyword>
+      <keyword>PermitTTY</keyword>
+      <keyword>PermitTunnel</keyword>
+      <keyword>PermitUserEnvironment</keyword>
+      <keyword>PermitUserRC</keyword>
+      <keyword>PerSourceMaxStartups</keyword>
+      <keyword>PerSourceNetBlockSize</keyword>
+      <keyword>PerSourcePenalties</keyword>
+      <keyword>PerSourcePenaltyExemptList</keyword>
+      <keyword>PidFile</keyword>
+      <keyword>PKCS11Provider</keyword>
+      <keyword>Port</keyword>
+      <keyword>PreferredAuthentications</keyword>
+      <keyword>PrintLastLog</keyword>
+      <keyword>PrintMotd</keyword>
+      <keyword>ProxyCommand</keyword>
+      <keyword>ProxyJump</keyword>
+      <keyword>ProxyUseFdpass</keyword>
+      <keyword>PubkeyAcceptedAlgorithms</keyword>
+      <keyword>PubkeyAuthentication</keyword>
+      <keyword>PubkeyAuthOptions</keyword>
+      <keyword>RefuseConnection</keyword>
+      <keyword>RekeyLimit</keyword>
+      <keyword>RemoteCommand</keyword>
+      <keyword>RemoteForward</keyword>
+      <keyword>RequestTTY</keyword>
+      <keyword>RequiredRSASize</keyword>
+      <keyword>RevokedHostKeys</keyword>
+      <keyword>RevokedKeys</keyword>
+      <keyword>SecurityKeyProvider</keyword>
+      <keyword>SendEnv</keyword>
+      <keyword>ServerAliveCountMax</keyword>
+      <keyword>ServerAliveInterval</keyword>
+      <keyword>SessionType</keyword>
+      <keyword>SetEnv</keyword>
+      <keyword>SshdAuthPath</keyword>
+      <keyword>SshdSessionPath</keyword>
+      <keyword>StdinNull</keyword>
+      <keyword>StreamLocalBindMask</keyword>
+      <keyword>StreamLocalBindUnlink</keyword>
+      <keyword>StrictHostKeyChecking</keyword>
+      <keyword>StrictModes</keyword>
+      <keyword>Subsystem</keyword>
+      <keyword>SyslogFacility</keyword>
+      <keyword>Tag</keyword>
+      <keyword>TCPKeepAlive</keyword>
+      <keyword>TrustedUserCAKeys</keyword>
+      <keyword>Tunnel</keyword>
+      <keyword>TunnelDevice</keyword>
+      <keyword>UnusedConnectionTimeout</keyword>
+      <keyword>UpdateHostKeys</keyword>
+      <keyword>UseDNS</keyword>
+      <keyword>UsePAM</keyword>
+      <keyword>User</keyword>
+      <keyword>UserKnownHostsFile</keyword>
+      <keyword>VerifyHostKeyDNS</keyword>
+      <keyword>VersionAddendum</keyword>
+      <keyword>VisualHostKey</keyword>
+      <keyword>X11DisplayOffset</keyword>
+      <keyword>X11Forwarding</keyword>
+      <keyword>X11UseLocalhost</keyword>
+      <keyword>XAuthLocation</keyword>
+    </context>
+
+    <context id="boolean" style-ref="boolean">
+      <match>(?&lt;=[\s=])(?:yes|no)(?=\s|$)</match>
+    </context>
+
+    <!-- A number, or sshd's time: 1h30m. -->
+    <context id="number" style-ref="number">
+      <match>(?&lt;=[\s=])(?:[0-9]+[smhdw]?)+(?=\s|$)</match>
+    </context>
+
+    <context id="ssh-config" class="no-spell-check">
+      <include>
+        <context ref="comment"/>
+        <context ref="string"/>
+        <context ref="host"/>
+        <context ref="match"/>
+        <context ref="keyword"/>
+        <context ref="token"/>
+        <context ref="variable"/>
+        <context ref="boolean"/>
+        <context ref="number"/>
+      </include>
+    </context>
+  </definitions>
+</language>

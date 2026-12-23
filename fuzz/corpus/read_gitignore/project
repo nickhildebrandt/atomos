@@ -1,0 +1,11 @@
+# Build outputs.
+/target/
+*.o
+*.log
+!keep.log
+build/
+\#notes
+docs/**/*.pdf
+**/node_modules
+src/generated/
+# src/main.rs

@@ -3,7 +3,8 @@
 # src/editorconfig/editorconfig-glib.c (EG, editorconfig_glib_read), with libeditorconfig's defaults of the
 # indentation before them. A row marked "fixed" is where this port corrects upstream, and says what upstream did.
 # pairs: written in one section [*], divided by ' | '; expected: in the order spaces (insert_spaces_instead_of_tabs),
-# tab, indent, margin (right_margin_position), newline (implicit_trailing_newline), or - for none.
+# tab, indent, margin (right_margin_position), newline (implicit_trailing_newline), trim (trim_trailing_whitespace),
+# or - for none.
 # pairs	expected	origin
 indent_style = space	spaces=true	PE:86-90
 indent_style = Space	spaces=true	PE:86-90, the value lowered as libeditorconfig lowers it
@@ -34,4 +35,9 @@ insert_final_newline = yes	-	EG:109 fixed: every value but true was false
 insert_final_newline = unset	-	EG:109 fixed: unset was false
 indent_style = tab | indent_size = 2 | tab_width = 8	spaces=false tab=8 indent=2	PE:76-95
 indent_style = space | indent_size = unset	spaces=true	the specification's unset takes indent_size back
-trim_trailing_whitespace = true | end_of_line = crlf | charset = latin1	-	PE:71-101 upstream takes none of them
+trim_trailing_whitespace = true	trim=true	PE:71-101 upstream ignored it; the port trims trailing blanks on saving (M12.22, Q13)
+trim_trailing_whitespace = false	trim=false	PE:71-101 upstream ignored it; false overrides the preference too
+trim_trailing_whitespace = TRUE	trim=true	the value lowered as libeditorconfig lowers it
+trim_trailing_whitespace = yes	-	the specification asks a plugin to ignore a value it does not define
+trim_trailing_whitespace = unset	-	the specification's unset leaves the preference
+trim_trailing_whitespace = true | end_of_line = crlf | charset = latin1	trim=true	PE:71-101 upstream takes none of them; the line ends and the character set are the document's, not the layer's

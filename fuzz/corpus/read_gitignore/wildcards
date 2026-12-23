@@ -1,0 +1,9 @@
+[[:alpha:]][!0-9]?
+[]a-c^]x
+[[:nope:]]
+ab**/c
+**\/d
+/***/top
+end\
+[unclosed
+a/*/b/

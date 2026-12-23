@@ -33,9 +33,10 @@ pub struct Session {
     pub(super) state: RefCell<State>,
     /// The open popover's list.
     pub(super) recents: gio::ListStore,
-    /// The state of each open window, in the order they were opened, and
-    /// the handler that follows its documents.
-    pub(super) windows: RefCell<Vec<(WindowState, glib::SignalHandlerId)>>,
+    /// The state of each open window, in the order they were opened, the
+    /// handler that follows its documents and the one that follows its
+    /// folder.
+    pub(super) windows: RefCell<Vec<(WindowState, glib::SignalHandlerId, glib::SignalHandlerId)>>,
     /// Whether this process restores the session's windows at its start.
     #[property(get, set)]
     pub(super) restore_pages: Cell<bool>,

@@ -129,6 +129,20 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
+                                    Label GtkLabel "Browse to open folder" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Shift+Ctrl+O" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Toggle folder pane" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "F9" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
                                     Label GtkLabel "Find document by name" [named]
                                   Generic GtkBox
                                     Generic GtkBox
@@ -174,7 +188,7 @@ Dialog AdwDialog [named]
                                     Label GtkLabel "Open document properties" [named]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "F9" [named]
+                                      Label GtkLabel "Alt+Return" [named]
                       Group AdwPreferencesGroup
                         Generic GtkBox
                           Generic GtkBox
@@ -213,9 +227,10 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Copy current line down" [named]
+                                    Label GtkLabel "Duplicate current or selected lines" [named]
                                   Generic GtkBox
                                     Generic GtkBox
+                                      Label GtkLabel "Shift+Ctrl+D" [named]
                                       Label GtkLabel "Ctrl+Alt+D" [named]
                       Group AdwPreferencesGroup
                         Generic GtkBox

@@ -9,20 +9,22 @@ Window AtomosTextEditorWindow [named]
                 Group AdwToolbarView
                   Group AdwOverlaySplitView
                     Generic AdwBin
-                      Group AdwLayoutSlot
-                        Group AdwViewStack
-                          TabPanel AdwViewStackPage
-                          TabPanel AdwViewStackPage
-                            Group AdwStatusPage [named] [described]
-                              Generic GtkScrolledWindow
-                                Generic GtkViewport
-                                  Generic GtkBox
-                                    Group AdwClamp
+                      Group AdwOverlaySplitView
+                        Generic AdwBin
+                          Group AdwLayoutSlot
+                            Group AdwViewStack
+                              TabPanel AdwViewStackPage
+                              TabPanel AdwViewStackPage
+                                Group AdwStatusPage [named] [described]
+                                  Generic GtkScrolledWindow
+                                    Generic GtkViewport
                                       Generic GtkBox
-                                        Label GtkLabel "Open a Document" [named]
-                                        Label GtkLabel "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)" [named]
-                                    Button GtkButton "_New Empty File" [named]
-                                      Label GtkLabel "_New Empty File" [named]
+                                        Group AdwClamp
+                                          Generic GtkBox
+                                            Label GtkLabel "Open a Document" [named]
+                                            Label GtkLabel "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)" [named]
+                                        Button GtkButton "_New Empty File" [named]
+                                          Label GtkLabel "_New Empty File" [named]
                   Group GtkRevealer
                     Generic GtkWindowHandle
                       Generic GtkBox

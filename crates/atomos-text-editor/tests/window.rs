@@ -39,14 +39,24 @@ mod announcement;
 mod dialogs;
 #[path = "window/documents.rs"]
 mod documents;
+#[path = "window/editing.rs"]
+mod editing;
+#[path = "window/folder.rs"]
+mod folder;
 #[path = "window/interaction.rs"]
 mod interaction;
 #[path = "window/session.rs"]
 mod kept;
+#[path = "window/languages.rs"]
+mod languages;
+#[path = "window/large_files.rs"]
+mod large_files;
 #[path = "window/pages.rs"]
 mod pages;
 #[path = "window/panels.rs"]
 mod panels;
+#[path = "window/print_preview.rs"]
+mod print_preview;
 #[path = "window/restoring.rs"]
 mod restoring;
 #[path = "window/shell.rs"]
@@ -85,11 +95,16 @@ fn main() -> ExitCode {
         ),
     ];
     tests.extend(documents::document_tests());
+    tests.extend(editing::editing_tests());
+    tests.extend(folder::folder_tests());
     tests.extend(interaction::interaction_tests());
+    tests.extend(languages::language_tests());
+    tests.extend(large_files::large_file_tests());
     tests.extend(kept::kept_session_tests());
     tests.extend(dialogs::dialog_tests());
     tests.extend(panels::panel_tests());
     tests.extend(pages::page_tests());
+    tests.extend(print_preview::print_preview_tests());
     tests.extend(restoring::restoring_tests());
     tests.extend(shell::shell_tests());
     tests.extend(views::view_tests());
@@ -136,8 +151,9 @@ thread_local! {
     static RUNNING: Running = start();
 }
 
-/// Starts the application with fresh settings and the program's printing
-/// scheme from the source tree.
+/// Starts the application with fresh settings; its start puts the
+/// program's own languages and printing scheme on GtkSourceView's search
+/// paths, as the program's does.
 fn start() -> Running {
     // `g_application_run` names the program after its binary; the tests
     // never run the application, and GTK's recent files want the name.
@@ -148,7 +164,6 @@ fn start() -> Running {
     application
         .register(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    style::add_schemes(&Path::new(env!("CARGO_MANIFEST_DIR")).join("data/styles"));
     // The session starts at the first activation: its window is closed
     // again, each test making its own.
     windows.activate();
