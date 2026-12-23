@@ -7770,16 +7770,17 @@ the `account` module — the backup's restore as `atomos-restore`. **Root is
 only ever without a network**: where there is no other way, a service runs as
 root, and that is a **case**, never a name — a closed list in the unit
 module, each argued there and said in the unit it writes: what makes a
-pool or a dataset, what removes the journal's files once `journal.keep` has
-passed, from journald's directories, which are root's (decision 0295), what
-keeps the SSH host key sealed to the TPM, the keyring and its early half,
-which hold the vault's keys (Q-115, Q-399), systemd's password agent on the
-serial line, and the updater's units, whose slots, ESP, TPM and firmware
-variables are root's. Root adds ownership and nothing else; its powers stay
-the capabilities it is granted, under the whole baseline, and it opens no
-socket of any family (`RestrictAddressFamilies=none`) but where its case
-answers or asks over a local one and says why -- the keyring, its early half
-and the password agent, `AF_UNIX` alone, never the network. systemd and
+pool or a dataset, what removes the journal's files once the security
+evidence's period (`retention.security_evidence`) has passed, from journald's
+directories, which are root's (decision 0295), what keeps the SSH host key
+sealed to the TPM, the keyring and its early half, which hold the vault's
+keys (Q-115, Q-399), systemd's password agent on the serial line, and the
+updater's units, whose slots, ESP, TPM and firmware variables are root's.
+Root adds ownership and nothing else; its powers stay the capabilities it is
+granted, under the whole baseline, and it opens no socket of any family
+(`RestrictAddressFamilies=none`) but where its case answers or asks over a
+local one and says why -- the keyring, its early half and the password agent,
+`AF_UNIX` alone, never the network. systemd and
 D-Bus take any process of
 root's that reaches them for an administrator, whatever its capabilities,
 and the keyring takes a process of root's in a unit for systemd setting
@@ -8039,7 +8040,8 @@ It follows that:
   output a default.
 - **Where the journal is kept and for how long is decided once**, by the
   [`journal`](docs/modules/journal.md) module: on the first pool, or in memory
-  at most 64 MiB, ninety days unless the configuration says otherwise.
+  at most 64 MiB, for as long as the project's `retention:` keeps its class,
+  security evidence (decision 0160).
 - **Who logs where is written down**, program by program, on the journal
   module's page, and checked on a booted machine. A module that adds a program
   adds its row.

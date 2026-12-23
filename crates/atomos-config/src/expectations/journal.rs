@@ -160,7 +160,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// The journal kept for `journal.keep` by the clock as the time service set
+/// The journal kept for `retention.security_evidence` by the clock as the time service set
 /// it (decision 0295): `atomos-time-retain-journal` told the days, its
 /// timer started, its last run ended well -- a run that could not remove a
 /// file, or held one its stamps say has passed its days, ends otherwise --
@@ -181,7 +181,10 @@ fn kept_for(config: &Config) -> Expectation {
         breaker: set("MaxRetentionSec", &format!("{days}d")),
         id: "journal:keep".to_owned(),
         level: Level::Three,
-        origin: Origin::declared("journal.keep", config.journal.value.keep.defined.line()),
+        origin: Origin::in_the_project(
+            "retention.security_evidence",
+            Some(config.retention.security_evidence.at.line),
+        ),
         check: in_effect("MaxRetentionSec", &held),
     }
 }
