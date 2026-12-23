@@ -32,7 +32,7 @@ impl Day {
             .try_days(days)
             .ok()
             .and_then(|span| self.0.checked_add(span).ok())
-            .map_or_else(|| Self(if days < 0 { Date::MIN } else { Date::MAX }), Self)
+            .map_or(Self(if days < 0 { Date::MIN } else { Date::MAX }), Self)
     }
 
     /// The day written `YYYY-MM-DD`, a day the calendar has, in the years
