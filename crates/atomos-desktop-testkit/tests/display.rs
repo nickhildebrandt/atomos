@@ -20,6 +20,10 @@ use gtk::{gio, glib};
 /// `ATOMOS_BLESS=1`.
 const REFERENCE: &str = "ATOMOS_DESKTOP_TEST_REFERENCE";
 
+/// The variable that makes this target's test of a failed comparison's
+/// pictures compare, in a process of its own started with `ATOMOS_CI_RUN`.
+const EVIDENCE: &str = "ATOMOS_DESKTOP_TEST_EVIDENCE";
+
 /// The variable that makes this target's test of what a run leaves behind
 /// end as it names -- `passes`, `fails` or `exits` -- in a run of its own,
 /// on a display of its own.
@@ -49,6 +53,11 @@ fn main() -> ExitCode {
         Test::new("a_label_is_drawn_as_its_reference", label_drawn),
         Test::new("a_changed_label_differs_from_its_reference", label_changed),
         Test::new("a_reference_of_another_size_is_refused", other_size),
+        Test::new("pictures_that_cannot_be_kept_are_said", unkept),
+        Test::new(
+            "a_failed_comparison_keeps_its_pictures_in_the_run",
+            kept_in_the_run,
+        ),
         Test::new(
             "a_missing_reference_is_said_with_the_remedy",
             missing_reference,
@@ -196,26 +205,228 @@ fn label_changed() {
         picture::difference(&drawn, &drawn),
         Some(picture::Difference::default())
     );
-    let differs = picture::compare(&changed, &golden("picture", "label.png"))
+    let evidence = directory();
+    let reference = golden("picture", "label.png");
+    let differs = picture::compare_keeping(&changed, &reference, evidence.path())
         .map(|()| "the same")
         .expect_err("a changed label");
-    assert!(
-        matches!(differs, picture::Error::Differs { .. }),
-        "{differs:?}"
+    let picture::Error::Differs {
+        pixels,
+        kept: picture::Kept::At(kept),
+        ..
+    } = &differs
+    else {
+        panic!("{differs:?}");
+    };
+    let said = atomos_error::said(&differs);
+    assert!(said.contains("ATOMOS_BLESS=1"), "{said}");
+    assert!(said.contains(&kept.display().to_string()), "{said}");
+    // Kept in the process's own directory, below the reference's path from
+    // its package's parent, the three pictures side by side.
+    let place = kept_place(evidence.path());
+    assert_eq!(*kept, place.join("label.drawn.png"));
+    assert_eq!(
+        files(&place),
+        [
+            "label.difference.png",
+            "label.drawn.png",
+            "label.reference.png"
+        ]
     );
-    assert!(atomos_error::said(&differs).contains("ATOMOS_BLESS=1"));
+    assert_eq!(
+        picture::difference(&texture(kept), &changed),
+        Some(picture::Difference::default())
+    );
+    assert_eq!(
+        std::fs::read(place.join("label.reference.png")).ok(),
+        std::fs::read(&reference).ok()
+    );
+    // The difference is red where the pictures differ, and nowhere else.
+    let marks = texture(&place.join("label.difference.png"));
+    assert_eq!(
+        (marks.width(), marks.height()),
+        (changed.width(), changed.height())
+    );
+    assert_eq!(red(&marks), *pixels);
+    let all = usize::try_from(marks.width() * marks.height()).unwrap_or(0);
+    assert_eq!(
+        red(&marks) + pale(&marks),
+        all,
+        "every other pixel pale grey"
+    );
+}
+
+/// Where this process keeps the pictures of the label's reference in
+/// `evidence`.
+fn kept_place(evidence: &Path) -> PathBuf {
+    evidence
+        .join(std::process::id().to_string())
+        .join("atomos-desktop-testkit/tests/golden/picture")
+}
+
+/// The names of the files in `directory`, in order.
+fn files(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(directory)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .map(|entry| {
+            entry
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// The picture at `path`.
+fn texture(path: &Path) -> gtk::gdk::Texture {
+    gtk::gdk::Texture::from_filename(path)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// How many pixels of `picture` are opaque red.
+fn red(picture: &gtk::gdk::Texture) -> usize {
+    counted(picture, |pixel| pixel == [255, 0, 0, 255])
+}
+
+/// How many pixels of `picture` are an opaque grey three quarters of the
+/// way to white or paler.
+fn pale(picture: &gtk::gdk::Texture) -> usize {
+    counted(picture, |[red, green, blue, alpha]| {
+        red == green && green == blue && red >= 191 && alpha == 255
+    })
+}
+
+/// How many pixels of `picture` are `such`.
+fn counted(picture: &gtk::gdk::Texture, such: impl Fn([u8; 4]) -> bool) -> usize {
+    let mut downloader = gtk::gdk::TextureDownloader::new(picture);
+    downloader.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
+    let (bytes, stride) = downloader.download_bytes();
+    let row = usize::try_from(picture.width()).unwrap_or(0) * 4;
+    bytes
+        .chunks(stride)
+        .flat_map(|line| line[..row].as_chunks::<4>().0.to_vec())
+        .filter(|pixel| such(*pixel))
+        .count()
 }
 
 fn other_size() {
     let wider = label("atomos, a label far wider than the window its reference shows");
     assert_eq!(picture::difference(&wider, &label("atomos")), None);
-    let refused = picture::compare(&wider, &golden("picture", "label.png"))
-        .map(|()| "the same")
-        .expect_err("another size");
-    assert!(
-        matches!(refused, picture::Error::Size { .. }),
-        "{refused:?}"
+    let evidence = directory();
+    let refused =
+        picture::compare_keeping(&wider, &golden("picture", "label.png"), evidence.path())
+            .map(|()| "the same")
+            .expect_err("another size");
+    let picture::Error::Size {
+        kept: picture::Kept::At(kept),
+        ..
+    } = &refused
+    else {
+        panic!("{refused:?}");
+    };
+    // Of two sizes, there is no difference to keep.
+    let place = kept_place(evidence.path());
+    assert_eq!(*kept, place.join("label.drawn.png"));
+    assert_eq!(files(&place), ["label.drawn.png", "label.reference.png"]);
+    assert_eq!(
+        picture::difference(&texture(kept), &wider),
+        Some(picture::Difference::default())
     );
+}
+
+/// Pictures that cannot be written are said as not kept, with why, and the
+/// comparison's failure is said all the same.
+fn unkept() {
+    let evidence = directory();
+    let file = evidence.path().join("file");
+    std::fs::write(&file, "").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let differs =
+        picture::compare_keeping(&label("at0mos"), &golden("picture", "label.png"), &file)
+            .map(|()| "the same")
+            .expect_err("a changed label");
+    assert!(
+        matches!(
+            differs,
+            picture::Error::Differs {
+                kept: picture::Kept::Not(picture::Unwritten::Directory(_)),
+                ..
+            }
+        ),
+        "{differs:?}"
+    );
+    let said = atomos_error::said(&differs);
+    assert!(
+        said.ends_with(
+            "look at the difference: the pictures could not be kept: its directory could not be \
+             made: Not a directory (os error 20)"
+        ),
+        "{said}"
+    );
+}
+
+/// A comparison that fails under the CI driver keeps its pictures in the
+/// run's directory, `ATOMOS_CI_RUN`, and outside a run -- the variable
+/// unset or empty -- says it kept none: in the process this test starts;
+/// in this one, starts it each way and reads what each said and kept.
+fn kept_in_the_run() {
+    if std::env::var_os(EVIDENCE).is_some() {
+        let differs = picture::compare(&label("at0mos"), &golden("picture", "label.png"))
+            .map(|()| "the same")
+            .expect_err("a changed label");
+        panic!("{}", atomos_error::said(&differs));
+    }
+    let failed = |run: Option<&Path>| {
+        let binary = std::env::current_exe()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut command = atomos_testkit::run::command(binary);
+        command
+            .args([
+                "--exact",
+                "a_failed_comparison_keeps_its_pictures_in_the_run",
+            ])
+            .env(EVIDENCE, "1");
+        match run {
+            Some(run) => command.env(picture::RUN, run),
+            None => command.env_remove(picture::RUN),
+        };
+        let output = command
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(!output.status.success());
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    let run = directory();
+    let said = failed(Some(run.path()));
+    // Kept in the directory of the process that compared, its id.
+    let pictures = run.path().join("atomos-pictures");
+    let [process] = files(&pictures)
+        .try_into()
+        .unwrap_or_else(|names| panic!("one process's pictures: {names:?}"));
+    assert!(process.parse::<u32>().is_ok(), "{process}");
+    let kept = pictures
+        .join(process)
+        .join("atomos-desktop-testkit/tests/golden/picture/label.drawn.png");
+    assert!(
+        said.contains(&format!("kept at {}", kept.display())),
+        "{said}"
+    );
+    assert_eq!(
+        picture::difference(&texture(&kept), &label("at0mos")),
+        Some(picture::Difference::default())
+    );
+    // Outside a run, and with a run of no name, nothing is kept.
+    for run in [None, Some(Path::new(""))] {
+        let said = failed(run);
+        assert!(
+            said.contains(
+                "the pictures are not kept outside a run of the CI driver: set ATOMOS_CI_RUN"
+            ),
+            "{said}"
+        );
+    }
 }
 
 fn missing_reference() {
