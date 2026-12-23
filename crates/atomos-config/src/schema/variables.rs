@@ -3,48 +3,40 @@
 //! Values the configuration looks up once, before anything is built.
 //!
 //! A variable has a name and exactly one source: a literal, a file on the build
-//! machine, or a command run there (§15.7). What it is *for* is everywhere: a
-//! variable may be used anywhere in the file, as `{{ name }}`, because the
-//! configuration is rendered with the resolved values before it is parsed.
+//! machine, or a command run there (§15.7). What it is *for* is the file it is
+//! declared in -- and, for a project's variable, every machine's file of the
+//! project: a value `${name}` stands for, put into the file as read
+//! ([`crate::substitution`], decision 0282 T1-T5).
 //!
 //! ## The two halves, and which crate does which
 //!
-//! This one owns **what may be written**: the block, its shape, and every way it
-//! can be wrong. Resolving it — reading a file, running a command — is the
-//! engine's, because this crate runs no process and reads nothing a variable
-//! names (the inputs check, which looks at the files a configuration copies,
-//! is the one part of it that touches the filesystem at all), and rendering is
-//! the template library's. That split is §15.7's and it is the
-//! reason the dangerous half is one function in one file.
+//! This one owns **what may be written**: the list, each entry's shape, and
+//! every way it can be wrong -- and where a value goes, which is reading. Filling
+//! it -- reading a file, running a command -- is the engine's, because this
+//! crate runs no process and reads nothing a variable names (the inputs check,
+//! which looks at the files a configuration copies, is the one part of it that
+//! touches the filesystem at all). That split is §15.7's and it is the reason
+//! the dangerous half is one function in one file.
 //!
-//! ## Why the block is read twice
+//! ## The list is read first
 //!
-//! Once on its own, before anything else, and once as part of the configuration.
-//! [`block_of`] does the first: it finds the top-level `variables:` block in the
-//! **unrendered** text and parses only that, because the rest of the file may
-//! still be full of `{{ … }}` and is not YAML anybody can read yet. The second
-//! is the ordinary parse of the rendered file, which sees the block like any
-//! other and validates it again.
-//!
-//! So the block's extent is decided textually, and the rule that makes that safe
-//! is YAML's own: a top-level key starts in column one. The block runs from
-//! `variables:` to the next line that begins with a character other than a space
-//! — blank lines and comments included, because neither ends a block.
+//! The file is read as YAML, whole ([`declared`]), and its `variables` taken
+//! from it before anything else: they are resolved before the rest of the file
+//! can be read, as what the rest holds may be their values. The ordinary read
+//! of the file then sees the list like any other block.
 //!
 //! ## What a variable may not do
 //!
 //! **Refer to another variable.** Everything is resolved once, in one pass
 //! (§14b); a variable that could name another is a small language with an
 //! evaluation order, and the next question after it is whether the order is
-//! documented.
+//! documented. A `${name}` inside the list is refused where it is written.
 //!
 //! ## What a variable may be
 //!
-//! **Any value YAML can hold** (Q-069): text, a number, true or false, a list
-//! to loop over, a table, and tables inside lists. The file is rendered with
-//! Jinja's full expressiveness — loops, conditions, arithmetic, filters —
-//! and none of that costs determinism, because all of it happens once, in the
-//! resolution phase, before anything is built (§14b).
+//! **Any value YAML can hold** but a null: text, a number, true or false, a
+//! list, a table, and tables inside lists. Where it is the whole of a value it
+//! is put in as itself, its kind kept; inside text, as text (decision 0282 T2).
 
 use std::collections::BTreeMap;
 
@@ -70,9 +62,9 @@ pub enum Datum {
     Decimal(f64),
     /// Text.
     Text(String),
-    /// Several values, which a loop can walk.
+    /// Several values.
     List(Vec<Datum>),
-    /// Named values, which a loop walks in name order (§13).
+    /// Named values, in name order (§13).
     Table(BTreeMap<String, Datum>),
 }
 
@@ -82,13 +74,14 @@ impl<'de> Deserialize<'de> for Datum {
     }
 }
 
-/// Said of a null, which YAML can hold and a variable cannot: a template that
-/// printed it would print nothing, or `none`, where a value was meant.
+/// Said of a null, which YAML can hold and a variable cannot: put where a
+/// value goes it would be no value, and a field read as absent where a value
+/// was meant.
 const NOTHING: &str = "a null (`~`, `null`, or a key with nothing after it) is no value a \
                        variable can hold: write the value, or leave the entry out";
 
 /// Said of a number past what a whole number holds. As a decimal it would be
-/// rounded, and `{{ name }}` would print another number than the one written.
+/// rounded, and `${name}` would stand for another number than the one written.
 const TOO_LARGE: &str = "a number beyond 9223372036854775807 either way is more than a \
                          variable holds exactly; in quotes it is text";
 
@@ -162,14 +155,19 @@ impl<'de> serde::de::Visitor<'de> for AnyValue {
     }
 }
 
-/// Where a variable's value comes from.
+/// One variable: its name, and where its value comes from.
 ///
-/// One map with one of three keys rather than three spellings of a variable: the
-/// schema's rule is one spelling per thing, and a field that is sometimes a
-/// string and sometimes a map is two syntaxes to learn and two paths to test.
+/// One entry with one of three keys rather than three spellings of a
+/// variable (rule S3): the schema's rule is one spelling per thing, and a
+/// field that is sometimes a string and sometimes a map is two syntaxes to
+/// learn and two paths to test. An entry of a list, its name first (rule S2):
+/// a name is data, never a key.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Variable {
+    /// What `${name}` names it by: a name by the one grammar of names.
+    pub name: Spanned<String>,
+
     /// Written in the file: any value YAML can hold.
     #[serde(default)]
     pub value: Option<Spanned<Datum>>,
@@ -241,7 +239,7 @@ fn unstructured(error: &atomos_yaml::Error) -> String {
 ///
 /// [`Unstructured`]: what the parser said, where in the output it was, and
 /// nothing else -- including for output that is empty, which is no value a
-/// template could use. Not the excerpt the parser would quote: the output is
+/// variable could hold. Not the excerpt the parser would quote: the output is
 /// not a file anybody has open, and its name in the excerpt would be
 /// `<input>`.
 pub fn structured(text: &str) -> Result<Datum, Unstructured> {
@@ -250,11 +248,38 @@ pub fn structured(text: &str) -> Result<Datum, Unstructured> {
     })
 }
 
-/// Just the variables, for reading the block before the file is renderable.
+/// What a command printed or a file held, read as text: a number where it is
+/// written the way a number prints, and text otherwise.
+///
+/// Trailing line breaks are not part of a value — every command ends its output
+/// with one — and nothing else is trimmed. Canonical form is the rule because it
+/// keeps a value exact: a value that became a number reads as the same
+/// characters it was read from, so text put around `${revision}` never differs
+/// from what the command said -- `0123`, `+4` and `1.50` stay text.
+#[must_use]
+pub fn detected(text: &str) -> Datum {
+    let trimmed = text.trim_end_matches(['\n', '\r']);
+    if let Ok(number) = trimmed.parse::<i64>()
+        && number.to_string() == trimmed
+    {
+        return Datum::Number(number);
+    }
+    if trimmed.contains('.')
+        && let Ok(number) = trimmed.parse::<f64>()
+        && number.is_finite()
+        && number.to_string() == trimmed
+    {
+        return Datum::Decimal(number);
+    }
+    Datum::Text(trimmed.to_owned())
+}
+
+/// A file's variables alone, the rest of it left unread.
 #[derive(Debug, Deserialize)]
-struct JustTheBlock {
+pub(crate) struct Declarations {
+    /// The variables, as written.
     #[serde(default)]
-    variables: BTreeMap<String, Spanned<Variable>>,
+    pub(crate) variables: Vec<Spanned<Variable>>,
 }
 
 /// How many seconds a command that fills a variable has when its variable says
@@ -315,161 +340,75 @@ impl Variable {
     }
 }
 
-/// Read the `variables:` block out of a configuration that has not been
-/// rendered yet.
+/// The variables a configuration declares, read before its values are known.
 ///
-/// Each variable with where it is written, because resolving it is where most
-/// of what goes wrong with one goes wrong, and that error says where too (§6).
+/// The file is read as YAML, whole, and only its `variables` taken: the rest
+/// may hold `${name}` where a number or a list goes, which reads only once
+/// the values are in (decision 0282, T1). Each variable with where it is
+/// written, because resolving it is where most of what goes wrong with one goes
+/// wrong, and that error says where too (§6).
 ///
 /// # Errors
 ///
-/// [`Error`] if the block is not valid YAML, if a variable is shaped
-/// wrongly, or if one refers to another.
-pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Spanned<Variable>>, Error> {
-    let Some(block) = slice_of(source) else {
-        return Ok(BTreeMap::new());
-    };
-
-    // A variable that names another is refused here rather than by the renderer,
-    // because the message wants to say *why* — and because the renderer is not
-    // running yet. A statement inside the block is the same thing by another
-    // route. A comment is neither: the slice runs on through the comments after
-    // the block, and one may well mention a tag.
-    let tagged = block
-        .text
-        .split_terminator('\n')
-        .zip(block.line..)
-        .filter(|(line, _)| !line.trim_start().starts_with('#'))
-        .find(|(line, _)| line.contains("{{") || line.contains("{%"));
-    if let Some((_, line)) = tagged {
-        return Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location: Location { line, column: 1 },
-            field: "variables".to_owned(),
-            problem: "a variable that refers to another variable".to_owned(),
-            expected: "a literal, a file, or a command".to_owned(),
-            found: "a template tag inside the block".to_owned(),
-            remedy: "everything is resolved once, in one pass (§14b): a variable that could \
-                     name another would be a small language with an evaluation order. Put the \
-                     value together where it is used instead"
-                .to_owned(),
-        }
-        .at());
-    }
-
-    // The slice is padded with the newlines it came after, so every line number
-    // in an error is the line in the file rather than the line in the slice.
-    let padded = format!(
-        "{}{}",
-        "\n".repeat(usize::try_from(block.line).unwrap_or(1) - 1),
-        block.text
-    );
-    let read: JustTheBlock = atomos_yaml::read(&padded).map_err(|error| Error::Parse {
-        path: path.to_owned(),
-        location: Some(crate::parser_location(&error)),
-        message: format!("the variables block: {}", crate::parser_said(&error)),
-    })?;
-    validate(path, &read.variables)?;
-    Ok(read.variables)
+/// [`Error`] if the file is not YAML, if a variable is shaped wrongly, if two
+/// have one name, or if one refers to another.
+pub fn declared(path: &str, source: &str) -> Result<Vec<Spanned<Variable>>, Error> {
+    let mut document = atomos_yaml::document::Document::read(source)
+        .map_err(|error| crate::substitution::unreadable(path, &error))?;
+    crate::substitution::declarations(path, source, &mut document)
 }
 
-/// Where the block is in the file.
-struct Block {
-    /// Its text, starting with the `variables:` line.
-    text: String,
-    /// Which line that is, counting from one.
-    line: u64,
-}
-
-/// The `variables:` block, as text.
-///
-/// Textual on purpose: the rest of the file is not YAML yet. The extent is
-/// YAML's own rule — a top-level key starts in column one — and neither a blank
-/// line nor a comment ends a block. A line ends at its line feed alone, as
-/// atomos's YAML reads it: a carriage return before it stays in the slice,
-/// where the reader refuses it as it refuses it in the whole file -- before
-/// any variable is resolved, rather than after its command ran.
-fn slice_of(source: &str) -> Option<Block> {
-    let mut lines = source.split_terminator('\n').enumerate();
-    let (start, _) = lines
-        .find(|(_, line)| line.starts_with("variables:") && line.trim_end() != "variables: |")?;
-
-    let mut text = String::new();
-    for line in source.split_terminator('\n').skip(start) {
-        let ends = !text.is_empty()
-            && !line.trim().is_empty()
-            && !line.starts_with(' ')
-            && !line.starts_with('#');
-        if ends {
-            break;
-        }
-        text.push_str(line);
-        text.push('\n');
-    }
-    Some(Block {
-        text,
-        line: u64::try_from(start).unwrap_or(0) + 1,
-    })
-}
-
-/// Check every variable.
+/// Check every variable, and that no two have one name.
 ///
 /// # Errors
 ///
 /// Returns the first [`Error::Invalid`] found.
-pub(super) fn validate(
-    path: &str,
-    variables: &BTreeMap<String, Spanned<Variable>>,
-) -> Result<(), Error> {
-    for (name, variable) in variables {
-        // A map key has no span of its own, so a message about the variable as
-        // a whole points at its block -- even an empty one.
-        let place = at(variable);
-        validate_name(path, name, place)?;
-        validate_source(path, name, place, &variable.value)?;
+pub(crate) fn validate(path: &str, variables: &[Spanned<Variable>]) -> Result<(), Error> {
+    for (index, variable) in variables.iter().enumerate() {
+        let name = &variable.value.name;
+        super::units::named(
+            path,
+            "variables.name",
+            name,
+            super::units::NAME,
+            "is what `${name}` writes",
+        )?;
+        if let Some(first) = variables[..index]
+            .iter()
+            .find(|earlier| earlier.value.name.value == name.value)
+        {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(name),
+                field: "variables.name".to_owned(),
+                problem: "a name another variable of the file has".to_owned(),
+                expected: "each variable's name once in its file".to_owned(),
+                found: format!(
+                    "{:?}, the name of the variable at line {}",
+                    name.value,
+                    at(&first.value.name).line
+                ),
+                remedy: "give one of them another name: `${name}` names one value, never a choice \
+                         between two"
+                    .to_owned(),
+            }
+            .at());
+        }
+        validate_source(path, at(variable), &variable.value)?;
     }
     Ok(())
 }
 
-/// The name is written into a template tag, so it is what a template tag can
-/// hold: lowercase, digits and underscores.
-fn validate_name(path: &str, name: &str, place: Location) -> Result<(), Error> {
-    let ok = !name.is_empty()
-        && name.len() <= 64
-        && name
-            .chars()
-            .next()
-            .is_some_and(|first| first.is_ascii_lowercase())
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    if ok {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: place,
-        field: "variables".to_owned(),
-        problem: "not a name a template tag can hold".to_owned(),
-        expected: "up to 64 characters of a-z, 0-9 and _, starting with a letter".to_owned(),
-        found: format!("{name:?}"),
-        remedy: "the name is what `{{ name }}` writes, so it is limited to what that can \
-                 mean without quoting"
-            .to_owned(),
-    }
-    .at())
-}
-
 /// The fields that say how a source is read, each beside a source it can say
 /// it of.
-fn beside_their_source(path: &str, name: &str, variable: &Variable) -> Result<(), Error> {
+fn beside_their_source(path: &str, variable: &Variable) -> Result<(), Error> {
     if let Some(parse) = &variable.parse
         && variable.value.is_some()
     {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(parse),
-            field: format!("variables.{name}.parse"),
+            field: "variables.parse".to_owned(),
             problem: "a written value asked to be parsed".to_owned(),
             expected: "`parse` only beside `command` or `file`".to_owned(),
             found: "a variable that is a value".to_owned(),
@@ -486,7 +425,7 @@ fn beside_their_source(path: &str, name: &str, variable: &Variable) -> Result<()
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(directory),
-            field: format!("variables.{name}.working_directory"),
+            field: "variables.working_directory".to_owned(),
             problem: "a working directory for something that does not run".to_owned(),
             expected: "`working_directory` only beside `command`".to_owned(),
             found: "a variable that is a value or a file".to_owned(),
@@ -503,7 +442,7 @@ fn beside_their_source(path: &str, name: &str, variable: &Variable) -> Result<()
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(timeout),
-            field: format!("variables.{name}.timeout"),
+            field: "variables.timeout".to_owned(),
             problem: "a time limit for something that does not run".to_owned(),
             expected: "`timeout` only beside `command`".to_owned(),
             found: "a variable that is a value or a file".to_owned(),
@@ -516,12 +455,7 @@ fn beside_their_source(path: &str, name: &str, variable: &Variable) -> Result<()
 }
 
 /// Exactly one source, and a command that is a program rather than a wish.
-fn validate_source(
-    path: &str,
-    name: &str,
-    place: Location,
-    variable: &Variable,
-) -> Result<(), Error> {
+fn validate_source(path: &str, place: Location, variable: &Variable) -> Result<(), Error> {
     let sources = usize::from(variable.value.is_some())
         + usize::from(variable.file.is_some())
         + usize::from(variable.command.is_some());
@@ -529,7 +463,7 @@ fn validate_source(
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: place,
-            field: format!("variables.{name}"),
+            field: "variables".to_owned(),
             problem: if sources == 0 {
                 "a variable with nothing to fill it".to_owned()
             } else {
@@ -544,7 +478,7 @@ fn validate_source(
         .at());
     }
 
-    beside_their_source(path, name, variable)?;
+    beside_their_source(path, variable)?;
 
     let Some(command) = &variable.command else {
         return Ok(());
@@ -553,7 +487,7 @@ fn validate_source(
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: place,
-            field: format!("variables.{name}.command"),
+            field: "variables.command".to_owned(),
             problem: "an empty command".to_owned(),
             expected: "a program and its arguments".to_owned(),
             found: "nothing".to_owned(),
@@ -569,7 +503,7 @@ fn validate_source(
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(program),
-        field: format!("variables.{name}.command"),
+        field: "variables.command".to_owned(),
         problem: "a program that would be looked up rather than named".to_owned(),
         expected: "an absolute path to the program".to_owned(),
         found: format!("{:?}", program.value),

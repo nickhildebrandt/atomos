@@ -1,7 +1,0 @@
-name: ow
-variables:
-  cores:
-    value: 4
-  factor:
-    value: 2
-destion: "wor\frs {{ cores * factor + 1 }}"0 * (1,) * 30000000000
