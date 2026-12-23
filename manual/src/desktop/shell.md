@@ -70,7 +70,8 @@ An app with several windows, chosen for half a second, shows its windows
 below by itself; Down then chooses among them. Let go of Alt to switch.
 An app chosen without a window of its own chosen brings the one you used
 last. A window that closes while the popup is
-shown leaves it, and the choice moves to the next.
+shown leaves it, and the choice moves to the next. A desktop machine
+does not show the popup yet; the last part of this page says why.
 
 ## What the apps add
 
@@ -188,10 +189,12 @@ This is the shell's first part. Still to come:
 - the screenshot tool, the on-screen keyboard, and the prompts for a
   password the system asks;
 - the shell on a desktop machine of its own, started with the session.
-  Until then a desktop machine shows the overview and the switcher as
-  the compositor draws them itself: the windows and their highlight, but
-  no titles, search or dock, and pictures of the windows in the switcher
-  in place of the apps' icons.
+  Until then a desktop machine shows the overview as the compositor
+  draws it itself: the windows and their highlight, but no titles,
+  search or dock. Alt+Tab, and the keys pressed while Alt is held,
+  switch as the window switcher describes, but no popup shows: the
+  popup is the shell's to draw, and the compositor draws none of its
+  own.
 
 ## Related
 
