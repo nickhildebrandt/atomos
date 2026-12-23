@@ -14,23 +14,21 @@
 //! fills what it may hold meets its own bound first and the kernel picks
 //! what to kill among its processes alone.
 //!
-//! **What the bound is** follows from what the machine is for, which its
-//! configuration says (Q-340: tuned per image; Q-465: a desktop is what a
-//! configuration with a desktop session is, never a label):
+//! **What the bound is** follows from what the machine runs, which its
+//! configuration says (Q-340: tuned per image; Q-465: a desktop session is
+//! what a configuration declares, never a label):
 //!
-//! - **Without a desktop session** the services are the machine's work, and
-//!   a login is somebody at a console: every login together a quarter of
+//! - **Without a desktop session** every login together holds a quarter of
 //!   the memory, none of it in swap ([`Shares::WITHOUT_DESKTOP_SESSION`]).
-//! - **With a desktop session** the person's session at the seat is the
-//!   machine's work -- the compositor, the session's services and every
-//!   app run as logins do, in `user.slice` -- and a quarter starved it: the
-//!   kernel killed the Calculator and the compositor kept the windows of
-//!   apps that had stopped (QA, 2026-12-22). There, the logins together may
-//!   hold everything but **the services' floor** -- the kernel's own memory
-//!   and the services' -- three fifths in memory and three twentieths more
-//!   in swap, which compressed memory serves; the services are guaranteed
-//!   what they run in (`memory.min`), and the logins are protected against
-//!   the machine's own background work (`memory.low`)
+//! - **With a desktop session** the session runs as logins do -- the
+//!   compositor, the session's services and every app, in `user.slice` -- and a
+//!   quarter starved it: the kernel killed the Calculator and the compositor
+//!   kept the windows of apps that had stopped (QA, 2026-12-22). There, the
+//!   logins together may hold everything but **the services' floor** -- the
+//!   kernel's own memory and the services' -- three fifths in memory and three
+//!   twentieths more in swap, which compressed memory serves; the services are
+//!   guaranteed what they run in (`memory.min`), and the logins are protected
+//!   against the machine's own background work (`memory.low`)
 //!   ([`Shares::WITH_DESKTOP_SESSION`], measurement 0193).
 //!
 //! On both, each login -- an SSH login among them, the person's own -- holds
@@ -81,9 +79,8 @@ pub struct Shares {
 }
 
 impl Shares {
-    /// A machine without a desktop session: the services are its work, and
-    /// every login together holds a quarter, none of it in swap
-    /// (measurement 0052).
+    /// A machine without a desktop session: every login together holds a
+    /// quarter, none of it in swap (measurement 0052).
     pub const WITHOUT_DESKTOP_SESSION: Self = Self {
         directory: 10,
         login: 20,
@@ -94,8 +91,8 @@ impl Shares {
         services_guaranteed: 0,
     };
 
-    /// A machine with a desktop session: the person's session is its work,
-    /// and every login together may hold all but the services' floor
+    /// A machine with a desktop session: the session runs as logins do, and
+    /// every login together may hold all but the services' floor
     /// (measurement 0193).
     pub const WITH_DESKTOP_SESSION: Self = Self {
         directory: 10,

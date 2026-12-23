@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The weather forecasts of a desktop machine (decision 0206): MET Norway's,
-//! answered on the socket systemd hands it ([`atomos_forecasts::program`]),
-//! held in the cache directory systemd names.
+//! The weather forecasts of the atomos Desktop's Weather app (decision
+//! 0206): MET Norway's, answered on the socket systemd hands it
+//! ([`atomos_forecasts::program`]), held in the cache directory systemd names.
 //!
 //! It takes no argument but `--version`; systemd starts it when its socket
 //! is first called, and what it says goes to the journal.

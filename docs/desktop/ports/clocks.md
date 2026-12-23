@@ -295,8 +295,8 @@ Upstream has none. The port's:
   Clock…** and nothing of the time (`world-face.ui`, read from GNOME
   Clocks 48.0's resource as Debian ships it): the automatic clock was what
   showed the time there. The port's empty page showed the machine's own
-  time and weekday from 2026-12-21 (the desktop machine's block, after the
-  live demonstration); since decision 0267 every empty face is the kit's
+  time and weekday from 2026-12-21 (the block of the desktop session's test
+  machine, after the live demonstration); since decision 0267 every empty face is the kit's
   one empty state -- icon, "No World Clocks", "Add World Clock" -- by the
   owner's word of 2026-12-22, and the machine's time is the shell's top
   bar's.

@@ -10,8 +10,8 @@
 //!
 //! ## Why every one of them is opt-in
 //!
-//! §12c: take the minimal standard and only add. A server image has no business
-//! carrying a Mesa stack and an X server, so graphics support is something a
+//! §12c: take the minimal standard and only add. An image whose configuration
+//! names no graphics has no Mesa stack and no X server: graphics is something a
 //! configuration asks for. The other half of the same rule is that nothing is
 //! ever taken away — a category that is not named simply does not add anything,
 //! and the Debian kernel keeps every module it shipped either way.

@@ -34,8 +34,8 @@ fn as_systemd_writes(total: u64, share: u8) -> u64 {
 
 #[test]
 fn a_desktop_session_decides_the_shares_and_nothing_else_does() {
-    // Q-465: what a machine is for follows from what its configuration
-    // holds -- a desktop from its desktop session.
+    // Q-465: the shares follow from what the configuration holds -- the
+    // desktop session -- and from no label of what the machine is.
     let desktop = alone(DESKTOP).expect("a desktop session parses");
     assert_eq!(Shares::of(&desktop), Shares::WITH_DESKTOP_SESSION);
     for without in [
@@ -49,6 +49,24 @@ fn a_desktop_session_decides_the_shares_and_nothing_else_does() {
             "{without:?}"
         );
     }
+}
+
+/// A machine with a desktop session that also provides a service gets the
+/// desktop session's shares, with the services' floor and guarantee they
+/// carry (D-20261223-0828: the rules of both, never a choice between them).
+#[test]
+fn a_desktop_session_beside_a_service_keeps_the_desktop_session_s_shares() {
+    let both = alone(&format!(
+        "{DESKTOP}services:\n  - name: echo\n    package: socat\n    command: [/usr/bin/socat, \"TCP-LISTEN:8080\", \"EXEC:/usr/bin/cat\"]\n"
+    ))
+    .expect("a desktop session beside a service parses");
+    let shares = Shares::of(&both);
+    assert_eq!(shares, Shares::WITH_DESKTOP_SESSION);
+    // The services' side of it, measurement 0193: a quarter left to the
+    // kernel and the services, of which they are guaranteed what they run
+    // in; the logins three fifths, and three twentieths more in swap.
+    assert_eq!((shares.floor(), shares.services_guaranteed), (25, 8));
+    assert_eq!((shares.logins, shares.logins_swapped), (60, 15));
 }
 
 #[test]
@@ -337,8 +355,8 @@ fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>)
 
 #[test]
 fn the_person_s_claim_holds_whether_or_not_they_are_signed_in() {
-    // QA, 2026-12-22: a desktop machine nobody has signed in to yet has no
-    // control group for the person's slice; what it is to hold is
+    // QA, 2026-12-22: a machine with a desktop session nobody has signed in to
+    // yet has no control group for the person's slice; what it is to hold is
     // systemd's, read from its drop-ins either way.
     let hers = [60, 15, 30];
     assert!(person_s_claim_holds(hers, true, None), "nobody signed in");

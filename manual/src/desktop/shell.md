@@ -188,7 +188,8 @@ This is the shell's first part. Still to come:
   Disturb in one menu at the right of the bar;
 - the screenshot tool, the on-screen keyboard, and the prompts for a
   password the system asks;
-- the shell on a desktop machine of its own, started with the session.
+- the shell on every machine with a desktop session, started with the
+  session.
   Until then a desktop machine shows the overview as the compositor
   draws it itself: the windows and their highlight, but no titles,
   search or dock. Alt+Tab, and the keys pressed while Alt is held,

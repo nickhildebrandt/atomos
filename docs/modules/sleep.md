@@ -2,10 +2,10 @@
 
 ## Summary
 
-Whether the machine may sleep. A machine that works through the night -- a
-laptop running tests with its lid shut, a router, a kiosk nobody touches --
-must not suspend because its lid closed, a key was pressed or nothing happened
-for a while. `sleep: never` tells the two programs that decide it, each
+Whether the machine may sleep. A machine that must keep working while nobody
+uses it -- one that runs a network, one running tests with its lid shut, a
+kiosk nobody touches -- must not suspend because its lid closed, a key was
+pressed or nothing happened for a while. `sleep: never` tells the two programs that decide it, each
 in its own drop-in: logind ignores the lid, the sleep keys and idling, and
 systemd's sleep configuration allows no kind of sleep, so whatever asks anyway
 is told it is not available.
@@ -14,7 +14,7 @@ is told it is not available.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `sleep` | `allowed` \| `never` | none: a choice | on a machine that provides nothing; refused on one that provides something, which never sleeps | `never`: the lid, the sleep keys and idling are ignored, and the machine refuses every kind of sleep. `allowed`: as the system it is built from does. `allowed` is recommended ([decision 0100](../decisions/0100-no-implicit-choices.md)). |
+| `sleep` | `allowed` \| `never` | none: a choice | on a machine that provides nothing; refused on one that provides something -- a network, a service of its own, a link's end, its site's backups, SSH it serves to a person it holds no desktop session for (root's and its own desktop session's person's SSH serve nobody else) -- which never sleeps | `never`: the lid, the sleep keys and idling are ignored, and the machine refuses every kind of sleep. `allowed`: as the system it is built from does. `allowed` is recommended ([decision 0100](../decisions/0100-no-implicit-choices.md)). |
 
 What `never` writes, below the header every system file carries --
 `/etc/systemd/logind.conf.d/atomos.conf`:
@@ -89,7 +89,7 @@ when they run, and the two live claims ask them on the running machine.
 
 ## Example
 
-A laptop that runs through the night with its lid shut:
+A machine with a lid that runs through the night with it shut:
 
 ```yaml
 # runner.atomos.yaml
@@ -108,7 +108,7 @@ decides. The claims say what systemd will do, not what the hardware does.
 
 **Taking it out does not ask for sleep**: going back to `allowed` removes the
 two drop-ins with the next image, and the system's own behaviour returns --
-on a laptop, a shut lid suspends again.
+on a machine with a lid, a shut lid suspends again.
 
 ## See also
 

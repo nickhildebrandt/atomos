@@ -57,7 +57,7 @@
 //! scale applied to the scene, a KMS thread, overlay planes, direct
 //! scanout and the secondary-GPU copy. The module only runs on a machine
 //! with a display, which no build machine has: the release tier measures
-//! it in the desktop machine's (`ci/coverage-machines.tsv`, roadmap
+//! it in the desktop test's machine (`ci/coverage-machines.tsv`, roadmap
 //! M0.101), and it holds the device's requests alone -- every decision it
 //! acts on, which head is kept, which given up, which flip is whose, what
 //! a value of a commit is, what a head is called, is [`plan`]'s,
