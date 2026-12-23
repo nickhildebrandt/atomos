@@ -165,6 +165,7 @@ fn unanswered() {
     provider::refuse(true);
     fresh_settings();
     let root = scratch("unanswered-");
+    let asked = provider::starts();
     let window = window_with(&places(root.path()), &[BUILT_IN]);
     // The provider is started on a thread of its own: a pause of 250 ms
     // was outrun by a loaded machine, which started it after the test
@@ -173,9 +174,10 @@ fn unanswered() {
         window.unavailable() == Some(Unavailable::NoSoundServer)
     });
     assert_eq!(window.microphones().found(), Vec::new());
+    assert_eq!(provider::starts(), asked + 1, "the window's one start");
     let preferences = preferences_shown(&window);
     assert_eq!(microphone_labels(&preferences), ["System Default"]);
-    // Refused until here: the microphones ask again, and would find it.
+    // The tests' provider starts again, for the tests after this one.
     provider::refuse(false);
     preferences.close();
     settled();

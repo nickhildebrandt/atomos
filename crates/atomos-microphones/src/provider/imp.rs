@@ -18,7 +18,7 @@ pub struct Microphones {
     /// The sources, as the provider last listed them; none until it did.
     pub(super) found: RefCell<Option<Vec<Found>>>,
     /// Whether the provider could not start, so that no source can be
-    /// read, until it starts -- asked again, or started anew.
+    /// read, until the microphones are started anew.
     pub(super) unlistable: Cell<bool>,
     /// The provider, started, while it is followed.
     pub(super) provider: RefCell<Option<gstreamer::DeviceProvider>>,
