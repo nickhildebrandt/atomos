@@ -5,9 +5,9 @@
 //! descriptors, `EMFILE` -- waited out and said, the event loop never ended.
 //!
 //! Each test runs in a process of its own, this test binary started again
-//! on that one test: the runtime directory is the process's environment and
-//! the descriptor limit the process's own, neither of which one test may
-//! change under another running beside it.
+//! on that one test: the runtime directory is the process's working
+//! directory and the descriptor limit the process's own, neither of which
+//! one test may change under another running beside it.
 
 mod common;
 
@@ -28,8 +28,7 @@ use atomos_journal::Priority;
 use atomos_journal::accepting::FIRST_PAUSE;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::socket::{Accepted, ListeningSocketSource};
-use wayland_server::BindError;
+use atomos_wayland::socket::{Accepted, ListeningSocketSource, Unbound};
 
 /// Set in the process a test starts for itself.
 const ITS_OWN: &str = "ATOMOS_WAYLAND_SOCKET_TEST";
@@ -37,11 +36,16 @@ const ITS_OWN: &str = "ATOMOS_WAYLAND_SOCKET_TEST";
 /// `EMFILE`, as Linux numbers it.
 const EMFILE: i32 = 24;
 
+/// The runtime directory a test binds in: its process's own working
+/// directory, reached through `/proc`, never by its path -- a socket's
+/// address holds 107 bytes, and a target directory deep in a checkout is
+/// longer (§5d rule 40).
+const RUNTIME: &str = "/proc/self/cwd";
+
 /// Whether this is the process `test` runs in. Where it is not, the test
 /// binary is started again on `test` alone, in a directory of its own that
-/// is its runtime directory -- or with none, where `runtime` is false -- and
-/// must pass there.
-fn in_its_own_process(test: &str, runtime: bool) -> bool {
+/// is its runtime directory ([`RUNTIME`]), and must pass there.
+fn in_its_own_process(test: &str) -> bool {
     if std::env::var_os(ITS_OWN).is_some() {
         return true;
     }
@@ -55,14 +59,6 @@ fn in_its_own_process(test: &str, runtime: bool) -> bool {
         .current_dir(directory.path())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if runtime {
-        // The directory reached through the process's own working
-        // directory, never by its path: a socket's address holds 107 bytes,
-        // and a target directory deep in a checkout is longer (§5d rule 40).
-        command.env("XDG_RUNTIME_DIR", "/proc/self/cwd");
-    } else {
-        command.env_remove("XDG_RUNTIME_DIR");
-    }
     let child = command
         .spawn()
         .expect("the test started in a process of its own");
@@ -172,50 +168,99 @@ impl Exhausted {
 
 #[test]
 fn a_socket_is_bound_by_its_name_and_says_it() {
-    if !in_its_own_process("a_socket_is_bound_by_its_name_and_says_it", true) {
+    if !in_its_own_process("a_socket_is_bound_by_its_name_and_says_it") {
         return;
     }
-    let socket = ListeningSocketSource::bind("atomos-0").expect("bound");
+    let socket = ListeningSocketSource::bind(Path::new(RUNTIME), "atomos-0").expect("bound");
     assert_eq!(socket.name(), "atomos-0");
     assert!(Path::new("atomos-0").exists());
-    // The name is locked against a second compositor.
-    assert!(matches!(
-        ListeningSocketSource::bind("atomos-0"),
-        Err(BindError::AlreadyInUse)
-    ));
+    // The name is locked against a second compositor, and said so.
+    let taken = ListeningSocketSource::bind(Path::new(RUNTIME), "atomos-0").expect_err("taken");
+    assert!(
+        matches!(&taken, Unbound::Taken(name) if name == "atomos-0"),
+        "{taken:?}"
+    );
+    assert_eq!(taken.to_string(), "atomos-0 is held by another compositor");
 }
 
 #[test]
 fn the_first_free_name_is_bound() {
-    if !in_its_own_process("the_first_free_name_is_bound", true) {
+    if !in_its_own_process("the_first_free_name_is_bound") {
         return;
     }
-    let first = ListeningSocketSource::bind_free().expect("bound");
-    let second = ListeningSocketSource::bind_free().expect("bound");
+    let first = ListeningSocketSource::bind_free(Path::new(RUNTIME)).expect("bound");
+    let second = ListeningSocketSource::bind_free(Path::new(RUNTIME)).expect("bound");
     assert_eq!((first.name(), second.name()), ("wayland-1", "wayland-2"));
 }
 
 #[test]
-fn no_socket_is_bound_without_a_runtime_directory() {
-    if !in_its_own_process("no_socket_is_bound_without_a_runtime_directory", false) {
+fn once_every_free_name_is_taken_that_is_said() {
+    if !in_its_own_process("once_every_free_name_is_taken_that_is_said") {
         return;
     }
-    assert!(matches!(
-        ListeningSocketSource::bind("atomos-0"),
-        Err(BindError::RuntimeDirNotSet)
-    ));
-    assert!(matches!(
-        ListeningSocketSource::bind_free(),
-        Err(BindError::RuntimeDirNotSet)
-    ));
+    let held: Vec<ListeningSocketSource> = (1..=32)
+        .map(|_| ListeningSocketSource::bind_free(Path::new(RUNTIME)).expect("bound"))
+        .collect();
+    assert_eq!(
+        held.last().map(ListeningSocketSource::name),
+        Some("wayland-32")
+    );
+    let refused = ListeningSocketSource::bind_free(Path::new(RUNTIME)).expect_err("all taken");
+    assert_eq!(
+        refused.to_string(),
+        "every name of wayland-1 to wayland-32 is held by another compositor"
+    );
+}
+
+#[test]
+fn a_socket_whose_path_is_too_long_for_its_address_is_said() {
+    if !in_its_own_process("a_socket_whose_path_is_too_long_for_its_address_is_said") {
+        return;
+    }
+    // A directory whose path, with the name, is past the 107 bytes a
+    // socket's address holds: its lock file is made, the socket is not.
+    let deep = Path::new(RUNTIME).join("d".repeat(120));
+    std::fs::create_dir(&deep).expect("a deep directory");
+    let refused = ListeningSocketSource::bind(&deep, "atomos-0").expect_err("too long");
+    let Unbound::Io { path, .. } = &refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(*path, deep.join("atomos-0"));
+    assert_eq!(
+        refused.to_string(),
+        format!("{} could not be bound", deep.join("atomos-0").display())
+    );
+}
+
+#[test]
+fn no_socket_is_bound_in_a_directory_that_is_not_there() {
+    if !in_its_own_process("no_socket_is_bound_in_a_directory_that_is_not_there") {
+        return;
+    }
+    // Its lock file cannot be made there: said by the directory.
+    let missing = Path::new(RUNTIME).join("missing");
+    for refused in [
+        ListeningSocketSource::bind(&missing, "atomos-0").expect_err("refused"),
+        ListeningSocketSource::bind_free(&missing).expect_err("refused"),
+    ] {
+        assert!(
+            matches!(&refused, Unbound::Unwritable(directory) if *directory == missing),
+            "{refused:?}"
+        );
+        assert_eq!(
+            refused.to_string(),
+            "the lock file of a socket could not be made in /proc/self/cwd/missing"
+        );
+    }
 }
 
 #[test]
 fn a_client_is_handed_over_as_it_connects() {
-    if !in_its_own_process("a_client_is_handed_over_as_it_connects", true) {
+    if !in_its_own_process("a_client_is_handed_over_as_it_connects") {
         return;
     }
-    let (mut event_loop, token) = looping(ListeningSocketSource::bind("atomos-0").expect("bound"));
+    let (mut event_loop, token) =
+        looping(ListeningSocketSource::bind(Path::new(RUNTIME), "atomos-0").expect("bound"));
     let mut seen = Seen::new();
     let _first = UnixStream::connect("atomos-0").expect("a client connected");
     let _second = UnixStream::connect("atomos-0").expect("a client connected");
@@ -233,13 +278,11 @@ fn a_client_is_handed_over_as_it_connects() {
 
 #[test]
 fn a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on() {
-    if !in_its_own_process(
-        "a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on",
-        true,
-    ) {
+    if !in_its_own_process("a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on") {
         return;
     }
-    let (mut event_loop, _token) = looping(ListeningSocketSource::bind("atomos-0").expect("bound"));
+    let (mut event_loop, _token) =
+        looping(ListeningSocketSource::bind(Path::new(RUNTIME), "atomos-0").expect("bound"));
     let mut seen = Seen::new();
     let mut exhausted = Exhausted::new();
     let _waiting = exhausted.connect("atomos-0");
@@ -298,11 +341,11 @@ fn a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting
     // refusal; a second while none is left, refused once.
     if !in_its_own_process(
         "a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting_one_refused",
-        true,
     ) {
         return;
     }
-    let (mut event_loop, _token) = looping(ListeningSocketSource::bind("atomos-0").expect("bound"));
+    let (mut event_loop, _token) =
+        looping(ListeningSocketSource::bind(Path::new(RUNTIME), "atomos-0").expect("bound"));
     let mut seen = Seen::new();
     let mut exhausted = Exhausted::new();
     let _first = exhausted.connect("atomos-0");
@@ -343,13 +386,11 @@ fn a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting
 
 #[test]
 fn a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back() {
-    if !in_its_own_process(
-        "a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back",
-        true,
-    ) {
+    if !in_its_own_process("a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back") {
         return;
     }
-    let (mut event_loop, token) = looping(ListeningSocketSource::bind("atomos-0").expect("bound"));
+    let (mut event_loop, token) =
+        looping(ListeningSocketSource::bind(Path::new(RUNTIME), "atomos-0").expect("bound"));
     let mut seen = Seen::new();
     let mut exhausted = Exhausted::new();
     let _waiting = exhausted.connect("atomos-0");
@@ -433,7 +474,7 @@ fn beside() -> (EventLoop<Seen>, Rc<RefCell<Vec<PostAction>>>) {
         .handle()
         .insert_source(
             Beside {
-                socket: ListeningSocketSource::bind("atomos-0").expect("bound"),
+                socket: ListeningSocketSource::bind(Path::new(RUNTIME), "atomos-0").expect("bound"),
                 other: Timer::from_duration(Duration::ZERO),
                 answered: answered.clone(),
             },
@@ -445,7 +486,7 @@ fn beside() -> (EventLoop<Seen>, Rc<RefCell<Vec<PostAction>>>) {
 
 #[test]
 fn an_event_of_another_source_is_passed_over() {
-    if !in_its_own_process("an_event_of_another_source_is_passed_over", true) {
+    if !in_its_own_process("an_event_of_another_source_is_passed_over") {
         return;
     }
     let (mut event_loop, answered) = beside();
@@ -468,10 +509,7 @@ fn an_event_of_another_source_is_passed_over() {
 
 #[test]
 fn an_event_of_another_source_while_the_socket_waits_is_passed_over() {
-    if !in_its_own_process(
-        "an_event_of_another_source_while_the_socket_waits_is_passed_over",
-        true,
-    ) {
+    if !in_its_own_process("an_event_of_another_source_while_the_socket_waits_is_passed_over") {
         return;
     }
     let (mut event_loop, answered) = beside();
@@ -506,10 +544,7 @@ fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
     use atomos_wayland_protocols::role::ShellRole;
     use atomos_wayland_protocols::security_context::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
 
-    if !in_its_own_process(
-        "a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does",
-        false,
-    ) {
+    if !in_its_own_process("a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does") {
         return;
     }
     // A context made by the launcher and committed, its socket in a loop.

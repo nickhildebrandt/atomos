@@ -656,15 +656,10 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
 /// the program's unit, which it starts once it serves.
 fn compositor(shown: &Shown<'_>) -> Service {
     // The compositor's runtime directory is the unit's own, which systemd
-    // makes before the confinement exists. The one logind makes for the
-    // session under /run/user comes after it, and inside the confinement it is
-    // not there; and the session's variable for it is set last of all, which
-    // is why it is set again here, in front of the compositor.
-    let mut start = vec![
-        "/usr/bin/env".to_owned(),
-        format!("XDG_RUNTIME_DIR=/run/{STATE}"),
-        atomos_programs::COMPOSITOR.path.to_owned(),
-    ];
+    // makes before the confinement exists and names to it in
+    // `$RUNTIME_DIRECTORY`. The one logind makes for the session under
+    // /run/user comes after it, and inside the confinement it is not there.
+    let mut start = vec![atomos_programs::COMPOSITOR.path.to_owned()];
     if let Some(key) = &shown.administrator_key {
         start.extend(["--administrator-key".to_owned(), key.clone()]);
     }

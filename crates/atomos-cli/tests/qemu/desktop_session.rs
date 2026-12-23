@@ -317,6 +317,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
+    acceptance::desktop::the_compositor_is_told_its_session_by_systemd(
+        port,
+        &at.join("keys/ssh-root"),
+    );
     // A logout (M0.200): ada logs out with every app open, the compositor
     // ends cleanly and leaves nothing, and she is logged in again -- every
     // step after this one is of that second login.

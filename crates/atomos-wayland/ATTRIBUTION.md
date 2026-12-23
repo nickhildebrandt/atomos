@@ -65,7 +65,9 @@ typed state, its `tracing` went, and each limit below was added.
   `xdg::wm_base`, `xdg::positioner`, `xdg::surface`, `xdg::toplevel`,
   `xdg::popup`.
 - `src/wayland/socket.rs` -> `socket` (a refused `accept` pauses the
-  listener and backs off instead of ending the event loop).
+  listener and backs off instead of ending the event loop; the directory
+  it binds in is its caller's to name, never `XDG_RUNTIME_DIR` read from
+  the environment).
 - `src/wayland/seat/mod.rs`, `keyboard.rs`, `pointer.rs`,
   `touch.rs` -> `seat`, `seat::keyboard`, `seat::pointer`,
   `seat::touch` (the protocol and the foci only: grabs, key repeat and

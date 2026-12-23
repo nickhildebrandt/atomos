@@ -45,6 +45,13 @@ pub struct PersonBus {
     pub at: String,
 }
 
+/// The variables PAM sets in a session that name what its confinement
+/// hides -- the person's runtime directory under `/run/user`, and the bus's
+/// socket in it -- which a session's unit takes out of its program's
+/// environment once PAM has set them (`UnsetEnvironment=`). That takes a
+/// value of the unit's own with it, so no session's service sets one.
+pub(super) const SESSION_UNSET: [&str; 2] = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
+
 /// What draws on a session's screen.
 ///
 /// logind opens the seat's devices for the session -- a graphics card's

@@ -332,6 +332,10 @@ pub(crate) fn running(kiosk: &OneProgram) -> Running {
 /// compositor's, in the kiosk's runtime directory -- on which a second
 /// client is refused while the program is connected, and the program the
 /// main process of its own unit, the service manager's child.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn nothing_but_the_program(kiosk: &OneProgram, now: &Running) {
     let words = kiosk.as_root(&format!("tr '\\0' ' ' < /proc/{}/cmdline", now.compositor));
     assert!(
@@ -341,6 +345,15 @@ pub(crate) fn nothing_but_the_program(kiosk: &OneProgram, now: &Running) {
             && !words.contains("foot"),
         "{words}"
     );
+    // Told its runtime directory by systemd, the unit's own: of the
+    // session's variables PAM set, none it could not reach is left.
+    let told = kiosk.as_root(&format!(
+        "tr '\\0' '\\n' < /proc/{}/environ | grep -E '^{}=' | sort",
+        now.compositor,
+        super::SESSION_VARIABLES
+    ));
+    println!("the kiosk's compositor's session variables:\n{told}");
+    assert_eq!(told, "RUNTIME_DIRECTORY=/run/atomos-kiosk", "{told}");
     // Named by the kernel's 15 characters of a process's name.
     let shell = kiosk.as_root(&format!(
         "{PROCESSES_NAMED}; named atomos-shell; named atomos-notifica"
