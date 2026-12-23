@@ -2,8 +2,9 @@
 
 //! The contract a module is written against.
 //!
-//! This crate knows no concrete module. The moment it does, the SDK and its
-//! consumers become one unit and third-party modules become impossible (§5).
+//! This crate knows no concrete module. The moment it does, the kit and its
+//! modules become one unit, and a module can no longer be added beside the
+//! others without changing the kit (§5).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

@@ -966,8 +966,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-config` does not know `atomos-engine`. Configuration is data; it does
   not reach forward into execution.
 - `atomos-modulekit` does not know a single concrete module. The moment it does,
-  the SDK and its consumers are one unit and third-party modules become
-  impossible.
+  the kit and its modules are one unit, and a module can no longer be added
+  beside the others without changing the kit (decision 0311).
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-portal`,
@@ -1809,10 +1809,15 @@ too:
    2026-12-16, and on one machine a module pulls in what it needs on its
    own; across machines nothing is placed automatically, and an error or
    a warning names the best-suited machine (Q-464).
-2. **Internal modules and external plugins are the same thing**, under the
-   same rules, and the core build engine and its facilities are separated
-   from the modules and plugins that use them -- a building-block
-   principle.
+2. **One kind of module, and the core apart from it.** Every module is
+   atomos's, under the same rules, and the core build engine and its
+   facilities are separated from the modules that use them -- a
+   building-block principle. There are no external plugins and no
+   WebAssembly (decision 0311, the owner, 2026-12-23): whoever wants more
+   clones atomos and adds a module to its code, and the structure is kept
+   clear enough that anyone understands where (the manual's *Add a
+   module*). *(Changed 2026-12-23: this rule said internal
+   modules and external plugins were the same thing.)*
 3. **Build and cache order for the shortest build**: the order of the
    steps, of the cache and the parallelism are chosen for the shortest
    build of each project and configuration (§13's "The order is worked
