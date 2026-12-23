@@ -41,6 +41,10 @@ pub(crate) fn protocol_tests() -> Vec<Test> {
         ),
         test("protocol::every_request_arrives", every_request_arrives),
         test(
+            "protocol::the_close_dialog_s_choices_arrive",
+            the_close_dialog_s_choices_arrive,
+        ),
+        test(
             "protocol::an_ended_connection_ends_the_component",
             an_ended_connection,
         ),
@@ -129,11 +133,20 @@ impl ShellHandler for Server {
     fn click_switcher_window(&mut self, window: u32) {
         self.asked.push(format!("click window {window}"));
     }
+
+    fn wait_for_window(&mut self, window: u32) {
+        self.asked.push(format!("wait for {window}"));
+    }
+
+    fn force_quit_window(&mut self, window: u32) {
+        self.asked.push(format!("force quit {window}"));
+    }
 }
 
 atomos_wayland::delegate_shell!(Server);
 
-/// The compositor's display and state.
+/// The compositor's display and state, and the role its clients are
+/// inserted in.
 struct World {
     display: Display<Server>,
     server: Server,
@@ -141,6 +154,8 @@ struct World {
     application: ClientId,
     /// The application's end of its connection, kept open.
     _application: UnixStream,
+    /// The role the next client is inserted in.
+    role: ShellRole,
 }
 
 impl World {
@@ -164,6 +179,7 @@ impl World {
             },
             application,
             _application: ours,
+            role: ShellRole::Switcher,
         }
     }
 
@@ -379,6 +395,30 @@ fn every_request_arrives() {
             "areas Some(Area { x: 0, y: 100, width: 1024, height: 400 }) None",
         ]
     );
+    assert!(!lost.get());
+}
+
+fn the_close_dialog_s_choices_arrive() {
+    // The close dialog's component: told the window, its state shows the
+    // dialog; each choice arrives at the compositor's handler as sent.
+    let mut world = World::new();
+    world.role = ShellRole::CloseDialog;
+    assert!(
+        world
+            .server
+            .shell
+            .window(6, &server_window("test.atomos.Files", "Home"))
+    );
+    world.server.shell.close_dialog(6);
+    let (shell, told, lost) = client(&mut world);
+    world.pump();
+    let (desktop, changes) = told.borrow().last().cloned().expect("the whole state told");
+    assert!(changes.close_dialog);
+    assert_eq!(desktop.close_dialog().map(|(window, _)| window), Some(6));
+    shell.request(&Request::WaitForWindow(6));
+    shell.request(&Request::ForceQuitWindow(6));
+    world.pump();
+    assert_eq!(world.server.asked, ["wait for 6", "force quit 6"]);
     assert!(!lost.get());
 }
 

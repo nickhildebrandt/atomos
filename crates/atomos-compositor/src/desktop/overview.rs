@@ -567,6 +567,10 @@ impl Desktop {
             return;
         }
         self.management.overview.shown = shown;
+        if shown {
+            // Its component is due to show: asked whether it answers.
+            self.want_part_answer(ShellSurface::Overview);
+        }
         // The passage starts with the next frame drawn, from where the
         // last one showed it.
         let shown_us = self.management.frame_us;

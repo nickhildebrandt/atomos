@@ -30,7 +30,7 @@ use wayland_server::Resource as _;
 
 use common::desktop::{active, held};
 use common::globals;
-use common::world::{Guest, Window, World, background};
+use common::world::{Guest, Window, World, background, told_shell};
 
 /// The kernel's key numbers the test presses.
 const KEY_ESC: u32 = 1;
@@ -820,21 +820,6 @@ fn a_public_client_that_binds_atomos_shell_v1_by_a_guessed_name_is_ended() {
         .expect("ended by a protocol error");
     assert_eq!(error.object_interface, "wl_display");
     assert_eq!(error.code, 0, "wl_display.error.invalid_object");
-}
-
-/// The lines `guest` heard of the shell's protocol since it was last
-/// asked, `shell ` taken off.
-fn told_shell(world: &mut World, guest: &mut Guest) -> Vec<String> {
-    world.as_guest(guest, |world| {
-        world.pump();
-        world.pump();
-        world
-            .told
-            .take_heard()
-            .into_iter()
-            .filter_map(|line| line.strip_prefix("shell ").map(str::to_owned))
-            .collect()
-    })
 }
 
 /// A component in `role` that bound `atomos_shell_v1`, and what it was

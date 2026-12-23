@@ -660,3 +660,55 @@ window.switcher-popup {
 .alt-tab-app {
   border-spacing: 6px;
 }
+
+/* Close dialog (gnome-shell-dark.css of gnome-shell-common 48.7, "Modal
+   Dialogs" and "Message Dialog"; widgets/_dialogs.scss upstream) */
+
+window.close-dialog-window {
+  background: none;
+}
+
+.modal-dialog {
+  /* .modal-dialog */
+  background-color: #36363a;
+  border-radius: 18px;
+  padding: 24px;
+  border-spacing: 18px;
+  box-shadow: 0 12px 8px 12px rgba(0, 0, 0, 0.03);
+  color: #ffffff;
+}
+
+.modal-dialog-content-box {
+  /* .modal-dialog .modal-dialog-content-box, .message-dialog-content */
+  padding-top: 12px;
+  border-spacing: 18px;
+}
+
+.message-dialog-title {
+  /* .message-dialog-content .message-dialog-title: General Typography */
+  font-weight: 800;
+  font-size: 1.364em;
+}
+
+.modal-dialog-button-box {
+  /* .modal-dialog .modal-dialog-button-box */
+  padding-top: 6px;
+  border-spacing: 12px;
+}
+
+.modal-dialog-button {
+  /* .modal-dialog .modal-dialog-button-box .modal-dialog-button */
+  font-weight: bold;
+  padding: 12px;
+  border-radius: 12px;
+  color: #ffffff;
+  background-color: alpha(#ffffff, 0.1);
+}
+
+.modal-dialog-button:hover {
+  background-color: alpha(#ffffff, 0.13);
+}
+
+.modal-dialog-button:active {
+  background-color: alpha(#ffffff, 0.16);
+}

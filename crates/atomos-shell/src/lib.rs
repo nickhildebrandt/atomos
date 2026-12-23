@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The atomos Desktop's shell: gnome-shell's top bar, activities overview,
-//! dock and window switcher (main at 9f080c59, and 48.7 as Debian ships
-//! it), each a GTK 4 process of a system unit of its own that starts it
-//! with its role, `atomos-shell panel|overview|switcher`, ported to Rust on GTK 4 and
+//! dock, window switcher and close dialog (main at 9f080c59, and 48.7 as
+//! Debian ships it), each a GTK 4 process of a system unit of its own that
+//! starts it with its role, `atomos-shell panel|overview|switcher|close-dialog`,
+//! ported to Rust on GTK 4 and
 //! libadwaita. What they decide without a screen -- the protocol's state,
 //! the dock's items, the calendar, the clock's format -- is
 //! `atomos-shell-model`.
@@ -14,11 +15,12 @@
 //! does (the rulebook, R3.3).
 //!
 //! The split is the rulebook's (R4): [`state::State`] is the `ViewModel` of
-//! all three components, fed by [`connection`] a group of the compositor's
+//! all four components, fed by [`connection`] a group of the compositor's
 //! at a time; the items ([`app_item`], [`caption_item`],
 //! [`workspace_item`], [`day_item`]) are what its lists hold; the windows
-//! ([`panel`], [`overview`], [`switcher`]) and the date menu
-//! ([`date_menu`], over [`calendar`]) bind to them in their templates.
+//! ([`panel`], [`overview`], [`switcher`], [`close_dialog`]) and the date
+//! menu ([`date_menu`], over [`calendar`]) bind to them in their
+//! templates.
 //! What apps provide the shell (decision 0262) -- live items, date-menu
 //! entries, search results -- is [`provided`]'s, read from the
 //! [`providers`] the desktop entries declare, its items
@@ -35,6 +37,7 @@ pub mod app_item;
 pub mod application;
 pub mod calendar;
 pub mod caption_item;
+pub mod close_dialog;
 pub mod connection;
 pub mod date_menu;
 pub mod day_item;

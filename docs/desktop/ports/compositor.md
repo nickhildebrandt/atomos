@@ -75,7 +75,7 @@ Line counts are of the 51.2 trees, as the desktop research measured them
 | X11 for Xwayland clients | 20,000 | Not ported until DQ-10 decides | — |
 | The kiosk: gnome-kiosk (Mutter's plugin, 48) and Weston's kiosk shell, which it replaces (roadmap M22.15) | — | `atomos-compositor::kiosk`, `::session`, `::desktop`, `::input::bindings` | **Built** (block desktopkiosk): `--kiosk` serves one client at a time on `wayland-0` in the runtime directory systemd names for its unit (`$RUNTIME_DIRECTORY`) -- the program, which its own unit starts after the compositor's and starts again when it ends; a connection made while it is connected is closed at once and said, and once it left the next is served. Every window without a parent is full screen on the primary monitor from its first configure and stays so wherever the monitors go -- plugged, unplugged, replaced --, the other monitors showing the background, as gnome-kiosk lays its program out on the primary monitor alone, told it may ask for nothing (`xdg_toplevel.wm_capabilities` empty, from the one place D-25 reads them from) and its client's requests answered as it is; a dialog sits over its parent as Mutter places one. None of GNOME's keys and no overview: every key is the program's, but the administrator's chord `--administrator-key` names (two modifiers or more and a function key, the same key in every layout), which switches to the second virtual terminal, as Control+Alt+Fn does on the desktop. `--blank-after SECONDS` turns every monitor off for want of input -- an atomic modeset of no head, whose next configuration turns them on again; a monitor plugged meanwhile stays dark with the rest -- and the input that wakes them reaches nobody. `READY=1` once it serves, in both profiles, and `WATCHDOG=1` from its loop every half of `WATCHDOG_USEC` where systemd watches it, which the kiosk's unit does (`WatchdogSec=10s`), so that a loop that stands still is killed and started again; a kiosk's socket is opened to its group (mode 0660), the program running as an account of its own in it, never the compositor's. The administrator's chord is read by `atomos-kiosk-options`, the grammar the configuration reads it by; a line when the program connects, when it leaves, and when its first frame is shown after each connection. Not yet: a kiosk's own idle inhibition, which needs the idle-inhibit protocol. |
 | The greeter's session: gnome-shell's `gdm` session mode (`js/ui/sessionMode.js`, `js/gdm/`) in GDM's greeter session (roadmap M22.17) | — | `atomos-compositor::shell::greeter`, `::login_daemon`, `::session`, the program's `--greeter` | **Built, in part interim** (block greetermode; the start of the greeter by the compositor, the hand-over by session leadership and "no listener at all" are replaced by 01-greeterunit's unit of the system manager, its role granted by its unit's name -- the coordinator, 2026-12-24, Q-652 withdrawn): `--login-socket PATH --greeter PROGRAM` makes the compositor the login screen's: it connects to the login daemon itself, as its session's leader -- the one function every connection to the daemon goes through (`login_daemon::connected`), before the screen is taken, so that a daemon not there leaves the screen as it is --, starts the greeter by the one way the compositor starts a program (`shell::greeter`'s `spawned`) with that connection at 3 (`ATOMOS_LOGIN_SOCKET=3`) and the far end of a pair at 4 (`WAYLAND_SOCKET=4`) whose near end it serves in the role `Greeter` before the greeter starts, keeps the virtual terminals' keys alone, as gnome-shell's `LOGIN_SCREEN` action mode, and binds no Wayland socket and serves no privileged interface: its loop has no listener unless `session::listen` adds one, which greeter mode never calls. gnome-shell in `gdm` mode is a full compositor with a public socket and GDM's greeter inside its own process; here the greeter is a process of its own and the compositor's only client. It ends when the greeter ends, with the greeter's exit status as its own, and its unit decides what follows (DQ-18); a greeter that cannot be started ends it as a failure. The handover frame waits for the greeter's first frame, as it waits for the shell. **A restart keeps the lock** (the security review's S3): a desktop's compositor records whether its session is locked in its unit's file descriptor store, -- one byte of a sealed memfd, written locked before a lock engages, reached by no other process of the person's, the compositor being undumpable --, and one started in a crashed one's place starts locked, before its first client, wherever the record does not say unlocked (`lock_record`, [desktop](../../modules/desktop.md)); gnome-shell on Wayland ends its session with it instead, which atomos's session unit, restarted, does not. Not yet: the units, accounts and PAM services that start it (greeter2), and the lock role's own connection to the daemon (lockclient1, loginforms). |
-| gnome-shell: St, `src/`, the `js/` the desktop keeps | 25,000 C, 15,000 C, about 45,000 JS | `atomos-shell` and `atomos-shell-model` (GTK 4 processes, [the shell's porting record](shell.md)); `atomos-compositor::shell` grants them their roles by their units; `atomos-wayland::shell` speaks to them | **Begun** (block shell1): the top bar, the overview's search, workspace strip, captions and dock, and the switcher's popup as three GTK processes; each a system unit of the person's session since 2026-12-24 (D-20261222-2030, D-20261223-0720-3, D-20261223-0822), granted its role by the compositor by that unit, and started again by it (§15.16 and Q-641, under which the compositor started each, ended then); the private protocol `atomos_shell_v1` carries what they draw and cannot see. The windows' expose, its animation and the Super key are the window-management block's (M22.7). |
+| gnome-shell: St, `src/`, the `js/` the desktop keeps | 25,000 C, 15,000 C, about 45,000 JS | `atomos-shell` and `atomos-shell-model` (GTK 4 processes, [the shell's porting record](shell.md)); `atomos-compositor::shell` grants them their roles by their units; `atomos-wayland::shell` speaks to them | **Begun** (block shell1): the top bar, the overview's search, workspace strip, captions and dock, the switcher's popup, and the close dialog over an app that does not respond as a fourth (M22.168, section 8) as four GTK processes; each a system unit of the person's session since 2026-12-24 (D-20261222-2030, D-20261223-0720-3, D-20261223-0822), granted its role by the compositor by that unit, started again by it, and ended by the compositor through the pidfd the kernel named as it connected where it stops answering (§15.16 and Q-641, under which the compositor started each, ended then); the private protocol `atomos_shell_v1` carries what they draw and cannot see. The windows' expose, its animation and the Super key are the window-management block's (M22.7). |
 
 ## 3. Smithay: what the adoption keeps, cuts and rewrites
 
@@ -470,7 +470,7 @@ imports buffers is not offered there.
 | `zwp_primary_selection_device_manager_v1` | 1 | every connection | always |
 | `zwp_text_input_manager_v3` | 1 | every connection | always |
 | `zwp_linux_dmabuf_v1` | 5 | every connection | where a GPU imports buffers (version 3 where its device is not known) |
-| `atomos_shell_v1` | 1 | `panel`, `overview`, `switcher` | always |
+| `atomos_shell_v1` | 1 | `panel`, `overview`, `switcher`, `close-dialog` | always |
 | `ext_session_lock_manager_v1` | 1 | `lock` | always |
 | `wp_security_context_manager_v1` | 1 | `launcher` | always |
 | `zwp_input_method_manager_v2` | 1 | `input-method` | always |
@@ -517,3 +517,82 @@ own: `check_viewport`, `read_activation_token`.
 | P-2 | **GTK 4 cannot be a layer surface without gtk4-layer-shell**, which interposes libwayland's symbols, is version 1.0.4 in trixie (session lock only from 1.1), and is installed on no build host. The shell's lane chose role-placed `xdg_toplevel`s, placed by the window-management lane by their connection's role. | the shell, M22.12, M22.13 | **Changed 2026-12-23** (the owner, 02:51, D-20261223-0251-2: atomos need not support it, since GNOME does not either): the compositor offers no layer shell. Its protocol, its XML and generated code, the module, the privilege, the fuzz targets and the tests went with the block layershellout; the shell's parts stay role-placed toplevels. |
 | P-3 | **The lock client, GTK, has the same limit**: `ext_session_lock_surface_v1` needs gtk4-layer-shell 1.1. | M22.11 | The lock is served to the specification; the login lane's recommendation, a Lock-role client that locks through the protocol and draws in role-placed toplevels, is M22.11's. |
 | P-4 | **Not yet served from the row**: cursor-shape (its XML names the tablet's tool, `zwp_tablet_tool_v2`, whose protocol is not pinned yet), fifo, commit-timing, linux-drm-syncobj, single-pixel-buffer, linux-dmabuf, tearing-control, idle-inhibit, and wayland-backend's adoption (D-1, D-2). | M22.5 | The row's later slices. |
+
+## 8. A client that stops answering (M22.283)
+
+Mutter's `meta_window_check_alive` (`window.c`, `meta-wayland-xdg-shell.c`)
+and gnome-shell's `CloseDialog` (`js/ui/closeDialog.js`), main as of
+2026-12-23, ported into `atomos-compositor::desktop::liveness` and the
+shell's close dialog ([the shell's porting record](shell.md)).
+
+- **When a client is asked.** `xdg_wm_base.ping` is sent where the person
+  reaches a client -- a key or button pressed to it, a window of it asked
+  to close -- and to a component of the shell whose surface is due to
+  show: the overview opened, the switcher's list revealed, the close
+  dialog shown. Never on an idle timer (R22.5): an idle session sends no
+  ping. As Mutter since MR !1182, plain focus and mapping ask nothing. A
+  client is asked on the `xdg_wm_base` it bound, whether or not a window
+  of it is shown -- the shell's components show their windows only once
+  told, a hidden GTK window holding no toplevel, so that a component whose
+  loop hangs shows none to be asked on --, and once until it answers: a
+  press while a ping is out sends none. A client that bound no
+  `xdg_wm_base` cannot be asked.
+- **The bound.** `ANSWER_BOUND_US`, 5 s, Mutter's `check-alive-timeout`
+  default, one for apps and the shell's components (CONTRIBUTING §5d rule
+  45: a liveness bound, named once with its reason). An answer within the
+  bound, however late in it, marks nothing; the pong counts only for the
+  serial of the ping out (xdg-shell: a client answers each ping with its
+  serial).
+- **An app that misses it** is shown as not responding: its windows are
+  darkened by a third of black (gnome-shell's brightness -0.3), and the
+  close dialog is shown over its window with the focus, centred on it and
+  directly above it, and given the keyboard that window would have. Not in
+  the overview, not while locked. Its late answer, however late, shows it
+  as responding again with no input needed. **Wait** asks it again at
+  once; the dialog comes back only when that question goes unanswered for
+  the bound too. **Force Quit** sends `SIGKILL` through the pidfd the kernel
+  named the connecting process by -- `SO_PEERPIDFD`, read once at
+  `accept(2)`, never a bare process number -- with `pidfd_send_signal`,
+  and closes the client's connection, so that windows a forked process
+  holds go too (mutter#1822). A client connected over a socket pair the
+  compositor made has no such pidfd: a pair names the process that made
+  it, the compositor itself (mutter#4038); its connection is closed alone.
+  The compositor needs no session bus for any of it. An app is never ended
+  but by the person's choice, and a choice naming a window the dialog does
+  not show, or an app that answered meanwhile, ends nothing. Wait and
+  Force Quit are `atomos_shell_v1`'s `wait_for_window` and
+  `force_quit_window`, the close dialog's alone: any other component asking
+  is the protocol error `unpermitted`.
+- **A component of the shell that misses it** -- one the compositor starts:
+  the top bar, the overview, the switcher, the close dialog -- is ended at
+  once, as Force Quit ends an app: `SIGKILL` through the pidfd its
+  connection carries -- the one the supervisor started it by, shared with
+  the connection -- and its connection closed; it is reaped and started again as one that
+  crashed, by the one start path and its backoff (R22.38), and the
+  built-in fallback (decision 0232) covers the gap. Once the parts are
+  units of the person (sessioncompose), the pidfd is the one the kernel
+  names at `accept(2)` and the system manager starts the part again: the
+  ending stays as it is.
+- **Others.** Any other privileged client sent a key or a press -- the
+  greeter, the launcher, the lock screen, and the banners' component,
+  which nothing starts yet -- is said to the journal alone, and asked again
+  at its next input. Ending one is safe only where something starts it
+  again: a lock screen ended with nothing to start it would keep the
+  person out (ext-session-lock keeps the session locked when its client
+  goes). Ending them, and starting them again, waits for their units
+  (00-sessioncompose; the roadmap's M22.283). The input method takes keys
+  through its own protocol, not as a client is sent them: those keys ask
+  it nothing. A kiosk's program is said and shown as it is:
+  no one at a kiosk waits for it or ends it.
+- **The journal.** A line for each missed ping (warning), each answer
+  after the bound (notice), each Wait (info), each Force Quit (notice) and
+  each component ended (warning, with the missed ping), naming the app by
+  its identifier and window number, or the component by its role; a
+  signal the kernel refused is an error; the restart is the supervisor's
+  line.
+- **Departures from Mutter.** Wait is the dialog's default, not Force Quit
+  (gnome-shell#5781); Wait asks again rather than reshowing after a fixed
+  time (gnome-shell#7110); a late answer recovers the app without new
+  input; the signal goes through a pidfd, not `kill(2)` of the
+  credentials' process number; a process stopped or traced is not
+  exempted -- it does not answer, and the person decides.

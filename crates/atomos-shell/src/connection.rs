@@ -141,6 +141,11 @@ pub enum Request {
     MoveWindowToWorkspace(u32, u32),
     /// The overview's free areas: the windows' and the workspace strip's.
     OverviewAreas(Area, Area),
+    /// The person waits for the window the close dialog is shown over.
+    WaitForWindow(u32),
+    /// The person ends the program of the window the close dialog is shown
+    /// over.
+    ForceQuitWindow(u32),
 }
 
 /// What the component is told: the desktop after a group, and what the
@@ -259,6 +264,8 @@ impl Shell {
                 strip.width,
                 strip.height,
             ),
+            Request::WaitForWindow(window) => shell.wait_for_window(*window),
+            Request::ForceQuitWindow(window) => shell.force_quit_window(*window),
         }
         // A failed flush is the connection's end, which the watch hears.
         let _ = self.inner.connection.flush();
@@ -429,6 +436,7 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
             atomos_shell_v1::Event::Switcher { windows, chosen } => {
                 Event::Switcher { windows, chosen }
             }
+            atomos_shell_v1::Event::CloseDialog { window } => Event::CloseDialog { window },
             atomos_shell_v1::Event::Done => {
                 let changes = state.client.done();
                 state.changes = merged(state.changes, changes);
@@ -459,6 +467,7 @@ const fn merged(one: Changes, other: Changes) -> Changes {
         focus: one.focus || other.focus,
         overview: one.overview || other.overview,
         switcher: one.switcher || other.switcher,
+        close_dialog: one.close_dialog || other.close_dialog,
     }
 }
 

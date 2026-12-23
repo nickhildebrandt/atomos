@@ -10,6 +10,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n>10 && n%10==0 ? 2 : 3)\n"
 
+msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
+msgstr "באפשרותך להמתין זמן קצר או לכפות על היישום להיסגר לחלוטין"
+
+msgid "Force Quit"
+msgstr "לכפות סגירה"
+
+msgid "Wait"
+msgstr "המתנה"
+
 msgid "Previous month"
 msgstr "חודש קודם"
 
@@ -258,3 +267,6 @@ msgstr "אירע כשל בטעינת „%s”"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+#. Translators: %s is an application name
+msgid "“%s” Is Not Responding"
+msgstr "‏„%s” לא מגיב"

@@ -452,7 +452,10 @@ fn what_the_socket_brings_is_served_or_said() {
     // A stream the display cannot watch: a regular file, which epoll
     // refuses.
     let file = OwnedFd::from(File::open("/proc/self/stat").expect("a file"));
-    session.accept(Accepted::Client(UnixStream::from(file)));
+    session.accept(Accepted::Client {
+        stream: UnixStream::from(file),
+        process: None,
+    });
     session.accept(Accepted::Refused {
         pause: Duration::from_millis(10),
         said: None,
@@ -463,7 +466,10 @@ fn what_the_socket_brings_is_served_or_said() {
     });
     session.accept(Accepted::Resumed((Priority::Info, String::from("again"))));
     let (client, server) = UnixStream::pair().expect("a socket pair");
-    session.accept(Accepted::Client(server));
+    session.accept(Accepted::Client {
+        stream: server,
+        process: None,
+    });
     let said = session.take_said();
     // The file's peer cannot be told by the kernel: it is judged a public
     // client, and said so, before the display refuses to watch it.

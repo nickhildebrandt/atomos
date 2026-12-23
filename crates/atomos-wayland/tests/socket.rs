@@ -14,6 +14,7 @@ mod common;
 use std::cell::RefCell;
 use std::fs::File;
 use std::io;
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::Stdio;
@@ -102,9 +103,19 @@ fn refusals(seen: &Seen) -> usize {
         .count()
 }
 
+/// The process ID the pidfd `process` names, as its fdinfo says.
+fn pid_of(process: &impl AsRawFd) -> u32 {
+    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", process.as_raw_fd()))
+        .expect("the pidfd's fdinfo");
+    info.lines()
+        .find_map(|line| line.strip_prefix("Pid:"))
+        .and_then(|pid| pid.trim().parse().ok())
+        .expect("a Pid line")
+}
+
 fn clients(seen: &Seen) -> usize {
     seen.iter()
-        .filter(|accepted| matches!(accepted, Accepted::Client(_)))
+        .filter(|accepted| matches!(accepted, Accepted::Client { .. }))
         .count()
 }
 
@@ -266,6 +277,18 @@ fn a_client_is_handed_over_as_it_connects() {
     let _second = UnixStream::connect("atomos-0").expect("a client connected");
     dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 2);
     assert_eq!(seen.len(), 2, "{seen:?}");
+    // Each names the process that connected it -- this one -- by a pidfd
+    // (SO_PEERPIDFD), whose `Pid:` the kernel's fdinfo gives.
+    for accepted in &seen {
+        let Accepted::Client {
+            process: Some(process),
+            ..
+        } = accepted
+        else {
+            panic!("a client with its process: {accepted:?}");
+        };
+        assert_eq!(pid_of(process), std::process::id());
+    }
     // Taken out of the loop, the socket hands nothing more over; still bound,
     // it takes the connection, to be accepted when it is put back.
     event_loop.handle().disable(token).expect("taken out");
@@ -328,8 +351,8 @@ fn a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on() {
     // And the next client is taken as any is.
     let _next = UnixStream::connect("atomos-0").expect("a client connected");
     dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 2);
-    assert!(matches!(seen.last(), Some(Accepted::Client(_))));
-    assert!(matches!(seen[seen.len() - 2], Accepted::Client(_)));
+    assert!(matches!(seen.last(), Some(Accepted::Client { .. })));
+    assert!(matches!(seen[seen.len() - 2], Accepted::Client { .. }));
 }
 
 #[test]
@@ -356,7 +379,7 @@ fn a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting
         .expect("the loop goes on");
     // The client, and nothing else: no connection waited after it.
     assert_eq!(seen.len(), 1, "{seen:?}");
-    assert!(matches!(seen[0], Accepted::Client(_)), "{seen:?}");
+    assert!(matches!(seen[0], Accepted::Client { .. }), "{seen:?}");
     // A connection that waits while none is left is refused, the first of
     // its run: the readiness's first accept(2) found it.
     let _second = exhausted.connect("atomos-0");
@@ -381,7 +404,7 @@ fn a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting
             if line == "atomos-0: accepting again, after 1 failure(s) in a row"),
         "{seen:?}"
     );
-    assert!(matches!(seen[3], Accepted::Client(_)), "{seen:?}");
+    assert!(matches!(seen[3], Accepted::Client { .. }), "{seen:?}");
 }
 
 #[test]

@@ -10,6 +10,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
 
+msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
+msgstr "Var uzgaidīt neilgu brīdi, līdz lietotne atgūstas, vai arī aizvērt to piespiedu kārtā"
+
+msgid "Force Quit"
+msgstr "Piespiedu apturēšana"
+
+msgid "Wait"
+msgstr "Gaidīt"
+
 msgid "Previous month"
 msgstr "Iepriekšējais mēnesis"
 
@@ -258,3 +267,6 @@ msgstr "Neizdevās palaist “%s”"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+#. Translators: %s is an application name
+msgid "“%s” Is Not Responding"
+msgstr "“%s” nereaģē"

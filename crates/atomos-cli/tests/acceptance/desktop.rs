@@ -2620,6 +2620,180 @@ pub(crate) const SCREEN: (u32, u32) = (1280, 800);
 /// off every window a step draws and compares.
 pub(crate) const PARKED: (u32, u32) = (1220, 760);
 
+/// The compositor's bound on a ping's answer: `atomos_compositor::desktop`'s
+/// `ANSWER_BOUND_US`, Mutter's `check-alive-timeout`.
+const ANSWER_BOUND: Duration = Duration::from_secs(5);
+
+/// What the compositor says of an app that did not answer its ping.
+const NOT_RESPONDING: &str = "did not answer a ping within 5000 ms: shown as not responding";
+
+/// What the compositor says of one that answers again after the bound.
+const ANSWERS_AGAIN: &str = "answers again, ";
+
+/// The Calculator alone on the screen, its window with the focus, frozen
+/// -- its control group's freezer holding every process of the person's
+/// apps, as a main loop that hangs holds an app -- and a key pressed to it
+/// (R22.5; roadmap M22.283): the compositor asks it at the press, says it
+/// does not respond once the bound passed and never before, and darkens
+/// its window by a third of black, nothing else on the screen changing;
+/// thawed, the app answers the ping still out, and with no new input it is
+/// said to answer again and drawn as it was. Then it is stopped, and the
+/// screen is the background again. The image carries no shell yet (D-37),
+/// so the close dialog over the window is the window tests'
+/// (`atomos-shell`) and the compositor's (`tests/liveness.rs`).
+pub(crate) fn a_frozen_app_is_shown_as_not_responding(
+    machine: &Machine,
+    port: u16,
+    key: &Path,
+    root: &Path,
+) {
+    let empty = every_app_stopped(machine, port, key);
+    let calculator = "app-de.ts13.atomos.Calculator.service";
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user start {calculator}"),
+        "the Calculator could not be started",
+    );
+    let deadline = Instant::now() + Timeout::Boot.duration();
+    let before = loop {
+        let shown = settled(machine, "the Calculator");
+        if shown != empty {
+            break shown;
+        }
+        // Each look the screen held still for its while (`settled`): no
+        // pause of its own between two.
+        assert!(
+            Instant::now() < deadline,
+            "the Calculator drew no window\n{}",
+            tail(&plain(&machine.said()))
+        );
+    };
+    let said_before = lines_saying(machine, NOT_RESPONDING);
+    let answered_before = lines_saying(machine, ANSWERS_AGAIN);
+    freeze_apps(port, root, true);
+    let pressed = Instant::now();
+    machine
+        .press(&["shift"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Waited for on the console as the line comes.
+    let said = machine.waiting_for(Timeout::Answer.duration(), |said| {
+        counted_saying(said, NOT_RESPONDING) > said_before
+    });
+    assert!(
+        counted_saying(&said, NOT_RESPONDING) > said_before,
+        "the frozen app was not said to be not responding\n{}",
+        tail(&plain(&said))
+    );
+    let noticed = pressed.elapsed();
+    println!("the frozen app noticed {noticed:?} after the key");
+    assert!(noticed >= ANSWER_BOUND, "noticed after {noticed:?}");
+    assert!(apps_frozen(port, root), "the apps were not frozen");
+    assert_eq!(lines_saying(machine, NOT_RESPONDING), said_before + 1);
+    let darkened = settled(machine, "the frozen app darkened");
+    let changed: Vec<(&[u8; 3], &[u8; 3])> = before
+        .pixels
+        .iter()
+        .zip(&darkened.pixels)
+        .filter(|(was, now)| {
+            was.iter()
+                .zip(now.iter())
+                .any(|(was, now)| was.abs_diff(*now) > 2)
+        })
+        .collect();
+    // A third of black over a pixel leaves seven tenths of each channel.
+    let dimmed =
+        |was: u8, now: u8| (u16::from(was) * 7 / 10).abs_diff(u16::from(now)) <= u16::from(SLACK);
+    let other = changed
+        .iter()
+        .filter(|(was, now)| {
+            !was.iter()
+                .zip(now.iter())
+                .all(|(was, now)| dimmed(*was, *now))
+        })
+        .count();
+    println!(
+        "the frozen app's window: {} pixels darkened by a third, {other} changed otherwise",
+        changed.len() - other
+    );
+    assert!(
+        changed.len() > 10_000,
+        "only {} pixels changed",
+        changed.len()
+    );
+    assert_eq!(
+        other, 0,
+        "the screen changed other than by a window darkened"
+    );
+    freeze_apps(port, root, false);
+    let said = machine.waiting_for(Timeout::Answer.duration(), |said| {
+        counted_saying(said, ANSWERS_AGAIN) > answered_before
+    });
+    assert!(
+        counted_saying(&said, ANSWERS_AGAIN) > answered_before,
+        "the thawed app was not said to answer again\n{}",
+        tail(&plain(&said))
+    );
+    assert!(!apps_frozen(port, root), "the apps were not thawed");
+    let thawed = settled(machine, "the thawed app");
+    assert_eq!(
+        thawed.differing(&before, SLACK),
+        Some(0),
+        "the app is not drawn as it was before it froze"
+    );
+    let _empty = every_app_stopped(machine, port, key);
+}
+
+/// The lines of `said`, the console's words, that are ended, as
+/// [`plain`] text: a line not ended yet left out.
+pub(crate) fn whole_lines(said: &str) -> String {
+    plain(&said[..said.rfind('\n').map_or(0, |end| end + 1)])
+}
+
+/// How many whole lines the machine's console said that hold `what`.
+fn lines_saying(machine: &Machine, what: &str) -> usize {
+    counted_saying(&machine.said(), what)
+}
+
+/// How many whole lines of `said`, the console's words, say `what`: a line
+/// not ended yet is counted once it is.
+fn counted_saying(said: &str, what: &str) -> usize {
+    whole_lines(said)
+        .lines()
+        .filter(|line| line.contains(what))
+        .count()
+}
+
+/// The person's apps' control group: `app.slice` of her service manager.
+const APPS_GROUP: &str =
+    "/sys/fs/cgroup/user.slice/user-$(id -u ada).slice/user@$(id -u ada).service/app.slice";
+
+/// The person's apps frozen or thawed by their control group's freezer, as
+/// root. The kernel freezes them a moment later; [`apps_frozen`] reads
+/// whether it has.
+fn freeze_apps(port: u16, root: &Path, frozen: bool) {
+    let (ran, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!("echo {} > \"{APPS_GROUP}/cgroup.freeze\"", u8::from(frozen)),
+    );
+    assert!(ran, "the apps' freezer was not set ({frozen}): {said}");
+}
+
+/// Whether the kernel says the person's apps are frozen
+/// (`cgroup.events`).
+fn apps_frozen(port: u16, root: &Path) -> bool {
+    let (ran, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!("grep '^frozen ' \"{APPS_GROUP}/cgroup.events\""),
+    );
+    assert!(ran, "the apps' freezer was not read: {said}");
+    said.lines().any(|line| line == "frozen 1")
+}
+
 /// An app as [`two_apps_arranged`] places it: started, then dragged by its
 /// header bar from `from` to `to` on the screen.
 struct Arranged {

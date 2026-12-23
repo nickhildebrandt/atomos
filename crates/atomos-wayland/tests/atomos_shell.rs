@@ -105,6 +105,14 @@ impl ShellHandler for Server {
     fn click_switcher_window(&mut self, window: u32) {
         self.asked.push(format!("click window {window}"));
     }
+
+    fn wait_for_window(&mut self, window: u32) {
+        self.asked.push(format!("wait for {window}"));
+    }
+
+    fn force_quit_window(&mut self, window: u32) {
+        self.asked.push(format!("force quit {window}"));
+    }
 }
 
 atomos_wayland::delegate_shell!(Server);
@@ -173,6 +181,7 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
                     .collect();
                 format!("switcher {windows:?} {chosen}")
             }
+            atomos_shell_v1::Event::CloseDialog { window } => format!("close dialog {window}"),
             atomos_shell_v1::Event::Done => "done".to_owned(),
         });
     }
@@ -439,6 +448,7 @@ fn a_component_bound_late_is_told_everything_in_one_group() {
         windows: vec![9, 7],
         chosen: 1,
     });
+    world.server.shell.close_dialog(7);
     let mut component = world.peer(component());
     let _shell = world.bind(&mut component);
     assert_eq!(
@@ -451,6 +461,7 @@ fn a_component_bound_late_is_told_everything_in_one_group() {
             "focus 7",
             "overview 1",
             "switcher [9, 7] 1",
+            "close dialog 7",
             "done",
         ]
     );
@@ -515,6 +526,18 @@ fn what_changed_between_two_turns_is_told_once_as_it_is_now_in_one_group() {
     let expected = ["slot 1 0,0 0x0", "overview 1", "switcher [] 0", "done"];
     assert_eq!(world.heard(&mut first), expected);
     assert_eq!(world.heard(&mut second), expected);
+
+    // The close dialog over the window, asked twice and told once, then
+    // taken away.
+    let shell = &mut world.server.shell;
+    shell.close_dialog(1);
+    shell.close_dialog(1);
+    assert_eq!(shell.told_close_dialog(), 1);
+    assert_eq!(world.heard(&mut first), ["close dialog 1", "done"]);
+    assert_eq!(world.heard(&mut second), ["close dialog 1", "done"]);
+    world.server.shell.close_dialog(0);
+    assert_eq!(world.heard(&mut first), ["close dialog 0", "done"]);
+    assert_eq!(world.heard(&mut second), ["close dialog 0", "done"]);
 
     // Closing it takes its slot with it; a window not told closes silently,
     // and one shown and closed between two turns is never told.
@@ -988,8 +1011,9 @@ fn every_request_is_handed_on_with_its_values_checked() {
     assert_eq!(world.heard(&mut component), Vec::<String>::new());
 }
 
-/// The message `request` ended a fresh component with, the workspaces two.
-fn refused(request: impl FnOnce(&AtomosShellV1)) -> String {
+/// The message `request` ended a fresh component of the top bar with, the
+/// workspaces two, by the error `code`.
+fn refused_as(code: atomos_shell_v1::Error, request: impl FnOnce(&AtomosShellV1)) -> String {
     let mut world = World::new();
     world.server.shell.workspaces(2, 0);
     let mut component = world.peer(component());
@@ -1003,12 +1027,40 @@ fn refused(request: impl FnOnce(&AtomosShellV1)) -> String {
         .expect("the component was ended");
     assert_eq!(
         (error.object_interface.as_str(), error.code),
-        (
-            "atomos_shell_v1",
-            atomos_shell_v1::Error::InvalidValue as u32
-        )
+        ("atomos_shell_v1", code as u32)
     );
     error.message
+}
+
+/// The message `request` ended a fresh component with, a value out of its
+/// range.
+fn refused(request: impl FnOnce(&AtomosShellV1)) -> String {
+    refused_as(atomos_shell_v1::Error::InvalidValue, request)
+}
+
+#[test]
+fn a_choice_in_the_close_dialog_is_handed_on_from_its_component_alone() {
+    // The close dialog's component: each choice handed on as asked, the
+    // window it names the handler's to match against the one told.
+    let mut world = World::new();
+    let mut dialog = world.peer(Arc::new(ClientAccess::shell(ShellRole::CloseDialog)));
+    let shell = world.bind(&mut dialog);
+    shell.wait_for_window(3);
+    shell.force_quit_window(3);
+    world.pump(&mut dialog);
+    assert_eq!(world.server.asked, ["wait for 3", "force quit 3"]);
+    assert!(dialog.connection.protocol_error().is_none());
+    // Any other component asking either is ended, and nothing is handed on.
+    assert_eq!(
+        refused_as(atomos_shell_v1::Error::Unpermitted, |shell| shell
+            .wait_for_window(3)),
+        "wait_for_window is the close dialog's to ask, not the panel's"
+    );
+    assert_eq!(
+        refused_as(atomos_shell_v1::Error::Unpermitted, |shell| shell
+            .force_quit_window(3)),
+        "force_quit_window is the close dialog's to ask, not the panel's"
+    );
 }
 
 #[test]
@@ -1090,6 +1142,7 @@ fn what_was_told_is_forgotten_whole_and_the_slots_read_back() {
             "focus 0",
             "overview 0",
             "switcher [] 0",
+            "close dialog 0",
             "done",
         ]
     );

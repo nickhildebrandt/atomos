@@ -64,7 +64,8 @@ fn an_unknown_role_is_refused() {
     assert_eq!(code, Some(1));
     assert!(
         said.contains(
-            "atomos-shell: \"dock\" is no role of the shell: it is one of panel, overview or switcher"
+            "atomos-shell: \"dock\" is no role of the shell: it is one of panel, overview, \
+             switcher or close-dialog"
         ),
         "{said}"
     );

@@ -27,6 +27,7 @@ use atomos_shell_model::calendar;
 use atomos_shell_model::text;
 
 use crate::calendar::Calendar;
+use crate::close_dialog::CloseDialog;
 use crate::connection::{self, Shell};
 use crate::handed::Handed;
 use crate::launcher_entry;
@@ -259,6 +260,23 @@ pub fn start(
             let switcher = Switcher::new(application, &state);
             switcher.set_visible(false);
         }
+        Role::CloseDialog => {
+            let dialog = CloseDialog::new(application, &state);
+            // The apps are read after the first frame (R12.4), for the name
+            // the dialog says, and again whenever one is installed or
+            // removed.
+            glib::idle_add_local_once(glib::clone!(
+                #[weak]
+                state,
+                move || read_apps(&state)
+            ));
+            gio::AppInfoMonitor::get().connect_changed(glib::clone!(
+                #[weak]
+                state,
+                move |_| read_apps(&state)
+            ));
+            dialog.set_visible(false);
+        }
     }
     state
 }
@@ -442,7 +460,9 @@ pub fn providers_on(
             let declared = providers::declared(installed);
             match role {
                 Role::Panel => state.provided().follow(&bus, declared),
-                Role::Overview | Role::Switcher => state.provided().reach_on(&bus, declared),
+                Role::Overview | Role::Switcher | Role::CloseDialog => {
+                    state.provided().reach_on(&bus, declared);
+                }
             }
         }
         Err(error) => journal::failed(
