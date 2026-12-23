@@ -164,7 +164,7 @@ fn layered_asking(
     laid(
         layer,
         "/etc/unbound/atomos.d/99-contained.conf",
-        "server:\n    username: \"\"\n    pidfile: \"\"\n    use-syslog: no\n",
+        "server:\n    pidfile: \"\"\n    use-syslog: no\n",
     );
     let told = atomos_engine::deliver::trusting_the_world(world).expect("the world's authority");
     let environment = |unit: &str| -> String {

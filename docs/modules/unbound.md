@@ -15,14 +15,17 @@ decided once, here. Addresses are [`kea`](kea.md)'s.
 
 | File | Written when | What it says |
 | --- | --- | --- |
-| `/etc/unbound/unbound.conf` | The machine asks its own resolver ([`networks`](networks.md), who the machine asks): a `dns` block exists, or the machine provides a network and has no way out | The machine's part, whole ([below](#why-the-configuration-is-written-whole)): the loopback, `ip-freebind`, no IPv6, its own user and no chroot, nothing said about itself, EDNS answers of 1232 bytes; the root's keys from `dns-root-data` (or, with `dns.dnssec: false`, the validator left out); every `harden-*` option said ([below](#hardening)); rebinding refused where every resolver is on the internet; the control socket `/run/unbound/control`; one `forward-zone` for `.` with `forward-first: no` and a `forward-addr` per resolver -- or, with no way out, `local-zone: "." refuse` and none (Q-268); on a machine on networks the project's machines run, a `forward-zone` per zone of the project's names -- the instance's domain and those networks' reverse zones, past a `/24` each address's own name, as the `/24`'s zone holds a neighbour's names too -- to the resolver of the machine that runs them, on port 53, each zone `transparent` (above any default zone, a private network's reverse zone, and above the refusal of `.`), `domain-insecure` and, where rebinding is refused, a `private-domain` (the owner's answer of 2026-12-22, item 11.8); and what it reads after: `/etc/unbound/atomos.d/*.conf`, root's, and nothing else |
+| `/etc/unbound/unbound.conf` | The machine asks its own resolver ([`networks`](networks.md), who the machine asks): a `dns` block exists, or the machine provides a network and has no way out | The machine's part, whole ([below](#why-the-configuration-is-written-whole)): the loopback, `ip-freebind`, no IPv6, no user to switch to (its unit's is the one it starts as) and no chroot, nothing said about itself, EDNS answers of 1232 bytes; the root's keys from `dns-root-data` (or, with `dns.dnssec: false`, the validator left out); every `harden-*` option said ([below](#hardening)); rebinding refused where every resolver is on the internet; the control socket `/run/unbound/control`; one `forward-zone` for `.` with `forward-first: no` and a `forward-addr` per resolver -- or, with no way out, `local-zone: "." refuse` and none (Q-268); on a machine on networks the project's machines run, a `forward-zone` per zone of the project's names -- the instance's domain and those networks' reverse zones, past a `/24` each address's own name, as the `/24`'s zone holds a neighbour's names too -- to the resolver of the machine that runs them, on port 53, each zone `transparent` (above any default zone, a private network's reverse zone, and above the refusal of `.`), `domain-insecure` and, where rebinding is refused, a `private-domain` (the owner's answer of 2026-12-22, item 11.8); and what it reads after: `/etc/unbound/atomos.d/*.conf`, root's, and nothing else |
 | `/etc/unbound/atomos.d/10-<network>.conf` | Once per `provider` network | `interface: <address>` and `access-control: <subnet> allow`; the subdomain as a `static` zone where it has one -- the declared one, or its name where it has a pool; this machine's name, whole name and name under the subdomain as its address there, and its address in reverse; the project's other machines with an address of their own ([below](#the-projects-other-machines)); and a view of the same records, which a client of the network is answered from first |
-| `/etc/default/unbound` | With `unbound.conf` | `ROOT_TRUST_ANCHOR_UPDATE=false` and `RESOLVCONF=false`: Debian's helper neither copies the root's keys into a file Unbound would track by RFC 5011 nor hands the resolver to resolvconf |
-| `/etc/unbound/openssl.cnf` and the drop-in `20-atomos-tls.conf` | the resolvers are asked over TLS: every machine that asks upstream but one whose `dns.tls_name` is `none` | OpenSSL's part of the TLS the resolvers are asked over ([below](#over-tls)) |
+| `/etc/systemd/system/unbound.service` | With `unbound.conf` | Unbound's unit, atomos's own, written by the [unit module](systemd-unit.md) ([below](#hardening)): `Type=notify`, `/usr/sbin/unbound -d -p` as the `unbound` account from its first instruction, `CAP_NET_BIND_SERVICE` alone, reloaded by `unbound-control reload`; `OPENSSL_CONF` where the resolvers are asked over TLS |
+| `/etc/unbound/openssl.cnf` | the resolvers are asked over TLS: every machine that asks upstream but one whose `dns.tls_name` is `none` | OpenSSL's part of the TLS the resolvers are asked over ([below](#over-tls)) |
 
 The call that writes `unbound.conf` also installs `unbound`, `dns-root-data`
-and `bind9-dnsutils` through [`apt`](apt.md) and enables `unbound.service` in
-`multi-user.target`. `bind9-dnsutils` is there because the derived claims ask
+and `bind9-dnsutils` through [`apt`](apt.md) and enables its own
+`unbound.service` in `multi-user.target`. Debian's unit, the
+`unbound-resolvconf.service` beside it and `/usr/libexec/unbound-helper`,
+which both ran, are not unpacked (dpkg's `path-exclude`, [`apt`](apt.md)):
+the image holds one unit of Unbound's, atomos's. `bind9-dnsutils` is there because the derived claims ask
 with `dig` -- whether a resolver answers is a question only a query settles --
 and because `dig` is the first thing anybody reaches for when a name does not
 resolve.
@@ -31,7 +34,7 @@ resolve.
 
 Debian's `unbound.conf` reads `/etc/unbound/unbound.conf.d/`, whose
 `root-auto-trust-anchor-file.conf` tracks the root's keys by RFC 5011 in a file
-the helper copies at every start. Unbound refuses a static anchor beside an
+Debian's helper copied at every start. Unbound refuses a static anchor beside an
 automatic one for the same zone ("anchor cannot be with and without
 autotrust"), and a fragment cannot take a line of another back -- so the file
 is configuration, and §12a makes it atomos's to rewrite.
@@ -99,7 +102,7 @@ groups -- the hybrid `X25519MLKEM768` first
 ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) -- Unbound has no option for, so
 `/etc/unbound/openssl.cnf` says them, and `MinProtocol` and the suites once
 more, to OpenSSL, which reads it for every context Unbound makes through
-`OPENSSL_CONF` in the drop-in. The groups are
+`OPENSSL_CONF` in its unit. The groups are
 `atomos_cryptography::tls::GROUPS`, the policy's one list.
 
 An oracle proves it against a resolver of its own over TLS
@@ -226,20 +229,66 @@ and refuses every other source, beneath the ruleset.
 
 ## Hardening
 
-**The daemon runs confined** (Q-091). Debian's unit hardens nothing --
-`systemd-analyze security` scores it 9.4 -- so the drop-in
-`/etc/systemd/system/unbound.service.d/90-atomos-hardening.conf` lays the
-baseline every unit of atomos's carries over it. It keeps what answering
-needs: binding port 53 as root, making its control socket in `/run/unbound`
-(`RuntimeDirectory=unbound`) and giving it to its group (`CAP_CHOWN`), and then
-becoming the `unbound` user (`CAP_SETUID`, `CAP_SETGID`); `AF_UNIX`,
-`AF_INET`, and `AF_NETLINK`, over which it lists the machine's addresses
-(`getifaddrs`) before it binds the ones its configuration names -- without
-it, Unbound refuses to start; it writes nothing. That scores 2.4, and the
-ceiling is 2.7:
-an oracle holds Debian's unit with the drop-in under it offline, and the claims
+**The daemon runs confined, under a unit of atomos's own** (Q-091, amended
+2026-12-23: the owner's rule of 07:20 that one description per program makes
+the unit, and the ban on a `+` prefix of 07:45). Debian's unit hardens nothing
+-- `systemd-analyze security` scores it 9.4 -- and ran its reload as root
+outside every sandbox (`ExecReload=+/bin/kill -HUP $MAINPID`) and its helper as
+root around every start; it is not unpacked, nor the package's other unit,
+its helper or its System V script, which ran the same helper. The [unit module](systemd-unit.md)
+writes `/etc/systemd/system/unbound.service` from the module's one description
+(`unbound::unit`), under the baseline every unit of atomos's carries:
+
+- **Its own account from its first instruction.** `User=unbound`, with
+  `CAP_NET_BIND_SERVICE` ambient and nothing else in its bounding set: no
+  moment as root, and no capability to change its user, its group or a
+  file's owner. Its configuration says `username: ""`: there is nobody to
+  become. Debian's package makes the account.
+- **Its control socket its group's.** `RuntimeDirectory=unbound` is made
+  `unbound:unbound`, mode 0750; Unbound makes `/run/unbound/control` its own
+  and its group's to write (0660) whatever the umask, so that the service
+  that names the leases and the loader of the threat feeds reach it as
+  members of the group, and nobody else does. The directory goes with each
+  run (no `RuntimeDirectoryPreserve=`): Unbound makes the socket anew at
+  every start and leaves nothing else in it, and the unit module keeps a
+  runtime directory only for a oneshot whose last word is read after it
+  ended.
+- **Started again after every failure**, a second after the first and up
+  to a minute apart after, for as long as it fails, and never given up
+  (`Restart=on-failure`, `RestartSteps=`, `StartLimitIntervalSec=0`): a
+  passing fault -- a packet that crashed it, an address not there yet -- must
+  not leave the networks it serves unanswered for good, nor a version on
+  trial fall back for it.
+- **Ready when it says so** (`Type=notify`), and **reloaded through its
+  control program** (`ExecReload=/usr/sbin/unbound-control reload`, as its
+  own account). Unbound closes the program's connection and then says
+  `RELOADING=1`, and systemd waits for its `READY=1` once it has read that:
+  measured, a `systemctl reload` returned once the configuration had been
+  read again 30 times of 30. That order is a race Unbound has won, not one
+  it promises -- the program can end before systemd reads the notification
+  -- so what is told Unbound after its configuration is told it again after
+  every reload: the names of the leases are. A configuration that does not
+  parse refuses the reload, and Unbound answers on with the one it
+  has. `Type=notify-reload` is not used: Unbound 1.26.3 says `RELOADING=1`
+  without the `MONOTONIC_USEC=` systemd matches it to its signal by, and
+  systemd 257 waits for a reload it is never told of; a signal sent by the
+  unit returns before the configuration is read, and one Unbound cannot read
+  stops it ([measurement 0225](../measurements/0225-unbound-as-its-own-account.md)).
+- `AF_UNIX`, `AF_INET`, and `AF_NETLINK`, over which it lists the machine's
+  addresses (`getifaddrs`) before it binds the ones its configuration names
+  -- without it, Unbound refuses to start; no IPv6, which is off as a stack;
+  a `/dev` of its own; it writes nothing.
+
+That scores 1.7, and the ceiling is 1.9 -- the same unit started as root
+scores 2.0, and with what becoming its own account took before, 2.1: an
+oracle holds Debian's unit over the ceiling and atomos's under it offline,
+another runs Unbound as its unit runs it and reaches its socket as a member
+of its group, through a reload, where a stranger is refused, and the claims
 `hardening:confined/unbound.service` and `hardening:running/unbound.service`
-ask the running machine.
+ask the running machine, and `hardening:own_unit/unbound.service` that
+systemd reads atomos's unit and nothing of Debian's is there. A build of a
+router from Debian's archive is asked the same of its image (the network
+test `resolver_unit`).
 
 What the files apply:
 
@@ -273,7 +322,10 @@ What the files apply:
   clears the caches under a flood of forged replies; `aggressive-nsec`, which
   answers from a signed denial without asking again.
 
-What it does not do: change `unbound.service`, which is Debian's unit
+What it does not do: ship Debian's `unbound.service`, its
+`unbound-resolvconf.service`, its `unbound-helper` or its
+`/etc/init.d/unbound` beside its own -- dpkg does not unpack them, which is
+no removal
 ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)). The rate
 limit is the firewall's. A name without a dot is forwarded like any other
 (dnsmasq's `domain-needed` kept it): the root answers it `NXDOMAIN`, and the
@@ -341,7 +393,7 @@ and the modules against an in-memory image:
 | A second network's file binds its own address and says nothing of the first | Each network's own |
 | The view holds `<host>.`, `<host>.lan.office.example.com.` and `<host>.office.example.com.` as `192.168.10.1`, `view-first: yes`, `access-control-view`, and the reverse | The machine's name is its address on the network that asks |
 | A `consumer` network gets no file; one `10-` file for one `provider` | Not served |
-| `forward-first: no` and a `forward-addr` per resolver, no `strict-order`; Debian's helper told to do nothing | These resolvers, and nothing else |
+| `forward-first: no` and a `forward-addr` per resolver, no `strict-order` | These resolvers, and nothing else |
 | Its configuration reads `atomos.d` alone, with a pool or without | What atomos writes, and nothing Debian left beside it nor anything another service writes |
 | `private-address` for the nineteen networks; not with an office's resolver, with the reason | Rebinding refused where it is an attack |
 | Every `harden-*` option, `unwanted-reply-threshold` and `aggressive-nsec` said | No default moves them |
@@ -407,7 +459,8 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:answers_its_own_name` | L3 | With no way out: its own name answered (Q-268). Broken by stopping Unbound |
 | `dns:refuses_the_world_at_once` | L3 | With no way out: `a.root-servers.net` answered `REFUSED` at once. Broken by telling Unbound, for a moment, to forward that name to a port of the loopback -- an address it never asks (`do-not-query-localhost`), so the name is answered `SERVFAIL` at once instead |
 | `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf`: `status: NOERROR`. Broken by stopping Unbound |
-| `hardening:confined/unbound.service`, `hardening:running/unbound.service` | L3 | Under 2.7, and active |
+| `hardening:confined/unbound.service`, `hardening:running/unbound.service` | L3 | Under 1.9, and active |
+| `hardening:own_unit/unbound.service` | L3 | systemd reads the unit from `/etc/systemd/system/unbound.service`, as `unbound`, reloaded by `unbound-control reload`, nothing run before its start or after its stop; none of Debian's units, its helper or its System V script on the machine. Broken by a command run before its start, laid over the unit by a drop-in |
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, but where `dns.tls_name` is `none` -- answers `198.41.0.4`. Broken by dropping port 53, or 853, to it |
 | `dns:answers_for_the_world` | L4 | The same through this machine's resolver |
 | `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; for `bogus.example`, its forged address with checking disabled (the CD bit, RFC 4035, section 3.2.2) and `SERVFAIL` without -- a `SERVFAIL` alone is said by a resolver that reaches nothing as well. Broken by leaving the validator out, for a moment, `module-config: "respip iterator"`: the response policy zones need `respip`, and without it Unbound refuses its configuration |
@@ -418,7 +471,8 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 
 Breakers that tell the resolver something write
 `/etc/unbound/atomos.d/zz-atomos-broken.conf`, readable by all, and reload
-Unbound; the mend removes it and reloads again. A reload forgets the leases'
+Unbound; the mend removes it and reloads again. A reload returns once Unbound
+has read its configuration again ([below](#hardening)). A reload forgets the leases'
 names Unbound was told, and the service that reads Kea's leases tells them
 again within ten seconds.
 
