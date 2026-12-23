@@ -283,18 +283,11 @@ pub(crate) fn refused_within(
     (before, patience): (usize, Duration),
 ) -> Duration {
     let started = Instant::now();
-    while received.refused() <= before {
-        assert!(
-            started.elapsed() < patience,
-            "no more than {before} connections refused within {patience:?}\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a connection the receiver refused, its count read again every half second; the event it should wait on instead: the receiver's own word of each refusal, a condition variable atomos_testkit::received signals as it records one"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    assert!(
+        received.refused_within(before + 1, patience) > before,
+        "no more than {before} connections refused within {patience:?}\n{}",
+        tail(&plain(&machine.said()))
+    );
     started.elapsed()
 }
 

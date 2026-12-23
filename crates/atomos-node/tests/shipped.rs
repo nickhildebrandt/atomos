@@ -17,6 +17,7 @@ use atomos_node::records::{Machine, UID};
 use atomos_node::shipping;
 use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
 use atomos_testkit::received::Received;
+use atomos_testkit::timeout::Timeout;
 use atomos_vault::authority::{Issued, Root};
 
 /// A project's internal CA, its receiver's certificate and a machine's.
@@ -217,8 +218,14 @@ fn a_receiver_refuses_a_shipper_without_a_certificate_its_project_issued() {
         shipper.round(&mut Vec::new(), (0, 0.0), &mut || {}),
         Round::Wait(_)
     ));
+    // Three shippers, each of a new agent, so each a connection of its own.
+    // Each heard the receiver's alert before the receiver's thread counted
+    // the connection it refused: the count is waited for, and once the
+    // receiver, which judges one connection after another, has judged all
+    // three, it took no request.
+    let refused = received.refused_within(3, Timeout::Answer.duration());
+    assert!(refused >= 3, "{refused}");
     assert_eq!(received.bodies(), Vec::<(u16, Vec<u8>)>::new());
-    assert!(received.refused() >= 3, "{}", received.refused());
     assert!(!state.path().join(CURSOR).exists());
     // The machine's own: taken.
     let mut shipper = project.shipper(
