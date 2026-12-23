@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The login screen's window: gnome-shell's `LoginDialog`
+//! (`js/gdm/loginDialog.js`, 48.7) and the top bar it shows in gdm mode,
+//! on GTK 4 and libadwaita.
+//!
+//! - **The top bar**: the clock in its middle ([`crate::clock`]); at its
+//!   end the accessibility menu -- larger text and the high-contrast style,
+//!   which the greeter applies to itself -- and the power menu, its items
+//!   offered where logind lets the greeter's session act ([`crate::power`]).
+//! - **The list of people**: each person's avatar and name, chosen by a
+//!   click or by the keys alone, and "Not listed?" below it.
+//! - **The prompt** ([`Prompt`]).
+//!
+//! The pages cross-fade, the desktop's one motion for one view's state for
+//! another (decision 0257; `atomos_desktop_kit::motion::content`), where
+//! gnome-shell faded the list out and the prompt in. Escape goes back, as
+//! the back button does.
+//!
+//! **Departures.** The accessibility menu holds what the greeter can do to
+//! itself: larger text and the high-contrast style. gnome-shell's other
+//! switches -- the screen reader, zoom, the screen keyboard, the keyboard's
+//! and the pointer's aids -- start or reach programs of the greeter's
+//! session, which its wiring brings (roadmap M22.17). The suspend item is
+//! not offered: the row asks for restart and power off.
+//!
+//! The window decides nothing: the greeter tells it what to show, and it
+//! tells the greeter what the person did through its [`Handlers`].
+
+mod imp;
+
+use std::rc::Rc;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use atomos_greeter_model::conversation::{Page, Screen};
+use atomos_greeter_model::people::Person;
+use atomos_greeter_model::text;
+use atomos_journal::Priority;
+use atomos_login_client::prompt::Prompt;
+
+use crate::clock::{self, Now};
+use crate::messages::{translated, worded};
+use crate::power::{self, Act};
+
+glib::wrapper! {
+    /// The login screen's window.
+    pub struct Window(ObjectSubclass<imp::Window>)
+        @extends adw::Window, gtk::Window, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Native,
+            gtk::Root, gtk::ShortcutManager;
+}
+
+/// What the window tells the greeter: nothing, until it is connected.
+pub struct Handlers {
+    /// The person chose a person of the list, by index.
+    pub chose: Rc<dyn Fn(usize)>,
+    /// The person asked to name an account.
+    pub not_listed: Rc<dyn Fn()>,
+}
+
+impl Default for Handlers {
+    fn default() -> Self {
+        Self {
+            chose: Rc::new(drop::<usize>),
+            not_listed: Rc::new(|| ()),
+        }
+    }
+}
+
+impl std::fmt::Debug for Handlers {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Handlers")
+    }
+}
+
+/// Where the greeter says what happened: the journal on a machine.
+pub type Journal = Rc<dyn Fn(Priority, &str)>;
+
+/// The window's action group's name.
+pub const GROUP: &str = "greeter";
+
+/// The key that goes back, as the back button does: `greeter.back`.
+pub const BACK_KEY: &str = "Escape";
+
+/// The style class of larger text.
+pub const LARGE_TEXT: &str = "large-text";
+
+/// The style class of the high-contrast style.
+pub const HIGH_CONTRAST: &str = "high-contrast";
+
+impl Default for Window {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Window {
+    /// A window that shows nothing yet but its top bar.
+    #[must_use]
+    pub fn new() -> Self {
+        glib::Object::new()
+    }
+
+    /// Hands what the person does to `handlers`.
+    pub fn connect(&self, handlers: Handlers) {
+        self.imp().handlers.replace(handlers);
+    }
+
+    /// The signals of its parts heard, its fixed texts set, its actions and
+    /// menus made.
+    fn connected(&self) {
+        let imp = self.imp();
+        self.set_title(Some(&translated(text::LOGIN_WINDOW)));
+        atomos_desktop_kit::motion::content(&imp.pages);
+        imp.not_listed.set_label(&translated(text::NOT_LISTED));
+        imp.not_listed.connect_clicked(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| {
+                let not_listed = window.imp().handlers.borrow().not_listed.clone();
+                not_listed();
+            }
+        ));
+        imp.people.connect_row_activated(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, row| {
+                let chose = window.imp().handlers.borrow().chose.clone();
+                chose(usize::try_from(row.index()).unwrap_or(usize::MAX));
+            }
+        ));
+        self.menus();
+        let escape = gtk::ShortcutController::new();
+        escape.set_scope(gtk::ShortcutScope::Global);
+        escape.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string(BACK_KEY),
+            Some(gtk::NamedAction::new(&format!("{GROUP}.back"))),
+        ));
+        self.add_controller(escape);
+    }
+
+    /// The accessibility and power menus, and their actions: the power
+    /// items closed until logind is asked ([`Window::offer_power`]).
+    fn menus(&self) {
+        let imp = self.imp();
+        let actions = gio::SimpleActionGroup::new();
+        let back = gio::SimpleAction::new("back", None);
+        back.connect_activate(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, _| window.imp().prompt.went_back()
+        ));
+        actions.add_action(&back);
+        for (name, class) in [("large-text", LARGE_TEXT), ("high-contrast", HIGH_CONTRAST)] {
+            let action = gio::SimpleAction::new_stateful(name, None, &false.to_variant());
+            action.connect_change_state(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |action, state| {
+                    let on = state.and_then(glib::Variant::get::<bool>).unwrap_or(false);
+                    action.set_state(&on.to_variant());
+                    if on {
+                        window.add_css_class(class);
+                    } else {
+                        window.remove_css_class(class);
+                    }
+                }
+            ));
+            actions.add_action(&action);
+        }
+        for act in Act::ALL {
+            let action = gio::SimpleAction::new(act.action(), None);
+            action.set_enabled(false);
+            actions.add_action(&action);
+            imp.acts.borrow_mut().push((act, action));
+        }
+        self.insert_action_group(GROUP, Some(&actions));
+        let accessibility = gio::Menu::new();
+        accessibility.append(
+            Some(&translated(text::LARGE_TEXT)),
+            Some(&format!("{GROUP}.large-text")),
+        );
+        accessibility.append(
+            Some(&translated(text::HIGH_CONTRAST)),
+            Some(&format!("{GROUP}.high-contrast")),
+        );
+        imp.accessibility.set_menu_model(Some(&accessibility));
+        let named = |button: &gtk::MenuButton, name: &str| {
+            button.set_tooltip_text(Some(name));
+            button.update_property(&[gtk::accessible::Property::Label(name)]);
+            atomos_desktop_kit::accessible::name_toggle(button);
+        };
+        named(&imp.accessibility, &translated(text::ACCESSIBILITY));
+        let power = gio::Menu::new();
+        for act in Act::ALL {
+            power.append(
+                Some(&translated(act.item())),
+                Some(&format!("{GROUP}.{}", act.action())),
+            );
+        }
+        imp.power.set_menu_model(Some(&power));
+        named(&imp.power, &translated(text::POWER_OFF_MENU));
+    }
+
+    /// The power menu's items offered where logind on `bus` lets the
+    /// greeter's session act, each confirmed before it is asked; a refusal
+    /// said to `journal`.
+    pub fn offer_power(&self, bus: &gio::DBusConnection, journal: &Journal) {
+        for (act, action) in self.imp().acts.borrow().iter().cloned() {
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                #[strong]
+                bus,
+                #[strong]
+                journal,
+                move |_, _| window.confirm(act, &bus, &journal)
+            ));
+            glib::MainContext::default().spawn_local(glib::clone!(
+                #[strong]
+                bus,
+                async move {
+                    action.set_enabled(power::offered(&bus, act).await);
+                }
+            ));
+        }
+    }
+
+    /// `act` confirmed by the person, then asked of logind.
+    fn confirm(&self, act: Act, bus: &gio::DBusConnection, journal: &Journal) {
+        let dialog = adw::AlertDialog::new(Some(&translated(act.title())), None);
+        dialog.add_response("cancel", &translated(text::CANCEL));
+        dialog.add_response("confirm", &translated(act.button()));
+        dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.connect_response(
+            Some("confirm"),
+            glib::clone!(
+                #[strong]
+                bus,
+                #[strong]
+                journal,
+                move |_, _| {
+                    glib::MainContext::default().spawn_local(glib::clone!(
+                        #[strong]
+                        bus,
+                        #[strong]
+                        journal,
+                        async move {
+                            if let Err(error) = power::done(&bus, act).await {
+                                journal(
+                                    Priority::Error,
+                                    &format!(
+                                        "logind did not {}: {}",
+                                        act.action(),
+                                        atomos_error::said(&error)
+                                    ),
+                                );
+                            }
+                        }
+                    ));
+                }
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    /// The clock follows `now`.
+    pub fn follow_clock(&self, now: Now) {
+        clock::follow(&self.imp().clock, now);
+    }
+
+    /// The list's people: each a row of the avatar and the name.
+    pub fn set_people(&self, people: &[Person]) {
+        let list = &self.imp().people;
+        list.remove_all();
+        for person in people {
+            let shown = person.to_string();
+            let avatar = adw::Avatar::new(64, Some(&shown), true);
+            avatar.add_css_class("user-icon");
+            let name = gtk::Label::new(Some(&shown));
+            name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            name.set_xalign(0.0);
+            name.add_css_class("user-widget-label");
+            let content = gtk::Box::new(gtk::Orientation::Horizontal, 18);
+            content.append(&avatar);
+            content.append(&name);
+            let row = gtk::ListBoxRow::new();
+            row.set_child(Some(&content));
+            row.add_css_class("login-dialog-user-list-item");
+            row.update_property(&[gtk::accessible::Property::Label(&shown)]);
+            list.append(&row);
+        }
+    }
+
+    /// Shows `screen`: its page, the list open or closed, the prompt.
+    pub fn show(&self, screen: &Screen) {
+        let imp = self.imp();
+        imp.prompt.show(screen, &worded);
+        imp.people.set_sensitive(screen.people_open);
+        imp.not_listed.set_visible(screen.page == Page::People);
+        imp.not_listed.set_sensitive(screen.people_open);
+        let page = match screen.page {
+            Page::Loading => "loading",
+            Page::People => "people",
+            Page::Prompt => "prompt",
+        };
+        imp.pages.set_visible_child_name(page);
+        // The list takes the keys, as gnome-shell's list takes the focus.
+        if screen.page == Page::People && screen.people_open {
+            imp.people.row_at_index(0).inspect(|first| {
+                first.grab_focus();
+            });
+        }
+    }
+
+    /// The prompt.
+    #[must_use]
+    pub fn prompt(&self) -> Prompt {
+        self.imp().prompt.get()
+    }
+
+    /// The list of people.
+    #[must_use]
+    pub fn people_list(&self) -> gtk::ListBox {
+        self.imp().people.get()
+    }
+
+    /// "Not listed?".
+    #[must_use]
+    pub fn not_listed_button(&self) -> gtk::Button {
+        self.imp().not_listed.get()
+    }
+
+    /// The name of the page shown.
+    #[must_use]
+    pub fn page(&self) -> Option<glib::GString> {
+        self.imp().pages.visible_child_name()
+    }
+
+    /// The top bar's clock.
+    #[must_use]
+    pub fn clock_label(&self) -> gtk::Label {
+        self.imp().clock.get()
+    }
+
+    /// Whether the power menu offers `act`.
+    #[must_use]
+    pub fn offers(&self, act: Act) -> bool {
+        self.imp()
+            .acts
+            .borrow()
+            .iter()
+            .any(|(offered, action)| *offered == act && action.is_enabled())
+    }
+}

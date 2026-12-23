@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2014-09-23 15:55+0530\n"
+"Last-Translator: Krishnababu Krothapalli\n"
+"Language-Team: American English\n"
+"Language: te\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "జాబితా చేయలేదా?"
+
+msgid "Username"
+msgstr ""
+
+msgid "Password"
+msgstr "సంకేతపదం"
+
+msgid "Cancel"
+msgstr "రద్దుచేయి"
+
+msgid "Authentication error"
+msgstr "ధృవీకరణ దోషం"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr ""
+
+msgid "Login Window"
+msgstr "ప్రవేశ కిటికీ"
+
+msgid "Accessibility"
+msgstr "ప్రాపనీయత"
+
+msgid "Large Text"
+msgstr "అతిపెద్ద పాఠ్యము"
+
+msgid "High Contrast"
+msgstr "అధిక వ్యత్యాసం"
+
+msgid "Power Off…"
+msgstr ""
+
+msgid "Restart…"
+msgstr ""
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "విద్యుత్ ఆపు"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "పునఃప్రారంభించు"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "విద్యుత్ ఆపు"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "పునఃప్రారంభించు"
+
+msgid "Power Off Menu"
+msgstr ""
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr ""
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

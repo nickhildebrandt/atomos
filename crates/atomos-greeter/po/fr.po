@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2025-03-16 10:42+0100\n"
+"Last-Translator: Irénée Thirion\n"
+"Language-Team: French\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "Absent de la liste ?"
+
+msgid "Username"
+msgstr "Nom d’utilisateur"
+
+msgid "Password"
+msgstr "Mot de passe"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Authentication error"
+msgstr "Erreur d’authentification"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Échec de l’authentification. Essayez à nouveau."
+
+msgid "Login Window"
+msgstr "Fenêtre de connexion"
+
+msgid "Accessibility"
+msgstr "Accessibilité"
+
+msgid "Large Text"
+msgstr "Grand texte"
+
+msgid "High Contrast"
+msgstr "Contraste élevé"
+
+msgid "Power Off…"
+msgstr "Éteindre…"
+
+msgid "Restart…"
+msgstr "Redémarrer…"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Éteindre"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "Redémarrer"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "Éteindre"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "Redémarrer"
+
+msgid "Power Off Menu"
+msgstr "Menu d’extinction"
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%-e %b_%R"
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""

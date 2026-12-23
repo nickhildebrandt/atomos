@@ -26,6 +26,7 @@ use std::collections::VecDeque;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 
+use atomos_secret::SecretBox;
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{MAX_DESCRIPTORS, RecvFlags, SendFlags};
 use atomos_syscall_process::Errno;
@@ -112,8 +113,9 @@ pub enum Error {
 /// A message to send, and how far it is sent.
 #[derive(Debug)]
 struct Outgoing {
-    /// Its bytes, its NUL last.
-    bytes: Vec<u8>,
+    /// Its bytes, its NUL last: wiped when they go, as a call may carry a
+    /// secret ([`message::secret_call`]).
+    bytes: SecretBox<Vec<u8>>,
     /// How many of them are sent.
     sent: usize,
     /// Its descriptors, until its first byte is sent.
@@ -262,10 +264,12 @@ impl Connection {
     /// `message` -- a call's or a reply's JSON, without its NUL -- queued to
     /// be sent with `descriptors`, which are closed here once sent.
     pub fn send(&mut self, message: &[u8], descriptors: Vec<OwnedFd>) {
-        let mut bytes = Vec::with_capacity(message.len() + 1);
-        bytes.extend_from_slice(message);
-        bytes.push(0);
-        self.queued += bytes.len();
+        // Made large enough at once: a vector that grows leaves its old
+        // bytes behind, unwiped.
+        let mut bytes = SecretBox::new(Box::new(Vec::with_capacity(message.len() + 1)));
+        bytes.expose_secret_mut().extend_from_slice(message);
+        bytes.expose_secret_mut().push(0);
+        self.queued += bytes.expose_secret().len();
         self.output.push_back(Outgoing {
             bytes,
             sent: 0,
@@ -286,7 +290,7 @@ impl Connection {
             let sent = match retry_on_intr(|| {
                 atomos_syscall::net::sendmsg(
                     &self.stream,
-                    &outgoing.bytes[outgoing.sent..],
+                    &outgoing.bytes.expose_secret()[outgoing.sent..],
                     &borrowed,
                     SendFlags::NOSIGNAL | SendFlags::DONTWAIT,
                 )
@@ -301,7 +305,7 @@ impl Connection {
             outgoing.descriptors.clear();
             outgoing.sent += sent;
             self.queued -= sent;
-            if outgoing.sent == outgoing.bytes.len() {
+            if outgoing.sent == outgoing.bytes.expose_secret().len() {
                 self.output.pop_front();
             }
         }

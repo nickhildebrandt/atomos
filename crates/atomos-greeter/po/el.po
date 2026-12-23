@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-greeter\n"
+"PO-Revision-Date: 2024-08-12 23:47+0300\n"
+"Last-Translator: Giannis Antypas\n"
+"Language-Team: Greek, Modern (1453-)\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. translators: this message is shown below the user list on the login screen. It can be activated to reveal an entry for manually entering the username.
+msgid "Not listed?"
+msgstr "Δεν είστε στη λίστα;"
+
+msgid "Username"
+msgstr "Όνομα χρήστη"
+
+msgid "Password"
+msgstr "Κωδικός πρόσβασης"
+
+msgid "Cancel"
+msgstr "Ακύρωση"
+
+msgid "Authentication error"
+msgstr "Σφάλμα πιστοποίησης"
+
+#. Translators: "that didn't work" refers to the fact that the requested authentication was not gained; this can happen because of an authentication error (like invalid password), for instance.
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "Συγγνώμη, αυτό δεν λειτούργησε. Παρακαλούμε προσπαθήστε ξανά."
+
+msgid "Login Window"
+msgstr "Παράθυρο σύνδεσης"
+
+msgid "Accessibility"
+msgstr "Προσιτότητα"
+
+msgid "Large Text"
+msgstr "Μεγάλο κείμενο"
+
+msgid "High Contrast"
+msgstr "Υψηλή αντίθεση"
+
+msgid "Power Off…"
+msgstr "Τερματισμός…"
+
+msgid "Restart…"
+msgstr "Επανεκκίνηση…"
+
+msgctxt "title"
+msgid "Power Off"
+msgstr "Τερματισμός"
+
+msgctxt "title"
+msgid "Restart"
+msgstr "Επανεκκίνηση"
+
+msgctxt "button"
+msgid "Power Off"
+msgstr "Τερματισμός"
+
+msgctxt "button"
+msgid "Restart"
+msgstr "Επανεκκίνηση"
+
+msgid "Power Off Menu"
+msgstr "Μενού τερματισμού"
+
+#. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
+msgid "%b %-e_%R"
+msgstr "%-e %b_%R"
+
+#. The time left, as minutes and seconds: 4:05.
+msgid "Too many failed attempts. Try again in %s."
+msgstr ""
+
+msgid "The session could not be started."
+msgstr ""
