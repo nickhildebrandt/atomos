@@ -120,15 +120,15 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
         owners.contains("d /var/lib/kea 0750 _kea _kea -\n"),
         "{owners}"
     );
-    // Kea's leases and the threat feeds', each once: every place the
-    // flagship keeps, and no other.
+    // Kea's leases, the threat feeds' and the clock's saved time, each
+    // once: every place the flagship keeps, and no other.
     let rules: Vec<&str> = owners
         .lines()
         .filter(|line| !line.starts_with('#'))
         .collect();
     let places = built.config.state_places();
     assert_eq!(rules.len(), places.len(), "{owners}");
-    assert_eq!(places.len(), 2, "{places:?}");
+    assert_eq!(places.len(), 3, "{places:?}");
     for place in places {
         assert!(owners.contains(&owned_as(place)), "{owners}");
         // Among the local filesystems, which the rule is applied after: a
@@ -143,9 +143,19 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
         assert!(mount.contains("WantedBy=local-fs.target\n"), "{mount}");
     }
 
-    // A machine whose pool keeps no service's state has no rule to write.
+    // A machine whose pool keeps no service's state but the clock's saved
+    // time, which every machine keeps, has its rule alone to write.
     let image = build(INSTALLED, &Recording::default());
-    assert!(!image.exists(atomos_modules::storage::OWNERS));
+    let owners = text(&image, atomos_modules::storage::OWNERS);
+    let rules: Vec<&str> = owners
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    assert_eq!(
+        rules,
+        ["d /var/lib/systemd/timesync 0755 atomos-time atomos-time -"],
+        "{owners}"
+    );
 }
 
 #[test]
@@ -571,7 +581,9 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     assert!(!early.contains("DynamicUser="), "{early}");
     assert!(!early.contains("atomos-keyring.service"), "{early}");
     assert!(
-        early.contains("for dataset in system/atomos-journal system/atomos-keyring;"),
+        early.contains(
+            "for dataset in system/atomos-journal system/atomos-timesync system/atomos-keyring;"
+        ),
         "{early}"
     );
     assert!(

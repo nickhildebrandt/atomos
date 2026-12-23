@@ -176,6 +176,7 @@ User=atomos-time
 Group=atomos-time
 RuntimeDirectory=atomos-time
 RuntimeDirectoryPreserve=yes
+ReadWritePaths=-/var/lib/systemd/timesync
 ReadOnlyPaths=/etc/atomos/time.yaml /usr/share/publicsuffix/public_suffix_list.dat
 
 # Decided by atomos, not by the service (§12).
@@ -223,7 +224,7 @@ RestartMode=direct
 # Written by atomos: the conditions of modprobe@ptp_kvm.service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-# The hypervisor's clock, which the clock's keeper reads on a virtual machine
+# The hypervisor's clock, which the time service reads on a virtual machine
 # (time): its driver loads where the hypervisor is KVM, and is not asked
 # anywhere else, where it refuses to load.
 #
@@ -242,3 +243,5 @@ ConditionVirtualization=kvm
 # read by the time service's synchronising process, under its own
 # account: its group may read it, and nobody else but root.
 SUBSYSTEM=="ptp", ATTR{clock_name}=="KVM virtual PTP", GROUP="atomos-time", MODE="0640"
+== /usr/lib/clock-epoch  file, 0644, 0:0
+== /var/lib/systemd/timesync  directory, 0755, 823:823

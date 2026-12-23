@@ -10,7 +10,7 @@
 //! hands in what came back with the moments it left and arrived, and sets
 //! the timers it asks for.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use atomos_cryptography::nts::Key;
@@ -174,6 +174,10 @@ pub struct NtpSourceSnapshot {
     pub stratum: u8,
     /// Its reference.
     pub reference_id: ReferenceId,
+    /// Whether its last answer named this machine as its reference: it
+    /// follows this machine, and to follow it back is a timing loop (RFC
+    /// 5905 section 7.3).
+    pub looped: bool,
 }
 
 /// Why a server's source may not be selected.
@@ -185,10 +189,14 @@ pub enum Unselectable {
     /// Its stratum says it keeps no time.
     #[error("its stratum says it keeps no time")]
     Stratum,
+    /// It follows this machine.
+    #[error("it follows this machine (a timing loop)")]
+    Loop,
 }
 
 impl NtpSourceSnapshot {
-    /// Whether it may be selected: it answers, and keeps time.
+    /// Whether it may be selected: it answers, keeps time, and not this
+    /// machine's.
     ///
     /// # Errors
     ///
@@ -196,6 +204,9 @@ impl NtpSourceSnapshot {
     pub const fn accept_synchronisation(&self) -> Result<(), Unselectable> {
         if self.stratum >= MAX_STRATUM {
             return Err(Unselectable::Stratum);
+        }
+        if self.looped {
+            return Err(Unselectable::Loop);
         }
         if !self.reach.is_reachable() {
             return Err(Unselectable::Unreachable);
@@ -262,6 +273,11 @@ pub struct NtpSource {
     reference_id: ReferenceId,
     /// Where it is asked.
     address: SocketAddr,
+    /// The reference identifier a server following this machine answers
+    /// with: that of the address its requests leave from.
+    following: ReferenceId,
+    /// Whether its last answer was of a server following this machine.
+    looped: bool,
     /// Whether it answers.
     reach: Reach,
     /// How many requests have gone.
@@ -273,10 +289,11 @@ pub struct NtpSource {
 }
 
 impl NtpSource {
-    /// A source of the server at `address`, filtered by `controller`, its
-    /// session `nts`; and its first action, a timer of nought.
+    /// A source of the server at `address`, asked from `local`, filtered
+    /// by `controller`, its session `nts`; and its first action, a timer
+    /// of nought.
     pub(crate) fn new(
-        address: SocketAddr,
+        (local, address): (IpAddr, SocketAddr),
         source: SourceConfiguration,
         controller: TwoWayKalmanSourceController,
         nts: NtsSession,
@@ -291,6 +308,8 @@ impl NtpSource {
                 stratum: MAX_STRATUM,
                 reference_id: ReferenceId::NONE,
                 address,
+                following: ReferenceId::of_address(local),
+                looped: false,
                 reach: Reach::default(),
                 tries: 0,
                 controller,
@@ -309,6 +328,7 @@ impl NtpSource {
             reach: self.reach,
             stratum: self.stratum,
             reference_id: self.reference_id,
+            looped: self.looped,
         }
     }
 
@@ -440,9 +460,31 @@ impl NtpSource {
             || packet.mode() != NtpAssociationMode::Server
         {
             Vec::new()
+        } else if packet.stratum() > 1 && packet.reference_id() == self.following {
+            self.followed(&packet)
         } else {
             self.process_message(&packet, now, send, receive)
         }
+    }
+
+    /// An answer of a server that follows this machine -- its reference
+    /// is the address this machine asks from, which only a server of
+    /// stratum 2 or more names (RFC 5905 section 7.3) -- not measured:
+    /// the server reached, its cookies kept, and the source not to be
+    /// selected until it follows another.
+    fn followed(&mut self, packet: &NtpPacket) -> Vec<NtpSourceAction> {
+        self.reach.received_packet();
+        self.current_request = None;
+        self.stratum = packet.stratum();
+        self.reference_id = packet.reference_id();
+        self.looped = true;
+        for cookie in packet.new_cookies() {
+            self.nts.cookies.store(cookie.to_vec());
+        }
+        vec![NtpSourceAction::UpdateSystem(NtpSourceUpdate {
+            snapshot: self.snapshot(),
+            message: None,
+        })]
     }
 
     /// An answer taken: the server reached, its measurement filtered, its
@@ -458,6 +500,7 @@ impl NtpSource {
         self.current_request = None;
         self.stratum = packet.stratum();
         self.reference_id = packet.reference_id();
+        self.looped = false;
         let message = self
             .controller
             .handle_measurement(Measurement::of(packet, send, receive, now));
@@ -516,7 +559,7 @@ impl OneWaySource {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::net::SocketAddr;
+    use std::net::{IpAddr, SocketAddr};
     use std::time::Duration;
 
     use atomos_cryptography::tls::Validity;
@@ -549,8 +592,19 @@ pub(crate) mod tests {
         SocketAddr::from(([192, 0, 2, 1], 123))
     }
 
+    /// The address the tests' sources ask from.
+    pub(crate) fn local() -> IpAddr {
+        IpAddr::from([192, 0, 2, 100])
+    }
+
     /// A source of operator nought in a system of its own.
     fn mobilised(nts: NtsSession) -> (System, NtpSource) {
+        mobilised_from(local(), nts)
+    }
+
+    /// A source of operator nought in a system of its own, asked from
+    /// `from`.
+    fn mobilised_from(from: IpAddr, nts: NtsSession) -> (System, NtpSource) {
         let mut system = System::new(
             Synchronisation::default(),
             AlgorithmConfiguration::default(),
@@ -560,7 +614,7 @@ pub(crate) mod tests {
             SourceId(0),
             (Some(Operator(0)), Validity::Current),
             SourceConfiguration::default(),
-            address(),
+            (from, address()),
             nts,
         );
         assert_eq!(actions, [NtpSourceAction::SetTimer(Duration::ZERO)]);
@@ -652,6 +706,94 @@ pub(crate) mod tests {
         // The same answer again is no answer: the request is answered.
         let again = answered(&bytes, send(), 2.0, said());
         assert_eq!(source.handle_incoming(&again, now, send(), receive()), []);
+    }
+
+    #[test]
+    fn a_server_that_names_the_address_asked_from_as_its_reference_is_a_loop() {
+        // IPv4's reference is the address itself; IPv6's the first four
+        // bytes of its SHA-256 (identifiers.rs): either is told.
+        for from in [local(), IpAddr::from([0x2001, 0xdb8, 0, 0, 0, 0, 0, 0x64])] {
+            let (_, mut source) = mobilised_from(from, session(8, 100));
+            let now = NtpInstant::now();
+            let following = Answer {
+                stratum: 2,
+                reference_id: ReferenceId::of_address(from),
+                ..said()
+            };
+            let bytes = polled(&mut source, now);
+            let actions = source.handle_incoming(
+                &answered(&bytes, send(), 2.0, following),
+                now,
+                send(),
+                receive(),
+            );
+            // Not measured, and not to be selected -- but reached, its
+            // cookie replaced.
+            let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+                panic!("an update: {actions:?}");
+            };
+            assert_eq!(update.message, None);
+            assert!(update.snapshot.looped);
+            assert_eq!(
+                update.snapshot.accept_synchronisation(),
+                Err(Unselectable::Loop)
+            );
+            assert!(
+                Unselectable::Loop
+                    .to_string()
+                    .contains("follows this machine")
+            );
+            assert_eq!(source.observe().nts_cookies, 8);
+            assert_eq!(source.observe().unanswered_polls, 0);
+            // Following another again, it is measured and selectable.
+            let bytes = polled(&mut source, now);
+            let actions = source.handle_incoming(
+                &answered(
+                    &bytes,
+                    send(),
+                    2.0,
+                    Answer {
+                        stratum: 2,
+                        ..said()
+                    },
+                ),
+                now,
+                send(),
+                receive(),
+            );
+            let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+                panic!("an update: {actions:?}");
+            };
+            assert!(update.message.is_some());
+            assert_eq!(update.snapshot.accept_synchronisation(), Ok(()));
+        }
+    }
+
+    #[test]
+    fn a_primary_server_whose_code_reads_as_the_address_asked_from_is_no_loop() {
+        // A stratum 1 server's reference is a code of its clock, four
+        // ASCII bytes, which may read as any IPv4 address: "GPS\0" is
+        // 71.80.83.0.
+        let from = IpAddr::from(*b"GPS\0");
+        let (_, mut source) = mobilised_from(from, session(8, 100));
+        let now = NtpInstant::now();
+        let bytes = polled(&mut source, now);
+        let primary = Answer {
+            stratum: 1,
+            reference_id: ReferenceId::from_bytes(*b"GPS\0"),
+            ..said()
+        };
+        let actions = source.handle_incoming(
+            &answered(&bytes, send(), 2.0, primary),
+            now,
+            send(),
+            receive(),
+        );
+        let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+            panic!("an update: {actions:?}");
+        };
+        assert!(update.message.is_some());
+        assert!(!update.snapshot.looped);
     }
 
     #[test]

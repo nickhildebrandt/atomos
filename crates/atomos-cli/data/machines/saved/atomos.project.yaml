@@ -1,0 +1,27 @@
+# The project of the machine whose saved time its tests move (decision 0207's
+# addendum of 2026-12-22): that machine, on a network somebody else runs,
+# which the internet is behind -- the prober stands for both, its world
+# dated later than the host where a test asks -- with two operators' servers,
+# the fewest a lapsed certificate counts by, and on a second network, which
+# the internet is not on, that root logs in from between its two starts.
+
+name: saved
+
+sites:
+  - name: lab
+    timezone: UTC
+    people: 10
+
+networks:
+  - name: uplink
+    internet: outbound
+  - name: lan
+    internet: none
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
+machines:
+  - name: saved
+    instances: one
+time:
+  servers: [ptbtime1.ptb.de, sth1.nts.netnod.se]  # two operators of legal time, the fewest a lapsed certificate counts by

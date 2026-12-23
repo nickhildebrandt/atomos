@@ -16,8 +16,8 @@ use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_time::configuration::{Configuration, Server};
 use atomos_time::program::{self, Context};
-use atomos_time::status::{Source, State, Status};
 use atomos_time::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request, Steerer};
+use atomos_time_record::{Source, State, Status};
 
 use common::steering::{Model, NANOSECONDS, connected, listening};
 
@@ -33,6 +33,7 @@ fn context(directory: &std::path::Path) -> Context {
         resolvers: directory.join("resolv.conf"),
         suffixes: std::path::PathBuf::from(atomos_publicsuffix::DEBIAN),
         key_exchange: atomos_ntp::key_exchange::PORT,
+        saved: directory.join("clock"),
     }
 }
 
@@ -188,6 +189,7 @@ fn the_status_is_printed_whole_or_its_absence_said() {
             uncertainty: Some(9),
             reason: None,
         }],
+        ..Status::default()
     };
     std::fs::write(&context.status, record.written()).expect("written");
     let (mut out, mut journal) = (Vec::new(), Vec::new());
@@ -429,6 +431,11 @@ fn the_machine_s_places_are_those_its_units_name() {
     assert_eq!(context.status.to_str(), Some("/run/atomos-time/status"));
     assert_eq!(context.socket.to_str(), Some("/run/atomos-time/steer"));
     assert_eq!(context.resolvers.to_str(), Some("/etc/resolv.conf"));
+    // systemd-timesyncd's file, as systemd names it.
+    assert_eq!(
+        context.saved.to_str(),
+        Some("/var/lib/systemd/timesync/clock")
+    );
 }
 
 #[test]

@@ -633,7 +633,7 @@ mod tests {
                     )
                 ),
                 claim(
-                    "hardening:running/chrony.service",
+                    "hardening:running/atomos-time-serve.service",
                     "hardening:-",
                     Broken::Held("it held while it was broken".to_owned())
                 ),

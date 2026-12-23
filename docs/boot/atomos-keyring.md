@@ -35,8 +35,11 @@ keyring issues that unit a server's certificate at every start, from the
 intermediate it issued with it: for those names, which the root lets be names
 under the instance's domain alone, until the intermediate ends, and with a
 key of its own. The certificate is the chain a client is handed, the server's
-first and the intermediate after it. chrony serves NTS with one (Q-263,
-[`time`](../modules/time.md)).
+first and the intermediate after it. The time service's server,
+`atomos-time-serve.service`, serves NTS's key exchange with one, `nts.pem`
+and `nts.key` (Q-263, [`time`](../modules/time.md#the-server)): it alone
+of the time service waits for the keyring, so a keyring that does not start
+leaves the networks unserved and the machine's own clock kept.
 
 And where a table says `peer` -- a unit, the credentials its certificate,
 its key and its authority's certificate are, the vault entry of a router
@@ -146,7 +149,8 @@ Where it issues, the keyring watches what it issued for as long as it runs
   machine up for longer, thirty days before it ends the keyring issues
   another, gives it from then on, and asks systemd over the system bus
   (`TryRestartUnit`) to restart the units given it, which take it as they
-  start: chrony, whose certificate is issued from it anew.
+  start: `atomos-time-serve.service`, whose certificate is issued from it
+  anew.
   A unit systemd did not restart is
   said as critical, with the date the intermediate it still serves ends, and
   asked for again the next day. Not where the root ends first, as another
@@ -163,14 +167,14 @@ Where it issues, the keyring watches what it issued for as long as it runs
   server's certificate issued from it, begins an hour before the clock it
   was issued by, so that a client whose clock is a little behind takes it. A
   clock that ran further ahead -- the virtual clock of the long run between
-  two of chrony's starts
+  two starts of the clock's keeper
   ([measurement 0108](../measurements/0108-a-clock-no-world-keeps.md)) --
   and was set back since finds it not yet valid, as every client does. At its
   next look the keyring issues another by the clock as it is, says so, and
   restarts the units given it as above. Not before its next look, a minute in
   the long run and a day as shipped: a clock step does not wake the watch. So
-  a hardware clock more than an hour ahead at boot, which chrony sets back
-  after the keyring issued, leaves the machine's certificates not yet valid
+  a hardware clock more than an hour ahead at boot, which the time service
+  sets back after the keyring issued, leaves the machine's certificates not yet valid
   for that much less an hour, as far as a day.
 
 That the keyring, root without a capability, may restart a unit over the bus

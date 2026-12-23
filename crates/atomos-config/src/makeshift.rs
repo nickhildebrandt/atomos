@@ -351,8 +351,6 @@ pub enum Makeshift {
     MemoryErrors,
     /// The hardware monitors' alarms, read by a shell in an endless loop with a pause (F10).
     Sensors,
-    /// The wait for the hypervisor's clock device, polled by a shell (F5).
-    PtpKvm,
     /// The SSH host key held by an agent, sealed to the TPM and set aside, in shells (F12).
     SshHostKey,
     /// The vault's seal, its mark, the check of PCR 12 before it opens and the early unlock's
@@ -473,7 +471,6 @@ impl Makeshift {
         Self::UpdateBrakeClock,
         Self::MemoryErrors,
         Self::Sensors,
-        Self::PtpKvm,
         Self::SshHostKey,
         Self::Vault,
         Self::Pools,
@@ -527,7 +524,6 @@ impl Makeshift {
             Self::UpdateBrakeClock => UPDATE_BRAKE_CLOCK,
             Self::MemoryErrors => MEMORY_ERRORS,
             Self::Sensors => SENSORS,
-            Self::PtpKvm => PTP_KVM,
             Self::SshHostKey => SSH_HOST_KEY,
             Self::Vault => VAULT,
             Self::Pools => POOLS,
@@ -641,15 +637,6 @@ const SENSORS: Record = Record {
     what: "the sensors' alarms, polled by a shell",
     until: "2027-01-15",
     carriers: &["M7.16"],
-};
-
-/// The record of [`Makeshift::PtpKvm`].
-const PTP_KVM: Record = Record {
-    places: &["etc/systemd/system/atomos-ptp-kvm.service"],
-    kinds: &[Kind::Interpreted],
-    what: "the wait for the hypervisor's clock, polled by a shell",
-    until: "2027-01-15",
-    carriers: &["M4.73"],
 };
 
 /// The record of [`Makeshift::SshHostKey`].

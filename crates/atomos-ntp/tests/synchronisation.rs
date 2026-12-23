@@ -6,7 +6,7 @@
 //! written with the crate's own answer, and the system's word carried out
 //! -- a step where the servers agree on a time two seconds ahead.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::Validity;
@@ -99,7 +99,10 @@ fn two_operators_two_seconds_ahead_over_nts_step_the_clock() {
                 SourceId(operator),
                 (Some(Operator(operator)), Validity::Current),
                 SourceConfiguration::default(),
-                SocketAddr::from(([192, 0, 2, 1], key_exchange::NTP_PORT)),
+                (
+                    IpAddr::from([192, 0, 2, 100]),
+                    SocketAddr::from(([192, 0, 2, 1], key_exchange::NTP_PORT)),
+                ),
                 {
                     let (client_to_server, server_to_client) = keys(response.algorithm);
                     NtsSession::new(client_to_server, server_to_client, response.cookies.clone())

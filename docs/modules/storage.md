@@ -107,13 +107,26 @@ which `systemd-tmpfiles-setup.service` applies at every start once the local
 filesystems are mounted -- the places' datasets among them, as the journal's
 dataset is given its owner by systemd's own rule. A place is its service's
 though the service never started on this start. What a
-service makes again at its next start is kept nowhere -- chrony's NTS cookies
-and drift among it, as a kept place would keep the clock from starting where
-the pool did not import -- and the image's audit refuses a unit whose state
+service makes again at its next start is kept nowhere, and the image's audit
+refuses a unit whose state
 directory the model does not name, and a kept place's unit whose owner or
 mode is not the model's. A machine without a pool keeps every place in
 memory: said as a decision and as the required warning
 [`state-in-memory`](../warnings/state-in-memory.md).
+
+**The clock's saved time is a place nothing waits for** ([decision
+0094](../decisions/0094-one-state-model.md), amended 2026-12-22): on every
+machine with a pool, `<pool>/atomos-timesync`, mounted among the local
+filesystems at `/var/lib/systemd/timesync`, `atomos-time 755`, with 16 MiB
+of its own, where the time service keeps the last time its clock was known
+synchronised ([time](time.md#the-clock-at-start)). Its unit reaches it by
+`ReadWritePaths=-` and no `StateDirectory=`, so it neither waits for the
+mount nor requires it: a pool that did not import leaves the file in
+memory, and the clock starts all the same. Without a pool it is in memory,
+which the build says and does not warn of -- the clock is set from its
+servers either way. It alone makes no pool one the machine uses: a pool
+with no dataset, no backups and no other place is refused as before, rather
+than claim its disks for an empty file.
 
 **Room of their own** (Q-287). The journal's and the runtime vault's datasets
 each keep a ZFS `reservation`, which nothing else written to the pool can

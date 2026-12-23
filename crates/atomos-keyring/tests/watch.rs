@@ -356,8 +356,8 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
 #[test]
 fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_units_restarted() {
     // The long run's router (measurement 0108): its clock ran hours ahead
-    // between two of chrony's starts, issued by it, and was stepped back --
-    // and every client found what it served not yet valid.
+    // between two starts of the clock's server, issued for it, and was
+    // stepped back -- and every client found what it served not yet valid.
     let bus = systemd_s_bus("watch-set-back");
     let (restarted, restarts) = mpsc::channel();
     systemd(&bus, restarted);

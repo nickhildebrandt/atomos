@@ -16,15 +16,18 @@
 //! the machine's trust store, whatever address DNS gave -- a forged answer
 //! leads to a handshake that fails, never to a clock that is set.
 //!
-//! This module writes the query and reads the answer, both pure; the
-//! program sends it over UDP to each `nameserver` of `/etc/resolv.conf`
-//! in turn, and over TCP where an answer comes truncated.
+//! This module writes the query and reads the answer, both pure, through
+//! `atomos-dns`'s message (decision 0271); the program sends it over UDP to
+//! each `nameserver` of `/etc/resolv.conf` in turn, and over TCP where an
+//! answer comes truncated.
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_dns::message::{self, Data, Flag, Flags, Message, Question};
+use atomos_dns::name::Name;
 
 /// Where the machine says its resolvers are.
 pub const RESOLV_CONF: &str = "/etc/resolv.conf";
@@ -46,8 +49,8 @@ impl Family {
     /// The record type that holds such an address.
     const fn record_type(self) -> u16 {
         match self {
-            Self::Ipv4 => 1,
-            Self::Ipv6 => 28,
+            Self::Ipv4 => message::TYPE_A,
+            Self::Ipv6 => message::TYPE_AAAA,
         }
     }
 }
@@ -55,18 +58,15 @@ impl Family {
 /// Why a name could not be asked, or an answer is none.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
-    /// A name DNS cannot carry.
+    /// A name DNS cannot carry, or none a host is named by.
     #[error("{0:?} is no name DNS carries")]
     Name(String),
-    /// An answer shorter than what it says it holds.
-    #[error("the answer ends before what it says it holds")]
-    Short,
+    /// An answer that is no DNS message.
+    #[error("the answer is no DNS message")]
+    Unreadable(#[source] atomos_dns::Error),
     /// An answer to another query.
     #[error("an answer to another query")]
     Unasked,
-    /// A name in the answer that points in a loop or forward.
-    #[error("a name in the answer points where no name may")]
-    Pointer,
     /// The resolver's refusal, its response code.
     #[error("the resolver answered with response code {0}")]
     Refused(u8),
@@ -75,117 +75,102 @@ pub enum Malformed {
     Truncated,
 }
 
+/// A query: the message, and its bytes as they are sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Query {
+    /// The addresses it asks for.
+    family: Family,
+    /// The message.
+    message: Message,
+    /// Its bytes.
+    bytes: Vec<u8>,
+}
+
+impl Query {
+    /// Its bytes, as they are sent.
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
 /// The query for `name`'s addresses of `family`, under the identifier
 /// `identifier` (drawn at random by the caller, RFC 5452): recursion
 /// desired, checking disabled.
 ///
 /// # Errors
 ///
-/// [`Malformed::Name`] where `name` is no name DNS carries.
-pub fn query(name: &str, family: Family, identifier: u16) -> Result<Vec<u8>, Malformed> {
-    let name = name.strip_suffix('.').unwrap_or(name);
+/// [`Malformed::Name`] where `name` is no name DNS carries, or none of
+/// ASCII a host is named by -- the root, or one of other characters.
+pub fn query(name: &str, family: Family, identifier: u16) -> Result<Query, Malformed> {
     let refused = || Malformed::Name(name.to_owned());
-    if name.is_empty() || name.len() > 253 {
+    let asked: Name = name.parse().map_err(|_| refused())?;
+    if asked.is_root() || !name.is_ascii() {
         return Err(refused());
     }
-    let mut out = Vec::with_capacity(18 + name.len());
-    out.extend_from_slice(&identifier.to_be_bytes());
-    // RD, and CD (RFC 4035 §3.2.2); one question.
-    out.extend_from_slice(&[0x01, 0x10, 0, 1, 0, 0, 0, 0, 0, 0]);
-    for label in name.split('.') {
-        let length = u8::try_from(label.len()).map_err(|_| refused())?;
-        if length == 0 || length > 63 || !label.is_ascii() {
-            return Err(refused());
-        }
-        out.push(length);
-        out.extend_from_slice(label.as_bytes());
-    }
-    out.push(0);
-    out.extend_from_slice(&family.record_type().to_be_bytes());
-    out.extend_from_slice(&1_u16.to_be_bytes());
-    Ok(out)
+    let message = Message {
+        id: identifier,
+        // RD, and CD (RFC 4035 section 3.2.2).
+        flags: Flags::default()
+            .with(Flag::RecursionDesired, true)
+            .with(Flag::CheckingDisabled, true),
+        questions: vec![Question {
+            name: asked,
+            kind: family.record_type(),
+            class: message::CLASS_IN,
+        }],
+        ..Message::default()
+    };
+    let bytes = message.bytes().map_err(|_| refused())?;
+    Ok(Query {
+        family,
+        message,
+        bytes,
+    })
 }
 
-/// The addresses `answer` gives for `asked`, the query it answers: the
-/// records of the type asked, in the order they come, wherever in the
-/// answer section a chain of aliases leads.
+/// The addresses `answer` gives for `asked`: the records of the type asked,
+/// in the order they come, wherever in the answer section a chain of
+/// aliases leads.
 ///
 /// # Errors
 ///
 /// [`Malformed`]: an answer to another query, one cut short, a refusal,
 /// or bytes that are no answer.
-pub fn read(answer: &[u8], asked: &[u8]) -> Result<Vec<IpAddr>, Malformed> {
-    if answer.len() < 12 || asked.len() < 12 {
-        return Err(Malformed::Short);
-    }
-    // The same identifier, a response, and the question asked, byte for
-    // byte but for the case of its letters.
-    let question = &asked[12..];
-    if answer[0..2] != asked[0..2]
-        || answer[2] & 0x80 == 0
-        || answer.len() < 12 + question.len()
-        || !answer[12..12 + question.len()].eq_ignore_ascii_case(question)
-        || answer[4..6] != [0, 1]
-    {
+pub fn read(answer: &[u8], asked: &Query) -> Result<Vec<IpAddr>, Malformed> {
+    // Another query's identifier: passed over, whatever follows it.
+    if answer.get(0..2) != Some(&asked.bytes[0..2]) {
         return Err(Malformed::Unasked);
     }
-    if answer[2] & 0x02 != 0 {
+    let read = match message::read(answer) {
+        Ok(read) => read,
+        // Cut short where the resolver ran out of room, maybe inside a
+        // record (RFC 2181 section 9): asked again over TCP.
+        Err(_) if answer.get(2).is_some_and(|flags| flags & 0x02 != 0) => {
+            return Err(Malformed::Truncated);
+        }
+        Err(error) => return Err(Malformed::Unreadable(error)),
+    };
+    // A response, to the question asked -- its name's case aside (RFC 4343).
+    if !read.flags.has(Flag::Response) || read.questions != asked.message.questions {
+        return Err(Malformed::Unasked);
+    }
+    if read.flags.has(Flag::Truncated) {
         return Err(Malformed::Truncated);
     }
-    let code = answer[3] & 0x0f;
-    if code != 0 {
-        return Err(Malformed::Refused(code));
+    if read.flags.rcode() != message::RCODE_NOERROR {
+        return Err(Malformed::Refused(read.flags.rcode()));
     }
-    let wanted = u16::from_be_bytes([question[question.len() - 4], question[question.len() - 3]]);
-    let count = u16::from_be_bytes([answer[6], answer[7]]);
-    let mut at = 12 + question.len();
-    let mut addresses = Vec::new();
-    for _ in 0..count {
-        at = past_name(answer, at)?;
-        let fixed = answer.get(at..at + 10).ok_or(Malformed::Short)?;
-        let record_type = u16::from_be_bytes([fixed[0], fixed[1]]);
-        let class = u16::from_be_bytes([fixed[2], fixed[3]]);
-        let length = usize::from(u16::from_be_bytes([fixed[8], fixed[9]]));
-        let data = answer
-            .get(at + 10..at + 10 + length)
-            .ok_or(Malformed::Short)?;
-        at += 10 + length;
-        if class != 1 || record_type != wanted {
-            continue;
-        }
-        // An address as long as its type's: four bytes for an `A`, sixteen
-        // for an `AAAA` -- the only types asked.
-        let address = if wanted == Family::Ipv4.record_type() {
-            <[u8; 4]>::try_from(data).map(|octets| IpAddr::V4(Ipv4Addr::from(octets)))
-        } else {
-            <[u8; 16]>::try_from(data).map(|octets| IpAddr::V6(Ipv6Addr::from(octets)))
-        };
-        addresses.push(address.map_err(|_| Malformed::Short)?);
-    }
-    Ok(addresses)
-}
-
-/// Where the name at `at` ends: past its labels and its zero, or past a
-/// pointer (RFC 1035 §4.1.4), which may only point back.
-fn past_name(answer: &[u8], mut at: usize) -> Result<usize, Malformed> {
-    let start = at;
-    loop {
-        let length = *answer.get(at).ok_or(Malformed::Short)?;
-        match length & 0xc0 {
-            0x00 if length == 0 => return Ok(at + 1),
-            0x00 => at += 1 + usize::from(length),
-            0xc0 => {
-                let low = *answer.get(at + 1).ok_or(Malformed::Short)?;
-                let target = usize::from(u16::from_be_bytes([length & 0x3f, low]));
-                return if target < start {
-                    Ok(at + 2)
-                } else {
-                    Err(Malformed::Pointer)
-                };
-            }
-            _ => return Err(Malformed::Pointer),
-        }
-    }
+    Ok(read
+        .answers
+        .iter()
+        .filter(|record| record.class == message::CLASS_IN)
+        .filter_map(|record| match (asked.family, &record.data) {
+            (Family::Ipv4, Data::Address4(address)) => Some(IpAddr::V4(*address)),
+            (Family::Ipv6, Data::Address6(address)) => Some(IpAddr::V6(*address)),
+            _ => None,
+        })
+        .collect())
 }
 
 /// Why no address was found.
@@ -248,7 +233,7 @@ pub fn addresses(
 
 /// The answer to `asked` from the resolver at `resolver`: over UDP, and
 /// over TCP where it came back truncated.
-fn answered(asked: &[u8], resolver: SocketAddr, within: Duration) -> Result<Vec<IpAddr>, Error> {
+fn answered(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec<IpAddr>, Error> {
     let local: SocketAddr = if resolver.is_ipv4() {
         (Ipv4Addr::UNSPECIFIED, 0).into()
     } else {
@@ -256,7 +241,7 @@ fn answered(asked: &[u8], resolver: SocketAddr, within: Duration) -> Result<Vec<
     };
     let socket = UdpSocket::bind(local)?;
     socket.connect(resolver)?;
-    socket.send(asked)?;
+    socket.send(asked.bytes())?;
     let mut bounded = Uninterrupted::new(&socket, within);
     bounded.set_deadline(Some(Instant::now() + within));
     let mut answer = [0_u8; LONGEST_DATAGRAM];
@@ -275,14 +260,18 @@ fn answered(asked: &[u8], resolver: SocketAddr, within: Duration) -> Result<Vec<
 
 /// The answer to `asked` over TCP (RFC 7766), each message after its
 /// length.
-fn over_tcp(asked: &[u8], resolver: SocketAddr, within: Duration) -> Result<Vec<IpAddr>, Error> {
+fn over_tcp(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec<IpAddr>, Error> {
     let stream = TcpStream::connect_timeout(&resolver, within)?;
     let mut stream = Uninterrupted::new(stream, within);
     stream.set_deadline(Some(Instant::now() + within));
-    let length = u16::try_from(asked.len()).map_err(|_| Malformed::Short)?;
-    let mut message = length.to_be_bytes().to_vec();
-    message.extend_from_slice(asked);
-    stream.write_all(&message)?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a query of one name is far shorter than the 65,535 bytes a length says"
+    )]
+    let length = asked.bytes().len() as u16;
+    let mut framed = length.to_be_bytes().to_vec();
+    framed.extend_from_slice(asked.bytes());
+    stream.write_all(&framed)?;
     let mut length = [0_u8; 2];
     stream.read_exact(&mut length)?;
     let mut answer = vec![0_u8; usize::from(u16::from_be_bytes(length))];
@@ -311,9 +300,10 @@ pub fn resolvers(text: &str) -> Vec<SocketAddr> {
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
+    use atomos_dns::Fault;
     use proptest::prelude::{prop_assert, proptest};
 
-    use super::{Family, Malformed, past_name, query, read, resolvers};
+    use super::{Family, Malformed, query, read, resolvers};
 
     /// The answer to `asked`: its header made a response with `flags`, the
     /// question kept, and `records` after it, each owned by a pointer to
@@ -334,14 +324,24 @@ mod tests {
         out
     }
 
+    /// The fault `bytes` are refused for, as no DNS message.
+    fn unreadable(bytes: &[u8], asked: &super::Query) -> Fault {
+        match read(bytes, asked) {
+            Err(Malformed::Unreadable(error)) => error.fault,
+            other => panic!("unreadable, not {other:?}"),
+        }
+    }
+
     #[test]
     fn a_query_asks_with_checking_disabled_and_recursion_desired() {
         let asked = query("ptbtime1.ptb.de.", Family::Ipv4, 0xbeef).expect("a name");
+        let asked = asked.bytes();
         assert_eq!(&asked[0..4], &[0xbe, 0xef, 0x01, 0x10]);
+        assert_eq!(&asked[4..6], &[0, 1]);
         assert_eq!(&asked[12..21], b"\x08ptbtime1");
         assert_eq!(&asked[asked.len() - 4..], &[0, 1, 0, 1]);
         let six = query("a.example", Family::Ipv6, 1).expect("a name");
-        assert_eq!(&six[six.len() - 4..], &[0, 28, 0, 1]);
+        assert_eq!(&six.bytes()[six.bytes().len() - 4..], &[0, 28, 0, 1]);
     }
 
     #[test]
@@ -350,6 +350,7 @@ mod tests {
         let longest = ["abc"; 70].join(".");
         for name in [
             "",
+            ".",
             "a..b",
             long.as_str(),
             longest.as_str(),
@@ -368,7 +369,7 @@ mod tests {
         let asked = query("nts.example", Family::Ipv4, 7).expect("a name");
         let alias = b"\x05other\x07example\x00";
         let given = answer(
-            &asked,
+            asked.bytes(),
             [0x81, 0x80],
             &[
                 (5, alias),
@@ -386,11 +387,15 @@ mod tests {
         );
         let asked = query("nts.example", Family::Ipv6, 7).expect("a name");
         let address = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
-        let given = answer(&asked, [0x81, 0x80], &[(28, &address.octets())]);
+        let given = answer(
+            asked.bytes(),
+            [0x81, 0x80],
+            &[(1, &[192, 0, 2, 1]), (28, &address.octets())],
+        );
         assert_eq!(read(&given, &asked), Ok(vec![IpAddr::V6(address)]));
         // Another class is passed over too.
-        let mut chaos = answer(&asked, [0x81, 0x80], &[(28, &address.octets())]);
-        let class = asked.len() + 4;
+        let mut chaos = answer(asked.bytes(), [0x81, 0x80], &[(28, &address.octets())]);
+        let class = asked.bytes().len() + 4;
         chaos[class + 1] = 3;
         assert_eq!(read(&chaos, &asked), Ok(Vec::new()));
     }
@@ -398,21 +403,26 @@ mod tests {
     #[test]
     fn an_answer_that_is_not_the_one_asked_for_is_refused() {
         let asked = query("nts.example", Family::Ipv4, 7).expect("a name");
-        let fine = answer(&asked, [0x81, 0x80], &[(1, &[192, 0, 2, 1])]);
+        let fine = answer(asked.bytes(), [0x81, 0x80], &[(1, &[192, 0, 2, 1])]);
         let mut other = fine.clone();
         other[1] = 8;
         assert_eq!(read(&other, &asked), Err(Malformed::Unasked));
+        assert_eq!(read(&fine[..1], &asked), Err(Malformed::Unasked));
         let mut query_not_answer = fine.clone();
         query_not_answer[2] = 0x01;
         assert_eq!(read(&query_not_answer, &asked), Err(Malformed::Unasked));
         let mut renamed = fine.clone();
         renamed[13] = b'x';
         assert_eq!(read(&renamed, &asked), Err(Malformed::Unasked));
-        let mut two_questions = fine.clone();
+        let mut retyped = fine.clone();
+        retyped[asked.bytes().len() - 3] = 28;
+        assert_eq!(read(&retyped, &asked), Err(Malformed::Unasked));
+        // Two questions where one was asked: the second the first again.
+        let mut two_questions = asked.bytes().to_vec();
+        two_questions[2] = 0x81;
         two_questions[5] = 2;
+        two_questions.extend_from_slice(&[0xc0, 12, 0, 1, 0, 1]);
         assert_eq!(read(&two_questions, &asked), Err(Malformed::Unasked));
-        assert_eq!(read(&fine[..14], &asked), Err(Malformed::Unasked));
-        assert_eq!(read(&fine[..5], &asked), Err(Malformed::Short));
         // Case is the name's, not the answer's to decide (RFC 4343).
         let mut shouted = fine.clone();
         shouted[13] = b'N';
@@ -422,40 +432,51 @@ mod tests {
     #[test]
     fn a_refusal_and_a_truncation_are_said_as_such() {
         let asked = query("nts.example", Family::Ipv4, 7).expect("a name");
-        let failed = answer(&asked, [0x81, 0x82], &[]);
+        let failed = answer(asked.bytes(), [0x81, 0x82], &[]);
         assert_eq!(read(&failed, &asked), Err(Malformed::Refused(2)));
-        let cut = answer(&asked, [0x83, 0x80], &[]);
+        let cut = answer(asked.bytes(), [0x83, 0x80], &[]);
         assert_eq!(read(&cut, &asked), Err(Malformed::Truncated));
+        // Cut inside a record, as a resolver out of room may cut it.
+        let inside = answer(asked.bytes(), [0x83, 0x80], &[(1, &[192, 0, 2, 1])]);
+        assert_eq!(
+            read(&inside[..inside.len() - 2], &asked),
+            Err(Malformed::Truncated)
+        );
     }
 
     #[test]
     fn records_that_end_early_or_point_forward_are_refused() {
         let asked = query("nts.example", Family::Ipv4, 7).expect("a name");
-        let fine = answer(&asked, [0x81, 0x80], &[(1, &[192, 0, 2, 1])]);
-        for end in [
-            asked.len(),
-            asked.len() + 1,
-            asked.len() + 5,
-            fine.len() - 1,
-        ] {
-            assert_eq!(read(&fine[..end], &asked), Err(Malformed::Short), "{end}");
-        }
+        let length = asked.bytes().len();
+        let fine = answer(asked.bytes(), [0x81, 0x80], &[(1, &[192, 0, 2, 1])]);
+        assert_eq!(unreadable(&fine[..5], &asked), Fault::HeaderCutShort);
+        assert_eq!(unreadable(&fine[..14], &asked), Fault::LabelPastEnd);
+        assert_eq!(unreadable(&fine[..length], &asked), Fault::NamePastEnd);
+        assert_eq!(unreadable(&fine[..=length], &asked), Fault::PointerCutShort);
+        assert_eq!(unreadable(&fine[..length + 5], &asked), Fault::FieldPastEnd);
+        assert_eq!(
+            unreadable(&fine[..fine.len() - 1], &asked),
+            Fault::DataPastEnd
+        );
         let mut forward = fine.clone();
-        forward[asked.len() + 1] = 200;
-        assert_eq!(read(&forward, &asked), Err(Malformed::Pointer));
+        forward[length + 1] = 200;
+        assert_eq!(unreadable(&forward, &asked), Fault::PointerNotBackward);
         let mut reserved = fine.clone();
-        reserved[asked.len()] = 0x80;
-        assert_eq!(read(&reserved, &asked), Err(Malformed::Pointer));
-        let odd = answer(&asked, [0x81, 0x80], &[(1, &[192, 0, 2])]);
-        assert_eq!(read(&odd, &asked), Err(Malformed::Short));
+        reserved[length] = 0x80;
+        assert_eq!(unreadable(&reserved, &asked), Fault::ReservedLabelType);
+        let odd = answer(asked.bytes(), [0x81, 0x80], &[(1, &[192, 0, 2])]);
+        assert_eq!(unreadable(&odd, &asked), Fault::DataLength);
         // An address of the other family's length, under the type asked.
-        let sixteen = answer(&asked, [0x81, 0x80], &[(1, &[0; 16])]);
-        assert_eq!(read(&sixteen, &asked), Err(Malformed::Short));
+        let sixteen = answer(asked.bytes(), [0x81, 0x80], &[(1, &[0; 16])]);
+        assert_eq!(unreadable(&sixteen, &asked), Fault::DataLength);
         let six = query("nts.example", Family::Ipv6, 7).expect("a name");
-        let four = answer(&six, [0x81, 0x80], &[(28, &[192, 0, 2, 1])]);
-        assert_eq!(read(&four, &six), Err(Malformed::Short));
-        // A name of labels, not a pointer, is walked to its end.
-        assert_eq!(past_name(b"\x01a\x00", 0), Ok(3));
+        let four = answer(six.bytes(), [0x81, 0x80], &[(28, &[192, 0, 2, 1])]);
+        assert_eq!(unreadable(&four, &six), Fault::DataLength);
+        assert!(
+            Malformed::Unreadable(atomos_dns::Error::new(5, Fault::DataLength))
+                .to_string()
+                .contains("no DNS message")
+        );
     }
 
     #[test]
@@ -478,7 +499,7 @@ mod tests {
             flags in proptest::num::u8::ANY,
         ) {
             let asked = query("nts.example", Family::Ipv4, 7).expect("a name");
-            let mut given = answer(&asked, [0x80 | flags, 0], &[]);
+            let mut given = answer(asked.bytes(), [0x80 | flags, 0], &[]);
             given[7] = 3;
             given.extend_from_slice(&tail);
             if let Ok(addresses) = read(&given, &asked) {

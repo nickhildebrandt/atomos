@@ -11,10 +11,17 @@
 # what it held at most, a quarter more, to a power of two (measurement 0193).
 [Service]
 MemoryMin=16M
-== /etc/systemd/system/chrony.service.d/20-atomos-survives.conf  file, 0644, 0:0
-# Written by atomos: what of the memory is kept for everything in chrony.service.
+== /etc/systemd/system/atomos-time-steer.service.d/20-atomos-survives.conf  file, 0644, 0:0
+# Written by atomos: what of the memory is kept for everything in atomos-time-steer.service.
 # Changes here are replaced on the next build; change the configuration instead.
-# The clock is guaranteed 8 MiB, a service the machine must not lose:
+# The clock's steerer is guaranteed 8 MiB, a service the machine must not lose:
+# what it held at most, a quarter more, to a power of two (measurement 0193).
+[Service]
+MemoryMin=8M
+== /etc/systemd/system/atomos-time.service.d/20-atomos-survives.conf  file, 0644, 0:0
+# Written by atomos: what of the memory is kept for everything in atomos-time.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The clock's synchronising process is guaranteed 8 MiB, a service the machine must not lose:
 # what it held at most, a quarter more, to a power of two (measurement 0193).
 [Service]
 MemoryMin=8M

@@ -5,8 +5,8 @@
 The one place the network backend is installed and settled. It installs
 `network-manager` and `iproute2` -- `ip`, which an administrator reads a
 network's state with and the claims about each network ask, named here as
-Debian makes it no part of every system and chrony, which brought it along,
-is no longer on every machine (decision 0207) -- enables
+Debian makes it no part of every system, so that no claim holds by what
+another package brings along -- enables
 `NetworkManager.service`, and writes one file of
 settings that are true of the machine rather than of any network:
 `/etc/NetworkManager/conf.d/90-atomos.conf`; and the bonding driver's one

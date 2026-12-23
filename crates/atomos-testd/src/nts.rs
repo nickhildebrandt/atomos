@@ -1,0 +1,800 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A clock of the machine's asked over NTS as a device on its network asks
+//! it (RFC 8915): one key exchange with the name the machine is asked by
+//! there, its certificate verified against the roots given and nothing
+//! else, and one time request with a cookie that exchange handed -- composed
+//! from atomos-ntp's records and packets and atomos-cryptography's
+//! [`NtsClient`], never the time service's synchroniser, so that the server
+//! is judged by a client of the test's own. Run by the prober inside the
+//! namespace of the network it asks from, as `ask-nts <address> <name>
+//! <port> <roots>`, it says on one line what the answer said ([`Heard::written`]),
+//! which the prober judges against its true clock ([`judged`]).
+
+use std::io::{Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, UdpSocket};
+use std::time::{Duration, Instant};
+
+use atomos_cryptography::nts::Key;
+use atomos_cryptography::tls::{Dates, NtsClient, Uninterrupted};
+use atomos_error::said;
+use atomos_ntp::key_exchange::{self, Direction};
+use atomos_ntp::packet::{self, NtpLeapIndicator, NtpPacket};
+use atomos_ntp::time::{NtpDuration, NtpTimestamp, PollInterval};
+use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
+
+use crate::answer::Answer;
+
+/// How long the key exchange may take, and the time request: a server that
+/// answers does in milliseconds.
+const WITHIN: Duration = Duration::from_secs(10);
+
+/// The poll interval the request says: 2^4 s, a client's first (RFC 5905
+/// section 7.3); the server echoes it and makes nothing of it.
+const POLL: i8 = 4;
+
+/// What the server's answer said, in nanoseconds where it is a time: the
+/// leap indicator's two bits, the stratum, the clock's offset from the
+/// asker's (RFC 5905 section 8: `((T2 - T1) + (T3 - T4)) / 2`), the round
+/// trip less the server's own time (`(T4 - T1) - (T3 - T2)`), and the root
+/// delay and dispersion it says of its clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Heard {
+    pub(crate) leap: u8,
+    pub(crate) stratum: u8,
+    pub(crate) offset: i64,
+    pub(crate) delay: i64,
+    pub(crate) root_delay: i64,
+    pub(crate) root_dispersion: i64,
+}
+
+impl Heard {
+    /// The line it is said in: `leap <bits> stratum <n> offset <ns> delay
+    /// <ns> root-delay <ns> root-dispersion <ns>`.
+    pub(crate) fn written(&self) -> String {
+        format!(
+            "leap {} stratum {} offset {} delay {} root-delay {} root-dispersion {}",
+            self.leap, self.stratum, self.offset, self.delay, self.root_delay, self.root_dispersion
+        )
+    }
+
+    /// The line `line` is, read back: none where it is no such line.
+    pub(crate) fn read(line: &str) -> Option<Self> {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let [
+            "leap",
+            leap,
+            "stratum",
+            stratum,
+            "offset",
+            offset,
+            "delay",
+            delay,
+            "root-delay",
+            root_delay,
+            "root-dispersion",
+            root_dispersion,
+        ] = words[..]
+        else {
+            return None;
+        };
+        Some(Self {
+            leap: leap.parse().ok()?,
+            stratum: stratum.parse().ok()?,
+            offset: offset.parse().ok()?,
+            delay: delay.parse().ok()?,
+            root_delay: root_delay.parse().ok()?,
+            root_dispersion: root_dispersion.parse().ok()?,
+        })
+    }
+}
+
+/// `ask-nts <address> <name> <port> <roots>`: the clock at the address
+/// asked over NTS for the name, its keys agreed on the port, trusting the
+/// roots in the file named alone, and what it answered said.
+///
+/// # Errors
+///
+/// The arguments are none, or the clock was not asked to the end: why.
+pub(crate) fn ask(arguments: &[String]) -> Result<(), String> {
+    asking(arguments, key_exchange::NTP_PORT)
+}
+
+/// [`ask`], the time asked on `ntp` where the exchange names no port of its
+/// own.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+fn asking(arguments: &[String], ntp: u16) -> Result<(), String> {
+    let [address, name, port, roots] = arguments else {
+        return Err("<address> <name> <port> <roots>".to_owned());
+    };
+    let address: Ipv4Addr = address
+        .parse()
+        .map_err(|_| format!("{address:?} is no address"))?;
+    let port: u16 = port.parse().map_err(|_| format!("{port:?} is no port"))?;
+    let roots = std::fs::read(roots).map_err(|error| format!("{roots}: {}", said(&error)))?;
+    let client = NtsClient::trusting_only(&roots).map_err(|error| said(&error))?;
+    let heard = asked(&client, IpAddr::V4(address), name, (port, ntp))?;
+    println!("{}", heard.written());
+    Ok(())
+}
+
+/// The wall clock now, as NTP counts it: the asker's T1 and T4. Where the
+/// world keeps the machine's clock (decision 0132) the world's clock is set
+/// first -- what a span is counted by there sets it -- and elsewhere that
+/// reading is the prober's monotonic clock, which sets nothing.
+fn now() -> NtpTimestamp {
+    let _ = crate::probe::clock::counting(std::path::Path::new(crate::probe::clock::PORT))();
+    clock_gettime(ClockId::Realtime).map_or_else(|_| NtpTimestamp::default(), timestamp)
+}
+
+/// The wall clock's `time` as NTP counts it.
+fn timestamp(time: Timespec) -> NtpTimestamp {
+    NtpTimestamp::from_unix(time.tv_sec, u32::try_from(time.tv_nsec).unwrap_or(0))
+}
+
+/// Why a step of the asking failed, said as [`said`] says an error.
+type Failure = Box<dyn std::error::Error>;
+
+/// The clock at `address` asked over NTS by `client` for `name`, its key
+/// exchange on the first of `ports`, the time on the port the exchange
+/// names or else the second: what it answered.
+///
+/// # Errors
+///
+/// Why it answered nothing a client takes, at the step that failed.
+pub(crate) fn asked(
+    client: &NtsClient,
+    address: IpAddr,
+    name: &str,
+    (port, ntp): (u16, u16),
+) -> Result<Heard, String> {
+    let at = SocketAddr::new(address, port);
+    let stream = TcpStream::connect_timeout(&at, WITHIN)
+        .map_err(|error| format!("no connection to {at}: {}", said(&error)))?;
+    let (response, keys) = exchanged(client, name, stream)
+        .map_err(|error| format!("the key exchange at {at}: {}", said(&*error)))?;
+    let server = match &response.server {
+        None => address,
+        Some(named) => named
+            .parse()
+            .map_err(|_| format!("the key exchange at {at} named the server {named:?}"))?,
+    };
+    let server = SocketAddr::new(server, response.port.unwrap_or(ntp));
+    // An answer with no cookie is none `read` takes.
+    let cookie = response.cookies.first().cloned().unwrap_or_default();
+    timed(server, cookie, &keys)
+        .map_err(|error| format!("the time request to {server}: {}", said(&*error)))
+}
+
+/// The key exchange over `stream`, its server's certificate verified by
+/// `client` for `name`: what the server answered, and the keys to seal a
+/// request with and to open its answer with.
+fn exchanged(
+    client: &NtsClient,
+    name: &str,
+    stream: TcpStream,
+) -> Result<(key_exchange::Response, (Key, Key)), Failure> {
+    let mut bounded = Uninterrupted::new(stream, WITHIN);
+    bounded.set_deadline(Some(Instant::now() + WITHIN));
+    let (mut tls, _) = client.connect(
+        name,
+        bounded,
+        Dates {
+            epoch: 0,
+            unsynchronised: false,
+        },
+    )?;
+    tls.write_all(&key_exchange::request())?;
+    tls.flush()?;
+    let mut answer = Vec::new();
+    let mut chunk = [0_u8; 1024];
+    while key_exchange::complete(&answer)?.is_none() {
+        match tls.read(&mut chunk)? {
+            0 => return Err("closed before its answer ended".into()),
+            read => answer.extend_from_slice(&chunk[..read]),
+        }
+    }
+    let response = key_exchange::read(&answer)?;
+    let key = |direction| -> Result<Key, Failure> {
+        let algorithm = response.algorithm;
+        let context = key_exchange::context(algorithm, direction);
+        let drawn = tls.exported(
+            key_exchange::EXPORTER_LABEL,
+            &context,
+            algorithm.key_length(),
+        )?;
+        Ok(Key::new(algorithm, drawn)?)
+    };
+    let keys = (
+        key(Direction::ClientToServer)?,
+        key(Direction::ServerToClient)?,
+    );
+    tls.close();
+    Ok((response, keys))
+}
+
+/// One time request to `server` over NTS, with `cookie`, sealed with the
+/// first of `keys` and its answer opened with the second: what it said.
+///
+/// # Errors
+///
+/// Why there is no answer a client takes: none in time, one whose
+/// authenticator does not open, one to another request, NTS's negative
+/// acknowledgement.
+fn timed(
+    server: SocketAddr,
+    cookie: Vec<u8>,
+    (sealing, opening): &(Key, Key),
+) -> Result<Heard, Failure> {
+    let (request, identifier) =
+        NtpPacket::nts_request(cookie, 0, PollInterval::from_exponent(POLL))?;
+    let bytes = request.write(Some(sealing))?;
+    let unspecified = match server {
+        SocketAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        SocketAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+    };
+    let socket = UdpSocket::bind((unspecified, 0))?;
+    socket.connect(server)?;
+    let mut waiting = Uninterrupted::new(&socket, WITHIN);
+    waiting.set_deadline(Some(Instant::now() + WITHIN));
+    let sent = now();
+    socket.send(&bytes)?;
+    let mut buffer = [0_u8; 1500];
+    let length = waiting
+        .received(|socket| socket.recv(&mut buffer))
+        .map_err(|error| format!("no answer: {}", said(&error)))?;
+    let received = now();
+    let answer = packet::read(&buffer[..length], opening)
+        .map_err(|error| format!("no answer it takes: {}", said(&error)))?;
+    if !answer.answers(&identifier) {
+        return Err("the answer carries another request's identifier or origin".into());
+    }
+    if answer.is_kiss_ntsn() {
+        return Err("answered with NTS's negative acknowledgement".into());
+    }
+    let (asked, answered) = (
+        answer.receive_timestamp() - sent,
+        answer.transmit_timestamp() - received,
+    );
+    let round = (received - sent) - (answer.transmit_timestamp() - answer.receive_timestamp());
+    Ok(Heard {
+        leap: leap_bits(answer.leap()),
+        stratum: answer.stratum(),
+        offset: nanoseconds(asked + answered) / 2,
+        delay: nanoseconds(round),
+        root_delay: nanoseconds(answer.root_delay()),
+        root_dispersion: nanoseconds(answer.root_dispersion()),
+    })
+}
+
+/// The two bits the wire carries `leap` as (RFC 5905 section 7.3).
+const fn leap_bits(leap: NtpLeapIndicator) -> u8 {
+    match leap {
+        NtpLeapIndicator::NoWarning => 0,
+        NtpLeapIndicator::Leap61 => 1,
+        NtpLeapIndicator::Leap59 => 2,
+        NtpLeapIndicator::Unknown | NtpLeapIndicator::Unsynchronised => 3,
+    }
+}
+
+/// `duration` in whole nanoseconds.
+fn nanoseconds(duration: NtpDuration) -> i64 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "an NTP duration's seconds, within 2^31, are far within an i64 of nanoseconds"
+    )]
+    let whole = (duration.to_seconds() * 1e9).round() as i64;
+    whole
+}
+
+/// The root distance past which a client takes no clock -- half its root
+/// delay and its root dispersion -- in nanoseconds: RFC 5905's MAXDIST,
+/// 1 s (section 7.2), past which `atomos-time serve` answers with the alarm.
+const MAXDIST: i64 = 1_000_000_000;
+
+/// What a clock that answered `heard` holds to, kept by its answer: not the
+/// alarm (LI 3, RFC 5905 section 7.3); a stratum a client takes, 1 to 15
+/// (section 7.3: 1 a server synchronised to a reference clock, as a
+/// machine's on the hypervisor's clock answers, 0 unspecified or a kiss, 16
+/// unsynchronised); a root distance -- the error it says of itself, its root
+/// dispersion and half its root delay -- within [`MAXDIST`], so that no
+/// server buys a pass by declaring a large one; and its time within that
+/// distance, half the round trip, which the asker cannot place, and `kept`,
+/// how far the asker's own clock may be from the true one.
+pub(crate) fn judged(heard: &Heard, kept: i64, asked: &str) -> Answer {
+    if heard.leap == 3 {
+        return Answer::Failed(format!(
+            "{asked} answers with the alarm, LI 3: a clock no client takes"
+        ));
+    }
+    if !(1..=15).contains(&heard.stratum) {
+        return Answer::Failed(format!(
+            "{asked} answers at stratum {}, which no client takes",
+            heard.stratum
+        ));
+    }
+    let distance = heard.root_dispersion + heard.root_delay / 2;
+    if distance > MAXDIST {
+        return Answer::Failed(format!(
+            "{asked} says its root distance is {distance} ns, past the {MAXDIST} ns beyond \
+             which a client takes no clock (RFC 5905, MAXDIST)"
+        ));
+    }
+    let bound = distance + heard.delay.max(0) / 2 + kept;
+    let said = format!(
+        "{asked}: LI {}, stratum {}, offset {} ns, within {bound} ns: a root dispersion of {} \
+         ns, half a root delay of {} ns, half a round trip of {} ns, and {kept} ns the prober's \
+         own clock is kept to",
+        heard.leap,
+        heard.stratum,
+        heard.offset,
+        heard.root_dispersion,
+        heard.root_delay,
+        heard.delay
+    );
+    if heard.offset.abs() <= bound {
+        Answer::Measured(said)
+    } else {
+        Answer::Failed(format!("the offset is past its bound -- {said}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
+    use std::path::Path;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    use atomos_cryptography::nts::Key;
+    use atomos_cryptography::tls::{NtsClient, NtsServer};
+    use atomos_ntp::identifiers::ReferenceId;
+    use atomos_ntp::key_exchange::{self, Direction};
+    use atomos_ntp::packet::{self, Answer, NtpLeapIndicator, NtpPacket};
+    use atomos_ntp::server::key_exchange::{self as served, Request};
+    use atomos_ntp::time::{NtpDuration, NtpTimestamp, PollInterval};
+    use atomos_time::serve::{Journal, Sockets};
+    use atomos_time_record::{LeapSecond, Status};
+
+    use super::{Heard, asked, asking, judged, leap_bits};
+    use crate::answer::Answer as Answered;
+
+    /// A name the tests' servers are certified for.
+    const NAME: &str = "time.test";
+
+    /// The time now, in nanoseconds since 1970.
+    fn nanoseconds() -> i64 {
+        i64::try_from(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("after 1970")
+                .as_nanos(),
+        )
+        .expect("before 2262")
+    }
+
+    /// A router's record: synchronised at stratum 2, a millisecond's root
+    /// delay and two of dispersion, updated now.
+    fn a_router_s() -> Status {
+        Status {
+            synchronised: true,
+            stratum: 2,
+            reference: u32::from_be_bytes([192, 0, 2, 1]),
+            root_delay: Some(1_000_000),
+            root_dispersion: Some(2_000_000),
+            updated: Some(nanoseconds()),
+            leap: LeapSecond::None,
+            ..Status::default()
+        }
+    }
+
+    /// `atomos-time serve` itself on the loopback, serving the record at
+    /// `record`, certified for [`NAME`]: its key exchange's port and its
+    /// time's, and its certificate.
+    fn served_by_atomos_time(record: &Path) -> ((u16, u16), String) {
+        let (certificate, key) = NtsServer::self_certified(NAME).expect("credentials");
+        let server = NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
+            .expect("a server");
+        let stream = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let datagram = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let ports = (
+            stream.local_addr().expect("its port").port(),
+            datagram.local_addr().expect("its port").port(),
+        );
+        let keys = atomos_ntp::server::cookie::KeySet::new(
+            Instant::now(),
+            atomos_ntp::server::cookie::ROTATED_EVERY,
+        )
+        .expect("keys");
+        let record = record.to_path_buf();
+        std::thread::spawn(move || {
+            atomos_time::serve::serve(
+                Sockets {
+                    datagrams: vec![datagram],
+                    streams: vec![stream],
+                },
+                Some(server),
+                keys,
+                &record,
+                &Arc::new(Journal::new(Box::new(std::io::sink()))),
+            )
+        });
+        (ports, certificate)
+    }
+
+    #[test]
+    fn a_clock_is_asked_over_nts_and_judged_by_what_it_answers() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let record = directory.path().join("status");
+        atomos_time_record::write(&record, &a_router_s()).expect("written");
+        let (ports, certificate) = served_by_atomos_time(&record);
+        let client = NtsClient::trusting_only(certificate.as_bytes()).expect("a client");
+        let localhost = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        // Keys agreed for the name, the request authenticated, its answer
+        // opened: a router's clock, which is this machine's.
+        let heard = asked(&client, localhost, NAME, ports).expect("answered");
+        assert_eq!((heard.leap, heard.stratum), (0, 2), "{heard:?}");
+        // The wire's root delay and dispersion are counted in 2^-16 s, some
+        // 15 microseconds, and cut down to it.
+        assert!(
+            (984_000..=1_000_000).contains(&heard.root_delay),
+            "{heard:?}"
+        );
+        assert!(
+            (1_984_000..2_100_000).contains(&heard.root_dispersion),
+            "the record's dispersion grown by 15 ppm since: {heard:?}"
+        );
+        assert!((0..1_000_000_000).contains(&heard.delay), "{heard:?}");
+        // One clock asked of itself: its offset nought, measured within
+        // half the round trip, which the asker cannot place (RFC 5905
+        // section 8), and a microsecond of the timestamps' rounding.
+        assert!(heard.offset.abs() <= heard.delay / 2 + 1_000, "{heard:?}");
+        assert!(matches!(
+            judged(&heard, 10_000_000, "the clock"),
+            Answered::Measured(said) if said.starts_with("the clock: LI 0, stratum 2, offset ")
+        ));
+        // The same from the command, which says it on one line.
+        let roots = directory.path().join("roots.pem");
+        std::fs::write(&roots, &certificate).expect("written");
+        let arguments = |roots: &Path| {
+            [
+                "127.0.0.1",
+                NAME,
+                &ports.0.to_string(),
+                &roots.display().to_string(),
+            ]
+            .map(str::to_owned)
+        };
+        assert_eq!(asking(&arguments(&roots), ports.1), Ok(()));
+        // Trusting another's certificate alone: no key exchange.
+        let (another, _) = NtsServer::self_certified(NAME).expect("another's");
+        std::fs::write(&roots, &another).expect("written");
+        assert!(
+            asking(&arguments(&roots), ports.1)
+                .is_err_and(|why| why.starts_with("the key exchange at 127.0.0.1:"))
+        );
+        // The record made stale -- unsynchronised -- as its breaker makes it:
+        // answered with the alarm, which no client takes, once the server
+        // read it again after its second.
+        let stale = Status {
+            synchronised: false,
+            ..a_router_s()
+        };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the subject is a while: the record written again in a later second than the server last read it, so that the server's reading every second takes the stale one"
+        )]
+        std::thread::sleep(Duration::from_millis(1_100));
+        atomos_time_record::write(&record, &stale).expect("written");
+        let alarm = asked(&client, localhost, NAME, ports).expect("answered");
+        assert_eq!(leap_bits(NtpLeapIndicator::Unsynchronised), alarm.leap);
+        assert_eq!(
+            judged(&alarm, 0, "the clock"),
+            Answered::Failed(
+                "the clock answers with the alarm, LI 3: a clock no client takes".to_owned()
+            )
+        );
+        // Nobody at a port, refused.
+        let (_held, refusing) = atomos_testkit::listening::refusing();
+        assert!(
+            asked(&client, localhost, NAME, (refusing.port(), 1))
+                .is_err_and(|why| why.starts_with("no connection to "))
+        );
+    }
+
+    #[test]
+    fn the_command_is_told_an_address_a_name_and_roots_it_reads() {
+        let told = |arguments: &[&str]| {
+            asking(
+                &arguments
+                    .iter()
+                    .map(|word| (*word).to_owned())
+                    .collect::<Vec<_>>(),
+                1,
+            )
+        };
+        assert_eq!(told(&[]), Err("<address> <name> <port> <roots>".to_owned()));
+        assert_eq!(
+            told(&["here", NAME, "4460", "/roots.pem"]),
+            Err("\"here\" is no address".to_owned())
+        );
+        assert_eq!(
+            told(&["127.0.0.1", NAME, "ntske", "/roots.pem"]),
+            Err("\"ntske\" is no port".to_owned())
+        );
+        assert!(
+            told(&["127.0.0.1", NAME, "4460", "/nonexistent/roots.pem"])
+                .is_err_and(|why| why.starts_with("/nonexistent/roots.pem: "))
+        );
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let roots = directory.path().join("roots.pem");
+        std::fs::write(&roots, "no roots").expect("written");
+        assert!(told(&["127.0.0.1", NAME, "4460", &roots.display().to_string()]).is_err());
+        assert!(super::ask(&[]).is_err());
+    }
+
+    /// How a test's own server of NTS goes wrong, or does not.
+    #[derive(Clone, Copy)]
+    enum Wrong {
+        /// It answers as a server does.
+        Not,
+        /// It closes its key exchange before the answer ends.
+        Closing,
+        /// It names another server to ask, by name.
+        Naming,
+        /// It names another server to ask, by an IPv6 address.
+        NamingSix,
+        /// It hands no cookie.
+        Cookieless,
+        /// It seals its answer with the client's key.
+        Unsealed,
+        /// It answers another request than the one asked.
+        Another,
+        /// It answers with NTS's negative acknowledgement.
+        Refusing,
+        /// It is gone once it agreed the keys: the port its time is asked
+        /// on refuses.
+        Gone,
+    }
+
+    /// The socket a test's own server answers the time on, where it does --
+    /// and where it is [`Wrong::Gone`], none, and the socket that holds its
+    /// port refusing instead -- and that port.
+    fn time_s_socket(wrong: Wrong) -> (Option<UdpSocket>, Option<UdpSocket>, u16) {
+        if let Wrong::Gone = wrong {
+            let (held, at) = atomos_testkit::listening::refusing_datagrams();
+            return (None, Some(held), at.port());
+        }
+        let datagram = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let port = datagram.local_addr().expect("its port").port();
+        (Some(datagram), None, port)
+    }
+
+    /// `answer`, a key exchange's, naming another server to ask where
+    /// `wrong` says so: a Server Negotiation record (type 6) before its End
+    /// of Message.
+    fn named(answer: &mut Vec<u8>, wrong: Wrong) {
+        let named: &[u8] = match wrong {
+            Wrong::Naming => b"ntp.example",
+            Wrong::NamingSix => b"::1",
+            _ => return,
+        };
+        let end = answer.split_off(answer.len() - 4);
+        answer.extend_from_slice(&[0x00, 0x06, 0x00]);
+        answer.push(u8::try_from(named.len()).expect("a short name"));
+        answer.extend_from_slice(named);
+        answer.extend_from_slice(&end);
+    }
+
+    /// A test's own server of NTS on the loopback, going `wrong` as said:
+    /// its key exchange's port and its time's, a client that trusts it, and
+    /// -- where it is [`Wrong::Gone`] -- the socket that holds its time's
+    /// port refusing, for as long as the test keeps it.
+    fn standing(wrong: Wrong) -> ((u16, u16), NtsClient, Option<UdpSocket>) {
+        let (certificate, key) = NtsServer::self_certified(NAME).expect("credentials");
+        let server = NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
+            .expect("a server");
+        let stream = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let (datagram, held, port) = time_s_socket(wrong);
+        let ports = (stream.local_addr().expect("its port").port(), port);
+        std::thread::spawn(move || {
+            let (connection, _) = stream.accept().expect("a client");
+            let mut tls = server.accept(connection).expect("a handshake");
+            let mut asked = Vec::new();
+            let mut chunk = [0_u8; 512];
+            while served::complete(&asked).expect("a request").is_none() {
+                let read = tls.read(&mut chunk).expect("read");
+                asked.extend_from_slice(&chunk[..read]);
+            }
+            let Ok(Request::Ntpv4(algorithm)) = served::read(&asked) else {
+                panic!("no request of NTPv4's");
+            };
+            let key = |direction| {
+                let drawn = tls
+                    .exported(
+                        key_exchange::EXPORTER_LABEL,
+                        &key_exchange::context(algorithm, direction),
+                        algorithm.key_length(),
+                    )
+                    .expect("drawn");
+                Key::new(algorithm, drawn).expect("a key")
+            };
+            let (from_client, to_client) = (
+                key(Direction::ClientToServer),
+                key(Direction::ServerToClient),
+            );
+            let mut answer = Request::Ntpv4(algorithm).answer(&match wrong {
+                Wrong::Cookieless => Vec::new(),
+                _ => vec![vec![7_u8; 64]],
+            });
+            named(&mut answer, wrong);
+            if let Wrong::Closing = wrong {
+                answer.truncate(4);
+            }
+            tls.write_all(&answer).expect("answered");
+            tls.close();
+            let Some(datagram) = datagram else {
+                return;
+            };
+            if let Wrong::Closing | Wrong::Naming | Wrong::NamingSix | Wrong::Cookieless = wrong {
+                return;
+            }
+            let mut request = [0_u8; 1500];
+            let (length, client) = datagram.recv_from(&mut request).expect("a request");
+            let request = packet::read(&request[..length], &from_client).expect("a request");
+            let said = Answer {
+                leap: NtpLeapIndicator::NoWarning,
+                stratum: 2,
+                precision: -20,
+                root_delay: NtpDuration::ZERO,
+                root_dispersion: NtpDuration::ZERO,
+                reference_id: ReferenceId::NONE,
+                reference_timestamp: NtpTimestamp::default(),
+                receive: super::now(),
+                transmit: super::now(),
+            };
+            let answered = match wrong {
+                Wrong::Unsealed => request.answer(&said, &[], &from_client),
+                Wrong::Another => {
+                    NtpPacket::nts_request(vec![7_u8; 64], 0, PollInterval::from_exponent(4))
+                        .expect("another request")
+                        .0
+                        .answer(&said, &[], &to_client)
+                }
+                Wrong::Refusing => request.negative_acknowledgement(),
+                _ => request.answer(&said, &[], &to_client),
+            }
+            .expect("an answer");
+            datagram.send_to(&answered, client).expect("sent");
+        });
+        (
+            ports,
+            NtsClient::trusting_only(certificate.as_bytes()).expect("a client"),
+            held,
+        )
+    }
+
+    #[test]
+    fn what_a_client_does_not_take_is_said_at_the_step_it_failed() {
+        let localhost = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let failed = |wrong| {
+            let (ports, client, _held) = standing(wrong);
+            asked(&client, localhost, NAME, ports).expect_err("not taken")
+        };
+        let (ports, client, _held) = standing(Wrong::Not);
+        let heard = asked(&client, localhost, NAME, ports).expect("answered");
+        assert_eq!((heard.leap, heard.stratum), (0, 2));
+        assert!(failed(Wrong::Closing).ends_with("closed before its answer ended"));
+        assert!(failed(Wrong::Naming).ends_with("named the server \"ntp.example\""));
+        // One named by an IPv6 address is asked over IPv6, where nothing
+        // of the test's answers.
+        assert!(failed(Wrong::NamingSix).starts_with("the time request to [::1]:"));
+        assert!(failed(Wrong::Cookieless).ends_with("an NTS key exchange answer with no cookie"));
+        assert!(failed(Wrong::Unsealed).contains(": no answer it takes: "));
+        assert!(
+            failed(Wrong::Another)
+                .ends_with("the answer carries another request's identifier or origin")
+        );
+        assert!(failed(Wrong::Refusing).ends_with("answered with NTS's negative acknowledgement"));
+        assert!(failed(Wrong::Gone).contains(": no answer: "));
+    }
+
+    #[test]
+    fn a_clock_is_held_to_its_alarm_its_stratum_and_the_error_it_says_of_itself() {
+        let heard = |leap, stratum, offset| Heard {
+            leap,
+            stratum,
+            offset,
+            delay: 2_000_000,
+            root_delay: 4_000_000,
+            root_dispersion: 3_000_000,
+        };
+        // The bound: 3 ms of dispersion, half 4 ms of root delay, half a
+        // 2 ms round trip, and 10 ms of the prober's own -- 16 ms.
+        for offset in [16_000_000, -16_000_000, 0] {
+            assert!(matches!(
+                judged(&heard(0, 2, offset), 10_000_000, "c"),
+                Answered::Measured(said) if said.contains(", within 16000000 ns: ")
+            ));
+        }
+        assert!(matches!(
+            judged(&heard(1, 15, 16_000_001), 10_000_000, "c"),
+            Answered::Failed(said) if said.starts_with("the offset is past its bound -- c: LI 1")
+        ));
+        // Stratum 1, a machine on the hypervisor's clock (its reference
+        // the PHC), taken; 0 and 16 not.
+        assert!(matches!(
+            judged(&heard(0, 1, 0), 10_000_000, "c"),
+            Answered::Measured(said) if said.starts_with("c: LI 0, stratum 1, ")
+        ));
+        for stratum in [0, 16] {
+            assert_eq!(
+                judged(&heard(0, stratum, 0), 0, "c"),
+                Answered::Failed(format!(
+                    "c answers at stratum {stratum}, which no client takes"
+                ))
+            );
+        }
+        // A root distance of 1 s taken, with any offset within it; one a
+        // nanosecond past refused, however small the offset.
+        let far = |root_dispersion, offset| Heard {
+            offset,
+            root_dispersion,
+            ..heard(0, 2, 0)
+        };
+        assert!(matches!(
+            judged(&far(998_000_000, 1_000_000_000), 0, "c"),
+            Answered::Measured(_)
+        ));
+        assert_eq!(
+            judged(&far(998_000_001, 0), 0, "c"),
+            Answered::Failed(
+                "c says its root distance is 1000000001 ns, past the 1000000000 ns beyond which a \
+                 client takes no clock (RFC 5905, MAXDIST)"
+                    .to_owned()
+            )
+        );
+        // Every leap indicator as the wire writes it.
+        assert_eq!(
+            [
+                NtpLeapIndicator::NoWarning,
+                NtpLeapIndicator::Leap61,
+                NtpLeapIndicator::Leap59,
+                NtpLeapIndicator::Unknown,
+                NtpLeapIndicator::Unsynchronised
+            ]
+            .map(leap_bits),
+            [0, 1, 2, 3, 3]
+        );
+    }
+
+    #[test]
+    fn what_is_heard_is_said_on_a_line_and_read_back_whole() {
+        let heard = Heard {
+            leap: 0,
+            stratum: 2,
+            offset: -1_234,
+            delay: 5_678,
+            root_delay: 1_000_000,
+            root_dispersion: 2_000_000,
+        };
+        assert_eq!(
+            heard.written(),
+            "leap 0 stratum 2 offset -1234 delay 5678 root-delay 1000000 root-dispersion 2000000"
+        );
+        assert_eq!(Heard::read(&heard.written()), Some(heard));
+        for line in [
+            "",
+            "leap 0 stratum 2 offset -1234 delay 5678 root-delay 1000000",
+            "leap x stratum 2 offset -1234 delay 5678 root-delay 1000000 root-dispersion 2000000",
+            "leap 0 stratum 2 offset - delay 5678 root-delay 1000000 root-dispersion 2000000",
+            "leap 0 strata 2 offset -1234 delay 5678 root-delay 1000000 root-dispersion 2000000",
+        ] {
+            assert_eq!(Heard::read(line), None, "{line}");
+        }
+    }
+}

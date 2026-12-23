@@ -982,7 +982,9 @@ fn packed(
     cache: &Cache,
     booting: (String, Vec<u8>),
 ) -> Result<(u64, System), Error> {
-    let tree = bootstrap::tree(&assembled.rootfs)?;
+    // Dated as the build stamped every program it ran (Q-277).
+    let dated = atomos_config::debian::image_date(assembled.upstream.epoch());
+    let tree = bootstrap::tree(&assembled.rootfs, dated)?;
     // Every block found in the cache rather than compressed again when the
     // tree is the one packed last time — most of a warm build (Q-028).
     let zstd = Zstd::default();

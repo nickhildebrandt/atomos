@@ -21,7 +21,9 @@
 //! a certificate for every one of them, which the test world's authority
 //! signs for the run. The authority is made from a seed too, Ed25519 again,
 //! and so is the same certificate at every run, which a test image alone
-//! trusts; chrony's TLS checks an Ed25519 chain as it checks any.
+//! trusts; OpenSSL, the TLS of the time service's client and of the
+//! world's server alike, checks and presents an Ed25519 chain as it does
+//! any.
 
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;

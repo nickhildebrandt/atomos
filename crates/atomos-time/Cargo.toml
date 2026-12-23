@@ -6,12 +6,22 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds"
+description = "The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks"
+
+# The word to stop, SIGTERM, sent to the process while `synchronise` waits:
+# its `main` blocks the signal before anything else, as the program does,
+# which a libtest harness, starting its threads first, could not.
+[[test]]
+harness = false
+name = "stopped"
 
 [dependencies]
 # NTS's AEAD, and the TLS its key exchange is made over: OpenSSL's, the
 # hybrid key exchange, `ntske/1` and the exporter (decision 0074).
 atomos-cryptography = { workspace = true }
+# DNS's wire format, read and written once (decision 0271): the query for
+# a server's addresses and the resolver's answer.
+atomos-dns = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A line for the journal (§5d rule 27).
@@ -24,28 +34,38 @@ atomos-peer = { workspace = true }
 # The Public Suffix List's one reader: an operator is the registrable
 # domain its servers are named in (decision 0207).
 atomos-publicsuffix = { workspace = true }
+# The server's certificate and key, systemd's credentials, read by the one
+# reader of a credential into a box that wipes them (decision 0156).
+atomos-secret = { workspace = true }
 # The kernel's clock read and changed (clock_adjtime(2)), the hypervisor's
 # clock read, a datagram's arrival timed by the kernel, and the socket
 # systemd hands the steerer (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number those calls fail with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# Its status record's one definition, which its server answers from and
+# atomos-testd writes for the world's time servers (decision 0207).
+atomos-time-record = { workspace = true }
 # What it says to --version, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # The file the build writes, read as every file of atomos is (decision
 # 0126).
 atomos-yaml = { workspace = true }
+# A moment of the clock said as RFC 3339 writes it, in UTC: the raise to
+# the time saved, in the steerer's journal line.
+jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The box a test's key is handed over in (decision 0156).
-atomos-secret = { workspace = true }
 # The tests' timeouts (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# arguments and output (decision 0104).
+libtest-mimic = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
-# fuzz/targets/read_steer_message.rs, read_time_status.rs,
-# read_server_addresses.rs and read_time_configuration.rs.
+# fuzz/targets/read_steer_message.rs, read_server_addresses.rs and
+# read_time_configuration.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

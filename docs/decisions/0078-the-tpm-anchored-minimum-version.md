@@ -6,6 +6,8 @@ built, stage 3 (the QEMU tests on the laptop) open · **Paragraphs:** §3, §7,
 §12 · **Amended by:** [0094](0094-one-state-model.md) (corrected: "In its
 place, the last version proven and marked good")
 
+**Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. Where this record says the clock "chrony set", read the clock the time service set: the kernel marks it synchronised only through the time service's steerer, from sources that met the quorum (or the hypervisor's clock), and the units that judge by the clock ask the kernel (`atomos-time wait`, `atomos_config::schema::time::waited`) where they asked `chronyc waitsync`. The judgements themselves stand as written.
+
 ## Context
 
 Q-383 (the owner, 2026-12-12): once a new image has passed its boot

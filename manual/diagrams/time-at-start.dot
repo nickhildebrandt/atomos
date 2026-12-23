@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Time, NTP and NTS (manual/src/foundations/services/time.md): where the
+// clock starts from as a machine starts -- the image's date as the least
+// time, the last authenticated time raised to, and the one step of the
+// first authenticated time, after which the clock is slewed alone.
+
+digraph "Where the clock starts from as a machine starts" {
+    rtc [label="Real-time clock\nmay have lost the time"];
+    epoch [label="The image's date\n/usr/lib/clock-epoch", class="store"];
+    pid1 [label="PID 1 starts\nno earlier than the image's date", class="check"];
+    saved [label="The last authenticated time\n/var/lib/systemd/timesync/clock", class="store"];
+    raise [label="Raised forward\nonce, the clock not set yet", class="check"];
+    servers [label="NTS servers\ntwo operators agree", class="external"];
+    step [label="Stepped once\nthe clock is set", class="good accent"];
+    slew [label="Slewed after\nnever stepped again", class="good"];
+
+    rtc -> pid1;
+    epoch -> pid1;
+    pid1 -> raise [label="if behind"];
+    saved -> raise;
+    raise -> step;
+    servers -> step [label="authenticated"];
+    step -> slew;
+    slew -> saved [label="saved every minute\nwhile synchronised"];
+}

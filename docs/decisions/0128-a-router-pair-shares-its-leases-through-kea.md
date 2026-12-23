@@ -16,6 +16,8 @@ a router pair loads two hook libraries) · **Research:** atomos-coordination
 `research/stateless-ha.md` §4.7, §10 (F11) · **Paragraphs:** §5a, §7, §12,
 §12c, §12f
 
+**Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony:** a member serves the time with `atomos-time serve` in chrony's place: its sockets bound by systemd at its own address and at the pair's on each network it runs (`FreeBind=yes`, so that the member that does not hold the shared address binds it all the same), open to the served networks by `IPAddressAllow=` where chrony had `allow` lines; its NTS certificate, issued by the keyring to `atomos-time-serve.service`, names the pair as well as the member, and the server requires the keyring as chrony did. Each member keeps cookie keys of its own, in memory alone: a failover costs each client one key exchange (RFC 8915 section 6), and no key moves between the members.
+
 ## Context
 
 A router that runs a network hands its clients their addresses, names and

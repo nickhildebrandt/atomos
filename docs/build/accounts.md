@@ -11,7 +11,7 @@ two lists of its own, in
 | List | What it holds | Where it comes from |
 | --- | --- | --- |
 | `base-passwd/passwd.master`, `group.master` | The accounts and groups every Debian image starts with, **with their ids**: `www-data` is 33, `_apt` 42, `audio` 29 | base-passwd's own two files, copied whole |
-| `package-accounts.tab` | The accounts and groups packages create when they are installed — `postgres`, `redis`, `_chrony`, `docker` — **by name**, with the packages that create each | Written by `package-accounts.py` from the archive's own files |
+| `package-accounts.tab` | The accounts and groups packages create when they are installed — `postgres`, `redis`, `unbound`, `docker` — **by name**, with the packages that create each | Written by `package-accounts.py` from the archive's own files |
 
 The second list has no ids, because a package's account has none until it is
 installed: one is taken from 100 to 999 then, and it differs between machines.
