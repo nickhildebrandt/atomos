@@ -8,8 +8,8 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Device, Network, PersonBus, PersonsOwn, RENDER_NODES, Recovery, Restart, Screen, Service,
-    Session, User,
+    self, Device, MESA_ENVIRONMENT, Network, PersonBus, PersonsOwn, RENDER_NODES, Recovery,
+    Restart, Screen, Service, Session, User,
 };
 use atomos_programs::{HomeBase, HomePlace};
 
@@ -136,6 +136,53 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
 }
 
 #[test]
+fn a_compositor_s_confinement_says_how_mesa_draws_in_it() {
+    // Every compositor that takes its devices from logind -- a desktop's, a
+    // kiosk's -- draws in software with softpipe where it does, under
+    // MemoryDenyWriteExecute, and keeps no shader cache on disk: said by
+    // its confinement, after its unit's own environment and beside the
+    // render nodes it draws on. A program that draws in text draws with no
+    // Mesa, and its environment is its unit's own.
+    let environment_of = |screen| {
+        let unit = unit_of(&Service {
+            session: Some(Session {
+                pam: "atomos-kiosk".to_owned(),
+                console: 1,
+                screen,
+                bus: None,
+            }),
+            environment: [("XDG_SESSION_TYPE".to_owned(), "wayland".to_owned())].into(),
+            ..on_the_screen()
+        });
+        let said: Vec<String> = unit
+            .lines()
+            .filter(|line| line.starts_with("Environment="))
+            .map(str::to_owned)
+            .collect();
+        (unit, said)
+    };
+    let (drawing, said) = environment_of(Screen::NodesFromLogind);
+    assert_eq!(
+        said,
+        [
+            "Environment=XDG_SESSION_TYPE=wayland",
+            "Environment=GALLIUM_DRIVER=softpipe",
+            "Environment=MESA_SHADER_CACHE_DISABLE=true",
+        ],
+        "{drawing}"
+    );
+    assert!(
+        drawing.contains(
+            "-/dev/dri/renderD191\nEnvironment=GALLIUM_DRIVER=softpipe\n\
+             Environment=MESA_SHADER_CACHE_DISABLE=true\n"
+        ),
+        "{drawing}"
+    );
+    let (text, said) = environment_of(Screen::Text);
+    assert_eq!(said, ["Environment=XDG_SESSION_TYPE=wayland"], "{text}");
+}
+
+#[test]
 fn a_session_that_cannot_be_said_is_refused() {
     for (service, why) in [
         (
@@ -220,6 +267,29 @@ fn a_session_that_cannot_be_said_is_refused() {
             .expect_err(why)
             .to_string();
         assert!(said.contains(why), "{said}");
+    }
+    // How Mesa draws is the confinement's to say, once: a compositor's unit
+    // that says it again in its own environment is refused, so that no two
+    // lines of one unit can disagree -- and told so in one sentence, its
+    // whole.
+    for (name, value) in MESA_ENVIRONMENT {
+        let said = systemd::install(
+            &mut Rootfs::new(),
+            atomos_modules::systemd::ID,
+            &Service {
+                environment: [(name.to_owned(), value.to_owned())].into(),
+                ..on_the_screen()
+            },
+        )
+        .expect_err(name)
+        .to_string();
+        assert!(
+            said.ends_with(&format!(
+                ": {name} is said by a compositor's confinement, once, and never by its unit's \
+                 own environment (measurement 0237)"
+            )),
+            "{said}"
+        );
     }
 }
 

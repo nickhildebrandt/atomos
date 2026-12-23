@@ -1508,6 +1508,8 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         .directories
         .runtime
         .push(RUNTIME.trim_start_matches("/run/").to_owned());
+    // How Mesa draws is the session's confinement's to say
+    // (`systemd::MESA_ENVIRONMENT`).
     service.environment = [
         // A person's session on the seat, which logind starts the person's
         // own service manager beside.

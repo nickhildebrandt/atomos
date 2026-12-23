@@ -98,8 +98,8 @@ use atomos_modulekit::step::Step;
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
-    self, Device, Exception, GroupAccess, Kind, Network, Pids, Recovery, Restart, Screen, Service,
-    Session, Stopped, User,
+    self, Device, Exception, GroupAccess, Kind, Network, Pids, Recovery, Restart,
+    SOFTWARE_RASTERISER, Screen, Service, Session, Stopped, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -627,13 +627,12 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         ]);
         if let What::Application(_) = shown.what {
             // Where the machine's graphics has no driver of its own, Mesa
-            // draws in software: by softpipe, which interprets, never by
-            // llvmpipe, which compiles each shader into machine code while
-            // it runs and so needs memory both writable and executable --
-            // what `MemoryDenyWriteExecute` forbids an application, as it
-            // does the compositor. A page's browser compiles its scripts as
-            // it runs them, and is excepted from it.
-            environment.insert("GALLIUM_DRIVER".to_owned(), "softpipe".to_owned());
+            // draws in software, by softpipe: `MemoryDenyWriteExecute`
+            // holds an application as it holds the compositor
+            // (`SOFTWARE_RASTERISER`). A page's browser compiles its
+            // scripts as it runs them, and is excepted from it.
+            let (name, value) = SOFTWARE_RASTERISER;
+            environment.insert(name.to_owned(), value.to_owned());
         }
         // No device but the render node, where it computes on a card: the
         // console, the card's primary node and the input are the
@@ -693,16 +692,14 @@ fn compositor(shown: &Shown<'_>) -> Service {
     // Its group, the program's, enters the runtime directory to connect to
     // the socket, which the compositor makes the group's to write.
     service.directories.group_access = GroupAccess::Connect;
+    // How Mesa draws is the session's confinement's to say, as the
+    // desktop's is (`systemd::MESA_ENVIRONMENT`).
     service.environment = [
         // A session on the seat. logind starts the account's own service
         // manager beside one, as it does for every class that can hold the
         // screen, and nothing here runs in it.
         ("XDG_SESSION_CLASS", "user"),
         ("XDG_SESSION_TYPE", "wayland"),
-        // Where the machine's graphics has no driver of its own, Mesa draws
-        // in software, by softpipe: the compositor's memory is never both
-        // writable and executable, as the desktop's is not (`crate::desktop`).
-        ("GALLIUM_DRIVER", "softpipe"),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
