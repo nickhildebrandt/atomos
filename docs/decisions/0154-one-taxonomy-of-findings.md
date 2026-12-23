@@ -14,6 +14,9 @@ acknowledgement required") · **Amends:**
 estimated · **Research:** atomos-coordination
 `research/finding-kinds.md` · **Paragraphs:** §6a, §12
 
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "A laptop
+that keeps data no hub pulls" became "a machine".
+
 ## Context
 
 Decision 0042 gave every warning an entry of one catalogue, and two flags:
@@ -157,7 +160,7 @@ Every finding about a configuration is answered in its file, by name and
 subject, or the build does not happen: what a configuration accepts is
 written, with why, and nothing about the operation can be silenced by the
 file. Every example and fixture acknowledges what it raises, including
-what is not built yet. A laptop that keeps data no hub pulls acknowledges
+what is not built yet. A machine that keeps data no hub pulls acknowledges
 `data-without-backup`. The operational findings are shown where the run
 shows them; in doctor and monitoring they come with M3.113. Reversing it
 would mean restoring the two flags and the weights; no compatibility is

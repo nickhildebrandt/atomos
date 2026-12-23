@@ -57,7 +57,7 @@ impl Module for Sentinel {
             .writes(atomos_modulekit::effects::Place::path(
                 "/etc/atomos-built-by",
             ))
-            .with("name", &config.name.value),
+            .with("name", config.name.value.to_string()),
         ])
     }
 

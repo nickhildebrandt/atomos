@@ -260,7 +260,7 @@ pub fn machine(project_source: &str, name: &str, source: &str) -> Result<Config,
     let entries: Vec<(String, String)> = project
         .machines
         .iter()
-        .map(|entry| (entry.name.value.clone(), entry.file()))
+        .map(|entry| (entry.name.value.to_string(), entry.file()))
         .collect();
     let machines: Vec<(&str, &str, &str)> = entries
         .iter()
@@ -288,7 +288,7 @@ pub fn every(project_source: &str, sources: &[&str]) -> Result<Vec<Config>, Erro
     let entries: Vec<(String, String)> = project
         .machines
         .iter()
-        .map(|entry| (entry.name.value.clone(), entry.file()))
+        .map(|entry| (entry.name.value.to_string(), entry.file()))
         .collect();
     let machines: Vec<(&str, &str, &str)> = entries
         .iter()
@@ -311,7 +311,7 @@ pub fn by_name(project_source: &str, files: &[(&str, &str)]) -> Result<Vec<Confi
     let entries: Vec<(String, String)> = project
         .machines
         .iter()
-        .map(|entry| (entry.name.value.clone(), entry.file()))
+        .map(|entry| (entry.name.value.to_string(), entry.file()))
         .collect();
     let machines: Vec<(&str, &str, &str)> = entries
         .iter()

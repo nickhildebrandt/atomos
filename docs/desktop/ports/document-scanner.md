@@ -356,9 +356,9 @@ Upstream has no tests. The port's:
   messages in the canonical form, the untranslated list and `po/LINGUAS`
   held to them (R9.4, R9.5).
 - **Not here, and why**: a scan in QEMU through the eSCL simulator needs the
-  service in the image (M22.96) and the ports in the desktop image; it is
+  service in the image (M22.96) and the ports in the image with a desktop session; it is
   written into the acceptance of M22.124, the row that brings every port
-  into the desktop image with its on-screen workflow.
+  into the image with a desktop session with its on-screen workflow.
 
 ## 8. Translations
 

@@ -158,7 +158,8 @@ fn a_machine_that_serves_dns_says_where_it_asks(path: &str, config: &Config) -> 
 /// And a machine that serves nothing has nothing to forward -- unless it
 /// holds a fixed address, which no DHCP server tells a resolver to: then
 /// the resolvers are the ones it asks itself, where nobody in the project
-/// runs the network (a server behind somebody else's router).
+/// runs the network (a machine with a fixed address on somebody else's
+/// network).
 ///
 /// §11b: a field that does nothing is a field somebody will believe in.
 fn nothing_asks_upstream_when_nothing_serves_dns(path: &str, config: &Config) -> Result<(), Error> {

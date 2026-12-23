@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A desktop machine as its person finds it (roadmap M12.1): started under
-//! Secure Boot straight into the person's session, the compositor serving
-//! on the machine's screen within a bound, and every app of the kit drawing
-//! its window there -- each held, alone on the screen, to a reference
+//! A machine with a desktop session, as its person finds it (roadmap M12.1):
+//! started under Secure Boot straight into the person's session, the compositor
+//! serving on the machine's screen within a bound, and every app of the kit
+//! drawing its window there -- each held, alone on the screen, to a reference
 //! picture of the screen.
 
 use std::io::{Read as _, Write as _};

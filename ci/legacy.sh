@@ -1789,9 +1789,9 @@ check_dependency_direction() {
         # nothing else, so that every program that links no GLib -- the
         # keyring, a broker -- may reach it.
         "atomos-dbus: atomos-syscall atomos-syscall-process"
-        # The weather forecasts of a desktop machine (decision 0206): MET
-        # Norway's over atomos's HTTPS, served over Varlink, its caller named
-        # by atomos-peer (decision 0216).
+        # The weather forecasts of the atomos Desktop's Weather app (decision
+        # 0206): MET Norway's over atomos's HTTPS, served over Varlink, its
+        # caller named by atomos-peer (decision 0216).
         "atomos-forecasts: atomos-error atomos-https atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-varlink atomos-version"
         # atomos's own D-Bus broker, its core (decision 0228): the codec it
         # reads and writes every message by, the sockets and the wait it

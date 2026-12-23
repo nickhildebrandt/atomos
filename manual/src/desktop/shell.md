@@ -162,7 +162,8 @@ This is the shell's first part. Still to come:
   Disturb in one menu at the right of the bar;
 - the screenshot tool, the on-screen keyboard, and the prompts for a
   password the system asks;
-- the shell on a desktop machine of its own, started with the session.
+- the shell on every machine with a desktop session, started with the
+  session.
 
 ## Related
 

@@ -1023,7 +1023,7 @@ fn pulled_by(out: &mut String, config: &Config) {
             &hub.name,
             &hub.address,
             own,
-            &config.name.value,
+            config.name.value.host_name(),
         ],
     );
 }

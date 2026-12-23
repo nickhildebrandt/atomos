@@ -32,6 +32,7 @@ pub mod inputs;
 pub mod machine;
 pub mod media;
 pub mod memory;
+pub mod name;
 pub mod near;
 pub mod openings;
 pub mod project;

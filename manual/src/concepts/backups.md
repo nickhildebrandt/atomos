@@ -167,8 +167,8 @@ made it anew.
   different releases may not understand each other's streams.
 - **A pull cut short starts that step again.** atomos uses no resumable
   receive: a resume token is one more input a hub would have to trust.
-- **Classes are not pulled.** A laptop or another device of a class has no
-  fixed address for the hub to reach.
+- **Classes are not pulled.** A machine of a class has no fixed address
+  for the hub to reach.
 - **The datasets of the early key** -- the journal and the runtime vault --
   are backed up, and never put back: a pool made anew has another early key,
   under which they would not open.

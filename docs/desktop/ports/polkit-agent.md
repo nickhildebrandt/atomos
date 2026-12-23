@@ -95,7 +95,7 @@ the messages new in the port ("Authentication is not available: ...",
 
 ## 6. What waits
 
-- polkit 128 on the desktop machine, built from Debian's source with its
+- polkit 128 on a machine with a desktop session, built from Debian's source with its
   helper socket and without the set-user-ID helper (decision 0244, block
   polkit128).
 - The compositor starting the agent as its trusted prompt (M22.3's

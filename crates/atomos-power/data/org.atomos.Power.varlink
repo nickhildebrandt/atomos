@@ -32,8 +32,8 @@ type Unmet (
 
 # The machine's power. A profile is power-saver, balanced or performance;
 # degraded lists lap-detected and high-operating-temperature. While
-# defaults is true nothing is kept or held: the settings the kernel and
-# the firmware chose stand, as the service found them.
+# defaults is true the machine is on mains and nothing is kept or held:
+# the settings the kernel and the firmware chose stand, as found.
 type State (
   defaults: bool,
   profile: string,

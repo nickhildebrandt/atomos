@@ -2,15 +2,15 @@
 //
 // Leases, self-fencing and generations
 // (manual/src/concepts/leases-and-self-fencing.md, decision 0127): the
-// states of a server's node agent for one volume, from its start through
+// states of a machine's node agent for one volume, from its start through
 // holding to its fence. The rules that choose each step are built; the
 // node agent that takes the steps is planned.
 
-digraph "How a server's agent takes a volume, holds it and fences itself" {
+digraph "How a machine's agent takes a volume, holds it and fences itself" {
     node [class="planned"];
     edge [class="planned"];
 
-    start [label="The server starts\nnothing mounted"];
+    start [label="The machine starts\nnothing mounted"];
     sealing [label="Sealing\nread-only, a snapshot of the last writes"];
     copy [label="A sealed copy\nread-only, pulls from the holder", class="store planned"];
     confirming [label="Confirming\nwrites the Lease, waits for its answer", class="check planned"];
@@ -21,7 +21,7 @@ digraph "How a server's agent takes a volume, holds it and fences itself" {
     start -> sealing [label="seals first"];
     sealing -> confirming [label="the Lease names it"];
     sealing -> copy [label="another holds the Lease"];
-    copy -> confirming [label="the server declared lost,\nthe record unchanged 16 seconds,\nthe newest copy"];
+    copy -> confirming [label="the machine declared lost,\nthe record unchanged 16 seconds,\nthe newest copy"];
     confirming -> holding [label="answered in time:\npromotes the copy"];
     confirming -> copy [label="no answer, or too late"];
     holding -> fencing [label="a watchdog interval\nof belief left"];

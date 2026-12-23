@@ -197,7 +197,7 @@ impl Module for Identity {
         .writes(Place::path(MACHINE_ID))
         .writes(Place::path(DBUS_MACHINE_ID))
         .declared("name", at(&config.name))
-        .with("name", &config.name.value)
+        .with("name", config.name.value.to_string())
         // In the step because it decides what is written: an image that
         // changed how it reaches its machine is a different image, and one
         // served from the cache with the previous answer would tell the

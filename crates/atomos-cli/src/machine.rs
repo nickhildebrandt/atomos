@@ -468,9 +468,9 @@ fn place(network: &atomos_config::schema::networks::Network) -> Option<atomos_se
 /// The resolvers a network tells this machine to ask beside a fixed address,
 /// which no DHCP server tells it: its provider's, where the project runs the
 /// network (the address its clients ask), or `dns.upstream` where nobody
-/// does -- a server behind somebody else's router. None on a network the
-/// machine runs, which asks its own resolver, nor where it is handed an
-/// address, which says them.
+/// does -- a machine with a fixed address on somebody else's network. None
+/// on a network the machine runs, which asks its own resolver, nor where it
+/// is handed an address, which says them.
 fn told(config: &Config, network: &atomos_config::schema::networks::Network) -> Vec<String> {
     if network.role.value == Role::Provider
         || matches!(network.address.value.as_str(), "dhcp" | "pppoe")

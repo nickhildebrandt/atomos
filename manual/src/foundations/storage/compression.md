@@ -141,8 +141,8 @@ processor time when a page moves in or out.
 
 - Every atomos system is a squashfs image compressed with zstd at level 15
   in 128 KiB blocks, written by atomos's own squashfs writer with libzstd
-  linked in; measured on real images, a desktop of 2.3 GB packs to 794 MB,
-  and the format was chosen over EROFS for being the smallest that still
+  linked in; measured on real images, one with a full GNOME desktop,
+  2.3 GB, packs to 794 MB, and the format was chosen over EROFS for being the smallest that still
   reads fast, as [Image-based and stateless](../../concepts/image-based-and-stateless.md)
   explains the read-only system.
 - Every pool atomos makes compresses with LZ4; measurements of zstd against

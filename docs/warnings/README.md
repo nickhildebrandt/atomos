@@ -61,8 +61,8 @@ never that an existing one stops being held.** A weakening the file writes
 held on every machine that writes it. A finding about a circumstance exists
 where the analysis requires what it misses
 ([the risk analysis](../schema/rules.md)): a pool's redundancy where others
-depend on the machine (`pool-without-integrity`; a single office machine
-needs no mirror, Q-337), a backup where it keeps data
+depend on the machine (`pool-without-integrity`; a machine nobody else
+depends on needs no mirror, Q-337), a backup where it keeps data
 (`data-without-backup`), one administrator where the project is large or
 a machine of it serves others (`single-administrator`). The hardware is
 judged by the places that know it alone -- the installer and `atomos

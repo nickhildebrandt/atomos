@@ -22,7 +22,7 @@
 //! plug, and the secondary-GPU copy
 //! (`docs/desktop/ports/compositor.md`). The module only runs on a machine
 //! with a display, which no build machine has: the release tier measures it
-//! in the desktop machine's (`ci/coverage-machines.tsv`, roadmap M0.101),
+//! in the desktop test's machine (`ci/coverage-machines.tsv`, roadmap M0.101),
 //! and its mode arithmetic is [`crate::timing`]'s, tested there.
 
 use std::fs::File;

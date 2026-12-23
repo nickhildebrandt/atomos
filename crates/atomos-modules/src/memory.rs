@@ -30,9 +30,9 @@
 //! with the login: what fills one is told the disk is full, and nobody else
 //! is.
 //!
-//! **Where a desktop session makes the person's session the machine's
-//! work**, a quarter starved it -- the compositor, the session's services
-//! and every app run as logins do, in `user.slice` -- so there every login
+//! **Where a desktop session is configured**, a quarter starved it -- the
+//! compositor, the session's services and every app run as logins do, in
+//! `user.slice` -- so there every login
 //! together holds all but the services' floor: three fifths in memory and
 //! three twentieths more in swap, a quarter left for the kernel and the
 //! services, which are guaranteed what they run in, while the logins are

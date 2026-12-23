@@ -275,7 +275,7 @@ impl State {
     /// The state of `policy`, with what holds performance back and the
     /// settings last written, `applied`, that did not read back as
     /// written; `defaults` where the machine's own settings stand, as the
-    /// service found them, nothing kept or held.
+    /// service found them: on mains, nothing kept or held.
     ///
     /// A hold is told by its profile, application and reason, not by its
     /// holder's user: anyone may read the state, as anyone may read

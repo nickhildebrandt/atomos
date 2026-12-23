@@ -347,7 +347,7 @@ the browser itself is confined in a session is the desktop's milestone's
 Both are answered by `atomos-testd` ([its protocol](../boot/testd.md)).
 `atomos-cli`'s QEMU test
 `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`
-builds a desktop machine's image with the desktop and the manual, starts it
+builds the image of a machine with a desktop session and the manual, starts it
 under Secure Boot with a screen, and holds that the compositor serves on the
 screen within a bound from power-on (`SERVED_WITHIN`), that the session
 started every app, and that each app, started alone in the person's service
@@ -392,7 +392,7 @@ it; the apps connect to it by its path.
 atomos Desktop is a page every desktop session's image is held to carry,
 with nothing else to change; a page taken out of it is no longer claimed.
 
-**Chromium owns web pages.** It is the desktop image's browser and the
+**Chromium owns web pages.** It is the browser of an image with a desktop session and the
 default of `text/html` (Q-528). A project that installs another browser
 makes that one the default only by its own configuration -- a
 `mimeapps.list` of its own, laid by `files` in a directory GIO reads it

@@ -34,9 +34,11 @@ stayed. Now:
 | Every login together | A drop-in, `user.slice.d/20-atomos-logins.conf` | A quarter of the memory, `MemoryMax=25%`; none of it in swap, `MemorySwapMax=0` |
 | Each login's `/tmp`, `/var/tmp` and `/dev/shm` | `pam_namespace`: a tmpfs of its own on each, in the login's own namespace, gone with it | A tenth of the memory each; nothing run from it |
 
-**Where a desktop session makes the person's session the machine's work**,
-a quarter starved it: the compositor, the session's services and every app
-run as logins do, in `user.slice`, and on the desktop test machine (2.8 GiB)
+**What the bound is follows from what the machine runs.** Where it runs a
+desktop session, the person's session runs beside its services, and a
+quarter starved it: the compositor, the session's services
+and every app run as logins do, in `user.slice`, and on the desktop
+session's test machine (2.8 GiB)
 the six apps of the kit and the compositor held more than the quarter's
 718 MiB together, so the kernel killed the Calculator and the compositor kept
 the windows of apps that had stopped. So a machine with a desktop session —

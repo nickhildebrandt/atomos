@@ -6,12 +6,16 @@ Q-361 and [0058](0058-the-backup-role.md) (who may open a failed site's
 backups) · **Research:** atomos-coordination `research/cluster-secrets.md`
 §4.10, §4.14, §7 question 3 · **Paragraphs:** §12, §14
 
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "as for
+servers" became "as for a two-node cluster", "standby server" "standby
+machine".
+
 ## Context
 
 Q-361 settled the shape of several sites: a k3s cluster never spans sites,
 and moving to another site carries out a standby plan published before.
 From three sites atomos switches by itself, by majority; with two, only by
-an administrator's command. No witness, as for servers.
+an administrator's command. No witness, as for a two-node cluster.
 
 What it left open was who may decrypt the failed site's backups and
 secrets at the standby once the switch is made. Three answers were put to
@@ -44,7 +48,7 @@ administrator prints, stays a single key, never split.
 
 ## Alternatives
 
-- **(a) the standby holds the key whole**: one broken-into standby server
+- **(a) the standby holds the key whole**: one broken-into standby machine
   and the backup storage expose every backup of the primary, at any time.
 - **(c) an administrator alone**: nothing opens by itself, and the switch
   Q-361 made automatic waits for a person.

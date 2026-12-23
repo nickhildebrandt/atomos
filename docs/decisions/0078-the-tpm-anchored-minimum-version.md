@@ -1,8 +1,12 @@
-# 0078 -- The TPM-anchored minimum version, and the boot assessment by role
+# 0078 -- The TPM-anchored minimum version, and the boot assessment by what the machine runs
 
 **Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the builder, as
 the implementation of roadmap M9.19 under Q-383 and Q-343; built, stage 3
 (the QEMU tests on the laptop) open · **Paragraphs:** §3, §7, §12
+
+**Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): the
+boot assessment is named by what the machine runs, as its table always
+read, no longer "by role".
 
 ## Context
 
@@ -477,18 +481,18 @@ journal's retention drops -- the first held to them failed on v18's
 breaking run, as the run forgets every unit's result before each breaker;
 what the raise said is told where they fail.
 
-### The boot assessment by role
+### The boot assessment by what the machine runs
 
 systemd's own: `boot-complete.target` requires each check, and
 `systemd-bless-boot` marks the version good once it is reached; a boot that
 does not reach it falls back -- at once where a check failed for good, and
 after the trial window where the boot hangs with nothing failed (decision
 0067; see below). Each
-module that runs a unit the machine's role cannot do without makes it one
+module that runs a unit the machine cannot do without makes it one
 of the target's requirements where it enables it
 (`atomos_modules::systemd::boot_critical`, as `systemctl add-requires`):
 
-| Role, as the configuration says it | Checked | Why it is boot-critical |
+| What the machine runs, as the configuration says it | Checked | Why it is boot-critical |
 | --- | --- | --- |
 | Every machine on a disk | `systemd-boot-check-no-failures.service` | No unit failed (decision 0061) |
 | Every machine | `chrony.service` | The clock every certificate, signature and update is judged by |
