@@ -84,17 +84,36 @@ impl Prober {
         let Ok(micros) = ran.said.trim().parse::<u64>() else {
             return Answer::Failed(format!("no time was said: {:?}", ran.said.trim()));
         };
-        let asked = format!(
-            "{port} at {address} from {network} answers in {}.{:03} ms",
-            micros / 1000,
-            micros % 1000
-        );
-        match (should, micros <= within * 1000) {
-            (true, true) | (false, false) => Answer::Ok,
-            (true, false) => Answer::Failed(format!("{asked}, over {within} ms")),
-            (false, true) => Answer::Failed(format!("{asked}, within {within} ms")),
-        }
+        judged(
+            &format!("{port} at {address} from {network}"),
+            micros,
+            (within, should),
+        )
     }
+}
+
+/// The answer to whether `what` -- a port, where, from where -- answers
+/// `within` milliseconds, as it `should` or should not, its connection
+/// made in `micros` microseconds, the middle of five (Q-256). The median
+/// found is said whether the claim holds or not: what a bound is measured
+/// against is worth seeing either way.
+fn judged(what: &str, micros: u64, (within, should): (u64, bool)) -> Answer {
+    let found = format!("{}.{:03} ms", micros / 1000, micros % 1000);
+    let asked = format!("{what} answers in {found}");
+    let inside = micros <= within * 1000;
+    let (expected, why) = if should {
+        (
+            format!("within {within} ms"),
+            format!("{asked}, over {within} ms"),
+        )
+    } else {
+        (
+            format!("over {within} ms"),
+            format!("{asked}, within {within} ms"),
+        )
+    };
+    let holds = should == inside;
+    Answer::compared(holds, if holds { asked } else { why }, expected, found)
 }
 
 /// How many connections a time is the middle of (Q-256): an odd number,
@@ -151,6 +170,53 @@ fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::answer::Answer;
+
+    #[test]
+    fn a_time_is_judged_against_its_bound_either_way_with_both_values() {
+        // Technique: boundary values around the bound, each way the claim
+        // may be meant (Q-256). Oracle: docs/boot/testd.md's latency row --
+        // held within it, and both values said either way.
+        let what = "tcp/22 at 10.0.0.1 from lan";
+        let at = |micros, within, should| super::judged(what, micros, (within, should));
+        assert_eq!(
+            at(2_000, 2, true),
+            Answer::compared(
+                true,
+                format!("{what} answers in 2.000 ms"),
+                "within 2 ms".to_owned(),
+                "2.000 ms".to_owned()
+            )
+        );
+        assert_eq!(
+            at(2_001, 2, true),
+            Answer::compared(
+                false,
+                format!("{what} answers in 2.001 ms, over 2 ms"),
+                "within 2 ms".to_owned(),
+                "2.001 ms".to_owned()
+            )
+        );
+        assert_eq!(
+            at(2_001, 2, false),
+            Answer::compared(
+                true,
+                format!("{what} answers in 2.001 ms"),
+                "over 2 ms".to_owned(),
+                "2.001 ms".to_owned()
+            )
+        );
+        assert_eq!(
+            at(150, 2, false),
+            Answer::compared(
+                false,
+                format!("{what} answers in 0.150 ms, within 2 ms"),
+                "over 2 ms".to_owned(),
+                "0.150 ms".to_owned()
+            )
+        );
+    }
+
     #[test]
     fn a_connection_is_timed_as_the_middle_of_five_and_none_is_said() {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");

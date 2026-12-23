@@ -29,6 +29,10 @@ pub(crate) enum Answer {
     Measured(String),
     /// It does not, and this is what it said instead.
     Failed(String),
+    /// A value the claim expects held to the one the machine holds: the
+    /// answer `ok` or `failed` as they agree, said with both values apart
+    /// from why (`docs/boot/testd.md`, "What it says").
+    Compared(Box<Comparison>),
     /// Not a question for this machine, and this is whose it is.
     Elsewhere(&'static str),
     /// About something not built yet, which the claim says, and it does not
@@ -36,12 +40,38 @@ pub(crate) enum Answer {
     Unbuilt(String),
 }
 
+/// A value a claim expects, the one the machine was found to hold, and
+/// whether the claim holds by them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Comparison {
+    /// Whether the claim holds.
+    pub(crate) holds: bool,
+    /// Why, said as a failure is: what was found, in a sentence.
+    pub(crate) why: String,
+    /// The value the claim expects, as a person reads it.
+    pub(crate) expected: String,
+    /// The value found, as a person reads it -- shortened where it is long.
+    pub(crate) found: String,
+}
+
 impl Answer {
+    /// The answer of a comparison: whether it `holds`, `why`, and the
+    /// `expected` and `found` values.
+    pub(crate) fn compared(holds: bool, why: String, expected: String, found: String) -> Self {
+        Self::Compared(Box::new(Comparison {
+            holds,
+            why,
+            expected,
+            found,
+        }))
+    }
+
     /// The word that goes in the report.
     pub(crate) fn word(&self) -> &'static str {
         match self {
             Self::Ok | Self::Measured(_) => "ok",
-            Self::Failed(_) => "failed",
+            Self::Compared(compared) if compared.holds => "ok",
+            Self::Failed(_) | Self::Compared(_) => "failed",
             Self::Elsewhere(_) => "elsewhere",
             Self::Unbuilt(_) => "unbuilt",
         }
@@ -49,7 +79,16 @@ impl Answer {
 
     /// Whether the machine agrees.
     pub(crate) fn holds(&self) -> bool {
-        matches!(self, Self::Ok | Self::Measured(_))
+        match self {
+            Self::Ok | Self::Measured(_) => true,
+            Self::Compared(compared) => compared.holds,
+            Self::Failed(_) | Self::Elsewhere(_) | Self::Unbuilt(_) => false,
+        }
+    }
+
+    /// Whether the machine disagrees: the answer is `failed`.
+    pub(crate) fn fails(&self) -> bool {
+        self.word() == "failed"
     }
 
     /// What is worth saying beside it.
@@ -57,8 +96,49 @@ impl Answer {
         match self {
             Self::Ok => "",
             Self::Failed(why) | Self::Unbuilt(why) | Self::Measured(why) => why,
+            Self::Compared(compared) => &compared.why,
             Self::Elsewhere(why) => why,
         }
+    }
+
+    /// The values it was compared by, where it was: expected, then found.
+    pub(crate) fn values(&self) -> Option<(&str, &str)> {
+        match self {
+            Self::Compared(compared) => Some((&compared.expected, &compared.found)),
+            Self::Ok
+            | Self::Measured(_)
+            | Self::Failed(_)
+            | Self::Elsewhere(_)
+            | Self::Unbuilt(_) => None,
+        }
+    }
+
+    /// The line that says it of `claim`, `speaker`'s, asked `from` a
+    /// network where the prober asked it, asking it having taken `took`: the
+    /// daemon's answer line, every value it has in it.
+    pub(crate) fn line(
+        &self,
+        speaker: atomos_test_world::answer::Speaker,
+        claim: &Claim,
+        (from, took): (Option<&str>, std::time::Duration),
+    ) -> String {
+        use atomos_test_world::answer;
+        let verdict = match self.word() {
+            "ok" => answer::Verdict::Ok,
+            "failed" => answer::Verdict::Failed,
+            "elsewhere" => answer::Verdict::Elsewhere,
+            _ => answer::Verdict::Unbuilt,
+        };
+        let (expected, found) = self.values().unzip();
+        answer::Answer {
+            reason: self.detail().to_owned(),
+            from: from.map(str::to_owned),
+            took: Some(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
+            expected: expected.map(str::to_owned),
+            found: found.map(str::to_owned),
+            ..answer::Answer::new(speaker, verdict, &claim.id, &claim.origin)
+        }
+        .written()
     }
 }
 
@@ -78,9 +158,10 @@ pub(crate) fn about(claim: &Claim) -> Answer {
             fields: rest.to_vec(),
             ..claim.clone()
         };
-        return match about(&inside) {
-            Answer::Ok | Answer::Measured(_) => Answer::Ok,
-            _ => Answer::Unbuilt(why.clone()),
+        return if about(&inside).holds() {
+            Answer::Ok
+        } else {
+            Answer::Unbuilt(why.clone())
         };
     }
 
@@ -88,6 +169,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
         return answer;
     }
     if let Some(answer) = about_a_command(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = about_the_room(kind, &fields) {
         return answer;
     }
     if let Some(answer) = about_the_clock(kind, &fields) {
@@ -125,10 +209,16 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
             let Some(found) = read(path) else {
                 return Some(missing(path));
             };
-            if found.trim() == *content {
+            let found = found.trim();
+            if found == *content {
                 Answer::Ok
             } else {
-                Answer::Failed(format!("{path} holds {:?}", shorten(found.trim())))
+                Answer::compared(
+                    false,
+                    format!("{path} holds {:?}", shorten(found)),
+                    (*content).to_owned(),
+                    shorten(found),
+                )
             }
         }
 
@@ -294,6 +384,94 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
             argv.join(" ")
         )),
     })
+}
+
+/// The claims about the room the machine has: memory available, as the
+/// kernel estimates it can be given without swapping (`MemAvailable` in
+/// `/proc/meminfo`), and space on a file system free to an unprivileged
+/// writer (`statvfs(3)`'s `f_bavail` fragments) -- `at-least` the bytes the
+/// claim says, or `less-than` them, each compared and said with both values.
+fn about_the_room(kind: &str, fields: &[&str]) -> Option<Answer> {
+    let (what, bytes, bound, found) = match (kind, fields) {
+        ("memory-available", [bytes, bound]) => (
+            "the memory available".to_owned(),
+            bytes,
+            bound,
+            available_memory(&read("/proc/meminfo").unwrap_or_default()),
+        ),
+        ("space-available", [path, bytes, bound]) => (
+            format!("the space free at {path}"),
+            bytes,
+            bound,
+            atomos_syscall::fs::statvfs(*path)
+                .map(|room| room.f_bavail.saturating_mul(room.f_frsize))
+                .map_err(|error| format!("{path}: {}", said(&error))),
+        ),
+        _ => return None,
+    };
+    let (Ok(bytes), Some(at_least)) = (bytes.parse::<u64>(), Bound::named(bound)) else {
+        return Some(Answer::Failed(format!(
+            "{bytes:?} {bound:?} are no bytes and bound"
+        )));
+    };
+    Some(match found {
+        Err(why) => Answer::Failed(why),
+        Ok(found) if (found >= bytes) == at_least.at_least() => Answer::Ok,
+        Ok(found) => {
+            let expected = format!("{} {bytes}", at_least.said());
+            Answer::compared(
+                false,
+                format!("{what} is {found} bytes, not {expected}"),
+                expected,
+                found.to_string(),
+            )
+        }
+    })
+}
+
+/// Which side of its bytes a claim about room holds on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Bound {
+    /// `at-least`: as many bytes or more.
+    AtLeast,
+    /// `less-than`: fewer bytes.
+    LessThan,
+}
+
+impl Bound {
+    /// The bound a claim's word names.
+    fn named(word: &str) -> Option<Self> {
+        match word {
+            "at-least" => Some(Self::AtLeast),
+            "less-than" => Some(Self::LessThan),
+            _ => None,
+        }
+    }
+
+    /// Whether it holds at the bytes or more.
+    fn at_least(self) -> bool {
+        self == Self::AtLeast
+    }
+
+    /// How a value says it.
+    fn said(self) -> &'static str {
+        match self {
+            Self::AtLeast => "at least",
+            Self::LessThan => "less than",
+        }
+    }
+}
+
+/// The bytes `MemAvailable` says in a `/proc/meminfo`, which counts in
+/// kibibytes, or why it says none.
+fn available_memory(meminfo: &str) -> Result<u64, String> {
+    meminfo
+        .lines()
+        .find_map(|line| line.strip_prefix("MemAvailable:"))
+        .and_then(|rest| rest.trim().strip_suffix("kB"))
+        .and_then(|kibibytes| kibibytes.trim().parse::<u64>().ok())
+        .map(|kibibytes| kibibytes.saturating_mul(1024))
+        .ok_or_else(|| "/proc/meminfo says no MemAvailable in kB".to_owned())
 }
 
 /// The claim about the clock as a server: asked for the time the way a client
@@ -1716,23 +1894,178 @@ mod tests {
         };
         assert!(why.contains("is not there"), "{why}");
 
-        let Answer::Failed(why) = about(&claim("file-equals", &[&path, "something"])) else {
-            panic!("it does not equal that");
-        };
-        assert!(
-            why.contains("nothing like it"),
-            "and says what it does hold: {why}"
+        // Technique: partition (a file that holds another value). Oracle:
+        // the specification's value table -- the contents expected and the
+        // contents found, trimmed, apart from why.
+        let answer = about(&claim("file-equals", &[&path, "something"]));
+        assert_eq!(
+            answer,
+            Answer::compared(
+                false,
+                format!("{} holds \"nothing like it\"", &*path),
+                "something".to_owned(),
+                "nothing like it".to_owned()
+            ),
+            "and says what it does hold"
         );
+        assert_eq!(answer.word(), "failed");
+        assert!(answer.fails() && !answer.holds());
+        assert_eq!(answer.values(), Some(("something", "nothing like it")));
+    }
+
+    #[test]
+    fn room_is_compared_with_its_bound_and_said_with_both_values_where_it_fails() {
+        // Technique: boundary -- nought and the most bytes there are, on
+        // each side of the bound -- and partition of the fields that are no
+        // claim. Oracle: the specification: `MemAvailable` in kibibytes,
+        // `statvfs(3)`'s available fragments, `at-least` holding at the bytes
+        // or more and `less-than` below them; a failure says both values.
+        let scratch = directory("room");
+        let directory: &str = &scratch;
+        let most = u64::MAX.to_string();
+        for (kind, fields) in [
+            ("memory-available", vec!["0", "at-least"]),
+            ("space-available", vec![directory, "0", "at-least"]),
+            ("memory-available", vec![most.as_str(), "less-than"]),
+        ] {
+            assert_eq!(
+                about(&claim(kind, &fields)),
+                Answer::Ok,
+                "{kind} {fields:?}"
+            );
+        }
+        for (kind, fields, expected) in [
+            (
+                "memory-available",
+                vec![most.as_str(), "at-least"],
+                format!("at least {most}"),
+            ),
+            (
+                "space-available",
+                vec![directory, most.as_str(), "at-least"],
+                format!("at least {most}"),
+            ),
+            (
+                "memory-available",
+                vec!["0", "less-than"],
+                "less than 0".to_owned(),
+            ),
+        ] {
+            let answer = about(&claim(kind, &fields));
+            let (said, found) = answer.values().expect("compared");
+            assert_eq!(said, expected);
+            assert!(found.parse::<u64>().is_ok(), "{found}");
+            assert!(answer.fails(), "{answer:?}");
+            assert!(answer.detail().ends_with(&format!("bytes, not {expected}")));
+        }
+        assert_eq!(
+            about(&claim("memory-available", &["many", "at-least"])),
+            Answer::Failed("\"many\" \"at-least\" are no bytes and bound".to_owned())
+        );
+        assert_eq!(
+            about(&claim("memory-available", &["1", "at-most"])),
+            Answer::Failed("\"1\" \"at-most\" are no bytes and bound".to_owned())
+        );
+        let Answer::Failed(why) = about(&claim(
+            "space-available",
+            &["/nonexistent/x", "1", "at-least"],
+        )) else {
+            panic!("a path that is not there is no room");
+        };
+        assert!(why.starts_with("/nonexistent/x: "), "{why}");
+    }
+
+    #[test]
+    fn the_memory_available_is_read_in_bytes_from_the_kernel_s_kibibytes() {
+        // Technique: partition of what /proc/meminfo may say. Oracle: proc(5):
+        // `MemAvailable:` and a number of kibibytes, `kB`.
+        assert_eq!(
+            super::available_memory("MemTotal:  8 kB\nMemAvailable:    2048 kB\n"),
+            Ok(2_097_152)
+        );
+        for none in [
+            "MemTotal: 8 kB\n",
+            "MemAvailable: many kB\n",
+            "MemAvailable: 2048\n",
+        ] {
+            assert_eq!(
+                super::available_memory(none),
+                Err("/proc/meminfo says no MemAvailable in kB".to_owned()),
+                "{none}"
+            );
+        }
+    }
+
+    #[test]
+    fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
+        // Technique: partition -- each speaker, a bare answer and a compared
+        // one. Oracle: the specification's answer line, read by its one
+        // definition (atomos_test_world::answer).
+        use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
+        let claim = claim("file-equals", &["/etc/hostname", "gw01"]);
+        let took = std::time::Duration::from_millis(7);
+        let compared = Answer::compared(
+            false,
+            "it holds gw02".to_owned(),
+            "gw01".to_owned(),
+            "gw02".to_owned(),
+        );
+        let read = Line::read(&compared.line(Speaker::Machine, &claim, (None, took)))
+            .expect("an answer line");
+        assert_eq!(
+            read,
+            Line {
+                reason: "it holds gw02".to_owned(),
+                took: Some(7),
+                expected: Some("gw01".to_owned()),
+                found: Some("gw02".to_owned()),
+                ..Line::new(Speaker::Machine, Verdict::Failed, "area:facet", "field:1")
+            }
+        );
+        let bare = Line::read(&Answer::Ok.line(Speaker::Prober, &claim, (Some("lan"), took)))
+            .expect("an answer line");
+        assert_eq!(
+            (
+                bare.verdict,
+                bare.from.as_deref(),
+                bare.reason.as_str(),
+                bare.found
+            ),
+            (Verdict::Ok, Some("lan"), "", None)
+        );
+        for (answer, verdict) in [
+            (Answer::Elsewhere("the prober"), Verdict::Elsewhere),
+            (Answer::Unbuilt("later".to_owned()), Verdict::Unbuilt),
+            (Answer::Measured("3 ms".to_owned()), Verdict::Ok),
+            (
+                Answer::compared(
+                    true,
+                    "in 3 ms".to_owned(),
+                    "within 5 ms".to_owned(),
+                    "3 ms".to_owned(),
+                ),
+                Verdict::Ok,
+            ),
+        ] {
+            let line = Line::read(&answer.line(Speaker::Machine, &claim, (None, took)))
+                .expect("an answer line");
+            assert_eq!(line.verdict, verdict, "{answer:?}");
+            assert_eq!(line.reason, answer.detail());
+        }
     }
 
     #[test]
     fn a_very_long_value_is_cut_rather_than_printed_whole() {
         let path = file("long", &"x".repeat(500));
-        let Answer::Failed(why) = about(&claim("file-equals", &[&path, "short"])) else {
-            panic!("it does not equal that");
-        };
+        let answer = about(&claim("file-equals", &[&path, "short"]));
+        let (why, (_, found)) = (answer.detail(), answer.values().expect("compared"));
         assert!(why.len() < 200, "a report line is a line: {}", why.len());
         assert!(why.contains('…'), "{why}");
+        assert_eq!(
+            found,
+            shorten(&"x".repeat(500)),
+            "the value found is cut as well"
+        );
         assert_eq!(shorten("short"), "short", "and a short one is untouched");
     }
 
@@ -2475,6 +2808,12 @@ mod tests {
             about(&missing),
             Answer::Unbuilt("the unit is Q-149's to decide".to_owned())
         );
+        // A kind that compares, by whether it holds: not built where it
+        // does not, its values with it -- never failed.
+        let room = claim("unbuilt", &["why", "memory-available", "0", "at-least"]);
+        assert_eq!(about(&room), Answer::Ok);
+        let cramped = claim("unbuilt", &["why", "memory-available", "1", "less-than"]);
+        assert_eq!(about(&cramped), Answer::Unbuilt("why".to_owned()));
         // And one with nothing inside it is a claim the two halves disagree
         // about.
         assert!(matches!(
