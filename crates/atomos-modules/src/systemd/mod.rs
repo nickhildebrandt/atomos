@@ -936,7 +936,8 @@ pub enum Network {
     Link,
     /// The network over IPv4 alone: the machine's network namespace, local
     /// sockets and IPv4's -- what a service of the networks atomos serves
-    /// reaches, which are IPv4 alone (Q-570). No IPv6, and no packet socket.
+    /// reaches, which are IPv4 alone (Q-570), and what a resolver is, which
+    /// asks and answers over IPv4. No IPv6, and no packet socket.
     Ipv4,
 }
 
@@ -1177,8 +1178,9 @@ pub enum GroupAccess {
     /// group's to enter (`RuntimeDirectoryMode=0750`), every file it makes
     /// still its own alone (`UMask=0077`), and the socket made its group's
     /// to write -- which `connect(2)` asks -- by the program itself. For a
-    /// service whose one client runs as another account, in its group: a
-    /// kiosk's compositor, and the program it shows.
+    /// service whose clients run as other accounts, in its group: a kiosk's
+    /// compositor, and the program it shows; Unbound, and the names of the
+    /// leases and the threat feeds' loader, which drive it.
     Connect,
 }
 
