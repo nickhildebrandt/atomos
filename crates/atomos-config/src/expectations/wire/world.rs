@@ -318,6 +318,12 @@ pub struct Tunnel {
     /// The address the build sets aside on it for a device of the test's
     /// own, where it has room for one.
     pub aside: Option<String>,
+    /// The tunnel's profile as the build bound the machine with it, its
+    /// keyfile's text: what a test image lays over the image's, the test's
+    /// own device let in beside the peers it names (Q-251). None where no
+    /// address is set aside, or the build bound no machine, whose installer
+    /// writes it.
+    pub profile: Option<String>,
 }
 
 /// The provider a machine keeps its domain with: by which protocol, at
@@ -451,9 +457,11 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     .push(page_read(index + 1, host, (port, path), status, contains)?);
             }
             // The prober's to stand where, as a device (Q-159, Q-251).
-            (Kind::Tunnel, [network, address, port, aside]) => {
-                read.tunnels
-                    .push(tunnel_read(index + 1, [network, address, port, aside])?);
+            (Kind::Tunnel, [network, address, port, aside, profile]) => {
+                read.tunnels.push(tunnel_read(
+                    index + 1,
+                    [network, address, port, aside, profile],
+                )?);
             }
             (Kind::Provider, [network, account, entry]) => {
                 read.providers.push(Provider {
@@ -522,11 +530,12 @@ fn vault_read(line: usize, way: &str) -> Result<crate::schema::vault::Unlock, Er
 }
 
 /// A `tunnel` line of the world, the `line`th, read: the network `WireGuard`
-/// makes, the machine's address on it, the port it listens on, and the
-/// address set aside for a device of the test's own, `-` for none.
+/// makes, the machine's address on it, the port it listens on, the address
+/// set aside for a device of the test's own, `-` for none, and the tunnel's
+/// profile as the build bound it, `-` for none.
 fn tunnel_read(
     line: usize,
-    [network, address, port, aside]: [&String; 4],
+    [network, address, port, aside, profile]: [&String; 5],
 ) -> Result<Tunnel, Error> {
     Ok(Tunnel {
         network: network.clone(),
@@ -537,6 +546,7 @@ fn tunnel_read(
             what: "port",
         })?,
         aside: (aside != "-").then(|| aside.clone()),
+        profile: (profile != "-").then(|| profile.clone()),
     })
 }
 

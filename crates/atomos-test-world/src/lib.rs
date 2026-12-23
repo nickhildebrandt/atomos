@@ -91,8 +91,9 @@ pub enum Kind {
     /// is answered with and the text it holds, or nothing.
     Page,
     /// A network of the machine's own `WireGuard` makes: its name, the
-    /// machine's address with its prefix, the port, and the address set
-    /// aside for the test's own device, or `-`.
+    /// machine's address with its prefix, the port, the address set aside
+    /// for the test's own device, or `-`, and -- where one is -- the
+    /// tunnel's profile as the build bound the machine with it, or `-`.
     Tunnel,
     /// A way out the machine is on at a fixed address: the network and the
     /// provider's router.
@@ -226,8 +227,8 @@ impl Kind {
             | Self::Hub
             | Self::Floor => 2,
             Self::Provider | Self::Pool | Self::Radio | Self::Feed => 3,
-            Self::Tunnel | Self::Mount | Self::Fixture => 4,
-            Self::Page => 5,
+            Self::Mount | Self::Fixture => 4,
+            Self::Tunnel | Self::Page => 5,
             Self::Dyndns => 6,
         }
     }
