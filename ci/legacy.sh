@@ -1952,8 +1952,11 @@ check_dependency_direction() {
         "atomos-confinement: atomos-journal atomos-syscall atomos-error atomos-syscall-process"
         # Scanning (decision 0224): DNS-SD asked once, its one datagram socket
         # read through the cryptography crate's Uninterrupted; eSCL, handed
-        # the agent the one HTTPS client made, its documents read by the one
-        # XML reader, and reaching nothing else of this project; and the
+        # the agent the one HTTPS client made, whose word on a page cut
+        # short it takes -- over TLS, a connection ended without the
+        # closure (decision 0261, amended 2026-12-23) -- its documents read
+        # by the one XML reader, and reaching nothing else of this project;
+        # and the
         # scan service over both, its key judged, its interface Varlink, its
         # caller named by atomos-peer (decision 0216), its waits the
         # kernel's. Both name and read through DNS's one
@@ -1962,7 +1965,7 @@ check_dependency_direction() {
         # claimed through the kernel's usbfs -- a leaf over the kernel's
         # interface, the scan service its one user in the product.
         "atomos-mdns: atomos-cryptography atomos-dns atomos-syscall atomos-syscall-process"
-        "atomos-escl: atomos-xml"
+        "atomos-escl: atomos-https atomos-xml"
         # The reflector of multicast DNS and SSDP (decision 0284): its
         # messages read by multicast DNS's reader over DNS's one codec, its
         # sockets bound to their cards, one loop, its table the build's.

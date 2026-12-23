@@ -9,6 +9,11 @@ rust-version.workspace = true
 description = "eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client"
 
 [dependencies]
+# The one HTTPS client (Q-237), whose agents the client is handed: every
+# agent is its (§5d rule 38), the tests' as the scan service's; and its
+# word on a page cut short, over TLS too (decision 0261, amended
+# 2026-12-23).
+atomos-https = { workspace = true }
 # A scanner's documents, read by atomos's one XML reader: namespaces
 # resolved by their URI, no DTD, no entity of its own.
 atomos-xml = { workspace = true }
@@ -19,9 +24,6 @@ ureq = { workspace = true }
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The one HTTPS client (Q-237), whose agents the client is handed: every
-# agent is its (§5d rule 38), the tests' as the scan service's.
-atomos-https = { workspace = true }
 # How long a test waits before it fails (§5d rule 35); and the eSCL
 # scanner a test stands up, over HTTP and over TLS.
 atomos-testkit = { workspace = true }

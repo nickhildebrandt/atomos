@@ -107,16 +107,27 @@ impl Receiver<'_> {
         Ok(tls)
     }
 
-    /// What a connection for `principal` that failed once made says: the
-    /// machine's refusal of the certificate is read on the first read after
-    /// the handshake (TLS 1.3), and said as what it most likely is.
-    fn refused(&self, principal: &str) -> String {
-        format!(
-            "{} took no certificate of yours for {principal} -- it does not admit your key, or \
-             its clock is more than five minutes behind this computer's or ten ahead of it; its \
-             journal says which",
-            self.machine
-        )
+    /// What is said of `error`, a failed read of a connection made for
+    /// `principal`: a connection the machine ended without TLS's closure
+    /// (`UnexpectedEof`) as cut short, never as complete (decision 0261,
+    /// amended 2026-12-23); else the machine's refusal of the certificate,
+    /// which is read on the first read after the handshake (TLS 1.3), as
+    /// what it most likely is.
+    fn unread(&self, principal: &str, error: &std::io::Error) -> String {
+        if error.kind() == std::io::ErrorKind::UnexpectedEof {
+            format!(
+                "{} ended the connection for {principal} before it said all it had to, without \
+                 TLS's close_notify: nothing it said is taken; its journal says why",
+                self.machine
+            )
+        } else {
+            format!(
+                "{} took no certificate of yours for {principal} -- it does not admit your key, \
+                 or its clock is more than five minutes behind this computer's or ten ahead of \
+                 it; its journal says which",
+                self.machine
+            )
+        }
     }
 }
 
@@ -128,7 +139,10 @@ impl Link for Receiver<'_> {
         (&mut tls)
             .take(atomos_update::report::LARGEST + 1)
             .read_to_end(&mut said)
-            .with_context(|| self.refused(&principal))?;
+            .map_err(|error| {
+                let said = self.unread(&principal, &error);
+                Error::new(error).context(said)
+            })?;
         tls.close();
         anyhow::ensure!(!said.is_empty(), "{} said no report", self.machine);
         Ok(said)
@@ -139,7 +153,10 @@ impl Link for Receiver<'_> {
         let tls = self.connected(&principal)?;
         let mut conversation = Conversation::new(tls);
         let verdict = push::answered(&mut conversation, files).map_err(|error| match error {
-            push::Error::Asked(_) => anyhow::Error::new(error).context(self.refused(&principal)),
+            push::Error::Asked(ref asked) => {
+                let said = self.unread(&principal, asked);
+                anyhow::Error::new(error).context(said)
+            }
             error => anyhow::Error::new(error),
         })?;
         let mut tls = conversation.into_inner();
@@ -277,6 +294,40 @@ mod tests {
             "{}",
             atomos_error::said(refused.as_ref())
         );
+    }
+
+    /// State transition at the end of the connection (decision 0261,
+    /// amended 2026-12-23): a machine that ends it without TLS's closure,
+    /// midway through its report or its question, is said to have cut it
+    /// short, and nothing it said is taken -- the report's beginning is no
+    /// report.
+    #[test]
+    fn a_machine_that_ends_without_the_closure_is_said_to_have_cut_it_short() {
+        let key = PrivateKey::generate().expect("a key");
+        for push in [false, true] {
+            let (port, pin) = machine(&key, |mut tls| {
+                tls.write_all(b"atomos-rep").expect("said");
+                let _ = tls.flush();
+                drop(tls);
+            });
+            let cut = asking(port, &pin, &key, |receiver| {
+                if push {
+                    receiver.push(&Nothing).map(|_| ())
+                } else {
+                    receiver.report().map(|_| ())
+                }
+            })
+            .expect_err("cut short");
+            let principal = if push { "update:gw" } else { "report:gw" };
+            assert!(
+                atomos_error::said(cut.as_ref()).starts_with(&format!(
+                    "gw ended the connection for {principal} before it said all it had to, \
+                     without TLS's close_notify: nothing it said is taken"
+                )),
+                "{}",
+                atomos_error::said(cut.as_ref())
+            );
+        }
     }
 
     #[test]

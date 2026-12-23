@@ -637,6 +637,37 @@ fn a_receiver_whose_machine_is_at_fault_fails() {
     assert_eq!(push(&receiving), 1);
 }
 
+/// State transition at the connection's end (decision 0261, amended
+/// 2026-12-23): a receiver that fails ends the connection without TLS's
+/// closure, so that the administrator reads what it said as cut short --
+/// never as a whole report, or as a push that ended -- and one that did
+/// its work closes it as TLS closes one (the report read whole above).
+#[test]
+fn a_receiver_at_fault_ends_the_connection_without_the_closure() {
+    let machine = Machine::new(None);
+    let receiving = Receiving::new();
+    for principal in ["report:gw", "update:gw"] {
+        // No report's service and no writer listens: the machine is at
+        // fault.
+        let (status, read) = received_from(
+            &machine,
+            &receiving,
+            (&machine.key, "nick", principal),
+            &receiving.pin,
+            |mut stream| {
+                let mut said = Vec::new();
+                stream.read_to_end(&mut said).map_err(|error| error.kind())
+            },
+        );
+        assert_eq!(status, 1, "{principal}");
+        assert_eq!(
+            read.expect("connected"),
+            Err(std::io::ErrorKind::UnexpectedEof),
+            "{principal}"
+        );
+    }
+}
+
 #[test]
 fn the_receiver_is_started_by_its_unit_alone() {
     let machine = Machine::new(None);
